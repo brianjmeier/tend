@@ -2,7 +2,7 @@
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
 import { messageOf, quietly } from "./errors";
-import { createFinishedPrArchive } from "./finished-pr-archive";
+import { createFinishedPrArchive, type FinishedPrs } from "./finished-pr-archive";
 import type { ManagedCommandRunner } from "./managed-command";
 import type { PendingPrograms } from "./pending-programs";
 import { applyPendingPrograms, heldWorkersOf, idleWorkersOf, stationLeadOf, switchProgramInput, switchPrograms, type SwitchProgramInput, type Telling } from "./switch-program";
@@ -66,6 +66,7 @@ export const createWorkerDelegation = ({
 	workspacesAt,
 	settleHandovers,
 	idleClones,
+	finishedPrs,
 	peerEntries,
 	ownerStationId = "workers",
 	workersStationId = "workers",
@@ -80,6 +81,7 @@ export const createWorkerDelegation = ({
 	workspacesAt(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	settleHandovers(held: ReadonlySet<string>): Promise<void>;
 	idleClones: IdleClones;
+	finishedPrs: FinishedPrs;
 	peerEntries(): Promise<readonly RosterEntry[]>;
 	ownerStationId?: string;
 	workersStationId?: string;
@@ -248,12 +250,12 @@ export const createWorkerDelegation = ({
 			)
 			.finally(() => { naming = null; });
 	};
-	const archiveFinished = createFinishedPrArchive({ catalog: policy.catalog, now });
+	const finishedPrArchive = createFinishedPrArchive({ catalog: policy.catalog, now, finishedPrs });
 	let archiving: Promise<void> | null = null;
 	const archiveFinishedBeside = (tend: WorkerTend, ctx: WorkerStation) => {
 		if (archiving !== null) return;
 		archiving = roster.entries()
-			.then((entries) => archiveFinished(tend, runnerFor(tend), ctx.sessions, entries))
+			.then((entries) => finishedPrArchive.pass(tend, runnerFor(tend), ctx.sessions, entries))
 			.catch((error: unknown) => { warn(`Archiving Workers whose PR finished failed: ${messageOf(error)}`); })
 			.finally(() => { archiving = null; });
 	};
@@ -321,6 +323,7 @@ export const createWorkerDelegation = ({
 		retry: recovery.retry,
 		reconcile,
 		settle,
+		hasFinishedPr: finishedPrArchive.hasFinishedPr,
 		reclaimClones,
 		capabilitiesFor,
 		archiveMany: retirement.archiveMany,

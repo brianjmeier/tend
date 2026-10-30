@@ -14,3 +14,7 @@ export const isLeadRef = (ref: { readonly kind: string; readonly id: string }): 
 
 export const isAmongLeads = (refs: readonly { readonly kind: string }[]): boolean =>
 	refs.some((ref) => ref.kind === LEADS_KIND) && !refs.some((ref) => ref.kind === RETIRED_STATION_LEADS_KIND);
+
+/** A lead or a station's long-lived session, by the refs it wears: a station lead, a project lead, or one among the leads. */
+export const isLeadSession = (session: { readonly refs?: readonly { readonly kind: string; readonly id: string }[] }): boolean =>
+	isAmongLeads(session.refs ?? []) || (session.refs ?? []).some(isLeadRef);

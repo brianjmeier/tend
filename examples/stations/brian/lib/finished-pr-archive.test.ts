@@ -29,7 +29,7 @@ const harness = (answers: { branch?: string; states?: Record<string, string>; fa
 				: { exitCode: 0, stdout: JSON.stringify({ state }), stderr: "" }
 		},
 	}
-	const pass = createFinishedPrArchive({ catalog, now: () => new Date(clock).toISOString() })
+	const { pass } = createFinishedPrArchive({ catalog, now: () => new Date(clock).toISOString(), finishedPrs: "archive" })
 	const tend = { sessions: { archive: async (id: string) => { archived.push(id) } } }
 	return {
 		commands, archived,

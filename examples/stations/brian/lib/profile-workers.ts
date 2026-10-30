@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { messageOf } from "./errors";
 import { fileLeaseBook, releaseLeaseOperation, releaseLeasesOf } from "./lease-release";
 import type { IdleClones } from "./worker-lifecycle";
+import type { FinishedPrs } from "./finished-pr-archive";
 import { filePendingPrograms } from "./pending-programs";
 import { defineStation, type StationConfig, type StationProps, type Tend } from "tend";
 
@@ -75,6 +76,7 @@ export type ProfileWorkersOptions = {
 	cleanup?: CleanupQueue;
 	workspacesFor?(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	idleClones: IdleClones;
+	finishedPrs: FinishedPrs;
 };
 
 const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories): Promise<RosterEntry[]> =>
@@ -176,6 +178,7 @@ export const createProfileWorkers = (
 			workspacesAt: createWorkspaces,
 			now: () => new Date(options.now()).toISOString(),
 			idleClones: options.idleClones,
+			finishedPrs: options.finishedPrs,
 			peerEntries: async () => (await Promise.all(siblingRosterRoots.map((root) => createWorkerRoster({ root, catalog: profile.repositories.catalog }).entries()))).flat(),
 			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
 			namerFor: (tend) => profile.models.naming(profile.models.cheap(runnerFor(tend), stationPrices(tend, profile.state.stationId(namespace)))),

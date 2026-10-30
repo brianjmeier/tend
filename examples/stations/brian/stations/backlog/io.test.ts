@@ -96,7 +96,7 @@ test("a spec worker Backlog retires is marked leaving on the roster and archived
   try {
     const environment = { XDG_STATE_HOME: dir }
     const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-    const { delegation, roster } = createProfileWorkers(profile, { namespace: "backlog", environment, now: () => NOW, idleClones: "leave" })
+    const { delegation, roster } = createProfileWorkers(profile, { namespace: "backlog", environment, now: () => NOW, idleClones: "leave", finishedPrs: "archive" })
     await roster.mutate(() => ({ entries: [{ slot: "spec", sessionId: "sess-spec", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spec", goal: "Spec THE-1", workspace: { mode: "conversation" }, createdAt: "2026-10-07T11:00:00Z" }], result: undefined }))
     const archived: string[] = []
     const drains: Promise<unknown>[] = []

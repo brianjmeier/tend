@@ -207,7 +207,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), ...requests.props("backlog"), fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } })
+  const lastActive = new Map<string, string>()
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine, ...(lastActive.has(session.id) ? { lastActiveAt: lastActive.get(session.id)! } : {}) })), ...requests.props("backlog"), fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } })
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
@@ -217,7 +218,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
     get station() { return station },
-    kit, requests, draws, mail, happened, minted, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked, deskAsked,
+    kit, requests, draws, mail, happened, minted, invoke, loop, worker, state, lastActive, workspaces, readied, warmed, tend, profile, ctx, elsewhere, among, amongAsked, listAsked, deskAsked,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
@@ -1076,6 +1077,22 @@ test("a spec conversation that wrote its spec leaves the board once its turn end
   f.pass(1)
   await f.loop()
   expect(f.kit.props().map((session) => session.id)).not.toContain(sessionId)
+})
+
+test("a Backlog builder untouched for three days leaves the board; the Backlog lead, untouched as long, stays", async () => {
+  const f = await fixture()
+  await f.loop()
+  const { sessionId: lead } = await f.invoke("lead", {}) as { sessionId: string }
+  const roster = createWorkerRoster({ root: defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("backlog")), catalog: f.profile.repositories.catalog })
+  await roster.mutate(() => ({ entries: [{ slot: "spc", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spc", goal: "Spec THE-1", sessionId: f.worker.id, workspace: { mode: "conversation" }, createdAt: new Date(NOW).toISOString() }], result: undefined }))
+  f.kit.rest(f.worker.id)
+  f.kit.rest(lead)
+  const longAgo = new Date(NOW - 3 * 24 * 60 * 60_000).toISOString()
+  f.lastActive.set(f.worker.id, longAgo)
+  f.lastActive.set(lead, longAgo)
+  await f.loop()
+  expect(f.kit.props().map((session) => session.id)).not.toContain(f.worker.id)
+  expect(f.kit.props().map((session) => session.id)).toContain(lead)
 })
 
 test("a spec conversation whose ticket has no spec yet stays on the board when its turn ends", async () => {

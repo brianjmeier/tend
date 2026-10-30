@@ -55,6 +55,13 @@ rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
 Once archived it leaves the draw (only a Worker whose clean-up failed stays,
 under its goal); the roster keeps it, so `inspect` by `workerId` still answers.
 
+A Worker that is dead (resting, not mid-turn) leaves the board by itself
+when its start was refused, when its PR merged or closed or its clone was
+reclaimed, or when it has not moved for three days; the Lead Worker never
+does. A Worker whose clone holds work GitHub lacks stays, with one line on the
+Lead Worker's **Unsaved work** board until it is pushed (glossary: **Session
+retirement**, **Unsaved work**).
+
 A parent can call `actions.workers.clearSettled({})` to clear all its returned
 background children and failed launches at once. The authenticated caller determines the parent identity; an agent
 cannot name a different parent. Completed child trees are marked leaving and

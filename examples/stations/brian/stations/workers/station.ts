@@ -74,6 +74,8 @@ import { validRefs, type DelegateWorkerInput } from "./lib/delegation-admission"
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import { branchOf } from "./lib/roster-entry";
+import { createSessionRetirement, hasReclaimedClone, heldOnRoster, workerAboutOf } from "./lib/session-retirement";
+import { unsavedWorkIn } from "./lib/unsaved-work";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
@@ -247,6 +249,7 @@ export const createWorkersStation = (
 		now,
 		machine,
 		idleClones: "reclaim",
+		finishedPrs: "station",
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});
@@ -649,6 +652,12 @@ export const createWorkersStation = (
 			invoke: (operation, input) => tend.actions.invoke({ as: standing(), operation, input }),
 		};
 	};
+	const retirement = createSessionRetirement({ station: id, now, warn: (line) => console.warn(`[${id}] ${line}`) });
+	const retireSessions = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps): Promise<void> => {
+		const runner = profile.execution.commands(tend);
+		const held = heldOnRoster(ctx.sessions, await roster.entries(), (entry, session) => ({ isSettled: hasReclaimedClone(entry) || workerController.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: [] }));
+		await retirement.pass(tend, { held, lead: ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, unsavedIn: (clone) => unsavedWorkIn(runner, clone) });
+	};
 	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
 	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);
 	const sessionOfWorker = async (ctx: StationProps, key: string) => {
@@ -770,6 +779,7 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
+				await quietly(retireSessions(tend, ctx));
 				await quietly(revising.pass({ tend, ctx }, {
 					station: id,
 					ownerOf: (pr) => workerOnPr(ctx.sessions, projection.workers, pr),

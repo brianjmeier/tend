@@ -5,7 +5,7 @@ import { REQUEST_ID_PATTERN } from "tend"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { asksPath, asksRecord } from "./lib/asks-record"
 import { stateRoot } from "./lib/private-state"
 import { itemsPath, publishItems } from "./lib/published-items"
@@ -30,6 +30,7 @@ import { configureClone, databaseWritesOf } from "./lib/database-writes"
 import { monorepo } from "./lib/database-adapters/monorepo"
 import { leaseRequestId, PANTRY_RELEASE } from "./lib/pantry-protocol"
 import { DATABASE_WAIT_MS } from "./database"
+import { UNSAVED_BOARD, UNSAVED_PAGE, UNSAVED_RECHECK_MS } from "./lib/session-retirement"
 import { validateActionInput } from "../../../../../packages/tend/src/action-schema"
 import { createPantryStation } from "../pantry/station"
 import { pantrySettingsOf } from "../pantry/settings"
@@ -2317,4 +2318,106 @@ test("resolveRevision refuses a PR a Worker already holds", async () => {
   await f.invoke("resolveRevision", { requestId: "revise-1", sessionId: f.shared.id }, lead.caller)
   await expect(f.invoke("resolveRevision", { requestId: "revise-1", sessionId: f.isolated.id }, lead.caller)).rejects.toThrow("A Worker already holds this PR.")
   await expect(f.invoke("resolveRevision", { requestId: "revise-1" }, lead.caller)).rejects.toThrow("A Worker already holds this PR.")
+})
+
+const DAY_MS = 24 * 60 * 60_000
+const LONG_AGO = new Date(START - 3 * DAY_MS).toISOString()
+const leadBoard = (f: Awaited<ReturnType<typeof fixture>>) => {
+  const patches: { session: string; board: string }[] = []
+  let shapes: { id: string; html?: string }[] = []
+  let revision = 0
+  Object.assign(f.tend, { board: {
+    read: async () => ({ boards: { [UNSAVED_BOARD]: { revision, shapes } } }),
+    patch: async (input: { session: string; board: string; ops: { op: string; id?: string; shape?: { id: string; html?: string } }[] }) => {
+      patches.push(input)
+      for (const op of input.ops) {
+        if (op.shape !== undefined) shapes = [...shapes.filter((shape) => shape.id !== op.shape!.id), op.shape]
+        if (op.op === "remove") shapes = shapes.filter((shape) => shape.id !== op.id)
+      }
+      revision += 1
+      return {}
+    },
+  } })
+  return { patches, page: () => shapes.find((shape) => shape.id === UNSAVED_PAGE)?.html ?? null }
+}
+const retiringPass = async (f: Awaited<ReturnType<typeof fixture>>, lastActive: Readonly<Record<string, string>> = {}) => {
+  const requests = requestTestKit({ stations: ["workers"] })
+  const tend = { ...f.tend, draw: async () => {}, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const sessions = f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine, ...(lastActive[session.id] === undefined ? {} : { lastActiveAt: lastActive[session.id] }) }))
+  await f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions, ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
+}
+const onBoard = (f: Awaited<ReturnType<typeof fixture>>) => f.kit.props().map((session) => session.id)
+const inClone = (cwd: string, ...argv: string[]) => {
+  const ran = Bun.spawnSync(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "init.defaultBranch=main", ...argv], { cwd })
+  if (ran.exitCode !== 0) throw new Error(`git ${argv.join(" ")}: ${ran.stderr.toString()}`)
+}
+
+test("a resting Worker whose clone was reclaimed leaves the board; a resting Worker with nothing settled stays", async () => {
+  const f = await fixture()
+  await f.roster.patch("iso", (entry) => ({ ...entry, archived: true }))
+  f.kit.rest(f.isolated.id)
+  f.kit.rest(f.shared.id)
+  await retiringPass(f)
+  expect(onBoard(f)).not.toContain(f.isolated.id)
+  expect(onBoard(f)).toContain(f.shared.id)
+})
+
+test("a Worker whose start was refused, never having run a turn, leaves the board at once", async () => {
+  const f = await fixture()
+  f.kit.settle(f.shared.id, { status: "failed" })
+  await retiringPass(f)
+  expect(onBoard(f)).not.toContain(f.shared.id)
+})
+
+test("a Worker untouched for three days stays while its turn runs, and leaves once it rests", async () => {
+  const f = await fixture()
+  f.kit.settle(f.shared.id, { status: "running" })
+  await retiringPass(f, { [f.shared.id]: LONG_AGO })
+  expect(onBoard(f)).toContain(f.shared.id)
+  f.kit.rest(f.shared.id)
+  await retiringPass(f, { [f.shared.id]: LONG_AGO })
+  expect(onBoard(f)).not.toContain(f.shared.id)
+})
+
+test("the Lead Worker is never archived: untouched as long as a Worker that leaves, it stays", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  f.kit.rest(lead.id)
+  f.kit.rest(f.shared.id)
+  await retiringPass(f, { [lead.id]: LONG_AGO, [f.shared.id]: LONG_AGO })
+  expect(onBoard(f)).not.toContain(f.shared.id)
+  expect(onBoard(f)).toContain(lead.id)
+})
+
+test("a Worker whose clone holds commits GitHub lacks stays, with one line on the lead's board, once; pushed, it leaves and so does the line", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const board = leadBoard(f)
+  const remote = temp("tend-remote-")
+  inClone(remote, "init", "--bare", "-b", "main")
+  const work = join(temp("tend-work-"), "checkout")
+  inClone(dirname(work), "clone", remote, work)
+  writeFileSync(join(work, "a.ts"), "one\n")
+  inClone(work, "add", ".")
+  inClone(work, "commit", "-m", "one")
+  inClone(work, "push", "origin", "main")
+  writeFileSync(join(work, "a.ts"), "two\n")
+  inClone(work, "commit", "-am", "two")
+  await f.roster.patch("iso", (entry) => ({ ...entry, workspace: { mode: "isolated", cwd: work, repository: "tend", branch: "main" } }))
+  f.kit.rest(f.isolated.id)
+  const idle = { [f.isolated.id]: LONG_AGO }
+  await retiringPass(f, idle)
+  expect(onBoard(f)).toContain(f.isolated.id)
+  expect(board.page()).toContain(`called-${f.isolated.id}`)
+  expect(board.page()).toContain("commits not on GitHub on main")
+  expect(board.page()!.match(/<li>/g)).toHaveLength(1)
+  expect(board.patches.map((patch) => patch.session)).toEqual([lead.id])
+  await retiringPass(f, idle)
+  expect(onBoard(f)).toContain(f.isolated.id)
+  expect(board.patches).toHaveLength(1)
+  inClone(work, "push", "origin", "main")
+  await f.stationIo.clock.advance(UNSAVED_RECHECK_MS)
+  await retiringPass(f, idle)
+  expect(onBoard(f)).not.toContain(f.isolated.id)
+  expect(board.page()).toBeNull()
 })

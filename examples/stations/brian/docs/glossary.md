@@ -205,11 +205,33 @@ still different questions asked at different moments.
   lane's, in the rules ledger.
 - **Spec conversation** (`stations/backlog/conversation.ts`) — the session
   Brian specs a ticket in, opened only by his Spec press or New ticket,
-  wearing `{kind: "spec-conversation", id}`. Backlog archives it on a pass
-  where it is not mid-turn and its ticket is specced, done or gone, or where
-  it has had no activity for three days (`SPEC_CONVERSATION_IDLE_MS`);
-  archiving closes its open questions. It works read-only in the shared
-  checkout, so archiving it loses no work.
+  wearing `{kind: "spec-conversation", id}`. Backlog retires it (see
+  **Session retirement**): its work is settled once its ticket is specced,
+  done or gone. Archiving closes its open questions. It works read-only in
+  the shared checkout, so it has no clone to hold unsaved work.
+- **Session retirement** (`lib/session-retirement.ts`) — the one rule by
+  which Backlog, Pull Requests and Workers archive their own dead sessions,
+  each tick. A session that is not a lead (`isLeadSession` in
+  `lib/lead-ref.ts`: a station lead's `{id: "lead"}` ref, a project lead, or
+  one among the leads) and not mid-turn archives itself when its start was
+  refused (status `failed` with no turn ended), its work is settled, or it
+  has not moved for three days (`RETIREMENT_IDLE_MS`, from `lastActiveAt`,
+  else `createdAt`). Settled is the station's word: Backlog's spec
+  conversation as above and its builders' PR merged or closed; Pull
+  Requests' worker once its PR merged or closed, or once the lane it ran
+  landed and the PR's head moved past where it ran; a Worker once its PR
+  merged or closed or its clone was reclaimed. Only sessions the station's
+  roster holds are retired; a lock keeper or Upkeep's keeper is not on one.
+- **Unsaved work** (`lib/unsaved-work.ts`) — what keeps a due session from
+  retiring: uncommitted files, a stash, a local branch whose tip is neither a
+  tip GitHub holds, the PR's head, nor an ancestor of its own remote branch,
+  or a detached HEAD on a commit none of those hold. A clone git cannot read
+  counts as unsaved. A kept session stands as one line on the station lead's
+  **Unsaved work** board (`unsaved-work`, drawn by the station): its callsign,
+  what it worked on, and what is unsaved. The line goes once the work is
+  pushed or the session leaves, and the page goes with the last line. A clone
+  found clean is not read again until its session moves; one found unsaved is
+  read again after ten minutes or when it moves.
 - **Spec did not start** — the Backlog row for an owed spec that failed all
   five tries, under **Needs you**: `Spec did not start · <reason>`, the
   reason being Linear's or Tend's last refusal. Its press is **Retry**: the

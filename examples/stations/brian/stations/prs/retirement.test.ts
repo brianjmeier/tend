@@ -1,0 +1,95 @@
+import { stationIoFixture } from "../../testing/station-io"
+
+import { afterEach, expect, test } from "bun:test"
+import { conversationTestKit, requestTestKit } from "tend/testing"
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import type { StationProps, Tend } from "tend"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { LEAD_NAME } from "./lead"
+import { settingsOf } from "./lib/prs-settings"
+import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createPrsStation } from "./station"
+import { graphqlStdoutOf, nodeOf, tendOf } from "./testing/tend"
+import { headOf, ME, NOW, type World } from "./testing/world"
+import type { PrsDraw } from "./view"
+
+const scratches: string[] = []
+afterEach(async () => {
+  for (const scratch of scratches.splice(0)) await rm(scratch, { recursive: true, force: true })
+})
+
+const OLDER_HEAD = "0ld".padEnd(40, "0")
+const LONG_AGO = new Date(Date.parse(NOW) - 3 * 24 * 60 * 60_000).toISOString()
+
+const standing = async (open: { isOpen: boolean }) => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-retirement-")))
+  scratches.push(scratch)
+  const now = Date.parse(NOW)
+  const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+  const kit = conversationTestKit()
+  const worker = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: { keepAlive: false } })
+  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: { keepAlive: false } })
+  const world: World = { prs: [{ number: 1, author: ME, ci: "failing", remembered: { session: { id: worker.id, state: "running", role: "fix" } } }] }
+  const remembered = await tendOf(world)
+  const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+  const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+    if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+    return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, open.isOpen ? [nodeOf(world.prs![0]!, world, now, now - 60_000)] : []) }
+  } }) } }
+  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  world.me = settings.me
+  await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+  await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
+  remembered.dispose()
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  await roster.mutate(() => ({
+    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, workspace: { mode: "foreign" }, createdAt: NOW }],
+    result: undefined,
+  }))
+  const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+  const lastActive = new Map<string, string>()
+  const tend = { sessions: { ...kit.sessions, transcript: async () => ({ revision: 0, items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local", ...(lastActive.has(session.id) ? { lastActiveAt: lastActive.get(session.id)! } : {}) })), ...requests.props("prs"), fallback: null, signal: new AbortController().signal }) as unknown as StationProps
+  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  const pass = () => station.loop!.run(tend, ctx())
+  const ranAt = async (head: string, handled: boolean) => {
+    const state = JSON.parse(await readFile(settings.statePath, "utf8"))
+    const memory = state.memories["1"]
+    memory.lastAssignments = { [worker.id]: { lane: "fix", assignmentId: "fix-1", head } }
+    memory.handled = handled ? { fix: head } : {}
+    await writeFile(settings.statePath, JSON.stringify(state), { mode: 0o600 })
+  }
+  const onBoard = () => kit.props().map((session) => session.id)
+  return { kit, worker, lead, pass, ranAt, onBoard, lastActive }
+}
+
+test("a resting PR worker untouched for three days leaves the board, its lane unfinished; the PRs lead, untouched as long, stays", async () => {
+  const s = await standing({ isOpen: true })
+  await s.ranAt(headOf(1), false)
+  s.kit.rest(s.worker.id)
+  s.kit.rest(s.lead.id)
+  s.lastActive.set(s.worker.id, LONG_AGO)
+  s.lastActive.set(s.lead.id, LONG_AGO)
+  await s.pass()
+  expect(s.onBoard()).not.toContain(s.worker.id)
+  expect(s.onBoard()).toContain(s.lead.id)
+})
+
+test("a resting PR worker whose lane landed leaves once the PR's head moved past where it ran; at that head it stays", async () => {
+  const atHead = await standing({ isOpen: true })
+  await atHead.ranAt(headOf(1), true)
+  atHead.kit.rest(atHead.worker.id)
+  await atHead.pass()
+  await atHead.pass()
+  expect(atHead.onBoard()).toContain(atHead.worker.id)
+  const moved = await standing({ isOpen: true })
+  await moved.ranAt(OLDER_HEAD, true)
+  moved.kit.rest(moved.worker.id)
+  await moved.pass()
+  await moved.pass()
+  expect(moved.onBoard()).not.toContain(moved.worker.id)
+})

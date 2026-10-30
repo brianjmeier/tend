@@ -782,6 +782,16 @@ Undo lets it go. A hold for `ci-pending` alone only waits:
 `Nothing needed · you can step in`, with Leave it held chosen — nothing
 posts by itself, the landing rules are unchanged.
 
+## Sessions leave by themselves
+
+Each pass archives the PR workers that are dead (resting, not mid-turn) once
+their PR merged or closed, once the lane they ran (review, simplify, fix,
+self-review) landed and the PR's head moved past where they ran, once their
+start was refused, or once they have not moved for three days. The PRs lead
+and the lock keepers never leave this way. A worker whose clone holds work
+GitHub lacks, the PR's head included, stays, with one line on the PRs lead's
+**Unsaved work** board until it is pushed (glossary: **Session retirement**).
+
 ## What a row means
 
 | Situation | Plate | Press | Headline |

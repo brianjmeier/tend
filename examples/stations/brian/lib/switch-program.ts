@@ -1,7 +1,7 @@
 import type { StationActionListing, Tend } from "tend";
 
 import { messageOf } from "./errors";
-import { isAmongLeads, isLeadRef } from "./lead-ref";
+import { isLeadSession } from "./lead-ref";
 import { SETTLE_REFUSAL, type PendingEntries, type PendingProgram, type PendingPrograms } from "./pending-programs";
 
 export const switchProgramInput = {
@@ -34,10 +34,8 @@ export const isGoneState = (state: string): boolean => GONE_WORKER_STATES.includ
 
 type Wearing = { id: string; refs?: readonly { kind: string; id: string }[] };
 
-const isLead = (session: Wearing): boolean => isAmongLeads(session.refs ?? []) || (session.refs ?? []).some(isLeadRef);
-
 export const heldWorkersOf = (workers: readonly { sessionId: string | null; state: string }[], sessions: readonly Wearing[]): string[] => {
-	const leads = new Set(sessions.filter(isLead).map((session) => session.id));
+	const leads = new Set(sessions.filter(isLeadSession).map((session) => session.id));
 	return workers.flatMap((worker) => (worker.sessionId === null || isGoneState(worker.state) || leads.has(worker.sessionId) ? [] : [worker.sessionId]));
 };
 

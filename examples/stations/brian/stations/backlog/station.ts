@@ -8,7 +8,9 @@ import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commen
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
-import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, finishedSpecConversations, isSpecConversation, wearingTicket, withConversations, type ConversationTicket } from "./conversation"
+import { createSessionRetirement, heldOnRoster, workerAboutOf } from "./lib/session-retirement"
+import { unsavedWorkIn } from "./lib/unsaved-work"
+import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, heldSpecConversations, isSpecConversation, wearingTicket, withConversations, type ConversationTicket } from "./conversation"
 import { isSpeccedOnSource } from "./rules"
 import { backlogDrawOf } from "./draw"
 import { filterChosen, ticketScopeFile, type TicketScope } from "./filters"
@@ -156,7 +158,7 @@ const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => n
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings, seams: BacklogSeams) => {
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
-  const { delegation, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, idleClones: "reclaim", ...seams.workers })
+  const { delegation, roster, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, idleClones: "reclaim", finishedPrs: "station", ...seams.workers })
   const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })
@@ -554,8 +556,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const subject = standing.subjectOf(id)
     return standing.isFinished(id) || (subject !== undefined && isSpeccedOnSource(subject))
   }
-  const archiveFinishedSpecs = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
-    await Promise.allSettled(finishedSpecConversations(ctx.sessions, isFinishedTicket(standing), now()).map((id) => tend.sessions.archive(id)))
+  const retirement = createSessionRetirement({ station: stationId, now, warn: logLine })
+  const retireSessions = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
+    const builders = heldOnRoster(ctx.sessions, await roster.entries(), (entry, session) => ({ isSettled: delegation.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: [] }))
+    const runner = profile.execution.commands(tend)
+    await retirement.pass(tend, { held: [...heldSpecConversations(ctx.sessions, isFinishedTicket(standing)), ...builders], lead: ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, unsavedIn: (clone) => unsavedWorkIn(runner, clone) })
   }
   const specOwedSpecs = async (standing: Store) => {
     for (const owed of standing.io.owedSpecs.due()) await specOwed(standing, owed)
@@ -652,7 +657,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
             await waits("reading the facets", () => refreshFacets())
             await waits("reading the ticket index", () => refreshIndex())
             await waits("speccing owed specs", () => specOwedSpecs(standing))
-            await waits("archiving finished spec conversations", () => archiveFinishedSpecs(standing, tend as BacklogTend, ctx))
+            await waits("archiving finished sessions", () => retireSessions(standing, tend as BacklogTend, ctx))
             await writes("ticking the store", () => standing.tick())
             await writes("pruning intents", () => standing.pruneIntents())
             const index = await writes("publishing", () => publish(standing, ctx))

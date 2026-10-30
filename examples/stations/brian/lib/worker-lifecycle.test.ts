@@ -665,7 +665,7 @@ describe("the naming controller", () => {
 			] }),
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 		const tend = { sessions, manage: (start: () => { result: Promise<unknown> }) => start().result } as unknown as WorkerTend
-		const delegation = createWorkerDelegation({ releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [], createSlot: fixture.io.newId,
+		const delegation = createWorkerDelegation({ finishedPrs: "archive", releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [], createSlot: fixture.io.newId,
 			roster: roster as never,
 			cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,

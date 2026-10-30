@@ -7,6 +7,10 @@ import { isExited } from "./session-life";
 
 export const PR_LOOKUP_INTERVAL_MS = 10 * 60_000;
 
+/** Who archives a Worker whose PR merged or closed: the delegation itself,
+ *  or the station, whose own retirement reads `hasFinishedPr`. */
+export type FinishedPrs = "archive" | "station";
+
 type BoardSession = { id: string; alive: boolean; conversation?: { status: string } };
 
 type ArchivingTend = { sessions: { archive(id: string): Promise<void> } };
@@ -16,8 +20,9 @@ type CloneWorkspace = { cwd: string; repository: string };
 const cloneOf = (entry: RosterEntry): CloneWorkspace | undefined =>
 	entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited" ? entry.workspace : undefined;
 
-export const createFinishedPrArchive = ({ catalog, now }: { catalog: ManagedRepositories; now: () => string }) => {
+export const createFinishedPrArchive = ({ catalog, now, finishedPrs }: { catalog: ManagedRepositories; now: () => string; finishedPrs: FinishedPrs }) => {
 	const lookedUpAt = new Map<string, number>();
+	const finishedSessions = new Set<string>();
 
 	const prRefOf = async (runner: ManagedCommandRunner, entry: RosterEntry, clone: CloneWorkspace): Promise<string | null> => {
 		if (entry.done?.pr != null) return String(entry.done.pr);
@@ -32,7 +37,7 @@ export const createFinishedPrArchive = ({ catalog, now }: { catalog: ManagedRepo
 		return state === "MERGED" || state === "CLOSED";
 	};
 
-	return async (tend: ArchivingTend, runner: ManagedCommandRunner, sessions: readonly BoardSession[], entries: readonly RosterEntry[]): Promise<void> => {
+	const pass = async (tend: ArchivingTend, runner: ManagedCommandRunner, sessions: readonly BoardSession[], entries: readonly RosterEntry[]): Promise<void> => {
 		const at = Date.parse(now());
 		const board = new Map(sessions.map((session) => [session.id, session]));
 		for (const entry of entries) {
@@ -44,7 +49,13 @@ export const createFinishedPrArchive = ({ catalog, now }: { catalog: ManagedRepo
 			if (last !== undefined && at - last < PR_LOOKUP_INTERVAL_MS) continue;
 			lookedUpAt.set(entry.slot, at);
 			const done = await finished(runner, entry, clone).catch(() => false);
-			if (done) await tend.sessions.archive(session.id).catch(() => undefined);
+			if (done) finishedSessions.add(session.id);
+			if (done && finishedPrs === "archive") await tend.sessions.archive(session.id).catch(() => undefined);
 		}
 	};
+
+	/** Whether the PR of the Worker in this session merged or closed, as the last lookup found it. */
+	const hasFinishedPr = (sessionId: string): boolean => finishedSessions.has(sessionId);
+
+	return { pass, hasFinishedPr };
 };

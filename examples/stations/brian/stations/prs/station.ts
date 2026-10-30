@@ -1,4 +1,7 @@
 
+import { createSessionRetirement, heldOnRoster } from "./lib/session-retirement";
+import { unsavedWorkIn } from "./lib/unsaved-work";
+import { knownOfPrWorker } from "./retirement";
 import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
@@ -151,7 +154,7 @@ const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
-	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", ...seams });
+	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", finishedPrs: "station", ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const stationId = profile.state.stationId("prs");
 	const backlogStationId = profile.state.stationId("backlog");
@@ -395,6 +398,20 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await lead.mailTrouble(tend, ctx.sessions, leadClone(tend), body, requestId);
 	};
 
+	const retirement = createSessionRetirement({ station: stationId, now, warn: (line) => console.warn(`[prs] ${line}`) });
+	const ranBy = (standing: Store, sessionId: string) => {
+		const owner = standing.subjectOfSession(sessionId);
+		const last = standing.lastAssignmentOf(sessionId);
+		if (last !== null) return last;
+		return owner === null ? null : { ...owner, head: standing.read().prs.find((pr) => pr.gh.number === owner.pr)?.gh.head ?? "" };
+	};
+	const retireSessions = async (tend: PrsTend, ctx: Activation["ctx"], standing: Store): Promise<void> => {
+		const prs = standing.read().prs;
+		const held = heldOnRoster(ctx.sessions, await roster.entries(), (entry, session) => knownOfPrWorker(prs, ranBy(standing, session.id), entry));
+		const runner = profile.execution.commands(tend);
+		await retirement.pass(tend, { held, lead: ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, unsavedIn: (clone) => unsavedWorkIn(runner, clone) });
+	};
+
 	const activationOf = (tend: Tend<PrsDraw, WorkerCard>, ctx: Activation["ctx"]): Activation => ({ tend: tend as PrsTend, ctx });
 
 	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
@@ -471,6 +488,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
 				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); }, async (repo, asked) => reads.people([...asked, ...(repo === repository ? standing.listed().flatMap(({ gh }) => [...gh.requestedReviewers, ...gh.approvals.map((approval) => approval.by), ...gh.changesRequestedAtHeadBy, ...gh.changesRequestedAtOlderHeadBy]) : [])]))));
+				await step("archiving finished sessions", quietly(retireSessions(tend as PrsTend, ctx, standing)));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);

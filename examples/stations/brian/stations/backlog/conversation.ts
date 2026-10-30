@@ -5,7 +5,7 @@ import type { Subject } from "./memory"
 import { refsOnTicket, type Project } from "./lib/projects"
 import type { IdentityChange } from "tend"
 import { isSameRef } from "./lib/same-ref"
-import { sessionLife, type LifeSession, type RowLife } from "./lib/session-life"
+import type { Held, RetiringSession } from "./lib/session-retirement"
 
 export const SPEC_CONVERSATION = "spec-conversation"
 
@@ -71,19 +71,15 @@ export const isSpecConversation = (session: Glance): boolean => conversationRefO
 export const conversationOn = (sessions: readonly Glance[], ticket: string): Glance | undefined =>
   sessions.find((session) => conversationRefOf(session)?.id === ticket)
 
-export const SPEC_CONVERSATION_IDLE_MS = 3 * 24 * 60 * 60 * 1000
-
-const MID_TURN: readonly RowLife[] = ["working", "stopping", "queued"]
-
-type SpecGlance = Glance & LifeSession & { alive: boolean; createdAt?: string; lastActiveAt?: string }
-
-const isIdle = (session: SpecGlance, now: number) => now - Date.parse(session.lastActiveAt ?? session.createdAt ?? "") >= SPEC_CONVERSATION_IDLE_MS
-
-export const finishedSpecConversations = (sessions: readonly SpecGlance[], isFinished: (ticket: string) => boolean, now: number): string[] =>
+/** Each spec conversation on the board, held for retirement: settled once
+ *  its filed ticket is finished. It works read-only in the shared checkout,
+ *  so it has no clone of its own to hold unsaved work. */
+export const heldSpecConversations = (sessions: readonly (Glance & RetiringSession)[], isFinished: (ticket: string) => boolean): Held[] =>
   sessions.flatMap((session) => {
     const ref = conversationRefOf(session)
-    if (ref === undefined || MID_TURN.includes(sessionLife(session))) return []
-    return isIdle(session, now) || (!ref.id.startsWith(NEW) && isFinished(ref.id)) ? [session.id] : []
+    if (ref === undefined) return []
+    const isNew = ref.id.startsWith(NEW)
+    return [{ session, isSettled: !isNew && isFinished(ref.id), about: isNew ? "a new ticket" : ref.id, clone: null }]
   })
 
 export const conversationsOf = (sessions: readonly Glance[]): ReadonlyMap<string, string> =>

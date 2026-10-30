@@ -60,7 +60,7 @@ const cardWorld = async () => {
 	const kit = conversationTestKit();
 	const requests = requestTestKit({ stations: ["workers", "pantry", "prs"], now: () => new Date(clock.now()).toISOString() });
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
-	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", now: clock.now });
+	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", finishedPrs: "archive", now: clock.now });
 	const checkout = join(scratch, "checkout");
 	await mkdir(checkout);
 	await writeFile(join(checkout, ".env"), "OTHER=1\n");
@@ -103,7 +103,7 @@ test("cloneFor prepares at the given branch and at the repository's default with
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
 	const prepared: unknown[] = [];
 	const workspaces = { prepare: async (input: unknown) => { prepared.push(input); return { checkout: "/clones/prepared" }; } };
-	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", now: Date.now, workspacesFor: () => workspaces as never });
+	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", finishedPrs: "archive", now: Date.now, workspacesFor: () => workspaces as never });
 	expect(await cloneFor({} as never, "slot-1", "monorepo", "feat/x")).toBe("/clones/prepared");
 	await cloneFor({} as never, "slot-1", "monorepo");
 	expect(prepared).toEqual([
@@ -174,7 +174,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 
 	const runs: Promise<unknown>[] = [];
 	const passing = new Proxy({ manage: (start: () => { result: Promise<unknown> }) => { const { result } = start(); runs.push(result); return result } }, { get: (target, key) => key in target ? target[key as keyof typeof target] : new Proxy({}, { get: () => async () => ({}) }) });
-	await createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", now: clock.now, workspacesFor: () => workspaces }).delegation.reconcile(passing as never, { sessions: [] });
+	await createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", finishedPrs: "archive", now: clock.now, workspacesFor: () => workspaces }).delegation.reconcile(passing as never, { sessions: [] });
 	await Promise.all(runs);
 	expect(await stat(checkout).then(() => "kept", () => "reclaimed")).toBe("reclaimed");
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });

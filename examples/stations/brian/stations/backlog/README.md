@@ -366,6 +366,14 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   awaits or starts, never another run's; there is no shared latest one.
   Each pass reads the source only for tickets holding one uncertain claim, and
   resolves it from the evidence found. The station's lead is here too.
+- **conversation.ts** — spec conversations, and how each is held for the
+  shared retirement (`lib/session-retirement.ts`): every pass archives a dead
+  spec conversation whose ticket is specced, done or gone, or that has not
+  moved for three days, and a dead builder whose PR merged or closed, whose
+  start was refused, or that has not moved for three days. The Backlog lead
+  and project leads never leave this way; a builder whose clone holds work
+  GitHub lacks stays, with one line on the Backlog lead's **Unsaved work**
+  board.
 - **station-lead.ts** — the Backlog lead, the shared `lib/lead` configured:
   one conversation named `Backlog lead`, wearing `{kind: "backlog-lead"}`
   and the shared `leads` ref, spawned by `lead` (or `resetLead`) or by the
