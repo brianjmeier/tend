@@ -42,6 +42,7 @@ fn route() -> Route {
 fn plan(can: Capabilities) -> LaunchPlan {
     LaunchPlan {
         cwd: PathBuf::from("/work"),
+        folder: PathBuf::from("/tend/conversations/session"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: route(),
