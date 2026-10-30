@@ -15,11 +15,6 @@ const OVERLOAD_FIRST: Duration = Duration::from_secs(15);
 const SERVER_ERROR_FIRST: Duration = Duration::from_mins(1);
 const RATE_LIMIT_HOLD: Duration = Duration::from_mins(5);
 
-/// Randomness, injected: a duration below `bound`.
-pub trait Dice: Send + Sync {
-    fn below(&self, bound: Duration) -> Duration;
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Retry {

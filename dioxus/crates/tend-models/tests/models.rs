@@ -32,11 +32,11 @@ fn claude() -> Route {
 }
 
 fn pi_base() -> Route {
-    route("pi", tag("tend-base"), "anthropic:claude-sonnet")
+    route("pi", tag("tend-base"), "anthropic/claude-sonnet")
 }
 
 fn pi_backup() -> Route {
-    route("pi", tag("tend-backup"), "deepseek:v4-flash")
+    route("pi", tag("tend-backup"), "deepseek/v4-flash")
 }
 
 fn window(name: &str) -> WindowName {
@@ -87,17 +87,6 @@ fn has(credentials: &[Route]) -> Vec<CredentialSetup> {
     credentials.iter().map(|on| CredentialSetup { account: Account::of(on), resets: Vec::new() }).collect()
 }
 
-/// Seeded randomness: a linear congruential walk from `seed`.
-struct Seeded(Mutex<u64>);
-
-impl Dice for Seeded {
-    fn below(&self, bound: Duration) -> Duration {
-        let mut state = self.0.lock().unwrap();
-        *state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-        Duration::from_millis((*state >> 33) % bound.as_millis() as u64)
-    }
-}
-
 struct Listed(Mutex<Result<Catalog, String>>);
 
 impl Catalogs for Listed {
@@ -111,7 +100,7 @@ const KEPT: &str = "/state/models.json";
 
 async fn models_on(world: &World, setup: Setup) -> Models {
     let catalogs = Arc::new(Listed(Mutex::new(Ok(Catalog::default()))));
-    Models::open(world.clone(), PathBuf::from(KEPT), setup, Arc::new(Seeded(Mutex::new(7))), catalogs).await.unwrap()
+    Models::open(world.clone(), PathBuf::from(KEPT), setup, catalogs).await.unwrap()
 }
 
 fn setup(ladders: Vec<Ladder>) -> Setup {
@@ -199,7 +188,7 @@ async fn the_landing_record_names_what_was_asked_where_it_landed_why_and_until_w
     models.moved(&s, &pi_base(), &pi_backup(), &Why::Left(ModelRefusal::RateLimited { resets: None }));
     let landing = models.land(&s, &pi_backup());
     assert_eq!((landing.requested.program.as_str(), landing.landed.program.as_str()), ("claude-code", "pi"), "the request is where it first left from");
-    assert_eq!((landing.reason, landing.landed.model.as_str()), (LandingReason::RateLimited, "deepseek:v4-flash"));
+    assert_eq!((landing.reason, landing.landed.model.as_str()), (LandingReason::RateLimited, "deepseek/v4-flash"));
     models.moved(&s, &pi_backup(), &claude(), &Why::Freed);
     assert_eq!(models.land(&s, &claude()).reason, LandingReason::AsAsked, "back home");
 }
@@ -265,7 +254,7 @@ async fn a_spawn_takes_its_serving_ladders_first_rung_or_its_credential_on_the_p
 // traces: D6 keep "a bare on_refusal keeps the current credential on the same program and is refused at write on another program"
 #[tokio::test]
 async fn a_bare_refusal_route_keeps_the_current_credential_and_is_refused_at_write_on_another_program() {
-    let bare = OnRefusal { program: program("pi"), credential: None, model: Some(ModelId::parse("deepseek:v4-flash").unwrap()), effort: None };
+    let bare = OnRefusal { program: program("pi"), credential: None, model: Some(ModelId::parse("deepseek/v4-flash").unwrap()), effort: None };
     assert_eq!(bare.from(&pi_base()).unwrap().credential, tag("tend-base"));
     let fake = World::fake();
     let models = models_on(&fake.world, setup(Vec::new())).await;
@@ -337,7 +326,7 @@ async fn no_rung_outside_a_scarfs_fence_is_walked_pinned_or_spawned_on() {
 #[tokio::test]
 async fn a_start_every_rung_refuses_is_held_naming_the_setting_until_the_settings_change() {
     let fake = World::fake();
-    let elsewhere = route("pi", tag("devbox-only"), "deepseek:v4-flash");
+    let elsewhere = route("pi", tag("devbox-only"), "deepseek/v4-flash");
     let models = models_on(&fake.world, setup(vec![ladder("main", vec![elsewhere.clone(), pi_base()], &["builder"])])).await;
     let builder = scarf("builder");
     assert_eq!(models.resolve_spawn(&builder, None, None).unwrap(), pi_base(), "the devbox's tag is passed over");
@@ -453,8 +442,8 @@ async fn the_landing_is_one_record_whose_until_says_sign_in_when_only_a_sign_in_
 #[tokio::test]
 async fn the_catalog_reads_as_it_last_did_when_it_cannot_be_read_now() {
     let fake = World::fake();
-    let listed = Arc::new(Listed(Mutex::new(Ok(Catalog { models: vec![(program("pi"), ModelId::parse("deepseek:v4-flash").unwrap())] }))));
-    let models = Models::open(fake.world.clone(), PathBuf::from(KEPT), Setup::default(), Arc::new(Seeded(Mutex::new(1))), listed.clone()).await.unwrap();
+    let listed = Arc::new(Listed(Mutex::new(Ok(Catalog { models: vec![(program("pi"), ModelId::parse("deepseek/v4-flash").unwrap())] }))));
+    let models = Models::open(fake.world.clone(), PathBuf::from(KEPT), Setup::default(), listed.clone()).await.unwrap();
     let first = models.catalog().await;
     *listed.0.lock().unwrap() = Err("Pi is not running".to_owned());
     assert_eq!(models.catalog().await, first);

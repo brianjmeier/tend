@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tend_programs::{At, Credential, CredentialName, ModelId, ModelRefusal, ProgramName, Route, SessionId, WindowName, World};
@@ -13,7 +14,7 @@ use tend_wire::next::{Answer, Done, Hand, Landing, LandingReason, ModelChoice, R
 use tend_world::{BoxFuture, Bytes};
 
 use crate::ledger::{Account, Ledger, Mark, Reset, mark_of};
-use crate::retry::{Dice, JITTER, Retry, RetryRecord, retry_of};
+use crate::retry::{JITTER, Retry, RetryRecord, retry_of};
 use crate::routing::{Decision, Fence, Kind, Ladder, LadderName, RoutingEvent, Standing, Walk, Why, decide};
 
 /// Home's routing settings as this machine holds them. Core ships none of their values.
@@ -91,7 +92,6 @@ struct State {
 pub struct Models {
     world: World,
     file: PathBuf,
-    dice: Arc<dyn Dice>,
     catalogs: Arc<dyn Catalogs>,
     state: Mutex<State>,
 }
@@ -102,7 +102,7 @@ fn refused(kind: RefusalKind, why: impl Into<String>) -> Refusal {
 
 impl Models {
     /// Home's setup, and what `file` kept from before a restart.
-    pub async fn open(world: World, file: PathBuf, setup: Setup, dice: Arc<dyn Dice>, catalogs: Arc<dyn Catalogs>) -> io::Result<Models> {
+    pub async fn open(world: World, file: PathBuf, setup: Setup, catalogs: Arc<dyn Catalogs>) -> io::Result<Models> {
         let kept = match world.files.read(&file).await {
             Ok(bytes) => serde_json::from_slice::<Kept>(&bytes).map_err(io::Error::other)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => Kept::default(),
@@ -117,7 +117,7 @@ impl Models {
             held: BTreeMap::new(),
             catalog: Catalog::default(),
         };
-        Ok(Models { world, file, dice, catalogs, state: Mutex::new(state) })
+        Ok(Models { world, file, catalogs, state: Mutex::new(state) })
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -379,7 +379,10 @@ impl Models {
     /// The decision, a retry not made among them, is kept across restarts for its diagnostics.
     pub async fn retry(&self, session: &SessionId, refusal: &ModelRefusal, retried: u32) -> io::Result<Retry> {
         let now = self.world.clock.wall();
-        let decision = retry_of(refusal, retried, now, self.dice.below(JITTER));
+        let mut drawn = [0; 8];
+        self.world.random.fill(&mut drawn);
+        let jitter = Duration::from_millis(u64::from_le_bytes(drawn) % JITTER.as_millis() as u64);
+        let decision = retry_of(refusal, retried, now, jitter);
         let record = RetryRecord { at: now, refusal: refusal.clone(), retried, decision: decision.clone() };
         self.state().retries.insert(session.clone(), record);
         self.keep().await?;

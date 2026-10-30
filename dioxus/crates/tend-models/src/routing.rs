@@ -90,9 +90,9 @@ pub struct Fence {
     pub deny_providers: Vec<String>,
 }
 
-/// The provider a model belongs to: what its id names before the first `:` (an id holds no `/`).
+/// The provider a model belongs to: what its id names before the first `/`, as Pi and OpenCode name it.
 pub fn provider_of(model: &ModelId) -> Option<&str> {
-    model.as_str().split_once(':').map(|(provider, _)| provider)
+    model.as_str().split_once('/').map(|(provider, _)| provider)
 }
 
 impl Fence {
