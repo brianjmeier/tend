@@ -12,7 +12,7 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::executor::block_on;
 use serde_json::{Value, json};
-use tend_repo::{Branch, FakeRepo, RefName, Remote, Repo};
+use tend_repo::{Branch, CommitId, FakeRepo, RefName, Remote, Repo};
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, fixture};
 use tend_sdk::{
@@ -474,4 +474,131 @@ fn a_named_step_answers_its_works_value() {
     let rt = edge.runtime(vec![fixture::toolset(vec![pulls])], vec![builder()]);
 
     assert_eq!(block_on(rt.call(session("s1", "builder"), &id("forge.pulls"), json!({}))), done("read", 4));
+}
+
+// T13 → D3 (fd67d6cf7's Must keep): a push names only the branch its caller's worktree holds, as
+// the repository port lists it; D3 is the one place that judges it, so T13 hands any ref on.
+
+fn leased_pusher() -> Arc<dyn Tool> {
+    fixture::tool("push", |cx, input| {
+        async move {
+            let to = RefName::parse(input["to"].as_str().unwrap()).unwrap();
+            let lease = input["lease"].as_str().map(|tip| CommitId::parse(tip).unwrap());
+            cx.push(Push { to, lease }).await
+        }
+        .boxed()
+    })
+}
+
+fn squasher() -> Arc<dyn Tool> {
+    fixture::tool("squash", |cx, _| async move { cx.squash(Branch::parse("main").unwrap(), "One change".to_owned()).await }.boxed())
+}
+
+fn push_scarf() -> Scarf {
+    fixture::scarf("builder", &["push", "squash"], Vec::new())
+}
+
+#[test]
+fn a_push_to_any_ref_but_the_worktrees_own_branch_is_denied_naming_that_branch_and_never_sent() {
+    let edge = Edge::allowing();
+    let main_tip = edge.repo.serve(&remote());
+    let (mine, theirs): (PathBuf, PathBuf) = ("/w/mine".into(), "/w/theirs".into());
+    worktree(&edge.repo, &mine, &Branch::parse("feature").unwrap());
+    worktree(&edge.repo, &theirs, &Branch::parse("other").unwrap());
+    edge.roster.put(entry("s1", "builder", "garden", Some(&mine)));
+    edge.roster.put(entry("s2", "builder", "garden", Some(&theirs)));
+    let rt = edge.runtime(vec![fixture::toolset(vec![leased_pusher()])], vec![push_scarf()]);
+
+    for to in ["refs/tend/stash", "refs/heads/other", "refs/tags/v1", "refs/heads/main"] {
+        let answer = block_on(rt.call(session("s1", "builder"), &id("push"), json!({"to": to})));
+
+        assert_eq!(kind(&answer), Some(&RefusalKind::Denied), "{to}: {answer:?}");
+        assert!(why(&answer).contains("feature"), "{to}: the refusal names the branch it may push: {answer:?}");
+        let before = (to == "refs/heads/main").then(|| main_tip.clone());
+        assert_eq!(edge.repo.tip(&remote(), &RefName::parse(to).unwrap()), before, "{to} reached the remote");
+    }
+    assert!(edge.repo.tip(&remote(), &RefName::parse("refs/heads/feature").unwrap()).is_none());
+}
+
+#[test]
+fn a_push_from_a_worktree_the_repository_does_not_list_is_refused_and_never_sent() {
+    let edge = Edge::allowing();
+    edge.repo.serve(&remote());
+    edge.roster.put(entry("s1", "builder", "garden", Some(Path::new("/w/unlisted"))));
+    let rt = edge.runtime(vec![fixture::toolset(vec![leased_pusher()])], vec![push_scarf()]);
+
+    let answer = block_on(rt.call(session("s1", "builder"), &id("push"), json!({"to": "refs/heads/feature"})));
+
+    assert!(matches!(answer, Answer::Refused(_)), "{answer:?}");
+    assert!(edge.repo.tip(&remote(), &RefName::parse("refs/heads/feature").unwrap()).is_none());
+}
+
+#[test]
+fn a_push_hands_its_lease_on_so_a_squashed_branch_replaces_the_tip_it_last_pushed() {
+    let edge = Edge::allowing();
+    edge.repo.serve(&remote());
+    let at: PathBuf = "/w/a".into();
+    let feature = Branch::parse("feature").unwrap();
+    worktree(&edge.repo, &at, &feature);
+    edge.roster.put(entry("s1", "builder", "garden", Some(&at)));
+    let rt = edge.runtime(vec![fixture::toolset(vec![leased_pusher(), squasher()])], vec![push_scarf()]);
+    let me = || session("s1", "builder");
+    let to = json!({"to": "refs/heads/feature"});
+
+    assert!(matches!(block_on(rt.call(me(), &id("push"), to.clone())), Answer::Done(_)));
+    let pushed = edge.repo.tip(&remote(), &feature.refname()).unwrap();
+    edge.repo.commit(&at).unwrap();
+    assert!(matches!(block_on(rt.call(me(), &id("squash"), json!({}))), Answer::Done(_)));
+
+    assert_eq!(kind(&block_on(rt.call(me(), &id("push"), to))), Some(&RefusalKind::Denied), "a rewrite sent without a lease");
+    let leased = json!({"to": "refs/heads/feature", "lease": pushed.to_string()});
+    let answer = block_on(rt.call(me(), &id("push"), leased));
+
+    assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
+    assert_ne!(edge.repo.tip(&remote(), &feature.refname()), Some(pushed));
+}
+
+// T13 → D3: a squash goes to the repository port from the caller's worktree, as a push does.
+
+#[test]
+fn a_squash_rewrites_the_calling_sessions_worktree_into_one_commit() {
+    let edge = Edge::allowing();
+    edge.repo.serve(&remote());
+    let at: PathBuf = "/w/a".into();
+    worktree(&edge.repo, &at, &Branch::parse("feature").unwrap());
+    edge.repo.commit(&at).unwrap();
+    edge.roster.put(entry("s1", "builder", "garden", Some(&at)));
+    let rt = edge.runtime(vec![fixture::toolset(vec![squasher()])], vec![push_scarf()]);
+    assert_eq!(block_on(edge.repo.unpushed(&at)).unwrap().len(), 2);
+
+    let answer = block_on(rt.call(session("s1", "builder"), &id("squash"), json!({})));
+
+    assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
+    assert_eq!(block_on(edge.repo.unpushed(&at)).unwrap().len(), 1);
+}
+
+#[test]
+fn a_squash_by_a_hand_that_is_no_session_or_holds_no_worktree_is_refused_invalid() {
+    let edge = Edge::allowing();
+    let rt = edge.runtime(vec![fixture::toolset(vec![squasher()])], vec![push_scarf()]);
+    let tend = Caller { who: Hand::Tend, scarf: id("builder"), garden: id("garden") };
+
+    assert_eq!(kind(&block_on(rt.call(tend, &id("squash"), json!({})))), Some(&RefusalKind::Invalid));
+    assert_eq!(kind(&block_on(rt.call(session("s1", "builder"), &id("squash"), json!({})))), Some(&RefusalKind::Invalid));
+}
+
+#[test]
+fn a_squash_the_gate_is_still_deciding_is_queued_and_the_worktree_is_untouched() {
+    let edge = Edge::new(FakeJudge::answering(Judgment::Pending { why: "the safety reviewer is reading it".to_owned() }));
+    edge.repo.serve(&remote());
+    let at: PathBuf = "/w/a".into();
+    worktree(&edge.repo, &at, &Branch::parse("feature").unwrap());
+    edge.repo.commit(&at).unwrap();
+    edge.roster.put(entry("s1", "builder", "garden", Some(&at)));
+    let rt = edge.runtime(vec![fixture::toolset(vec![squasher()])], vec![push_scarf()]);
+
+    let answer = block_on(rt.call(session("s1", "builder"), &id("squash"), json!({})));
+
+    assert!(matches!(answer, Answer::Queued(_)), "{answer:?}");
+    assert_eq!(block_on(edge.repo.unpushed(&at)).unwrap().len(), 2);
 }
