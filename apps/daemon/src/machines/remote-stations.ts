@@ -1053,6 +1053,7 @@ export const createRemoteStationCoordinator = (options: {
   }
 
   const stations = new Map<string, HostedStation>()
+  const collectedSources = new Map<string, { readonly directory: string; readonly fingerprint: string; readonly files: readonly StationTransferFile[]; readonly transferDigest: string }>()
   const assertedSyncs = new Map<string, { readonly key: string; readonly client: DaemonChannelClient; readonly daemonInstance: string | undefined }>()
   const assertedKeyOf = (input: RemoteStationInput, transferDigest: string, publication: PublicationProvision | undefined): string => {
     const { carries: _carries, ...shipped } = input
@@ -1395,6 +1396,7 @@ export const createRemoteStationCoordinator = (options: {
 
   const retireStation = async (stationId: string, signal: AbortSignal, retain = false): Promise<boolean> => {
     carries.forget(stationId)
+    collectedSources.delete(stationId)
     assertedSyncs.delete(stationId)
     forgetRefusal(stationId)
     reached(stationId)
@@ -1536,22 +1538,23 @@ export const createRemoteStationCoordinator = (options: {
       if (stopped || !current()) return
       let files: StationTransferFile[] | undefined
       let transferDigest: string | undefined
-      if (options.collectSnapshot !== undefined) {
+      const unchanged = collectedSources.get(input.stationId)
+      if (unchanged?.directory === input.directory && unchanged.fingerprint === input.fingerprint) {
+        files = [...unchanged.files]
+        transferDigest = unchanged.transferDigest
+      } else if (options.collectSnapshot !== undefined) {
         let collectionError: unknown
         let movedTo: string | undefined
         for (let attempt = 0; attempt < 2; attempt += 1) {
           try {
             const candidate = await options.collectSnapshot(input.directory)
-            const candidateFiles = [...candidate.files]
-            const candidateDigest =
-              digestEncodedStationTransferFiles(candidateFiles)
-            if (candidateDigest !== candidate.transferDigest) continue
             if (candidate.fingerprint.whole !== input.fingerprint) {
               movedTo = candidate.fingerprint.whole
               continue
             }
-            files = candidateFiles
-            transferDigest = candidateDigest
+            files = [...candidate.files]
+            transferDigest = candidate.transferDigest
+            collectedSources.set(input.stationId, { directory: input.directory, fingerprint: input.fingerprint, files: candidate.files, transferDigest })
             break
           } catch (error) {
             collectionError = error

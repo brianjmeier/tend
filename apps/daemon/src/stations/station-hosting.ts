@@ -3082,7 +3082,7 @@ export const startStationHosting = (options: {
   const runPass = (run: () => Promise<void>): Promise<void> => {
     if (!admitting()) return Promise.resolve()
     if (current !== null) return current
-    const tracked: Promise<void> = admitHosting(run).then(markLive).finally(() => {
+    const tracked: Promise<void> = admitHosting(() => (options.mainThread ?? UNWATCHED).during("hosting stations pass", run)).then(markLive).finally(() => {
       if (current === tracked) current = null
     })
     current = tracked

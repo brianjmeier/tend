@@ -1,3 +1,4 @@
+import type { MainThreadWatch } from "../runtime/main-thread-watch"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { StationBuilding } from "./station-building"
@@ -189,7 +190,7 @@ const openWorld = async (
   return { stationsRoot, nativeStationsRoot, stateDirectory, writer, host, sessions, grantStore, grantJournal, clock: fixtureClock }
 }
 
-const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"], changes?: StationChangeLog, openSourceFilesystem?: () => StationSourceFilesystem) => {
+const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"], changes?: StationChangeLog, openSourceFilesystem?: () => StationSourceFilesystem, mainThread?: MainThreadWatch) => {
   const root = await temporary.create("tend-hosting-queued-")
   const stationsRoot = join(root, "stations")
   const stateDirectory = join(root, "state")
@@ -231,6 +232,7 @@ const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"],
     remoteStations,
     changes,
     openSourceFilesystem,
+    ...(mainThread === undefined ? {} : { mainThread }),
   })
   running.push({ host, writer })
   return {
@@ -634,6 +636,23 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
   await world.host.tick()
   expect(treeReads).toBeGreaterThan(readsAfterFirstTick)
   expect(shipped.find(s => s.directoryName === "plain")?.source?.sourceDigest).not.toBe(firstDigest)
+})
+
+test("each hosting pass runs under its name on the main-thread watch, with the remote sync inside it", async () => {
+  const named: string[] = []
+  const mainThread: MainThreadWatch = { during: (operation, work) => { named.push(operation); return work() }, stop: () => {} }
+  const syncedWithin: string[][] = []
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
+    syncStation: async () => { syncedWithin.push([...named]) },
+    releaseStation: async () => {}, removeStation: async () => true,
+    setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+  }, undefined, undefined, mainThread)
+  await writeStationDirectory(world.stationsRoot, "plain", sshStationSource("plain", "Plain", "isolated"))
+  named.splice(0)
+  await world.host.tick()
+  expect(named).toContain("hosting stations pass")
+  expect(syncedWithin.at(-1)).toContain("hosting stations pass")
 })
 
 test("the sync carries the station's change log bounded to what a hosting daemon accepts: a log past the wire cap ships its newest entries and its first, decodable on the other side", async () => {

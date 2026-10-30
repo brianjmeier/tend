@@ -44,12 +44,14 @@ import {
 import {
   StationSourceFailure,
   type StationTransferFile,
+  type StationTransferSnapshot,
 } from "../stations/station-discovery"
 import { carriedTreeDigest, fingerprintCarriedTree, sha256Hex, nodeCarriedFiles } from "../stations/carried-tree"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { bootTestHosting, collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-stations"
+import type { RemoteStationInput } from "./remote-station-types"
 import {
   createPackagedLinuxArtifactDescriptorReader,
   createRemoteStationCoordinator,
@@ -1907,6 +1909,7 @@ const fakeWorld = (
   activeFingerprints: Array<string | null>,
   options?: {
     collectFiles?: () => Promise<StationTransferFile[]>
+    collectSnapshot?: (directory: string) => Promise<StationTransferSnapshot>
     skew?: RemoteMachineHandle["skew"]
     streamEndsImmediately?: boolean
     askRefusal?: () => Error
@@ -2026,11 +2029,39 @@ const fakeWorld = (
     gateway,
     merger,
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
+    ...(options?.collectSnapshot === undefined ? {} : { collectSnapshot: options.collectSnapshot }),
     sleep: options?.sleep ?? (async () => {}),
   })
   const dropOnly = (): void => { dropStream?.() }
   return { calls, deadlines, coordinator, merger, logged, streamOpened, reconnect, dropOnly }
 }
+
+test("an unchanged station is collected once across passes, and a changed one once more with the worker's digest", async () => {
+  const collected: string[] = []
+  let fingerprint = "fp-1"
+  const world = fakeWorld([], {
+    collectSnapshot: async () => {
+      collected.push(fingerprint)
+      return {
+        files: [{ path: "tend.station.ts", contents: Buffer.from(fingerprint).toString("base64") }],
+        fingerprint: { whole: fingerprint, activation: `activation-${fingerprint}` },
+        transferDigest: `worker-digest-${fingerprint}`,
+      }
+    },
+  })
+  const input = (): RemoteStationInput => ({ directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [], fingerprint })
+  try {
+    for (let pass = 0; pass < 3; pass += 1) await world.coordinator.syncStation(input())
+    expect(collected).toEqual(["fp-1"])
+
+    fingerprint = "fp-2"
+    for (let pass = 0; pass < 3; pass += 1) await world.coordinator.syncStation(input())
+    expect(collected).toEqual(["fp-1", "fp-2"])
+    expect(world.calls.filter(call => call.name === "host.activate").map(call => call.input.transferDigest))
+      .toEqual(["worker-digest-fp-1", "worker-digest-fp-2"])
+  } finally { await world.coordinator.stop() }
+})
 
 test("a source transfer rides the upload deadline, not the control-command budget", async () => {
   const world = fakeWorld([null])
