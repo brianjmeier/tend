@@ -927,6 +927,47 @@ fn a_shared_database_nobody_leases_stops_after_thirty_idle_minutes_keeping_its_d
 }
 
 #[test]
+fn the_disk_wait_never_puts_away_a_database_whose_stop_is_still_running() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let lease = ready(&p, &alpha);
+    done(release(&alpha, &lease));
+    p.script("supabase", Script::Runs);
+    p.garden.world().clock.advance(Duration::from_secs(30 * 60));
+    p.pass(&alpha.cx);
+    p.script("df", df(LOW));
+    let late = p.worker_with("late", None, &["20260101000000_late.sql"]);
+    ask(&late, json!({ "needs": "db" }));
+
+    let passed = done(p.pass(&late.cx));
+
+    assert!(passed["pass"].as_str().is_some_and(|did| did.contains("nothing Pantry holds can be freed")), "{passed:?}");
+    let put_away = p.garden.world().processes.ran().into_iter().filter(|cmd| cmd.args.iter().any(|arg| arg == "--no-backup")).count();
+    assert_eq!(put_away, 0, "the stopping database is left to its stop");
+}
+
+#[test]
+fn the_disk_wait_frees_nothing_while_running_and_starting_databases_fill_the_pool() {
+    let p = Pantry::new();
+    p.garden.choose(id("databases.maxRunning"), json!(2));
+    let alpha = p.worker("alpha");
+    let lease = ready(&p, &alpha);
+    done(release(&alpha, &lease));
+    p.script("supabase", Script::Runs);
+    let beta = p.worker_with("beta", None, &["20260101000000_beta.sql"]);
+    ask(&beta, json!({ "needs": "db" }));
+    p.pass(&beta.cx);
+    p.script("df", df(LOW));
+    let gamma = p.worker_with("gamma", None, &["20260101000000_gamma.sql"]);
+    ask(&gamma, json!({ "needs": "db" }));
+
+    p.pass(&gamma.cx);
+
+    let put_away = p.garden.world().processes.ran().into_iter().filter(|cmd| cmd.args.iter().any(|arg| arg == "--no-backup")).count();
+    assert_eq!(put_away, 0, "alpha's idle database stays while beta's start holds the second place");
+}
+
+#[test]
 fn a_database_given_back_before_it_starts_idles_from_its_start() {
     let p = Pantry::new();
     let clock = &p.garden.world().clock;
