@@ -1,5 +1,6 @@
 import type { AgentChoice, AgentModelCatalog, AgentModelCatalogRow, ModelPrice } from "../../../../packages/tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../../packages/tend/src/agent-model"
+import { SUBSCRIPTION_PROVIDERS } from "../../../../packages/tend/src/program-accounts"
 
 export type StationModelGate = {
   readonly title: string
@@ -20,6 +21,9 @@ const dollars = (amount: number): string => {
   return `$${Number(fixed) === amount ? fixed : String(amount)}`
 }
 
+const isSubscriptionModel = (model: string): boolean =>
+  SUBSCRIPTION_PROVIDERS.some((provider) => model.startsWith(`${provider}/`))
+
 export const catalogRowOf = (catalog: Pick<AgentModelCatalog, "rows"> | undefined, model: string): AgentModelCatalogRow | undefined =>
   catalog?.rows.find(candidate => candidate.value === model || candidate.resolves === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
 
@@ -28,6 +32,7 @@ export const modelAllowedFor = (
   model: string,
   row: PricedRow | undefined,
 ): ModelVerdict => {
+  if (isSubscriptionModel(model)) return ALLOWED
   const name = row?.name ?? model
   const cap = dollars(station.maxInputPerMillion)
   const input = row?.cost?.input ?? station.prices[model]?.input

@@ -140,7 +140,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly checkoutExists: (path: string) => Promise<boolean>;
 };
 
-export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["tag"] } };
+export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["home", "tag"] } };
 
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 const LOCK_KEEPER_REF = "prs-lock-keeper";

@@ -7139,6 +7139,36 @@ describe("a station's model price cap", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a conversation on pi·chatgpt switches only to openai-codex models, and its catalog marks the others refused", async () => {
+    const { writer, host, configured } = await cappedWorld()
+    const SUBSCRIPTION_REFUSAL = 'This conversation runs on pi · chatgpt: the account "chatgpt" is the ChatGPT subscription and runs only openai-codex models.'
+    const rows = [{ value: "litellm/openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna" }, { value: "openai-codex/gpt-6.1-sol", name: "GPT 6.1 Sol" }]
+    host.wireConversations({
+      configure: async (id: string, change: unknown) => { configured.push({ id, change }) },
+      agentInfo: async () => ({ status: "ok", models: { models: rows } }),
+    } as never)
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => {
+        if (station.id !== "workers") return station
+        const session = conversationSessionFor("workers")
+        return { ...station, sessions: [{ ...session, run: { ...session.run, configured: { account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" } } } }] }
+      }),
+    }))
+    const user = host.userVerbs()
+
+    await expect(user.configure({ id: "sess-workers", setting: "model", value: "litellm/openai/us/gpt-5.6-luna" })).rejects.toThrow(SUBSCRIPTION_REFUSAL)
+    await user.configure({ id: "sess-workers", setting: "model", value: "openai-codex/gpt-6.1-sol" })
+    expect(configured).toEqual([{ id: "sess-workers", change: { setting: "model", value: "openai-codex/gpt-6.1-sol" } }])
+
+    const answer = await user.agentInfo({ id: "sess-workers" })
+    expect((answer.models as { models: unknown[] }).models).toEqual([
+      { value: "litellm/openai/us/gpt-5.6-luna", name: "GPT 5.6 Luna", refusal: SUBSCRIPTION_REFUSAL },
+      { value: "openai-codex/gpt-6.1-sol", name: "GPT 6.1 Sol" },
+    ])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("the station's catalog rows carry each refused model's reason", async () => {
     const { writer, host } = await cappedWorld()
     const answer = await host.verbsFor("planner").models({ stationId: "planner", program: "pi" })

@@ -43,7 +43,7 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[] };
 
 export const SAFETY_MODELS = {
 	maxInputPerMillion: 0.5,
@@ -53,15 +53,20 @@ export const SAFETY_MODELS = {
 	],
 } as const;
 
+/** pi on the ChatGPT subscription: it costs no per-token spend, so Tend lets it past the price ceiling. */
+export const SAFETY_SUBSCRIPTION_DEFAULT = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" }, effort: "high" } as const;
+
 // USD per 1M tokens, from the litellm provider's rows in ~/.pi/agent/models.json (26 Oct 2026).
 export const SAFETY_PRICES = {
 	"litellm/openai/us/gpt-5.6-luna": { input: 0.2, output: 1.2 },
 	"litellm/fireworks/global/deepseek-v4-1-flash": { input: 0.22, output: 0.66 },
 } as const;
 
-const safetyModelsFor = (keys: readonly string[]) => {
+const safetyModelsFor = (keys: readonly string[], subscriptionProviders: readonly string[]) => {
 	if (!keys.includes("maxInputPerMillion") || !keys.includes("defaults")) return {};
-	return { models: keys.includes("prices") ? { ...SAFETY_MODELS, prices: SAFETY_PRICES } : SAFETY_MODELS };
+	const isSubscriptionKnown = subscriptionProviders.includes(SAFETY_SUBSCRIPTION_DEFAULT.model.provider);
+	const models = isSubscriptionKnown ? { ...SAFETY_MODELS, defaults: [SAFETY_SUBSCRIPTION_DEFAULT, ...SAFETY_MODELS.defaults] } : SAFETY_MODELS;
+	return { models: keys.includes("prices") ? { ...models, prices: SAFETY_PRICES } : models };
 };
 
 type SafetyTend = Tend<SafetyDraw, unknown>;
@@ -338,7 +343,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [...REVIEWER_ACTIONS] }] : []),
 		},
 		checker: seams.checkerHooks.includes("gated") ? hearing : { check },
-		...safetyModelsFor(seams.stationModelsKeys),
+		...safetyModelsFor(seams.stationModelsKeys, seams.subscriptionProviders),
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {

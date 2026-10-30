@@ -233,3 +233,24 @@ test("a code still being checked replaces the code field with Checking the code�
   expect(within(row).getByLabelText("Sign-in code")).toBeDefined()
   expect(view.container.textContent).not.toContain("A newer sign-in replaced this one.")
 })
+
+test("Pi offers the ChatGPT subscription beside its key tags: one press adds chatgpt, which reads as the subscription and signs in", async () => {
+  const { view, calls, rerender } = settingsOf([
+    { program: "pi", name: "own", state: "own" },
+    { program: "pi", name: "automations", state: "tag" },
+  ])
+  const pi = view.getByRole("region", { name: "Pi accounts" })
+
+  fireEvent.click(within(pi).getByRole("button", { name: "Add chatgpt · ChatGPT subscription" }))
+  await waitFor(() => expect(calls).toEqual([["add", "local", "pi", "chatgpt"]]))
+
+  rerender([
+    { program: "pi", name: "own", state: "own" },
+    { program: "pi", name: "automations", state: "tag" },
+    { program: "pi", name: "chatgpt", state: "signed-out" },
+  ])
+  const subscription = view.container.querySelector('[data-account-row="pi/chatgpt"]') as HTMLElement
+  expect(within(subscription).getByText("chatgpt · ChatGPT subscription")).toBeDefined()
+  expect(within(subscription).getByRole("button", { name: "Sign in" })).toBeDefined()
+  expect(within(view.getByRole("region", { name: "Pi accounts" })).queryByRole("button", { name: "Add chatgpt · ChatGPT subscription" })).toBeNull()
+})

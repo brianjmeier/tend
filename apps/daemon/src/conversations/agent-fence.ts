@@ -1,5 +1,5 @@
 import type { AgentChoice } from "../../../../packages/tend/src/index"
-import { routeCredentialKindOf } from "../../../../packages/tend/src/program-accounts"
+import { routeCredentialKindOf, subscriptionOf } from "../../../../packages/tend/src/program-accounts"
 import type { StationAgentsFence } from "../../../../packages/tend/src/station-config"
 
 /** What a station may run on; a fence that names no programs allows them all. */
@@ -18,6 +18,10 @@ export const allowed = (fence: Fence, route: AgentChoice): string | undefined =>
     return `${route.program} on ${kind === undefined ? `the credential "${route.account}"` : CREDENTIAL_WORDS[kind]} is outside its fence`
   }
   const provider = route.model !== undefined && "provider" in route.model ? route.model.provider : undefined
+  const subscription = subscriptionOf(route.program, route.account)
+  if (subscription !== undefined && provider !== subscription.provider) {
+    return `the account "${subscription.account}" is the ${subscription.label} and runs only ${subscription.provider} models`
+  }
   if (provider !== undefined && fence.providers?.deny?.includes(provider) === true) return `the provider "${provider}" is outside its fence`
   return undefined
 }

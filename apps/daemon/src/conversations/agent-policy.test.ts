@@ -280,6 +280,18 @@ describe("a leave", () => {
     expect(leaveFor(ladder, claude, { at: Date.parse("2026-09-30T14:00:00Z"), marks })).toEqual(claudeWork)
   })
 
+  test("a spent pi·chatgpt moves to the automations-key rung, and once its automatic retry clears the mark a wake brings it back", () => {
+    const sol: AgentChoice = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" }, effort: "xhigh" }
+    const automations: AgentChoice = { program: "pi", account: "automations", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } }
+    const spent = { at: AT, marks: [{ program: "pi", account: "chatgpt" }] }
+    expect(leaveFor([sol, automations], sol, spent)).toEqual(automations)
+
+    const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const wake = (ledger: ExhaustionLedger) => decide({ standing: { route: automations, home: { kind: "ladder", ladder: "prs" } }, event: { kind: "wake" }, ladder: { rungs: [sol, automations], rules }, fence: ALLOW_EVERYTHING, ledger })
+    expect(wake(spent)).toEqual({ kind: "stay" })
+    expect(wake({ at: AT, marks: [] })).toEqual({ kind: "move", to: sol, why: { kind: "freed" } })
+  })
+
   test("a mark without a reset holds until it is cleared", () => {
     expect(leaveFor(ladder, claude, { at: AT + 1e12, marks: [{ program: "claude-code", account: "work" }] })).toEqual(codex)
   })
@@ -393,6 +405,13 @@ describe("a spawn resolves at the boundary", () => {
       .toThrow('The station "PRs" may not run claude-code: the agent "claude-code" is outside its fence.')
     expect(() => resolveStationChoice(document, station("prs", fence), { program: "pi", account: "own" }))
       .toThrow('The station "PRs" may not run pi · litellm/anthropic/us/claude-opus-5-5 · medium: pi on its own sign-in is outside its fence.')
+  })
+
+  test("pi on the chatgpt subscription runs only openai-codex models: a litellm model refuses naming the account and its provider", () => {
+    const luna = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" }, effort: "high" }
+    expect(resolveStationChoice(document, station("shells"), luna)).toEqual(luna)
+    expect(() => resolveStationChoice(document, station("shells"), { program: "pi", account: "chatgpt", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } }))
+      .toThrow('The station "shells" may not run pi · litellm/openai/us/gpt-5.6-luna: the account "chatgpt" is the ChatGPT subscription and runs only openai-codex models.')
   })
 })
 

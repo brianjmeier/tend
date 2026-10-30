@@ -11,6 +11,7 @@ import { isAbsolute, join, normalize } from "node:path"
 import { TEND_PAGES_SKILL, TEND_PAGES_SKILL_NAME, TEND_SKILL, TEND_SKILL_NAME } from "../../../../packages/tend/src/agent-guidance"
 
 import { writeOwnerFile } from "../state/owner-file"
+import { PI_SIGN_IN_SCRIPT } from "./pi-sign-in"
 
 import { cliLauncherScript } from "../../../cli/src/cli-launch"
 import { readRepositorySource } from "../stations/read-source.macro" with { type: "macro" }
@@ -47,6 +48,7 @@ exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_direc
 export type MaterializedProgramAdapters = {
   readonly binDirectory: string
   readonly piExtensionPath: string
+  readonly piSignInPath: string
   readonly tendSkillDirectory: string
   readonly pagesSkillDirectory: string
 }
@@ -171,11 +173,16 @@ const hasExactPrivateContents = async (
   }
 }
 
+const PROGRAM_ADAPTERS_DIRECTORY = "program-adapters-v1"
+
+export const piSignInPathIn = (stateDirectory: string): string =>
+  join(stateDirectory, PROGRAM_ADAPTERS_DIRECTORY, "pi-sign-in.mjs")
+
 export const materializeProgramAdapters = async (options: {
   readonly stateDirectory: string
   readonly cliLaunch?: readonly string[]
 }): Promise<MaterializedProgramAdapters> => {
-  const directory = join(options.stateDirectory, "program-adapters-v1")
+  const directory = join(options.stateDirectory, PROGRAM_ADAPTERS_DIRECTORY)
   const binDirectory = join(directory, "bin")
   const piExtensionPath = join(directory, "pi-extension.ts")
   await ensurePrivateDirectory(directory)
@@ -186,6 +193,10 @@ export const materializeProgramAdapters = async (options: {
   const piShimPath = join(binDirectory, "pi")
   if (!(await hasExactPrivateContents(piShimPath, PI_SHIM, 0o700))) {
     await writeOwnerFile(piShimPath, PI_SHIM, 0o700)
+  }
+  const piSignInPath = piSignInPathIn(options.stateDirectory)
+  if (!(await hasExactPrivateContents(piSignInPath, PI_SIGN_IN_SCRIPT, 0o700))) {
+    await writeOwnerFile(piSignInPath, PI_SIGN_IN_SCRIPT, 0o700)
   }
   const skillsDirectory = join(directory, "skills")
   const tendSkillDirectory = join(skillsDirectory, TEND_SKILL_NAME)
@@ -208,7 +219,7 @@ export const materializeProgramAdapters = async (options: {
       await writeOwnerFile(tendLauncherPath, launcher, 0o700)
     }
   }
-  return { binDirectory, piExtensionPath, tendSkillDirectory, pagesSkillDirectory }
+  return { binDirectory, piExtensionPath, piSignInPath, tendSkillDirectory, pagesSkillDirectory }
 }
 
 export const assertEmbeddedProgramAdapterSources = () => {

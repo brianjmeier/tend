@@ -8,7 +8,7 @@ import { zellij } from "tend/terminals";
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
 import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
-import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_MODELS, SAFETY_STATION } from "./station";
+import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_MODELS, SAFETY_PRICES, SAFETY_STATION, SAFETY_SUBSCRIPTION_DEFAULT } from "./station";
 
 const HOME = "/Users/brian";
 const RULES = "/Users/brian/.pi/agent/permissions.json";
@@ -32,7 +32,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"]) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"]) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -55,6 +55,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		transcripts: new Map(),
 		checkerHooks,
 		stationModelsKeys,
+		subscriptionProviders,
 	});
 	const tend = {
 		draw: async (draw: unknown) => { drawn.push(draw); },
@@ -573,22 +574,23 @@ describe("a reviewer for each gated session", () => {
 		expect(spawned).toHaveLength(1);
 	});
 
-	test("Safety caps its model at $0.50 per 1M input tokens and declares in-cap defaults: Luna, then DeepSeek Flash, on Pi", () => {
+	test("Safety caps its model at $0.50 per 1M input tokens and starts on pi·chatgpt GPT 6 Luna at high thinking, then Luna and DeepSeek Flash on LiteLLM", () => {
 		const { station } = world({ [RULES]: PI_FILE });
 		expect(station.models).toMatchObject({
 			maxInputPerMillion: 0.5,
 			defaults: [
+				{ program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6-luna" }, effort: "high" },
 				{ program: "pi", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } },
 				{ program: "pi", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } },
 			],
 		});
 	});
 
-	test("Safety pins a price for every model it declares, so each passes its own cap with no catalog price", () => {
+	test("Safety pins a price for every LiteLLM model it declares, so each passes its own cap with no catalog price; the subscription rung needs none", () => {
 		const { station } = world({ [RULES]: PI_FILE });
 		const models = station.models!;
 		const prices = models.prices!;
-		for (const choice of models.defaults) {
+		for (const choice of models.defaults.filter((each) => each.account !== "chatgpt")) {
 			const model = choice.model as { provider: string; modelId: string };
 			const price = prices[`${model.provider}/${model.modelId}`];
 			expect(price).toBeDefined();
@@ -599,7 +601,12 @@ describe("a reviewer for each gated session", () => {
 
 	test("on a Tend that cannot take pinned prices, Safety declares its cap and defaults without them", () => {
 		const { station } = world({ [RULES]: PI_FILE }, new Map(), ["check", "gated"], ["maxInputPerMillion", "defaults"]);
-		expect(station.models).toEqual(SAFETY_MODELS);
+		expect(station.models).toEqual({ ...SAFETY_MODELS, defaults: [SAFETY_SUBSCRIPTION_DEFAULT, ...SAFETY_MODELS.defaults] });
+	});
+
+	test("on a Tend without subscription accounts, Safety declares today's LiteLLM defaults alone", () => {
+		const { station } = world({ [RULES]: PI_FILE }, new Map(), ["check", "gated"], ["maxInputPerMillion", "defaults", "prices"], []);
+		expect(station.models).toEqual({ ...SAFETY_MODELS, prices: SAFETY_PRICES });
 	});
 
 	test("on a Tend that admits no models section, Safety declares none and still loads", () => {

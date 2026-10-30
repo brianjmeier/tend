@@ -22,7 +22,7 @@ export const isFreeformOption = (option: string): boolean =>
   option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
-import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBodyWith, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBodyWith, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 import { providerReasonOf } from "./limit-words"
 import { countedCallsOf, type CodeModeRun } from "../../protocol/src/code-mode-run"
 import { PI_CODE_MODE } from "./agent-guidance"
@@ -920,15 +920,17 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   return { events, memo: { ...next, commands } }
 }
 
-type AccountRefusal = "none" | "budget" | "rate-limited" | "signed-out"
+type AccountRefusal = "none" | "budget" | "rate-limited" | "usage-limit" | "signed-out"
 
-const SIGNED_OUT = /^401\b|^your authentication token has expired\b/i
+const SIGNED_OUT = /^401\b|^your authentication token has expired\b|^OAuth refresh failed\b/i
+const SUBSCRIPTION_SPENT = /^You have hit your ChatGPT usage limit\b/
 const RATE_LIMITED = /^429\b/
 const BUDGET_SPENT = /ExceededBudget|Budget has been exceeded/
 
 const accountRefusalOf = (message: Record<string, unknown>): AccountRefusal => {
   const error = message.stopReason === "error" ? stringOf(message.errorMessage) ?? "" : ""
   if (SIGNED_OUT.test(error)) return "signed-out"
+  if (SUBSCRIPTION_SPENT.test(error)) return "usage-limit"
   if (!RATE_LIMITED.test(error)) return "none"
   return BUDGET_SPENT.test(error) ? "budget" : "rate-limited"
 }
@@ -945,6 +947,7 @@ const SPENT_LIMIT = { exhausted: true, resetsAtSeconds: undefined, utilization: 
 const LEFT_BY: Readonly<Record<Exclude<AccountRefusal, "none">, ConversationEvent>> = Object.freeze({
   budget: { kind: "limit", limit: usageLimitOf("Pi", BUDGET_WINDOW, SPENT_LIMIT), isTurnRefused: true },
   "rate-limited": { kind: "limit", limit: { ...usageLimitOf("Pi", RATE_LIMITED_WINDOW, SPENT_LIMIT), detail: "Pi's provider is rate limiting it." }, isTurnRefused: true },
+  "usage-limit": { kind: "limit", limit: { ...usageLimitOf("Pi", UNNAMED_LIMIT_WINDOW, SPENT_LIMIT), detail: "Pi's ChatGPT subscription usage limit is reached." }, isTurnRefused: true },
   "signed-out": { kind: "limit", limit: { ...usageLimitOf("Pi", SIGNED_OUT_WINDOW, SPENT_LIMIT), detail: "Pi is signed out." }, isTurnRefused: true },
 })
 

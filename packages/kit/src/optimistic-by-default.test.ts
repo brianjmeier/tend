@@ -38,6 +38,7 @@ const TRY_AGAIN_LEDGER: Readonly<Record<string, number>> = {
   "packages/renderer/src/sessions/SessionSurface.tsx": 1,
   "packages/renderer/src/shell/PhoneSettings.tsx": 1,
   "packages/tend/src/codex-transport.fixtures.ts": 1,
+  "packages/tend/src/pi-transport.fixtures.ts": 1,
 }
 
 const isSource = (path: string): boolean =>

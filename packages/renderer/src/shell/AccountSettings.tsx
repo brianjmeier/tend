@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, StateDot, type DotState } from "../../../kit/src/index"
 import { SIGNED_OUT_WINDOW } from "../../../tend/src/handle"
-import { credentialKindOf, isHomeProgram, OWN_ACCOUNT, PROGRAM_ACCOUNTS } from "../../../tend/src/program-accounts"
+import { ACCOUNT_PROGRAMS, credentialKindOf, isHomeProgram, OWN_ACCOUNT, PROGRAM_ACCOUNTS, subscriptionOf, type Subscription } from "../../../tend/src/program-accounts"
 import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
@@ -16,7 +16,14 @@ const SIGN_IN_POLL_MS = 2_000
 
 export const FIRST_ACCOUNT_WORDS = "First signed-in account"
 
+const subscriptionWordsOf = (subscription: Subscription): string => `${subscription.account} · ${subscription.label}`
+
+const subscriptionsOf = (program: string): readonly Subscription[] =>
+  PROGRAM_ACCOUNTS.flatMap((kind) => kind.program === program && kind.kind === "home" && kind.subscription !== null ? [kind.subscription] : [])
+
 export const accountWordsOf = (program: string, name: string): string => {
+  const subscription = subscriptionOf(program, name)
+  if (subscription !== undefined) return subscriptionWordsOf(subscription)
   if (name !== OWN_ACCOUNT) return name
   return isHomeProgram(program) ? FIRST_ACCOUNT_WORDS : "This machine's sign-in"
 }
@@ -55,7 +62,7 @@ const exhaustedWordsOf = (exhausted: NonNullable<AgentAccountRow["exhausted"]>, 
   return [limitKindWordsOf(exhausted), frees, tries, exhausted.reason ?? ""].filter((words) => words !== "").join(" · ")
 }
 
-const credentialWordsOf = (program: string): string => (credentialKindOf(program) === "tag" ? "key tag" : "account")
+const credentialWordsOf = (program: string): string => (credentialKindOf(program, undefined) === "tag" ? "key tag" : "account")
 
 const accountKeyOf = (row: Pick<AgentAccountRow, "program" | "name">): string => `${row.program}/${row.name}`
 
@@ -181,20 +188,23 @@ export function AccountSettings({
     setAdding(program)
   }
 
-  const add = (program: string) => {
-    const typed = name.trim()
-    if (typed === "") return
-    void run(`add:${program}`, () => agents.addAccount(machine, program, typed), "Tend could not add the account.").then((added) => {
+  const addNamed = (program: string, named: string) => {
+    void run(`add:${program}`, () => agents.addAccount(machine, program, named), "Tend could not add the account.").then((added) => {
       if (!added) return
       setAdding(null)
       onChanged()
     })
   }
 
+  const add = (program: string) => {
+    const typed = name.trim()
+    if (typed !== "") addNamed(program, typed)
+  }
+
   const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
   const inset = phone ? "pl-4" : "pl-[22px]"
   const pressSize = phone ? "touch" : "sm"
-  const programs = PROGRAM_ACCOUNTS.map((kind) => kind.program)
+  const programs = ACCOUNT_PROGRAMS
   const shown = shownAccountsOf(accounts)
 
   const checkingPanel = (account: AgentAccountRow, checking: Checking) => (
@@ -324,9 +334,16 @@ export function AccountSettings({
                 <IconButton name="x" label={`Cancel the new ${programLabel(program)} ${credentialWordsOf(program)}`} size={13} box={24} tone="faint" onClick={() => setAdding(null)} />
               </>
             ) : (
-              <Press kind="quiet" size={pressSize} icon="plus" onClick={() => openAdding(program)}>
-                Add {credentialWordsOf(program)}
-              </Press>
+              <>
+                <Press kind="quiet" size={pressSize} icon="plus" onClick={() => openAdding(program)}>
+                  Add {credentialWordsOf(program)}
+                </Press>
+                {subscriptionsOf(program).filter((subscription) => !accounts.some((account) => account.program === program && account.name === subscription.account)).map((subscription) => (
+                  <Press key={subscription.account} kind="quiet" size={pressSize} icon="plus" busy={busy === `add:${program}`} onClick={() => addNamed(program, subscription.account)}>
+                    Add {subscriptionWordsOf(subscription)}
+                  </Press>
+                ))}
+              </>
             )}
           </div>
         </section>

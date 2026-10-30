@@ -17,16 +17,25 @@ export type CredentialAvailability = { readonly kind: "scheduled"; readonly wind
 
 export type HeldElsewhereMarker = { readonly file: string; readonly key: string }
 
+/** The one account a subscription home serves, the model provider it runs
+ *  only, and its words beside the account's name. */
+export type Subscription = { readonly account: string; readonly provider: string; readonly label: string }
+
+/** What an account home links from the program's primary home: the named
+ *  entries, or every entry but the named ones. */
+export type SharedWithPrimary = { readonly entries: readonly string[] } | { readonly allExcept: readonly string[] }
+
 export type HomeAccounts = {
   readonly kind: "home"
   readonly program: AccountProgramId
   readonly label: string
+  readonly subscription: Subscription | null
   readonly homeVariable: string
   readonly signIn: readonly [string, ...string[]]
   readonly isDeviceFlow: boolean
   readonly credentialFile: string
   readonly heldElsewhere?: HeldElsewhereMarker
-  readonly sharedWithPrimary: readonly string[]
+  readonly sharedWithPrimary: SharedWithPrimary
   readonly sharesThreads: boolean
   readonly primaryHomeUnder: string
   readonly status: readonly [string, ...string[]]
@@ -46,12 +55,13 @@ export const CLAUDE_CODE_ACCOUNTS: HomeAccounts = {
   kind: "home",
   program: "claude-code",
   label: "Claude Code",
+  subscription: null,
   homeVariable: "CLAUDE_CONFIG_DIR",
   signIn: ["claude", "auth", "login"],
   isDeviceFlow: false,
   credentialFile: ".credentials.json",
   heldElsewhere: { file: ".claude.json", key: "oauthAccount" },
-  sharedWithPrimary: [],
+  sharedWithPrimary: { entries: [] },
   sharesThreads: false,
   primaryHomeUnder: ".claude",
   status: ["claude", "auth", "status"],
@@ -62,15 +72,36 @@ export const CODEX_ACCOUNTS: HomeAccounts = {
   kind: "home",
   program: "codex",
   label: "Codex",
+  subscription: null,
   homeVariable: "CODEX_HOME",
   signIn: ["codex", "login", "--device-auth"],
   isDeviceFlow: true,
   credentialFile: "auth.json",
-  sharedWithPrimary: ["sessions", "archived_sessions", "config.toml", "skills"],
+  sharedWithPrimary: { entries: ["sessions", "archived_sessions", "config.toml", "skills"] },
   sharesThreads: true,
   primaryHomeUnder: ".codex",
   status: ["codex", "login", "status"],
   statusSignedOut: /^Not logged in/m,
+}
+
+/** The command Tend materializes to drive pi's own `/login` for a
+ *  provider: it prints the browser address and reads the code back. */
+export const PI_SIGN_IN = "tend-pi-sign-in"
+
+export const PI_CHATGPT_ACCOUNTS: HomeAccounts = {
+  kind: "home",
+  program: "pi",
+  label: "Pi",
+  subscription: { account: "chatgpt", provider: "openai-codex", label: "ChatGPT subscription" },
+  homeVariable: "PI_CODING_AGENT_DIR",
+  signIn: [PI_SIGN_IN, "openai-codex"],
+  isDeviceFlow: false,
+  credentialFile: "auth.json",
+  sharedWithPrimary: { allExcept: ["auth.json", "sessions"] },
+  sharesThreads: false,
+  primaryHomeUnder: ".pi/agent",
+  status: ["pi", "auth", "print-bearer-token", "--provider", "openai-codex"],
+  statusSignedOut: /is not configured with an OAuth bearer token/,
 }
 
 export const PI_ACCOUNTS: TagAccounts = {
@@ -80,16 +111,38 @@ export const PI_ACCOUNTS: TagAccounts = {
   tagVariable: "LITELLM_KEY_TAG",
 }
 
-export const PROGRAM_ACCOUNTS: readonly ProgramAccounts[] = [CLAUDE_CODE_ACCOUNTS, CODEX_ACCOUNTS, PI_ACCOUNTS]
+export const PROGRAM_ACCOUNTS: readonly ProgramAccounts[] = [CLAUDE_CODE_ACCOUNTS, CODEX_ACCOUNTS, PI_CHATGPT_ACCOUNTS, PI_ACCOUNTS]
 
-export const credentialKindOf = (program: string): CredentialKind | undefined =>
-  PROGRAM_ACCOUNTS.find((each) => each.program === program)?.kind
+export const ACCOUNT_PROGRAMS: readonly AccountProgramId[] = [...new Set(PROGRAM_ACCOUNTS.map((each) => each.program))]
 
-export const isHomeProgram = (program: string): boolean => credentialKindOf(program) === "home"
+const serves = (kind: ProgramAccounts, account: string | undefined): boolean =>
+  kind.kind === "tag" || kind.subscription === null || kind.subscription.account === account
+
+/** The kind of credential an account of a program is: a subscription home
+ *  serves only its own account name, and the program's general kind every
+ *  other one. */
+export const accountKindOf = (program: string, account: string | undefined): ProgramAccounts | undefined =>
+  PROGRAM_ACCOUNTS.find((each) => each.program === program && serves(each, account))
+
+export const credentialKindOf = (program: string, account: string | undefined): CredentialKind | undefined =>
+  accountKindOf(program, account)?.kind
+
+export const isHomeProgram = (program: string): boolean => credentialKindOf(program, undefined) === "home"
+
+/** The subscription an account runs on, when it is one. */
+export const subscriptionOf = (program: string, account: string | undefined): Subscription | undefined => {
+  const kind = accountKindOf(program, account)
+  return kind?.kind === "home" ? kind.subscription ?? undefined : undefined
+}
+
+/** The model providers a subscription home runs: their models cost no
+ *  per-token spend. */
+export const SUBSCRIPTION_PROVIDERS: readonly string[] =
+  PROGRAM_ACCOUNTS.flatMap((each) => each.kind === "home" && each.subscription !== null ? [each.subscription.provider] : [])
 
 /** A home program never runs on its own sign-in: a route naming none runs
  *  on an account home Tend added. */
 export const routeCredentialKindOf = (program: string, account: string | undefined): RouteCredentialKind | undefined => {
-  if (account !== undefined && account !== OWN_ACCOUNT) return credentialKindOf(program)
+  if (account !== undefined && account !== OWN_ACCOUNT) return credentialKindOf(program, account)
   return isHomeProgram(program) ? "home" : OWN_ACCOUNT
 }

@@ -1,5 +1,6 @@
 import type { ChildProcess } from "./child"
 
+import type { Dirent } from "node:fs"
 import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 
@@ -7,7 +8,9 @@ import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
-  credentialKindOf,
+  ACCOUNT_PROGRAMS,
+  accountKindOf,
+  isHomeProgram,
   OWN_ACCOUNT,
   PROGRAM_ACCOUNTS,
   type AccountProgramId,
@@ -114,12 +117,14 @@ const CLOSED_MESSAGE = "The account registry is closed; no sign-in can start."
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
 
-const accountsOf = (program: string): ProgramAccounts =>
-  PROGRAM_ACCOUNTS.find((candidate) => candidate.program === program) ??
-  speakably(`${JSON.stringify(program)} has no accounts; only ${PROGRAM_ACCOUNTS.map((each) => each.label).join(", ")} do.`)
+const ACCOUNT_PROGRAM_LABELS = [...new Set(PROGRAM_ACCOUNTS.map((each) => each.label))].join(", ")
 
-const homeAccountsOf = (program: string): HomeAccounts => {
-  const kind = accountsOf(program)
+const accountsOf = (program: string, name: string | undefined): ProgramAccounts =>
+  accountKindOf(program, name) ??
+  speakably(`${JSON.stringify(program)} has no accounts; only ${ACCOUNT_PROGRAM_LABELS} do.`)
+
+const homeAccountsOf = (program: string, name: string): HomeAccounts => {
+  const kind = accountsOf(program, name)
   return kind.kind === "home" ? kind : speakably(`A ${kind.label} key tag needs no sign-in: ${kind.label} reads the key it names when it starts.`)
 }
 
@@ -140,10 +145,12 @@ const noAccountWords = (kind: HomeAccounts): string =>
 
 type StatusAnswer = "signed-in" | "signed-out" | "unknown"
 
-const UNREAD_STATUS = { exitCode: -1, stdout: "" } as const
+type StatusResult = { readonly exitCode: number; readonly stdout: string; readonly stderr: string }
 
-const statusAnswerOf = (kind: HomeAccounts, result: { readonly exitCode: number; readonly stdout: string }): StatusAnswer => {
-  if (kind.statusSignedOut.test(result.stdout)) return "signed-out"
+const UNREAD_STATUS: StatusResult = { exitCode: -1, stdout: "", stderr: "" }
+
+const statusAnswerOf = (kind: HomeAccounts, result: StatusResult): StatusAnswer => {
+  if (kind.statusSignedOut.test(result.stdout) || kind.statusSignedOut.test(result.stderr)) return "signed-out"
   return result.exitCode === 0 ? "signed-in" : "unknown"
 }
 
@@ -251,20 +258,28 @@ export const homeAccountsIn = async (stateDirectory: string, at: Date): Promise<
     entry.program === record.program && entry.account === record.name && entry.window === SIGNED_OUT_WINDOW &&
     (entry.until === null || Date.parse(entry.until) > at.getTime()))
   const signedIn: Record<string, readonly string[]> = {}
-  for (const kind of PROGRAM_ACCOUNTS) {
-    const names = kind.kind === "home" ? registry.accounts.filter((record) => record.program === kind.program && !isSignedOut(record)).map((record) => record.name) : []
-    if (names.length > 0) signedIn[kind.program] = names
+  for (const program of ACCOUNT_PROGRAMS) {
+    const names = isHomeProgram(program) ? registry.accounts.filter((record) => record.program === program && !isSignedOut(record)).map((record) => record.name) : []
+    if (names.length > 0) signedIn[program] = names
   }
   return signedIn
 }
 
-const namesIn = async (path: string): Promise<readonly string[]> => {
+const entriesIn = async (path: string, isWanted: (entry: Dirent) => boolean): Promise<readonly string[]> => {
   try {
-    return (await readdir(path, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    return (await readdir(path, { withFileTypes: true })).filter(isWanted).map((entry) => entry.name)
   } catch (error) {
     if (isMissing(error)) return []
     throw error
   }
+}
+
+const namesIn = (path: string): Promise<readonly string[]> => entriesIn(path, (entry) => entry.isDirectory())
+
+const sharedEntriesOf = async (kind: HomeAccounts, primary: string): Promise<readonly string[]> => {
+  const shared = kind.sharedWithPrimary
+  if ("entries" in shared) return shared.entries
+  return (await entriesIn(primary, () => true)).filter((entry) => !shared.allExcept.includes(entry))
 }
 
 const exists = async (path: string): Promise<boolean> => {
@@ -339,6 +354,7 @@ export type SignInSpawn = (
 
 export const openAgentAccounts = async (options: {
   readonly spawn: SignInSpawn
+  readonly signInPrograms: Readonly<Record<string, string>>
   readonly statusRun: ProgramStatusRun
   readonly watch: DirectoryWatch
   readonly fingerprint: EntryFingerprint
@@ -432,27 +448,28 @@ export const openAgentAccounts = async (options: {
   }
 
   const createShadowHome = async (kind: HomeAccounts, home: string): Promise<void> => {
-    if (kind.sharedWithPrimary.length === 0) return
+    if ("entries" in kind.sharedWithPrimary && kind.sharedWithPrimary.entries.length === 0) return
     const primary = primaryHomeOf(kind, environment())
-    for (const entry of kind.sharedWithPrimary) await symlink(join(primary, entry), join(home, entry))
+    for (const entry of await sharedEntriesOf(kind, primary)) await symlink(join(primary, entry), join(home, entry))
   }
 
   const list = async (): Promise<readonly AccountRow[]> => {
     await adoptDefaultHomes()
     const at = now()
     const rows: AccountRow[] = []
-    for (const kind of PROGRAM_ACCOUNTS) {
-      if (kind.kind === "tag") rows.push(await rowOf(kind, OWN_ACCOUNT, at))
-      for (const record of accounts.filter((candidate) => candidate.program === kind.program)) {
-        rows.push(await rowOf(kind, record.name, at))
+    for (const program of ACCOUNT_PROGRAMS) {
+      const general = accountsOf(program, undefined)
+      if (general.kind === "tag") rows.push(await rowOf(general, OWN_ACCOUNT, at))
+      for (const record of accounts.filter((candidate) => candidate.program === program)) {
+        rows.push(await rowOf(accountsOf(program, record.name), record.name, at))
       }
     }
     return rows
   }
 
   const add = (program: string, requested: string): Promise<AccountRow> => serially(async () => {
-    const kind = accountsOf(program)
     const name = expectNewName(requested)
+    const kind = accountsOf(program, name)
     if (accounts.some((record) => isAccount(record, kind, name))) speakably(`A ${kind.label} ${credentialWordsOf(kind)} named ${JSON.stringify(name)} already exists.`)
     let home: string | undefined
     if (kind.kind === "home") {
@@ -473,7 +490,7 @@ export const openAgentAccounts = async (options: {
   })
 
   const remove = async (program: string, name: string): Promise<void> => {
-    const kind = accountsOf(program)
+    const kind = accountsOf(program, name)
     if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is your own home; it cannot be removed.`)
     expectRecord(kind, name)
     await stopPending(kind, name, "The account was removed.")
@@ -492,7 +509,7 @@ export const openAgentAccounts = async (options: {
   }
 
   const schedule = (program: string, name: string, availability: readonly CredentialAvailability[]): Promise<AccountRow> => serially(async () => {
-    const kind = accountsOf(program)
+    const kind = accountsOf(program, name)
     if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is the program's own sign-in; only a ${credentialWordsOf(kind)} Tend added declares when it resets.`)
     expectRecord(kind, name)
     if (!Array.isArray(availability)) speakably("A credential's declared resets must be a list.")
@@ -509,14 +526,14 @@ export const openAgentAccounts = async (options: {
     exhaustion.some((entry) => entry.program === program && entry.account === name && entry.window === SIGNED_OUT_WINDOW && isActive(entry, at))
 
   const wornAccountOf = (program: string, account: string | undefined): string | undefined => {
-    const kind = accountsOf(program)
+    const kind = accountsOf(program, account)
     if (kind.kind === "tag" || !isOwnChoice(account)) return account
     const at = now()
     return accounts.find((record) => record.program === kind.program && !isSignedOut(kind.program, record.name, at))?.name
   }
 
   const overlayOf = (program: string, account?: string): AccountOverlay => {
-    const kind = accountsOf(program)
+    const kind = accountsOf(program, account)
     if (kind.kind === "tag") {
       if (isOwnChoice(account)) return EMPTY_OVERLAY
       expectRecord(kind, account!)
@@ -549,7 +566,7 @@ export const openAgentAccounts = async (options: {
     })
 
   const has = (program: string, account: string | undefined): boolean => {
-    if (credentialKindOf(program) === "home" && isOwnChoice(account)) return wornAccountOf(program, account) !== undefined
+    if (isHomeProgram(program) && isOwnChoice(account)) return wornAccountOf(program, account) !== undefined
     return isOwnChoice(account) || accounts.some((record) => record.program === program && record.name === account)
   }
 
@@ -667,12 +684,12 @@ export const openAgentAccounts = async (options: {
   }
 
   const beginSignIn = async (program: string, name: string): Promise<SignInStarted> => {
-    const kind = homeAccountsOf(program)
+    const kind = homeAccountsOf(program, name)
     const [command] = kind.signIn
     if (name === OWN_ACCOUNT) speakably(`Tend signs in only the accounts it added, never your own home: add a ${kind.label} account in Settings › Accounts.`)
     expectRecord(kind, name)
     if (!options.scope.accepting) speakably(CLOSED_MESSAGE)
-    const executable = Bun.which(command, { PATH: environment().PATH ?? "" }) ??
+    const executable = options.signInPrograms[command] ?? Bun.which(command, { PATH: environment().PATH ?? "" }) ??
       speakably(`${kind.label} is not installed on this machine.`)
     await stopPending(kind, name, "A newer sign-in replaced this one.")
     const { run, offered } = startSignIn(kind, name, executable)
@@ -690,7 +707,7 @@ export const openAgentAccounts = async (options: {
   }
 
   const pendingSignIn = async (program: string, name: string): Promise<SignInStarted | null> => {
-    const kind = accountsOf(program)
+    const kind = accountsOf(program, name)
     const key = pendingKeys.get(accountKeyOf(kind, name))
     const offer = key === undefined ? undefined : offers.get(key)
     if (offer === undefined) return null
@@ -735,7 +752,7 @@ export const openAgentAccounts = async (options: {
     return statusAnswerOf(kind, await statusRunIn(kind, executable, args, homeEnvOf(kind, name)))
   }
 
-  const statusRunIn = async (kind: HomeAccounts, executable: string, args: readonly string[], home: AccountOverlay): Promise<{ readonly exitCode: number; readonly stdout: string }> => {
+  const statusRunIn = async (kind: HomeAccounts, executable: string, args: readonly string[], home: AccountOverlay): Promise<StatusResult> => {
     const env = Object.fromEntries(Object.entries({ ...environment(), ...home }).filter((entry): entry is [string, string] => entry[1] !== undefined))
     return options.statusRun([executable, ...args], { env, cwd: options.stateDirectory }).catch(() => UNREAD_STATUS)
   }
@@ -763,7 +780,7 @@ export const openAgentAccounts = async (options: {
   }
 
   const adoptDefaultHomes = async (): Promise<void> => {
-    for (const kind of PROGRAM_ACCOUNTS) if (kind.kind === "home") await adoptDefaultHome(kind)
+    for (const kind of PROGRAM_ACCOUNTS) if (kind.kind === "home" && kind.subscription === null) await adoptDefaultHome(kind)
   }
 
   const checkSignIn = async (kind: HomeAccounts, name: string): Promise<void> => {
@@ -806,12 +823,14 @@ export const openAgentAccounts = async (options: {
     checks.delete(key)
   }
 
-  for (const kind of PROGRAM_ACCOUNTS) {
-    if (kind.kind !== "home") continue
-    for (const name of await namesIn(join(accountsDirectory, kind.program))) {
-      if (!accounts.some((record) => isAccount(record, kind, name))) report(`[tend] account folder without a record: ${kind.program}/${name}; re-add it`)
+  for (const program of ACCOUNT_PROGRAMS) {
+    for (const name of await namesIn(join(accountsDirectory, program))) {
+      if (!accounts.some((record) => record.program === program && record.name === name)) report(`[tend] account folder without a record: ${program}/${name}; re-add it`)
     }
-    for (const record of accounts.filter((candidate) => candidate.program === kind.program)) startChecking(kind, record.name)
+    for (const record of accounts.filter((candidate) => candidate.program === program)) {
+      const kind = accountsOf(program, record.name)
+      if (kind.kind === "home") startChecking(kind, record.name)
+    }
   }
   await adoptDefaultHomes()
   options.scope.own(() => {

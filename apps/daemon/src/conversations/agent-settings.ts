@@ -26,7 +26,7 @@ import type { AccountRow, AgentAccounts } from "./agent-accounts"
 import { createProbeChoices, type AgentProbes } from "./agent-probes"
 import { withLadderCrossings } from "./ladder-crossings"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
-import { ladderCrossing } from "./agent-fence"
+import { ALLOW_EVERYTHING, ladderCrossing } from "./agent-fence"
 import { ladderNamesWithin } from "./agent-routing"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "has" | "schedule" | "beginSignIn" | "completeSignIn" | "signInStatus">
@@ -256,6 +256,8 @@ export const createAgentSettings = (options: {
   }
 
   const crossingOf = (document: StateDocument, name: string, ladder: AgentLadder): string | undefined => {
+    const own = ladderCrossing(ALLOW_EVERYTHING, ladder)
+    if (own !== undefined) return `The ladder "${name}" cannot be written: ${own}.`
     for (const stationId of namedStationsOf(ladder)) {
       const crossing = ladderCrossing(options.stations.stationAgents({ stationId }).fence, ladder)
       const title = document.stations.find(station => station.id === stationId)?.title ?? stationId

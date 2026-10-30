@@ -711,3 +711,28 @@ test("a capped station's override picker keeps its over-cap rows disabled, while
   fireEvent.click(opus)
   expect(calls.filter(([verb]) => verb === "configureStationDefaults")).toEqual([])
 })
+
+test("a pi choice on the chatgpt subscription offers only its openai-codex models, and the picker says so", async () => {
+  const workers = HERE.stations[0]!
+  const pi = { id: "pi", label: "Pi", state: "installed" as const, available: true, catalog: catalogOf([{ value: "litellm/sol", label: "Sol" }, { value: "openai-codex/gpt-6.1-sol", label: "GPT 6.1 Sol" }]) }
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "pi", account: "chatgpt" },
+    stations: [{ ...workers, programs: [pi, ...workers.programs.slice(1)] }],
+    accounts: [{ program: "pi", name: "own", state: "own" }, { program: "pi", name: "chatgpt", state: "signed-in" }],
+  }
+  const { client, calls } = daemon({ hosts: [{ ...host, ladders: {} }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const choice = await view.findByRole("group", { name: "Default" })
+  expect(within(within(choice).getByRole("group", { name: "Default account" })).getByText("chatgpt · ChatGPT subscription")).toBeDefined()
+
+  fireEvent.click(within(choice).getByRole("button", { name: /^Default model: / }))
+  const menu = view.getByRole("menu", { name: "Default model" })
+  expect(within(menu).getByText("Only ChatGPT subscription models are offered.")).toBeDefined()
+  expect(within(menu).queryByRole("menuitemradio", { name: /^Sol/ })).toBeNull()
+  fireEvent.click(within(menu).getByRole("menuitemradio", { name: /GPT 6.1 Sol/ }))
+
+  await waitFor(() => expect(configured(calls)).toEqual([
+    { machine: "brian@dev-brian", default: { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } } },
+  ]))
+})

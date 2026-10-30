@@ -165,3 +165,19 @@ describe("markRefusedModels", () => {
     expect(markRefusedModels(undefined, rows)).toEqual(rows)
   })
 })
+
+describe("a subscription model costs no per-token spend", () => {
+  const SUBSCRIPTION_LUNA = { provider: "openai-codex", modelId: "gpt-6-luna" }
+
+  test("pi·chatgpt's unpriced openai-codex model passes Safety's ceiling, while an unpriced or over-ceiling litellm model is still refused", () => {
+    expect(choiceRefusal(gate(), { program: "pi", account: "chatgpt", model: SUBSCRIPTION_LUNA, effort: "high" })).toBeUndefined()
+    expect(modelAllowedFor(gate(), "openai-codex/gpt-6-luna", undefined)).toEqual({ allowed: true })
+    expect(choiceRefusal(gate(), { program: "pi", model: MYSTERY })).toBe("Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50.")
+    expect(choiceRefusal(gate(), { program: "pi", account: "automations", model: FABLE })).toBe("Claude Fable 5 costs $10.00 per 1M input tokens; Safety allows at most $0.50.")
+  })
+
+  test("the picker offers openai-codex rows unrefused beside refused litellm ones", () => {
+    const rows = markRefusedModels(gate(), [{ value: "openai-codex/gpt-6-luna", name: "GPT 6 Luna" }, { value: "litellm/mystery", name: "Mystery" }])
+    expect(rows.map((row) => "refusal" in row)).toEqual([false, true])
+  })
+})

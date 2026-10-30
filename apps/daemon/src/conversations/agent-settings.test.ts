@@ -58,6 +58,18 @@ test("a station named on two ladders is still refused", async () => {
     .rejects.toThrow('The station "workers" is served by the ladders "a" and "b"; name it on one.')
 })
 
+test("a ladder whose pi·chatgpt rung names a litellm model is refused when written, and an openai-codex rung before the automations key is kept", async () => {
+  const { settings, current } = settingsOver({ ...emptyStateDocument(), stations: STATIONS })
+  const sol: AgentChoice = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" }, effort: "xhigh" }
+  const automations: AgentChoice = { program: "pi", account: "automations", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } }
+  await expect(settings.configure({ ladders: { prs: { rungs: [{ ...sol, model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } }], rules, stations: ["workers"] } } }))
+    .rejects.toThrow('The ladder "prs" cannot be written: its rung 1 crosses it: the account "chatgpt" is the ChatGPT subscription and runs only openai-codex models.')
+
+  await settings.configure({ ladders: { prs: { rungs: [sol, automations], rules, stations: ["workers"] } } })
+
+  expect(current().agents?.ladders?.prs?.rungs).toEqual([sol, automations])
+})
+
 const catalogOf = (models: readonly Record<string, unknown>[], nativeDefault?: string): ConversationAgentInfoAnswer => ({
   status: "ok",
   commands: { commands: [] },

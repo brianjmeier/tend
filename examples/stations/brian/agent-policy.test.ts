@@ -44,9 +44,9 @@ test("every machine's policy decodes as the agent policy agents.configure writes
 test("the devbox declares the Claude Code homes and the Pi key tags, each tag reset by its budget at 00:00 UTC", () => {
   const devbox = credentials[DEVBOX]!
   expect(Object.keys(devbox["claude-code"]!)).toEqual(["work"])
-  expect(credentialKindOf("claude-code")).toBe("home")
+  expect(credentialKindOf("claude-code", "work")).toBe("home")
   expect(Object.keys(devbox.pi!)).toEqual(["tend-prs", "tend-base", "tend-backup"])
-  expect(credentialKindOf("pi")).toBe("tag")
+  expect(credentialKindOf("pi", "tend-prs")).toBe("tag")
   for (const availability of Object.values(devbox.pi!)) {
     expect(availability).toEqual([{ kind: "scheduled", window: BUDGET_WINDOW, at: "00:00", zone: "UTC" }])
   }

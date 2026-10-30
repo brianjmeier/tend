@@ -58,6 +58,7 @@ const world = () => {
 		transcripts: new Map(),
 		checkerHooks: ["check", "gated"],
 		stationModelsKeys: [],
+		subscriptionProviders: [],
 	});
 	const tend = {
 		draw: async () => {},

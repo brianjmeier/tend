@@ -97,6 +97,7 @@ const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; 
     watch: options.watch ?? NO_WATCH,
     fingerprint: options.fingerprint ?? NO_FINGERPRINT,
     spawn: options.spawn ?? ((argv, options) => Bun.spawn(argv, options)),
+    signInPrograms: {},
     writeRegistry: options.writeRegistry ?? ownerWrite,
     ...(options.report === undefined ? {} : { report: options.report }),
     randomId: testIds(0),
@@ -288,6 +289,116 @@ describe("a Pi key tag", () => {
     await reopened.remove("pi", "tend-base")
 
     expect((await reopened.list()).filter((row) => row.program === "pi").map((row) => row.name)).toEqual(["own"])
+  })
+})
+
+const PI_URL = "https://auth.openai.com/oauth/authorize?client_id=app&state=xyz"
+
+const PI_SIGN_IN_SCRIPT = `#!/bin/sh
+[ "$1" = "openai-codex" ] || { echo "unexpected: $*" >&2; exit 64; }
+printf 'Open this address to sign in to openai-codex:\\n${PI_URL}\\nPaste the code or the address the browser landed on > '
+IFS= read -r code
+if [ "$code" = "good-code" ]; then echo '{"openai-codex":{"type":"oauth"}}' > "$PI_CODING_AGENT_DIR/auth.json"; echo "Signed in to openai-codex."; exit 0; fi
+echo "Invalid code: $code" >&2
+exit 1
+`
+
+describe("a Pi subscription home", () => {
+  const primaryPiHome = (): string => join(root, "home", ".pi", "agent")
+  const piHome = (): string => join(stateDirectory, "accounts", "pi", "chatgpt")
+
+  test("pi lists its key tags and the chatgpt home together: the tag names LITELLM_KEY_TAG, the home PI_CODING_AGENT_DIR", async () => {
+    const accounts = await open()
+    await accounts.add("pi", "automations")
+    await accounts.add("pi", "chatgpt")
+
+    expect((await accounts.list()).filter((row) => row.program === "pi")).toEqual([
+      { program: "pi", name: "own", state: "own", availability: [] },
+      { program: "pi", name: "automations", state: "tag", availability: [] },
+      { program: "pi", name: "chatgpt", state: "signed-out", availability: [] },
+    ])
+    expect(accounts.overlayOf("pi", "automations")).toEqual({ LITELLM_KEY_TAG: "automations" })
+    expect(accounts.overlayOf("pi", "chatgpt")).toEqual({ PI_CODING_AGENT_DIR: piHome() })
+    expect(accounts.overlayOf("pi")).toEqual({})
+    expect(accounts.has("pi", undefined)).toBe(true)
+  })
+
+  test("the chatgpt home links the primary's settings, extensions and permissions, and keeps its own auth.json and sessions", async () => {
+    await mkdir(join(primaryPiHome(), "extensions"), { recursive: true })
+    await mkdir(join(primaryPiHome(), "sessions"), { recursive: true })
+    await writeFile(join(primaryPiHome(), "settings.json"), "{}\n")
+    await writeFile(join(primaryPiHome(), "permissions.json"), "{}\n")
+    await writeFile(join(primaryPiHome(), "auth.json"), "{\"litellm\":{}}\n")
+    const accounts = await open()
+
+    await accounts.add("pi", "chatgpt")
+
+    for (const entry of ["extensions", "settings.json", "permissions.json"]) {
+      expect(await readlink(join(piHome(), entry))).toBe(join(primaryPiHome(), entry))
+    }
+    expect(await Bun.file(join(piHome(), "auth.json")).exists()).toBe(false)
+    expect(await Bun.file(join(piHome(), "sessions")).exists()).toBe(false)
+  })
+
+  test("signs in through pi's own login for openai-codex in its home, and once removed its home is gone and the primary's is kept", async () => {
+    await installFake("tend-pi-sign-in", PI_SIGN_IN_SCRIPT)
+    await mkdir(primaryPiHome(), { recursive: true })
+    await writeFile(join(primaryPiHome(), "auth.json"), "{\"litellm\":{}}\n")
+    const accounts = await open()
+    await accounts.add("pi", "chatgpt")
+
+    const started = await accounts.beginSignIn("pi", "chatgpt")
+
+    expect(started.url).toBe(PI_URL)
+    expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
+    expect((await accounts.list()).find((row) => row.name === "chatgpt")?.state).toBe("signed-in")
+
+    await accounts.remove("pi", "chatgpt")
+
+    expect(await Bun.file(join(piHome(), "auth.json")).exists()).toBe(false)
+    expect(await readFile(join(primaryPiHome(), "auth.json"), "utf8")).toBe("{\"litellm\":{}}\n")
+    expect((await accounts.list()).filter((row) => row.program === "pi").map((row) => row.name)).toEqual(["own"])
+  })
+
+  test("pi's bearer-token check in the home saying it holds no openai-codex sign-in marks chatgpt signed out", async () => {
+    await installFake("pi", "#!/bin/sh\nexit 0\n")
+    const asked: string[][] = []
+    const accounts = await open({
+      writeRegistry: async () => {},
+      statusRun: async (argv, { env }) => {
+        if (env.PI_CODING_AGENT_DIR !== undefined) asked.push([...argv.slice(1), env.PI_CODING_AGENT_DIR])
+        return { exitCode: 1, stdout: "", stderr: "Error: Provider \"openai-codex\" is not configured with an OAuth bearer token\n" }
+      },
+    })
+    await accounts.add("pi", "chatgpt")
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
+
+    expect(asked).toEqual([["auth", "print-bearer-token", "--provider", "openai-codex", piHome()]])
+    expect(accounts.isExhausted("pi", "chatgpt")).toBe(true)
+  })
+})
+
+describe("one sign-in flow for every home program", () => {
+  test.each([
+    { program: "claude-code", name: "work", command: "claude", script: CLAUDE_SCRIPT, url: CLAUDE_URL, credential: ".credentials.json" },
+    { program: "pi", name: "chatgpt", command: "tend-pi-sign-in", script: PI_SIGN_IN_SCRIPT, url: PI_URL, credential: "auth.json" },
+  ])("$program: the address goes out, the code comes back, a refused code fails, and a signed-out mark clears on sign-in", async ({ program, name, command, script, url, credential }) => {
+    await installFake(command, script)
+    const accounts = await open()
+    await accounts.add(program, name)
+    const heard: string[] = []
+    accounts.onSignedIn((signedIn, account) => { heard.push(`${signedIn}/${account}`) })
+    await accounts.markExhausted(program, name, { window: "signed_out", until: null })
+
+    const refused = await accounts.beginSignIn(program, name)
+    expect(refused.url).toBe(url)
+    expect(await accounts.completeSignIn(refused.key, "bad-code")).toEqual({ state: "failed", detail: "Invalid code: •••" })
+
+    const started = await accounts.beginSignIn(program, name)
+    expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
+    expect(await Bun.file(join(stateDirectory, "accounts", program, name, credential)).exists()).toBe(true)
+    expect(accounts.isExhausted(program, name)).toBe(false)
+    expect(heard).toEqual([`${program}/${name}`])
   })
 })
 

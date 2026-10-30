@@ -26,7 +26,7 @@ import { REFUSAL_RETURNS, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, refu
 import { ModelMenu } from "../sessions/model-menu"
 import { modelsFromInfo } from "../sessions/use-chat"
 import { accountWordsOf, FIRST_ACCOUNT_WORDS, shownAccountsOf } from "./AccountSettings"
-import { isHomeProgram } from "../../../tend/src/program-accounts"
+import { isHomeProgram, subscriptionOf } from "../../../tend/src/program-accounts"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
 export const READING_WORDS = "Reading the agent settings…"
@@ -162,7 +162,12 @@ function AgentChoiceEditor({
   useDismiss(open !== null, (target) => target instanceof Node && root.current?.contains(target) === true, () => setOpen(null))
   const programId = value.program ?? preview?.program.id ?? inherited ?? ""
   const program = programs.find((candidate) => candidate.id === programId)
-  const models = modelsFromInfo(program?.catalog)
+  const subscription = subscriptionOf(programId, value.account)
+  const listedModels = modelsFromInfo(program?.catalog)
+  const models = subscription === undefined ? listedModels : listedModels.filter((row) => {
+    const offered = modelOfValue(row.value)
+    return "provider" in offered && offered.provider === subscription.provider
+  })
   const unavailable = (program?.catalog as { readonly message?: unknown } | undefined)?.message
   const listed = program?.efforts ?? []
   const efforts = value.effort === undefined || listed.includes(value.effort) ? listed : [...listed, value.effort]
@@ -201,6 +206,7 @@ function AgentChoiceEditor({
               label={`${label} model`}
               emptyMessage={typeof unavailable === "string" ? unavailable : "No models listed"}
               programLabel={programName}
+              {...(subscription === undefined ? {} : { note: `Only ${subscription.label} models are offered.` })}
               unset={{ label: `${programName}'s default`, onChoose: () => choose(withoutModel) }}
               onChoose={(choice) => choose({ ...value, program: programId, model: modelOfValue(choice.value) })}
             />

@@ -83,10 +83,12 @@ import {
   assertEmbeddedProgramAdapterSources,
   createProgramAdapterPathPolicy,
   materializeProgramAdapters,
+  piSignInPathIn,
 } from "../agents/source"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { boundedStatusRun, createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
+import { PI_SIGN_IN } from "../../../../packages/tend/src/program-accounts"
 import { catalogModels, createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore, freeBytesOn } from "../machines/machine-files"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
@@ -400,7 +402,7 @@ const boot = bootDaemonWithRollback({
 
     const launchEnvironment = await launchEnvironmentAnswer
     stamp("launch PATH read")
-    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), statusRun: boundedStatusRun(realTimers), watch: fileSystemDirectoryWatch, fingerprint: fileSystemFingerprint, writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600), report: daemonReport, launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), signInPrograms: { [PI_SIGN_IN]: piSignInPathIn(stateDirectory) }, statusRun: boundedStatusRun(realTimers), watch: fileSystemDirectoryWatch, fingerprint: fileSystemFingerprint, writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600), report: daemonReport, launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("agent accounts opened")
     runtime.checkpoint()
 

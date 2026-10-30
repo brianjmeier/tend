@@ -1450,6 +1450,7 @@ describe("a usage limit", () => {
       const accountsRuntime = createDaemonRuntime()
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
+        signInPrograms: {},
         statusRun: async () => ({ exitCode: 0, stdout: '{"loggedIn": true}', stderr: "" }),
         watch: () => () => {},
         fingerprint: () => null,
@@ -1512,6 +1513,7 @@ describe("a usage limit", () => {
       signInRuntimes.push(accountsRuntime)
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
+        signInPrograms: {},
         statusRun: async () => ({ exitCode: 0, stdout: '{"loggedIn": true}', stderr: "" }),
         watch: () => () => {},
         fingerprint: () => null,

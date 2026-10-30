@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { PI_CHATGPT_REFRESH_FAILED, PI_CHATGPT_TOKEN_EXPIRED, PI_CHATGPT_USAGE_LIMIT, PI_CHATGPT_USAGE_LIMIT_NO_RESET } from "./pi-transport.fixtures"
 import { join } from "node:path"
 
 import { pi } from "./agents"
@@ -1007,6 +1008,26 @@ describe("a turn Pi's provider account refuses names why it left", () => {
 
   test("a 401 and an expired token are signed out", () => {
     for (const message of ["401: Unauthorized", "Your authentication token has expired. Please try refreshing it."]) {
+      expect(limitOf(message)).toEqual({
+        kind: "limit",
+        limit: { window: "signed_out", exhausted: true, detail: "Pi is signed out." },
+        isTurnRefused: true,
+      })
+    }
+  })
+
+  test("the ChatGPT subscription's usage limit is a spent usage window on the account, with pi's words as the reason", () => {
+    for (const [message, reason] of [[PI_CHATGPT_USAGE_LIMIT, "You have hit your ChatGPT usage limit (plus plan)"], [PI_CHATGPT_USAGE_LIMIT_NO_RESET, "You have hit your ChatGPT usage limit (pro plan)"]] as const) {
+      expect(limitOf(message)).toEqual({
+        kind: "limit",
+        limit: { window: "usage", exhausted: true, detail: "Pi's ChatGPT subscription usage limit is reached.", reason },
+        isTurnRefused: true,
+      })
+    }
+  })
+
+  test("the ChatGPT subscription's expired sign-in and failed token refresh are signed out", () => {
+    for (const message of [PI_CHATGPT_TOKEN_EXPIRED, PI_CHATGPT_REFRESH_FAILED]) {
       expect(limitOf(message)).toEqual({
         kind: "limit",
         limit: { window: "signed_out", exhausted: true, detail: "Pi is signed out." },

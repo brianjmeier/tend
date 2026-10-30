@@ -10,10 +10,10 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 import { narrateCondition } from "../stations/condition-narration"
 import { archivedEntryOf, archiveIndexOf, type ArchiveIndexEntry } from "../state/archive-index"
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
-import type { ConversationPinnedBy, PromptRequestRecord, StationRecord } from "../state/state-document"
+import type { ConversationPinnedBy, ConversationRunRecord, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
-import { ALLOW_EVERYTHING, type Fence } from "../conversations/agent-fence"
+import { ALLOW_EVERYTHING, allowed, type Fence } from "../conversations/agent-fence"
 import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelGate } from "../conversations/model-limits"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
@@ -1979,6 +1979,23 @@ export const createSessionHost = (options: {
     if (refusal !== undefined) speakably(refusal)
   }
 
+  const accountRefusalOf = (run: ConversationRunRecord, model: string): string | undefined => {
+    const account = run.configured?.account
+    const refusal = account === undefined ? undefined : allowed(ALLOW_EVERYTHING, { program: run.program, account, model: modelOfValue(model) })
+    return refusal === undefined ? undefined : `This conversation runs on ${run.program} · ${account}: ${refusal}.`
+  }
+
+  const withAccountFence = (run: ConversationRunRecord, answer: ConversationAgentInfoAnswer): ConversationAgentInfoAnswer => {
+    const models = answer.models
+    if (run.configured?.account === undefined || !isRecord(models) || !Array.isArray(models.models)) return answer
+    const marked = models.models.filter(isRecord).map((row) => {
+      const value = typeof row.value === "string" ? row.value : `${String(row.provider)}/${String(row.id)}`
+      const refusal = accountRefusalOf(run, value)
+      return refusal === undefined ? row : { ...row, refusal }
+    })
+    return { ...answer, models: { ...models, models: marked } }
+  }
+
   const withRefusedModels = (stationId: string, answer: ConversationAgentInfoAnswer): ConversationAgentInfoAnswer => {
     const gate = hostingPort?.modelGate?.(stationId)
     const models = answer.models
@@ -2364,6 +2381,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       return
     }
     if (input.setting === RESERVED_SETTINGS.model && typeof input.value === "string") {
+      const refusal = accountRefusalOf(found.run, input.value)
+      if (refusal !== undefined) speakably(refusal)
       refuseOverCap(found.stationId, { program: found.run.program, model: modelOfValue(input.value) })
     }
     if (input.setting === "continue") {
@@ -2491,7 +2510,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     withinStationId?: string,
   ): Promise<ConversationAgentInfoAnswer> => {
     const answer = await unmarkedAgentInfo(input, withinStationId)
-    return withRefusedModels(requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").stationId, answer)
+    const found = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+    const fenced = input.program === undefined || input.program === found.run.program ? withAccountFence(found.run, answer) : answer
+    return withRefusedModels(found.stationId, fenced)
   }
 
   const unmarkedAgentInfo = async (

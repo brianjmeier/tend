@@ -214,3 +214,17 @@ describe("the probe loop", () => {
     expect(probed.marks()).toEqual([SPENT_UNTIL_PROBED])
   })
 })
+
+describe("the ChatGPT subscription", () => {
+  test("a spent pi·chatgpt is tried on its own openai-codex model every cadence, and an answer clears it and wakes the waiting", async () => {
+    const sol: FallbackProbe = { program: "pi", account: "chatgpt", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" }, effort: "xhigh", everyMinutes: DEFAULT_PROBE_MINUTES }
+    const spent: ExhaustionEntry = { program: "pi", account: "chatgpt", window: "usage", until: null }
+    const probed = world({ marks: [spent], probes: [sol] })
+    probed.answer("answered")
+    probed.probes.wake()
+    await clock.advance(DEFAULT_PROBE_MINUTES * MINUTE)
+    expect(probed.asked.map(each => each.probe.model)).toEqual([sol.model])
+    expect(probed.marks()).toEqual([])
+    expect(probed.cleared).toEqual([sol])
+  })
+})
