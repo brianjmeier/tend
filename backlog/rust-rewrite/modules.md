@@ -1430,7 +1430,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 
 #### D6 `models` · core · M · wave 1
 
-Programs, models, credentials and ladders, per the routing ADR (`docs/adr/2026-10-28-agent-routing-and-credentials.md`, ported as is, with fences as Home config, F9; it wins over this brief). A route is program, credential, model and effort. A credential is `home`, `tag` or `own`, named per machine, never a secret; the provider belongs to the model, never the credential. Spent marks keyed by (credential, window). Home's ladders each carry `serves: Vec<ScarfId>`; a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback. `decide` answers stay, move or hold; pins; spawn resolution; the one landing record; models read from Pi's catalog; sign-in. Its caller is D11: `resolve_spawn` at spawn, and `decide` at each turn end D11 reads from `TurnEvents`.
+Programs, models, credentials and ladders, per the routing ADR (`docs/adr/2026-10-28-agent-routing-and-credentials.md`, ported as is, with fences as Home config, F9; it wins over this brief). A route is program, credential, model and effort. A credential is `home`, `tag` or `own`, named per machine, never a secret; the provider belongs to the model, never the credential. Spent marks keyed by (credential, window). Home's ladders each carry `serves: Vec<ScarfId>`; a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback. `decide` answers stay, move or hold; pins; spawn resolution; the one landing record; models read from Pi's catalog; sign-in. Its caller is D11: `resolve_spawn` at spawn, `decide` at each turn end D11 reads from `TurnEvents`, and `forget` at `end`.
 
 ```rust
 pub use tend_programs::{Credential, Route};   // C6's: a route is what a launch and a switch carry; a credential is named per machine with per-window reset schedules, never a key
@@ -1439,7 +1439,8 @@ pub enum Decision { Stay, Move { to: Route, why: Reason }, Hold { until: Option<
 pub fn decide(standing: &Standing, event: RoutingEvent, ladder: &Ladder, ledger: &Ledger) -> Decision;   // pure; ledger read at the injected clock
 pub struct Models; impl Models { pub fn resolve_spawn(&self, scarf: &ScarfId, program: Option<ProgramName>, credential: Option<Credential>) -> Result<Route, Refusal>; pub fn mark(&self, c: &Credential, r: Reason, now: At);
                                  pub fn free_at(&self, c: &Credential) -> Option<At>; pub fn pin(&self, s: &SessionId, l: &LadderName, by: Hand) -> Answer; pub fn unpin(&self, s: &SessionId, by: Hand) -> Answer;
-                                 pub fn pinnable(&self, s: &ScarfId) -> Vec<LadderName>; pub fn land(&self, s: &SessionId, now: At) -> Landing; pub async fn catalog(&self) -> Catalog; }
+                                 pub fn pinnable(&self, s: &ScarfId) -> Vec<LadderName>; pub fn land(&self, s: &SessionId, now: At) -> Landing; pub fn forget(&self, s: &SessionId);
+                                 pub async fn catalog(&self) -> Catalog; }
 ```
 
 - `crates/tend-models` · depends on C2, C3, C6
@@ -1456,6 +1457,7 @@ pub struct Models; impl Models { pub fn resolve_spawn(&self, scarf: &ScarfId, pr
 - Must keep: A rung whose credential this machine does not have is passed over; a start that every rung refuses is held once, naming the setting that refuses it, until the settings change, and is never retried as a new failure (526a7c0f4; devbox reports 139, 140).
 - Must keep: Retries follow the failure: an overload backs off doubling, a server error starts at one minute, and a subscription limit retries just after the reset the provider reports, with injected jitter so sessions spent together do not wake together. At most four retries per turn; a credit or spend limit never retries.
 - Must keep: The last retry decision for each session, including a retry it chose not to make and why, is kept across restarts and shown on the session's diagnostics (D7).
+- Must keep: `forget(s)` drops all this crate keeps for session `s` (its pin, its last retry decision, its landing record), on disk as in memory, so none of it comes back after a restart.
 - Test: A weekly mark survives a later five-hour mark on the same credential (8c567f7c3, UPK-201).
 - Test: A ladder written across a scarf's fence is refused naming the scarf, ladder, rung and why; the same crossing found at boot or after a migration rung shows on the scarf's Tendy and in Settings › Models (UPK-233).
 - Test: Configuring a scarf onto a ladder takes it off the seeded default ladder; re-applying the same configuration succeeds and changes nothing (report 203).
@@ -1514,7 +1516,7 @@ pub async fn serve(ends: FarEnds, served: Arc<dyn Served>);   // the far end of 
 
 #### D11 `sessions` · core · L · wave 2
 
-Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden, which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session's record owns its worktree, process group, terminal pane, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, pane closed, fills and files dropped). Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in; the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`; at each turn end it asks `decide` and hands a move back through `TurnEvents::switch`. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup`.
+Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden, which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session's record owns its worktree, process group, terminal pane, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, pane closed, fills and files dropped). Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in; the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`; at each turn end it asks `decide` and hands a move back through `TurnEvents::switch`; `end` has D6 `forget` the session in the same pass. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup`.
 
 ```rust
 pub struct Sessions; impl Sessions { pub fn spawn(&self, s: SpawnSpec) -> Result<SessionId, SpawnRefusal>; pub fn get(&self, id: &SessionRef) -> Option<SessionView>; pub fn host_of(&self, id: &SessionRef) -> Option<MachineId>;
