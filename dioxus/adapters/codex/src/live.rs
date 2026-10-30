@@ -3,7 +3,7 @@
 //! of its own asks.
 
 use std::collections::HashMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -106,17 +106,21 @@ fn only(params: &Value, fields: &[&str]) -> bool {
     params.as_object().is_some_and(|given| given.iter().all(|(field, value)| value.is_null() || fields.contains(&field.as_str())))
 }
 
-/// `asked` taken from the working folder `work`, with `..` resolved, when it stays inside it.
-fn inside(work: &Path, asked: &str) -> Option<PathBuf> {
-    let mut resolved = PathBuf::new();
-    for part in work.join(asked).components() {
-        match part {
-            Component::ParentDir if !resolved.pop() => return None,
-            Component::ParentDir | Component::CurDir => {}
-            part => resolved.push(part),
-        }
+/// Prints the folder `$1`, then the folder `$2`, each as the file system resolves it: symlinks
+/// followed, then `..` taken, as the system takes them when Codex runs a command there.
+pub(crate) const RESOLVE: &str = r#"cd -P -- "$1" && pwd -P && cd -P -- "$2" && pwd -P"#;
+
+/// The folder `asked` as the file system resolves it, when it stays inside `work` resolved the same
+/// way. A folder that is not there, or that the resolving cannot print plainly, is None.
+pub(crate) async fn ran_in(w: &World, work: &Path, asked: &Path) -> Option<PathBuf> {
+    let folders = [work.to_str()?, asked.to_str()?].map(str::to_owned);
+    let printed = w.processes.run(Command::new("/bin/sh", "/").args(["-c", RESOLVE, "sh"]).args(folders)).await;
+    if printed.exit != Exit::Code(0) {
+        return None;
     }
-    resolved.starts_with(work).then_some(resolved)
+    let printed = std::str::from_utf8(&printed.stdout).ok()?.strip_suffix('\n')?;
+    let [work, asked] = printed.split('\n').collect::<Vec<_>>()[..] else { return None };
+    Path::new(asked).starts_with(work).then(|| PathBuf::from(asked))
 }
 
 /// One of Codex's own asks as the gate judges it: the hook's question in Claude Code's input
@@ -130,12 +134,16 @@ impl Asked {
     /// A command as `shell` in the folder it will run in; a file change as `apply_patch` on the
     /// changes the ask carries, else its item's as last reported. None for an ask whose grant the
     /// gate cannot judge whole, which is declined.
-    fn of(method: &str, params: &Value, shared: &Shared, work: &Path) -> Option<Asked> {
+    async fn of(method: &str, params: &Value, shared: &Shared, asks: &Asks) -> Option<Asked> {
+        let work = asks.cwd.as_path();
         if method == COMMAND_ASK {
-            let judged = only(params, &COMMAND_FIELDS) && matches!(params["kind"].as_str(), None | Some("command"));
-            let cwd = params["cwd"].as_str().map_or_else(|| Some(work.to_owned()), |cwd| inside(work, cwd))?;
-            let question = json!({ "tool_name": "shell", "tool_input": { "command": params["command"].as_str()? }, "cwd": cwd });
-            return judged.then_some(Asked { question, change: None });
+            if !only(params, &COMMAND_FIELDS) || !matches!(params["kind"].as_str(), None | Some("command")) {
+                return None;
+            }
+            let command = params["command"].as_str()?;
+            let asked = params["cwd"].as_str().map_or_else(|| work.to_owned(), |cwd| work.join(cwd));
+            let cwd = ran_in(&asks.world, work, &asked).await?;
+            return Some(Asked { question: json!({ "tool_name": "shell", "tool_input": { "command": command }, "cwd": cwd }), change: None });
         }
         if method != CHANGE_ASK || !only(params, &CHANGE_FIELDS) {
             return None;
@@ -188,7 +196,7 @@ async fn answer_ask(asks: &Asks, id: Value, method: &str, params: &Value, shared
     if method != COMMAND_ASK && method != CHANGE_ASK {
         return json!({ "id": id, "error": { "code": -32000, "message": "Tend cannot answer this ask, so it is refused" } });
     }
-    let asked = Asked::of(method, params, shared, &asks.cwd);
+    let asked = Asked::of(method, params, shared, asks).await;
     let accepted = match asked {
         Some(asked) => allowed(asks, &asked.question).await && asked.holds(shared),
         None => false,

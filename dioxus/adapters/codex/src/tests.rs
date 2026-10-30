@@ -11,7 +11,7 @@ use tend_programs::{
 use tend_world::{Bytes, Exit, FakeWorld, GroupId, Output, PipedProgram, Script};
 
 use crate::launch;
-use crate::live::PATIENCE;
+use crate::live::{PATIENCE, RESOLVE, ran_in};
 
 const SECRET: &str = "a-session-credential";
 const HELPER: &str = "/Applications/Tend.app/helper";
@@ -122,12 +122,19 @@ async fn answer(sent: &mut Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>, 
     asked
 }
 
+/// What the file system prints for the working folder `/work` and the folder `asked`, resolved.
+fn resolves(fake: &FakeWorld, asked: &str, prints: &str) {
+    let printed = Output { exit: Exit::Code(0), stdout: Bytes::from(prints.to_owned()), stderr: Bytes::new() };
+    fake.processes.script_args("/bin/sh", ["-c", RESOLVE, "sh", "/work", asked], Script::Ends(printed));
+}
+
 /// Launches a Codex the test plays, its thread `thread-1`, and answers what the opening asked.
 async fn played() -> (Played, Vec<Value>) {
     let fake = World::fake();
     fake.env.set("PATH", "/opt/bin:/usr/bin");
     fake.env.set("HTTPS_PROXY", "http://proxy.example:3128");
     fake.processes.script("codex", Script::Runs);
+    resolves(&fake, "/work", "/work\n/work\n");
     let taken = fake.processes.piped();
     let codex = crate::program(fake.world.clone());
     let play = async {
@@ -321,13 +328,24 @@ async fn a_file_change_is_asked_about_as_apply_patch_and_any_other_ask_is_refuse
 async fn a_command_is_judged_in_the_folder_codex_runs_it_in_and_an_ask_granting_more_than_the_gate_saw_is_declined() {
     let (mut p, _) = played().await;
     p.hook_says(Exit::Code(0), "");
+    resolves(&p.fake, "/work/sub/../build", "/work\n/work/build\n");
     assert_eq!(p.ask(60, COMMAND_ASK, json!({ "itemId": "i", "command": "make", "cwd": "sub/../build" })).await, "accept");
     assert_eq!(p.last_question()["cwd"], "/work/build", "the folder Codex runs it in, resolved");
+    resolves(&p.fake, "/work/build", "/private/work\n/private/work/build\n");
     assert_eq!(p.ask(61, COMMAND_ASK, json!({ "itemId": "i", "command": "make", "cwd": "/work/build", "kind": "command" })).await, "accept");
+    assert_eq!(p.last_question()["cwd"], "/private/work/build", "the hook is sent the folder as it resolves");
+
+    resolves(&p.fake, "/work/out", "/work\n/elsewhere\n");
+    resolves(&p.fake, "/work/../elsewhere", "/work\n/elsewhere\n");
+    resolves(&p.fake, "/etc", "/work\n/private/etc\n");
+    resolves(&p.fake, "/work/a\nb", "/work\n/work/a\nb\n");
+    let gone = Output { exit: Exit::Code(1), stdout: Bytes::from("/work\n"), stderr: Bytes::from("cd: /work/gone: No such file or directory") };
+    p.fake.processes.script_args("/bin/sh", ["-c", RESOLVE, "sh", "/work", "/work/gone"], Script::Ends(gone));
+    for (id, cwd) in (62..).zip(["out", "../elsewhere", "/etc", "a\nb", "gone"]) {
+        assert_eq!(p.ask(id, COMMAND_ASK, json!({ "itemId": "i", "command": "ls", "cwd": cwd })).await, "decline", "{cwd:?}");
+    }
 
     let declined = [
-        json!({ "itemId": "i", "command": "ls", "cwd": "../elsewhere" }),
-        json!({ "itemId": "i", "command": "ls", "cwd": "/etc" }),
         json!({ "itemId": "i", "command": "ls", "proposedExecpolicyAmendment": ["ls"] }),
         json!({ "itemId": "i", "command": "curl x", "networkApprovalContext": { "host": "x", "protocol": "https" } }),
         json!({ "itemId": "i", "command": "ls", "proposedNetworkPolicyAmendments": [{ "host": "x", "action": "allow" }] }),
@@ -342,6 +360,29 @@ async fn a_command_is_judged_in_the_folder_codex_runs_it_in_and_an_ask_granting_
     p.opens_change("item-1", change("/work/a.rs", "")).await;
     assert_eq!(p.ask(80, CHANGE_ASK, json!({ "itemId": "item-1", "grantRoot": "/" })).await, "decline", "a grant of more than the change");
     assert_eq!(p.ask(81, CHANGE_ASK, json!({ "itemId": "item-1", "someNewGrant": true })).await, "decline", "a field the gate does not know");
+}
+
+// The resolving runs on this machine's file system: what the fake world above scripts, it prints.
+// traces: P3 keep "The gate judges exactly what accepting a Codex ask grants"
+#[tokio::test]
+async fn the_folder_a_command_runs_in_resolves_through_symlinks_and_stays_inside_the_working_folder_resolved_alike() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("work/sub/real")).unwrap();
+    std::fs::create_dir_all(root.join("outside")).unwrap();
+    std::os::unix::fs::symlink(root.join("outside"), root.join("work/out")).unwrap();
+    std::os::unix::fs::symlink("sub/real", root.join("work/alias")).unwrap();
+    std::os::unix::fs::symlink(root.join("work"), root.join("linked")).unwrap();
+    let w = World::real();
+    let resolved = root.join("work").canonicalize().unwrap();
+    let (work, linked) = (root.join("work"), root.join("linked"));
+
+    assert_eq!(ran_in(&w, &work, &work.join("alias")).await, Some(resolved.join("sub/real")), "a symlink inside is followed");
+    assert_eq!(ran_in(&w, &linked, &linked.join("sub")).await, Some(resolved.join("sub")), "the working folder resolves the same way");
+    assert_eq!(ran_in(&w, &linked, &work.join("sub")).await, Some(resolved.join("sub")));
+    assert_eq!(ran_in(&w, &work, &work.join("out")).await, None, "a symlink leading out");
+    assert_eq!(ran_in(&w, &work, &work.join("out/..")).await, None, "`..` taken after the symlink, as the system takes it");
+    assert_eq!(ran_in(&w, &work, &work.join("missing")).await, None);
 }
 
 // traces: P3 keep "A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined."
