@@ -13,7 +13,7 @@ use futures::FutureExt;
 use futures::stream::{self, BoxStream, StreamExt};
 use serde_json::{Value, json};
 use tend_link::{BoxFuture, Bytes, Channel, FakePipe, FarEnds, Frame, Lane, Link, LinkFault, MachineId, Outgoing, Request, Revision, Served, World, serve};
-use tend_wire::next::{LinkState, MachineReason};
+use tend_wire::next::{Hand, LinkState, MachineReason};
 use tend_world::{FakeWorld, ManualClock};
 
 fn devbox() -> MachineId {
@@ -40,7 +40,7 @@ struct Machine {
 }
 
 impl Served for Machine {
-    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, _by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         self.runs.fetch_add(1, Ordering::SeqCst);
         let gate = self.gate.lock().unwrap().clone();
         async move {
@@ -105,7 +105,7 @@ fn wire(machine: Machine, ends: impl FnOnce(&FakePipe) -> FarEnds) -> Wired {
 async fn a_call_over_the_control_lane_p7_delivers_is_answered_by_what_the_far_end_serves() {
     let w = wire(Machine::default(), |pipe| pipe.serve(&devbox()));
 
-    let answer = settle(&w.fw.clock, Duration::from_secs(5), w.link.request(ask("sessions.list"))).await;
+    let answer = settle(&w.fw.clock, Duration::from_secs(5), w.link.request(&Hand::Tend, ask("sessions.list"))).await;
 
     assert_eq!(answer.unwrap(), json!({ "ran": "sessions.list", "input": { "n": 1 } }));
     assert_eq!(w.machine.runs.load(Ordering::SeqCst), 1);
@@ -115,10 +115,10 @@ async fn a_call_over_the_control_lane_p7_delivers_is_answered_by_what_the_far_en
 #[tokio::test]
 async fn a_far_end_keeps_serving_the_connections_p7_delivers_after_one_it_was_handed_dies() {
     let w = wire(Machine::default(), |pipe| pipe.serve(&devbox()));
-    settle(&w.fw.clock, Duration::from_secs(5), w.link.request(ask("first"))).await.unwrap();
+    settle(&w.fw.clock, Duration::from_secs(5), w.link.request(&Hand::Tend, ask("first"))).await.unwrap();
 
     w.pipe.cut(&devbox());
-    let again = settle(&w.fw.clock, Duration::from_secs(20), w.link.request(ask("second"))).await;
+    let again = settle(&w.fw.clock, Duration::from_secs(20), w.link.request(&Hand::Tend, ask("second"))).await;
 
     assert_eq!(again.unwrap()["ran"], "second");
     let controls = w.pipe.opened(&devbox()).iter().filter(|lane| **lane == Lane::Control).count();
@@ -131,7 +131,7 @@ async fn a_call_in_flight_when_p7s_connection_drops_runs_once_on_the_far_end_and
     let machine = Machine { gate: Mutex::new(Some(shut)), ..Machine::default() };
     let w = wire(machine, |pipe| pipe.serve(&devbox()));
 
-    let mut asking = pin!(w.link.request(ask("worktrees.create")));
+    let mut asking = pin!(w.link.request(&Hand::Tend, ask("worktrees.create")));
     for _ in 0..8 {
         if w.machine.runs.load(Ordering::SeqCst) == 1 {
             break;
@@ -156,7 +156,7 @@ async fn a_silent_streams_lane_on_the_far_end_never_holds_up_the_control_lane() 
     assert!(frames.next().now_or_never().is_none());
     spin().await;
 
-    let answer = settle(&w.fw.clock, Duration::from_secs(5), w.link.request(ask("ping.me"))).await;
+    let answer = settle(&w.fw.clock, Duration::from_secs(5), w.link.request(&Hand::Tend, ask("ping.me"))).await;
 
     assert_eq!(answer.unwrap()["ran"], "ping.me");
 }
@@ -192,7 +192,7 @@ async fn a_dead_connection_p7_hands_over_never_stops_the_far_end_serving_the_nex
     let dead = |lane| (lane, Channel { incoming: stream::empty().boxed(), outgoing: Box::new(Gone) as Box<dyn Outgoing> });
     let w = wire(Machine::default(), |pipe| stream::iter([dead(Lane::Control), dead(Lane::Streams), dead(Lane::Bulk)]).chain(pipe.serve(&devbox())).boxed());
 
-    let answer = settle(&w.fw.clock, Duration::from_secs(5), w.link.request(ask("still.here"))).await;
+    let answer = settle(&w.fw.clock, Duration::from_secs(5), w.link.request(&Hand::Tend, ask("still.here"))).await;
 
     assert_eq!(answer.unwrap()["ran"], "still.here");
 }
@@ -204,7 +204,7 @@ async fn p7s_signed_out_reaches_the_caller_as_the_machines_fault_and_the_link_re
     pipe.refuse(&devbox(), LinkFault::SignedOut);
     let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
 
-    let fault = settle(&fw.clock, Duration::from_secs(5), link.request(ask("sessions.list"))).await.unwrap_err();
+    let fault = settle(&fw.clock, Duration::from_secs(5), link.request(&Hand::Tend, ask("sessions.list"))).await.unwrap_err();
 
     assert_eq!(fault.id, "devbox");
     assert_eq!(fault.procedure, "sessions.list");
@@ -223,7 +223,7 @@ async fn p7s_unreachable_and_refused_cross_as_their_machine_reasons_with_the_wor
         pipe.refuse(&devbox(), fault);
         let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
 
-        let answered = settle(&fw.clock, Duration::from_secs(5), link.request(ask("boards.read"))).await.unwrap_err();
+        let answered = settle(&fw.clock, Duration::from_secs(5), link.request(&Hand::Tend, ask("boards.read"))).await.unwrap_err();
 
         assert_eq!(answered.reason, reason);
         assert!(matches!(*link.state().borrow(), LinkState::Down { .. }), "{:?}", *link.state().borrow());
@@ -243,7 +243,7 @@ impl Drop for Watched {
 struct Quiet(Arc<AtomicUsize>);
 
 impl Served for Quiet {
-    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, _by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         async move { Ok(json!({ "ran": r.procedure })) }.boxed()
     }
 
@@ -282,11 +282,11 @@ async fn stopping_the_far_end_lets_go_of_every_connection_p7_handed_it() {
     let machine = Arc::new(Machine::default());
     let serving = tokio::spawn(serve(pipe.serve(&devbox()), laptop(), machine.clone()));
     let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
-    settle(&fw.clock, Duration::from_secs(5), link.request(ask("before"))).await.unwrap();
+    settle(&fw.clock, Duration::from_secs(5), link.request(&Hand::Tend, ask("before"))).await.unwrap();
 
     serving.abort();
     spin().await;
-    let after = settle(&fw.clock, Duration::from_secs(40), link.request(ask("after"))).await;
+    let after = settle(&fw.clock, Duration::from_secs(40), link.request(&Hand::Tend, ask("after"))).await;
 
     assert_eq!(machine.runs.load(Ordering::SeqCst), 1, "a stopped far end still ran a call: {after:?}");
 }

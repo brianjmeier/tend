@@ -6,7 +6,8 @@
 //!
 //! The link's credential is D10's: the pipe carries its line on every lane and the machine reached
 //! checks it with `LinkCredential::proves` before it hands the lane to `serve` (P7's `ends`). `serve`
-//! answers one authenticated link, every call as the hand of the machine at its other end.
+//! answers one authenticated link: a call is the person's only when the near daemon says so,
+//! otherwise the hand of the machine at the link's other end.
 //!
 //! Every message is one JSON line on a lane's channel; the shapes are a contract between two builds.
 
@@ -25,7 +26,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
-use tend_wire::next::{LinkState, MachineFault, MachineReason};
+use tend_wire::next::{Hand, LinkState, MachineFault, MachineReason};
 use tend_world::{At, Instant};
 use tokio::sync::watch;
 
@@ -103,7 +104,7 @@ impl From<LinkFault> for MachineReason {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum ToFar {
-    Call { id: String, procedure: String, input: Value },
+    Call { id: String, procedure: String, input: Value, person: bool },
     Ping,
     From { revision: Revision },
 }
@@ -189,16 +190,16 @@ impl Link {
         self.state.clone()
     }
 
-    /// Runs `r` on the machine. A call made while the machine cannot be reached fails at once; one
-    /// in flight across a reconnect is sent again under its id; one unanswered past `DEADLINE` fails
+    /// Runs `r` on the machine, asked by `by` on this one: the far end learns only whether `by` is
+    /// the person. A call made while the machine cannot be reached fails at once; one in flight
+    /// across a reconnect is sent again under its id; one unanswered past `DEADLINE` fails
     /// `Deadline` and probes the link.
-    pub async fn request(&self, r: Request) -> Result<Value, MachineFault> {
+    pub async fn request(&self, by: &Hand, Request { procedure, input }: Request) -> Result<Value, MachineFault> {
         let started = self.w.clock.now();
         let id = self.w.ids.mint().as_str().to_owned();
-        let fault =
-            |reason| MachineFault { id: self.machine.as_str().to_owned(), procedure: r.procedure.clone(), reason, waited: self.w.clock.now().since(started) };
+        let call = line(&ToFar::Call { id: id.clone(), procedure: procedure.clone(), input, person: *by == Hand::Person });
+        let fault = |reason| MachineFault { id: self.machine.as_str().to_owned(), procedure, reason, waited: self.w.clock.now().since(started) };
         let (answer, answered) = oneshot::channel();
-        let call = line(&ToFar::Call { id: id.clone(), procedure: r.procedure.clone(), input: r.input.clone() });
         if self.asks.unbounded_send(Ask::Call { id: id.clone(), line: call, answer }).is_err() {
             return Err(fault(MachineReason::Unreachable));
         }
@@ -407,9 +408,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What a machine does for the links to it: runs calls (a refusal in its own words) and streams the
 /// frames past a revision.
 pub trait Served: Send + Sync + 'static {
-    /// Runs `r` as the hand of the machine `by`, at the link's other end; a forwarded call never
-    /// acts as the person.
-    fn call(&self, by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>>;
+    /// Runs `r` as `by`: the person when the near daemon vouched the person asked, else the hand of
+    /// the machine at the link's other end, never a hand the call's input names.
+    fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>>;
     fn frames(&self, from: Revision) -> BoxStream<'static, Frame>;
 }
 
@@ -457,14 +458,15 @@ async fn control(Channel { incoming, mut outgoing }: Channel, from: MachineId, s
             message = heard.next(), if listening => match message {
                 None => listening = false,
                 Some(ToFar::Ping) => drop(to_near.unbounded_send(line(&FromFar::Pong))),
-                Some(ToFar::Call { id, procedure, input }) => match lock(&calls).by_id.entry(id.clone()) {
+                Some(ToFar::Call { id, procedure, input, person }) => match lock(&calls).by_id.entry(id.clone()) {
                     Entry::Occupied(mut kept) => match kept.get_mut() {
                         Kept::Done(answer) => drop(to_near.unbounded_send(answer.clone())),
                         Kept::Running(waiting) => waiting.push(to_near.clone()),
                     },
                     Entry::Vacant(slot) => {
                         slot.insert(Kept::Running(vec![to_near.clone()]));
-                        runs.push(run(id, served.call(&from, Request { procedure, input }), calls.clone()));
+                        let by = if person { Hand::Person } else { Hand::Machine(from.as_str().to_owned()) };
+                        runs.push(run(id, served.call(by, Request { procedure, input }), calls.clone()));
                     }
                 },
                 Some(ToFar::From { .. }) => {}

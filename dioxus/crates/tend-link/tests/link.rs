@@ -11,7 +11,7 @@ use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_link::{Bytes, Channel, DEADLINE, FakePipe, Frame, Lane, Link, LinkCredential, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
-use tend_wire::next::{LinkState, MachineFault, MachineReason};
+use tend_wire::next::{Hand, LinkState, MachineFault, MachineReason, SessionId, TendyId};
 use tend_world::FakeWorld;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
@@ -27,7 +27,7 @@ fn laptop() -> MachineId {
 
 /// The machine at the far end: `echo` answers its input, `slow` never answers, `once` runs when the
 /// test lets it and counts its runs, `count` counts its runs and answers how many, `whose` answers
-/// the machine whose hand the call is, `refuse` refuses; frames are what `board` holds past `from`.
+/// the hand the call runs as, `refuse` refuses; frames are what `board` holds past `from`.
 #[derive(Clone)]
 struct Remote {
     runs: Arc<Mutex<u32>>,
@@ -47,13 +47,12 @@ impl Remote {
 }
 
 impl Served for Remote {
-    fn call(&self, by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let remote = self.clone();
-        let by = by.clone();
         async move {
             match r.procedure.as_str() {
                 "echo" => Ok(r.input),
-                "whose" => Ok(json!(by.as_str())),
+                "whose" => Ok(json!(by)),
                 "count" => {
                     let mut runs = remote.runs.lock().unwrap();
                     *runs += 1;
@@ -147,7 +146,7 @@ fn ask(procedure: &str, input: Value) -> Request {
 async fn a_request_goes_to_the_machine_and_comes_back_with_its_answer() {
     let b = Bench::up().await;
 
-    let answered = b.link.request(ask("echo", json!({ "words": "hello" }))).await;
+    let answered = b.link.request(&Hand::Tend, ask("echo", json!({ "words": "hello" }))).await;
 
     assert_eq!(answered, Ok(json!({ "words": "hello" })));
 }
@@ -156,7 +155,7 @@ async fn a_request_goes_to_the_machine_and_comes_back_with_its_answer() {
 async fn a_refusal_comes_back_in_the_machines_words_naming_it_and_the_procedure() {
     let b = Bench::up().await;
 
-    let refused = b.link.request(ask("refuse", json!({}))).await.unwrap_err();
+    let refused = b.link.request(&Hand::Tend, ask("refuse", json!({}))).await.unwrap_err();
 
     assert_eq!(refused.reason, MachineReason::Refused { why: "no such session".to_owned() });
     let words = refused.to_string();
@@ -168,7 +167,7 @@ async fn a_refusal_comes_back_in_the_machines_words_naming_it_and_the_procedure(
 #[tokio::test]
 async fn a_request_timeout_with_the_link_answering_leaves_the_machine_connected_with_no_redial() {
     let b = Bench::up().await;
-    let slow = b.link.request(ask("slow", json!({})));
+    let slow = b.link.request(&Hand::Tend, ask("slow", json!({})));
     let timing = async {
         b.pass(DEADLINE).await;
         b.pass(PROBE_WAIT).await;
@@ -182,7 +181,7 @@ async fn a_request_timeout_with_the_link_answering_leaves_the_machine_connected_
     assert_eq!(fault.waited, DEADLINE);
     assert_eq!(*b.link.state().borrow(), LinkState::Connected);
     assert_eq!(b.controls(), 1, "the link redialled a machine that answered");
-    assert_eq!(b.link.request(ask("echo", json!(1))).await, Ok(json!(1)));
+    assert_eq!(b.link.request(&Hand::Tend, ask("echo", json!(1))).await, Ok(json!(1)));
 }
 
 // traces: D10 not "KI-6: deadline-miss counters that retire the link"
@@ -191,7 +190,7 @@ async fn timeouts_in_a_row_never_retire_a_link_that_answers() {
     let b = Bench::up().await;
 
     for _ in 0..12 {
-        let slow = b.link.request(ask("slow", json!({})));
+        let slow = b.link.request(&Hand::Tend, ask("slow", json!({})));
         let (timed_out, ()) = futures::join!(slow, b.pass(DEADLINE));
         assert_eq!(timed_out.unwrap_err().reason, MachineReason::Deadline);
     }
@@ -206,7 +205,7 @@ async fn timeouts_in_a_row_never_retire_a_link_that_answers() {
 async fn an_unanswered_probe_redials_once() {
     let b = Bench::up().await;
     b.pipe.stall(&devbox());
-    let stuck = b.link.request(ask("echo", json!("stuck")));
+    let stuck = b.link.request(&Hand::Tend, ask("echo", json!("stuck")));
     let timing = async {
         b.pass(DEADLINE).await;
         b.pass(PROBE_WAIT).await;
@@ -217,7 +216,7 @@ async fn an_unanswered_probe_redials_once() {
     b.pipe.flow(&devbox());
 
     assert_eq!(timed_out.unwrap_err().reason, MachineReason::Deadline);
-    assert_eq!(b.link.request(ask("echo", json!("back"))).await, Ok(json!("back")));
+    assert_eq!(b.link.request(&Hand::Tend, ask("echo", json!("back"))).await, Ok(json!("back")));
     b.pass(PROBE_WAIT).await;
     assert_eq!(b.controls(), 2, "an unanswered probe redialled more than once");
     assert_eq!(*b.link.state().borrow(), LinkState::Connected);
@@ -255,7 +254,7 @@ async fn eight_concurrent_timeouts_send_one_probe() {
     let pipe = FakePipe::default();
     let probes = counting_probes(&pipe);
     let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
-    let calls = join_all((0..8).map(|n| link.request(ask("echo", json!(n)))));
+    let calls = join_all((0..8).map(|n| link.request(&Hand::Tend, ask("echo", json!(n)))));
     let timing = async {
         for _ in 0..200 {
             tokio::task::yield_now().await;
@@ -276,7 +275,7 @@ async fn eight_concurrent_timeouts_send_one_probe() {
 #[tokio::test]
 async fn a_machine_fault_crosses_the_wire_with_machine_reason_and_wait_and_names_the_machine_and_procedure() {
     let b = Bench::up().await;
-    let slow = b.link.request(ask("sessions.prompt", json!({})));
+    let slow = b.link.request(&Hand::Tend, ask("sessions.prompt", json!({})));
 
     let (fault, ()) = futures::join!(slow, b.pass(DEADLINE));
     let fault = fault.unwrap_err();
@@ -296,7 +295,7 @@ async fn a_call_to_a_machine_the_link_cannot_reach_names_that_machine_never_the_
     let mut state = link.state();
     state.wait_for(|s| matches!(s, LinkState::Down { .. })).await.unwrap();
 
-    let fault = link.request(ask("sessions.prompt", json!({}))).await.unwrap_err();
+    let fault = link.request(&Hand::Tend, ask("sessions.prompt", json!({}))).await.unwrap_err();
 
     assert_eq!(fault.id, "devbox");
     assert_eq!(fault.reason, MachineReason::Unreachable);
@@ -314,7 +313,7 @@ async fn a_signed_out_machine_shows_signed_out_until_it_is_admitted_and_the_redi
     let mut state = link.state();
 
     state.wait_for(|s| *s == LinkState::SignedOut).await.unwrap();
-    let refused = link.request(ask("echo", json!(1))).await.unwrap_err();
+    let refused = link.request(&Hand::Tend, ask("echo", json!(1))).await.unwrap_err();
     pipe.admit(&devbox());
     w.clock.advance(Duration::from_secs(60));
 
@@ -325,7 +324,7 @@ async fn a_signed_out_machine_shows_signed_out_until_it_is_admitted_and_the_redi
 #[tokio::test]
 async fn a_call_in_flight_when_the_connection_drops_is_sent_again_and_runs_once() {
     let b = Bench::up().await;
-    let call = b.link.request(ask("once", json!({})));
+    let call = b.link.request(&Hand::Tend, ask("once", json!({})));
     let cut = async {
         b.until(|b| *b.remote.runs.lock().unwrap() == 1).await;
         b.pipe.cut(&devbox());
@@ -379,7 +378,7 @@ async fn stopping_the_far_end_lets_go_of_its_streams_and_answers_no_call_in_flig
     b.remote.show(1);
     let mut frames = b.link.stream(Revision(0));
     frames.next().await.unwrap();
-    let call = b.link.request(ask("once", json!({})));
+    let call = b.link.request(&Hand::Tend, ask("once", json!({})));
     let stop = async {
         b.until(|b| *b.remote.runs.lock().unwrap() == 1).await;
         b.serving.abort();
@@ -447,19 +446,36 @@ async fn a_calls_id_counts_once_per_authenticated_link_never_across_links() {
         links.push(Link::start(at, Arc::new(pipe.clone()), w.world.clone()));
     }
 
-    let first = links[0].request(ask("count", json!({}))).await;
-    let second = links[1].request(ask("count", json!({}))).await;
+    let first = links[0].request(&Hand::Tend, ask("count", json!({}))).await;
+    let second = links[1].request(&Hand::Tend, ask("count", json!({}))).await;
 
     assert_eq!((first, second), (Ok(json!(1)), Ok(json!(2))), "a call under the same id on another link was answered from the first link's run");
 }
 
 // traces: D10 keep "A forwarded call acts as the machine that sent it, never as the person"
-// traces: D10 keep "only what the person did on that machine, as that machine's daemon vouches over the authenticated link, counts as the person"
 #[tokio::test]
 async fn a_forwarded_call_reaches_the_verb_as_the_hand_of_the_machine_whose_link_it_came_over() {
     let b = Bench::up().await;
+    let near = [
+        Hand::Session(SessionId::parse("quiet-heron").unwrap()),
+        Hand::Tendy(TendyId::parse("pool-keeper").unwrap()),
+        Hand::Tend,
+        Hand::Machine("phone".to_owned()),
+    ];
 
-    let whose = b.link.request(ask("whose", json!({ "by": "person", "as": "app" }))).await;
+    for by in near {
+        let whose = b.link.request(&by, ask("whose", json!({ "by": "person", "hand": { "machine": "phone" } }))).await;
 
-    assert_eq!(whose, Ok(json!("laptop")), "the call's own input chose whose hand it is");
+        assert_eq!(whose, Ok(json!(Hand::Machine("laptop".to_owned()))), "a call asked by {by:?} reached the verb as another hand");
+    }
+}
+
+// traces: D10 keep "only what the person did on that machine, as that machine's daemon vouches over the authenticated link, counts as the person"
+#[tokio::test]
+async fn a_call_the_near_daemon_vouches_the_person_asked_reaches_the_verb_as_the_person() {
+    let b = Bench::up().await;
+
+    let whose = b.link.request(&Hand::Person, ask("whose", json!({}))).await;
+
+    assert_eq!(whose, Ok(json!(Hand::Person)), "the person's call on the near machine did not count as the person");
 }

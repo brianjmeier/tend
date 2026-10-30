@@ -11,13 +11,17 @@ use futures::FutureExt;
 use futures::stream::{self, BoxStream, StreamExt};
 use serde_json::{Value, json};
 use tend_link::{BoxFuture, DEADLINE, FakePipe, Frame, Lane, Link, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
-use tend_wire::next::{LinkState, MachineFault, MachineReason};
+use tend_wire::next::{Hand, LinkState, MachineFault, MachineReason};
 use tend_world::FakeWorld;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 fn machine(name: &str) -> MachineId {
     MachineId::parse(name).unwrap()
+}
+
+fn hand_of(name: &str) -> Hand {
+    Hand::Machine(name.to_owned())
 }
 
 /// Lets every spawned task run as far as it can without the clock moving.
@@ -44,7 +48,7 @@ async fn pass(world: &FakeWorld, by: Duration) {
 struct Desk(Arc<Inner>);
 
 struct Inner {
-    started: Mutex<Vec<(String, MachineId)>>,
+    started: Mutex<Vec<(String, Hand)>>,
     held: BTreeSet<&'static str>,
     refusals: BTreeMap<&'static str, &'static str>,
     gate: watch::Sender<bool>,
@@ -68,17 +72,16 @@ impl Desk {
         self.hands_of(procedure).len()
     }
 
-    /// The machine each run of `procedure` was told it came from, in the order they started.
-    fn hands_of(&self, procedure: &str) -> Vec<MachineId> {
+    /// The hand each run of `procedure` was told it runs as, in the order they started.
+    fn hands_of(&self, procedure: &str) -> Vec<Hand> {
         let started = self.0.started.lock().unwrap();
         started.iter().filter(|(p, _)| p == procedure).map(|(_, by)| by.clone()).collect()
     }
 }
 
 impl Served for Desk {
-    fn call(&self, by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let desk = self.clone();
-        let by = by.clone();
         async move {
             desk.0.started.lock().unwrap().push((r.procedure.clone(), by));
             if desk.0.held.contains(r.procedure.as_str()) {
@@ -112,7 +115,7 @@ fn served_from(pipe: &FakePipe, m: &MachineId, from: &MachineId, desk: &Desk) {
 fn ask(link: &Arc<Link>, procedure: &str, input: Value) -> JoinHandle<Result<Value, MachineFault>> {
     let link = link.clone();
     let r = Request { procedure: procedure.to_owned(), input };
-    tokio::spawn(async move { link.request(r).await })
+    tokio::spawn(async move { link.request(&Hand::Tend, r).await })
 }
 
 fn controls(pipe: &FakePipe, m: &MachineId) -> usize {
@@ -308,7 +311,7 @@ async fn home_mail_reaches_the_far_mail_as_the_machine_it_came_from_whatever_its
     settle().await;
 
     assert_eq!(sent.await.unwrap().unwrap()["input"]["words"], "ship it");
-    assert_eq!(desk.hands_of("mail.deliver"), vec![machine("laptop")], "the far mail hears the hand of the link's machine, never one the mail's input names");
+    assert_eq!(desk.hands_of("mail.deliver"), vec![hand_of("laptop")], "the far mail hears the hand of the link's machine, never one the mail's input names");
 }
 
 #[tokio::test]
@@ -331,7 +334,7 @@ async fn an_ask_answered_from_another_machine_reaches_the_far_asks_as_that_machi
 
     assert!(answered.is_finished());
     assert_eq!(answered.await.unwrap().unwrap()["input"]["verb"], "approve");
-    assert_eq!(desk.hands_of("asks.answer"), vec![machine("home")], "answered once, as home, across the redial");
+    assert_eq!(desk.hands_of("asks.answer"), vec![hand_of("home")], "answered once, as home, across the redial");
 }
 
 #[tokio::test]
@@ -355,7 +358,6 @@ async fn mail_from_two_machines_whose_call_ids_coincide_is_delivered_once_from_e
         assert!(sent.is_finished());
         assert_eq!(sent.await.unwrap().unwrap()["input"]["words"], words, "each sender hears its own mail's answer");
     }
-    let mut hands = desk.hands_of("mail.deliver");
-    hands.sort();
-    assert_eq!(hands, vec![machine("home"), machine("laptop")], "a call id counts once per link, never across links");
+    let hands = desk.hands_of("mail.deliver");
+    assert!(hands.len() == 2 && hands.contains(&hand_of("home")) && hands.contains(&hand_of("laptop")), "a call id counts once per link, never across links");
 }
