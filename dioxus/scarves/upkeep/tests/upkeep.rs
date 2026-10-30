@@ -7,7 +7,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::Bytes;
-use tend_sdk::{Cx, Event, Outcome, RefusalKind, SessionId, Then};
+use tend_sdk::{Cx, Event, MachineId, Outcome, RefusalKind, RosterEntry, SessionId, WorkState};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -24,10 +24,28 @@ struct Upkeep {
 impl Upkeep {
     fn new() -> Upkeep {
         let garden = Garden::new(Vec::new(), vec![scarf_upkeep::scarf(), fixture::scarf("keeper", &[], Vec::new())]);
-        garden.bind(id("keeper"), id("keeper"));
         garden.choose(id("upkeep.root"), json!("/upkeep"));
         let cx = garden.wear(&id("upkeep")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        Upkeep { garden, cx }
+        garden.bind(cx.caller().garden.clone(), id("keeper"), id("keeper"));
+        let upkeep = Upkeep { garden, cx };
+        for reporter in ["session-7", "session-8"] {
+            upkeep.reporter(reporter);
+        }
+        upkeep
+    }
+
+    /// A session that reported something, on the roster in another garden.
+    fn reporter(&self, session: &str) {
+        self.garden.roster().put(RosterEntry {
+            id: id(session),
+            callsign: format!("{session} callsign"),
+            scarf: id("keeper"),
+            garden: id("workers"),
+            host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
+            worktree: None,
+            state: WorkState::Working { verb: "building".to_owned() },
+            parent: None,
+        });
     }
 
     fn write(&self, path: &str, file: &Value) {
@@ -49,14 +67,7 @@ impl Upkeep {
     }
 
     fn mails(&self) -> Vec<(SessionId, String)> {
-        self.garden
-            .record()
-            .monitors
-            .into_iter()
-            .map(|(_, spec)| match spec.then {
-                Then::Wake { to, body } => (to, body),
-            })
-            .collect()
+        self.garden.record().mails.into_iter().map(|mail| (mail.to, mail.body)).collect()
     }
 }
 
@@ -88,7 +99,7 @@ fn a_group_still_erroring_is_filed_to_the_keeper_once() {
     assert!(settled(&upkeep.tick()));
     assert_eq!(upkeep.filed(), vec!["action|timeout|prs.fix failed"]);
     let handed = upkeep.garden.record().hand_offs;
-    assert_eq!(handed[0].to, id("keeper"));
+    assert_eq!((&handed[0].garden, handed[0].to.as_str()), (&upkeep.cx.caller().garden, "keeper"), "the keeper of Upkeep's own garden");
     assert!(handed[0].work.brief.text.contains("3 times"), "{}", handed[0].work.brief.text);
 }
 
@@ -132,6 +143,18 @@ fn a_landed_fix_is_known_installed_once_the_running_build_holds_its_commit() {
     upkeep.tick();
     let said = "The fix for your report report-12 is installed: the running build holds c51f4eb.".to_owned();
     assert_eq!(upkeep.mails(), vec![(id("session-7"), said.clone()), (id("session-8"), said)]);
+}
+
+#[test]
+fn a_reporter_whose_session_has_gone_is_skipped_and_the_others_are_told_once() {
+    let upkeep = Upkeep::new();
+    upkeep.write("/upkeep/fixes.json", &fixes(&["session-6", "session-7"]));
+    upkeep.write("/upkeep/build.json", &json!({ "commits": ["c51f4eb"] }));
+    assert!(installed_settled(&upkeep.tick()));
+    upkeep.reporter("session-6");
+    assert!(installed_settled(&upkeep.tick()));
+    let said = "The fix for your report report-12 is installed: the running build holds c51f4eb.".to_owned();
+    assert_eq!(upkeep.mails(), vec![(id("session-7"), said)]);
 }
 
 #[test]

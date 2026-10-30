@@ -14,21 +14,16 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tend_sdk::wire::{Control, IdError};
+use tend_sdk::wire::{Control, TemplateId};
 use tend_sdk::{
-    Answer, At, BoxFuture, Brief, Cx, Event, EventKind, MonitorSpec, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, SessionId, SettingDecl,
-    SettingId, Then, When, Work,
+    Answer, At, BoxFuture, Brief, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, SettingDecl,
+    SettingId, Work,
 };
 
-const ROOT: &str = "upkeep.root";
-const KEEPER: &str = "keeper";
+const ROOT: SettingId = SettingId::from_static("upkeep.root");
+const KEEPER: RoleName = RoleName::from_static("keeper");
 /// How recently a group's last error must have happened for it to count as still happening.
 const LIVE: Duration = Duration::from_secs(15 * 60);
-
-/// An id from a literal this crate spells; its tests parse every one.
-fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
 
 fn unreachable(why: String) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why }
@@ -71,7 +66,7 @@ struct Build {
 }
 
 fn root(cx: &Cx) -> Result<PathBuf, Refusal> {
-    cx.setting::<Option<String>>(&id(ROOT))
+    cx.setting::<Option<String>>(&ROOT)
         .map(PathBuf::from)
         .ok_or_else(|| Refusal { kind: RefusalKind::Invalid, why: format!("set {ROOT} in the garden's settings: the folder Upkeep reads reports from") })
 }
@@ -122,7 +117,7 @@ async fn watch(cx: &Cx, at: At) -> Result<(), Refusal> {
             "{} ({} times, first {}, last {}). Group: {}. Write it up in the backlog and keep it until its fix lands.",
             report.summary, report.count, report.first_seen, report.last_seen, report.group
         ));
-        if let Answer::Refused(refused) = cx.hand_off(id::<RoleName>(KEEPER), Work { title: report.summary.clone(), brief }).await {
+        if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), KEEPER, Work { title: report.summary.clone(), brief }).await {
             return Err(refused);
         }
         keep(cx, &key, json!(at.to_string()))?;
@@ -133,9 +128,9 @@ async fn watch(cx: &Cx, at: At) -> Result<(), Refusal> {
     }
 }
 
-/// Tells the reporters of each landed fix the running build holds, once. A build that cannot be
-/// read is named, and the next tick tries again.
-async fn installed(cx: &Cx, at: At) -> Result<(), Refusal> {
+/// Tells the reporters of each landed fix the running build holds, once; a reporter whose session
+/// has gone is skipped. A build that cannot be read is named, and the next tick tries again.
+async fn installed(cx: &Cx) -> Result<(), Refusal> {
     let root = root(cx)?;
     let fixes: Vec<Fix> = read(cx, &root.join("fixes.json")).await?.unwrap_or_default();
     let waiting: Vec<&Fix> = fixes.iter().filter(|fix| cx.store().get(&format!("installed:{}", fix.report)).is_none()).collect();
@@ -150,7 +145,9 @@ async fn installed(cx: &Cx, at: At) -> Result<(), Refusal> {
     for fix in waiting.into_iter().filter(|fix| build.commits.contains(&fix.commit)) {
         for reporter in &fix.reporters {
             let body = format!("The fix for your report {} is installed: the running build holds {}.", fix.report, fix.commit);
-            if let Answer::Refused(refused) = cx.monitor(MonitorSpec { when: When::At(at), then: Then::Wake { to: reporter.clone(), body } }).await {
+            if let Answer::Refused(refused) = cx.mail(reporter.clone(), body).await
+                && !matches!(refused.kind, RefusalKind::Unknown { .. } | RefusalKind::Gone)
+            {
                 return Err(refused);
             }
         }
@@ -169,7 +166,7 @@ struct UpkeepRule(Which);
 
 impl Rule for UpkeepRule {
     fn id(&self) -> RuleId {
-        id(match self.0 {
+        RuleId::from_static(match self.0 {
             Which::Watch => "upkeep.watch",
             Which::Installed => "upkeep.installed",
         })
@@ -184,7 +181,7 @@ impl Rule for UpkeepRule {
             let Event::Tick { at } = event else { return Outcome::Settled };
             ended(match self.0 {
                 Which::Watch => watch(cx, at).await,
-                Which::Installed => installed(cx, at).await,
+                Which::Installed => installed(cx).await,
             })
         })
     }
@@ -192,18 +189,18 @@ impl Rule for UpkeepRule {
 
 pub fn scarf() -> Scarf {
     Scarf {
-        id: id("upkeep"),
+        id: ScarfId::from_static("upkeep"),
         code_only: true,
         tools: Vec::new(),
         rules: vec![Arc::new(UpkeepRule(Which::Watch)), Arc::new(UpkeepRule(Which::Installed))],
         skills: Vec::new(),
         settings: vec![SettingDecl {
-            id: id::<SettingId>(ROOT),
+            id: ROOT,
             label: "The folder Upkeep reads reports, landed fixes and the running build from".to_owned(),
             default: Value::Null,
             control: Control::Text,
         }],
         secrets: Vec::new(),
-        template: id("code-tendy"),
+        template: TemplateId::from_static("code-tendy"),
     }
 }
