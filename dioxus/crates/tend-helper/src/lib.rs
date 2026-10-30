@@ -13,7 +13,7 @@ use std::time::Duration;
 use clap::Parser;
 use serde_json::{Value, json};
 use tend_client::{Client, ClientError, McpPosted};
-use tend_state::{RestoreRefusal, Revision, Writer};
+use tend_state::{RestoreRefusal, Revision};
 use tend_wire::r#gen::permissions;
 use tend_wire::r#gen::types::{PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_world::{Install, World};
@@ -53,7 +53,7 @@ pub enum Job {
 /// # Errors
 /// A daemon holds the state document, or no readable document is kept at that generation.
 pub async fn rollback(install: &Install, generation: usize, world: &World) -> Result<Revision, RestoreRefusal> {
-    Writer::restore(&install.state_dir(), world, generation).await
+    tend_state::restore(install, generation, world).await
 }
 
 /// How long the hook waits for the gate before it blocks the command.
