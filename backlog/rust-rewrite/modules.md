@@ -518,7 +518,7 @@ pub enum MachineReason { SignedOut, Unreachable, Refused { why: String }, Deadli
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }
 pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it answers", "until you sign in"
-tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`, or by the const `from_static` for one spelled in the source (one outside the grammar fails to compile); one grammar (KI-2)
+tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`, or by the const `from_static` for one spelled in the source (one outside the grammar fails to compile); one grammar (KI-2), except that a `ModelId` joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`)
 ```
 
 - `crates/tend-wire (src/next/)` · depends on nothing · old app slice 2

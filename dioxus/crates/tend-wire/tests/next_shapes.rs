@@ -227,6 +227,25 @@ fn an_id_spelled_in_the_source_outside_the_grammar_is_refused_where_it_is_built(
     }
 }
 
+const SONNET: ModelId = ModelId::from_static("anthropic/claude-sonnet");
+
+#[test]
+fn a_model_id_joins_ids_by_a_slash_as_pi_and_opencode_name_models_and_no_other_id_takes_one() {
+    for good in ["anthropic/claude-sonnet", "openrouter/anthropic/claude-3.5-sonnet", "claude-sonnet-4-5", &"x".repeat(128)] {
+        assert_eq!(ModelId::parse(good).unwrap().as_str(), good);
+        assert_eq!(serde_json::from_value::<ModelId>(json!(good)).unwrap().as_str(), good);
+    }
+    let long = format!("{}/{}", "x".repeat(64), "x".repeat(64));
+    for bad in ["", "/claude", "anthropic/", "anthropic//claude", "anthropic/-claude", "anthropic/two words", &long] {
+        assert!(ModelId::parse(bad).is_err(), "{bad:?} parsed");
+        assert!(serde_json::from_value::<ModelId>(json!(bad)).is_err(), "{bad:?} decoded");
+    }
+    assert_eq!(SONNET, ModelId::parse("anthropic/claude-sonnet").unwrap());
+    assert!(ModelId::parse("anthropic/").unwrap_err().to_string().contains("'/'"), "the refusal does not name the slash it takes");
+    assert!(SessionId::parse("anthropic/claude-sonnet").is_err(), "a session id took a slash");
+    assert!(std::panic::catch_unwind(|| ModelId::from_static("anthropic/")).is_err(), "a model id ending in a slash was built");
+}
+
 #[test]
 fn a_question_may_carry_one_lean_but_never_two() {
     let option = |label: &str, lean: bool| json!({ "label": label, "consequence": "c", "lean": lean });

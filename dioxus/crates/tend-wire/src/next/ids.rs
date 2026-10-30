@@ -1,19 +1,22 @@
 //! Ids of the Gardens model. Each is a newtype built only by `parse`, or by `from_static` for one
 //! spelled in the source, so an id Tend holds always passes the one grammar every id shares (KI-2):
-//! 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`, starting with a letter or digit.
+//! 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`, starting with a letter or digit. A
+//! `ModelId` alone joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`).
 
 use std::fmt;
 
-/// An id that does not pass the grammar, with the kind of id it was meant to be.
+/// An id that does not pass its grammar, with the kind of id it was meant to be and the grammar in
+/// words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdError {
     pub kind: &'static str,
     pub text: String,
+    pub grammar: &'static str,
 }
 
 impl fmt::Display for IdError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "not a {}: {:?} (1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit)", self.kind, self.text)
+        write!(f, "not a {}: {:?} ({})", self.kind, self.text, self.grammar)
     }
 }
 
@@ -21,34 +24,49 @@ impl std::error::Error for IdError {}
 
 /// Whether `text` passes the id grammar.
 pub const fn passes(text: &str) -> bool {
+    passes_parts(text, false)
+}
+
+/// Whether `text` is ids joined by `/`, 128 bytes at most in all: a model as its program names it.
+const fn passes_joined(text: &str) -> bool {
+    passes_parts(text, true)
+}
+
+const fn passes_parts(text: &str, joined: bool) -> bool {
     let bytes = text.as_bytes();
-    let [first, ..] = bytes else { return false };
-    let mut passing = bytes.len() <= 128 && first.is_ascii_alphanumeric();
+    let mut passing = !bytes.is_empty() && bytes.len() <= 128;
+    let mut starts_part = true;
     let mut at = 0;
     while passing && at < bytes.len() {
-        passing = bytes[at].is_ascii_alphanumeric() || matches!(bytes[at], b'.' | b'_' | b':' | b'-');
+        let byte = bytes[at];
+        passing = byte.is_ascii_alphanumeric() || (!starts_part && (matches!(byte, b'.' | b'_' | b':' | b'-') || (joined && byte == b'/')));
+        starts_part = byte == b'/';
         at += 1;
     }
-    passing
+    passing && !starts_part
 }
 
 /// Declares id newtypes that share the grammar. Other crates use it for their own ids
-/// (`tend_wire::ids! { ToolId }`), so every id in Tend parses the same way.
+/// (`tend_wire::ids! { ToolId }`), so every id in Tend parses the same way; `@grammar` declares one
+/// with its own, as `ModelId` is.
 #[macro_export]
 macro_rules! ids {
-    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
+    ($($(#[$doc:meta])* $name:ident),* $(,)?) => {
+        $crate::ids! { @grammar $crate::next::ids::passes, "1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit"; $($(#[$doc])* $name),* }
+    };
+    (@grammar $passes:path, $grammar:literal; $($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize)]
         #[serde(try_from = "String", into = "String")]
         pub struct $name(::std::borrow::Cow<'static, str>);
 
         impl $name {
-            /// The id, if `text` passes the id grammar.
+            /// The id, if `text` passes its grammar.
             pub fn parse(text: impl Into<String>) -> Result<Self, $crate::next::IdError> {
                 let text = text.into();
-                match $crate::next::ids::passes(&text) {
+                match $passes(&text) {
                     true => Ok(Self(::std::borrow::Cow::Owned(text))),
-                    false => Err($crate::next::IdError { kind: stringify!($name), text }),
+                    false => Err($crate::next::IdError { kind: stringify!($name), text, grammar: $grammar }),
                 }
             }
 
@@ -57,12 +75,9 @@ macro_rules! ids {
             ///
             /// # Panics
             ///
-            /// When `text` does not pass the id grammar, in a call made as the program runs.
+            /// When `text` does not pass its grammar, in a call made as the program runs.
             pub const fn from_static(text: &'static str) -> Self {
-                assert!(
-                    $crate::next::ids::passes(text),
-                    concat!("not a ", stringify!($name), " (1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit)")
-                );
+                assert!($passes(text), concat!("not a ", stringify!($name), " (", $grammar, ")"));
                 Self(::std::borrow::Cow::Borrowed(text))
             }
 
@@ -118,8 +133,6 @@ crate::ids! {
     ScarfId,
     /// An agent program (Pi, Claude Code, Codex, OpenCode).
     ProgramName,
-    /// A model as its program names it.
-    ModelId,
     /// One check the safety gate made.
     CheckId,
     /// A board a session draws.
@@ -130,4 +143,11 @@ crate::ids! {
     SettingId,
     /// An action a press invokes (`actions.invoke`).
     ActionId,
+}
+
+crate::ids! {
+    @grammar passes_joined, "1 to 128 letters, digits, '.', '_', ':', '-' or '/', each part between slashes starting with a letter or digit";
+    /// A model as its program names it, its provider first where it names one
+    /// (`anthropic/claude-sonnet`).
+    ModelId,
 }
