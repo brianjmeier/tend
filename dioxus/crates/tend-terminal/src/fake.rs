@@ -2,7 +2,7 @@
 //! terminal does, prints each size it is given as `<rows> <cols>`, as the contract's program does,
 //! and shows what a test writes to it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use futures::channel::mpsc;
@@ -26,6 +26,7 @@ struct Panes {
     open: BTreeMap<PaneId, Pane>,
     opened: Vec<PaneSpec>,
     minted: u64,
+    refused_closes: VecDeque<String>,
 }
 
 impl Panes {
@@ -50,6 +51,12 @@ impl FakeTerminal {
     /// Writes `bytes` to every screen attached to `pane`, as its program would.
     pub fn show(&self, pane: &PaneId, bytes: Bytes) -> Result<(), PaneFault> {
         lock(&self.panes).show(pane, &bytes)
+    }
+
+    /// The next close answers `Unavailable(why)` and leaves its pane open, as a host that cannot be
+    /// reached does.
+    pub fn refuse_close(&self, why: impl Into<String>) {
+        lock(&self.panes).refused_closes.push_back(why.into());
     }
 
     /// The size the pane was last given, if any.
@@ -82,9 +89,16 @@ impl Terminal for FakeTerminal {
         ready(self.attached(pane)).boxed()
     }
 
-    fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()> {
-        lock(&self.panes).open.remove(pane);
-        ready(()).boxed()
+    fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>> {
+        let mut panes = lock(&self.panes);
+        let closed = match panes.refused_closes.pop_front() {
+            Some(why) => Err(PaneFault::Unavailable(why)),
+            None => {
+                panes.open.remove(pane);
+                Ok(())
+            }
+        };
+        ready(closed).boxed()
     }
 }
 

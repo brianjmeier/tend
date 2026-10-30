@@ -37,7 +37,8 @@ async fn shows(screen: &mut (impl Stream<Item = Bytes> + Unpin), text: &str, w: 
 
 /// A pane runs its program, shows the keys it is sent, passes each size it is given to its
 /// program, and once closed ends every attached screen and can no longer be attached; a pane never
-/// opened cannot be attached either.
+/// opened cannot be attached either. Closing a pane answers `Ok`, and so does closing one already
+/// gone, closed or never opened.
 pub async fn terminal(t: &dyn Terminal, w: &World) {
     let spec = PaneSpec { name: "contract".to_owned(), command: program() };
     let pane = match t.open(spec).await {
@@ -57,12 +58,16 @@ pub async fn terminal(t: &dyn Terminal, w: &World) {
     }
     shows(&mut attached.screen, &format!("{} {}", SIZE.rows, SIZE.cols), w, "the size it was given").await;
 
-    t.close(&pane).await;
+    if let Err(fault) = t.close(&pane).await {
+        panic!("the host would not close an open pane: {fault:?}");
+    }
     let deadline = w.timers.sleep_until(w.clock.now() + WAIT);
     let mut rest = attached.screen.by_ref().filter(|_| futures::future::ready(false));
     let ended = matches!(select(rest.next(), deadline).await, Either::Left((None, _)));
     assert!(ended, "a closed pane's screen did not end");
     assert!(matches!(t.attach(&pane).await, Err(PaneFault::Gone(_))), "a closed pane could still be attached");
+    assert_eq!(t.close(&pane).await, Ok(()), "closing a pane already closed did not answer that it is gone");
     let never = crate::PaneId::parse("never-opened").unwrap_or_else(|error| panic!("{error}"));
     assert!(matches!(t.attach(&never).await, Err(PaneFault::Gone(_))), "a pane never opened could be attached");
+    assert_eq!(t.close(&never).await, Ok(()), "closing a pane never opened did not answer that it is gone");
 }

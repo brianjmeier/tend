@@ -27,8 +27,31 @@ impl Terminal for Lingering {
         self.0.attach(pane)
     }
 
-    fn close(&self, _: &PaneId) -> BoxFuture<'_, ()> {
-        async {}.boxed()
+    fn close(&self, _: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>> {
+        async { Ok(()) }.boxed()
+    }
+}
+
+/// A host that answers a pane already gone `Gone`, where the port counts it closed.
+#[derive(Default)]
+struct Strict(FakeTerminal);
+
+impl Terminal for Strict {
+    fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>> {
+        self.0.open(spec)
+    }
+
+    fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>> {
+        self.0.attach(pane)
+    }
+
+    fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>> {
+        let pane = pane.clone();
+        async move {
+            self.0.attach(&pane).await?;
+            self.0.close(&pane).await
+        }
+        .boxed()
     }
 }
 
@@ -55,7 +78,7 @@ impl Terminal for Creating {
         .boxed()
     }
 
-    fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()> {
+    fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>> {
         self.0.close(pane)
     }
 }
@@ -90,6 +113,38 @@ async fn the_contract_fails_a_host_that_attaches_a_pane_it_never_opened() {
 }
 
 #[tokio::test]
+async fn the_contract_fails_a_host_that_cannot_close_an_open_pane() {
+    let w = FakeWorld::new();
+    let host = FakeTerminal::default();
+    host.refuse_close("the host cannot be reached");
+
+    let failed = AssertUnwindSafe(contract::terminal(&host, &w.world)).catch_unwind().await.unwrap_err();
+
+    assert!(message(failed).contains("the host would not close an open pane"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_host_that_answers_a_pane_already_gone_as_gone() {
+    let w = FakeWorld::new();
+
+    let failed = AssertUnwindSafe(contract::terminal(&Strict::default(), &w.world)).catch_unwind().await.unwrap_err();
+
+    assert!(message(failed).contains("closing a pane already closed"));
+}
+
+#[tokio::test]
+async fn a_pane_the_host_could_not_close_stays_open_until_a_later_close() {
+    let t = FakeTerminal::default();
+    let pane = t.open(spec("hours")).await.unwrap();
+    t.refuse_close("the host cannot be reached");
+
+    assert_eq!(t.close(&pane).await, Err(PaneFault::Unavailable("the host cannot be reached".to_owned())));
+    assert!(t.attach(&pane).await.is_ok(), "a pane the host could not close was closed");
+    assert_eq!(t.close(&pane).await, Ok(()), "a refusal held past one close");
+    assert!(matches!(t.attach(&pane).await, Err(PaneFault::Gone(_))));
+}
+
+#[tokio::test]
 async fn what_a_pane_shows_reaches_every_attached_screen() {
     let t = FakeTerminal::default();
     let pane = t.open(spec("hours")).await.unwrap();
@@ -120,7 +175,7 @@ async fn keys_to_a_closed_pane_are_refused() {
     let pane = t.open(spec("hours")).await.unwrap();
     let mut attached = t.attach(&pane).await.unwrap();
 
-    t.close(&pane).await;
+    t.close(&pane).await.unwrap();
 
     assert_eq!(attached.keys.send(Bytes::from_static(b"ls\n")).await, Err(PaneFault::Gone(pane.clone())));
     assert_eq!(attached.keys.resize(Size { cols: 80, rows: 24 }).await, Err(PaneFault::Gone(pane)));

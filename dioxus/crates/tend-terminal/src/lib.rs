@@ -17,7 +17,9 @@ tend_wire::ids! {
 pub trait Terminal: Send + Sync {
     fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>;
     fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>;
-    fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>;
+    /// Ends the pane and its program: `Ok` once it is gone, as is a pane already gone (closed, or
+    /// never opened); `Unavailable` when the host cannot be reached, and the pane may still run.
+    fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>>;
 }
 
 /// A pane to open: its name as the host shows it, and the program it runs, in the command's folder.

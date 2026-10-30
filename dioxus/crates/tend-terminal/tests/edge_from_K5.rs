@@ -59,8 +59,8 @@ impl Terminal for Host {
         .boxed()
     }
 
-    fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()> {
-        if self.bend == Bend::CloseKeepsThePane { futures::future::ready(()).boxed() } else { self.inner.close(pane) }
+    fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>> {
+        if self.bend == Bend::CloseKeepsThePane { futures::future::ready(Ok(())).boxed() } else { self.inner.close(pane) }
     }
 }
 
@@ -107,7 +107,7 @@ async fn a_closed_pane_ends_its_screen_and_is_gone_to_every_later_call() {
     let terminal = FakeTerminal::default();
     let pane = terminal.open(spec()).await.unwrap();
     let Attach { mut screen, .. } = terminal.attach(&pane).await.unwrap();
-    terminal.close(&pane).await;
+    terminal.close(&pane).await.unwrap();
     assert_eq!(screen.next().await, None, "a closed pane's screen runs on");
     assert!(matches!(terminal.attach(&pane).await, Err(PaneFault::Gone(gone)) if gone == pane));
     assert!(matches!(terminal.show(&pane, Bytes::from_static(b"x")), Err(PaneFault::Gone(_))));
@@ -118,7 +118,7 @@ async fn keys_sent_after_the_pane_closes_answer_gone() {
     let terminal = FakeTerminal::default();
     let pane = terminal.open(spec()).await.unwrap();
     let Attach { mut keys, .. } = terminal.attach(&pane).await.unwrap();
-    terminal.close(&pane).await;
+    terminal.close(&pane).await.unwrap();
     assert!(matches!(keys.send(Bytes::from_static(b"q")).await, Err(PaneFault::Gone(_))));
     assert!(matches!(keys.resize(Size { cols: 80, rows: 24 }).await, Err(PaneFault::Gone(_))));
 }
