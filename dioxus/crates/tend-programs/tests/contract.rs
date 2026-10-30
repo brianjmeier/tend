@@ -771,6 +771,8 @@ fn every_semantic_event_reads_back_from_the_fake_programs_traffic() {
         ProgramEvent::Usage { input_tokens: 1200, output_tokens: 80 },
         ProgramEvent::Compacting,
         ProgramEvent::SessionReset,
+        ProgramEvent::Compacting,
+        ProgramEvent::CompactionFailed,
         ProgramEvent::ModelRefused(ModelRefusal::Spent { window: "weekly".parse().unwrap(), resets: Some(FakeWorld::START) }),
         ProgramEvent::ModelRefused(ModelRefusal::Overloaded),
         ProgramEvent::TurnEnded,

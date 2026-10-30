@@ -260,8 +260,11 @@ pub enum ProgramEvent {
         input_tokens: u64,
         output_tokens: u64,
     },
-    /// The program began compacting its context; a `SessionReset` follows once it is done.
+    /// The program began compacting its context; a `SessionReset` follows once it is done, or a
+    /// `CompactionFailed`.
     Compacting,
+    /// The program's compaction ended without starting its context over: it failed or was stopped.
+    CompactionFailed,
     /// The program's context starts over, as after a compaction or a clear.
     SessionReset,
     /// The model would not answer, for the reason its provider gave.
