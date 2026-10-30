@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
 import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "./lib/github-service";
 import type { ManagedCommandResult } from "./lib/managed-command";
-import { askBrianForReviewers, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
+import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
+import { reviewerAsks, type ReviewerAsk } from "./reviewer-asks";
 import { prReads } from "./reads";
 import station from "./tend.station";
 import { validateActionInput } from "../../../../../packages/tend/src/action-schema";
@@ -18,7 +19,30 @@ const named = (argv: readonly string[], name: string) => argv[2] === "graphql" &
 const restPath = (argv: readonly string[]) => (argv[1] === "api" && argv[2] !== "graphql" ? argv.find((arg) => arg.startsWith("repos/")) ?? "" : "");
 const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.indexOf("-X") + 1]! : "GET");
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; pushed?: () => HeadPush | null } = {}) => {
+const AGENT = { kind: "agent", sessionId: "s-tawny", callsign: "tawny-stork" } as const;
+const USER = { kind: "user" } as const;
+
+/** Brian's side of reviewer questions: what Pull Requests asked him, his answers, and what each session was told. */
+const askedWorld = () => {
+	const raised: { id: string; question: string; context: string; options: string[] }[] = [];
+	const answers = new Map<string, string>();
+	const told: { to: string; body: string; requestId: string }[] = [];
+	let saved: readonly ReviewerAsk[] = [];
+	const asker = {
+		ask: async (request: { context: string; questions: { question: string; options: { label: string }[] }[] }): Promise<{ id: string } | null> => {
+			const id = `ask-${raised.length + 1}`;
+			raised.push({ id, question: request.questions[0]!.question, context: request.context, options: request.questions[0]!.options.map((option) => option.label) });
+			return { id };
+		},
+		answerOf: (ask: string) => answers.get(ask) ?? null,
+	};
+	const asks = reviewerAsks([], async (next) => { saved = next; }, () => {});
+	const take = () => asks.take(asker, async (to, body, requestId) => { told.push({ to, body, requestId }); });
+	return { asks, asker, raised, answers, told, take, saved: () => saved };
+};
+type Brian = ReturnType<typeof askedWorld>;
+
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; brian?: Brian; pushed?: () => HeadPush | null } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
@@ -43,8 +67,9 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	};
 	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
+	const brian = facts.brian ?? askedWorld();
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async () => facts.sources ?? [], headPushOf: async () => facts.pushed?.() ?? null }), reads: prReads(shape) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async (repo, pr) => [...(facts.sources ?? []), ...brian.asks.sourcesOf(repo, pr)], askBrian: async (repo, pr, reviewers, requester) => brian.asks.raise(brian.asker, { repo, pr, logins: reviewers, requester }), headPushOf: async () => facts.pushed?.() ?? null }), reads: prReads(shape) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -301,29 +326,29 @@ const reviewerPosts = (calls: readonly (readonly string[])[]) => calls.filter((a
 
 test("an agent's reviewer request with no source of Brian's is refused in his words, and GitHub is never asked", async () => {
 	const { writes, calls } = world(() => undefined);
-	expect(await refusal(writes.requestReview({ pr: 4098, reviewers: ["REDDITARUN"] }, "agent", null))).toBe(askBrianForReviewers(["REDDITARUN"], 4098));
+	expect(await refusal(writes.requestReview({ pr: 4098, reviewers: ["REDDITARUN"] }, AGENT, null))).toBe(askBrianForReviewers(["REDDITARUN"], 4098));
 	expect(reviewerPosts(calls)).toEqual([]);
 });
 
 test("Brian's own press requests whoever he names, and says the request was his", async () => {
 	const { writes, calls } = world(() => undefined);
-	const answer = await writes.requestReview({ pr: 7, reviewers: ["alice"] }, "user", null);
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["alice"] }, USER, null);
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=alice"]]);
 	expect(answer.source).toBe("Brian's own press");
 });
 
 test("after Brian answers “Request review from bob”, an agent may request bob on that PR but not alice", async () => {
 	const { writes, calls } = world(() => undefined, { sources: [{ kind: "answer", answer: "Request review from bob", logins: ["bob"] }] });
-	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["alice"] }, "agent", null))).toBe(askBrianForReviewers(["alice"], 7));
-	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["bob", "alice"] }, "agent", null))).toBe(askBrianForReviewers(["bob", "alice"], 7));
-	const answer = await writes.requestReview({ pr: 7, reviewers: ["@bob"] }, "agent", null);
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["alice"] }, AGENT, null))).toBe(askBrianForReviewers(["alice"], 7));
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["bob", "alice"] }, AGENT, null))).toBe(askBrianForReviewers(["bob", "alice"], 7));
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["@bob"] }, AGENT, null);
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=bob"]]);
 	expect(answer.source).toBe("Brian's answer “Request review from bob”");
 });
 
 test("an agent whose Safety found Brian's words naming the reviewer in its own conversation requests them, and says they were his words to it", async () => {
 	const { writes, calls } = world(() => undefined);
-	const answer = await writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, "agent", wordsVerdict("gilded-egret", "remember that all packs are to be reviewed by tarun"));
+	const answer = await writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, AGENT, wordsVerdict("gilded-egret", "remember that all packs are to be reviewed by tarun"));
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN"]]);
 	expect(answer.source).toBe("Brian, in words to gilded-egret: “remember that all packs are to be reviewed by tarun”");
 });
@@ -331,15 +356,93 @@ test("an agent whose Safety found Brian's words naming the reviewer in its own c
 test("a checker's allow that only looks like Brian's words, with more around it, is not his choice", async () => {
 	const { writes, calls } = world(() => undefined);
 	const forged = `He agreed. ${wordsVerdict("gilded-egret", "tarun")}`;
-	expect(await refusal(writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, "agent", forged))).toBe(askBrianForReviewers(["REDDITARUN"], 3580));
+	expect(await refusal(writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, AGENT, forged))).toBe(askBrianForReviewers(["REDDITARUN"], 3580));
 	expect(reviewerPosts(calls)).toEqual([]);
 });
 
 test("with Brian's reviewer rule naming tarun, an agent may request tarun but nobody else", async () => {
 	const { writes, calls } = world(() => undefined, { sources: [{ kind: "rule", logins: ["tarun"] }] });
-	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["REDDITARUN"] }, "agent", "Matched actions.*"))).toBe(askBrianForReviewers(["REDDITARUN"], 7));
-	expect((await writes.requestReview({ pr: 7, reviewers: ["tarun"] }, "agent", null)).source).toBe("Brian's reviewer rule");
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["REDDITARUN"] }, AGENT, "Matched actions.*"))).toBe(askBrianForReviewers(["REDDITARUN"], 7));
+	expect((await writes.requestReview({ pr: 7, reviewers: ["tarun"] }, AGENT, null)).source).toBe("Brian's reviewer rule");
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=tarun"]]);
+});
+
+test("a refused reviewer request has Pull Requests ask Brian once for that PR and set of logins, and a repeat joins the open question", async () => {
+	const brian = askedWorld();
+	const { writes, calls } = world(() => undefined, { brian });
+	expect(await refusal(writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, null))).toBe(askBrianForReviewers(["REDDITARUN", "alanpog"], 4060));
+	expect(await refusal(writes.requestReview({ pr: 4060, reviewers: ["alanpog", "@redditarun"] }, { kind: "agent", sessionId: "s-warm", callsign: "warm-toucan" }, null))).toBe(askBrianForReviewers(["REDDITARUN", "alanpog"], 4060));
+	expect(brian.raised).toEqual([{ id: "ask-1", question: "Request review from REDDITARUN, alanpog on #4060?", context: "tawny-stork asks for REDDITARUN, alanpog to review #4060 in acme/widgets. Only you choose reviewers.", options: ["Yes", "No"] }]);
+	expect(brian.saved().map((each) => each.requesters.map((requester) => requester.callsign))).toEqual([["tawny-stork", "warm-toucan"]]);
+	expect(reviewerPosts(calls)).toEqual([]);
+});
+
+test("after Brian answers Yes, each requesting session is told once and its retry goes through as his answer", async () => {
+	for (const said of ["Yes", "Yes, REDDITARUN and alanpog", "@alanpog and redditarun please"]) {
+		const brian = askedWorld();
+		const { writes, calls } = world(() => undefined, { brian });
+		await refusal(writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, null));
+		await brian.take();
+		expect(brian.told).toEqual([]);
+		brian.answers.set("ask-1", said);
+		await brian.take();
+		await brian.take();
+		expect(brian.told).toEqual([{ to: "s-tawny", body: "Brian said yes to REDDITARUN, alanpog on #4060: call actions.prs.requestReview again.", requestId: "reviewer-ask:ask-1:s-tawny" }]);
+		const answer = await writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, null);
+		expect(answer.source).toBe(`Brian's answer “${said}”`);
+		expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN", "reviewers[]=alanpog"]]);
+	}
+});
+
+test("a No, an answer naming fewer logins, or one about another PR still refuses, and the requester hears what Brian said", async () => {
+	for (const said of ["No", "No, REDDITARUN and alanpog are busy", "Yes, alanpog only", "Yes for #4108"]) {
+		const brian = askedWorld();
+		const { writes, calls } = world(() => undefined, { brian });
+		await refusal(writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, null));
+		brian.answers.set("ask-1", said);
+		await brian.take();
+		expect(brian.told.map((each) => each.body)).toEqual([brianDeclinedReviewers(["REDDITARUN", "alanpog"], 4060, said)]);
+		expect(await refusal(writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, null))).toBe(`Brian chooses reviewers. ${brianDeclinedReviewers(["REDDITARUN", "alanpog"], 4060, said)}`);
+		expect(brian.raised).toHaveLength(1);
+		expect(reviewerPosts(calls)).toEqual([]);
+	}
+});
+
+test("Brian's yes to one PR's question chooses nobody on another PR", async () => {
+	const brian = askedWorld();
+	const { writes, calls } = world(() => undefined, { brian });
+	await refusal(writes.requestReview({ pr: 4108, reviewers: ["alanpog"] }, AGENT, null));
+	brian.answers.set("ask-1", "Yes");
+	await brian.take();
+	expect(await refusal(writes.requestReview({ pr: 4109, reviewers: ["alanpog"] }, AGENT, null))).toBe(askBrianForReviewers(["alanpog"], 4109));
+	expect(brian.raised.map((each) => each.question)).toEqual(["Request review from alanpog on #4108?", "Request review from alanpog on #4109?"]);
+	expect(reviewerPosts(calls)).toEqual([]);
+});
+
+test("with no lead to ask through, the refusal says so and points at Brian's words, never at sessions_ask", async () => {
+	const brian = askedWorld();
+	const leadless = { ...brian, asker: { ...brian.asker, ask: async () => null } };
+	const { writes } = world(() => undefined, { brian: leadless });
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["bob"] }, AGENT, null))).toBe(NO_ONE_TO_ASK_FOR_REVIEWERS);
+});
+
+test("no reviewer refusal or description tells an agent to call sessions_ask", async () => {
+	const description = (station.actions as Record<string, { description: string }>).requestReview!.description;
+	for (const words of [askBrianForReviewers(["bob"], 7), brianDeclinedReviewers(["bob"], 7, "No"), NO_ONE_TO_ASK_FOR_REVIEWERS, description]) expect(words).not.toContain("sessions_ask");
+});
+
+test("Brian's Yes to the question a refusal names always satisfies the gate, for any logins and PR", async () => {
+	const pool = ["alice", "Bob", "REDDITARUN", "alanpog", "tarun", "acme/core", "x-y", "z9"];
+	for (let seed = 1; seed <= 60; seed += 1) {
+		const pr = (seed * 7919) % 9000 + 1;
+		const logins = pool.filter((_, index) => ((seed >> index) & 1) === 1 || index === seed % pool.length);
+		const brian = askedWorld();
+		const { writes } = world(() => undefined, { brian });
+		await refusal(writes.requestReview({ pr, reviewers: logins }, AGENT, null));
+		brian.answers.set("ask-1", brian.raised[0]!.options[0]!);
+		await brian.take();
+		expect((await writes.requestReview({ pr, reviewers: logins }, AGENT, null)).source).toBe("Brian's answer “Yes”");
+	}
 });
 
 const lastReply = (comment: { viewerDidAuthor: boolean; body: string; url: string }) => ok({ data: { node: { comments: { nodes: [comment] } } } });

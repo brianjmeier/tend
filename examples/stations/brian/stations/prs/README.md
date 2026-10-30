@@ -951,8 +951,12 @@ Every write goes through Safety as the caller's own tool call.
   finds his own words in that session's conversation naming them for the PR
   or a set that clearly holds it ("all packs are to be reviewed by tarun").
   A mail, another agent's paraphrase or a guess does not count. Otherwise it
-  is refused with the way to ask: `sessions_ask` "Request review from X on
-  #N?", whose answer is his choice. Every answer, and every request the
+  is refused, and Pull Requests asks Brian itself on its lead's board:
+  "Request review from X on #N?" with Yes and No, once per PR and set of
+  logins (a repeat joins the open question). His Yes, or his words naming
+  every login, is his choice; the station messages each requesting session
+  once ("Brian said yes to X on #N: call actions.prs.requestReview again",
+  or what he said instead), and the retry goes through. Every answer, and every request the
   station makes itself, records whose choice it was ("Brian, in words to
   gilded-egret: …" with his words). A fix instruction that
   asks to request a reviewer still starts the fixer, with "Do not request

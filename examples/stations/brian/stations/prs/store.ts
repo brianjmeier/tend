@@ -33,6 +33,7 @@ import { openSelfReviewOf } from "./obligations"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { climb, readAnswer, type LadderIo } from "./ladder"
 import { sourceWords, withoutReviewerAsk, type ReviewerSource } from "./lib/reviewer-requests"
+import { readReviewerAsks, reviewerAsks, reviewerAsksPath, reviewerAsksText, type ReviewerAsk } from "./reviewer-asks"
 import { readReviewerRule, reviewerRulePath, reviewerRuleText, reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { reviewWaitedHoursOf } from "./progress"
 import { callOf, isFixProgress, ProgressRefused, runCommentsOf, type Ending, type ProgressInput, type RunLane } from "./run-comment"
@@ -530,6 +531,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let ladders = new Map<number, Ladder>()
   const requested = new Map<number, readonly ReviewerSource[]>()
   let reviewerRule: ReviewerRule | null = null
+  const askedOf = (saved: readonly ReviewerAsk[]) => reviewerAsks(saved, (next) => io.file.write(reviewerAsksPath(io.settings.statePath), reviewerAsksText(next)), (line) => console.warn(line))
+  let asked = askedOf([])
   const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
@@ -1970,6 +1973,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       const byRule = gh === undefined ? [] : reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh))
       return [...(requested.get(n) ?? []), ...answeredSource(n), ...(byRule.length === 0 ? [] : [{ kind: "rule" as const, logins: byRule }])]
     },
+    asked: () => asked,
     set: async (input: { logins: readonly string[]; project: string | null }, by: string) => ruled(ruleOf(input, filing.index.projects, io.now(), by)),
     clear: () => ruled(null),
   }
@@ -2011,6 +2015,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     handoffs = readHandoffs(await io.file.read(handoffPath(io.settings.statePath)))
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
+    asked = askedOf(readReviewerAsks(await io.file.read(reviewerAsksPath(io.settings.statePath))))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)), (line) => console.warn(line))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))

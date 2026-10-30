@@ -6,8 +6,26 @@ export type ReviewerSource =
 	| { kind: "words"; callsign: string; quote: string };
 
 export const BRIAN_CHOOSES_REVIEWERS = "Brian chooses reviewers: request one through the ladder's question or his reviewer rule.";
+/** The one wording of the question Pull Requests puts to Brian for an agent's reviewer request. */
+export const reviewerQuestion = (reviewers: readonly string[], pr: number): string => `Request review from ${reviewers.join(", ")} on #${String(pr)}?`;
 export const askBrianForReviewers = (reviewers: readonly string[], pr: number): string =>
-	`Brian chooses reviewers. Ask Brian with sessions_ask: "Request review from ${reviewers.join(", ")} on #${String(pr)}?"; his answer counts as his choice.`;
+	`Brian chooses reviewers. Pull Requests asked him: "${reviewerQuestion(reviewers, pr)}". You'll get a message when he answers; then call requestReview again.`;
+export const brianChoseReviewers = (reviewers: readonly string[], pr: number): string => `Brian said yes to ${reviewers.join(", ")} on #${String(pr)}: call actions.prs.requestReview again.`;
+export const brianDeclinedReviewers = (reviewers: readonly string[], pr: number, answer: string): string =>
+	`Brian answered “${answer}” to "${reviewerQuestion(reviewers, pr)}": do not request them.`;
+export const cannotAskForReviewers = (why: string): string =>
+	`Brian chooses reviewers, and Pull Requests could not ask him: ${why}. Ask him in your own conversation, then call requestReview again, and your Safety reviewer reads his words.`;
+export const NO_ONE_TO_ASK_FOR_REVIEWERS = cannotAskForReviewers("it has no lead session to ask him through yet");
+
+const escaped = (text: string): string => text.replace(/[.*+?^$|()[\]{}\\/]/g, "\\$&");
+const mentions = (text: string, login: string): boolean => new RegExp("(?:^|[^A-Za-z0-9-])@?" + escaped(login) + "(?![A-Za-z0-9-])", "i").test(text);
+
+/** Whether Brian's answer to reviewerQuestion chooses every one of these logins: a Yes, or his words naming them all, never a No or another PR. */
+export const choosesReviewers = (answer: string, reviewers: readonly string[], pr: number): boolean => {
+	if (/^\s*no\b/i.test(answer) || [...answer.matchAll(/#(\d+)/g)].some((match) => Number(match[1]) !== pr)) return false;
+	const named = reviewers.filter((login) => mentions(answer, login));
+	return named.length === reviewers.length || (named.length === 0 && /^\s*yes\b/i.test(answer));
+};
 
 /** The claim Safety puts to a session's own reviewer before an agent's requestReview. */
 export const reviewerClaim = (reviewers: readonly string[], pr: number): string =>

@@ -63,7 +63,7 @@ const standing = async () => {
   const stampedBy = (sender: string) => {
     for (const sent of kit.get(worker.id).sends.slice(mailbox.length)) mailbox.push({ id: `m-${mailbox.length + 1}`, revision: mailbox.length + 1, from: { kind: "agent", sessionId: sender }, body: sent.body, createdAt: NOW })
   }
-  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {}, await: async () => ({ kind: "timeout" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
   const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))

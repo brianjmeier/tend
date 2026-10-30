@@ -51,7 +51,7 @@ import { titled } from "./lib/action-titles";
 import { githubNameOf } from "./lib/managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
 import { headAtOf } from "./progress";
-import { prWrites, WRITE_ACTIONS, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
+import { prWrites, WRITE_ACTIONS, type AskBrian, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
 import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "./lib/merge-rules";
@@ -320,12 +320,19 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		const gate = openGateOf(book, pr);
 		return gate === null ? rulesHoldOf(book, pr, "merge", head) : gateRefusal(pr, gate);
 	};
-	const reviewerSourcesOf: ReviewerSourcesOf = async (repo, pr) => (repo === repository ? (await storeOf()).reviewers.sourcesOf(pr) : []);
+	const reviewerSourcesOf: ReviewerSourcesOf = async (repo, pr) => {
+		const standing = await storeOf();
+		return [...(repo === repository ? standing.reviewers.sourcesOf(pr) : []), ...standing.reviewers.asked().sourcesOf(repo, pr)];
+	};
+	const askBrian: AskBrian = async (repo, pr, reviewers, requester) => {
+		const { tend, ctx } = current();
+		return (await storeOf()).reviewers.asked().raise(askerOf(tend, ctx.sessions), { repo, pr, logins: reviewers, requester });
+	};
 	const headPushOf: HeadPushOf = async (repo, pr) => {
 		const listed = repo === repository ? (await storeOf()).listed().find((candidate) => candidate.gh.number === pr) : undefined;
 		return listed === undefined ? null : { head: listed.gh.head, pushedAt: headAtOf(listed, now()) };
 	};
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, headPushOf, droppingAutoMerge: async (repo, pr, by, method) => {
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, askBrian, headPushOf, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -359,7 +366,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		page: { type: "number", optional: true, description: "Page 1 is the end of the log; page 2 the lines before it, and so on. Default 1." },
 	} as const;
 	const reading = <I,>(read: (input: I) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), () => read(input));
-	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller.kind, ctx.checked?.reason ?? null)));
+	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller, ctx.checked?.reason ?? null)));
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
 		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));
@@ -463,6 +470,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("the lead's monitors", quietly(lead.passMonitors(tend, ctx.sessions, standing.listed().map((pr) => pr.gh))));
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
+				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); })));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
