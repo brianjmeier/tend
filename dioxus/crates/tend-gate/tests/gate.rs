@@ -521,3 +521,76 @@ fn a_call_tend_makes_is_judged_and_journalled_without_a_session_queue() {
     assert_eq!(bed.gate.journal().len(), 2);
     assert_eq!(bed.checker.asked().len(), 2);
 }
+
+/// A call from `session` that waits out `CHECK_WAIT` on a held checker; its check goes on.
+fn waited_out(bed: &Bed, session: &str, line: &str) -> CheckId {
+    let call = bed.call(session, line);
+    let check = call.check.clone();
+    let mut judged = Box::pin(bed.gate.judge(call));
+    assert!(judged.as_mut().now_or_never().is_none());
+    bed.fake.clock.advance(CHECK_WAIT);
+    assert!(matches!(judged.as_mut().now_or_never(), Some(Judgment::Pending { .. })));
+    check
+}
+
+// traces: D28 keep "when the person speaks, every pass from an earlier stretch (a late allow, an allow-once) is dropped"
+#[test]
+fn a_late_allow_that_comes_after_the_person_spoke_lets_nothing_run() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "cargo publish");
+
+    bed.person_said("s-1");
+    bed.checker.answer(&check, allow());
+    let mut again = Box::pin(bed.gate.judge(bed.call("s-1", "cargo publish")));
+
+    assert!(again.as_mut().now_or_never().is_none(), "a late allow from before the person spoke let the call run");
+    assert_eq!(bed.checker.asked().len(), 2, "the call was not asked of the checker again");
+}
+
+// traces: D28 keep "when the person speaks, every pass from an earlier stretch (a late allow, an allow-once) is dropped"
+#[test]
+fn a_late_allow_held_when_the_person_speaks_is_dropped() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "cargo publish");
+    bed.checker.answer(&check, allow());
+    bed.gate.journal();
+
+    bed.person_said("s-1");
+    let mut again = Box::pin(bed.gate.judge(bed.call("s-1", "cargo publish")));
+
+    assert!(again.as_mut().now_or_never().is_none(), "a late allow outlived the person's words");
+    assert_eq!(bed.checker.asked().len(), 2);
+}
+
+// traces: D28 keep "when the person speaks, every pass from an earlier stretch (a late allow, an allow-once) is dropped"
+#[test]
+fn an_allow_once_unused_when_the_person_speaks_is_dropped() {
+    let bed = bed(FakeChecker::answering(refuse("touches main")));
+    bed.judge(bed.call("s-1", "git commit --amend"));
+    assert!(matches!(bed.gate.allow_once(&bed.last().id, Hand::Person), Answer::Done(_)));
+
+    bed.person_said("s-1");
+    let after = bed.judge(bed.call("s-1", "git commit --amend"));
+
+    assert!(matches!(after, Verdict::Refuse { .. }), "an allow once outlived the person's words: {after:?}");
+    assert_eq!(bed.last().decided, Decided::Checker);
+    assert_eq!(bed.checker.asked().len(), 2);
+}
+
+// traces: D28 keep "a call joins a check still being decided only when that check began in the current stretch; otherwise the checker is asked again"
+#[test]
+fn a_call_after_the_person_spoke_does_not_join_a_check_begun_before() {
+    let bed = bed(FakeChecker::held());
+    let before = waited_out(&bed, "s-1", "cargo publish");
+
+    bed.person_said("s-1");
+    let mut again = Box::pin(bed.gate.judge(bed.call("s-1", "cargo publish")));
+    assert!(again.as_mut().now_or_never().is_none());
+    assert_eq!(bed.checker.asked().len(), 2, "the call joined a check begun before the person spoke");
+    bed.checker.answer(&before, allow());
+    assert!(again.as_mut().now_or_never().is_none(), "the earlier stretch's verdict decided this call");
+
+    let now = bed.checker.asked().last().unwrap().check.clone();
+    bed.checker.answer(&now, refuse("no"));
+    assert!(matches!(again.as_mut().now_or_never(), Some(Judgment::Verdict(Verdict::Refuse { .. }))));
+}

@@ -3,9 +3,11 @@
 //! checker judges, and the gate keeps the order and the memory around it. A session's calls are
 //! judged one at a time; a call waits at most 45 s and is then still being decided (it does not run),
 //! while its check goes on and a late verdict still lands (a late allow lets the same call run once
-//! within 3 minutes, a late refusal counts). Refusals are counted, and an identical call is refused
-//! again without asking, only within one stretch of the person's words; at the limit Tend stops the
-//! turn. The person may let one refused call run once. Every check is journalled, newest first.
+//! within 3 minutes, a late refusal counts). A verdict counts only in the stretch of the person's
+//! words its call was made in: refusals are counted, an identical call is refused again without
+//! asking, passes are kept and a call joins a check still going on only within it; at the limit Tend
+//! stops the turn. The person may let one refused call run once. Every check is journalled, newest
+//! first.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::mem;
@@ -178,8 +180,10 @@ impl State {
     fn settle_late(&mut self, session: &SessionId, d: Deciding, verdict: Verdict, now: Instant) {
         match verdict {
             Verdict::Allow { reason, by } => {
-                let pass = Pass { gated: d.call.gated, until: Some(now + LATE_PASS), reason, by, decided: Decided::Checker };
-                self.sessions.entry(session.clone()).or_default().passes.push(pass);
+                let held = self.sessions.entry(session.clone()).or_default();
+                if held.stretch == d.stretch {
+                    held.passes.push(Pass { gated: d.call.gated, until: Some(now + LATE_PASS), reason, by, decided: Decided::Checker });
+                }
             }
             verdict => {
                 self.settle(&d.call, verdict, d.stretch);
@@ -271,7 +275,7 @@ impl Gate {
                 return (verdict.into(), state.stops.remove(&session));
             }
             let held = state.sessions.entry(session.clone()).or_default();
-            let at = held.deciding.iter().position(|d| d.call.gated == c.gated).unwrap_or_else(|| {
+            let at = held.deciding.iter().position(|d| d.call.gated == c.gated && d.stretch == held.stretch).unwrap_or_else(|| {
                 let (checker, call) = (self.checker.clone(), c.clone());
                 let verdict = async move { checker.check(call).await }.boxed().shared();
                 held.deciding.push(Deciding { call: c.clone(), stretch: held.stretch, verdict, waited: false });
@@ -340,6 +344,7 @@ impl Gate {
                 if let Some(held) = state.sessions.get_mut(session) {
                     held.stretch += 1;
                     held.refused.clear();
+                    held.passes.clear();
                 }
             }
             state.sessions.retain(|session, _| roster.find(&SessionRef::from(session)).is_some());
