@@ -557,6 +557,7 @@ pub struct Lock { /* the held file */ }   pub enum LockFault { Held { by: String
 pub trait Http: Send + Sync { fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>>; }
 pub struct World { pub clock: Arc<dyn Clock>, pub timers: Arc<dyn Timers>, pub ids: Arc<dyn Ids>, pub random: Arc<dyn Random>, pub env: Arc<dyn Env>, pub processes: Arc<dyn Processes>, pub files: Arc<dyn Files>, pub http: Arc<dyn Http> }
 pub struct Install { pub bundle_id: BundleId, pub data_dir: PathBuf, pub socket: PathBuf, pub ports: Ports, pub launchd_label: String, pub version: Version }   // dev.tend; never a dev.michiadas.tend path
+impl Install { pub fn state_dir(&self) -> PathBuf; }   // the state document's folder, inside `data_dir`: R2's writer opens it and D8's rollback restores it, so both reach the one folder
 pub struct MachineId(String); pub struct Branch(String); pub struct RefName(String); pub struct CommitId(String);   // names more than one port shares (C5's Cx::push, C7's Repo and Pipe), each built only by `parse`
 pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher's worktree head to `to`: with a lease the remote ref must still be at it, without one only a fast-forward is sent
 ```

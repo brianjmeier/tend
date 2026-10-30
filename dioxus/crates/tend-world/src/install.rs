@@ -97,4 +97,10 @@ impl Install {
             version: Version::FIRST,
         }
     }
+
+    /// The state document's folder, inside the data folder: the one the daemon's writer opens and
+    /// the helper's rollback restores.
+    pub fn state_dir(&self) -> PathBuf {
+        self.data_dir.join("state")
+    }
 }
