@@ -251,7 +251,7 @@ fn a_tool_that_never_answers_is_refused_at_the_tool_deadline() {
 #[test]
 fn a_tool_that_panics_is_refused_with_its_message_logged_once_and_the_next_call_runs() {
     let reads = fixture::tool("reads", |cx, _| {
-        let limit: u32 = cx.setting(&id("undeclared"));
+        let limit: u32 = cx.setting(&id("undeclared")).unwrap();
         ready(done("limit", json!(limit))).boxed()
     });
     let (tool, reached) = counted("count");

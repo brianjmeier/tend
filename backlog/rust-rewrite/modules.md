@@ -511,6 +511,8 @@ pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Reg
 pub enum View { Stack(..), Card(..), Prose(..), Grid(..), Ask(..), Face(..), Press(..), Page(..), Conversation(..), /* §5 */ Unknown(Value) }
 pub struct Face { pub session: SessionId }   // the state, scarf and callsign are read from the app's data when the face renders, never drawn
 pub struct Prose { pub markdown: String }    // never HTML: the app renders it (A3), so no draw puts its own markup on a board
+pub struct Setting { pub id: SettingId, pub label: String, pub value: Value, pub control: Control }   pub enum Control { Select { options: Vec<String> }, Toggle, Text, Secret, Json }
+impl Control { pub fn can_write(&self, value: &Value) -> bool; }   // the field Home's settings edit a setting with: a select writes one of its options, a toggle a boolean, a text or secret field a string, a JSON field any value (a number, a list, an object); D13 refuses a write its field cannot make, as C5's Garden::choose does
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
@@ -601,7 +603,8 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
           pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
           pub async fn mail(&self, to: SessionId, body: String) -> Answer;   // to a session in any garden, waking it if it rests (D26 delivers); mail names only a session (KI-A)
-          pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
+          pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> Result<T, Refusal>;   // the person's choice, else the declared default; a choice that does not decode as T is refused `Invalid`; an undeclared id or a default of another type panics (a bug its Garden tests meet)
+          pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
           pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes
           pub fn roster(&self) -> Arc<Roster>;   // every session as the roster has it now (KI-4), whatever its garden, since Home's code Tendies serve them all: a tool finds its caller's worktree, or whether a session it started still runs, in it
           pub async fn verdict(&self, check: &CheckId, s: Settle) -> Answer;   // a reviewer settles the check the gate waits on, by its own hand (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
@@ -631,9 +634,10 @@ pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Ve
 
 - `crates/tend-sdk` · depends on C2, C3
 - Owner: K1 · reviewed by K10
-- Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`, `FakeVerbs`) records what it was asked; `Garden` is the fake `ScarfBook`, its scarves and the input of each tool its toolsets hold. `FakeAdmit::wears(caller)` admits a hand as the scarf it wears now; `FakeJudge` (a judgment) and `FakeChecker` (a verdict) answer at once (`answering`), never (`silent`), or once the test answers the check (`held`, then `answer(check, answer)`); `FakeVerbs::answering(answer)` answers every verb so. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
+- Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. `Garden::choose(id, value)` makes the person's choice as Home's settings write it: null clears it, so the setting reads its default again, and it panics on a setting nothing declares or a value its field cannot write (`Control::can_write`), so a week chosen into a text field fails the tool's own test. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`, `FakeVerbs`) records what it was asked; `Garden` is the fake `ScarfBook`, its scarves and the input of each tool its toolsets hold. `FakeAdmit::wears(caller)` admits a hand as the scarf it wears now; `FakeJudge` (a judgment) and `FakeChecker` (a verdict) answer at once (`answering`), never (`silent`), or once the test answers the check (`held`, then `answer(check, answer)`); `FakeVerbs::answering(answer)` answers every verb so. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
 - Ports: `packages/tend/src/` (handle.ts, station-config.ts, skills.ts, request-rules.ts), `lib/rules-engine/`, `lib/lanes/` · rows rebuild-core (the capability list), fix-grants, fix-secrets, fix-lanes (park outcome), dec-handoff, dec-models-scarf
 - Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
+- Must keep: A setting the person chose that does not decode as the type its tool reads is refused `Invalid`, naming the setting, never read as its default, so no tool runs on a value nobody chose (K13's reviewers: T1's week stored as text would hold S6's Lander to UTC Mon–Fri); the refusal never repeats a text choice, which may be a secret.
 - Must not migrate: KI-3 `{}` success; KI-7 opt-in `ctx.signal`; KI-11 actions that block; KI-15 parks counted as failures; KI-B reading another scarf's files; a budget primitive
 
 #### C6 `program-ports` · core · M · wave 0b
@@ -1504,7 +1508,7 @@ pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), Fil
 
 #### D13 `settings` · core · M · wave 2
 
-Declared settings and secrets from tools and scarves: Home defaults, garden overrides, typed reads, one write procedure per id, secret storage, sign-ins a tool needs.
+Declared settings and secrets from tools and scarves: Home defaults, garden overrides, typed reads, one write procedure per id (null clears the choice, as the TS procedures' null clears a default, and a value the setting's field cannot write, by C2's `Control::can_write`, is refused `Invalid`, whoever sends it), secret storage, sign-ins a tool needs.
 
 ```rust
 pub struct Settings; impl Settings { pub fn read<T>(&self, garden: &GardenId, id: &SettingId) -> T; pub fn write(&self, at: Scope, id: &SettingId, v: Value) -> Answer; pub fn secret(&self, id: &SecretId) -> Option<Secret>; }

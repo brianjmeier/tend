@@ -14,8 +14,9 @@ use crate::{BoxFuture, Cx, ToolId};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Schema(pub Value);
 
-/// A setting a toolset or scarf declares: shown in Home's settings like any other, read with
-/// `Cx::setting`.
+/// A setting a toolset or scarf declares: shown in Home's settings like any other, in its
+/// `control`, and read with `Cx::setting`. A number, a list or an object is edited as
+/// `Control::Json`: a text field writes only a string.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingDecl {
     pub id: SettingId,

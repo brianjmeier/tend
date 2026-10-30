@@ -11,8 +11,8 @@ use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
-    Outcome, Push, Refusal, RefusalKind, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Tool, ToolId, Toolset, Verdict, View,
-    When, Work, WorkState,
+    Outcome, Push, Refusal, RefusalKind, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Tool, ToolId, Toolset, Verdict,
+    View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -435,7 +435,7 @@ async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_ch
 }
 
 fn with_settings() -> Garden {
-    let setting = SettingDecl { id: "hours.start".parse().unwrap(), label: "Day starts at".to_owned(), default: json!(9), control: Control::Text };
+    let setting = SettingDecl { id: "hours.start".parse().unwrap(), label: "Day starts at".to_owned(), default: json!(9), control: Control::Json };
     let secret = SecretDecl { id: "hours.key".parse().unwrap(), label: "Hours key".to_owned() };
     let tools = Toolset { tools: vec![answering("hours.now", Done::new("hour", 9))], settings: vec![setting], secrets: vec![secret] };
     Garden::new(vec![tools], vec![fixture::scarf("clock", &["hours.now"], Vec::new())])
@@ -447,20 +447,48 @@ fn a_setting_reads_its_declared_default_until_the_person_chooses() {
     let clock = garden.wear(&scarf("clock")).unwrap();
     let start: SettingId = "hours.start".parse().unwrap();
 
-    assert_eq!(clock.setting::<u32>(&start), 9);
+    assert_eq!(clock.setting::<u32>(&start), Ok(9));
     garden.choose(start.clone(), json!(7));
-    assert_eq!(clock.setting::<u32>(&start), 7);
+    assert_eq!(clock.setting::<u32>(&start), Ok(7));
 }
 
 #[test]
-fn a_choice_that_does_not_read_as_the_settings_type_falls_back_to_the_default() {
+fn a_choice_cleared_with_null_reads_the_declared_default_again() {
+    let garden = with_settings();
+    let clock = garden.wear(&scarf("clock")).unwrap();
+    let start: SettingId = "hours.start".parse().unwrap();
+    garden.choose(start.clone(), json!(7));
+
+    garden.choose(start.clone(), json!(null));
+
+    assert_eq!(clock.setting::<u32>(&start), Ok(9));
+}
+
+// traces: C5 keep "is refused `Invalid`, naming the setting, never read as its default"
+#[test]
+fn a_choice_that_does_not_read_as_the_settings_type_is_refused_naming_the_setting() {
     let garden = with_settings();
     let clock = garden.wear(&scarf("clock")).unwrap();
     let start: SettingId = "hours.start".parse().unwrap();
 
-    garden.choose(start.clone(), json!("early"));
+    garden.choose(start.clone(), json!({ "hour": 7 }));
 
-    assert_eq!(clock.setting::<u32>(&start), 9);
+    let Err(refusal) = clock.setting::<u32>(&start) else { panic!("a choice that is no number read as one") };
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("hours.start"), "{}", refusal.why);
+}
+
+// traces: C5 keep "never repeats a text choice"
+#[test]
+fn a_refused_text_choice_is_never_repeated_since_it_may_be_a_secret() {
+    let garden = with_settings();
+    let clock = garden.wear(&scarf("clock")).unwrap();
+    let key: SettingId = "hours.key".parse().unwrap();
+
+    garden.choose(key.clone(), json!("k-123"));
+
+    let Err(refusal) = clock.setting::<u32>(&key) else { panic!("a text choice read as a number") };
+    assert!(refusal.why.contains("hours.key") && !refusal.why.contains("k-123"), "{}", refusal.why);
 }
 
 #[test]
@@ -469,9 +497,9 @@ fn a_secret_reads_none_until_it_is_given() {
     let clock = garden.wear(&scarf("clock")).unwrap();
     let key: SettingId = "hours.key".parse().unwrap();
 
-    assert_eq!(clock.setting::<Option<String>>(&key), None);
+    assert_eq!(clock.setting::<Option<String>>(&key), Ok(None));
     garden.choose(key.clone(), json!("k-123"));
-    assert_eq!(clock.setting::<Option<String>>(&key), Some("k-123".to_owned()));
+    assert_eq!(clock.setting::<Option<String>>(&key), Ok(Some("k-123".to_owned())));
 }
 
 #[test]
@@ -480,7 +508,19 @@ fn reading_a_setting_nothing_declares_is_a_bug_named_in_the_panic() {
     let garden = with_settings();
     let clock = garden.wear(&scarf("clock")).unwrap();
 
-    clock.setting::<u32>(&"hours.end".parse().unwrap());
+    let _ = clock.setting::<u32>(&"hours.end".parse().unwrap());
+}
+
+#[test]
+#[should_panic(expected = "the setting hours.key is edited with Secret, which cannot write 7")]
+fn choosing_what_the_settings_field_cannot_write_is_a_bug_named_in_the_panic() {
+    with_settings().choose("hours.key".parse().unwrap(), json!(7));
+}
+
+#[test]
+#[should_panic(expected = "nothing declares the setting hours.end")]
+fn choosing_a_setting_nothing_declares_is_a_bug_named_in_the_panic() {
+    with_settings().choose("hours.end".parse().unwrap(), json!(18));
 }
 
 fn settle(_: &Cx, _: Event) -> BoxFuture<'_, Outcome> {

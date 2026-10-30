@@ -10,7 +10,8 @@ use futures::FutureExt;
 use futures::future::ready;
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, CheckId, Condition, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View,
+    Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId,
+    View,
 };
 use tend_world::{FakeWorld, Push};
 
@@ -91,7 +92,9 @@ struct Grounds {
     /// Each tool, with the index of the toolset it came in, whose store its calls share.
     tools: BTreeMap<ToolId, (usize, Arc<dyn Tool>)>,
     scarves: BTreeMap<ScarfId, Scarf>,
-    defaults: BTreeMap<SettingId, Value>,
+    /// Each declared setting's default and the field Home edits it with; a secret's are null and
+    /// `Control::Secret`.
+    settings: BTreeMap<SettingId, (Value, Control)>,
     roster: FakeRoster,
     minted: AtomicU64,
     state: Mutex<State>,
@@ -114,12 +117,15 @@ impl Garden {
     pub fn new(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> Garden {
         let settings = toolsets.iter().flat_map(|set| &set.settings).chain(scarves.iter().flat_map(|scarf| &scarf.settings));
         let secrets = toolsets.iter().flat_map(|set| &set.secrets).chain(scarves.iter().flat_map(|scarf| &scarf.secrets));
-        let defaults = settings.map(|s| (s.id.clone(), s.default.clone())).chain(secrets.map(|s| (s.id.clone(), Value::Null))).collect();
+        let settings = settings
+            .map(|s| (s.id.clone(), (s.default.clone(), s.control.clone())))
+            .chain(secrets.map(|s| (s.id.clone(), (Value::Null, Control::Secret))))
+            .collect();
         let tools = toolsets.into_iter().enumerate().flat_map(|(set, toolset)| toolset.tools.into_iter().map(move |tool| (tool.id(), (set, tool)))).collect();
         let scarves = scarves.into_iter().map(|scarf| (scarf.id.clone(), scarf)).collect();
         let roster = FakeRoster::new(Vec::new());
         let grounds =
-            Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, defaults, roster, minted: AtomicU64::new(0), state: Mutex::default() };
+            Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, settings, roster, minted: AtomicU64::new(0), state: Mutex::default() };
         Garden { grounds: Arc::new(grounds) }
     }
 
@@ -178,9 +184,21 @@ impl Garden {
         lock(&self.grounds.state).roles.entry(garden).or_default().insert(role, scarf);
     }
 
-    /// The person's choice for a setting.
+    /// The person's choice for a setting, as Home's settings write it: null clears it, so the
+    /// setting reads its default again.
+    ///
+    /// # Panics
+    ///
+    /// When nothing declares `id`, or its field cannot write `value` (`Control::can_write`): Home
+    /// never stores such a choice, so a test that makes one has a bug.
     pub fn choose(&self, id: SettingId, value: Value) {
-        lock(&self.grounds.state).chosen.insert(id, value);
+        let Some((_, control)) = self.grounds.settings.get(&id) else { panic!("nothing declares the setting {id}") };
+        assert!(value.is_null() || control.can_write(&value), "the setting {id} is edited with {control:?}, which cannot write {value}");
+        let mut state = lock(&self.grounds.state);
+        match value {
+            Value::Null => state.chosen.remove(&id),
+            value => state.chosen.insert(id, value),
+        };
     }
 
     pub fn record(&self) -> Record {
@@ -386,8 +404,8 @@ impl Host for Grounds {
     }
 
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {
-        let default = self.defaults.get(id)?.clone();
-        Some(SettingValue { chosen: lock(&self.state).chosen.get(id).cloned(), default })
+        let (default, _) = self.settings.get(id)?;
+        Some(SettingValue { chosen: lock(&self.state).chosen.get(id).cloned(), default: default.clone() })
     }
 
     fn roster(&self) -> Arc<Roster> {

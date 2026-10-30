@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use futures::FutureExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
+use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
 use tend_world::{Push, World};
 
 use crate::tool::refused;
@@ -181,19 +181,28 @@ impl Cx {
         self.act(|host| host.draw(self, region, view)).await
     }
 
-    /// The setting's value: the person's choice when it decodes as `T`, else the declared default.
+    /// The setting's value: the person's choice, or the declared default until they make one.
+    ///
+    /// # Errors
+    ///
+    /// `Invalid`, naming the setting, when the person's choice does not decode as `T`, so the tool
+    /// answers with it instead of running on a value nobody chose. It never repeats a text choice,
+    /// which may be a secret.
     ///
     /// # Panics
     ///
     /// When nothing declares `id`, or its declared default does not decode as `T`: a tool that reads
     /// a setting it never declared, or as another type, has a bug its `testing::Garden` tests catch.
-    pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T {
+    pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> Result<T, Refusal> {
         let Some(value) = self.host.setting(self, id) else { panic!("nothing declares the setting {id}") };
-        let chosen = value.chosen.and_then(|chosen| serde_json::from_value(chosen).ok());
-        match chosen.map_or_else(|| serde_json::from_value(value.default), Ok) {
-            Ok(decoded) => decoded,
-            Err(error) => panic!("the setting {id} is declared as another type: {error}"),
-        }
+        let Some(chosen) = value.chosen else {
+            return Ok(serde_json::from_value(value.default).unwrap_or_else(|error| panic!("the setting {id} is declared as another type: {error}")));
+        };
+        let shown = !chosen.is_string();
+        serde_json::from_value(chosen).map_err(|error| {
+            let error = if shown { format!(" ({error})") } else { String::new() };
+            Refusal { kind: RefusalKind::Invalid, why: format!("the value chosen for {id} does not read as that setting{error}; choose it again in settings") }
+        })
     }
 
     pub fn store(&self) -> &dyn Store {

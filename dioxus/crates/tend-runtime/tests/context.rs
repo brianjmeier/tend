@@ -12,19 +12,19 @@ use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::{Control, Event, EventKind, MachineId, Outcome, RosterEntry, Scarf, SecretDecl, SettingDecl, Toolset, WorkState};
 
 fn setting(name: &str, default: Value) -> SettingDecl {
-    SettingDecl { id: id(name), label: name.to_owned(), default, control: Control::Toggle }
+    SettingDecl { id: id(name), label: name.to_owned(), default, control: Control::Json }
 }
 
 #[test]
 fn a_tool_and_a_rule_read_the_defaults_their_toolset_and_scarf_declare() {
     let reads = fixture::tool("reads", |cx, _| {
-        let (limit, token): (u32, Option<String>) = (cx.setting(&id("limit")), cx.setting(&id("token")));
+        let (limit, token): (u32, Option<String>) = (cx.setting(&id("limit")).unwrap(), cx.setting(&id("token")).unwrap());
         ready(done("read", json!([limit, token]))).boxed()
     });
     let toolset =
         Toolset { tools: vec![reads], settings: vec![setting("limit", json!(3))], secrets: vec![SecretDecl { id: id("token"), label: "token".to_owned() }] };
     let notes = fixture::rule("notes", &[EventKind::Started], |cx, _| {
-        let quiet: bool = cx.setting(&id("quiet"));
+        let quiet: bool = cx.setting(&id("quiet")).unwrap();
         cx.store().put("quiet", json!(quiet)).unwrap();
         ready(Outcome::Settled).boxed()
     });

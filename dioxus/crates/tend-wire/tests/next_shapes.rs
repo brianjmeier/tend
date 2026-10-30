@@ -9,8 +9,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason, ModelChoice, ModelId,
-    ProgramName, Prose, RefusalRecord, ScarfInfo, SessionId, Template, Until, View, WorkState,
+    Answer, Answered, Ask, At, CodeTendy, Control, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason, ModelChoice,
+    ModelId, ProgramName, Prose, RefusalRecord, ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -95,6 +95,18 @@ fn every_view_kind_has_an_example_and_an_unknown_one_stays_visible() {
         assert!(kinds.contains(kind), "no {kind} in view.json reads as one");
     }
     assert!(examples.into_iter().any(|example| matches!(View::from_value(example), View::Unknown(_))));
+}
+
+#[test]
+fn a_settings_field_writes_only_what_it_can_make_and_a_json_field_any_value() {
+    let theme = Control::Select { options: vec!["light".to_owned(), "dark".to_owned()] };
+    let week = json!({ "zone": "America/Los_Angeles", "days": [1, 2, 3, 4, 5], "start": 9, "end": 18 });
+
+    assert!(theme.can_write(&json!("dark")) && !theme.can_write(&json!("dusk")));
+    assert!(Control::Toggle.can_write(&json!(true)) && !Control::Toggle.can_write(&json!("true")));
+    assert!(Control::Text.can_write(&json!("9")) && !Control::Text.can_write(&week));
+    assert!(Control::Secret.can_write(&json!("k-123")) && !Control::Secret.can_write(&json!(123)));
+    assert!([week, json!(4), json!(["seed.sql"]), json!("UTC")].iter().all(|value| Control::Json.can_write(value)));
 }
 
 // traces: C2 keep "Landing.until tells an at-time from \"checking until it answers\" and \"until you sign in\""

@@ -163,13 +163,31 @@ pub struct Setting {
     pub control: Control,
 }
 
+/// The field Home's settings edit a setting with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Control {
-    Select { options: Vec<String> },
+    Select {
+        options: Vec<String>,
+    },
     Toggle,
     Text,
     Secret,
+    /// Any JSON value: a number, a list or an object.
+    Json,
+}
+
+impl Control {
+    /// Whether this field can write `value`: a select one of its options, a toggle a boolean, a
+    /// text or secret field a string, and a JSON field any value.
+    pub fn can_write(&self, value: &Value) -> bool {
+        match self {
+            Control::Select { options } => value.as_str().is_some_and(|chosen| options.iter().any(|option| option == chosen)),
+            Control::Toggle => value.is_boolean(),
+            Control::Text | Control::Secret => value.is_string(),
+            Control::Json => true,
+        }
+    }
 }
 
 /// A press that calls `actions.invoke`.

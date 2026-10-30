@@ -115,11 +115,11 @@ fn a_run_past_its_deadline_is_cancelled_and_logged_once_naming_rule_step_and_ite
 #[test]
 fn a_rule_that_panics_fails_logged_once_while_the_other_runs_settle() {
     let wrong = fixture::rule("wrong", &[EventKind::Started], |cx, _| {
-        let _limit: u32 = cx.setting(&id("undeclared"));
+        let _limit = cx.setting::<u32>(&id("undeclared"));
         ready(Outcome::Settled).boxed()
     });
     let typed = fixture::rule("typed", &[EventKind::Started], |cx, _| {
-        let _quiet: u32 = cx.setting(&id("quiet"));
+        let _quiet = cx.setting::<u32>(&id("quiet"));
         ready(Outcome::Settled).boxed()
     });
     let fine = fixture::rule("fine", &[EventKind::Started], |cx, _| {

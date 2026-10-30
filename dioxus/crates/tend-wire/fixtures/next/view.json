@@ -26,6 +26,7 @@
   { "kind": "desk", "session": "s-quiet-heron" },
   { "kind": "setting", "id": "appearance.theme", "label": "Theme", "value": "dark", "control": { "select": { "options": ["light", "dark"] } } },
   { "kind": "setting", "id": "agents.sound", "label": "Sound", "value": true, "control": "toggle" },
+  { "kind": "setting", "id": "hours.week", "label": "Working hours", "value": { "zone": "America/Los_Angeles", "days": [1, 2, 3, 4, 5], "start": 9, "end": 18 }, "control": "json" },
   { "kind": "press", "label": "Retry", "action": "retry", "input": { "step": "build" } },
   { "kind": "timeLeft", "startedAt": "2026-10-28T10:02:00Z", "ms": 600000 },
   { "kind": "opens", "label": "Payments", "subject": { "garden": "payments" } },
