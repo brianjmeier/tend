@@ -10,7 +10,7 @@ use futures::future::pending;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{BoxFuture, DeliveryFault, Hand, Interrupt, LaunchRefusal, ProgramEvent, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent};
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote, Letter, LetterContent, LetterSender, Said};
-use tend_world::Instant;
+use tend_world::{Instant, Timers};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::assembler::{self, Assembler};
@@ -90,6 +90,17 @@ async fn wait(grace: &mut Option<BoxFuture<'static, ()>>) {
     match grace {
         Some(sleep) => sleep.await,
         None => pending().await,
+    }
+}
+
+/// The program's answer to a stop already sent, or a refusal when none comes by the grace.
+async fn acknowledged(sent: Option<Interrupt>, ack: BoxFuture<'_, Interrupt>, timers: &dyn Timers, grace: Instant) -> Interrupt {
+    if let Some(answer) = sent {
+        return answer;
+    }
+    tokio::select! {
+        answer = ack => answer,
+        () = timers.sleep_until(grace) => Interrupt::Refused("no answer within the grace".to_owned()),
     }
 }
 
@@ -180,12 +191,12 @@ impl Conversation {
                 Next::Command(Some(Command::Switch(to, answer))) => self.ask_switch(to, answer),
                 Next::Landed(landed) => self.landed(landed).await,
                 Next::Grace => {
-                    let _ = self.running.stop().await;
+                    let _ = self.running.stop().now_or_never();
                     self.rest().await;
                 }
                 Next::Silence => self.silent(),
                 Next::Event(Some(event)) => self.read(event).await,
-                Next::Event(None) => self.gone = true,
+                Next::Event(None) => self.read(ProgramEvent::Exited { code: None }).await,
             }
         }
     }
@@ -256,11 +267,14 @@ impl Conversation {
         }
     }
 
-    /// The interrupt goes before anything else; the answer follows at once, and the take-back after it.
-    /// Only the person's Stop holds later turns and takes the person's words back (KI-1); another
-    /// hand's, the gate's at its refusal limit, interrupts the running turn and leaves them be.
+    /// The interrupt goes before anything else; the answer follows at once, and the take-back after it,
+    /// before the program acknowledges. Only the person's Stop holds later turns and takes the
+    /// person's words back (KI-1); another hand's, the gate's at its refusal limit, interrupts the
+    /// running turn and leaves them be.
     async fn stop(&mut self, by: Hand, answer: oneshot::Sender<Stopped>) {
-        let interrupt = self.running.stop().await;
+        let grace = self.hub.world.clock.now() + STOP_GRACE;
+        let mut ack = self.running.stop();
+        let sent = (&mut ack).now_or_never();
         self.stops += 1;
         let person = by == Hand::Person;
         self.stopped |= person;
@@ -277,19 +291,21 @@ impl Conversation {
             let draft = transcript.draft.take();
             transcript.draft = Some(draft.map_or_else(|| words.clone(), |draft| format!("{words}\n\n{draft}")));
         }
-        self.keep_stopping(interrupt);
+        let interrupt = acknowledged(sent, ack, &*self.hub.world.timers, grace).await;
+        self.keep_stopping(interrupt, grace);
     }
 
     /// Asks the program to interrupt its turn.
     async fn interrupt(&mut self) {
-        let interrupt = self.running.stop().await;
-        self.keep_stopping(interrupt);
+        let grace = self.hub.world.clock.now() + STOP_GRACE;
+        let interrupt = acknowledged(None, self.running.stop(), &*self.hub.world.timers, grace).await;
+        self.keep_stopping(interrupt, grace);
     }
 
-    /// A program that refused the interrupt is asked again after the grace.
-    fn keep_stopping(&mut self, interrupt: Interrupt) {
+    /// A program that refused the interrupt, or never answered it, is asked again at the grace.
+    fn keep_stopping(&mut self, interrupt: Interrupt, grace: Instant) {
         if let Interrupt::Refused(_) = interrupt {
-            self.grace = Some(self.hub.world.timers.sleep_until(self.hub.world.clock.now() + STOP_GRACE));
+            self.grace = Some(self.hub.world.timers.sleep_until(grace));
         }
     }
 
@@ -307,8 +323,9 @@ impl Conversation {
                 self.compacting = true;
                 self.hub.send(&self.id, TurnEvent::Compacting);
             }
-            ProgramEvent::SessionReset => self.compacting = false,
+            ProgramEvent::SessionReset | ProgramEvent::CompactionFailed => self.compacting = false,
             ProgramEvent::Resumable(token) => self.hub.send(&self.id, TurnEvent::Resumable(token.clone())),
+            ProgramEvent::ModelRefused(refusal) => self.hub.send(&self.id, TurnEvent::ModelRefused(refusal.clone())),
             _ => {}
         }
         let finished = {
@@ -321,7 +338,7 @@ impl Conversation {
         } else if let Turn::Running(_) = self.turn {
             self.listen();
         }
-        if let ProgramEvent::SessionReset = event {
+        if let ProgramEvent::SessionReset | ProgramEvent::CompactionFailed = event {
             self.dispatch().await;
         }
     }

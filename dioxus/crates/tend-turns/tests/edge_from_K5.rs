@@ -322,7 +322,7 @@ async fn a_steer_its_program_cannot_take_goes_once_as_the_next_turn() {
     let room = Room::new();
     let (program, running) = program(false);
     let turns = room.start(running).await;
-    turns.deliver(person("fix the build", When::Queue)).await;
+    turns.deliver(person("mend the build", When::Queue)).await;
     program.says([ProgramEvent::TurnStarted]);
     settle().await;
 
@@ -333,7 +333,7 @@ async fn a_steer_its_program_cannot_take_goes_once_as_the_next_turn() {
     program.says([ProgramEvent::TurnEnded]);
     settle().await;
 
-    assert_eq!(prompts(&program.taken()), [(Mode::Prompt, "fix the build".to_owned()), (Mode::Prompt, "use the nightly".to_owned())]);
+    assert_eq!(prompts(&program.taken()), [(Mode::Prompt, "mend the build".to_owned()), (Mode::Prompt, "use the nightly".to_owned())]);
 }
 
 /// A port with steer takes words into the running turn, once.
@@ -342,7 +342,7 @@ async fn a_steer_its_program_takes_goes_into_the_running_turn_once() {
     let room = Room::new();
     let (program, running) = program(true);
     let turns = room.start(running).await;
-    turns.deliver(person("fix the build", When::Queue)).await;
+    turns.deliver(person("mend the build", When::Queue)).await;
     program.says([ProgramEvent::TurnStarted]);
     settle().await;
 
@@ -351,7 +351,7 @@ async fn a_steer_its_program_takes_goes_into_the_running_turn_once() {
     settle().await;
 
     assert_eq!(answer, Delivered::Steered);
-    assert_eq!(prompts(&program.taken()), [(Mode::Prompt, "fix the build".to_owned()), (Mode::Steer, "use the nightly".to_owned())]);
+    assert_eq!(prompts(&program.taken()), [(Mode::Prompt, "mend the build".to_owned()), (Mode::Steer, "use the nightly".to_owned())]);
 }
 
 /// P2: Claude Code reports a background agent after the turn that started it ends; the turn stays
@@ -361,7 +361,7 @@ async fn a_turn_its_programs_background_agent_holds_open_takes_words_as_steers()
     let mut room = Room::new();
     let (program, running) = program(true);
     let turns = room.start(running).await;
-    turns.deliver(person("review it", When::Queue)).await;
+    turns.deliver(person("read it over", When::Queue)).await;
     program.says([
         ProgramEvent::TurnStarted,
         ProgramEvent::ItemOpened { item: item("a1"), kind: ItemKind::Agent { name: "reviewer".into() } },
@@ -463,7 +463,7 @@ async fn a_relaunch_on_the_same_route_lands_once_the_turn_ends_and_launches_once
     let mut room = Room::new();
     let (first, running) = program(false);
     let turns = room.start(running).await;
-    turns.deliver(person("fix the build", When::Queue)).await;
+    turns.deliver(person("mend the build", When::Queue)).await;
     first.says([ProgramEvent::TurnStarted]);
     settle().await;
     let (second, relaunched) = program(false);
@@ -486,7 +486,7 @@ async fn a_relaunch_on_the_same_route_lands_once_the_turn_ends_and_launches_once
     turns.deliver(person("now the tests", When::Queue)).await;
     settle().await;
     assert_eq!(prompts(&second.taken()), [(Mode::Prompt, "now the tests".to_owned())]);
-    assert_eq!(prompts(&first.taken()), [(Mode::Prompt, "fix the build".to_owned())]);
+    assert_eq!(prompts(&first.taken()), [(Mode::Prompt, "mend the build".to_owned())]);
 }
 
 /// Each launch names its items as its own traffic does, so a relaunched program names `item-1`

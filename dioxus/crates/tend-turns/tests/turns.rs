@@ -377,6 +377,42 @@ async fn a_refused_interrupt_is_resent_after_the_grace_and_the_turn_is_put_to_re
     assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "again".to_owned()), "the rested conversation takes the next turn");
 }
 
+/// A program that never acknowledges a stop, as a hung one never answers its port's interrupt.
+struct Deaf(Box<dyn Running>);
+
+impl Running for Deaf {
+    fn deliver(&mut self, d: tend_programs::Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        self.0.deliver(d)
+    }
+
+    fn events(&mut self) -> BoxStream<'_, ProgramEvent> {
+        self.0.events()
+    }
+
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
+        drop(self.0.stop());
+        futures::future::pending().boxed()
+    }
+}
+
+#[tokio::test]
+async fn a_turn_started_while_stopped_whose_program_never_acknowledges_rests_after_the_grace() {
+    let mut b = bench();
+    let (running, program) = driven(true, Interrupt::Accepted);
+    let turns = b.start(Box::new(Deaf(running))).await;
+    turns.stop(Hand::Person).await;
+    b.fake.clock.advance(STOP_GRACE);
+    settle().await;
+    drained(&mut b.events);
+
+    program.send([ProgramEvent::TurnStarted]).await;
+    b.fake.clock.advance(STOP_GRACE);
+    settle().await;
+
+    assert_eq!(program.stops(), 3, "interrupted as it starts, and once more at the grace");
+    assert_eq!(drained(&mut b.events), [TurnEvent::Started, TurnEvent::Ended]);
+}
+
 // traces: D5 keep "the take-back runs afterwards and returns the words to the draft through the stream"
 #[tokio::test]
 async fn a_stop_before_any_output_gives_the_persons_words_back_to_the_draft() {
@@ -795,7 +831,8 @@ impl Files for Counting {
 
 /// A resting transcript of `turns` turns of one prompt and three replies each, then a session that
 /// reads it back through files that count their reads.
-async fn resting(turns: usize) -> (Turns, Arc<Counting>, Vec<String>) {
+/// A conversation revived over `turns` resting turns, with its program, whose events go on while it lives.
+async fn resting(turns: usize) -> (Turns, Arc<Counting>, Vec<String>, Remote) {
     let b = bench();
     let first = {
         let (running, program) = driven(true, Interrupt::Accepted);
@@ -810,9 +847,9 @@ async fn resting(turns: usize) -> (Turns, Arc<Counting>, Vec<String>) {
     let written: Vec<String> = all_rows(&first).iter().map(shown).collect();
     let counting = Arc::new(Counting { files: b.fake.files.clone(), reads: AtomicUsize::new(0), unlistable: false });
     let world = World { files: counting.clone(), ..b.fake.world.clone() };
-    let (running, _program) = driven(true, Interrupt::Accepted);
+    let (running, program) = driven(true, Interrupt::Accepted);
     let again = conversations(world).start(session(), running).await;
-    (again, counting, written)
+    (again, counting, written, program)
 }
 
 /// Every row, read page by page from the most recent back.
@@ -830,7 +867,7 @@ fn all_rows(turns: &Turns) -> Vec<Row> {
 // traces: D5 test "Paging a large resting transcript decodes each row once"
 #[tokio::test]
 async fn paging_a_large_resting_transcript_reads_each_row_once() {
-    let (turns, counting, written) = resting(100).await;
+    let (turns, counting, written, _program) = resting(100).await;
     assert_eq!(written.len(), 400);
 
     let read: Vec<String> = all_rows(&turns).iter().map(shown).collect();
@@ -845,7 +882,7 @@ async fn paging_a_large_resting_transcript_reads_each_row_once() {
 // traces: D5 not "re-decoding a whole read for every transcript page"
 #[tokio::test]
 async fn paging_newer_from_a_cursor_reads_nothing_more() {
-    let (turns, counting, written) = resting(30).await;
+    let (turns, counting, written, _program) = resting(30).await;
     let before = counting.reads.load(Ordering::SeqCst);
 
     let page = turns.page(Cursor::After(9));
@@ -858,7 +895,7 @@ async fn paging_newer_from_a_cursor_reads_nothing_more() {
 // traces: D5 not "re-reading a session's sent turns from disk on every call"
 #[tokio::test]
 async fn a_revived_conversation_reads_its_sent_turns_once_and_never_again() {
-    let (turns, counting, written) = resting(5).await;
+    let (turns, counting, written, _program) = resting(5).await;
 
     turns.deliver(person("one more")).await;
     turns.deliver(person("and another")).await;
@@ -1036,6 +1073,33 @@ async fn a_compaction_mid_turn_holds_steers_until_it_is_done() {
 
     program.send([ProgramEvent::SessionReset]).await;
     assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Prompt, "look here".to_owned())]);
+}
+
+/// KI-2: a compaction that ends without starting the context over lets held words go as a reset does.
+#[tokio::test]
+async fn a_failed_compaction_lets_held_words_go() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    program.send([ProgramEvent::Compacting]).await;
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Held(Wait::Compacting));
+
+    program.send([ProgramEvent::CompactionFailed]).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "mail for you".to_owned())]);
+}
+
+#[tokio::test]
+async fn each_model_refusal_its_program_meets_is_passed_on() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::ModelRefused(ModelRefusal::Overloaded), ProgramEvent::ModelRefused(ModelRefusal::SpendLimit)]).await;
+
+    assert_eq!(
+        drained(&mut b.events),
+        [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::ModelRefused(ModelRefusal::Overloaded), TurnEvent::ModelRefused(ModelRefusal::SpendLimit)]
+    );
 }
 
 #[tokio::test]
