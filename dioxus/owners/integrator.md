@@ -128,3 +128,32 @@ tend-client's manual lane), boundaries, leaks, scarf-diff origin/main, traceabil
 included, no orphans) and edge-tests. Acceptance (C9) on R2: 42 passed, the `tracer` scenario
 included. Mutants: D3 (size L) has no source change in this landing; R2's changed lines, run anyway
 over tend-daemon and acceptance: 16, 2 caught, 14 unviable, none missed.
+
+## Step 1: K4's N1-N4 and P7 landed (2026-10-30, on origin/main 1d494aee4)
+
+**Landed.** K4 at 46b0b409e rebased onto main with no conflicts. K9's and K2's edge tests and ledgers
+(c339d0ff1, 0a5e05fba, f59f52f9d, e3c045d4e) were already on K4's branch from its fix round, as
+69d7ccaa9, b7df18bbd, e70a0734c and c1c6e46a4 (e3c045d4e differs only in K2.md's context lines; the
+K2-on-K4 section is identical); nothing was cherry-picked again.
+
+**Wired.** Nothing; each module plugs in through a module not on main yet.
+- N1 (supervise): R1's desktop client goes through N1, but the card hands that to A6's
+  `connect(sup, build)` (wave 2). The desktop root still takes `--socket`.
+- N2 (line): the phone's client in R1, through A23's `mobile_launch` (wave 3); there is no phone root.
+- N3 (update-core): A16 (wave 2). N4 (attach): A17 (wave 3).
+- P7 (ssh-iap): R2 builds the ssh-iap `Pipe` for D10's `Link::start` and runs D10's `serve` on the
+  `FarEnds` that `ends` delivers. D10 is not on main, so R2 has no link to hand a pipe to and no
+  `serve`; `tend-daemon link <lane>` (P7's `hand_over` with stdin and stdout) lands with them, since
+  nothing listens at its socket until `serve` does.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (974 passed, 0 failed, 2 ignored, both
+named manual lanes: tend-client's isolated daemon and P7's devbox ssh), boundaries, leaks,
+scarf-diff origin/main, traceability (N1, N3 and P7 included, no orphans; N2 and N4 have no Must keep
+or Test bullet) and edge-tests. Acceptance (C9) on R2: 42 passed, `tracer` armed; no scenario arms
+on K4's modules. Mutants: no size-L crate changed (N1-N3 and P7 M, N4 S).
+
+**Open.**
+- N3: `Files` keeps no file mode, so a swapped app lands without its x bit (K4's C3 request, marked
+  `shortcut:` in `stage`). A16 cannot ship a working swap until C3 carries a mode.
+- N1 and N4 signatures differ from their cards (`Supervisor::new(install, daemon, w)`,
+  `attach(socket, credential, session)`); K4.md says why. The cards should be folded.
