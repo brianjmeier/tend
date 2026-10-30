@@ -152,7 +152,7 @@ impl Client {
         if let Some(until) = self.budget().resting(now) {
             return Err(Fault::Resting { until });
         }
-        let token: Option<String> = self.cx.setting(&token_id());
+        let token = self.cx.setting::<Option<String>>(&token_id()).ok().flatten();
         let token = token.ok_or(Fault::NoToken)?;
         let headers = vec![
             ("authorization".to_owned(), format!("bearer {token}")),

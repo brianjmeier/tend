@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::{Clock, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, Roster, ScarfId, SettingId,
-    SettingValue, Store, StoreFault, Tool, ToolId, Verdict, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, Roster, ScarfId,
+    SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Tool, ToolId, View, Work, run_tool,
 };
 
 /// GitHub that answers its scripted answers, then stops answering.
@@ -83,7 +83,7 @@ impl Host for OneTool {
         }
         .boxed()
     }
-    fn hand_off<'a>(&'a self, _: &'a Cx, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
+    fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
@@ -104,7 +104,10 @@ impl Host for OneTool {
     fn push<'a>(&'a self, _: &'a Cx, _: Push) -> BoxFuture<'a, Answer> {
         not_here()
     }
-    fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Verdict) -> BoxFuture<'a, Answer> {
+    fn mail<'a>(&'a self, _: &'a Cx, _: SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
+    fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Settle) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {

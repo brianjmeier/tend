@@ -52,7 +52,7 @@ impl fmt::Display for Fault {
 }
 
 async fn graphql(cx: &Cx, query: &str, variables: Value) -> Result<Value, Fault> {
-    let token: Option<String> = cx.setting(&token_id());
+    let token = cx.setting::<Option<String>>(&token_id()).ok().flatten();
     let token = token.ok_or(Fault::NoToken)?;
     let headers = vec![("authorization".to_owned(), token), ("content-type".to_owned(), "application/json".to_owned())];
     let body = Bytes::from(json!({ "query": query, "variables": variables }).to_string());

@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Bytes, HttpResponse, Method};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster, ScarfId,
-    SettingId, SettingValue, Store, StoreFault, ToolId, Verdict, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, View, Work, run_tool,
 };
 
 pub const LINEAR: &str = "https://api.linear.app/graphql";
@@ -80,7 +80,7 @@ impl Host for Tickets {
         }
         .boxed()
     }
-    fn hand_off<'a>(&'a self, _: &'a Cx, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
+    fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
@@ -101,7 +101,10 @@ impl Host for Tickets {
     fn push<'a>(&'a self, _: &'a Cx, _: Push) -> BoxFuture<'a, Answer> {
         not_here()
     }
-    fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Verdict) -> BoxFuture<'a, Answer> {
+    fn mail<'a>(&'a self, _: &'a Cx, _: SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
+    fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Settle) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
