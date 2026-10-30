@@ -144,9 +144,9 @@ impl Models {
     }
 
     /// The route a new session of `scarf` starts on. Naming a program but no credential takes the
-    /// credential of its serving ladder's first rung on that program (`own` if none); naming no
-    /// program starts on that ladder's first rung this machine may walk. A start every rung refuses
-    /// is held, naming the setting, until the settings change.
+    /// credential of its serving ladder's first rung on that program this machine may walk (`own`
+    /// if none); naming no program starts on that ladder's first rung this machine may walk. A
+    /// start every rung refuses is held, naming the setting, until the settings change.
     pub fn resolve_spawn(&self, scarf: &ScarfId, program: Option<ProgramName>, credential: Option<Credential>) -> Result<Route, Refusal> {
         let mut state = self.state();
         let ladder = state.setup.ladders.iter().find(|ladder| ladder.serves.contains(scarf)).cloned();
@@ -156,8 +156,7 @@ impl Models {
         let route = match (program, credential) {
             (Some(program), Some(credential)) => Route { program, credential, model: None, effort: None },
             (Some(program), None) => {
-                let credential =
-                    ladder.and_then(|ladder| ladder.rungs.iter().find(|rung| rung.program == program)).map_or(Credential::Own, |rung| rung.credential.clone());
+                let credential = rungs.iter().find(|rung| rung.program == program).map_or(Credential::Own, |rung| rung.credential.clone());
                 Route { program, credential, model: None, effort: None }
             }
             (None, _) => match (ladder, rungs.first()) {
@@ -213,9 +212,15 @@ impl Models {
         self.ledger().free_at(account)
     }
 
-    /// The one timer: the next moment any mark ends.
+    /// The one timer: the next moment any mark ends or any retry still ahead is due.
     pub fn next_wake(&self) -> Option<At> {
-        self.ledger().next_end()
+        let ledger = self.ledger();
+        let state = self.state();
+        let retries = state.retries.values().filter_map(|record| match record.decision {
+            Retry::At(at) if at > ledger.at => Some(at),
+            _ => None,
+        });
+        retries.chain(ledger.next_end()).min()
     }
 
     /// A sign-in clears what its credential's sign-out marked.
@@ -359,11 +364,15 @@ impl Models {
         };
         {
             let mut state = self.state();
-            if reason == LandingReason::AsAsked {
-                state.landings.remove(session);
-            } else {
-                let requested = state.landings.get(session).map_or_else(|| choice(from), |kept| kept.requested.clone());
-                state.landings.insert(session.clone(), Landing { requested, landed: choice(to), reason, until });
+            let landed = choice(to);
+            let landing = match state.landings.remove(session) {
+                Some(kept) if kept.requested == landed => None,
+                Some(kept) if reason == LandingReason::AsAsked => Some(Landing { landed, ..kept }),
+                None if reason == LandingReason::AsAsked => None,
+                kept => Some(Landing { requested: kept.map_or_else(|| choice(from), |kept| kept.requested), landed, reason, until }),
+            };
+            if let Some(landing) = landing {
+                state.landings.insert(session.clone(), landing);
             }
         }
         self.keep().await
