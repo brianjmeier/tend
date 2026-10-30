@@ -106,21 +106,13 @@ fn only(params: &Value, fields: &[&str]) -> bool {
     params.as_object().is_some_and(|given| given.iter().all(|(field, value)| value.is_null() || fields.contains(&field.as_str())))
 }
 
-/// Prints the folder `$1`, then the folder `$2`, each as the file system resolves it: symlinks
-/// followed, then `..` taken, as the system takes them when Codex runs a command there.
-pub(crate) const RESOLVE: &str = r#"cd -P -- "$1" && pwd -P && cd -P -- "$2" && pwd -P"#;
-
 /// The folder `asked` as the file system resolves it, when it stays inside `work` resolved the same
-/// way. A folder that is not there, or that the resolving cannot print plainly, is None.
+/// way: symlinks followed, then `..` taken, as the system takes them when Codex runs a command
+/// there. A folder that is not there is None.
 pub(crate) async fn ran_in(w: &World, work: &Path, asked: &Path) -> Option<PathBuf> {
-    let folders = [work.to_str()?, asked.to_str()?].map(str::to_owned);
-    let printed = w.processes.run(Command::new("/bin/sh", "/").args(["-c", RESOLVE, "sh"]).args(folders)).await;
-    if printed.exit != Exit::Code(0) {
-        return None;
-    }
-    let printed = std::str::from_utf8(&printed.stdout).ok()?.strip_suffix('\n')?;
-    let [work, asked] = printed.split('\n').collect::<Vec<_>>()[..] else { return None };
-    Path::new(asked).starts_with(work).then(|| PathBuf::from(asked))
+    let work = w.files.canonicalize(work).await.ok()?;
+    let asked = w.files.canonicalize(asked).await.ok()?;
+    asked.starts_with(work).then_some(asked)
 }
 
 /// One of Codex's own asks as the gate judges it: the hook's question in Claude Code's input

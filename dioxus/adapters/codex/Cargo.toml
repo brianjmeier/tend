@@ -15,5 +15,4 @@ tend-world.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
 tend-world = { workspace = true, features = ["real"] }
