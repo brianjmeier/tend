@@ -57,3 +57,27 @@ included, no orphans) and edge-tests. Mutants: no size-L crate changed (D15 M, P
 **Open.** P6's `repo(w, git: Git)` and D15's `new(repo, root: Root)` and `held() -> Result<..>` differ
 from their cards. K7 handed these back in K7.md, and the cards should be folded. D15's `Root` has no
 builder in R2 until D11 lands.
+
+## Step 1: K2's A1-A5 landed (2026-10-30, on origin/main b85de6367)
+
+**Landed.** K2 at 7273ac9ad rebased onto main with no conflicts; it already carried the C2 prose
+`markdown` and C8 `home_tendy` moves. K3's edge tests and ledger (712dd7310, 10b47fa84) and K4's
+(f488fa10e, cf8ff51f9) were cherry-picked.
+
+**Wired.** R1 only; R2 serves nothing of A1-A5.
+- The desktop root now provides `Signal<BoardPath>` (Home) beside `Signal<Data>`, the two root
+  contexts C8 names.
+- The web root (`fixture::App`, now built without the `web` feature so `cargo test` renders it) mounts
+  A4's `Route` over C8's shipped templates and `Data::fixture()`: `Templates::new`, `fill` for the
+  path's last board at the fixture's own instant (2026-01-05T09:00:00Z), `data.asks.len()` and
+  `roll_up(..).working` as the counts. `tests/root.rs` renders it and finds Home, its crumb and the
+  asks count.
+
+**Open.**
+- The desktop root still draws the POC `Screen`, marked `shortcut:`. It moves onto `Route` once the
+  conversation entry draws turns and the composer (today a stub) and `Signal<Data>` follows the
+  daemon; moving it now would drop the tracer's turns and composer, and its `--say` self-check.
+- `tailwindcss` is still not in `mise.toml`, so the token sheet is not compiled and the WebKit runs
+  K2 lists (1280/390 px, axe over every arm) are not run.
+- K3's C8 request (a region whose card takes its own view type has no way in from `fill`/`Board`) and
+  the A5 card's missing `scarf` are for the contract lane and the main session.

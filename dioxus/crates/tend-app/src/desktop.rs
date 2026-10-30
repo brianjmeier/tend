@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use tend_client::Client;
-use tend_view::{Data, SessionId};
+use tend_view::{BoardPath, Data, SessionId};
 use tend_wire::board::Snapshot;
 use tend_wire::r#gen::types::{SessionsTranscriptInput, SessionsTranscriptInputRead};
 use tend_wire::transcript::Transcript;
@@ -79,6 +79,7 @@ pub fn App() -> Element {
             drawn: Vec::new(),
         })
     });
+    use_context_provider(|| Signal::new(BoardPath::home()));
 
     let options = use_context::<Options>();
     let snapshot = use_signal(|| None::<Snapshot>);
@@ -97,6 +98,8 @@ pub fn App() -> Element {
     let say = options.say.clone();
     use_future(move || self_check(options.self_check, say.clone(), model));
 
+    // shortcut: the POC Screen, not A4's Route, until the conversation entry draws turns and the
+    // composer and `Signal<Data>` follows the daemon; then the root mounts Route as the web build does.
     let session = model().picked.and_then(|id| SessionId::parse(id).ok());
     rsx! {
         Screen { model: model(), on_pick: move |id| picked.set(Some(id)),

@@ -1,30 +1,33 @@
+//! The web build's root: the one route over C8's shipped templates and fixture `Data`, under the
+//! two root contexts, so a browser draws the boards a daemon would serve.
+
 use dioxus::prelude::*;
-use tend_wire::board::{BoardEvent, Snapshot};
-use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader};
-use tend_wire::transcript::Transcript;
+use tend_view::fixture::templates;
+use tend_view::{At, BoardPath, Data, Subject, Templates, fill, roll_up};
 
-use crate::model::{Problems, view_model};
-use crate::view::Screen;
+use crate::board::Route;
 
-const BOARD_STREAM: &[u8] = include_bytes!("../../tend-wire/fixtures/board-stream.ndjson");
-const TRANSCRIPT: &str = include_str!("../../tend-wire/fixtures/transcript-answer.json");
-
-fn first_snapshot() -> Option<Snapshot> {
-    let mut reader = StreamReader::<BoardEvent>::new(BOARD_MAX_BYTES);
-    BOARD_STREAM.split(|byte| *byte == b'\n').find_map(|line| match reader.line(line) {
-        Ok(Some(BoardEvent::Snapshot { snapshot })) => Some(snapshot),
-        _ => None,
-    })
-}
+/// 2026-01-05T09:00:00Z, twenty minutes into the fixture's tunnels outage, the wall time the
+/// fixture's own times are read against.
+const NOW: At = At::constant(1_767_603_600, 0);
 
 #[component]
 pub fn App() -> Element {
-    let snapshot = use_hook(first_snapshot);
-    let transcript: Option<Transcript> = use_hook(|| serde_json::from_str(TRANSCRIPT).ok());
-    let mut picked = use_signal(|| None::<String>);
-    let id = picked().or_else(|| snapshot.as_ref().and_then(|s| s.stations.first()?.sessions.first().map(|s| s.id.clone())));
-    let model = view_model(snapshot.as_ref(), picked().as_deref(), id.as_deref().zip(transcript.as_ref()), &Problems::default());
+    let data = use_context_provider(|| Signal::new(Data::fixture()));
+    let path = use_context_provider(|| Signal::new(BoardPath::home()));
+    let shipped = use_hook(|| Templates::new(templates()));
+    let shipped = match shipped {
+        Ok(shipped) => shipped,
+        Err(missing) => return rsx! { p { role: "alert", "The fixture has {missing}" } },
+    };
+    let data = data.read();
+    let path = path.read();
+    let subject = path.subjects().last().unwrap_or(&Subject::Home);
+    let board = fill(subject, shipped.for_subject(subject), &data, NOW);
+    let asks = u32::try_from(data.asks.len()).unwrap_or(u32::MAX);
+    let states: Vec<_> = data.agents.iter().map(|agent| agent.state.clone()).collect();
+    let working = roll_up(&states).working;
     rsx! {
-        Screen { model, on_pick: move |id| picked.set(Some(id)) }
+        Route { board, asks, working }
     }
 }
