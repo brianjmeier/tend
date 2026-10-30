@@ -18,9 +18,18 @@ fn id<T: std::str::FromStr<Err = tend_sdk::wire::IdError>>(text: &str) -> T {
     text.parse().unwrap_or_else(|error| unreachable!("{error}"))
 }
 
-/// The setting naming the columns on Auto, where a Tendy may start holders by itself.
-pub fn auto_id() -> SettingId {
-    id("plan.auto")
+/// The setting naming, per column, whether it is on Auto, where a Tendy may start holders by
+/// itself, and the scarf its work starts in.
+pub fn columns_id() -> SettingId {
+    id("plan.columns")
+}
+
+/// One column as the person set it: its Auto switch and, beside it, the scarf its work starts in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Column {
+    pub auto: bool,
+    pub scarf: ScarfId,
 }
 
 /// One cell of a plan board: a ticket at one step, on the board `route` names.
@@ -57,12 +66,13 @@ pub enum Settle {
 }
 
 pub fn toolset() -> Toolset {
-    let auto = SettingDecl { id: auto_id(), label: "Columns on Auto".to_owned(), default: json!([]), control: Control::Text };
+    let columns =
+        SettingDecl { id: columns_id(), label: "Plan columns: Auto and the scarf each starts".to_owned(), default: json!({}), control: Control::Json };
     let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"]
         .into_iter()
         .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
         .collect();
-    Toolset { tools, settings: vec![auto], secrets: Vec::new() }
+    Toolset { tools, settings: vec![columns], secrets: Vec::new() }
 }
 
 /// Claims `cell` for the caller. Claiming a cell the caller already holds is a no-op answering the
@@ -72,12 +82,14 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Refusal> {
     decode(done.fields().get("held"))
 }
 
-/// Settles `cell` and releases its holder in one transition.
+/// Settles `cell` and releases its holder in one transition. Only its holder, the person or Tend
+/// settles it; anyone else is refused `Denied` naming the holder.
 pub async fn settle(cx: &Cx, cell: &CellRef, s: Settle) -> Answer {
     cx.call(&id("plan.settle"), json!({ "cell": cell, "settle": s })).await
 }
 
-/// Starts a holder wearing `scarf` on `cell`, or adopts the one already recorded there.
+/// Starts a holder wearing `scarf` on `cell`, or adopts the one already recorded there. The person
+/// starts any scarf anywhere; anyone else only in a column on Auto, and only the scarf it names.
 pub async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: &Brief) -> Answer {
     cx.call(&id("plan.start"), json!({ "cell": cell, "scarf": scarf, "brief": brief.text })).await
 }

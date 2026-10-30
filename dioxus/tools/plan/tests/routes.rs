@@ -12,8 +12,8 @@ use plan::{CellRef, Settle, board, claim, settle};
 use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster, ScarfId,
-    SettingId, SettingValue, Store, StoreFault, ToolId, Verdict, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
+    ScarfId, SessionId, SettingId, SettingValue, Settle as Verdicted, Store, StoreFault, ToolId, View, Work, run_tool,
 };
 
 #[derive(Default)]
@@ -58,7 +58,7 @@ impl Host for Plans {
         }
         .boxed()
     }
-    fn hand_off<'a>(&'a self, _: &'a Cx, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
+    fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
@@ -70,6 +70,9 @@ impl Host for Plans {
     fn withdraw<'a>(&'a self, _: &'a Cx, _: &'a AskId, _: String) -> BoxFuture<'a, Answer> {
         not_here()
     }
+    fn mail<'a>(&'a self, _: &'a Cx, _: SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn draw<'a>(&'a self, _: &'a Cx, _: RegionId, _: View) -> BoxFuture<'a, Answer> {
         not_here()
     }
@@ -79,7 +82,7 @@ impl Host for Plans {
     fn push<'a>(&'a self, _: &'a Cx, _: Push) -> BoxFuture<'a, Answer> {
         not_here()
     }
-    fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Verdict) -> BoxFuture<'a, Answer> {
+    fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Verdicted) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
@@ -89,7 +92,7 @@ impl Host for Plans {
         Arc::default()
     }
     fn setting(&self, _: &Cx, id: &SettingId) -> Option<SettingValue> {
-        (id == &plan::auto_id()).then(|| SettingValue { chosen: None, default: json!([]) })
+        (id == &plan::columns_id()).then(|| SettingValue { chosen: None, default: json!({}) })
     }
 }
 

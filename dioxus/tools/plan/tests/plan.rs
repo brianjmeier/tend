@@ -15,11 +15,17 @@ fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
 }
 
-/// A plan scarf and a lander picking every plan tool, a builder to start, and `build` on Auto.
+/// A plan scarf and a lander picking every plan tool, a builder and a reviewer to start, and `build`
+/// on Auto starting builders.
 fn garden() -> Garden {
-    let scarves = vec![fixture::scarf("plan", &PICKS, Vec::new()), fixture::scarf("lander", &PICKS, Vec::new()), fixture::scarf("builder", &[], Vec::new())];
+    let scarves = vec![
+        fixture::scarf("plan", &PICKS, Vec::new()),
+        fixture::scarf("lander", &PICKS, Vec::new()),
+        fixture::scarf("builder", &[], Vec::new()),
+        fixture::scarf("reviewer", &[], Vec::new()),
+    ];
     let garden = Garden::new(vec![plan::toolset()], scarves);
-    garden.choose(plan::auto_id(), json!(["build"]));
+    garden.choose(plan::columns_id(), json!({ "build": { "auto": true, "scarf": "builder" }, "review": { "auto": false, "scarf": "builder" } }));
     garden
 }
 
@@ -130,7 +136,8 @@ fn a_cell_whose_holder_is_gone_starts_a_new_holder() {
     let garden = garden();
     let cx = wear(&garden, "plan");
     let first = started(&block_on(start(&cx, &cell("THE-1", "build"), &scarf("builder"), &Brief::new("Build THE-1."))));
-    block_on(settle(&cx, &cell("THE-1", "build"), Settle::Gone));
+    let tend = garden.wear_as(&scarf("plan"), Hand::Tend).unwrap();
+    block_on(settle(&tend, &cell("THE-1", "build"), Settle::Gone));
 
     let second = block_on(start(&cx, &cell("THE-1", "build"), &scarf("builder"), &Brief::new("Build THE-1.")));
 
@@ -183,4 +190,73 @@ fn the_grid_shows_each_holder_and_how_each_cell_settled() {
     assert_eq!(drawn.columns, vec!["spec", "build"]);
     assert_eq!(drawn.rows[0].cells, vec![View::Chip(Chip { state: WorkState::Idle }), View::Face(Face { session: builder.parse().unwrap() })]);
     assert_eq!(drawn.rows[1].cells[0], View::Chip(Chip { state: WorkState::Waits { for_step: "the person".to_owned() } }));
+}
+
+// traces: T6 keep "Only a cell's holder, the person or Tend settles it; another session's `plan.settle` is refused `Denied` with who holds the cell."
+#[test]
+fn another_sessions_settle_is_refused_naming_who_holds_the_cell() {
+    let garden = garden();
+    let holder = wear(&garden, "plan");
+    block_on(claim(&holder, &cell("THE-1", "spec"))).unwrap();
+
+    let answer = block_on(settle(&wear(&garden, "lander"), &cell("THE-1", "spec"), Settle::Done));
+
+    let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Denied);
+    assert_eq!(refusal.why, "THE-1 at spec is held by session-1; only its holder, the person or Tend settles it");
+    assert_eq!(block_on(board(&holder, "garden/plan")).unwrap().held.len(), 1);
+}
+
+#[test]
+fn the_person_and_tend_settle_a_cell_someone_else_holds() {
+    let garden = garden();
+    let holder = wear(&garden, "plan");
+    let here = cell("THE-1", "spec");
+
+    let settles = [Hand::Person, Hand::Tend].map(|hand| {
+        block_on(claim(&holder, &here)).unwrap();
+        block_on(settle(&garden.wear_as(&scarf("plan"), hand).unwrap(), &here, Settle::Done))
+    });
+
+    assert!(settles.iter().all(|answer| matches!(answer, Answer::Done(_))), "{settles:?}");
+    assert_eq!(block_on(board(&holder, "garden/plan")).unwrap().settled.len(), 2);
+}
+
+// traces: T6 keep "Each column names the scarf its work starts in (the setting, beside its Auto switch); an agent's `plan.start` on an Auto column starts that scarf and no other"
+#[test]
+fn an_agent_starts_only_the_scarf_its_auto_column_names() {
+    let garden = garden();
+    let cx = wear(&garden, "plan");
+
+    let answer = block_on(start(&cx, &cell("THE-1", "build"), &scarf("reviewer"), &Brief::new("Review THE-1.")));
+
+    let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Denied);
+    assert_eq!(refusal.why, "the build column starts builder; only the person starts another scarf there");
+    assert!(garden.record().starts.is_empty());
+}
+
+// traces: T6 keep "and only the person picks a different one"
+#[test]
+fn the_person_starts_any_scarf_in_any_column() {
+    let garden = garden();
+    let person = garden.wear_as(&scarf("plan"), Hand::Person).unwrap();
+
+    let answers =
+        [cell("THE-1", "build"), cell("THE-1", "review")].map(|here| block_on(start(&person, &here, &scarf("reviewer"), &Brief::new("Review THE-1."))));
+
+    assert!(answers.iter().all(|answer| matches!(answer, Answer::Done(_))), "{answers:?}");
+    assert!(garden.record().starts.iter().all(|start| start.scarf == scarf("reviewer")));
+}
+
+#[test]
+fn columns_the_setting_cannot_read_are_refused_not_read_as_off() {
+    let garden = garden();
+    garden.choose(plan::columns_id(), json!({ "build": { "auto": true } }));
+    let cx = wear(&garden, "plan");
+
+    let answer = block_on(start(&cx, &cell("THE-1", "build"), &scarf("builder"), &Brief::new("Build THE-1.")));
+
+    assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{answer:?}");
+    assert!(block_on(rail(&cx, "build")).is_err());
 }

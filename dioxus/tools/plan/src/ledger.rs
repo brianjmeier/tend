@@ -1,12 +1,14 @@
 //! The plan ledger: per route, who holds which cell and every settle, kept as one store value so a
 //! claim, a start's record and a settle's release are each one write.
 
+use std::collections::BTreeMap;
+
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::{Answer, At, BoxFuture, Brief, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId};
 
-use crate::{CellRef, Held, Settle, auto_id};
+use crate::{CellRef, Column, Held, Settle, columns_id};
 
 /// One route's board: who holds what, and how each cell settled, oldest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,7 +117,7 @@ impl Tool for Plan {
                 Op::Claim { cell } => claim(cx, &cell),
                 Op::Settle { cell, settle: how } => settle(cx, &cell, how),
                 Op::Start { cell, scarf, brief } => start(cx, &cell, &scarf, Brief::new(brief)).await,
-                Op::Rail { column } => Ok(Answer::Done(Done::new("auto", is_auto(cx, &column)))),
+                Op::Rail { column } => column_of(cx, &column).map(|set| Answer::Done(Done::new("auto", set.is_some_and(|set| set.auto)))),
                 Op::Board { route } => Ok(Answer::Done(Done::new("board", json!(read(cx, &route))))),
             };
             answer.unwrap_or_else(|refusal| refusal)
@@ -124,8 +126,10 @@ impl Tool for Plan {
     }
 }
 
-fn is_auto(cx: &Cx, column: &str) -> bool {
-    cx.setting::<Vec<String>>(&auto_id()).iter().any(|on| on == column)
+/// The column as the person set it, if they did.
+fn column_of(cx: &Cx, column: &str) -> Result<Option<Column>, Answer> {
+    let mut columns = cx.setting::<BTreeMap<String, Column>>(&columns_id()).map_err(Answer::Refused)?;
+    Ok(columns.remove(column))
 }
 
 fn claim(cx: &Cx, cell: &CellRef) -> Result<Answer, Answer> {
@@ -145,11 +149,17 @@ fn claim(cx: &Cx, cell: &CellRef) -> Result<Answer, Answer> {
 }
 
 /// Releases the holder and records the settle in one write: a cell cannot settle and stay held.
+/// Only the holder, the person or Tend settles it.
 fn settle(cx: &Cx, cell: &CellRef, settle: Settle) -> Result<Answer, Answer> {
     let mut board = read(cx, &cell.route);
     let Some(at) = board.held.iter().position(|held| held.ticket == cell.ticket && held.step == cell.step) else {
         return Err(refused(RefusalKind::Invalid, format!("nobody holds {}", name(cell))));
     };
+    let who = &cx.caller().who;
+    let holder = &board.held[at].holder;
+    if !matches!(who, Hand::Person | Hand::Tend) && who != holder {
+        return Err(refused(RefusalKind::Denied, format!("{} is held by {}; only its holder, the person or Tend settles it", name(cell), whose(holder))));
+    }
     board.held.remove(at);
     let receipt = Receipt { ticket: cell.ticket.clone(), step: cell.step.clone(), settle, by: cx.caller().who.clone(), at: cx.world().clock.wall() };
     board.settled.push(receipt);
@@ -163,8 +173,14 @@ async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result
     if let Some(held) = read(cx, &cell.route).holding(cell) {
         return Ok(Answer::Done(Done::new("adopted", whose(&held.holder))));
     }
-    if cx.caller().who != Hand::Person && !is_auto(cx, &cell.step) {
-        return Err(refused(RefusalKind::Denied, format!("the {} column is not on Auto; only the person starts work there", cell.step)));
+    if cx.caller().who != Hand::Person {
+        match column_of(cx, &cell.step)? {
+            Some(set) if set.auto && &set.scarf == scarf => {}
+            Some(set) if set.auto => {
+                return Err(refused(RefusalKind::Denied, format!("the {} column starts {}; only the person starts another scarf there", cell.step, set.scarf)));
+            }
+            _ => return Err(refused(RefusalKind::Denied, format!("the {} column is not on Auto; only the person starts work there", cell.step))),
+        }
     }
     let answer = cx.start(scarf, brief).await;
     let Answer::Done(done) = &answer else { return Ok(answer) };
