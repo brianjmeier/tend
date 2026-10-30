@@ -20,7 +20,7 @@ const GATES = ['fmt', 'clippy', 'test', 'boundaries', 'leaks', 'scarfDiff', 'mut
 
 const RULES = `Standing rules (Brian's, not up for change):
 - Work only inside the git worktree you are given; the repo is ${REPO}. Never touch ~/.config/tend, ~/Library/Application Support/dev.michiadas.tend, the installed app, ai-sharing or Brian's setup. No global installs; tools come from the repo's \`mise.toml\`: run every cargo, dx and bun command as \`mise exec -- <command>\` (run \`mise install\` first if a tool is missing).
-- Any test that runs a real agent program or model (a real lane, the fixture recorder, a manual lane, the tracer) runs it only on this machine's Claude subscription (Claude Code as signed in). Never a litellm key, an API key or any other provider credential, and never read or export one. On the devbox, the only model a test may run is DeepSeek at low effort.
+- Any test that runs a real agent program or model (a real lane, the fixture recorder, a manual lane, the tracer) runs it only on this machine's Claude subscription (Claude Code as signed in; running it with \`--dangerously-skip-permissions\` is fine in a throwaway temp folder outside any repository, on the scenario's scripted prompts only). Never a litellm key, an API key or any other provider credential, and never read or export one. On the devbox, the only model a test may run is DeepSeek at low effort: Pi's fixture recordings are made there that way, from a folder of their own, never changing the devbox's setup. Codex and OpenCode recordings are Brian's to make: their replay tests are a named manual lane until he does.
 - The Rust app lives in dioxus/. The TS/Tauri app must keep working: never edit it.
 - Plain separate git commands (a guard refuses compound ones). Worktrees share one repo, so never check out a branch by name that another worktree may hold: use \`git switch --detach <sha>\` or create a new branch at a sha. Commit with Conventional Commits and end each message with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Never push; only the integrator and the contract lane push, to main.
 - Load the rust-skills skill (.claude/skills/rust-skills) before writing Rust, and inject-io-interfaces and test-writing before writing tests. IO is injected; no real clock, network or randomness in tests.
@@ -144,7 +144,7 @@ const owners = step
     const reviewers = o.reviewers.filter((r) => o.edges.some((e) => e.startsWith(`${r}:`) && touches(e)))
     return { ...o, modules, reviewers, edges: o.edges.filter((e) => reviewers.some((r) => e.startsWith(`${r}:`))) }
   })
-  .filter((o) => o.modules.length)
+  .filter((o) => o.modules.length && (!args?.owners || args.owners.includes(o.id)))
   .sort((a, b) => a.priority - b.priority)
 log(`step ${wave}: ${owners.length} owners; blocked: ${blocked.map((b) => `${b.module} (${b.waitsOn})`).join(', ') || 'none'}`)
 if (!owners.length) return { wave, landed: [], notLanded: [], needsBrian: [], blocked }
@@ -163,6 +163,7 @@ Load the rust-skills, ponytail, simplify and leanness-review skills before writi
 1. \`git fetch origin\`. Work on branch ${branchOf(o.id)}: if it exists, \`git switch --detach\` to its tip and \`git branch -f\` it as you commit; otherwise create it at origin/main.
 2. For each module in order: read its card in ${PLAN} and the known-issues it names. Write the failing tests first (every Must keep and Test bullet becomes a named test; every Must not migrate line becomes a test that would catch it), then the code, until the module's Done when holds.
 3. Run every gate per module; commit as you go on ${branchOf(o.id)}.
+${args?.notes?.[o.id] ?? ''}
 ${extra ?? ''}
 ${contractNews()}
 Hand back: head sha of ${branchOf(o.id)}, per module done / gates / untraced / failures (each failing gate with the decisive lines of its output), contractRequests (one paragraph each, for K1), and a short handback naming any brief you think is wrong.`
@@ -206,7 +207,7 @@ You are the integrator for step "${wave}". Land owner ${o.id}'s work at ${built.
 1. \`git fetch origin\`, \`git switch -c ${landBranchOf(o.id, n)} ${built.head}\`, \`git rebase origin/main\`. Resolve only mechanical conflicts (Cargo.lock, the append-only tend-wire lib.rs, the workspace member list); anything else is a failure to hand back.
 2. Cherry-pick each reviewer's edge-test and ledger commits (${reviews.flatMap((v) => [v.testsCommit, v.ledgerCommit]).join(', ') || 'none'}) that are not already ancestors of HEAD, so every reviewer's edge tests and ledger land with the work.
 3. Wire the new modules into the composition roots R1/R2 only where ${PLAN} says they plug in.
-4. Run every gate on the whole workspace (edgeTests and boundaries refuse the landing on their own), plus the acceptance crate (C9) against R2 (every scenario that exists) and the traceability check over every landed module.
+4. Run every gate on the whole workspace (edgeTests and boundaries refuse the landing on their own), plus the acceptance crate (C9) against R2 (every scenario that exists) and the traceability check over every landed module: ${o.id}'s modules may have no orphan, and no module anywhere a stray; another owner's orphans are listed in your hand-back but do not refuse this landing, since that owner adds those tests in this step.
 5. If all green: \`git push origin HEAD:main\`. If the push is refused because main moved, fetch, rebase and rerun the gates once.
 ${contractNews()}
 Hand back landed, main's head, the first failure if any (gate, test, output), and the acceptance summary.`,

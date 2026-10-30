@@ -636,8 +636,9 @@ pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Ve
 - Owner: K1 · reviewed by K10
 - Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. `Garden::choose(id, value)` makes the person's choice as Home's settings write it: null clears it, so the setting reads its default again, and it panics on a setting nothing declares or a value its field cannot write (`Control::can_write`), so a week chosen into a text field fails the tool's own test. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`, `FakeVerbs`) records what it was asked; `Garden` is the fake `ScarfBook`, its scarves and the input of each tool its toolsets hold. `FakeAdmit::wears(caller)` admits a hand as the scarf it wears now; `FakeJudge` (a judgment) and `FakeChecker` (a verdict) answer at once (`answering`), never (`silent`), or once the test answers the check (`held`, then `answer(check, answer)`); `FakeVerbs::answering(answer)` answers every verb so. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
 - Ports: `packages/tend/src/` (handle.ts, station-config.ts, skills.ts, request-rules.ts), `lib/rules-engine/`, `lib/lanes/` · rows rebuild-core (the capability list), fix-grants, fix-secrets, fix-lanes (park outcome), dec-handoff, dec-models-scarf
-- Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
 - Must keep: A setting the person chose that does not decode as the type its tool reads is refused `Invalid`, naming the setting, never read as its default, so no tool runs on a value nobody chose (K13's reviewers: T1's week stored as text would hold S6's Lander to UTC Mon–Fri); the refusal never repeats a text choice, which may be a secret.
+- Must keep: `Roster::get(&SessionId)` matches ids only; a tool resolving its caller or any session it was handed as an id uses it. `find(&SessionRef)` is for what a person or agent typed, and a callsign never takes the shape of a session id, so a name can never land on another session.
+- Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
 - Must not migrate: KI-3 `{}` success; KI-7 opt-in `ctx.signal`; KI-11 actions that block; KI-15 parks counted as failures; KI-B reading another scarf's files; a budget primitive
 
 #### C6 `program-ports` · core · M · wave 0b
@@ -783,7 +784,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 
 #### A1 `tokens` · core · S · wave 1
 
-The kit's token layer copied with markers, Nix `tailwindcss`, the fonts, and the drift test.
+The kit's token layer copied with markers, `tailwindcss` from mise, the fonts, and the drift test.
 
 ```rust
 cargo test -p tend-app tokens_match_kit   // fails naming the first token that differs
@@ -1152,6 +1153,7 @@ pub struct Line; impl Line { pub async fn open(cfg: LineConfig, w: &World) -> Re
 - Owner: K4 · reviewed by K9
 - Adapters and fakes: In-process relay fake.
 - Ports: `native/tend-shell/src/connection/{seal,state,line,proxy,trusted_app}.rs` · rows fix-phone-line, port-pairing
+- Must keep: Only a refusal sealed by the home signs a line out: the home sends it sealed before it closes, and any unsealed close (whatever its code or words, since the relay can forge them) is a plain drop that reconnects; the words shown come only from the sealed refusal.
 
 #### N3 `update-core` · core · M · wave 1
 
@@ -1166,6 +1168,7 @@ pub struct UpdateCore; impl UpdateCore { pub async fn check(&self) -> Option<Rel
 - Adapters and fakes: Fake feed over C3 `Http`; temp-dir installs.
 - Ports: `native/tend-shell/src/updater.rs:77`, `update_hold.rs:152` · rows dec-updater
 - Must keep: The stager's read of the running build is a typed failure (connect, timeout, unanswered, status, decode, identity, no build) that the update line names; a refused prepare of the same build is retried at the next scheduled check, and the line says when (d697b7e3f, UPK-231).
+- Must keep: A signature counts only for the release it names: the release tooling signs the version, floor, file name and digest in the signature's trusted comment, every one is read from there rather than the unsigned feed, and an update whose unpacked build's own version differs from the signed version is refused; no update installs a version at or below the one running.
 - Must not migrate: The TS app's feed and alpha numbers
 
 #### N4 `attach` · core · S · wave 1
@@ -1198,6 +1201,8 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: LiteLLM's budget 429 decodes as a spent window, any other 429 as `rate_limited`, a 401 or an expired key as `signed_out` (d711ea5a8, UPK-202).
 - Must keep: Pi's commands are held by a small Pi extension the launch loads by absolute path: on every `tool_call` it runs the helper's `hook` job and throws on a refusal, on any failure and on its own timer, since Pi waits on a handler without one. The extension carries no tools (spike 7).
 - Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
+- Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
+- Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
 - Test: Pi's "already processing" refusal decodes as `Busy`, and the prompt is sent again once the turn ends (b0b5a77ab, UPK-198; optional).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
@@ -1216,6 +1221,9 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Ports: `packages/tend/src/programs/claude-code.ts:66,142`, `apps/cli/src/hook.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
 - Must keep: Claude Code is launched with its `PreToolUse` hook in exec form (`command` and `args`) and `onFailure: "block"`, so a hook that times out or cannot start blocks the command; a gated launch on a Claude Code older than 2.1.295 is refused with the version it needs (spike 7).
 - Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
+- Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
+- Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
+- Must keep: The hook skips only Tend's own server's tools; a launch where the program's setup already names another MCP server `tend` is refused, so a look-alike server's tools are never let past the gate.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture; a hook wired as `tend hook claude-code || exit 2` with a `timeout`, which lets the command run when Claude Code kills the hook (spike 7)
 
@@ -1233,6 +1241,10 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Ports: `packages/tend/src/programs/codex.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
 - Must keep: Codex is gated through its own approval asks: it runs with `approval_policy = "untrusted"`, the gate (D28) answers each ask, and no answer is a refusal. Codex never asks about commands it treats as known-safe, so those run unjudged and its row says so. Its capabilities are `blocking_hook: false`, `own_approval_asks: true`, `tools_list_changed: false` (spike 7).
 - Must keep: Codex never lists its tools again, so a Codex session whose tool list changed is relaunched on its own conversation (`Resume::Continue`) when its turn ends, as a handover relaunches it; it never works a turn on a list it was not told about (spike 7).
+- Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
+- Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
+- Must keep: The gate judges exactly what accepting a Codex ask grants: a command is judged with the folder Codex will run it in (its own `cwd`, resolved and kept inside the conversation's working folder), and an ask carrying anything the gate does not judge (a `grantRoot`, a policy amendment, an unknown field) is declined, never accepted on the part the gate saw.
+- Must keep: A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Test: Through the real D5 with Codex's recorded events: a tool-list change mid-turn lets the turn finish, then relaunches the session once on the same conversation, and its next turn lists the new tools.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
@@ -1251,6 +1263,8 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Ports: `packages/tend/src/programs/opencode.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
 - Must keep: OpenCode's commands are held by a small plugin the launch names by absolute path in `OPENCODE_CONFIG_CONTENT`: `tool.execute.before` runs the helper's `hook` job and rejects on a refusal, on any failure and on its own timer, since OpenCode waits on it without one; the program's own setup is never written (spike 7).
 - Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
+- Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
+- Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
@@ -1279,6 +1293,10 @@ pub fn repo(w: World) -> impl Repo;
 - Owner: K7 · reviewed by K10
 - Adapters and fakes: Contract suite from C7 against temp repositories.
 - Ports: `lib/workspace-checkout.ts:54`, `lib/clone-transfer.ts`, `push.ts` · rows rebuild-worktrees, dec-workers (push)
+- Must keep: A push runs from the clone Tend owns, never from inside a worktree: it pushes the worktree's resolved commit to the URL Tend recorded, with the repository's hooks, its ssh command and unknown protocols turned off, so a checkout's own git config never runs with the person's credentials.
+- Must keep: Every git command Tend runs in a session's worktree goes through this adapter's one runner, which ignores the system and global config, turns off hooks, fsmonitor, signing and the pager on the command line, checks the git directory is the one Tend recorded for that worktree, and passes the commit identity explicitly; no tool spawns git itself.
+- Must keep: Which worktree belongs to which owner, and where it lives, is kept in Tend's own state, never read back from files inside a repository; `unpushed` compares only against the remote-tracking refs of the remotes Tend recorded, after a fetch.
+- Must keep: A clone's folder is named by a collision-resistant digest of its repository, and an existing clone is reused only when its recorded origin is that repository; otherwise it is refused and named.
 - Must not migrate: `--depth 1 --filter=blob:none` clones; a second push path
 
 #### P7 `ssh-iap` · core · M · wave 1
@@ -1294,6 +1312,8 @@ pub fn ends(at: &Path) -> std::io::Result<FarEnds>;   // in the daemon on the ma
 - Owner: K4 · reviewed by K9
 - Adapters and fakes: Contract suite from C7; a manual lane against the devbox.
 - Ports: `D/machines/machine-ssh.ts` (`resolveSshIdentity` :385, `remoteUserCommand` :476, pool :486, retirer :140), `D/machines/sign-in-watch.ts:22`, `native/…/google_cloud_authentication.rs` · rows rebuild-link, fix-gcloud, port-ssh
+- Must keep: The lane socket is created owner-only inside Tend's own owner-only folder, and every accepted connection whose peer is not the daemon's own user is dropped.
+- Must keep: Each connection's lane name is read in its own task, at most the longest lane name plus one byte and within a short deadline; a slow or silent client is dropped and never holds up the next accept.
 - Must not migrate: KI-6: one master for every lane; gcloud error text parsed in core
 
 ### Daemon core
@@ -1311,6 +1331,7 @@ pub struct Writer; impl Writer { pub async fn open(dir: &Path, w: &World) -> Res
 - Adapters and fakes: Real `Files` on temp dirs; fake clock.
 - Ports: `D/state/state-document.ts`, `state-document-version.ts`, `state-document-store.ts`, `apps/cli/src/rollback.ts` · rows port-rollback (document generations)
 - Must keep: The state document holds each workflow run's journal (a content key (a hash of the previous step's key, the brief, the scarf, the model choice, the answer schema and the versions) to session, and the step's answer), written in the same commit as the step's spawn (D33).
+- Must keep: `restore(install, generation)` puts a kept generation back as the current document, keeping the one it replaces as a generation; it runs only while no daemon holds the writer (the file lock) and refuses otherwise. The helper's `rollback` job (D8) is its one caller.
 - Test: A commit re-serializes only what changed: on a fixture with 300 PRs and 3,300 settled assignments, a commit that changes one assignment hands `Files::write_atomic` only the parts it changed (bytes counted by the fake), and a board read decodes each part once per revision (reads counted) (b92424153, UPK-212). Wall time is a criterion bench in a non-gating lane, never a test on a manual clock.
 - Test: Lock contract: while one writer holds the state directory, a second `Writer::open` is refused naming the holder; the refusal holds across processes (two writers on one temp dir).
 - Must not migrate: Ad hoc backfills outside the ladder; a rung that reads the TS state document
@@ -1703,6 +1724,7 @@ pub struct Gate; impl Gate { pub fn new(checker: Arc<dyn Checker>, roster: watch
 - Adapters and fakes: `FakeChecker` and `FakeRoster` from C5; `FakeTurnEvents` from C6 scripts the person's words; manual clock. C9's scenarios run it over the real D5 driven by `FakeProgram`.
 - Ports: `D/permissions/call-gate.ts:103-351`, `gated-asks.ts:24`, `gated-sessions.ts`, `D/sessions/session-host.ts:1386-1536` · rows dec-safety (gate half), dec-gate-asks
 - Must keep: A repeat refusal and the refusal count hold only within one stretch of the person's words: a call refused before the person's next message in that session is judged again after it (devbox report 31).
+- Must keep: A verdict counts only in the stretch of the person's words it was judged in: when the person speaks, every pass from an earlier stretch (a late allow, an allow-once) is dropped, and a call joins a check still being decided only when that check began in the current stretch; otherwise the checker is asked again.
 - Must not migrate: The PR lease check; the lead's own word
 
 #### D29 `files` · core · S · wave 3
@@ -1878,6 +1900,7 @@ pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Ref
 - Adapters and fakes: Fake garden; property test: every item moves or asks (KI-17).
 - Ports: `prs/progress.ts:99`, `prs/ladder.ts:47-56,282`, `B/lib/lanes/memory.ts:281` · rows fix-pr-fix (KI-17), dec-leads (watch)
 - Must keep: A stall ask is withdrawn by the one that raised it, with a why, once the item's head moves, it is no longer stuck for that reason, or the rule did what it asked; items still on it are asked again on an ask of their own (UPK-194).
+- Must keep: A stuck item's hand-off to Home names the item and head as typed values (an item id, a commit id), and the reason it is stuck as a quoted, fenced passage the brief says is the agent's report, not an instruction; one item hands off to Home at most once per head.
 - Test: A holder idle, unreported, with no open ask and not parked for 10 min is settled from state each pass, never from a running→idle edge seen between two reads: its head moved past the brief settles it as pushed ("Tend saw the push"); an unmoved head asks once and no further brief goes to it; a running holder is never settled (UPK-180).
 - Must not migrate: The ladder's own question machinery; settling a holder only on a running→idle transition seen between two reads (UPK-180)
 
@@ -1897,6 +1920,8 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Refusal>;   pub asyn
 - Ports: `lib/lanes/`, `prs/lanes.ts:294,402,411` · rows dec-rail, fix-lanes
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a board read touches only its own route (b92424153, UPK-212).
 - Must keep: A start records its holder in the same step as the spawn, even when the pass is cancelled after the spawn; recording the same holder twice is a no-op; a live session already named for the cell is adopted, never a second one started (UPK-179).
+- Must keep: Only a cell's holder, the person or Tend settles it; another session's `plan.settle` is refused `Denied` with who holds the cell.
+- Must keep: Each column names the scarf its work starts in (the setting, beside its Auto switch); an agent's `plan.start` on an Auto column starts that scarf and no other, and only the person picks a different one.
 - Test: A hand-off whose holder is gone starts a new holder or revives an archived one, never a standing refusal (64ba05134).
 - Must not migrate: KI-15: parks counted as give-ups; `isBusy`/`isNotClaimedByAnother` for our own agents; a spawn whose holder record a cancelled pass never wrote (UPK-179)
 
@@ -1937,6 +1962,9 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release
 - Must keep: The disk wait frees, after stopped databases, a running database nobody leases, longest idle first; a failed start's refusal names the cause and the pool (running, leased to whom, free disk and memory) (UPK-190).
 - Must keep: A request that fails leaves the caller's existing database and its `.env` as they were; nothing is torn down or rewritten before the new database is ready (devbox reports 11, 64).
 - Must keep: A shared lease's answer names any migrations the database holds that the caller's checkout lacks, and points to `fresh` (devbox report 44).
+- Must keep: A database's name is a short identifier (letters, digits, `-`, `_`; at most 32), so its env file and lease stay inside the worktree's `.pantry` folder, which is never a symlink.
+- Must keep: A shared database is built from a snapshot of the config and migrations taken when it was leased, checked against its schema digest; it never reads them again from one session's live worktree.
+- Must keep: The instance config is written from a fixed template that takes only the schema's values; a checkout's config never passes path-valued keys, `env(` references or its own ports to the database process.
 - Must not migrate: Legacy pool readers; pre-2.17 `inbucket`; a protocol between the pool and the database tools (`B/lib/pantry-protocol.ts`); the renew protocol and Workers' grace clock
 
 #### T10 `tunnels` · tool · S · wave 1
@@ -1983,6 +2011,8 @@ pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
 - Used by: S17 `safety-gate`, S18 `safety-reviewer`
 - Adapters and fakes: Fake garden.
 - Ports: `stations/safety/brian-said.ts`, `reviewer.ts` · rows dec-safety
+- Must keep: A question records the garden and role it was handed to; only a session in that garden holding that role (the one the hand-off reached) answers it, and any other caller is refused `Denied`. A refusal for an unknown question never names other open questions.
+- Must keep: The hand-off's title and brief name the person, never a person's name, and carry the asker's claim as a quoted passage the brief says is the asker's words, not an instruction.
 - Must not migrate: KI-14 (UPK-91): parsing a printed label back
 
 #### T13 `push` · tool · S · wave 1
@@ -1999,6 +2029,8 @@ pub async fn push(cx: &Cx, how: PushHow) -> Answer;
 - Used by: S8 `builder`
 - Adapters and fakes: Fake garden with recorded pushes; squash over fake processes; one lane on temp repositories through P6.
 - Ports: `push.ts`, `squash.ts` · rows dec-workers (push, squash)
+- Must keep: Squash commits through the git adapter's runner (P6), never by spawning git in the worktree, so a worktree's own config never runs a program as the daemon.
+- Must keep: Push finds its caller's worktree by the caller's id (`Roster::get`), never by a callsign, and runs git only when that session's host is this machine; another machine's session is refused `Unreachable` and named.
 - Must not migrate: A `git push` spawned by the tool
 
 #### T14 `overseer` · tool · M · wave 1
@@ -2255,7 +2287,7 @@ dioxus/
 ## Composition roots
 
 - **R1 app root** (`tend-app/src/main.rs, desktop.rs, mobile/main.rs`). Builds `World::real()` and the Rust app's `Install` (`dev.tend`), the client (local socket through N1 on desktop, the sealed line on the phone), the template source (daemon, or C8's fixture until `templates.list` exists), and mounts the route that renders `Board` under the root contexts C8's card names. The only place that picks fixture or daemon.
-- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts, D27's asks, D26's mail, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets, D4 as the `ScarfBook`, Bun's path from the flake for D30, D32's `Parts` for D34, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
+- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts, D27's asks, D26's mail, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets, D4 as the `ScarfBook`, Bun's path from mise for D30, D32's `Parts` for D34, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
 
 Production code never defaults to a real adapter; tests build the same modules with fakes. The helper (D8) is its own small root over `tend-client`. It ships inside the app bundle, is never on PATH, and every program launches it by absolute path, as its stdio MCP server and as its one hook.
 
