@@ -434,6 +434,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-279 — A session held for its agent's limit wakes when the limit resets, even if its process was released while held](upkeep/issues/279-a-session-released-while-held-wakes-at-the-reset.md) | bug | done |
 | [UPK-280 — PRs reads a live worker as running, and never gives up on one it could not see](upkeep/issues/280-prs-reads-live-workers-as-running-and-never-fails-an-unseen-one.md) | bug | done |
 | [UPK-281 — When a model key answers again after an outage, everyone it blocked hears once that Safety and the PRs workers are back](upkeep/issues/281-safety-tells-every-refused-session-the-key-is-back.md) | bug | done |
+| [UPK-282 — Off-hours Slack refusal offers scheduling, allows a send scheduled into working hours, and honors Brian's in-session override](upkeep/issues/282-off-hours-slack-refusal-offers-scheduling-and-honors-override.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -33,7 +33,10 @@ const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WIT
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
 /** Pi names its code-mode tool `codemode` in older builds and `tool_code` in newer ones. */
 const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
-const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_schedule_message", "slack_post_message", "slack_reply_to_thread", "send_message", "schedule_message", "post_message", "reply_to_thread", "chat_postMessage"];
+const SLACK_SCHEDULES: readonly string[] = ["slack_schedule_message", "schedule_message", "chat.scheduleMessage", "chat_scheduleMessage"];
+const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_post_message", "slack_reply_to_thread", "send_message", "post_message", "reply_to_thread", "chat_postMessage", ...SLACK_SCHEDULES];
+const OVERRIDE_HINT = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
+const OVERRIDE_CLAIM = "Brian explicitly overrode the working-hours rule for this Slack message in this session.";
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
@@ -123,21 +126,46 @@ const githubRefWrite = (call: GatedCall): boolean => {
 	return server.toLowerCase().includes("github") && GITHUB_REF_WRITES.includes(name);
 };
 
-const slackSend = (call: GatedCall): boolean => {
-	if (call.kind !== "mcp") return false;
+const slackSendName = (call: GatedCall): string | null => {
+	if (call.kind !== "mcp") return null;
 	const [, server = "", name = ""] = /^mcp__(.+)__([^_].*?)$/.exec(call.tool) ?? [];
-	return server.toLowerCase().includes("slack") && SLACK_SENDS.includes(name);
+	return server.toLowerCase().includes("slack") && SLACK_SENDS.includes(name) ? name : null;
 };
+
+const postAtOf = (input: unknown): number | null => {
+	if (typeof input !== "object" || input === null) return null;
+	const raw = (input as { post_at?: unknown }).post_at;
+	const seconds = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+	return typeof seconds === "number" && Number.isFinite(seconds) ? seconds : null;
+};
+
+type HoursGate = { kind: "open" } | { kind: "refused"; reason: string } | { kind: "hours"; reason: string };
 
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
 export const createSafetyStation = (machine: MachineDeclaration, settings: SafetySettings, seams: SafetySeams) => {
 	let policy = FALLBACK_POLICY;
 	const hours = createWorkingHours(settings.workingHours);
-	const offHoursSlack = (call: GatedCall): CallVerdict | null => {
+	const scheduleInstead = (from: number): string => {
+		const start = hours.nextWorkingStart(from);
+		return `Outside Brian's working hours (${hours.hoursLine()}). Schedule it instead: slack_schedule_message with post_at ${String(Math.ceil(start / 1000))} (${hours.describe(start)}). That is the allowed form of this message, not a variant.`;
+	};
+	const hoursGate = (call: GatedCall): HoursGate => {
+		const name = slackSendName(call);
 		const now = seams.clock.now();
-		if (!slackSend(call) || hours.isWorking(now)) return null;
-		return { allow: false, reason: `Outside Brian's working hours (${hours.hoursLine()}). Keep the message and post it after ${hours.describe(hours.nextWorkingStart(now))}.` };
+		if (name === null) return { kind: "open" };
+		if (!SLACK_SCHEDULES.includes(name)) return hours.isWorking(now) ? { kind: "open" } : { kind: "hours", reason: scheduleInstead(now) };
+		const postAt = postAtOf(call.input);
+		if (postAt === null) return { kind: "refused", reason: `A scheduled Slack message needs post_at in unix seconds, so Safety can check it posts inside Brian's working hours (${hours.hoursLine()}).` };
+		return hours.isWorking(postAt * 1000) ? { kind: "open" } : { kind: "hours", reason: scheduleInstead(Math.max(now, postAt * 1000)) };
+	};
+	const offHoursSlack = async (tend: SafetyTend, call: GatedCall, ctx: StationProps): Promise<{ refused: CallVerdict } | { overridden: string | null }> => {
+		const gate = hoursGate(call);
+		if (gate.kind === "open") return { overridden: null };
+		if (gate.kind === "refused") return { refused: { allow: false, reason: gate.reason } };
+		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, OVERRIDE_CLAIM);
+		if (!confirmed.said) return { refused: { allow: false, reason: `${gate.reason} ${OVERRIDE_HINT}` } };
+		return { overridden: `Brian overrode working hours in ${confirmed.callsign}: "${confirmed.quote}"` };
 	};
 	const cursors = new Map<string, string | null>();
 	const reviewer = createReviewer({
@@ -241,8 +269,14 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const { call } = request;
 		brianSaid.remember(call.sessionId, request.transcript);
 		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
-		const offHours = offHoursSlack(call);
-		if (offHours !== null) return offHours;
+		const offHours = await offHoursSlack(tend, call, ctx);
+		if ("refused" in offHours) return offHours.refused;
+		const verdict = await ruled(tend, request, ctx);
+		return offHours.overridden !== null && verdict.allow ? { allow: true, reason: `${verdict.reason} ${offHours.overridden}` } : verdict;
+	};
+
+	const ruled = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
+		const { call } = request;
 		const project = await projectRules(call);
 		const pushRefused = call.kind !== "shell" || project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
 		if (pushRefused !== null) return { allow: false, reason: pushRefused };

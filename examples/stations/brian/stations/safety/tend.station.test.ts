@@ -115,14 +115,64 @@ describe("Slack posts wait for Brian's working hours", () => {
 	const slack = (name: string) => callOf({ kind: "mcp", tool: `mcp__plugin_slack_slack__${name}`, subject: `mcp__plugin_slack_slack__${name} {"channel_id":"C0123456789","message":"hi"}` });
 	const rules = JSON.stringify({ tend: { mcp: { allow: ["mcp__plugin_slack_slack__*"] } } });
 
-	test("a Slack post on Saturday at 10:00 PT is refused until Monday, even where the rules allow it", async () => {
+	const THURSDAY_23_PT = Date.parse("2026-10-29T23:00:00-07:00");
+	const FRIDAY_9_PT_SECONDS = Date.parse("2026-10-30T09:00:00-07:00") / 1000;
+	const MONDAY_9_PT_SECONDS = Date.parse("2026-10-26T09:00:00-07:00") / 1000;
+	const OVERRIDE_HINT = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
+	const OVERRIDE = "Regardless of that general rule, today I override, please send. Safety read here, I override!";
+	const scheduled = (name: string, input: object) => callOf({ kind: "mcp", tool: `mcp__plugin_slack_slack__${name}`, subject: `mcp__plugin_slack_slack__${name} ${JSON.stringify(input)}`, input });
+	const offHoursRefusal = (postAt: number, when: string) => `Outside Brian's working hours (9:00–18:00 PT, Mon–Fri). Schedule it instead: slack_schedule_message with post_at ${String(postAt)} (${when}). That is the allowed form of this message, not a variant. ${OVERRIDE_HINT}`;
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+	const brianAnswers = async (made: ReturnType<typeof world>, answer: object) => {
+		await settle();
+		const question = /Question (\S+)/.exec([...made.spawned, ...made.prompts].join("\n"))?.[1] ?? "";
+		await made.station.actions!.brianSaid!.run(made.tend, { question, ...answer } as never, { ...made.ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
+	};
+
+	test("a Slack post on Saturday at 10:00 PT is refused, naming the scheduled form for Monday 9:00, even where the rules allow it", async () => {
 		const { judge, advance, spawned } = world({ [RULES]: rules });
 		advance(SATURDAY_10_PT);
-		const refusal = { allow: false, reason: "Outside Brian's working hours (9:00–18:00 PT, Mon–Fri). Keep the message and post it after Mon Oct 26, 9:00 PT." };
+		const refusal = { allow: false, reason: offHoursRefusal(MONDAY_9_PT_SECONDS, "Mon Oct 26, 9:00 PT") };
 		expect(await judge(slack("slack_send_message"))).toEqual(refusal);
-		expect(await judge(slack("slack_schedule_message"))).toEqual(refusal);
 		expect(await judge(callOf({ door: "pi", kind: "mcp", tool: "mcp__slack__slack_send_message", subject: "mcp__slack__slack_send_message {}" }))).toEqual(refusal);
 		expect(spawned).toEqual([]);
+	});
+
+	test("off hours, a message scheduled for the next 9:00 PT takes the usual permission path", async () => {
+		const { judge, advance } = world({ [RULES]: rules });
+		advance(THURSDAY_23_PT);
+		expect(await judge(scheduled("slack_schedule_message", { channel_id: "C0BHS7JUP1B", message: "nudge", post_at: FRIDAY_9_PT_SECONDS }))).toEqual({ allow: true, reason: "Matched mcp__plugin_slack_slack__*" });
+		expect(await judge(scheduled("chat.scheduleMessage", { channel: "C0BHS7JUP1B", text: "nudge", post_at: String(FRIDAY_9_PT_SECONDS) }))).toEqual({ allow: true, reason: "Matched mcp__plugin_slack_slack__*" });
+	});
+
+	test("a message scheduled for 22:00 PT is refused, naming the next working start", async () => {
+		const { judge, advance } = world({ [RULES]: rules });
+		advance(MONDAY_10_PT);
+		const tenPm = Date.parse("2026-10-26T22:00:00-07:00") / 1000;
+		const tuesday9 = Date.parse("2026-10-27T09:00:00-07:00") / 1000;
+		expect(await judge(scheduled("slack_schedule_message", { channel_id: "C0BHS7JUP1B", message: "nudge", post_at: tenPm }))).toEqual({ allow: false, reason: offHoursRefusal(tuesday9, "Tue Oct 27, 9:00 PT") });
+	});
+
+	test("a scheduled message without a readable post_at is refused with that reason", async () => {
+		const { judge, advance } = world({ [RULES]: rules });
+		advance(MONDAY_10_PT);
+		expect(await judge(scheduled("schedule_message", { channel_id: "C0BHS7JUP1B", message: "nudge", post_at: "tomorrow" }))).toEqual({ allow: false, reason: "A scheduled Slack message needs post_at in unix seconds, so Safety can check it posts inside Brian's working hours (9:00–18:00 PT, Mon–Fri)." });
+	});
+
+	test("off hours, Brian's override confirmed in this session allows the send, and the reason carries his words", async () => {
+		const made = world({ [RULES]: rules });
+		made.advance(THURSDAY_23_PT);
+		const verdict = made.judge(slack("slack_send_message"), [said("user", OVERRIDE)]);
+		await brianAnswers(made, { said: true, quote: "today I override, please send" });
+		expect(await verdict).toEqual({ allow: true, reason: `Matched mcp__plugin_slack_slack__* Brian overrode working hours in worker-1: "${OVERRIDE}"` });
+	});
+
+	test("off hours, without a confirmed override the send is refused with the override hint", async () => {
+		const made = world({ [RULES]: rules });
+		made.advance(THURSDAY_23_PT);
+		const verdict = made.judge(slack("slack_send_message"), [said("user", "nudge the three reviewers on #pr-market")]);
+		await brianAnswers(made, { said: false });
+		expect(await verdict).toEqual({ allow: false, reason: offHoursRefusal(FRIDAY_9_PT_SECONDS, "Fri Oct 30, 9:00 PT") });
 	});
 
 	test("a Slack read or search off-hours goes through the usual rules", async () => {
