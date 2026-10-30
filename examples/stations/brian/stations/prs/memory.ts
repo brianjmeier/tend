@@ -51,7 +51,7 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 
-export type Rung = "retry" | "self-review" | "mark-ready" | "skip-bot" | "start-fixer" | "reclaim-lease" | "fresh-checkout" | "clear-promotion" | "request-review-by-rule" | "ask"
+export type Rung = "retry" | "self-review" | "mark-ready" | "skip-bot" | "start-fixer" | "ask-holder" | "fresh-checkout" | "clear-promotion" | "request-review-by-rule" | "ask"
 /** The question the PR is on: one per stall reason, shared by every PR stalled for it, and the earlier questions it replaced, whose answers still count. */
 export type LadderAsk = { id: string; head: Head; at: number; why: string; answer: string | null; replaces: readonly string[] }
 /** What the unblock ladder remembers of a PR of Brian's: when it went quiet and stalled at this head, the rungs tried, the question it is on, and Brian's park. */

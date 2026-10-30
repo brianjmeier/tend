@@ -37,7 +37,7 @@ test("a rule naming a project Backlog does not know, or a login GitHub could not
 	expect(tend.draw().reviewerRule).toBeNull();
 });
 
-const asking = (answer: string | null) => ({ ask: async () => ({ id: "ask-2" }), answerOf: (id: string) => (id === "ask-1" ? answer : null), withdraw: null });
+const asking = (answer: string | null) => ({ ask: async () => ({ id: "ask-2" }), answerOf: (id: string) => (id === "ask-1" ? answer : null), withdraw: null, raised: () => [] });
 const standingAsk = (tend: Tend, pr: number) => {
 	const head = tend.store().listed().find((each) => each.gh.number === pr)!.gh.head;
 	tend.writeLadder({ [pr]: { head, quietSince: null, stalledSince: null, tried: [], parkedUntil: null, asked: { id: "ask-1", head, at: 0, why: "no reviewer asked", answer: null, replaces: [] } } });
@@ -68,4 +68,22 @@ test("Brian's reviewer rule naming tarun is the source of its own request, and o
 	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["REDDITARUN"])).toBeNull();
 	await tend.reviewers.clear();
 	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["REDDITARUN"])).toBeNull();
+});
+
+test("each pass withdraws the station's open questions on the lead's board that no PR's ladder stands on, and never a reviewer question it keeps", async () => {
+	const tend = await tendOf({ prs: [mine(1)] });
+	stands.push(tend);
+	const withdrawn: { ask: string; why: string }[] = [];
+	const asker = {
+		ask: async () => ({ id: "ask-reviewers" }),
+		answerOf: () => null,
+		withdraw: async (ask: string, why: string) => {
+			withdrawn.push({ ask, why });
+			return true;
+		},
+		raised: () => ["ask-reviewers", "ask-orphan"],
+	};
+	await tend.store().reviewers.asked().raise(asker, { repo: "acme/widgets", pr: 1, logins: ["alanpog"], requester: { sessionId: "s-1", callsign: "tawny-stork" } });
+	await tend.climb(asker);
+	expect(withdrawn).toEqual([{ ask: "ask-orphan", why: "no longer needed" }]);
 });

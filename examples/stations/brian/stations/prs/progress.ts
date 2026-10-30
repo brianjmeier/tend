@@ -76,36 +76,54 @@ const PROGRESS = progress.table<Omit<Progress, "since">>([
   progress.branch("Review bot running", [owesNoFix, on("isBotBehind", "review bot current", isBotBehind), on("isBotWithinBudget", "review bot past its budget", (pr, now) => !isBotPastBudget(pr, now)), on("isNotDraft", "a draft", (pr) => !pr.gh.isDraft)], () => ({ kind: "waiting", reason: "review bot running" })),
   progress.branch("Review asked", [owesNoFix, on("isReviewAsked", "no review asked", isReviewAsked), on("isWithinReviewWindow", "review window passed", (pr, now) => !isReviewPastWindow(pr, now))], () => ({ kind: "waiting", reason: "review asked" })),
   progress.branch("Lands after its parent", [progress.check("isDraftOrOwesNoFix", "a fix is owed on a PR that is not a draft", (f) => f.pr.gh.isDraft || !f.owesFix), on("hasOpenParent", "no open parent", (pr) => pr.parent !== null && !pr.parent.gh.isMerged)], (f) => ({ kind: "waiting", reason: parentWords(f.pr) })),
-], progress.otherwise("Stalled", (f) => ({ kind: "stalled", reason: stallReasonOf(f.pr, f.now) })))
+], progress.otherwise("Stalled", (f) => ({ kind: stallOf(f.pr, f.now).kind, reason: stallOf(f.pr, f.now).says(f.pr, f.now) })))
 
-export const NO_REVIEWER_ASKED = "no reviewer asked"
+export const WAITING_FOR_REVIEW = "waiting for review"
 
-type StallReason = { holds: (pr: PullRequest, now: number) => boolean; says: (pr: PullRequest, now: number) => string }
-const reason = (holds: StallReason["holds"], says: StallReason["says"]): StallReason => ({ holds, says })
+/** The ladder asked the session holding this PR's lease, since that session took it, when it lets go. */
+export const hasAskedHolder = (pr: PullRequest) => {
+  const held = pr.heldElsewhere
+  return held !== null && held.holder.kind === "session" && pr.climb.ladder.head === pr.gh.head && pr.climb.ladder.tried.some((entry) => entry.rung === "ask-holder" && entry.at >= Date.parse(held.since))
+}
+const holderWordsOf = (pr: PullRequest) => (pr.heldElsewhere === null ? "another" : holderName(pr.heldElsewhere.holder))
+
+/** What holds a PR when nothing else explains it: stalled or only waiting, whether it is a question for Brian, and the words a fixer starts with when no fix is owed. */
+type Shape = { readonly kind: "stalled" | "waiting"; readonly asks: boolean; readonly fixer: string | null }
+type StallReason = Shape & { readonly holds: (pr: PullRequest, now: number) => boolean; readonly says: (pr: PullRequest, now: number) => string }
+const ASKS: Shape = { kind: "stalled", asks: true, fixer: null }
+const SHOWS: Shape = { kind: "stalled", asks: false, fixer: null }
+const WAITS: Shape = { kind: "waiting", asks: false, fixer: null }
+const STUCK_CI: Shape = { ...SHOWS, fixer: "CI has run past its budget at this head without finishing. Find what holds it (a hung, queued or missing check) and get it green." }
+const reason = (holds: StallReason["holds"], says: StallReason["says"], shape: Shape): StallReason => ({ holds, says, ...shape })
 const STALL_REASONS: readonly StallReason[] = [
-  reason((pr) => givenUpWorkOf(pr) !== null, (pr) => `gave up · ${givenUpWorkOf(pr)?.why ?? ""}`),
-  reason((pr) => givenUpReadingOf(pr) !== null, (pr) => `gave up reading · ${givenUpReadingOf(pr)?.why ?? ""}`),
-  reason((pr) => stationTroubleOf(pr.memory) !== undefined, (pr) => `station trouble · ${stationTroubleOf(pr.memory)?.why ?? ""}`),
-  reason((pr) => pr.memory.refusal !== null, () => "report refused"),
-  reason((pr) => pr.heldElsewhere !== null, (pr) => `its lease is with ${pr.heldElsewhere === null ? "another" : holderName(pr.heldElsewhere.holder)}`),
-  reason((pr) => pr.memory.pending !== null, (pr) => `pending ${pr.memory.pending ?? ""} never started`),
-  reason((pr) => pr.gh.hasConflicts, () => "conflicts"),
-  reason((pr) => pr.gh.isCiFailing, () => "CI failing"),
-  reason((pr) => pr.gh.hasChangesRequested, () => "changes requested"),
-  reason((pr) => pr.gh.threads.length > 0 && threadsAwaitingAuthor(pr.gh, pr.gh.author).length > 0, () => "review threads unanswered"),
-  reason(isCiPastBudget, () => "CI running past its budget"),
-  reason(isBotPastBudget, () => "review bot down or rate-limited"),
-  reason(isReviewPastWindow, (pr) => `review asked ${Math.floor(pr.climb.reviewWaitedHours)} working hours ago`),
-  reason((pr) => pr.gh.isDraft && !isStacked(pr.gh), () => "draft on main"),
-  reason((pr) => pr.gh.isDraft, () => "draft"),
-  reason((pr) => !pr.gh.isApproved, () => NO_REVIEWER_ASKED),
-  reason(() => true, () => "nothing moving it"),
+  reason((pr) => givenUpWorkOf(pr) !== null, (pr) => `gave up · ${givenUpWorkOf(pr)?.why ?? ""}`, ASKS),
+  reason((pr) => givenUpReadingOf(pr) !== null, (pr) => `gave up reading · ${givenUpReadingOf(pr)?.why ?? ""}`, ASKS),
+  reason((pr) => stationTroubleOf(pr.memory) !== undefined, (pr) => `station trouble · ${stationTroubleOf(pr.memory)?.why ?? ""}`, ASKS),
+  reason((pr) => pr.memory.refusal !== null, () => "report refused", ASKS),
+  reason(hasAskedHolder, (pr) => `asked ${holderWordsOf(pr)} for its lease`, WAITS),
+  reason((pr) => pr.heldElsewhere !== null, (pr) => `its lease is with ${holderWordsOf(pr)}`, SHOWS),
+  reason((pr) => pr.memory.pending !== null, (pr) => `pending ${pr.memory.pending ?? ""} never started`, ASKS),
+  reason((pr) => pr.gh.hasConflicts, () => "conflicts", SHOWS),
+  reason((pr) => pr.gh.isCiFailing, () => "CI failing", SHOWS),
+  reason((pr) => pr.gh.hasChangesRequested, () => "changes requested", SHOWS),
+  reason((pr) => pr.gh.threads.length > 0 && threadsAwaitingAuthor(pr.gh, pr.gh.author).length > 0, () => "review threads unanswered", SHOWS),
+  reason(isCiPastBudget, () => "CI running past its budget", STUCK_CI),
+  reason(isBotPastBudget, () => "review bot down or rate-limited", ASKS),
+  reason(isReviewPastWindow, (pr) => `review asked ${Math.floor(pr.climb.reviewWaitedHours)} working hours ago`, ASKS),
+  reason((pr) => pr.gh.isDraft && !isStacked(pr.gh), () => "draft on main", SHOWS),
+  reason((pr) => pr.gh.isDraft, () => "draft", SHOWS),
+  reason((pr) => !pr.gh.isApproved, () => WAITING_FOR_REVIEW, WAITS),
+  reason(() => true, () => "nothing moving it", ASKS),
 ]
-const stallReasonOf = (pr: PullRequest, now: number): string => pick(STALL_REASONS, pr, now).says(pr, now)
+const stallOf = (pr: PullRequest, now: number): StallReason => pick(STALL_REASONS, pr, now)
+/** What holds this PR is a question for Brian: fixer work, drafts, leases and waits never are. */
+export const isAskable = (pr: PullRequest, now: number): boolean => stallOf(pr, now).asks
+/** The instruction a fixer starts with for what holds this PR when no fix is owed, or null for none. */
+export const fixerWordsOf = (pr: PullRequest, now: number): string | null => stallOf(pr, now).fixer
 
 const sinceOf = (pr: PullRequest, now: number): number => (pr.climb.ladder.head === pr.gh.head ? pr.climb.ladder.stalledSince ?? now : now)
 
-/** Where an open PR of Brian's stands: moving, waiting with a deadline, asking him, landing, parked by him, or stalled. */
+/** Where an open PR of Brian's stands: moving, waiting, asking him, landing, parked by him, or stalled. */
 export const progressOf = (pr: PullRequest, me: string, now: number): Progress => {
   const shown = progress.show(PROGRESS, { pr, me, now, owesFix: owesFix(pr, me), stationWrite: stationWriteOf(pr) ?? "" }).value
   return { ...shown, since: shown.kind === "stalled" ? sinceOf(pr, now) : null }

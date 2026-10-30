@@ -524,23 +524,41 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   ready), parked (muted, or parked by Brian's answer) — or stalled, with
   why and since when. A wait past its deadline is stalled. A draft stacked on
   an open parent waits for it even while it owes a fix: that fix is the fix
-  lane's. A ready PR nobody was asked to approve is stalled as "no reviewer
-  asked"; nobody is asked by default, so the ladder asks Brian. A PR the
-  reviewer rule requested reviewers for at this head waits as "review asked"
-  before GitHub shows the request.
+  lane's. A ready PR nobody approved and nobody was asked to review waits as
+  "waiting for review", with no deadline: people usually review anyway. A PR
+  the reviewer rule requested reviewers for at this head waits as "review
+  asked" before GitHub shows the request. Each stall reason in
+  `STALL_REASONS` says whether it may ask Brian (`asks`): gave up, gave up
+  reading, station trouble, report refused, a pending press that never
+  started, the review bot down, a review past its window, nothing moving it.
+  CI failing or past its budget, conflicts, changes requested and unanswered
+  threads are fixer work; drafts and leases are never his either; those show
+  on the PR. A lease another session holds waits as "asked <holder> for its
+  lease" once the ladder asked that session. While the ladder's question is
+  open, the quiet and stalled clocks keep counting as if it were not, so a
+  wait's budget does not come back and withdraw the question.
 - **ladder.ts** — the unblock ladder, one pass per loop before the tick, for
   PRs stalled since the pass before. The first rung that applies and was not
   tried at this head: retry a retryable lane; mark a draft on main with green
   CI ready once self-review landed at its head, or start self-review (never on
   an ADR); skip a review bot past its budget (`@coderabbitai resolve`); start a
-  fixer when one is owed and Fixing is on; the named rungs for a lease held by
-  the PR's own session (R-239), a freed checkout (R-236) and a done stack
-  rebase (R-231) pass over, since the station now settles those itself each
-  tick; then a question on the PRs lead's board (waits false), once per head.
-  The PRs that reach it in one pass are asked about together, one question
-  per reason listing each (number, title, link); a reason with more than one
-  open question, or newly stalled PRs for it, gets one question that replaces
-  the earlier ones, whose answers still count for their own PR. Brian's
+  fixer when one is owed, or with an instruction for CI past its budget, and
+  Fixing is on; ask the session holding its lease, once per holder and lease
+  (a stable request id), when it lets go and how
+  (`actions.prs.releaseLease({ pr })`) — never the lead or Brian; the named
+  rungs for a freed checkout (R-236) and a done stack rebase (R-231) pass
+  over, since the station now settles those itself each tick; then, for a
+  reason that may ask, a question on the PRs lead's board (waits false), once
+  per head. A reason that may not ask, past every rung, reads "nothing left
+  to try". The PRs that reach it in one pass are asked about together, one
+  question per reason listing each (number, title, link); a reason with more
+  than one open question, or newly stalled PRs for it, gets one question that
+  replaces and withdraws the earlier ones, whose answers, if one came first,
+  still count for their own PR. Each pass then withdraws every question the
+  station raised on the lead's board (read from the board's `raisedBy`) that is
+  still open and no PR's ladder stands on, as its question or one it
+  replaced, and is not a reviewer question it keeps. A withdraw no session
+  can carry out keeps the question remembered, to try again. Brian's
   answer runs by itself on every listed PR, or on the ones it names (`#4094`);
   a PR it does not name is asked again: start a fixer (his own words become
   its instruction), mark ready, "Request review from alice, bob" (GitHub
@@ -557,8 +575,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   project, never the PR's author). On every pass, and at once on set, the
   ladder's "request-review-by-rule" rung requests them on each PR of Brian's
   that is open, not a draft, green, unapproved and with no reviewer asked,
-  whether or not it stalled, once per head; an open "no reviewer asked"
-  question for that PR is let go. With no rule, nothing is requested.
+  whether or not it stalled, once per head. With no rule, nothing is
+  requested and the PR waits for review.
 - **page.ts** — the rows filed by `lib/inbox.ts` into three tiers: Needs you
   (the Needs you plate and Auto merge presses), Running (the Working plate and
   PRs queued or set to auto merge), Idle (the rest, folded). Stacks nest under

@@ -42,8 +42,8 @@ import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row }
 const PROVIDER_WALL_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
 
-/** Who the ladder asks: the board's PRs lead, and the answers on its board. */
-export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"]; withdraw: LadderIo["withdraw"] }
+/** Who the ladder asks: the board's PRs lead, the answers on its board, and the open questions this station raised there. */
+export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"]; withdraw: LadderIo["withdraw"]; raised: () => readonly string[] }
 const CHECKER_WALL_MS = 60 * 60_000
 
 const PUSH_DID_NOT_FINISH = "the push did not finish"
@@ -1936,10 +1936,15 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     skipBot: (n) => io.github.comment(n, `@${reviewBotLoginOf(io.settings.reviewBot)} resolve`),
-    startFixer: (n) => core.actions.press(n, "fix"),
+    startFixer: (n, words) => (words === null ? core.actions.press(n, "fix") : core.actions.press(n, "fix", { by: "station", text: words }, { asks: true })),
+    askHolder: (n) => leaseActed.want(n),
     ask: asker.ask,
     answerOf: asker.answerOf,
     withdraw: asker.withdraw,
+    openAsks: () => {
+      const reviewerAsks = new Set(asked.held())
+      return asker.raised().filter((id) => !reviewerAsks.has(id))
+    },
     answered: {
       fixer: (n, words) => actions.fix(n, words, BRIAN, "user"),
       ready: (n) => setDraft(n, false),

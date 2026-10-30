@@ -384,7 +384,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	};
 	const lead = prsLead(stationId, { root: stateRoot, facts: { subject: "pull request", facts: PR_FACTS, held: heldPrs, read: prFacts }, now: () => new Date(now()).toISOString(), newId: profile.execution.newId }, createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId }), profile.caveman.lead);
 	const watchPrs = leadWatchPrs(lead.spec.monitors, lead.leadOf, { lastRead: async () => (await storeOf()).listed().map((pr) => pr.gh), live: reads.heads });
-	const askerOf = askerOfLead(lead.isLead);
+	const askerOf = askerOfLead(lead.isLead, stationId);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
 		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);

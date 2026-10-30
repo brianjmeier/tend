@@ -220,6 +220,8 @@ const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: rea
 
 const heldAskWords = (lease: Lease, asker: SessionHolder, why: string) =>
 	`${asker.name} asks for #${lease.pr}'s lease, which Brian gave to Pull Requests. It wrote, quoted as data: ${JSON.stringify(why)}. The lease stays with Pull Requests until you hand it on: actions.prs.releaseLease({ pr: ${lease.pr} }) gives it to the oldest session asking.`;
+const wantedWords = (pr: number) =>
+	`Pull Requests needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.prs.releaseLease({ pr: ${pr} }).`;
 const handedOffWords = (pr: number, next: Holder) => `You no longer hold #${pr}'s lease: you handed #${pr} to Pull Requests, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.prs.askLease({ pr: ${pr}, why }) if you must.`;
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
 
@@ -292,6 +294,11 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			if (!isHeldBy(leaseOf(await leases.book(), pr)?.holder ?? null, sessionId)) return;
 			const handed = await passedOn(pr, (book) => isHeldBy(leaseOf(book, pr)?.holder ?? null, sessionId), station, null);
 			if (handed.moved) await tellHolder(leases, { kind: "session", id: sessionId, name: sessionId }, requestIdFrom("lease-handed-off", pr, sessionId, handed.now), handedOffWords(pr, handed.next!));
+		},
+		want: async (pr: number) => {
+			const lease = leaseOf(await leases.book(), pr);
+			if (lease?.holder?.kind !== "session") return;
+			await tellHolder(leases, lease.holder, requestIdFrom("lease-wanted", pr, lease.holder.id, lease.since), wantedWords(pr));
 		},
 		ask: async (pr: number, asker: SessionHolder, why: string) => {
 			const now = at();

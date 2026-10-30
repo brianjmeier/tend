@@ -6,7 +6,7 @@ import { ANSWERS, climb, climbOne, RUNGS, type LadderIo } from "./ladder"
 import { BRIAN_WORKING_HOURS, createWorkingHours } from "./lib/working-hours"
 import { emptyLedger, engineFor } from "./lib/rules-engine"
 import { NO_CLIMB, NO_LADDER, type Ladder, type PullRequest } from "./memory"
-import { NO_REVIEWER_ASKED, progressOf, reviewWaitedHoursOf } from "./progress"
+import { progressOf, QUEUED_BUDGET_MS, reviewWaitedHoursOf, WAITING_FOR_REVIEW } from "./progress"
 import { reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { pullsOf } from "./testing/board"
 import { DEV, ME, NOW, type WorldPull } from "./testing/world"
@@ -23,7 +23,19 @@ const prOf = (pull: Omit<WorldPull, "number">, ladder: Ladder = NO_LADDER): Pull
 
 const withMemory = (pr: PullRequest, memory: Partial<PullRequest["memory"]>): PullRequest => ({ ...pr, memory: { ...pr.memory, ...memory } })
 
-type Fake = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; withdrawn: { ask: string; why: string }[]; saved: (n?: number) => Ladder; tick: (ms: number) => void; answer: (value: string, ask?: string) => void }
+const SELF_REVIEWED = { landing: { by: "self-review" as const, land: true, why: "clean" } }
+const readyPr = (number: number): PullRequest => {
+  const pr = prOf({ ci: "green", reviewBot: "reviewedHead", remembered: SELF_REVIEWED })
+  return { ...pr, gh: { ...pr.gh, number, title: `Ready ${number}`, url: `https://github.com/acme/app/pull/${number}` } }
+}
+const GAVE_UP = "gave up · nothing changed"
+/** A ready PR whose fixer gave up for good at its head: a stall only Brian can move. */
+const stuckPr = (number: number): PullRequest => {
+  const pr = readyPr(number)
+  return withMemory(pr, { failures: { ...pr.memory.failures, fix: { at: pr.gh.head, count: 4, why: "nothing changed", retryable: false, by: "worker", limitsKnown: true } } })
+}
+
+type Fake = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; withdrawn: { ask: string; why: string }[]; open: string[]; saved: (n?: number) => Ladder; tick: (ms: number) => void; answer: (value: string, ask?: string) => void }
 const fakeIo = (): Fake => {
   let now = START
   const saved = new Map<number, Ladder>()
@@ -32,6 +44,7 @@ const fakeIo = (): Fake => {
   const calls: string[] = []
   const asks: SessionAskRequest[] = []
   const withdrawn: { ask: string; why: string }[] = []
+  const open: string[] = []
   const did = (what: string) => async (n: number | PullRequest) => { calls.push(`${what} #${typeof n === "number" ? n : n.gh.number}`) }
   const io: LadderIo = {
     now: () => now,
@@ -41,13 +54,18 @@ const fakeIo = (): Fake => {
     selfReview: did("self-review"),
     markReady: did("mark ready"),
     skipBot: did("skip the review bot"),
-    startFixer: did("start a fixer"),
+    startFixer: async (n, words) => { calls.push(words === null ? `start a fixer #${n}` : `start a fixer #${n}: ${words}`) },
+    askHolder: did("ask the lease holder"),
     ask: async (request) => {
       asks.push(request)
       return { id: `ask-${asks.length}` }
     },
     answerOf: (ask) => answers.get(ask) ?? answer,
-    withdraw: async (ask, why) => { withdrawn.push({ ask, why }) },
+    withdraw: async (ask, why) => {
+      withdrawn.push({ ask, why })
+      return true
+    },
+    openAsks: () => open,
     answered: {
       fixer: async (n, words) => { calls.push(`answered: fixer #${n} ${words ?? ""}`.trim()) },
       ready: did("answered: mark ready"),
@@ -58,7 +76,7 @@ const fakeIo = (): Fake => {
     save: async (n, ladder) => { saved.set(n, ladder) },
     warn: () => {},
   }
-  return { io, calls, asks, withdrawn, saved: (n = 1) => saved.get(n) ?? NO_LADDER, tick: (ms) => { now += ms }, answer: (value, ask) => { if (ask === undefined) answer = value; else answers.set(ask, value) } }
+  return { io, calls, asks, withdrawn, open, saved: (n = 1) => saved.get(n) ?? NO_LADDER, tick: (ms) => { now += ms }, answer: (value, ask) => { if (ask === undefined) answer = value; else answers.set(ask, value) } }
 }
 
 /** Runs the ladder over the same PR facts for `passes` passes, 30s apart, carrying what it remembered. */
@@ -106,13 +124,62 @@ describe("the unblock ladder", () => {
     expect(fake.calls).toEqual(["start a fixer #1"])
   })
 
-  test("a lease held by another session passes over the reclaim rung, which R-239 now keeps for the PR's own sessions upstream, and the ladder asks Brian", async () => {
+  test("a lease held by another session asks that session once when it lets go, never Brian, and the PR waits while it is asked", async () => {
     const pr = { ...prOf({ ci: "green", reviewBot: "reviewedHead" }), heldElsewhere: { holder: { kind: "session" as const, id: "sess-other", name: "golden-stork" }, verbs: [], since: NOW } }
     const fake = fakeIo()
     const stalled = await climbFor(pr, fake, 1)
-    const shown = engineFor<Parameters<typeof RUNGS.otherwise.value>[0]>().show(RUNGS, { pr: stalled, me: DEV, now: START, progress: progressOf(stalled, DEV, START) })
-    expect(shown.passedOver).toContainEqual({ row: "Reclaim the lease", failed: { name: "isLeaseHeldByItsOwnSession", hold: "refused", reason: "its own sessions let go of its lease by themselves (R-239)" } })
-    expect(shown.matched).toBe("Ask Brian")
+    expect(progressOf(stalled, DEV, START)).toMatchObject({ kind: "stalled", reason: "its lease is with golden-stork" })
+    const asked = await climbFor(stalled, fake, 10)
+    expect(fake.calls).toEqual(["ask the lease holder #1"])
+    expect(fake.asks).toEqual([])
+    expect(progressOf(asked, DEV, START)).toMatchObject({ kind: "waiting", reason: "asked golden-stork for its lease", since: null })
+    const handedOn = { ...asked, heldElsewhere: { holder: { kind: "session" as const, id: "sess-next", name: "quiet-heron" }, verbs: [], since: new Date(START + 60 * MINUTE_MS).toISOString() } }
+    await climbFor(handedOn, fake, 2)
+    expect(fake.calls).toEqual(["ask the lease holder #1", "ask the lease holder #1"])
+  })
+
+  test("a lease held by a station no session speaks for shows on the PR and asks no one", async () => {
+    const pr = { ...prOf({ ci: "green", reviewBot: "reviewedHead" }), heldElsewhere: { holder: { kind: "station" as const, id: "workers" }, verbs: [], since: NOW } }
+    const fake = fakeIo()
+    const stalled = await climbFor(pr, fake, 4)
+    expect(fake.calls).toEqual([])
+    expect(fake.asks).toEqual([])
+    expect(render(stalled)).toMatchObject({ plate: "stuck", headline: "its lease is with the workers station · nothing left to try · stalled 0m" })
+  })
+
+  describe("fixer work never asks Brian", () => {
+    const FIXER_WORK: readonly [string, Omit<WorldPull, "number">][] = [
+      ["CI failing", { ci: "failing", reviewBot: "reviewedHead" }],
+      ["changes requested", { ci: "green", reviewBot: "reviewedHead", changesRequestedBy: ["reviewer-alpha"] }],
+      ["conflicts", { ci: "green", reviewBot: "reviewedHead", hasConflicts: true }],
+    ]
+    for (const [reason, pull] of FIXER_WORK) {
+      test(`${reason}: the ladder starts a fixer, and once it has, the reason shows on the PR without a question`, async () => {
+        const pr = withMemory(prOf(pull), { mode: "on" })
+        expect(progressOf(pr, DEV, START)).toMatchObject({ kind: "stalled", reason })
+        const fake = fakeIo()
+        const tried = await climbFor(pr, fake, 6)
+        expect(fake.calls).toEqual(["start a fixer #1"])
+        expect(fake.asks).toEqual([])
+        expect(render(tried).headline).toStartWith(`${reason} · nothing left to try`)
+      })
+
+      test(`${reason} with fixing off: no fixer and no question`, async () => {
+        const fake = fakeIo()
+        await climbFor(withMemory(prOf(pull), { mode: "off" }), fake, 6)
+        expect(fake.calls).toEqual([])
+        expect(fake.asks).toEqual([])
+      })
+    }
+
+    test("CI running past its budget starts a fixer told to find what holds CI, and asks nothing", async () => {
+      const pr = withMemory(prOf({ ci: "running", reviewBot: "reviewedHead", headAgeMinutes: 180 }), { mode: "on" })
+      expect(progressOf(pr, DEV, START)).toMatchObject({ kind: "stalled", reason: "CI running past its budget" })
+      const fake = fakeIo()
+      await climbFor(pr, fake, 6)
+      expect(fake.calls).toEqual(["start a fixer #1: CI has run past its budget at this head without finishing. Find what holds it (a hung, queued or missing check) and get it green."])
+      expect(fake.asks).toEqual([])
+    })
   })
 
   test("a trouble retrying cannot fix asks Brian once, with concrete options; a second pass at the same head asks nothing; answering Mark ready marks it ready", async () => {
@@ -133,9 +200,8 @@ describe("the unblock ladder", () => {
   })
 
   test("words of Brian's own instead of an option start a fixer with them", async () => {
-    const pr = prOf({ ci: "green", reviewBot: "reviewedHead" })
     const fake = fakeIo()
-    const asked = await climbFor(pr, fake, 2)
+    const asked = await climbFor(stuckPr(1), fake, 2)
     expect(fake.asks).toHaveLength(1)
     fake.answer("Rebase it onto main and drop the stray commit")
     await climbFor(asked, fake, 1)
@@ -143,23 +209,27 @@ describe("the unblock ladder", () => {
   })
 })
 
-const SELF_REVIEWED = { landing: { by: "self-review" as const, land: true, why: "clean" } }
-const readyPr = (number: number): PullRequest => {
-  const pr = prOf({ ci: "green", reviewBot: "reviewedHead", remembered: SELF_REVIEWED })
-  return { ...pr, gh: { ...pr.gh, number, title: `Ready ${number}`, url: `https://github.com/acme/app/pull/${number}` } }
-}
-
-describe("a ready PR nobody was asked to approve", () => {
-  test("is stalled because no reviewer was asked, not on a bare approval", () => {
-    expect(progressOf(readyPr(1), DEV, START)).toMatchObject({ kind: "stalled", reason: "no reviewer asked" })
+describe("a ready PR nobody approved and nobody was asked to review", () => {
+  test("waits for review: not stalled, with no deadline", () => {
+    expect(progressOf(readyPr(1), DEV, START)).toMatchObject({ kind: "waiting", reason: WAITING_FOR_REVIEW, since: null })
   })
 
-  test("is never sent to a reviewer by itself: nobody is the default, so the ladder asks Brian, offering “Request review from …”", async () => {
+  test("is never asked about and never sent to a reviewer by itself, however long it waits", async () => {
     const fake = fakeIo()
-    await climbFor(readyPr(1), fake, 3)
+    const waited = await climbFor(readyPr(1), fake, 3)
+    fake.tick(48 * 60 * MINUTE_MS)
+    await climbFor(waited, fake, 3)
     expect(fake.calls).toEqual([])
-    expect(fake.asks).toHaveLength(1)
-    expect(fake.asks[0]?.questions[0]?.options.map((option) => option.label)).toContain(ANSWERS.reviewers)
+    expect(fake.asks).toEqual([])
+  })
+
+  test("a question still open from when it counted as stalled is withdrawn", async () => {
+    const fake = fakeIo()
+    const pr = readyPr(1)
+    const left: Ladder = { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:old", head: pr.gh.head, at: START, why: "no reviewer asked", answer: null, replaces: [] } }
+    await climbFor({ ...pr, climb: { ...pr.climb, ladder: left } }, fake, 1)
+    expect(fake.withdrawn).toEqual([{ ask: "ask:old", why: `no longer needed: #1 is no longer stalled: ${WAITING_FOR_REVIEW}` }])
+    expect(fake.saved().asked).toBeNull()
   })
 })
 
@@ -172,7 +242,7 @@ describe("PRs stalled for the same reason in one pass", () => {
 
   test("are asked about in one question listing each, and answering “Request review from bob” for all requests bob on every one", async () => {
     const fake = fakeIo()
-    const stalled = await passOver([readyPr(4094), readyPr(4095), readyPr(4096)], fake)
+    const stalled = await passOver([stuckPr(4094), stuckPr(4095), stuckPr(4096)], fake)
     const asked = await passOver(stalled, fake)
     expect(fake.asks).toHaveLength(1)
     const context = fake.asks[0]?.context ?? ""
@@ -189,7 +259,7 @@ describe("PRs stalled for the same reason in one pass", () => {
 
   test("an answer naming some of them acts on those alone", async () => {
     const fake = fakeIo()
-    const asked = await passOver(await passOver([readyPr(4094), readyPr(4095)], fake), fake)
+    const asked = await passOver(await passOver([stuckPr(4094), stuckPr(4095)], fake), fake)
     fake.answer("Request review from @bob, carol on #4095")
     await passOver(asked, fake)
     expect(fake.calls).toEqual(["request review from bob, carol #4095"])
@@ -197,11 +267,11 @@ describe("PRs stalled for the same reason in one pass", () => {
 })
 
 describe("open questions asked one PR at a time", () => {
-  test("are replaced by one question for their reason, and an answer to an old one still runs for its PR", async () => {
+  test("are replaced by one question for their reason, which withdraws them, and an answer that reached an old one first still runs for its PR", async () => {
     const fake = fakeIo()
     const askedAlone = (n: number, id: string): PullRequest => {
-      const pr = readyPr(n)
-      return { ...pr, climb: { ...pr.climb, ladder: { ...NO_LADDER, head: pr.gh.head, tried: [{ rung: "ask", at: START }], asked: { id, head: pr.gh.head, at: START, why: "no reviewer asked", answer: null, replaces: [] } } } }
+      const pr = stuckPr(n)
+      return { ...pr, climb: { ...pr.climb, ladder: { ...NO_LADDER, head: pr.gh.head, tried: [{ rung: "ask", at: START }], asked: { id, head: pr.gh.head, at: START, why: GAVE_UP, answer: null, replaces: [] } } } }
     }
     const prs = [askedAlone(4094, "old-4094"), askedAlone(4095, "old-4095")]
     await climb(prs, DEV, fake.io)
@@ -209,6 +279,7 @@ describe("open questions asked one PR at a time", () => {
     expect(fake.asks[0]?.context).toContain("#4094")
     expect(fake.asks[0]?.context).toContain("#4095")
     for (const n of [4094, 4095]) expect(fake.saved(n).asked).toMatchObject({ id: "ask-1", replaces: [`old-${n}`] })
+    expect(fake.withdrawn).toEqual([{ ask: "old-4094", why: "asked again together with #4094, #4095" }, { ask: "old-4095", why: "asked again together with #4094, #4095" }])
     const merged = prs.map((pr) => ({ ...pr, climb: { ...pr.climb, ladder: fake.saved(pr.gh.number) } }))
     await climb(merged, DEV, fake.io)
     expect(fake.asks).toHaveLength(1)
@@ -218,16 +289,54 @@ describe("open questions asked one PR at a time", () => {
   })
 })
 
+describe("questions of the ladder's that no PR stands on", () => {
+  test("are withdrawn on the next pass, while the ones a PR stands on, as its question or one it replaced, stay", async () => {
+    const fake = fakeIo()
+    const pr = stuckPr(4101)
+    const standing: Ladder = { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:standing", head: pr.gh.head, at: START, why: GAVE_UP, answer: null, replaces: ["ask:replaced"] } }
+    fake.open.push("ask:standing", "ask:replaced", "ask:of-a-closed-pr", "ask:forgotten")
+    await climb([{ ...pr, climb: { ...pr.climb, ladder: standing } }], DEV, fake.io)
+    expect(fake.withdrawn).toEqual([{ ask: "ask:of-a-closed-pr", why: "no longer needed" }, { ask: "ask:forgotten", why: "no longer needed" }])
+    expect(fake.asks).toEqual([])
+  })
+
+  test("a withdraw nobody could carry out leaves the PR's question remembered, to try again", async () => {
+    const fake = fakeIo()
+    const asked = await climbFor(stuckPr(1), fake, 2)
+    expect(asked.climb.ladder.asked).toMatchObject({ id: "ask-1", answer: null })
+    const moved = { ...asked, gh: { ...asked.gh, head: "f00dfeed" } }
+    await climbOne(moved, DEV, { ...fake.io, withdraw: async () => false })
+    expect(fake.saved().asked).toMatchObject({ id: "ask-1" })
+  })
+})
+
 describe("a stalled row's words", () => {
   test("lead with the reason, put how long last, and never read a bare “stalled”", async () => {
     const fake = fakeIo()
-    const once = await climbFor(readyPr(1), fake, 1)
-    expect(render(once).headline).toBe("no reviewer asked · asking you · stalled 0m")
+    const once = await climbFor(stuckPr(1), fake, 1)
+    expect(render(once).headline).toBe(`${GAVE_UP} · asking you · stalled 0m`)
     const asked = await climbFor(once, fake, 1)
     const headline = render(asked).headline
-    expect(headline.startsWith("no reviewer asked")).toBe(true)
+    expect(headline.startsWith(GAVE_UP)).toBe(true)
     expect(headline).toContain("asked you")
     expect(headline).not.toBe("stalled")
+  })
+})
+
+describe("a pending press that never started", () => {
+  test("is asked about once its queue budget runs out, and the question stays open until something real changes", async () => {
+    const pr = withMemory(readyPr(1), { pending: "fix" })
+    const fake = fakeIo()
+    const queued = await climbFor(pr, fake, 1)
+    expect(progressOf(queued, DEV, START)).toMatchObject({ kind: "waiting", reason: "queued" })
+    fake.tick(QUEUED_BUDGET_MS)
+    const asked = await climbFor(queued, fake, 3)
+    expect(fake.asks).toHaveLength(1)
+    expect(asked.climb.ladder.asked).toMatchObject({ why: "pending fix never started", answer: null })
+    await climbFor(asked, fake, 200)
+    expect(fake.withdrawn).toEqual([])
+    expect(fake.asks).toHaveLength(1)
+    expect(render(asked).plate).toBe("needsYou")
   })
 })
 
@@ -258,12 +367,13 @@ describe("a requested human review's deadline, in working hours", () => {
 })
 
 describe("an ADR draft", () => {
-  test("is never readied by the ladder, even with self-review landed and CI green: it is asked about", async () => {
+  test("is never readied by the ladder, even with self-review landed and CI green, and a draft on main is never a question: it shows as one", async () => {
     const adr = prOf({ isDraft: true, isAdr: true, ci: "green", remembered: { landing: { by: "self-review", land: true, why: "clean" } } })
     const fake = fakeIo()
-    await climbFor(adr, fake, 3)
+    const tried = await climbFor(adr, fake, 3)
     expect(fake.calls).toEqual([])
-    expect(fake.asks).toHaveLength(1)
+    expect(fake.asks).toEqual([])
+    expect(render(tried)).toMatchObject({ plate: "stuck", headline: "draft on main · nothing left to try · stalled 0m" })
   })
 })
 
@@ -286,11 +396,12 @@ describe("Brian's reviewer rule", () => {
   const after = (prs: readonly PullRequest[], many: Many): PullRequest[] =>
     prs.map((pr) => ({ ...pr, climb: { ...pr.climb, ladder: many.ladders.get(pr.gh.number) ?? pr.climb.ladder } }))
 
-  test("with no rule, a ready, green PR with no reviewer gets no request, and the ladder asks Brian", async () => {
+  test("with no rule, a ready, green PR with no reviewer gets no request and no question: it waits for review", async () => {
     const fake = fakeIo()
-    await climbFor(ruled(prOf(readyGreen), null), fake, 2)
+    const waited = await climbFor(ruled(prOf(readyGreen), null), fake, 2)
     expect(fake.calls).toEqual([])
-    expect(fake.asks).toHaveLength(1)
+    expect(fake.asks).toEqual([])
+    expect(progressOf(waited, DEV, START)).toMatchObject({ kind: "waiting", reason: WAITING_FOR_REVIEW })
   })
 
   test("set, it requests tarun on every ready, green PR of Brian's with no reviewer on the same pass, and each reads Waiting “review asked”; a draft or a red-CI PR gets nothing", async () => {
@@ -332,42 +443,31 @@ describe("Brian's reviewer rule", () => {
     expect(progressOf(after(later, many)[1]!, DEV, START)).toMatchObject({ kind: "waiting", reason: "review asked" })
   })
 
-  test("an open “no reviewer asked” question for a PR the rule just covered is closed", async () => {
-    const fake = fakeIo()
-    const asked = await climbFor(ruled(prOf(readyGreen), null), fake, 2)
-    expect(asked.climb.ladder.asked).toMatchObject({ why: NO_REVIEWER_ASKED, answer: null })
-    const covered = await climbFor(ruled(asked, TARUN), fake, 1)
-    expect(fake.calls).toEqual(["request review from tarun #1"])
-    expect(covered.climb.ladder.asked).toBeNull()
-    expect(fake.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed: #1 has review requested by your rule" }])
-    expect(progressOf(covered, DEV, START)).toMatchObject({ kind: "waiting", reason: "review asked" })
-  })
-
   const askedForBoth = async () => {
     const many = manyIo()
-    const prs = [numbered(4067, readyGreen), numbered(4101, readyGreen)].map((pr) => ruled(pr, null))
+    const prs = [stuckPr(4067), stuckPr(4101)].map((pr) => ruled(pr, null))
     await climb(prs, DEV, many.io)
     await climb(after(prs, many), DEV, many.io)
     expect(many.asks).toHaveLength(1)
-    for (const pr of after(prs, many)) expect(pr.climb.ladder.asked).toMatchObject({ id: "ask-1", why: NO_REVIEWER_ASKED, answer: null })
+    for (const pr of after(prs, many)) expect(pr.climb.ladder.asked).toMatchObject({ id: "ask-1", why: GAVE_UP, answer: null })
     return { many, asked: after(prs, many) }
   }
 
-  test("an open “no reviewer asked” question for two PRs: a reviewer requested on one by hand withdraws it and asks again for the other alone", async () => {
+  test("an open question for two PRs: a reviewer requested on one by hand withdraws it and asks again for the other alone", async () => {
     const { many, asked } = await askedForBoth()
     const [first, second] = asked
     const byHand = { ...first!, gh: { ...first!.gh, requestedReviewers: ["REDDITARUN"] } }
     await climb([byHand, second!], DEV, many.io)
     expect(many.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed: #4067 is no longer stalled: review asked" }])
     expect(many.asks).toHaveLength(2)
-    expect(many.asks[1]!.questions[0]!.question).toStartWith("#4101 is stalled: no reviewer asked.")
+    expect(many.asks[1]!.questions[0]!.question).toStartWith(`#4101 is stalled: ${GAVE_UP}.`)
     expect(many.ladders.get(4067)!.asked).toBeNull()
-    expect(many.ladders.get(4101)!.asked).toMatchObject({ id: "ask-2", why: NO_REVIEWER_ASKED, answer: null, replaces: [] })
+    expect(many.ladders.get(4101)!.asked).toMatchObject({ id: "ask-2", why: GAVE_UP, answer: null, replaces: [] })
   })
 
   test("the head moves on a PR with an open question: the question is withdrawn", async () => {
     const fake = fakeIo()
-    const asked = await climbFor(ruled(prOf(readyGreen), null), fake, 2)
+    const asked = await climbFor(stuckPr(1), fake, 2)
     expect(asked.climb.ladder.asked).toMatchObject({ id: "ask-1", answer: null })
     const moved = { ...asked, gh: { ...asked.gh, head: "f00dfeed" } }
     await climbFor(moved, fake, 1)
@@ -377,10 +477,10 @@ describe("Brian's reviewer rule", () => {
 
   test("a withdrawn question takes the earlier questions it replaced with it, but not one another PR still stands on", async () => {
     const fake = fakeIo()
-    const pr = ruled(numbered(4101, readyGreen), null)
-    const asked: Ladder = { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:612274d4", head: pr.gh.head, at: START, why: NO_REVIEWER_ASKED, answer: null, replaces: ["ask:65a216ba", "ask:1baa57b0"] } }
-    const other = ruled(numbered(4107, readyGreen), null)
-    const standing: Ladder = { ...NO_LADDER, head: other.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:1baa57b0", head: other.gh.head, at: START, why: NO_REVIEWER_ASKED, answer: null, replaces: [] } }
+    const pr = stuckPr(4101)
+    const asked: Ladder = { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:612274d4", head: pr.gh.head, at: START, why: GAVE_UP, answer: null, replaces: ["ask:65a216ba", "ask:1baa57b0"] } }
+    const other = stuckPr(4107)
+    const standing: Ladder = { ...NO_LADDER, head: other.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:1baa57b0", head: other.gh.head, at: START, why: GAVE_UP, answer: null, replaces: [] } }
     const reviewed = { ...pr, gh: { ...pr.gh, requestedReviewers: ["alanpog"] }, climb: { ...pr.climb, ladder: asked } }
     await climb([reviewed, { ...other, climb: { ...other.climb, ladder: standing } }], DEV, fake.io)
     expect(fake.withdrawn.map((each) => each.ask)).toEqual(["ask:612274d4", "ask:65a216ba"])

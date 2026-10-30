@@ -15,7 +15,7 @@ import { pullsOf } from "./testing/board"
 import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
 import { NO_FILING, rowOf } from "./view"
-import { progressOf, type ProgressKind } from "./progress"
+import { isAskable, progressOf, type ProgressKind } from "./progress"
 import { stepOf } from "./ladder"
 import { NO_LADDER } from "./memory"
 import { traceRule } from "./lib/rules-engine/trace"
@@ -58,7 +58,7 @@ const MOVES_OR_ASKS: Property<Mine, Seen> = {
     if (!PROGRESS_CLASSES.has(progress.kind)) return `in no class: ${progress.kind}`
     if (progress.kind !== "stalled") return null
     const stalled = { ...seen.pr, climb: { ...seen.pr.climb, ladder: { ...NO_LADDER, head: seen.pr.gh.head, quietSince: now, stalledSince: now } } }
-    if (stepOf(stalled, ME, now).rung === null) return `stalled (${progress.reason}) with no rung to take`
+    if (stepOf(stalled, ME, now).rung === null && isAskable(stalled, now)) return `stalled (${progress.reason}) with no rung to take`
     const shown = `${progress.reason}/${state.fixing}`
     if (ROWS_SHOWN.has(shown)) return null
     ROWS_SHOWN.add(shown)
@@ -189,7 +189,7 @@ describe("the board's reading of the ledger", () => {
 })
 
 describe("every open PR of Brian's moves or asks", () => {
-  test("it is in exactly one progress class, and a stalled one has a ladder rung that applies and a row on Stuck that says why, whatever row it lands in", () => {
+  test("it is in exactly one progress class, and a stalled one has a ladder rung that applies, or a reason never put to Brian, and a row on Stuck that says why, whatever row it lands in", () => {
     expect(named(today, MOVES_OR_ASKS.name).checked).toBeGreaterThan(1000)
     expect(named(today, MOVES_OR_ASKS.name).violations).toEqual([])
   })

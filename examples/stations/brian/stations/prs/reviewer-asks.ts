@@ -8,7 +8,7 @@ export type { Person } from "./reviewer-answers";
 export type Requester = { sessionId: string; callsign: string };
 /** One question to Brian for one set of reviewers on one or more PRs, the sessions that asked for it, his answer once he gave it, and the logins it chose. */
 export type ReviewerAsk = { repo: string; prs: readonly number[]; logins: readonly string[]; ask: string; raisedAt: number; requesters: readonly Requester[]; answer: string | null; chosen: readonly string[] | null; chosenPrs: readonly number[] | null; told: boolean };
-export type ReviewerAsker = { ask: (request: SessionAskRequest) => Promise<{ id: string } | null>; answerOf: (ask: string) => string | null; withdraw: ((ask: string, why: string) => Promise<void>) | null };
+export type ReviewerAsker = { ask: (request: SessionAskRequest) => Promise<{ id: string } | null>; answerOf: (ask: string) => string | null; withdraw: ((ask: string, why: string) => Promise<unknown>) | null };
 export type ReviewerRequest = { repo: string; pr: number; logins: readonly string[]; requester: Requester };
 export type Tell = (sessionId: string, body: string, requestId: string) => Promise<void>;
 /** The people Brian may name for a question in this repository: the asked logins and the reviewers the station knows, with their display names. */
@@ -142,7 +142,10 @@ export const reviewerAsks = (saved: readonly ReviewerAsk[], save: (asks: readonl
 		asks.filter((each) => each.repo === repo && each.answer !== null && each.chosen !== null && each.chosen.length > 0 && each.chosenPrs !== null && each.chosenPrs.includes(pr))
 			.map((each) => ({ kind: "answer", answer: each.answer!, logins: each.chosen! }));
 
-	return { raise, take, sourcesOf };
+	/** Every question to Brian this keeps, by id: none of them is the ladder's to withdraw. */
+	const held = (): readonly string[] => asks.map((each) => each.ask);
+
+	return { raise, take, sourcesOf, held };
 };
 
 export type ReviewerAsks = ReturnType<typeof reviewerAsks>;

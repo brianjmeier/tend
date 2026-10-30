@@ -165,7 +165,19 @@ still different questions asked at different moments.
   station's user-only `answer` is how the person's double (the Lead) answers a
   Worker's board question; the person answers on the board. A station asks the
   person for itself the same way (a replacement's confirm), and gates on that
-  question's answer.
+  question's answer. The board records who raised each question
+  (`raisedBy: { kind: "station", stationId }`); PRs reads that to find its own
+  open questions on its lead's board and withdraws, each pass, every one no
+  PR's ladder stands on.
+- **Stalled** (PRs, `progress.ts`) — an open PR of Brian's nothing moves and
+  nothing it waits on explains. Each stall reason says whether it may ask
+  Brian (`asks` on `STALL_REASONS`): gave up, station trouble, a refused report,
+  a press that never started, the review bot down, a review past its window,
+  nothing moving it. Fixer work (CI, conflicts, change requests, threads),
+  drafts and leases never ask him; they show on the PR. A ready PR nobody
+  approved or was asked to review is not stalled: it is *waiting for review*,
+  with no deadline. A PR whose lease another session holds is waiting once the
+  ladder asked that session when it lets go.
 - **Delegation** (`lib/delegate-requests.ts`) — the `delegate` request: a
   station asks Workers for a Worker of its own (the Backlog's builder). Workers'
   tick launches it as its own — clone, roster, lifecycle — and answers with the

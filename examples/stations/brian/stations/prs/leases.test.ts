@@ -3,6 +3,7 @@ import { REQUEST_ID_PATTERN } from "tend";
 
 import { memoryLeases } from "./testing/leases";
 import { leasePushRefusal } from "./lib/pr-leases";
+import { progressOf } from "./progress";
 import { REBASED_HEAD, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
@@ -28,6 +29,18 @@ const notFlaky = async (tend: Tend) => {
 };
 
 describe("a PR a Worker holds", () => {
+	test("stalled on its lease, the ladder asks the holder once when it lets go and how, never Brian, and the PR waits", async () => {
+		const tend = await standing({ prs: [{ number: 4058, author: ME, ci: "green", reviewBot: "reviewedHead", branch: BRANCH, remembered: { selfReviewedAtHead: true } }] });
+		await tend.tick();
+		const asked: unknown[] = [];
+		const asker = { ask: async (request: unknown) => { asked.push(request); return { id: "ask-1" }; }, answerOf: () => null, withdraw: null, raised: () => [] };
+		for (let pass = 0; pass < 4; pass += 1) await tend.climb(asker);
+		expect(asked).toEqual([]);
+		expect(tend.leases.told()).toEqual([{ to: PUFFIN, requestId: expect.any(String), body: "Pull Requests needs #4058 to move it on, and you hold its lease. When will you release it? Once you are done with #4058, let it go with actions.prs.releaseLease({ pr: 4058 })." }]);
+		const pr = tend.store().listed().find((each) => each.gh.number === 4058)!;
+		expect(progressOf(pr, ME, pr.readAt ?? 0)).toMatchObject({ kind: "waiting", reason: "asked windy-puffin for its lease" });
+	});
+
 	test("the station wants to rebase it: it mails the holder instead of calling update-branch", async () => {
 		const tend = await standing({ prs: [ejected()] });
 		await notFlaky(tend);

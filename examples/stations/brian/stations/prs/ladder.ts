@@ -7,7 +7,7 @@ import type { ReviewerSource } from "./lib/reviewer-requests"
 import { ageOf } from "./lib/text"
 import { hasLandedAt, NO_LADDER, type Ladder, type LadderAsk, type LaneName, type PullRequest, type Rung } from "./memory"
 import { owesFix } from "./obligations"
-import { isBotPastBudget, isClimbable, NO_REVIEWER_ASKED, progressOf, type Progress } from "./progress"
+import { fixerWordsOf, hasAskedHolder, isAskable, isBotPastBudget, isClimbable, progressOf, type Progress } from "./progress"
 import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isBusy } from "./rules"
 
 export type Step = { rung: Rung | null; says: string }
@@ -19,6 +19,7 @@ const on = (name: string, reason: string, holds: (pr: PullRequest, now: number) 
 const triedAtHead = (pr: PullRequest): readonly { rung: Rung; at: number }[] => (pr.climb.ladder.head === pr.gh.head ? pr.climb.ladder.tried : [])
 const hasTried = (pr: PullRequest, rung: Rung) => triedAtHead(pr).some((entry) => entry.rung === rung)
 const isStalled = ladder.check("isStalled", "not stalled", (f) => f.progress.kind === "stalled")
+const isAskableHere = ladder.check("isAskable", "fixer work, a draft or a lease is never a question for you", (f) => isAskable(f.pr, f.now))
 
 const retryableLaneOf = (pr: PullRequest): LaneName | null => {
   if (givenUpWorkOf(pr)?.retryable === true) return givenUpLaneOf(pr, false)
@@ -48,12 +49,13 @@ export const RUNGS = ladder.table<Step>([
   ladder.branch("Mark it ready", [isStalled, on("untriedMarkReady", "marked ready already at this head", (pr) => !hasTried(pr, "mark-ready")), ...draftReady, on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded), on("isUngated", "a gate holds it", (pr) => pr.gates.length === 0)], () => ({ rung: "mark-ready", says: "marking it ready" })),
   ladder.branch("Start self-review", [isStalled, on("untriedSelfReview", "self-review started already at this head", (pr) => !hasTried(pr, "self-review")), ...draftReady, on("hasNoSelfReview", "self-review landed at this head", (pr) => !hasSelfReviewLanded(pr)), on("isNotGivenUp", "gave up at this head", (pr) => givenUpWorkOf(pr) === null)], () => ({ rung: "self-review", says: "starting self-review" })),
   ladder.branch("Skip the review bot", [isStalled, on("untriedSkipBot", "review bot skipped already at this head", (pr) => !hasTried(pr, "skip-bot")), on("isBotPastBudget", "review bot within its budget", isBotPastBudget)], () => ({ rung: "skip-bot", says: "skipping the review bot" })),
-  ladder.branch("Start the fixer", [isStalled, on("untriedStartFixer", "a fixer started already at this head", (pr) => !hasTried(pr, "start-fixer")), ladder.check("owesFix", "nothing owed", (f) => owesFix(f.pr, f.me)), on("hasNoWorker", "a worker is on it", (pr) => !isBusy(pr.memory)), on("isFixingOn", "fixing switched off", (pr) => pr.memory.mode !== "off"), on("hasNotGivenUpForGood", "gave up for good at this head", (pr) => !hasGivenUpForGood(pr))], () => ({ rung: "start-fixer", says: "starting a fixer" })),
-  ladder.branch("Reclaim the lease", [isStalled, ladder.check("isLeaseHeldByItsOwnSession", "its own sessions let go of its lease by themselves (R-239)", () => false)], () => ({ rung: "reclaim-lease", says: "reclaiming its lease" })),
+  ladder.branch("Start the fixer", [isStalled, on("untriedStartFixer", "a fixer started already at this head", (pr) => !hasTried(pr, "start-fixer")), ladder.check("isFixerWork", "nothing owed", (f) => owesFix(f.pr, f.me) || fixerWordsOf(f.pr, f.now) !== null), on("hasNoWorker", "a worker is on it", (pr) => !isBusy(pr.memory)), on("isFixingOn", "fixing switched off", (pr) => pr.memory.mode !== "off"), on("hasNotGivenUpForGood", "gave up for good at this head", (pr) => !hasGivenUpForGood(pr))], () => ({ rung: "start-fixer", says: "starting a fixer" })),
+  ladder.branch("Ask its holder for the lease", [isStalled, on("isHeldBySession", "its lease is not with a session", (pr) => pr.heldElsewhere?.holder.kind === "session"), on("hasNotAskedHolder", "its holder was asked already", (pr) => !hasAskedHolder(pr))], () => ({ rung: "ask-holder", says: "asking its holder for the lease" })),
   ladder.branch("Start fresh", [isStalled, ladder.check("isCheckoutGoneUnreplaced", "a freed checkout's worker is replaced by the station itself (R-236)", () => false)], () => ({ rung: "fresh-checkout", says: "starting fresh" })),
   ladder.branch("Clear the promotion", [isStalled, ladder.check("isPromotionDoneUnread", "a done stack rebase is read from git by the station itself (R-231)", () => false)], () => ({ rung: "clear-promotion", says: "clearing its promotion" })),
   ladder.branch("Request review by rule", [isStalled, on("isRuleDue", "no reviewer rule applies", isRuleDue)], (f) => ({ rung: "request-review-by-rule", says: byRuleWords(f.pr) })),
-  ladder.branch("Ask Brian", [isStalled, on("isNotAskedAtHead", "asked already at this head", (pr) => !isAskedAtHead(pr))], () => ({ rung: "ask", says: "asking you" })),
+  ladder.branch("Ask Brian", [isStalled, isAskableHere, on("isNotAskedAtHead", "asked already at this head", (pr) => !isAskedAtHead(pr))], () => ({ rung: "ask", says: "asking you" })),
+  ladder.branch("Nothing left to try", [isStalled, ladder.check("isNotAskable", "a question for you", (f) => !isAskable(f.pr, f.now))], () => ({ rung: null, says: "nothing left to try" })),
 ], ladder.otherwise("Answered", (f) => ({ rung: null, says: answeredWords(f.pr) })))
 
 /** The rung the ladder takes next for a PR of Brian's, given where it stands. */
@@ -64,7 +66,7 @@ export const ANSWERS = { fixer: "Start a fixer", ready: "Mark ready", reviewers:
 
 const TRIED_WORDS: Readonly<Record<Rung, string>> = {
   retry: "retried the lane", "self-review": "started self-review", "mark-ready": "marked it ready", "skip-bot": "skipped the review bot",
-  "start-fixer": "started a fixer", "reclaim-lease": "reclaimed its lease", "fresh-checkout": "started fresh", "clear-promotion": "cleared its promotion", "request-review-by-rule": "requested review by your rule", ask: "asked you",
+  "start-fixer": "started a fixer", "ask-holder": "asked its holder for the lease", "fresh-checkout": "started fresh", "clear-promotion": "cleared its promotion", "request-review-by-rule": "requested review by your rule", ask: "asked you",
 }
 
 /** A PR the ladder's question lists: since when it has stood stalled. */
@@ -107,10 +109,14 @@ export type LadderIo = {
   selfReview: (n: number) => Promise<unknown>
   markReady: (pr: PullRequest) => Promise<unknown>
   skipBot: (n: number) => Promise<unknown>
-  startFixer: (n: number) => Promise<unknown>
+  startFixer: (n: number, words: string | null) => Promise<unknown>
+  askHolder: (n: number) => Promise<unknown>
   ask: (request: SessionAskRequest) => Promise<{ id: string } | null>
   answerOf: (ask: string) => string | null
-  withdraw: ((ask: string, why: string) => Promise<void>) | null
+  /** True once the question is withdrawn; false when no session holds it, so nothing was. */
+  withdraw: ((ask: string, why: string) => Promise<boolean>) | null
+  /** The ladder's questions still open on the lead's board, by id. */
+  openAsks: () => readonly string[]
   answered: { fixer: (n: number, words: string | null) => Promise<unknown>; ready: (n: number) => Promise<unknown>; close: (n: number) => Promise<unknown>; mute: (n: number) => Promise<unknown>; requestReview: (n: number, reviewers: readonly string[], source: ReviewerSource) => Promise<unknown> }
   save: (n: number, ladder: Ladder) => Promise<void>
   warn: (line: string) => void
@@ -175,27 +181,23 @@ const takeAnswer = async (pr: PullRequest, standing: Ladder, io: LadderIo): Prom
   }
 }
 
-const doing = (act: (io: LadderIo, pr: PullRequest) => Promise<unknown>) => act
-const RUNG_ACTS: Readonly<Record<Exclude<Rung, "ask">, (io: LadderIo, pr: PullRequest) => Promise<unknown>>> = {
+const doing = (act: (io: LadderIo, pr: PullRequest, now: number) => Promise<unknown>) => act
+const RUNG_ACTS: Readonly<Record<Exclude<Rung, "ask">, (io: LadderIo, pr: PullRequest, now: number) => Promise<unknown>>> = {
   retry: doing((io, pr) => io.retry(pr.gh.number, retryableLaneOf(pr) ?? "fix")),
   "self-review": doing((io, pr) => io.selfReview(pr.gh.number)),
   "mark-ready": doing((io, pr) => io.markReady(pr)),
   "skip-bot": doing((io, pr) => io.skipBot(pr.gh.number)),
-  "start-fixer": doing((io, pr) => io.startFixer(pr.gh.number)),
-  "reclaim-lease": doing(async () => undefined),
+  "start-fixer": doing((io, pr, now) => io.startFixer(pr.gh.number, fixerWordsOf(pr, now))),
+  "ask-holder": doing((io, pr) => io.askHolder(pr.gh.number)),
   "fresh-checkout": doing(async () => undefined),
   "clear-promotion": doing(async () => undefined),
   "request-review-by-rule": doing((io, pr) => io.answered.requestReview(pr.gh.number, pr.climb.reviewersByRule, { kind: "rule", logins: pr.climb.reviewersByRule })),
 }
 
-/** The rule answers a question asked only because no reviewer was asked: the ladder lets it go. */
-const supersededAsk = (ladder: Ladder, pr: PullRequest): LadderAsk | null =>
-  ladder.asked !== null && ladder.asked.head === pr.gh.head && ladder.asked.answer === null && ladder.asked.why === NO_REVIEWER_ASKED ? null : ladder.asked
-
 const QUIET: ReadonlySet<Progress["kind"]> = new Set(["waiting", "stalled"])
 
-/** Where a PR stands after its own pass: its ladder, its progress were no question open, the question its rule's request let go, and, when it reached the ask rung, the reason to ask about. */
-type Passed = { pr: PullRequest; ladder: Ladder; unasked: Progress; superseded: LadderAsk | null; asking: { reason: string; since: number } | null }
+/** Where a PR stands after its own pass: its ladder, its progress were no question open and whether that is one for Brian, and, when it reached the ask rung, the reason to ask about. */
+type Passed = { pr: PullRequest; ladder: Ladder; unasked: Progress; askable: boolean; asking: { reason: string; since: number } | null }
 
 const passOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<Passed> => {
   const now = io.now()
@@ -205,40 +207,53 @@ const passOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<Passe
   const subject: PullRequest = { ...pr, climb: { ...pr.climb, ladder: answered } }
   const progress = progressOf(subject, me, now)
   const wasStalled = answered.stalledSince !== null
-  const unasked = progressOf({ ...subject, climb: { ...subject.climb, ladder: { ...answered, asked: null } } }, me, now)
+  const unaskedSubject: PullRequest = { ...subject, climb: { ...subject.climb, ladder: { ...answered, asked: null } } }
+  const unasked = progressOf(unaskedSubject, me, now)
+  const askable = isAskable(unaskedSubject, now)
   const stood: Ladder = {
     ...answered,
-    quietSince: QUIET.has(progress.kind) ? answered.quietSince ?? now : null,
-    stalledSince: progress.kind === "stalled" ? answered.stalledSince ?? now : null,
+    quietSince: QUIET.has(unasked.kind) ? answered.quietSince ?? now : null,
+    stalledSince: unasked.kind === "stalled" ? answered.stalledSince ?? now : null,
   }
   const laddered = wasStalled && progress.kind === "stalled" ? stepOf(subject, me, now, progress).rung : null
   const rung: Rung | null = isRuleDue(subject) ? "request-review-by-rule" : laddered
-  if (rung === "ask") return { pr, ladder: stood, unasked, superseded: null, asking: { reason: progress.reason, since: progress.since ?? now } }
+  if (rung === "ask") return { pr, ladder: stood, unasked, askable, asking: { reason: progress.reason, since: progress.since ?? now } }
   if (rung === null) {
     if (JSON.stringify(stood) !== JSON.stringify(before)) await io.save(pr.gh.number, stood)
-    return { pr, ladder: stood, unasked, superseded: null, asking: null }
+    return { pr, ladder: stood, unasked, askable, asking: null }
   }
-  try { await RUNG_ACTS[rung](io, subject) }
+  try { await RUNG_ACTS[rung](io, subject, now) }
   catch (error) { io.warn(`[prs] #${pr.gh.number}: the ladder's ${rung} failed: ${error instanceof Error ? error.message : String(error)}`) }
-  const climbed: Ladder = { ...stood, tried: [...stood.tried, { rung, at: now }], asked: rung === "request-review-by-rule" ? supersededAsk(stood, pr) : stood.asked }
+  const climbed: Ladder = { ...stood, tried: [...stood.tried, { rung, at: now }] }
   await io.save(pr.gh.number, climbed)
-  return { pr, ladder: climbed, unasked, superseded: climbed.asked === null ? stood.asked : null, asking: null }
+  return { pr, ladder: climbed, unasked, askable, asking: null }
 }
 
 /** Why a PR's open question no longer needs Brian, or null while it still does. */
 const clearedWhy = (each: Passed): string | null => {
-  if (each.superseded !== null) return `#${each.pr.gh.number} has review requested by your rule`
   const asked = each.ladder.asked
   if (asked === null || asked.answer !== null) return null
   if (asked.head !== each.pr.gh.head) return `#${each.pr.gh.number}'s head moved to ${short(each.pr.gh.head)}`
   if (each.unasked.kind !== "stalled") return `#${each.pr.gh.number} is no longer stalled: ${each.unasked.reason}`
+  if (!each.askable) return `#${each.pr.gh.number} is stalled on what Pull Requests handles itself: ${each.unasked.reason}`
   return each.unasked.reason === asked.why ? null : `#${each.pr.gh.number} is stalled for another reason: ${each.unasked.reason}`
 }
 
-const openAskOf = (each: Passed): LadderAsk | null => each.superseded ?? (each.ladder.asked !== null && each.ladder.asked.answer === null ? each.ladder.asked : null)
+const openAskOf = (each: Passed): LadderAsk | null => (each.ladder.asked !== null && each.ladder.asked.answer === null ? each.ladder.asked : null)
+
+const withdrawing = (withdraw: (ask: string, why: string) => Promise<boolean>, io: LadderIo) => async (id: string, why: string): Promise<boolean> => {
+  try {
+    const done = await withdraw(id, why)
+    if (!done) io.warn(`[prs] the ladder could not withdraw ${id}: no session holds it`)
+    return done
+  } catch (error) {
+    io.warn(`[prs] the ladder could not withdraw ${id}: ${error instanceof Error ? error.message : String(error)}`)
+    return false
+  }
+}
 
 /** Withdraws each open question a PR on it no longer needs, with the earlier ones it replaced that no PR still stands on; the PRs still on it are asked about again, on a question of their own. */
-const withdrawCleared = async (passed: readonly Passed[], withdraw: (ask: string, why: string) => Promise<void>, io: LadderIo): Promise<Passed[]> => {
+const withdrawCleared = async (passed: readonly Passed[], withdraw: (ask: string, why: string) => Promise<boolean>, io: LadderIo): Promise<Passed[]> => {
   const cleared = new Map(passed.flatMap((each) => {
     const why = clearedWhy(each)
     return why === null ? [] : [[each, why] as const]
@@ -249,15 +264,7 @@ const withdrawCleared = async (passed: readonly Passed[], withdraw: (ask: string
     return ask === null ? [] : [[ask.id, ask] as const]
   }))
   const withdrawn = new Set<string>()
-  const tryWithdraw = async (id: string, why: string): Promise<boolean> => {
-    try {
-      await withdraw(id, why)
-      return true
-    } catch (error) {
-      io.warn(`[prs] the ladder could not withdraw ${id}: ${error instanceof Error ? error.message : String(error)}`)
-      return false
-    }
-  }
+  const tryWithdraw = withdrawing(withdraw, io)
   for (const [id, ask] of asks) {
     const why = `no longer needed: ${[...cleared].filter(([each]) => openAskOf(each)?.id === id).map(([, words]) => words).join("; ")}`
     if (!(await tryWithdraw(id, why))) continue
@@ -271,7 +278,7 @@ const withdrawCleared = async (passed: readonly Passed[], withdraw: (ask: string
     else if (cleared.has(each)) {
       const ladder = { ...each.ladder, asked: null }
       await io.save(each.pr.gh.number, ladder)
-      settled.push({ ...each, ladder, superseded: null })
+      settled.push({ ...each, ladder })
     } else settled.push({ ...each, ladder: { ...each.ladder, asked: null }, asking: each.asking ?? { reason: ask.why, since: ask.at } })
   }
   return settled
@@ -279,42 +286,60 @@ const withdrawCleared = async (passed: readonly Passed[], withdraw: (ask: string
 
 const isOpenAt = (pr: PullRequest, ladder: Ladder): ladder is Ladder & { asked: LadderAsk } => ladder.asked !== null && ladder.asked.head === pr.gh.head && ladder.asked.answer === null
 
-/** Asks once for a reason: the PRs newly stalled for it and the ones still on an earlier question for it go on one question, which replaces the earlier ones. */
-const askTogether = async (reason: string, passed: readonly Passed[], io: LadderIo): Promise<void> => {
+/** Asks once for a reason: the PRs newly stalled for it and the ones still on an earlier question for it go on one question, which replaces and withdraws the earlier ones. Gives back each ladder it saved. */
+const askTogether = async (reason: string, passed: readonly Passed[], io: LadderIo): Promise<ReadonlyMap<number, Ladder>> => {
   const fresh = passed.filter((each) => each.asking?.reason === reason)
   const open = passed.filter((each) => isOpenAt(each.pr, each.ladder) && each.ladder.asked?.why === reason)
   const earlier = [...new Set(open.flatMap(({ ladder }) => (ladder.asked === null ? [] : [ladder.asked.id])))]
-  if (fresh.length === 0 && earlier.length <= 1) return
+  if (fresh.length === 0 && earlier.length <= 1) return new Map()
   const listed = [...open, ...fresh].sort((a, b) => a.pr.gh.number - b.pr.gh.number)
   const now = io.now()
   const sinceOf = (each: Passed) => each.asking?.since ?? each.ladder.asked?.at ?? now
   const raised = await io.ask(askOf(listed.map((each) => ({ pr: each.pr, since: sinceOf(each) })), reason, io.describe))
   if (raised === null) {
     for (const each of fresh) await io.save(each.pr.gh.number, each.ladder)
-    return
+    return new Map(fresh.map((each) => [each.pr.gh.number, each.ladder]))
   }
+  const saved = new Map<number, Ladder>()
   for (const each of listed) {
     const before = isOpenAt(each.pr, each.ladder) ? each.ladder.asked : null
     const replaces = before === null ? [] : [...new Set([before.id, ...before.replaces])]
     const asked: LadderAsk = { id: raised.id, head: each.pr.gh.head, at: before?.at ?? now, why: reason, answer: null, replaces }
     const tried = each.asking === null ? each.ladder.tried : [...each.ladder.tried, { rung: "ask" as const, at: now }]
-    await io.save(each.pr.gh.number, { ...each.ladder, tried, asked })
+    const ladder: Ladder = { ...each.ladder, tried, asked }
+    await io.save(each.pr.gh.number, ladder)
+    saved.set(each.pr.gh.number, ladder)
   }
+  if (io.withdraw !== null) for (const id of earlier) await withdrawing(io.withdraw, io)(id, `asked again together with ${listed.map((each) => `#${each.pr.gh.number}`).join(", ")}`)
+  return saved
 }
 
-const climbEach = async (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<void> => {
+/** Withdraws every question of the ladder's still open on the lead's board that no PR's ladder stands on, as its question or one it replaced. */
+const withdrawOrphans = async (ladders: readonly Ladder[], io: LadderIo): Promise<void> => {
+  if (io.withdraw === null) return
+  const referenced = new Set(ladders.flatMap((ladder) => (ladder.asked === null ? [] : [ladder.asked.id, ...ladder.asked.replaces])))
+  for (const id of io.openAsks().filter((each) => !referenced.has(each))) await withdrawing(io.withdraw, io)(id, "no longer needed")
+}
+
+const climbEach = async (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<readonly Ladder[]> => {
   const climbed: Passed[] = []
   for (const pr of prs) climbed.push(await passOne(pr, me, io))
   const passed = io.withdraw === null ? climbed : await withdrawCleared(climbed, io.withdraw, io)
   const reasons = new Set(passed.flatMap((each) => [...(each.asking === null ? [] : [each.asking.reason]), ...(isOpenAt(each.pr, each.ladder) ? [each.ladder.asked.why] : [])]))
-  for (const reason of reasons) await askTogether(reason, passed, io)
+  const saved = new Map<number, Ladder>()
+  for (const reason of reasons) for (const [n, ladder] of await askTogether(reason, passed, io)) saved.set(n, ladder)
+  return passed.map((each) => saved.get(each.pr.gh.number) ?? each.ladder)
 }
 
 /** One pass of the unblock ladder over one PR: remember when it went quiet and stalled, then, once stalled a whole pass, take the next rung. */
-export const climbOne = (pr: PullRequest, me: string, io: LadderIo): Promise<void> => climbEach([pr], me, io)
+export const climbOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<void> => {
+  await climbEach([pr], me, io)
+}
 
-/** The ladder's pass over every open PR of Brian's: each takes its own rung, and those that reach the ask rung are asked about together, one question per reason. */
-export const climb = (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<void> => climbEach(prs.filter((each) => isClimbable(each, me)), me, io)
+/** The ladder's pass over every open PR of Brian's: each takes its own rung, those that reach the ask rung are asked about together, one question per reason, and every open question of the ladder's no PR stands on any more is withdrawn. */
+export const climb = async (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<void> => {
+  await withdrawOrphans(await climbEach(prs.filter((each) => isClimbable(each, me)), me, io), io)
+}
 
 /** How long a PR has stood stalled, in words: "stalled 3h". */
 export const stalledWords = (progress: Progress, now: number): string => {
