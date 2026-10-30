@@ -5882,6 +5882,7 @@ dependencies = [
  "tend-runtime",
  "tend-sdk",
  "tend-serve",
+ "tend-state",
  "tend-turns",
  "tend-wire",
  "tend-world",

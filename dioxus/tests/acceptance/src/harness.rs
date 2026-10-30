@@ -12,7 +12,7 @@ use tend_world::{Install, World};
 use crate::{DaemonHandle, Fakes, Harness, ModuleId};
 
 pub const WIRED: &[ModuleId] =
-    &[ModuleId("D2"), ModuleId("D3"), ModuleId("D4"), ModuleId("D5"), ModuleId("D8"), ModuleId("D19"), ModuleId("D28"), ModuleId("R2")];
+    &[ModuleId("D1"), ModuleId("D2"), ModuleId("D3"), ModuleId("D4"), ModuleId("D5"), ModuleId("D8"), ModuleId("D19"), ModuleId("D28"), ModuleId("R2")];
 
 /// Where every launch finds the helper, as the app bundle ships it. A scenario speaks for a session
 /// over the wire the helper relays to, so none runs it.

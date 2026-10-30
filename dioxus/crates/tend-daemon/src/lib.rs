@@ -2,9 +2,10 @@
 //! wires the modules on them. `compose` is what the binary runs and what C9's harness calls with
 //! fakes; modules never wire each other.
 //!
-//! Wired so far: D2 serves the wire and the MCP endpoint, D3 runs every tool call, admitted by D19
-//! and judged by D28 (which asks D3's checker), D4 is the scarf book D19 lists and admits from, D5
-//! holds each conversation, and the helper (D8) is handed to every launch by absolute path.
+//! Wired so far: D1 is the state writer the daemon holds while it runs, D2 serves the wire and the
+//! MCP endpoint, D3 runs every tool call, admitted by D19 and judged by D28 (which asks D3's
+//! checker), D4 is the scarf book D19 lists and admits from, D5 holds each conversation, and the
+//! helper (D8) is handed to every launch by absolute path.
 
 mod sessions;
 pub mod tracer;
@@ -23,6 +24,7 @@ use tend_repo::Repo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{Answer, Caller, Checker, GatedCall, McpTools, Roster, Scarf, SessionId, SessionLookup, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict};
 use tend_serve::{BuildId, ServeFault, Server};
+use tend_state::{OpenRefusal, Writer};
 use tend_wire::r#gen::{permissions, sessions as wire};
 use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId};
 use tend_world::{Files, Install, MachineId, World};
@@ -64,6 +66,8 @@ pub enum ComposeFault {
     Registry(#[from] Clash),
     #[error("the app's credential: {0}")]
     Credential(std::io::Error),
+    #[error("the state document: {0}")]
+    State(OpenRefusal),
 }
 
 /// Where the daemon on `install` keeps the credential the person's app sends: a file only the
@@ -81,6 +85,9 @@ pub struct Daemon {
     serving: JoinHandle<Result<(), ServeFault>>,
     files: Arc<dyn Files>,
     credential: PathBuf,
+    /// The state document's one writer: its lock is the daemon's while it runs.
+    /// shortcut: held, not read, until D11 and D13 keep their records through it.
+    _state: Writer,
 }
 
 impl Daemon {
@@ -112,8 +119,10 @@ impl Drop for Daemon {
 /// once the socket takes connections.
 ///
 /// # Errors
-/// The app's credential cannot be written, or the socket cannot be bound.
+/// Another daemon holds the install's state document or it cannot be read, the app's credential
+/// cannot be written, or the socket cannot be bound.
 pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon, ComposeFault> {
+    let (state, _doc) = Writer::open(&install.data_dir.join("state"), &w).await.map_err(ComposeFault::State)?;
     let app = w.ids.mint().to_string();
     let credential = app_credential(&install);
     w.files.write_private(&credential, app.clone().into()).await.map_err(ComposeFault::Credential)?;
@@ -162,7 +171,7 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         Some(Ok(())) => return Err(ComposeFault::Stopped("the server ended as it started".to_owned())),
         None => {}
     }
-    Ok(Daemon { serving: tokio::spawn(serving), files, credential })
+    Ok(Daemon { serving: tokio::spawn(serving), files, credential, _state: state })
 }
 
 fn unwired(what: &str) -> Refusal {
@@ -263,5 +272,30 @@ mod tests {
         let second = compose_once().await.unwrap();
         assert_ne!(fake.world.files.read(&credential).await.unwrap(), minted, "a start reused the last start's credential");
         drop(second);
+    }
+
+    #[tokio::test]
+    async fn a_second_daemon_on_a_running_install_is_refused_and_leaves_the_first_ones_credential() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = World::fake();
+        let install = Install::under(dir.path());
+        let compose_once = || {
+            let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
+            let parts =
+                tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default())).unwrap();
+            compose(fake.world.clone(), install.clone(), parts)
+        };
+        let credential = app_credential(&install);
+
+        let first = compose_once().await.unwrap();
+        let minted = fake.world.files.read(&credential).await.unwrap();
+        let refused = compose_once().await.err().expect("a second daemon composed on a running install");
+        assert!(matches!(refused, ComposeFault::State(OpenRefusal::Held { .. })), "refused as {refused}, not as the state writer's holder");
+        assert_eq!(fake.world.files.read(&credential).await.unwrap(), minted, "the refused daemon replaced the running one's credential");
+
+        first.run(async {}).await.unwrap();
+        std::fs::remove_file(&install.socket).unwrap();
+        let after = compose_once().await.expect("a stopped daemon still holds the state writer");
+        drop(after);
     }
 }
