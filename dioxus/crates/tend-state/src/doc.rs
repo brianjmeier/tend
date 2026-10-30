@@ -112,9 +112,13 @@ impl Doc {
         self.parts.get(key).map(Part::decode).transpose()
     }
 
-    /// Every key starting with `prefix`, in order.
+    /// Every key that is `prefix` or continues it at a `/`, in order; `""` lists every key.
     pub fn keys<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a Key> + 'a {
-        self.parts.range(Key(prefix.to_owned())..).map(|(k, _)| k).take_while(move |k| k.0.starts_with(prefix))
+        self.parts
+            .range(Key(prefix.to_owned())..)
+            .map(|(k, _)| k)
+            .take_while(move |k| k.0.starts_with(prefix))
+            .filter(move |k| prefix.is_empty() || matches!(k.0.as_bytes().get(prefix.len()), None | Some(b'/')))
     }
 
     pub fn put(&mut self, key: Key, value: impl Serialize) -> Result<(), serde_json::Error> {

@@ -45,7 +45,7 @@ async fn a_commit_survives_a_reopen() {
     assert!(!doc.is_empty());
     assert_eq!(value(&doc, "notes/a"), Some(json!({"words": "kept"})));
     assert_eq!(value(&doc, "notes/b"), Some(json!(2)));
-    assert_eq!(doc.keys("notes/").map(ToString::to_string).collect::<Vec<_>>(), ["notes/a", "notes/b"]);
+    assert_eq!(doc.keys("notes").map(ToString::to_string).collect::<Vec<_>>(), ["notes/a", "notes/b"]);
 }
 
 #[tokio::test]
@@ -375,7 +375,7 @@ async fn a_reopened_document_changed_in_one_part_keeps_every_other_part() {
     drop(writer);
 
     let (_, doc) = Writer::open(&d.dir, &d.world).await.unwrap();
-    assert_eq!(doc.keys("notes/").count(), 400);
+    assert_eq!(doc.keys("notes").count(), 400);
     for n in 0..400 {
         let expected = if [7, 211, 399].contains(&n) { json!(-n) } else { json!(n) };
         assert_eq!(value(&doc, &format!("notes/n-{n}")), Some(expected), "notes/n-{n}");
