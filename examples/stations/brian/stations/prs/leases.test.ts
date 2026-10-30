@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { REQUEST_ID_PATTERN } from "tend";
 
 import { memoryLeases } from "./testing/leases";
+import { leasePushRefusal } from "./lib/pr-leases";
 import { REBASED_HEAD, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
@@ -48,6 +49,19 @@ describe("a PR a Worker holds", () => {
 			expect.objectContaining({ by: "prs", what: "auto-merge on" }),
 		]);
 		expect(tend.leases.told()).toEqual([]);
+	});
+
+	test("a holder archived away from every roster frees the lease on the next pass, the lead hears once, and the lead may push", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined })] });
+		await tend.tick();
+		tend.leases.archivedAway(PUFFIN);
+		await tend.tick();
+		await tend.tick();
+		const book = await tend.leases.book();
+		expect(book.leases).toEqual([expect.objectContaining({ pr: 4058, holder: { kind: "station", id: "prs" } })]);
+		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ pr: 4058, by: "prs", what: "lease to Pull Requests: windy-puffin was archived" })]);
+		expect(tend.leadMails().filter((mail) => mail.body.includes("was archived"))).toEqual([expect.objectContaining({ body: "#4058's lease is free: windy-puffin was archived." })]);
+		expect(leasePushRefusal(book, { sessionId: "sess-lead", stationId: "prs" }, [BRANCH])).toBeNull();
 	});
 
 	test("a head change no one recorded is fed as unattributed and the holder hears of it once", async () => {

@@ -459,6 +459,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-304 — The lease and custody tests that spawn real processes pass whatever the machine load, so a busy Mac never blocks a release](upkeep/issues/304-lease-and-custody-tests-pass-whatever-the-load.md) | bug | done |
 | [UPK-305 — An added Claude Code account shares Brian's Claude Code setup and keeps only its sign-in and usage state to itself](upkeep/issues/305-claude-code-account-shares-brians-setup.md) | bug | done |
 | [UPK-306 — One PRs reviewer question covers every PR a session asked for the same reviewers, and Brian's own words count for exactly the logins they name](upkeep/issues/306-one-reviewer-question-covers-a-sessions-prs-and-reads-names.md) | bug | done |
+| [UPK-307 — A PR lease whose holder is archived goes free on the next reconcile, wherever and however the holder was archived](upkeep/issues/307-an-archived-holder-frees-its-pr-lease-wherever-it-was-archived.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

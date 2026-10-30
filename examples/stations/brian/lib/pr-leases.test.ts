@@ -180,6 +180,21 @@ describe("a lease follows its holder's lifecycle", () => {
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), archived: [{ session: PUFFIN, supervisor: null }] })).book)).toEqual(PRS);
 	});
 
+	test("an archived holder's drop is fed once and tells the PR's lead once that the lease is free", () => {
+		const first = reconcileLeases(facts({ book: held(PUFFIN), archived: [{ session: PUFFIN, supervisor: null }] }));
+		expect(first.fed).toEqual([expect.objectContaining({ pr: 4058, what: "lease to Pull Requests: windy-puffin was archived" })]);
+		expect(first.forLead).toEqual([{ requestId: expect.any(String), body: "#4058's lease is free: windy-puffin was archived." }]);
+		const again = reconcileLeases(facts({ now: LATER, book: first.book, archived: [{ session: PUFFIN, supervisor: null }] }));
+		expect(again.fed).toEqual([]);
+		expect(again.forLead).toEqual([]);
+	});
+
+	test("a live or resting holder keeps its lease and tells the lead nothing", () => {
+		const live = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN] }));
+		expect(holderOf(live.book)).toEqual(PUFFIN);
+		expect(live.forLead).toEqual([]);
+	});
+
 	test("a holder dropped while a session asks goes to the asker, never the supervisor, and the supervisor hears where it went", () => {
 		const archived = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }], asked: [4058] }));
 		expect(holderOf(archived.book)).toBeNull();

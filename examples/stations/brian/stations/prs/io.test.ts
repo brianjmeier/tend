@@ -16,6 +16,7 @@ import type { Report } from "./memory";
 import { createDatabaseWrites } from "./lib/database-writes";
 import { SessionGone } from "./lib/find-or-create-session";
 import { Refused } from "./github-calls";
+import { NO_RULES } from "./lib/merge-rules";
 
 test("a stack watch replaces a complete owner-only file and never follows an existing file symlink", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watch-"));
@@ -190,6 +191,25 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
 		await io.workers.retire({ id: "sess-a", running: false, heldBy: null, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
 		expect(asked).toEqual(["archive sess-a"]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a retired fixer lets go of the PR leases it holds before its session is archived", async () => {
+	const asked: string[] = [];
+	const tend = {
+		sessions: { archive: async (id: string) => { asked.push(`archive ${id}`); } },
+		actions: { invoke: async (input: { as: string; operation: string; input: { pr: number } }) => { asked.push(`${input.operation} #${input.input.pr} as ${input.as}`); } },
+	} as unknown as PrsTend;
+	const leases = memoryLeases();
+	await leases.mutate(() => ({ book: { version: 1, leases: [3605, 3606].map((pr) => ({ pr, branch: `brian/b-${pr}`, project: "packs", holder: pr === 3605 ? { kind: "session", id: "sess-a", name: "fixer" } : { kind: "station", id: "prs" }, since: "2026-10-30T13:00:00.000Z", head: "b".repeat(40), headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null })) }, result: undefined }));
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
+	try {
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases, checkoutExists: async () => true });
+		await io.workers.retire({ id: "sess-a", running: false, heldBy: null, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
+		expect(asked).toEqual(["actions.prs.releaseLease #3605 as sess-a", "archive sess-a"]);
 	} finally {
 		await rmdir(dir);
 	}

@@ -70,6 +70,7 @@ export const createWorkerDelegation = ({
 	ownerStationId = "workers",
 	workersStationId = "workers",
 	actionStationIds,
+	releaseLeases,
 }: {
 	pending: PendingPrograms;
 	peerRosters(): Promise<readonly RosterPeer[]>;
@@ -93,6 +94,7 @@ export const createWorkerDelegation = ({
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
 	warn: (line: string) => void;
+	releaseLeases(tend: WorkerTend, sessionId: string): Promise<void>;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -136,8 +138,11 @@ export const createWorkerDelegation = ({
 		launches.forgetRetired(slot);
 		for (const handler of slotRetiredHandlers) await quietly(handler(tend, slot));
 	};
-	const end = (tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void> =>
-		child.kind === "pending" ? discardPending(tend, child.slot) : endLanded(tend, child, how);
+	const end = async (tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void> => {
+		if (child.kind === "pending") return discardPending(tend, child.slot);
+		await releaseLeases(tend, child.sessionId);
+		await endLanded(tend, child, how);
+	};
 	const remove: typeof lifecycle.remove = async (tend, event, ctx) => {
 		await lifecycle.remove(tend, event, ctx);
 		const descendants = supervisedDescendants(await roster.entries(), event.session.id, ctx.sessions);

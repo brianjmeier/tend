@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { messageOf } from "./errors";
+import { fileLeaseBook, releaseLeaseOperation, releaseLeasesOf } from "./lease-release";
 import type { IdleClones } from "./worker-lifecycle";
 import { filePendingPrograms } from "./pending-programs";
 import { defineStation, type StationConfig, type StationProps, type Tend } from "tend";
@@ -165,6 +166,11 @@ export const createProfileWorkers = (
 			},
 			roster,
 			cleanup,
+			releaseLeases: (tend, sessionId) => releaseLeasesOf({
+				book: fileLeaseBook(environment),
+				release: (as, pr) => tend.actions.invoke({ as, operation: releaseLeaseOperation(profile.state.stationId("prs")), input: { pr } }),
+				warn: (line) => console.warn(`[${namespace}] ${line}`),
+			})(sessionId),
 			workspacesFor: (tend, workerNamespace) =>
 				createWorkspaces(tend, workspaceNamespace(workerNamespace)),
 			workspacesAt: createWorkspaces,

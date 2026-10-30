@@ -177,11 +177,14 @@ const keptWords = (pr: LeasePr, worker: SessionHolder, ahead: number, kept: Kept
 const isKeepAskDue = (kept: Kept, now: string): boolean => kept.asked === null && Date.parse(now) - Date.parse(kept.since) >= UNPUSHED_KEEP_MS;
 export type ForBrian = { requestId: string; body: string };
 
-export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: FeedEntry[]; told: Told[]; forBrian: ForBrian[] } => {
+const freedWords = (pr: LeasePr, archived: ArchivedHolder): string => `#${pr.number}'s lease is free: ${archived.session.name} was archived.`;
+
+export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: FeedEntry[]; told: Told[]; forBrian: ForBrian[]; forLead: ForBrian[] } => {
 	const station: StationHolder = { kind: "station", id: facts.station };
 	const fed: FeedEntry[] = [];
 	const told: Told[] = [];
 	const forBrian: ForBrian[] = [];
+	const forLead: ForBrian[] = [];
 	const leases = facts.prs.map((pr): Lease => {
 		const lease = leaseOf(facts.book, pr.number);
 		const holding = lease?.holder ?? null;
@@ -230,6 +233,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		if (isDropped && !isReleasedByHolder && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-stopped", pr.number, holding.id, holder?.id ?? "free", lease!.since), body: stoppedWords(pr, going) });
 		const supervisor = archived?.supervisor ?? exited?.supervisor ?? idle?.supervisor ?? null;
 		const reason = dropReasonOf(idle, archived, exited);
+		if (isDropped && archived !== null) forLead.push({ requestId: requestIdFrom("lease-archived", pr.number, holding.id, lease!.since), body: freedWords(pr, archived) });
 		if (isDropped && supervisor !== null && reason !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-dropped", pr.number, holding.id, holder?.id ?? "free", lease!.since), body: droppedWords(pr, holding, reason, going) });
 		const isResting = !standing || idle !== null;
 		const keeper = isSame && isKeeping && isResting && holding?.kind === "session" ? holding : null;
@@ -252,7 +256,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		};
 	});
 	const book: LeaseBook = { version: 1, leases };
-	return { book, fed, told: [...told, ...restacksOf(book, facts.prs, fed).map(restackTold)], forBrian };
+	return { book, fed, told: [...told, ...restacksOf(book, facts.prs, fed).map(restackTold)], forBrian, forLead };
 };
 
 export type Actor = { kind: "station" } | { kind: "brian" } | { kind: "session"; id: string };

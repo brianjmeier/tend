@@ -135,7 +135,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	const { leases } = io;
 	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(), leases.pushes(), leases.keepers()]);
 	const now = iso(io.now());
-	const { book, fed, told, forBrian } = await leases.mutate((current) => {
+	const { book, fed, told, forBrian, forLead } = await leases.mutate((current) => {
 		const asked = prs.flatMap((pr) => (firstAskOf(keepers, pr.number, sessions.alive, holderIdsOf(leaseOf(current, pr.number)?.holder ?? null)) === null ? [] : [pr.number]));
 		const reconciled = reconcileLeases({
 			now, station: leases.station, prs, pushes, book: current, asked,
@@ -148,7 +148,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	const projectOf = new Map(prs.map((pr) => [pr.number, pr.project]));
 	for (const [project, entries] of groupBy(fed, (entry) => projectOf.get(entry.pr)!)) await leases.feed(project, entries);
 	for (const each of told) await leases.tell(each).catch((error: unknown) => console.warn(`[prs] could not tell ${each.to}: ${messageOf(error)}`));
-	for (const each of forBrian) await io.lead.mail(each.body, each.requestId).catch((error: unknown) => console.warn(`[prs] could not ask the lead: ${messageOf(error)}`));
+	for (const each of [...forBrian, ...forLead]) await io.lead.mail(each.body, each.requestId).catch((error: unknown) => console.warn(`[prs] could not tell the lead: ${messageOf(error)}`));
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);

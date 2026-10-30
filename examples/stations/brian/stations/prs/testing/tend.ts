@@ -954,6 +954,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       parks: (sessionId: string) => { workerLives.set(sessionId, { alive: false, conversation: { status: "exited", turnEnd: { kind: "ended" } } }) },
       idles: (sessionId: string) => { workerLives.set(sessionId, { alive: true, conversation: { status: "idle" } }) },
       leaves: (sessionId: string) => { workerLives.set(sessionId, null) },
+      archivedAway: (sessionId: string) => { workerEntries.delete(sessionId); workerLives.set(sessionId, null) },
       archive: (sessionId: string) => { const entry = workerEntries.get(sessionId); if (entry !== undefined) workerEntries.set(sessionId, { ...entry, archived: true }) },
       rests: (sessionId: string, said: string | null = null) => {
         workerLives.set(sessionId, { alive: true, conversation: { status: "idle" } })

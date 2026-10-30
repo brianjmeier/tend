@@ -40,6 +40,7 @@ import { GitHubRateLimited, isGitHubTimeout } from "./store";
 import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
 import type { LeaseIo } from "./leases";
+import { releaseLeaseOperation, releaseLeasesOf } from "./lib/lease-release";
 
 const CLIENT_REFUSAL = /\(HTTP 4(?!01|03|29)\d\d\)/;
 
@@ -145,6 +146,15 @@ const ticketRequestOf = (request: StationRequest): TicketRequest => ({ id: reque
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
+	const releaseLeases = releaseLeasesOf({
+		book: () => world.leases.book(),
+		release: (as, pr) => current().tend.actions.invoke({ as, operation: releaseLeaseOperation(world.stationId), input: { pr } }),
+		warn: (line) => console.warn(`[prs] ${line}`),
+	});
+	const archiveReleasing = async (sessionId: string): Promise<void> => {
+		await releaseLeases(sessionId);
+		await current().tend.sessions.archive(sessionId);
+	};
 	const gh = (activation: Activation, args: string[], timeoutMs?: number) => {
 		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs", ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 	};
@@ -491,13 +501,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const requestId = `prs-${world.newId()}`;
 				await onceReady(tend, session, () => relaySaid(tend.sessions, { id: session.id, isAlive }, said, requestId));
 			},
-			stop: (session) => current().tend.sessions.archive(session.id),
+			stop: (session) => archiveReleasing(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),
 			compact: (session) => {
 				const { tend, ctx } = current();
 				return compactIfWorthIt(tend.sessions, session.id, ctx.sessions.find((entry) => entry.id === session.id), ctx.fallback);
 			},
-			retire: (session) => current().tend.sessions.archive(session.id),
+			retire: (session) => archiveReleasing(session.id),
 		},
 		reports: { take: (session) => mailbox.take(session.id), peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
