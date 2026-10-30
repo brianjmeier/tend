@@ -13,7 +13,7 @@ use tend_world::Bytes;
 use crate::record::Recording;
 use crate::{
     Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, Program,
-    ProgramEvent, Resume, ResumeToken, Route, Running, Skill, World,
+    ProgramEvent, Resume, ResumeToken, Route, Running, Skill, SkillName, World,
 };
 
 /// How long the suite waits for any one event before it fails the adapter.
@@ -44,7 +44,7 @@ fn hook() -> Hook {
 /// writes one.
 fn skill() -> Skill {
     let body = "---\nname: tend-contract\ndescription: Tend's contract suite carries it to see where a launch writes it. Never use it.\n---\n";
-    Skill { name: "tend-contract".to_owned(), body: body.to_owned() }
+    Skill { name: SkillName::from_static("tend-contract"), body: body.to_owned() }
 }
 
 /// A plan whose working folder and conversation's folder are side by side in `root`.

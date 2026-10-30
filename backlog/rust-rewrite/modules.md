@@ -522,7 +522,7 @@ pub enum MachineReason { SignedOut, Unreachable, Refused { why: String }, Deadli
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }
 pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it answers", "until you sign in"
-tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`, or by the const `from_static` for one spelled in the source (one outside the grammar fails to compile); one grammar (KI-2), except that a `ModelId` joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`)
+tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`, or by the const `from_static` for one spelled in the source (one outside the grammar fails to compile); one grammar (KI-2), except that a `ModelId` joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`), and a `SkillName` (C5's `Scarf.skills`, C6's `Skill`) takes no capital letter and no `:`, since a launch writes the skill under it as one path segment
 ```
 
 - `crates/tend-wire (src/next/)` · depends on nothing · old app slice 2
@@ -653,6 +653,7 @@ pub trait Program: Send + Sync { fn name(&self) -> ProgramName; fn can(&self) ->
     fn translate(&self, message: &str) -> Vec<ProgramEvent>; }   // only translates; D5's assembler owns ids, order and lifecycle
 pub struct Capabilities { pub steer: bool, pub queue: bool, pub follow_up: bool, pub fork: bool, pub own_approval_asks: bool, pub blocking_hook: bool, pub tools_list_changed: bool }   // from spike 7; narrowed_to(declared) is the field-wise AND; gated() is blocking_hook or own_approval_asks (asks its port answers from the hook)
 pub struct LaunchPlan { pub cwd: PathBuf, pub folder: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub route: Route, pub mcp: McpServer, pub hook: Option<Hook>, pub resume: Option<Resume> }  // hook is Some exactly when can().gated(); the program's own setup is read, never written; `folder` is the conversation's own, outside `cwd` (the person's worktree, which a launch writes nothing into): whatever the program reads at launch as a file (an add-on, a plugin, a guidance file, the skills) is written there
+pub struct Skill { pub name: SkillName, pub body: String }   // a `SkillName` is one lowercase path segment (C2), parsed where the plan is built, so a launch writes each skill only inside the conversation's folder
 pub struct Route { pub program: ProgramName, pub credential: Credential, pub model: Option<ModelId>, pub effort: Option<Effort> }   // the routing ADR's route: what a launch and a switch carry, and what D6's ladders hold; no model or effort means the program's own
 pub enum Credential { Home(CredentialName), Tag(CredentialName), Own }   // what a limit counts against, by its name on this machine, never a key; `CredentialName`, `Effort` and `WindowName` are ids
 pub enum Resume { Continue(ResumeToken), Fork(ResumeToken) }   // Fork only when can().fork

@@ -5,8 +5,6 @@ tend_wire::ids! {
     ToolId,
     /// One rule of a scarf.
     RuleId,
-    /// A skill a scarf hands its wearer.
-    SkillName,
     /// A monitor a Tendy added.
     MonitorId,
 }

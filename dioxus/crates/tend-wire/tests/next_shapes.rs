@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
     Answer, Answered, Ask, At, CodeTendy, Control, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason, ModelChoice,
-    ModelId, ProgramName, Prose, RefusalRecord, ScarfInfo, SessionId, Template, Until, View, WorkState,
+    ModelId, ProgramName, Prose, RefusalRecord, ScarfInfo, SessionId, SkillName, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -256,6 +256,20 @@ fn a_model_id_joins_ids_by_a_slash_as_pi_and_opencode_name_models_and_no_other_i
     assert!(ModelId::parse("anthropic/").unwrap_err().to_string().contains("'/'"), "the refusal does not name the slash it takes");
     assert!(SessionId::parse("anthropic/claude-sonnet").is_err(), "a session id took a slash");
     assert!(std::panic::catch_unwind(|| ModelId::from_static("anthropic/")).is_err(), "a model id ending in a slash was built");
+}
+
+#[test]
+fn a_skill_name_is_one_lowercase_path_segment_so_a_launch_writes_each_skill_only_inside_its_own_folder() {
+    for good in ["tend-contract", "daily_notes.v2", "0day", &"x".repeat(128)] {
+        assert_eq!(SkillName::parse(good).unwrap().as_str(), good);
+        assert_eq!(serde_json::from_value::<SkillName>(json!(good)).unwrap().as_str(), good);
+    }
+    for bad in ["", ".", "..", ".hidden", "-x", "_x", "/etc", "a/b", "a\\b", "Review", "a:b", "two words", "émoji", &"x".repeat(129)] {
+        assert!(SkillName::parse(bad).is_err(), "{bad:?} parsed");
+        assert!(serde_json::from_value::<SkillName>(json!(bad)).is_err(), "{bad:?} decoded");
+    }
+    assert!(SkillName::parse("Review").unwrap_err().to_string().contains("lowercase"), "the refusal does not say a skill's name is lowercase");
+    assert!(std::panic::catch_unwind(|| SkillName::from_static("..")).is_err(), "a skill named `..` was built");
 }
 
 #[test]

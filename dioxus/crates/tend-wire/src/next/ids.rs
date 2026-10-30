@@ -1,7 +1,9 @@
 //! Ids of the Gardens model. Each is a newtype built only by `parse`, or by `from_static` for one
 //! spelled in the source, so an id Tend holds always passes the one grammar every id shares (KI-2):
 //! 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`, starting with a letter or digit. A
-//! `ModelId` alone joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`).
+//! `ModelId` alone joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`),
+//! and a `SkillName` alone takes no capital letter and no `:`, since a launch writes the skill under
+//! it as one path segment.
 
 use std::fmt;
 
@@ -44,6 +46,18 @@ const fn passes_parts(text: &str, joined: bool) -> bool {
         at += 1;
     }
     passing && !starts_part
+}
+
+/// Whether `text` is one lowercase path segment: never `.`, `..`, hidden or a path.
+const fn passes_segment(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut passing = passes(text);
+    let mut at = 0;
+    while passing && at < bytes.len() {
+        passing = !bytes[at].is_ascii_uppercase() && bytes[at] != b':';
+        at += 1;
+    }
+    passing
 }
 
 /// Declares id newtypes that share the grammar. Other crates use it for their own ids
@@ -150,4 +164,11 @@ crate::ids! {
     /// A model as its program names it, its provider first where it names one
     /// (`anthropic/claude-sonnet`).
     ModelId,
+}
+
+crate::ids! {
+    @grammar passes_segment, "1 to 128 lowercase letters, digits, '.', '_' or '-', starting with a lowercase letter or digit";
+    /// A skill a scarf hands its wearer, by the name a launch writes it under in the conversation's
+    /// own folder.
+    SkillName,
 }

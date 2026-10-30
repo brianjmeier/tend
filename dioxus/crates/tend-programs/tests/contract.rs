@@ -473,7 +473,7 @@ impl Program for WritingSkills {
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         async move {
             for skill in &plan.skills {
-                let path = (self.under)(&plan).join(&skill.name).join("SKILL.md");
+                let path = (self.under)(&plan).join(skill.name.as_str()).join("SKILL.md");
                 self.files.write_atomic(&path, Bytes::from(skill.body.clone())).await.unwrap();
             }
             self.inner.launch(plan).await

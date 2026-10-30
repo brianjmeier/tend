@@ -13,7 +13,7 @@ mod tool;
 
 pub use cx::{Caller, Cx, Host, Open, SettingValue, Store, StoreFault};
 pub use futures::future::BoxFuture;
-pub use ids::{MonitorId, RuleId, SkillName, ToolId};
+pub use ids::{MonitorId, RuleId, ToolId};
 pub use ports::{
     Admit, Admitted, Call, Checker, Gated, GatedCall, Held, Judge, Judgment, Listed, McpTools, OwnerState, Roster, RosterEntry, ScarfBook, SessionLookup,
     SessionRef, Settle, ToolListing, Verb, Verbs, Verdict,
@@ -23,7 +23,7 @@ pub use serde_json::Value;
 pub use tend_wire::next as wire;
 pub use tend_wire::next::{
     Answer, Answered, Ask, AskId, At, CheckId, Condition, Control, Done, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId,
-    SettingId, TemplateId, TendyId, View, WorkState,
+    SettingId, SkillName, TemplateId, TendyId, View, WorkState,
 };
 pub use tend_world as world;
 pub use tend_world::{MachineId, Push, World};

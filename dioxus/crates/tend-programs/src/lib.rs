@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use futures::stream::BoxStream;
 use serde::{Deserialize, Serialize};
-pub use tend_wire::next::{At, Hand, ModelId, ProgramName, Refusal, RefusalKind, SessionId};
+pub use tend_wire::next::{At, Hand, ModelId, ProgramName, Refusal, RefusalKind, SessionId, SkillName};
 pub use tend_world::{BoxFuture, World};
 
 pub use fake::{FakeProgram, FakeTurnEvents, Step};
@@ -146,10 +146,11 @@ pub struct Hook {
     pub env: BTreeMap<String, String>,
 }
 
-/// A skill written into the conversation's own folder.
+/// A skill written into the conversation's own folder, under its name: one lowercase path segment,
+/// so a launch writes it only inside that folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skill {
-    pub name: String,
+    pub name: SkillName,
     pub body: String,
 }
 

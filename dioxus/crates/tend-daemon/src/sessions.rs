@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
-use tend_programs::{Credential, Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Route, Running, Skill, TurnEvent, TurnEvents};
+use tend_programs::{Credential, Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Route, Running, Skill, SkillName, TurnEvent, TurnEvents};
 use tend_sdk::{Caller, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_serve::{Snapshot, Speakers, same_credential};
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
@@ -17,7 +17,7 @@ use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, SessionsAbortInput, SessionsPromptInput,
     SessionsPromptInputDelivery, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SessionsTranscriptInputRead, SpawnAnswer,
 };
-use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
+use tend_wire::next::{GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
 use tend_world::{Install, MachineId, World};
 use tokio::sync::watch;
 
@@ -97,9 +97,11 @@ impl Sessions {
 
     pub(crate) async fn spawn(&self, input: SessionsSpawnInput) -> Result<SpawnAnswer, Refusal> {
         let Some(conversation) = input.conversation else { return Err(invalid("this daemon spawns only conversations so far")) };
+        let skills = conversation.skills.unwrap_or_default().into_iter().map(|(name, body)| Ok(Skill { name: SkillName::parse(name)?, body }));
+        let skills = skills.collect::<Result<Vec<_>, IdError>>().map_err(|error| invalid(error.to_string()))?;
         let id = SessionId::parse(format!("s-{}", self.world.ids.mint())).map_err(|error| invalid(error.to_string()))?;
         let credential = self.world.ids.mint().to_string();
-        let plan = self.plan(&id, &credential, conversation.cwd.map(PathBuf::from), conversation.skills.unwrap_or_default());
+        let plan = self.plan(&id, &credential, conversation.cwd.map(PathBuf::from), skills);
         let running = self.program.launch(plan).await.map_err(|refusal| match refusal {
             LaunchRefusal::Missing(why) => Refusal { kind: RefusalKind::Unreachable, why },
             LaunchRefusal::Invalid(why) => invalid(why),
@@ -111,7 +113,7 @@ impl Sessions {
         Ok(SpawnAnswer { id: id.to_string(), fallback_from: None })
     }
 
-    fn plan(&self, id: &SessionId, credential: &str, cwd: Option<PathBuf>, skills: BTreeMap<String, String>) -> LaunchPlan {
+    fn plan(&self, id: &SessionId, credential: &str, cwd: Option<PathBuf>, skills: Vec<Skill>) -> LaunchPlan {
         let env = BTreeMap::from([(CREDENTIAL.to_owned(), credential.to_owned())]);
         let socket = self.socket.display().to_string();
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
@@ -125,7 +127,7 @@ impl Sessions {
             cwd: cwd.unwrap_or_else(|| self.cwd.clone()),
             folder: self.launches.join(id.as_str()),
             guidance: Guidance::tend(),
-            skills: skills.into_iter().map(|(name, body)| Skill { name, body }).collect(),
+            skills,
             route: Route { program: self.program.name(), credential: Credential::Own, model: None, effort: None },
             mcp,
             hook,
@@ -276,5 +278,76 @@ struct NoSwitch;
 impl Launcher for NoSwitch {
     fn launch(&self, _s: &SessionId, _to: Route) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         Box::pin(ready(Err(LaunchRefusal::Invalid("switching a session's program waits on D11".to_owned()))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::path::Path;
+
+    use tend_programs::{Capabilities, FakeProgram};
+    use tend_repo::FakeRepo;
+    use tend_wire::r#gen::types::SessionsSpawnInputConversation;
+
+    use super::*;
+    use crate::{TakeLanes, tracer};
+
+    /// Sessions on a fake program, which tells what it was launched with.
+    fn spawning() -> (Arc<Sessions>, Arc<FakeProgram>) {
+        let w = World::fake().world;
+        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()));
+        let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
+        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), Arc::new(FakeRepo::default()), no_lanes)
+            .unwrap();
+        (Sessions::new(w, &Install::under(Path::new("/tend")), &parts), program)
+    }
+
+    fn with_skill(name: &str, body: &str) -> SessionsSpawnInput {
+        let conversation = SessionsSpawnInputConversation {
+            prompt: None,
+            program: Some("claude-code".to_owned()),
+            cwd: None,
+            env: None,
+            skills: Some(BTreeMap::from([(name.to_owned(), body.to_owned())])),
+            model: None,
+            thinking_level: None,
+            account: None,
+            keep_alive: true,
+        };
+        SessionsSpawnInput {
+            station_id: "builder".to_owned(),
+            display_name: "skilled".to_owned(),
+            subtitle: None,
+            refs: None,
+            launch: None,
+            conversation: Some(conversation),
+            resting: None,
+            link: None,
+            parent: None,
+            unlisted: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_spawns_skills_reach_its_launch_by_name() {
+        let (sessions, program) = spawning();
+
+        sessions.spawn(with_skill("tend-notes", "Keep notes as you go.")).await.unwrap();
+
+        let launched = program.launches();
+        assert_eq!(launched[0].skills, [Skill { name: SkillName::from_static("tend-notes"), body: "Keep notes as you go.".to_owned() }]);
+    }
+
+    #[tokio::test]
+    async fn a_spawn_naming_a_skill_outside_a_skill_names_grammar_is_refused_and_launches_nothing() {
+        let (sessions, program) = spawning();
+
+        let refused = sessions.spawn(with_skill("../escape", "Write above the folder.")).await.expect_err("a skill named ../escape was spawned");
+
+        assert!(matches!(refused.kind, RefusalKind::Invalid), "refused as {:?}", refused.kind);
+        assert!(refused.why.contains("../escape"), "the refusal does not name the skill: {:?}", refused.why);
+        assert!(program.launches().is_empty(), "a refused spawn launched its program");
     }
 }
