@@ -9,14 +9,13 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{AskId, Condition, Done, IdError, Note, Question, Wait};
-use tend_sdk::{Answer, Ask, At, BoxFuture, Brief, Cx, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset, View, Work};
+use tend_sdk::{
+    Answer, Ask, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset, View, Work,
+};
 
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
-
-/// An id from a literal this crate spells; its tests parse every one.
-fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
+const STANDUP: RegionId = RegionId::from_static("standup");
+const NOTES: RegionId = RegionId::from_static("notes");
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
@@ -74,7 +73,7 @@ async fn stalls(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let lines: Vec<String> = fresh.iter().map(|stalled| format!("- {}: {} (tried: {})", stalled.item, stalled.why, stalled.tried)).collect();
     let now = cx.world().clock.wall();
     let answer_by: At = now.checked_add(ANSWER_WITHIN).map_err(|error| refusal(RefusalKind::Invalid, error.to_string()))?;
-    let ask_id: AskId = id(&format!("ask-{}", cx.world().ids.mint()));
+    let ask_id: AskId = format!("ask-{}", cx.world().ids.mint()).parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, error.to_string()))?;
     let ask = Ask {
         id: ask_id.clone(),
         session: session.clone(),
@@ -115,19 +114,21 @@ async fn press(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CrossInput {
+    garden: String,
     role: String,
     title: String,
     brief: String,
 }
 
-/// Hands work to a role wherever it is held; the gardens resolve who, never the overseer.
+/// Hands work to a role as the named garden binds it; the garden resolves who, never the overseer.
 async fn cross_garden(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let work: CrossInput = decode(input)?;
+    let garden: GardenId = work.garden.parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, format!("{} is no garden: {error}", work.garden)))?;
     let role: RoleName = work.role.parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, format!("{} is no role: {error}", work.role)))?;
     if work.title.trim().is_empty() || work.brief.trim().is_empty() {
         return Err(refusal(RefusalKind::Invalid, "work handed on has a title and a brief its holder can act on alone"));
     }
-    Ok(cx.hand_off(role, Work { title: work.title.trim().to_owned(), brief: Brief::new(work.brief.trim()) }).await)
+    Ok(cx.hand_off(garden, role, Work { title: work.title.trim().to_owned(), brief: Brief::new(work.brief.trim()) }).await)
 }
 
 #[derive(Deserialize)]
@@ -144,9 +145,9 @@ struct NoteInput {
     text: String,
 }
 
-async fn draw_note(cx: &Cx, region: &str, text: String) -> Answer {
+async fn draw_note(cx: &Cx, region: RegionId, text: String) -> Answer {
     let note = Note { by: who(&cx.caller().who), at: cx.world().clock.wall(), text };
-    cx.draw(id::<RegionId>(region), View::Note(note)).await
+    cx.draw(region, View::Note(note)).await
 }
 
 /// The stand-up, or a "stepped in" note naming what the overseer did in the person's place.
@@ -157,8 +158,8 @@ async fn note(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
         return Err(refusal(RefusalKind::Invalid, "a note says something"));
     }
     let region = match noted.kind {
-        NoteKind::Standup => "standup",
-        NoteKind::SteppedIn => "notes",
+        NoteKind::Standup => STANDUP,
+        NoteKind::SteppedIn => NOTES,
     };
     Ok(draw_note(cx, region, text).await)
 }
@@ -185,7 +186,7 @@ async fn raise_expired(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
         return Ok(Answer::Done(Done::new("raised", false).with("why", format!("{} was raised at {} already", expired.ask, at.as_str().unwrap_or("?")))));
     }
     let text = format!("{}'s ask is past its answer-by time ({}) and still waits for you: {}", expired.session, expired.answer_by, expired.context.trim());
-    if let Answer::Refused(refused) = draw_note(cx, "notes", text).await {
+    if let Answer::Refused(refused) = draw_note(cx, NOTES, text).await {
         return Err(refused);
     }
     remember(cx, &key, json!(now.to_string()))?;
@@ -205,7 +206,7 @@ struct OverseerTool(Which);
 
 impl Tool for OverseerTool {
     fn id(&self) -> ToolId {
-        id(match self.0 {
+        ToolId::from_static(match self.0 {
             Which::Stalls => "overseer.stalls",
             Which::Press => "overseer.press",
             Which::CrossGarden => "overseer.cross_garden",
@@ -232,9 +233,9 @@ impl Tool for OverseerTool {
                 json!(["tool", "input"]),
             ),
             Which::CrossGarden => (
-                "Hands work to a role in whichever garden holds it, with a title and a brief its holder can act on alone.",
-                json!({ "role": text, "title": text, "brief": text }),
-                json!(["role", "title", "brief"]),
+                "Hands work to a role in the garden you name, with a title and a brief its holder can act on alone.",
+                json!({ "garden": text, "role": text, "title": text, "brief": text }),
+                json!(["garden", "role", "title", "brief"]),
             ),
             Which::Note => (
                 "Draws the stand-up, or a note saying where you stepped in for the person.",

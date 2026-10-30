@@ -115,17 +115,20 @@ fn a_press_is_done_only_when_its_answer_says_so() {
 }
 
 #[test]
-fn work_for_another_garden_goes_to_the_role_and_waits_while_nobody_holds_it() {
+fn work_for_another_garden_goes_to_the_role_that_garden_binds_and_waits_while_nobody_holds_it_there() {
     let (garden, cx) = garden();
-    let work =
-        json!({ "role": "planner", "title": "File the follow-up from tend#42", "brief": "Brian asked for a ticket: the lint rule misses generated files." });
-    let Answer::Queued(waits) = call(&cx, "overseer.cross_garden", work.clone()) else { panic!("handed to nobody") };
-    assert!(waits.waits_for.contains("planner"), "{}", waits.waits_for);
-    garden.bind(id("planner"), id("planner"));
+    let work = json!({ "garden": "backlog", "role": "planner", "title": "File the follow-up from tend#42", "brief": "Brian asked for a ticket: the lint rule misses generated files." });
+    garden.bind(cx.caller().garden.clone(), id("planner"), id("planner"));
+    let Answer::Queued(waits) = call(&cx, "overseer.cross_garden", work.clone()) else { panic!("handed to the overseer's own garden's planner") };
+    assert!(waits.waits_for.contains("planner") && waits.waits_for.contains("backlog"), "{}", waits.waits_for);
+    garden.bind(id("backlog"), id("planner"), id("planner"));
     assert_eq!(done(call(&cx, "overseer.cross_garden", work))["handedTo"], json!("planner"));
     let handed = garden.record().hand_offs;
-    assert_eq!((handed[0].work.title.as_str(), handed[0].by.clone()), ("File the follow-up from tend#42", cx.caller().who.clone()));
-    let empty = call(&cx, "overseer.cross_garden", json!({ "role": "planner", "title": "x", "brief": " " }));
+    assert_eq!(
+        (handed[0].garden.as_str(), handed[0].work.title.as_str(), handed[0].by.clone()),
+        ("backlog", "File the follow-up from tend#42", cx.caller().who.clone())
+    );
+    let empty = call(&cx, "overseer.cross_garden", json!({ "garden": "backlog", "role": "planner", "title": "x", "brief": " " }));
     assert!(matches!(empty, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })));
 }
 
