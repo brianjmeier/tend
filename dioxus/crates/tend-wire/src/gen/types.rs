@@ -3312,21 +3312,16 @@ pub enum AskRaiser {
         station_id: String,
     },
     #[serde(rename = "tend")]
-    Tend { purpose: SignInPurpose },
+    Tend { purpose: AskRaiserTendPurpose },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SignInPurpose {
-    pub kind: SignInPurposeKind,
-    pub machine: String,
-    pub program: String,
-    pub account: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SignInPurposeKind {
+#[serde(tag = "kind")]
+pub enum AskRaiserTendPurpose {
     #[serde(rename = "sign-in")]
-    SignIn,
+    SignIn { machine: String, program: String, account: String },
+    #[serde(rename = "start-failed")]
+    StartFailed {},
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3607,7 +3602,13 @@ pub enum ConversationQuestionKind {
 pub struct AgentWait {
     pub until: Option<String>,
     #[serde(rename = "waitsFor", default, skip_serializing_if = "Option::is_none")]
-    pub waits_for: Option<SignInPurposeKind>,
+    pub waits_for: Option<AgentWaitWaitsFor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AgentWaitWaitsFor {
+    #[serde(rename = "sign-in")]
+    SignIn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
