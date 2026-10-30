@@ -352,7 +352,7 @@ impl Host for Grounds {
     /// `Unknown`, naming the closest it does.
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer> {
         let roster = self.roster.roster();
-        let answer = match roster.entries.iter().any(|entry| entry.id == to) {
+        let answer = match roster.get(&to).is_some() {
             true => {
                 let done = Done::new("mailed", to.as_str());
                 lock(&self.state).record.mails.push(Mailed { by: cx.caller().who.clone(), to, body });

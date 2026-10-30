@@ -12,8 +12,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec,
-    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SessionRef, SettingId, SettingValue, Settle, Store, StoreFault,
-    ToolId, Verb, Verdict, View, Work, run_tool,
+    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, Verb,
+    Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -147,12 +147,12 @@ impl RunHost {
         self.stepped(name, self.inner.ports.verbs.act(cx.caller(), verb))
     }
 
-    /// Sends the pusher's worktree, as the roster names it, to the remote's `p.to`.
+    /// Sends the pusher's worktree, as the roster has it under the pusher's id, to the remote's `p.to`.
     async fn push_from_worktree(&self, cx: &Cx, p: Push) -> Answer {
         let Hand::Session(session) = &cx.caller().who else {
             return refused(RefusalKind::Invalid, format!("only a session pushes, not {}", who(&cx.caller().who)));
         };
-        let Some(worktree) = self.inner.ports.sessions.find(&SessionRef::from(session)).and_then(|entry| entry.worktree) else {
+        let Some(worktree) = self.inner.ports.sessions.get(session).and_then(|entry| entry.worktree) else {
             return refused(RefusalKind::Invalid, format!("{session} holds no worktree to push from"));
         };
         match self.inner.ports.repo.push(&worktree, &p).await {

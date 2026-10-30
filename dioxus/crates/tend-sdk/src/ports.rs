@@ -36,7 +36,13 @@ pub struct Roster {
 }
 
 impl Roster {
-    /// The session `r` names, by id or by callsign.
+    /// The session whose id is `id`, never one whose callsign reads like it: how a caller, or any
+    /// session handed on as an id, is resolved.
+    pub fn get(&self, id: &SessionId) -> Option<&RosterEntry> {
+        self.entries.iter().find(|entry| &entry.id == id)
+    }
+
+    /// The session `r` names, by id or by callsign: what a person or an agent typed.
     pub fn find(&self, r: &SessionRef) -> Option<&RosterEntry> {
         self.entries.iter().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str())
     }
@@ -105,6 +111,11 @@ impl OwnerState {
 pub trait SessionLookup: Send + Sync {
     fn find(&self, r: &SessionRef) -> Option<RosterEntry>;
     fn watch(&self) -> watch::Receiver<Arc<Roster>>;
+
+    /// The session whose id is `id`, as the roster has it now (`Roster::get`).
+    fn get(&self, id: &SessionId) -> Option<RosterEntry> {
+        self.watch().borrow().get(id).cloned()
+    }
 }
 
 /// The compiled scarves and tools: each scarf by its id, and the input each tool takes, which

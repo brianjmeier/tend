@@ -62,6 +62,20 @@ fn a_push_goes_to_the_repository_from_the_worktree_the_roster_names_for_the_push
     assert_eq!(bed.repo.tip(&remote, &to_feature().to), Some(commit));
 }
 
+// traces: C5 keep "a tool resolving its caller or any session it was handed as an id uses it"
+#[test]
+fn a_push_goes_from_the_pushers_own_worktree_when_another_sessions_callsign_reads_as_its_id() {
+    let bed = bed(vec![lands()], vec![scarf("worker", &["land"], vec![])], FakeJudge::answering(allow()));
+    let (remote, commit) = served(&bed);
+    bed.roster.put(RosterEntry { id: id("s-9"), callsign: "s-1".to_owned(), ..worker(Some("/work/s-9")) });
+    bed.roster.put(worker(Some("/work/s-1")));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("land"), json!({})));
+
+    assert_eq!(answer, done("pushed", json!("refs/heads/feature")));
+    assert_eq!(bed.repo.tip(&remote, &to_feature().to), Some(commit));
+}
+
 #[test]
 fn a_session_that_holds_no_worktree_is_refused_and_pushes_nothing() {
     let bed = bed(vec![lands()], vec![scarf("worker", &["land"], vec![])], FakeJudge::answering(allow()));

@@ -51,6 +51,17 @@ fn the_lookup_finds_a_session_by_id_or_callsign_and_keeps_what_it_was_asked() {
     assert_eq!(lookup.asked(), ["s-1", "quiet-heron", "loud-crow"].map(SessionRef::new).to_vec());
 }
 
+// traces: C5 keep "matches ids only"
+#[test]
+fn a_session_is_got_by_its_id_alone_never_by_a_callsign_that_reads_like_it() {
+    let roster = FakeRoster::new(vec![entry("s-9", "s-1", None), entry("s-1", "quiet-heron", None)]);
+    let lookup = FakeLookup::new(roster.clone());
+
+    assert_eq!(lookup.get(&session("s-1")), Some(entry("s-1", "quiet-heron", None)));
+    assert_eq!(roster.roster().get(&session("s-1")), Some(&entry("s-1", "quiet-heron", None)));
+    assert_eq!(lookup.get(&session("quiet-heron")), None);
+}
+
 #[test]
 fn the_lookup_finds_the_worktree_a_session_pushes_from_and_none_for_one_without() {
     let working = RosterEntry { worktree: Some(PathBuf::from("/work/quiet-heron")), ..entry("s-1", "quiet-heron", None) };
