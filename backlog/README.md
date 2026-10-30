@@ -1140,3 +1140,11 @@ consistency decision, with performance evidence required at its first gate.
 | [PERF-03 — Build configurable load and stress scenarios](performance/issues/03-load-and-stress.md) | task | ready-for-agent |
 | [PERF-04 — Add soak and recovery testing](performance/issues/04-soak-and-recovery.md) | task | ready-for-agent |
 | [PERF-05 — Report regressions and turn findings into backlog tickets](performance/issues/05-reports-and-findings.md) | task | ready-for-agent |
+
+## Rust rewrite
+
+Tend and its stations move to Rust. Charter and plan: [rust-rewrite/README.md](rust-rewrite/README.md).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [RR-01 — The Safety gate drops a redirection only when its target ends the word](rust-rewrite/issues/01-safety-gate-redirect-word-boundary.md) | bug | ready-for-agent |
