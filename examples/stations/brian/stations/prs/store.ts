@@ -531,7 +531,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let ladders = new Map<number, Ladder>()
   const requested = new Map<number, readonly ReviewerSource[]>()
   let reviewerRule: ReviewerRule | null = null
-  const askedOf = (saved: readonly ReviewerAsk[]) => reviewerAsks(saved, (next) => io.file.write(reviewerAsksPath(io.settings.statePath), reviewerAsksText(next)), (line) => console.warn(line))
+  const askedOf = (saved: readonly ReviewerAsk[]) => reviewerAsks(saved, (next) => io.file.write(reviewerAsksPath(io.settings.statePath), reviewerAsksText(next)), (line) => console.warn(line), () => io.now())
   let asked = askedOf([])
   const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
   let filings = new Map<number, readonly Filing[]>()

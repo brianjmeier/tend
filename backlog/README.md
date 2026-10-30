@@ -458,6 +458,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-303 — Pull Requests asks Brian itself for the reviewers an agent requested, and tells the agent his answer](upkeep/issues/303-pull-requests-asks-brian-for-an-agents-reviewers.md) | bug | done |
 | [UPK-304 — The lease and custody tests that spawn real processes pass whatever the machine load, so a busy Mac never blocks a release](upkeep/issues/304-lease-and-custody-tests-pass-whatever-the-load.md) | bug | done |
 | [UPK-305 — An added Claude Code account shares Brian's Claude Code setup and keeps only its sign-in and usage state to itself](upkeep/issues/305-claude-code-account-shares-brians-setup.md) | bug | done |
+| [UPK-306 — One PRs reviewer question covers every PR a session asked for the same reviewers, and Brian's own words count for exactly the logins they name](upkeep/issues/306-one-reviewer-question-covers-a-sessions-prs-and-reads-names.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

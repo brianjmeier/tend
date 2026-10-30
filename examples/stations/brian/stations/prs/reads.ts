@@ -2,6 +2,7 @@ import { checkStateOf, latestByName, stateOf, type CheckRead, type CheckState, t
 import { isRecord } from "./lib/decode";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { count, field, githubCalls, graphqlArgv, list, NOT_FOUND, Refused, text, type Repository } from "./github-calls";
+import type { Person } from "./reviewer-answers";
 
 export const PAGE_BYTES = 40_000;
 export const LOG_LINES = 200;
@@ -488,7 +489,17 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		}));
 	};
 
-	return { find: guarded(find), view: guarded(view), diff: guarded(diff), logs: guarded(logs), heads: guarded(heads), repositories };
+	const people = async (logins: readonly string[]): Promise<readonly Person[]> => {
+		const users = [...new Set(logins.filter((login) => /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(login)))];
+		if (users.length === 0) return [];
+		const answer = await json(graphqlArgv("query People($q: String!, $first: Int!) { search(type: USER, query: $q, first: $first) { nodes { ... on User { login name } } } }", { q: users.map((login) => `user:${login}`).join(" ") }, { first: users.length }), `the names of ${users.join(", ")}`);
+		return list(field(answer, "data", "search", "nodes")).flatMap((node) => {
+			const login = text(field(node, "login"));
+			return login === null ? [] : [{ login, name: text(field(node, "name")) }];
+		});
+	};
+
+	return { find: guarded(find), view: guarded(view), diff: guarded(diff), logs: guarded(logs), heads: guarded(heads), people: guarded(people), repositories };
 };
 
 export type PrReads = ReturnType<typeof prReads>;

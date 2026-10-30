@@ -953,10 +953,16 @@ Every write goes through Safety as the caller's own tool call.
   A mail, another agent's paraphrase or a guess does not count. Otherwise it
   is refused, and Pull Requests asks Brian itself on its lead's board:
   "Request review from X on #N?" with Yes and No, once per PR and set of
-  logins (a repeat joins the open question). His Yes, or his words naming
-  every login, is his choice; the station messages each requesting session
-  once ("Brian said yes to X on #N: call actions.prs.requestReview again",
-  or what he said instead), and the retry goes through. Every answer, and every request the
+  logins (a repeat joins the open question). A session's refusals for the
+  same logins within ten minutes share one question, re-asked to name every
+  PR ("Request review from X, Y on #4107, #4101 and #4106?"). His answer
+  counts for exactly the logins it names: a Yes for all asked, a name he adds
+  ("and Alan too") when it is one person's login, display name or first name
+  among the asked logins and the PRs' recent reviewers, less any after "not";
+  a No for none. The station messages each requesting session once ("Brian
+  said yes to X on #N: call actions.prs.requestReview again", or what he said
+  instead, with any name that matched no one or several), and the retry goes
+  through. Every answer, and every request the
   station makes itself, records whose choice it was ("Brian, in words to
   gilded-egret: …" with his words). A fix instruction that
   asks to request a reviewer still starts the fixer, with "Do not request

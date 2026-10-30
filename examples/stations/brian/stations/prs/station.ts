@@ -470,7 +470,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("the lead's monitors", quietly(lead.passMonitors(tend, ctx.sessions, standing.listed().map((pr) => pr.gh))));
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
-				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); })));
+				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); }, async (repo, asked) => reads.people([...asked, ...(repo === repository ? standing.listed().flatMap(({ gh }) => [...gh.requestedReviewers, ...gh.approvals.map((approval) => approval.by), ...gh.changesRequestedAtHeadBy, ...gh.changesRequestedAtOlderHeadBy]) : [])]))));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
