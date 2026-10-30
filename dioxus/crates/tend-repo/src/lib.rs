@@ -25,7 +25,8 @@ pub trait Repo: Send + Sync {
     /// Removes the worktree at `at`; its branch and commits stay in the clone. A worktree with
     /// changes no commit holds is left in place and refused `Dirty`.
     fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
-    /// The worktree's commits that no ref of the remote holds, as last fetched or sent, newest first.
+    /// The worktree's commits that no ref of the remote holds, newest first, read after a fetch: a
+    /// remote it cannot reach is `Unreachable`, never answered from the refs fetched before.
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>;
     /// Sends the worktree's head to the remote's `p.to`: a fast-forward, or under a lease whatever the
     /// ref held, while it still holds the lease. A ref that already holds the head is done, lease or

@@ -84,6 +84,8 @@ enum Bend {
     FallsBackToItsClone,
     /// Fetches before it lists its clones.
     ListsClonesOnline,
+    /// Answers nothing unpushed when it cannot fetch.
+    AnswersUnpushedUnfetched,
     /// Commits what a worktree holds so that its removal goes through.
     ForcesRemovals,
     /// Names the worktree that holds a branch by its canonical path, as git prints `/private/var`
@@ -156,7 +158,14 @@ impl Repo for Bent {
     }
 
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>> {
-        self.bench.repo.unpushed(at)
+        let unpushed = self.bench.repo.unpushed(at);
+        async move {
+            match (unpushed.await, &self.bend) {
+                (Err(RepoFault::Unreachable(_)), Bend::AnswersUnpushedUnfetched) => Ok(Vec::new()),
+                (answer, _) => answer,
+            }
+        }
+        .boxed()
     }
 
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
@@ -214,6 +223,11 @@ async fn the_contract_fails_a_repo_that_answers_its_stale_clone_when_the_remote_
 #[tokio::test]
 async fn the_contract_fails_a_repo_that_needs_the_remote_to_list_its_clones() {
     assert!(broken_by(Bend::ListsClonesOnline).await.contains("clones failed: Unreachable"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_answers_unpushed_without_reaching_the_remote() {
+    assert!(broken_by(Bend::AnswersUnpushedUnfetched).await.contains("unpushed did not answer Unreachable with the remote cut off"));
 }
 
 #[tokio::test]

@@ -56,6 +56,7 @@ async fn a_branch_committed_in_one_worktree_is_visible_in_the_next_with_no_fetch
     repo.cut(&remote());
 
     let second = worktrees.checkout(&session("s-2"), spec("feature")).await.unwrap();
+    repo.mend(&remote());
 
     assert_eq!(repo.unpushed(&second.path).await.unwrap(), vec![made]);
 }
@@ -155,6 +156,7 @@ async fn archive_to_a_remote_cut_off_answers_unreachable_and_keeps_the_commits_u
     let archived = worktrees.archive(&held).await;
 
     assert!(matches!(archived, Err(RepoFault::Unreachable(_))), "{archived:?}");
+    repo.mend(&remote());
     assert_eq!(worktrees.release(&held).await, Released::HasUnpushed(vec![made]));
 }
 

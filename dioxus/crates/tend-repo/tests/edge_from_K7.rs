@@ -84,6 +84,7 @@ async fn a_commit_made_in_one_worktree_reaches_a_sibling_with_no_fetch() {
     repo.cut(&remote());
 
     repo.add_worktree(&dir, &branch("feature"), &tree("s-2")).await.unwrap();
+    repo.mend(&remote());
 
     assert_eq!(repo.unpushed(&tree("s-2")).await.unwrap(), vec![made]);
 }

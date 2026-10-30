@@ -45,15 +45,15 @@ fn name<T, E: std::fmt::Display>(parsed: Result<T, E>) -> T {
     parsed.unwrap_or_else(|error| panic!("{error}"))
 }
 
-/// One clone per remote, listed without the network; a remote cut off is unreachable to a fetch
-/// and a push, clone or no clone, until it mends; a branch in one worktree at a time, refused naming
-/// that worktree as it was added; a worktree of a branch the remote has starts at the remote's tip;
-/// a worktree's new commits unpushed until a ref holds them, archive refs included; a push sent only
-/// as a fast-forward or under a lease that still holds, and done again once the ref holds what it
-/// sends, lease or none; a worktree with uncommitted changes kept; a removed worktree gone, with its
-/// branch kept; a squash one commit on where the branch left `main`, never on `main` as it is now,
-/// leaving uncommitted changes as they were, and refused, changing nothing, for a branch with no
-/// commits since or a base the clone lacks.
+/// One clone per remote, listed without the network; a remote cut off is unreachable to a fetch,
+/// to `unpushed` and to a push, clone or no clone, until it mends; a branch in one worktree at a
+/// time, refused naming that worktree as it was added; a worktree of a branch the remote has starts
+/// at the remote's tip; a worktree's new commits unpushed until a ref holds them, archive refs
+/// included; a push sent only as a fast-forward or under a lease that still holds, and done again
+/// once the ref holds what it sends, lease or none; a worktree with uncommitted changes kept; a
+/// removed worktree gone, with its branch kept; a squash one commit on where the branch left
+/// `main`, never on `main` as it is now, leaving uncommitted changes as they were, and refused,
+/// changing nothing, for a branch with no commits since or a base the clone lacks.
 pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let remote = bench.remote();
     let dir = done("ensure", within(w, "ensure", r.ensure(&remote)).await);
@@ -92,6 +92,8 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     assert_eq!(clones, vec![(remote.clone(), dir.clone())], "the clones listed while the remote was cut off are not the one ensure made");
     let unsent = within(w, "push", r.push(&at, &archive)).await;
     assert!(matches!(unsent, Err(RepoFault::Unreachable(_))), "a push to a remote that was cut off did not answer Unreachable: {unsent:?}");
+    let unfetched = within(w, "unpushed", r.unpushed(&at)).await;
+    assert!(matches!(unfetched, Err(RepoFault::Unreachable(_))), "unpushed did not answer Unreachable with the remote cut off: {unfetched:?}");
     bench.mend();
     assert_eq!(done("an ensure after a mend", within(w, "ensure", r.ensure(&remote)).await), dir, "an ensure after a mend made another clone");
     done("a push to an archive ref", within(w, "push", r.push(&at, &archive)).await);

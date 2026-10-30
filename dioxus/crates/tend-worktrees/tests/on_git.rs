@@ -96,7 +96,7 @@ async fn on_git_two_tendies_share_one_clone_and_a_branch_committed_in_one_reache
     bench.cut();
     let next = bench.worktrees.checkout(&session("s-3"), bench.spec("one")).await.unwrap();
 
-    assert_eq!(bench.repo.unpushed(&next.path).await.unwrap(), vec![made]);
+    assert_eq!(bench.git(&next.path, &["rev-parse", "HEAD"]).await, made.to_string());
 }
 
 #[tokio::test]

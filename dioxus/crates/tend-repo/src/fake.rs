@@ -123,8 +123,10 @@ impl Repos {
         Ok(())
     }
 
-    fn unpushed(&self, at: &Path) -> Result<Vec<CommitId>, RepoFault> {
+    fn unpushed(&mut self, at: &Path) -> Result<Vec<CommitId>, RepoFault> {
         let (dir, _, tip) = self.head(at)?;
+        let remote = self.local(&dir)?.remote.clone();
+        self.ensure(&remote)?;
         let held: BTreeSet<CommitId> = self.clones.get(&dir).into_iter().flat_map(|local| local.fetched.values()).flat_map(|tip| self.line(tip)).collect();
         Ok(self.line(&tip).into_iter().take_while(|commit| !held.contains(commit)).collect())
     }

@@ -173,6 +173,11 @@ impl GitRepo {
     }
 
     async fn unpushed(&self, at: &Path) -> Result<Vec<CommitId>, RepoFault> {
+        let common = self.done(at, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await?;
+        let fetched = self.run(Path::new(&common), &["fetch", "--quiet", "--prune", "origin"]).await?;
+        if !fetched.ok {
+            return Err(RepoFault::Unreachable(fetched.stderr));
+        }
         let listed = self.done(at, &["rev-list", "HEAD", "--not", "--remotes"]).await?;
         listed.lines().map(|line| CommitId::parse(line).map_err(|error| RepoFault::Refused(error.to_string()))).collect()
     }
