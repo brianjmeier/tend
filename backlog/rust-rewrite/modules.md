@@ -601,7 +601,7 @@ pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>,
 pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema; fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>; }
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }
 pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15)
-impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer;   // to whoever holds `to` in `garden` (D20 resolves it there): the caller's own, or another a Home code Tendy hands work across to
+impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer;   // to whoever holds `to` in `garden` (D20 resolves it there): the caller's own, or another a Home code Tendy hands work across to; its `Done` names the role (`handedTo`) and the session the work reached (`reached`)
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
           pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
           pub async fn mail(&self, to: SessionId, body: String) -> Answer;   // to a session in any garden, waking it if it rests (D26 delivers); mail names only a session (KI-A)
@@ -616,7 +616,7 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
 impl Brief { pub fn names(&self, tool: &ToolId) -> bool; }   // in code style, or as a whole word for an id that is not one plain lowercase word: the one rule a start's or a hand-off's brief is checked by
 // store(): scoped to the calling tool's toolset, so its tools and every scarf that imports one share its state (one GitHub budget, one pool, one plan ledger)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
-pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/withdrawals/mails/draws/hand-offs/pushes/squashes/verdicts (a squash answers a commit it mints; a judge event's check waits for one; a mail to a session its roster lacks is refused `Unknown`), a roster the test writes, manual clock; `wear(scarf)` acts as a new session, `wear_as(scarf, hand)` as the session, the person or Tend the test names */
+pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/withdrawals/mails/draws/hand-offs/pushes/squashes/verdicts (a squash answers a commit it mints; a judge event's check waits for one; a mail to a session its roster lacks is refused `Unknown`), a roster the test writes, manual clock; `wear(scarf)` acts as a new session, `wear_as(scarf, hand)` as the session, the person or Tend the test names; `bind(garden, role, scarf)` answers the session every hand-off to the role there reaches */
                   pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */
                   pub mod contract { pub trait Bench { fn wear(&self, s: &ScarfId) -> Result<Cx, Refusal>; fn emit<'a>(&'a self, cx: &'a Cx, e: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>; }
                                      pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B); /* and stores, briefs: the scenarios Garden and D3's runtime both pass */ } }
@@ -1625,7 +1625,7 @@ pub fn reach_held(caller: &SessionId, held: &Held, owners: &OwnerState) -> Resul
 
 #### D20 `gardens` · core · M · wave 3
 
-Gardens: create, goal, end condition, delete (which ends its sessions), Home with shared scarves, which scarves a garden picks, hand-off to a role resolved by the rule of the garden the hand-off names (C5's `Verb::HandOff { garden, .. }`), the standing Errands garden.
+Gardens: create, goal, end condition, delete (which ends its sessions), Home with shared scarves, which scarves a garden picks, hand-off to a role resolved by the rule of the garden the hand-off names (C5's `Verb::HandOff { garden, .. }`), answering the session it reached, the standing Errands garden.
 
 ```rust
 pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer; pub fn end(&self, g: &GardenId, why: EndReason) -> Answer; pub fn resolve(&self, g: &GardenId, role: &RoleName) -> Resolved<SessionId>; }

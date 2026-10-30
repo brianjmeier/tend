@@ -111,8 +111,9 @@ struct Grounds {
 
 #[derive(Default)]
 struct State {
-    /// The scarf that holds each role, by the garden that binds it.
-    roles: BTreeMap<GardenId, BTreeMap<RoleName, ScarfId>>,
+    /// The Tendy that holds each role, by the garden that binds it: the scarf it wears and its
+    /// session.
+    roles: BTreeMap<GardenId, BTreeMap<RoleName, (ScarfId, SessionId)>>,
     chosen: BTreeMap<SettingId, Value>,
     stores: BTreeMap<String, Arc<MemStore>>,
     /// The checks a judge event asked about and no verdict has settled.
@@ -187,10 +188,12 @@ impl Garden {
         outcomes
     }
 
-    /// Lets `scarf` hold `role` in `garden`, so a hand-off to the role there reaches a Tendy
-    /// wearing it.
-    pub fn bind(&self, garden: GardenId, role: RoleName, scarf: ScarfId) {
-        lock(&self.grounds.state).roles.entry(garden).or_default().insert(role, scarf);
+    /// Lets a Tendy wearing `scarf` hold `role` in `garden`, and answers its session, which every
+    /// hand-off to the role there reaches.
+    pub fn bind(&self, garden: GardenId, role: RoleName, scarf: ScarfId) -> SessionId {
+        let session: SessionId = self.grounds.mint("session");
+        lock(&self.grounds.state).roles.entry(garden).or_default().insert(role, (scarf, session.clone()));
+        session
     }
 
     /// The person's choice for a setting, as Home's settings write it: null clears it, so the
@@ -278,13 +281,13 @@ impl Grounds {
     }
 
     fn hand_off_now(&self, cx: &Cx, garden: GardenId, to: RoleName, work: Work) -> Answer {
-        let Some(holder) = lock(&self.state).roles.get(&garden).and_then(|bound| bound.get(&to)).cloned() else {
+        let Some((scarf, reached)) = lock(&self.state).roles.get(&garden).and_then(|bound| bound.get(&to)).cloned() else {
             return Answer::Queued(Condition { waits_for: format!("someone to hold the {to} role in {garden}") });
         };
-        if let Err(refusal) = self.brief(&holder, &work.brief) {
+        if let Err(refusal) = self.brief(&scarf, &work.brief) {
             return Answer::Refused(refusal);
         }
-        let done = Done::new("handedTo", to.as_str());
+        let done = Done::new("handedTo", to.as_str()).with("reached", reached.as_str());
         lock(&self.state).record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), garden, to, work });
         Answer::Done(done)
     }

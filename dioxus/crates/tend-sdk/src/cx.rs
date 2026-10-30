@@ -153,7 +153,8 @@ impl Cx {
     }
 
     /// Hands `work` to whoever holds the role `to` in `garden`, as that garden binds it: the
-    /// caller's own, or another one a Home code Tendy hands work across to.
+    /// caller's own, or another one a Home code Tendy hands work across to. Its `Done` names the role
+    /// (`handedTo`) and the session the work reached (`reached`).
     pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer {
         self.act(|host| host.hand_off(self, garden, to, work)).await
     }

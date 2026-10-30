@@ -183,17 +183,17 @@ async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
 }
 
 #[tokio::test]
-async fn a_hand_off_to_a_held_role_is_recorded_with_who_handed_it() {
+async fn a_hand_off_to_a_held_role_answers_the_session_it_reached_and_is_recorded_with_who_handed_it() {
     let garden = two_scarves();
     let role: RoleName = "helper".parse().unwrap();
     let planner = garden.wear(&scarf("planner")).unwrap();
     let here = planner.caller().garden.clone();
-    garden.bind(here.clone(), role.clone(), scarf("helper"));
+    let holder = garden.bind(here.clone(), role.clone(), scarf("helper"));
 
     let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
     let answer = planner.hand_off(here.clone(), role.clone(), work.clone()).await;
 
-    assert!(matches!(answer, Answer::Done(_)));
+    assert_eq!(answer, Answer::Done(Done::new("handedTo", role.as_str()).with("reached", holder.as_str())));
     assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), garden: here, to: role, work }]);
 }
 
