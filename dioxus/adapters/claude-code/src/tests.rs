@@ -6,7 +6,7 @@ use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::Value;
 use tend_programs::{
     Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program, ProgramEvent,
-    Route, Running, Skill, World,
+    Route, Running, Skill, SkillName, World,
 };
 use tend_world::{Bytes, Exit, FakeWorld, GroupId, Output, PipedProgram, Script};
 
@@ -134,6 +134,8 @@ struct Played {
 fn installed(version: &str) -> FakeWorld {
     let fake = World::fake();
     fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.env.set("HTTPS_PROXY", "http://proxy.example:3128");
+    fake.env.set("TEND_SESSION_TOKEN", "the-daemons-own");
     fake.processes.script("claude", Script::Runs);
     let printed = Output { exit: Exit::Code(0), stdout: Bytes::from(version.to_owned()), stderr: Bytes::new() };
     fake.processes.script_args("claude", ["--version"], Script::Ends(printed));
@@ -150,8 +152,8 @@ fn setup_names_tend(fake: &FakeWorld, names: bool) {
     fake.processes.script_args("claude", ["mcp", "get", "tend"], Script::Ends(said));
 }
 
-fn skill(name: &str) -> Skill {
-    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+fn skill(name: &'static str) -> Skill {
+    Skill { name: SkillName::from_static(name), body: format!("---\nname: {name}\n---\n") }
 }
 
 // traces: P2 keep "The hook skips only Tend's own server's tools; a launch where the program's setup already names another MCP server tend is refused"
@@ -184,14 +186,15 @@ async fn a_claude_code_whose_own_setup_names_another_server_tend_is_refused_befo
 
 // traces: P2 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
 #[tokio::test]
-async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outside_one_lowercase_segment_reaches_a_plan() {
     for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
-        let fake = installed(VERSION);
-        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
-        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
-        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
-        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+        assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
+    let fake = installed(VERSION);
+    let _running = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let skills = Path::new("/conversation/claude-code/skills");
+    assert_eq!(fake.world.files.list(skills).await.unwrap(), vec![skills.join("a.b_c-2"), skills.join("review")]);
+    assert!(fake.world.files.read(&skills.join("a.b_c-2/SKILL.md")).await.is_ok());
 }
 
 // traces: P2 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
@@ -226,12 +229,14 @@ async fn line(p: &mut Played) -> Value {
 }
 
 #[tokio::test]
-async fn a_launch_runs_claude_code_in_the_working_folder_on_the_daemons_path_with_the_credential_in_its_environment() {
+async fn a_launch_runs_claude_code_in_the_working_folder_on_the_daemons_whole_environment_with_the_plans_over_it() {
     let mut p = played(plan()).await;
     let started = p.fake.processes.ran().pop().unwrap();
     assert_eq!((started.program.to_str(), started.cwd.to_str()), (Some("claude"), Some("/work")));
     assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
-    assert!(started.env.contains(&("TEND_SESSION_TOKEN".to_owned(), "a-session-credential".to_owned())));
+    assert!(started.env.contains(&("HTTPS_PROXY".to_owned(), "http://proxy.example:3128".to_owned())), "every variable passes on, as today's TS hands it");
+    let tokens: Vec<_> = started.env.iter().filter(|(key, _)| key == "TEND_SESSION_TOKEN").map(|(_, value)| value.as_str()).collect();
+    assert_eq!(tokens, ["a-session-credential"], "the plan's own replaces the daemon's");
     assert!(matches!(p.running.events().next().await, Some(ProgramEvent::Launched(_))));
 }
 
@@ -246,7 +251,7 @@ async fn an_old_claude_code_is_refused_before_it_is_started() {
 // traces: P2 not "any write into the program's own setup (scripts/link-carried-setup.sh)"
 #[tokio::test]
 async fn skills_go_into_a_plugin_in_the_conversations_folder_and_nothing_into_the_working_folder() {
-    let skill = Skill { name: "review".to_owned(), body: "---\nname: review\n---\n".to_owned() };
+    let skill = skill("review");
     let p = played(LaunchPlan { skills: vec![skill], ..plan() }).await;
     let read = p.fake.world.files.read(&PathBuf::from("/conversation/claude-code/skills/review/SKILL.md")).await.unwrap();
     assert_eq!(read, Bytes::from("---\nname: review\n---\n"));
@@ -269,6 +274,15 @@ async fn a_prompt_mid_turn_is_busy_and_a_queue_unsupported_while_a_steer_goes_in
     let words = [line(&mut p).await, line(&mut p).await];
     assert_eq!(words.iter().map(|said| said["message"]["content"][0]["text"].clone()).collect::<Vec<_>>(), ["go", "and this"]);
     assert_eq!(p.running.stop().await, Interrupt::Accepted);
+    assert_eq!(line(&mut p).await["request"]["subtype"], "interrupt");
+}
+
+#[tokio::test]
+async fn a_stop_polled_once_and_dropped_has_still_sent_its_interrupt() {
+    let mut p = played(plan()).await;
+    p.running.deliver(Delivery::prompt("go")).await.unwrap();
+    line(&mut p).await;
+    drop(futures::FutureExt::now_or_never(p.running.stop()));
     assert_eq!(line(&mut p).await["request"]["subtype"], "interrupt");
 }
 

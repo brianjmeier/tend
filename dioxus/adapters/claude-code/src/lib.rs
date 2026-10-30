@@ -4,6 +4,7 @@
 //! in exec form with `onFailure: "block"`, its one `PreToolUse` hook, which passes over Tend's own
 //! tools. Skills go into the conversation's folder as a plugin the launch names.
 
+mod input;
 mod launch;
 mod live;
 mod translate;
@@ -40,7 +41,7 @@ impl ClaudeCode {
         }
         let folder = plan.folder.join("claude-code");
         let manifest = (folder.join(".claude-plugin/plugin.json"), r#"{"name":"tend"}"#.to_owned());
-        let skills = plan.skills.iter().map(|Skill { name, body }| (folder.join("skills").join(name).join("SKILL.md"), body.clone()));
+        let skills = plan.skills.iter().map(|Skill { name, body }| (folder.join("skills").join(name.as_str()).join("SKILL.md"), body.clone()));
         for (path, body) in std::iter::once(manifest).chain(skills) {
             let written = self.world.files.write_atomic(&path, Bytes::from(body)).await;
             written.map_err(|error| LaunchRefusal::Missing(format!("the skills could not be written to {}: {error}", path.display())))?;
@@ -50,8 +51,9 @@ impl ClaudeCode {
 
     /// Claude Code in the plan's working folder, on the daemon's environment with the plan's over it.
     fn command(&self, plan: &LaunchPlan, args: Vec<String>) -> Command {
-        let inherited = launch::INHERITED.iter().filter_map(|key| self.world.env.var(key).map(|value| ((*key).to_owned(), value)));
-        let env = inherited.chain(launch::env(plan)).collect();
+        let mut env = self.world.env.vars();
+        env.extend(launch::env(plan));
+        let env = env.into_iter().collect();
         Command { program: EXECUTABLE.into(), args, cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }
 

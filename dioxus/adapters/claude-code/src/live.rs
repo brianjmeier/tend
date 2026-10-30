@@ -7,15 +7,16 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::BoxFuture;
 use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{Delivery, DeliveryFault, Interrupt, Launched, Mode, ProgramEvent, Running};
 use tend_world::{Exit, Piped};
 
+use crate::input::Input;
 use crate::translate::translate;
 
 pub(crate) struct Live {
-    input: Box<dyn AsyncWrite + Send + Unpin>,
+    input: Input,
     events: mpsc::UnboundedReceiver<ProgramEvent>,
     turn: Arc<AtomicBool>,
     gone: Arc<AtomicBool>,
@@ -58,14 +59,7 @@ impl Live {
             };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        Live { input, events: heard, turn, gone, requests: 0, _alive: alive }
-    }
-
-    async fn send(&mut self, message: Value) -> std::io::Result<()> {
-        let mut line = message.to_string();
-        line.push('\n');
-        self.input.write_all(line.as_bytes()).await?;
-        self.input.flush().await
+        Live { input: Input::start(input), events: heard, turn, gone, requests: 0, _alive: alive }
     }
 }
 
@@ -87,7 +81,7 @@ impl Running for Live {
                 Mode::Steer => self.turn.store(true, Ordering::SeqCst),
                 Mode::Queue | Mode::FollowUp => return Err(DeliveryFault::Unsupported(d.mode)),
             }
-            self.send(said(d.text)).await.map_err(|_| DeliveryFault::Gone)
+            self.input.send(&said(d.text)).await.map_err(|_| DeliveryFault::Gone)
         }
         .boxed()
     }
@@ -103,7 +97,7 @@ impl Running for Live {
             }
             self.requests += 1;
             let interrupt = json!({ "type": "control_request", "request_id": format!("tend-stop-{}", self.requests), "request": { "subtype": "interrupt" } });
-            match self.send(interrupt).await {
+            match self.input.send(&interrupt).await {
                 Ok(()) => Interrupt::Accepted,
                 Err(error) => Interrupt::Refused(format!("Claude Code's input is closed: {error}")),
             }

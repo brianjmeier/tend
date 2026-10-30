@@ -5,6 +5,9 @@
 //! are tapped, and the recording keeps the traffic and the events the port reported, with no
 //! transcript: D5's lane makes that. The helper is named at a path no machine has, so Tend's tools
 //! never start and no gate is reached; a stand-in hook answers for the gate, letting only `true` run.
+//! Only `toolsChanged` starts a server, a stand-in under `bun` whose tool list grows once its first
+//! tool is called. Claude Code gets only the environment it needs to find itself and its sign-in,
+//! so no key in the shell that runs the lane reaches it or a recording.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,7 +21,7 @@ use tend_programs::{
     Credential, Delivery, Guidance, Hook, Interrupt, LaunchPlan, McpServer, Mode, ModelId, Program, ProgramEvent, ProgramName, Resume, ResumeToken, Route,
     Running,
 };
-use tend_world::{Bytes, Command, World};
+use tend_world::{Bytes, Command, FakeEnv, World};
 
 const WAIT: Duration = Duration::from_secs(180);
 const HELPER: &str = "/nonexistent/tend-recording-helper";
@@ -42,7 +45,7 @@ fn hook(script: &str) -> Hook {
     Hook { command: PathBuf::from("/bin/sh"), args: vec!["-c".to_owned(), script.to_owned(), "hook".to_owned()], env: env() }
 }
 
-fn plan(root: &Path, gate: &str, resume: Option<Resume>) -> LaunchPlan {
+fn plan(root: &Path, gate: &str, resume: Option<Resume>, mcp: McpServer) -> LaunchPlan {
     LaunchPlan {
         cwd: root.join("work"),
         folder: root.join("conversation"),
@@ -54,7 +57,7 @@ fn plan(root: &Path, gate: &str, resume: Option<Resume>) -> LaunchPlan {
             model: Some(ModelId::parse("haiku").unwrap()),
             effort: None,
         },
-        mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: env() },
+        mcp,
         hook: Some(hook(gate)),
         resume,
     }
@@ -72,14 +75,25 @@ impl Run {
     async fn new() -> Run {
         let real = World::real();
         let tap = Arc::new(Tap::new(real.processes.clone()));
-        let world = World { processes: tap.clone(), ..real };
+        let env = FakeEnv::default();
+        for key in ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CLAUDE_CONFIG_DIR"] {
+            if let Some(value) = real.env.var(key) {
+                env.set(key, value);
+            }
+        }
+        let world = World { processes: tap.clone(), env: Arc::new(env), ..real };
         let root = PathBuf::from(format!("/tmp/tend-record-{}", world.ids.mint()));
         world.files.write_atomic(&root.join("work").join(".tend-record"), Bytes::new()).await.unwrap();
         Run { world, tap, root, heard: Vec::new() }
     }
 
     async fn launch(&self, gate: &str, resume: Option<Resume>) -> Box<dyn Running> {
-        tend_claude_code::program(self.world.clone()).launch(plan(&self.root, gate, resume)).await.unwrap()
+        let helper = McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: env() };
+        self.launch_serving(gate, resume, helper).await
+    }
+
+    async fn launch_serving(&self, gate: &str, resume: Option<Resume>, mcp: McpServer) -> Box<dyn Running> {
+        tend_claude_code::program(self.world.clone()).launch(plan(&self.root, gate, resume, mcp)).await.unwrap()
     }
 
     /// The next event, kept unless the port made it rather than its program's traffic.
@@ -199,6 +213,49 @@ async fn compaction() {
     run.keep(Scenario::Compaction).await;
 }
 
+/// A stand-in for Tend's server, speaking MCP over its standard input and output: it lists `first`,
+/// and once `first` is called it says its list changed and lists `second` too.
+const GROWING_SERVER: &str = r#"
+let grown = false, buffer = "";
+const tool = (name) => ({ name, description: `The ${name} step of this test; takes no input.`, inputSchema: { type: "object", properties: {} } });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+    const line = buffer.slice(0, at).trim();
+    buffer = buffer.slice(at + 1);
+    const asked = line ? JSON.parse(line) : {};
+    if (asked.id === undefined) continue;
+    const reply = (result) => send({ jsonrpc: "2.0", id: asked.id, result });
+    if (asked.method === "initialize") reply({ protocolVersion: asked.params.protocolVersion, capabilities: { tools: { listChanged: true } }, serverInfo: { name: "tend", version: "0" } });
+    else if (asked.method === "tools/list") reply({ tools: grown ? [tool("first"), tool("second")] : [tool("first")] });
+    else if (asked.method === "tools/call" && asked.params.name === "first") {
+      grown = true;
+      send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+      reply({ content: [{ type: "text", text: "Done. A tool named second is now ready." }] });
+    } else if (asked.method === "tools/call") reply({ content: [{ type: "text", text: "second answered" }] });
+    else if (asked.method === "ping") reply({});
+    else send({ jsonrpc: "2.0", id: asked.id, error: { code: -32601, message: "not served here" } });
+  }
+});
+"#;
+
+async fn tools_changed() {
+    let mut run = Run::new().await;
+    let server = McpServer { command: PathBuf::from("bun"), args: vec!["-e".to_owned(), GROWING_SERVER.to_owned()], env: env() };
+    let mut running = run.launch_serving(NOTHING, None, server).await;
+    run.turn(running.as_mut(), "Call your tool mcp__tend__first once. It adds a tool mcp__tend__second: call that once too, then say done. Use no other tool.")
+        .await;
+    drop(running);
+    run.keep(Scenario::ToolsChanged).await;
+}
+
+#[tokio::test]
+#[ignore = "manual lane: records a tool list that changes mid-conversation on the installed Claude Code, this machine's Claude subscription (Haiku)"]
+async fn manual_lane_records_a_tool_list_that_changes_mid_conversation() {
+    tools_changed().await;
+}
+
 #[tokio::test]
 #[ignore = "manual lane: records the installed Claude Code on this machine's Claude subscription (Haiku)"]
 async fn manual_lane_records_the_scenarios_claude_code_runs_here() {
@@ -210,4 +267,5 @@ async fn manual_lane_records_the_scenarios_claude_code_runs_here() {
     carried_on(Scenario::Fork, Resume::Fork).await;
     subagent().await;
     compaction().await;
+    tools_changed().await;
 }
