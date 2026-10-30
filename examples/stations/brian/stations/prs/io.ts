@@ -35,7 +35,7 @@ import { databaseRestoreChips, type DatabaseWritesReader } from "./lib/database-
 import { isCheckerAnswered, isLeaseAnswered } from "./lib/lanes/parking";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
-import type { Session } from "./lib/lanes/memory";
+import { waitingOf, type Session } from "./lib/lanes/memory";
 import { GitHubRateLimited, isGitHubTimeout } from "./store";
 import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
@@ -453,7 +453,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
 				const heldBy = held.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(refusedCards.has(worker.sessionId) ? { cardRefused: refusedCards.get(worker.sessionId) } : {}), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(refusedCards.has(worker.sessionId) ? { cardRefused: refusedCards.get(worker.sessionId) } : {}), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : waitingOf(live.alive, live.conversation.waitingForAgent)), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
 			});
 		},
 		workers: {

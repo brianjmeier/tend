@@ -431,6 +431,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-276 — "N new questions" notices no longer stack; a new one replaces the one standing](upkeep/issues/276-new-questions-notices-replace-the-one-standing.md) | bug | done |
 | [UPK-277 — Safety reads the provider's real refusal from a failed reviewer, so the budget outage is named and held](upkeep/issues/277-safety-reads-the-providers-real-refusal-from-a-failed-reviewer.md) | bug | done |
 | [UPK-278 — Upkeep mails its keeper when any station on any machine starts failing in its own code](upkeep/issues/278-upkeep-mails-its-keeper-when-a-station-fails.md) | bug | done |
+| [UPK-279 — A session held for its agent's limit wakes when the limit resets, even if its process was released while held](upkeep/issues/279-a-session-released-while-held-wakes-at-the-reset.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

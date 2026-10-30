@@ -14,7 +14,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; limited?: boolean; waitingForMemory?: boolean; adopted?: boolean; cardRefused?: string }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; waitingUntil?: number; alive?: boolean; limited?: boolean; waitingForMemory?: boolean; adopted?: boolean; cardRefused?: string }
 
 export type Ref = { kind: string; id: string; url?: string; target?: { station: string; desk: string } }
 
@@ -297,8 +297,12 @@ const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
 export const isAbandoned = (session: Session, now: number) => !session.running && now - session.lastActiveAt > STALL_MS
 export const isPastCeiling = (session: Session, now: number) => now - session.startedAt > CEILING_MS
+export const waitingOf = (alive: boolean, wait: { readonly until: string | null }): Pick<Session, "waitingForAgent" | "waitingUntil" | "alive"> =>
+  ({ waitingForAgent: true, alive, ...(typeof wait.until === "string" ? { waitingUntil: Date.parse(wait.until) } : {}) })
+const isWaitingForAgent = (session: Session, now: number) =>
+  session.waitingForAgent === true && session.alive !== false && (session.waitingUntil === undefined || session.waitingUntil > now)
 export const isStalled = (session: Session, now: number) =>
-  session.running && session.waitingForAgent !== true && ((session.waitingForMemory !== true && session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
+  session.running && !isWaitingForAgent(session, now) && ((session.waitingForMemory !== true && session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
 
 
 export type Switches<W extends string> = Record<W, Mode>

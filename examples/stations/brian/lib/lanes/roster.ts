@@ -23,7 +23,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
     if (binding !== undefined && binding.sessionId === session.id && live.id !== session.id) bindings[lane] = { ...binding, sessionId: live.id }
     const held = heldBindings[lane]
     if (held !== undefined && held.sessionId === session.id && live.id !== session.id) heldBindings[lane] = { ...held, sessionId: live.id }
-    const { offBoard: _, waitingForAgent: _waiting, limited: _limited, waitingForMemory: _memory, turnEnd: _turnEnd, ...onBoard } = withoutCard
+    const { offBoard: _, waitingForAgent: _waiting, waitingUntil: _until, alive: _alive, limited: _limited, waitingForMemory: _memory, turnEnd: _turnEnd, ...onBoard } = withoutCard
     const isWaiting = live.waitingForAgent === true || live.waitingForMemory === true
     const running = live.running || isWaiting
     const hasResumed = (session.waitingForAgent === true || session.waitingForMemory === true) && !isWaiting
@@ -41,6 +41,8 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
       ...(live.error === undefined ? {} : { error: live.error }),
       ...(live.turnEnd === undefined ? {} : { turnEnd: live.turnEnd }),
       ...(live.waitingForAgent === true ? { waitingForAgent: true } : {}),
+      ...(live.waitingForAgent === true && live.waitingUntil !== undefined ? { waitingUntil: live.waitingUntil } : {}),
+      ...(live.waitingForAgent === true && live.alive !== undefined ? { alive: live.alive } : {}),
       ...(live.limited === true ? { limited: true } : {}),
       ...(live.waitingForMemory === true ? { waitingForMemory: true } : {}),
       ...(live.cardRefused === undefined ? {} : { cardRefused: live.cardRefused }),

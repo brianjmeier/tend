@@ -1227,6 +1227,103 @@ describe("a usage limit", () => {
       expect(reported.filter(label => label.includes("could not move"))).toEqual([])
       await host.rest(id, "person")
     }, 20_000)
+
+    describe("released while it is held", () => {
+      const IDLE_MINUTES = 10
+      const SOON: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + HOUR).toISOString(), exhausted: true, detail: "rejected" }
+
+      const heldThenReleased = async () => {
+        const clock = manualTimers({ startsAt: 0 })
+        const limited = limitedAgent("fake-a", SOON, true, 40, ["first cue"])
+        let limits = 0
+        const source: AgentProgram = Object.freeze({
+          ...limited,
+          transport: {
+            ...limited.transport,
+            decode: ((frame, memo, state) => {
+              const fold = limited.transport.decode(frame, memo, state)
+              limits += fold.events.filter(event => event.kind === "limit").length
+              return limits > 1 ? { ...fold, events: fold.events.filter(event => event.kind !== "limit") } : fold
+            }) satisfies ChildTransport["decode"],
+          },
+        })
+        const programs = [source, plainAgent("fake-b")]
+        const { policy, marks } = policyOf(programs)
+        marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
+        const childExits: Promise<number>[] = []
+        const { host, writer, directory } = await world({ policy, ...turnedBy(clock, STARTED),
+          spawnProcess: input => {
+            const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true })
+            childExits.push(child.exited)
+            return child
+          },
+        })
+        await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING, stations: ["workers"] } }, release: { afterIdleMinutes: IDLE_MINUTES } } }))
+        const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Held then released", program: source }, "first attempt")
+        await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
+        await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
+        await clock.whenPending(pending => pending.includes(IDLE_MINUTES * MINUTE))
+        await clock.advance(IDLE_MINUTES * MINUTE)
+        await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release while held")
+        await Promise.all(childExits)
+        expect(runOf(writer, id).rest.kind).toBe("released")
+        expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: SOON.resetsAt! })
+        return { host, writer, directory, id, clock, marks, programs }
+      }
+
+      const userLinesOf = async (writer: StateWriter, id: string, count: number) =>
+        (await sessionLinesOf(writer, id, "fake-a", count)).filter(line => line.who === "user").map(line => line.text)
+
+      test("is revived when its agent's limit resets and asks its failed prompt again, once", async () => {
+        const { host, writer, id, clock } = await heldThenReleased()
+        await clock.advance(HOUR - IDLE_MINUTES * MINUTE)
+        await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revival at the reset")
+        expect(await userLinesOf(writer, id, 6)).toEqual(["first attempt", "the first cue", "the first cue"])
+        await until(() => runOf(writer, id).summary.waitingForAgent === undefined ? true : undefined, "the glance done waiting")
+        expect(runOf(writer, id).held).toBeUndefined()
+        await new Promise(resolve => setTimeout(resolve, 100))
+        expect(await userLinesOf(writer, id, 6)).toEqual(["first attempt", "the first cue", "the first cue"])
+        await host.rest(id, "person")
+        expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
+      }, 20_000)
+
+      test("is revived the same way when the daemon restarted between the hold and the reset", async () => {
+        const { host, directory, id, programs } = await heldThenReleased()
+        await host.stop()
+        for (const entry of worlds.splice(0)) {
+          await disposeWithClock(entry.runtime, entry.cleanupClock!)
+          await entry.writer.close()
+        }
+        const { policy } = policyOf(programs)
+        const rebooted = await rebootedWorld(directory, { policy, hostClock: { now: () => STARTED + HOUR + 1_000 } })
+        await rebooted.host.bootReconcile()
+        expect(runOf(rebooted.writer, id).summary.waitingForAgent).toEqual({ until: SOON.resetsAt! })
+        rebooted.host.armReleasedReturns()
+        await until(() => recordOf(rebooted.writer, id)?.alive === true ? true : undefined, "the revival after the boot")
+        expect(await userLinesOf(rebooted.writer, id, 6)).toEqual(["first attempt", "the first cue", "the first cue"])
+        await rebooted.host.rest(id, "person")
+      }, 20_000)
+
+      test("a released conversation whose hold is no longer recorded stops saying it waits once the daemon boots", async () => {
+        const { host, writer, directory, id } = await heldThenReleased()
+        await writer.write((document: StateDocument) => ({
+          ...document,
+          stations: document.stations.map(station => ({
+            ...station,
+            sessions: station.sessions.map(session => session.id === id ? mapConversationRun(session, ({ held: _held, ...run }) => run) : session),
+          })),
+        }))
+        await host.stop()
+        for (const entry of worlds.splice(0)) {
+          await disposeWithClock(entry.runtime, entry.cleanupClock!)
+          await entry.writer.close()
+        }
+        const rebooted = await rebootedWorld(directory, { hostClock: { now: () => STARTED + 20 * MINUTE } })
+        await rebooted.host.bootReconcile()
+        expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
+        expect(runOf(rebooted.writer, id).summary.waitingForAgent).toBeUndefined()
+      }, 20_000)
+    })
   })
 
   describe("a conversation whose agent is signed out", () => {

@@ -84,6 +84,7 @@ import {
   type ConversationLeftFrom,
   type ConversationPinnedBy,
   type ConversationHandoffRecord,
+  type ConversationHeld,
   type ConversationPrefixRow,
   type ConversationRunRecord,
   programFaceOf,
@@ -302,6 +303,16 @@ const restingSummary = (summary: ConversationSummary): ConversationSummary => {
   const { statusLine: _statusLine, question: _question, ask: _ask, waitingForAgent: _waiting, waitingForMemory: _memory, ...rest } = summary
   return { ...rest, status: "exited", pendingRequests: 0 }
 }
+
+const agentWaitOf = (held: HeldForAgent): AgentWait =>
+  held.until === null && held.limit.window === SIGNED_OUT_WINDOW ? { until: null, waitsFor: "sign-in" } : { until: held.until }
+
+const heldSummaryOf = (summary: ConversationSummary, held: HeldForAgent | undefined): ConversationSummary => {
+  const { waitingForAgent: _waiting, ...rest } = summary
+  return held === undefined ? rest : { ...rest, waitingForAgent: agentWaitOf(held) }
+}
+
+const restingRunSummary = (run: ConversationRunRecord): ConversationSummary => heldSummaryOf(restingSummary(run.summary), run.held)
 
 const begunSummary = (begins: ConversationBegins, summary: ConversationSummary): ConversationSummary =>
   begins === "resting" ? restingSummary(summary) : summary
@@ -1204,7 +1215,7 @@ const isReplyOrAction = (item: ConversationItem): boolean =>
 
 const turnEndOf = (stop: ConversationStop, ended: TurnEnd): TurnEnd => stop.kind === "none" ? ended : { kind: "interrupted", by: stop.by }
 
-type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
+type HeldForAgent = ConversationHeld
 
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
 const PROBE_PROMPT = "Reply with one word."
@@ -1706,16 +1717,13 @@ export const createConversationHost = (options: {
   const unreachableOver = (entry: Running, summary: ConversationSummary): ConversationSummary =>
     unreachableActions.has(entry.sessionId) ? { ...summary, statusLine: UNREACHABLE_LINE } : summary
 
-  const agentWaitOf = (held: HeldForAgent): AgentWait =>
-    held.until === null && held.limit.window === SIGNED_OUT_WINDOW ? { until: null, waitsFor: "sign-in" } : { until: held.until }
-
   const writeSummary = async (
     entry: Running,
     standing: SummaryStanding,
   ): Promise<void> => {
     const held = entry.heldForAgent
     const summarized = unreachableOver(entry, stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop)))
-    const summary: ConversationSummary = held === undefined ? summarized : { ...summarized, waitingForAgent: agentWaitOf(held) }
+    const summary = heldSummaryOf(summarized, held)
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
         document,
@@ -1724,13 +1732,18 @@ export const createConversationHost = (options: {
           if (session.run?.kind !== "conversation") return session
           if (session.run.summary.epoch > entry.epoch) return session
           if (standing === AS_RECORDED) {
-            return mapConversationRun(session, (run) => ({ ...run, summary, rest: session.alive ? NOT_RESTING : run.rest }))
+            return mapConversationRun(session, (run) => ({ ...withHeld(run, held), summary, rest: session.alive ? NOT_RESTING : run.rest }))
           }
-          return mapConversationRun({ ...session, alive: false }, (run) => ({ ...run, summary, rest: standing }))
+          return mapConversationRun({ ...session, alive: false }, (run) => ({ ...withHeld(run, held), summary, rest: standing }))
         },
       )
       return changed ? next : undefined
     })
+  }
+
+  const withHeld = (run: ConversationRunRecord, held: HeldForAgent | undefined): ConversationRunRecord => {
+    const { held: _recorded, ...rest } = run
+    return held === undefined ? rest : { ...rest, held }
   }
 
   const SUMMARY_HEARTBEAT_MS = 60_000
@@ -2303,6 +2316,8 @@ export const createConversationHost = (options: {
   }
 
   const adopt = (entry: Running): void => {
+    const held = conversationRunOf(entry.sessionId)?.held
+    if (held !== undefined) entry.heldForAgent = held
     running.set(entry.sessionId, entry)
     entry.scope.own(entry.client.decoded(decoded => handleDecoded(entry, decoded)))
     watchExit(entry)
@@ -4940,6 +4955,7 @@ export const createConversationHost = (options: {
     const ladder = ladderOf(agentPolicy, found.stationId, run)
     const decision: Decision = ladder === undefined ? { kind: "stay" } : decisionOf(agentPolicy, ladder, run, { kind: "limit", limit })
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
+    const heldPrompt = failedPrompt ?? null
     const isSignedOut = current.program === "claude-code" && limit.window === SIGNED_OUT_WINDOW
     const raiseSignIn = (wait: AskWait): void => {
       if (!isSignedOut) return
@@ -4947,7 +4963,7 @@ export const createConversationHost = (options: {
         `[tend] the sign-in question of "${id}" could not be raised:`)
     }
     if (decision.kind === "hold") {
-      entry.heldForAgent = { limit, failedPrompt, until: decision.until === null ? null : new Date(decision.until).toISOString() }
+      entry.heldForAgent = { limit, failedPrompt: heldPrompt, until: decision.until === null ? null : new Date(decision.until).toISOString() }
       armRouting()
       noteOn(id, heldNoteOf(label, limit))
       writeSummaryReported(entry)
@@ -5144,7 +5160,7 @@ export const createConversationHost = (options: {
     await writeSummary(entry, AS_RECORDED)
     if (decision.kind === "stay") {
       const prompt = held.failedPrompt
-      if (prompt !== undefined) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false, PERSON) })
+      if (prompt !== null) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false, PERSON) })
       return
     }
     const target = decision.to
@@ -5156,7 +5172,7 @@ export const createConversationHost = (options: {
       target,
       limit: held.limit,
       reason: backReasonOf(agentPolicy.programOf(found.stationId, target.program)?.label ?? target.program),
-      ...(held.failedPrompt === undefined ? {} : { failedPrompt: held.failedPrompt }),
+      ...(held.failedPrompt === null ? {} : { failedPrompt: held.failedPrompt }),
       routed: routedTo(ladder, run, target, { choice: current, window: held.limit.window, resetsAt: new Date(freesAt ?? now()).toISOString() }),
       isReturning: false,
       rules: ladder.rules,
@@ -5255,11 +5271,36 @@ export const createConversationHost = (options: {
     return routeInQueue(id, decision.kind === "move" ? credentialKeyOf(decision.to) : undefined, () => reviveReleased(agentPolicy, id))
   }
 
-  const releasedWithHome = (): readonly string[] =>
+  const releasedHere = () =>
     writer.current().stations
-      .flatMap(station => station.sessions)
-      .filter(session => session.machine === machineId && !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "released" && session.run.home !== undefined)
-      .map(session => session.id)
+      .flatMap(station => station.sessions.map(session => ({ session, stationId: station.id })))
+      .flatMap(({ session, stationId }) => session.machine === machineId && !session.alive && !running.has(session.id) && session.run?.kind === "conversation" && session.run.rest.kind === "released"
+        ? [{ id: session.id, stationId, run: session.run }]
+        : [])
+
+  const releasedWithHome = (): readonly string[] =>
+    releasedHere().filter(released => released.run.home !== undefined).map(released => released.id)
+
+  const releasedHeld = () => releasedHere().filter(released => released.run.held !== undefined)
+
+  const wakeReleased = async (agentPolicy: ConversationPolicy, id: string): Promise<void> => {
+    const released = releasedHeld().find(each => each.id === id)
+    const ladder = released === undefined ? undefined : ladderOf(agentPolicy, released.stationId, released.run)
+    if (released === undefined || ladder === undefined || decisionOf(agentPolicy, ladder, released.run, { kind: "wake" }).kind === "hold") return
+    const atHand = agentPolicy.programOf(released.stationId, released.run.program)
+    await admittedStart(revive)(id, { by: "automatic", then: "words", ...(atHand === undefined ? {} : { program: atHand }) })
+    const entry = running.get(id)
+    if (entry?.heldForAgent === undefined) return
+    await wakeHeld(agentPolicy, entry)
+  }
+
+  const routeReleasedHeld = (agentPolicy: ConversationPolicy, released: ReturnType<typeof releasedHeld>[number]): Promise<void> => {
+    const ladder = ladderOf(agentPolicy, released.stationId, released.run)
+    if (ladder === undefined) return Promise.resolve()
+    const decision = decisionOf(agentPolicy, ladder, released.run, { kind: "wake" })
+    if (decision.kind === "hold") return Promise.resolve()
+    return routeInQueue(released.id, credentialKeyOf(decision.kind === "move" ? decision.to : choiceOfRun(released.run)), () => wakeReleased(agentPolicy, released.id))
+  }
 
   let isSweepDue = false
 
@@ -5269,6 +5310,10 @@ export const createConversationHost = (options: {
     for (const entry of [...running.values()]) {
       report(operations, () => routeRunning(policy, entry),
         `[tend] the conversation "${entry.sessionId}" could not move to the agent that came back:`)
+    }
+    for (const released of releasedHeld()) {
+      report(operations, () => routeReleasedHeld(policy, released),
+        `[tend] the released conversation "${released.id}" could not wake for the agent that came back:`)
     }
     for (const id of releasedWithHome()) {
       report(operations, () => routeReleased(policy, id),
@@ -5281,12 +5326,17 @@ export const createConversationHost = (options: {
 
   const nextRoutingAt = (): number | undefined => {
     if (policy === undefined || Object.keys(writer.current().agents?.ladders ?? {}).length === 0) return undefined
-    const isWatched = [...running.values()].some(entry => entry.heldForAgent !== undefined || conversationRunOf(entry.sessionId)?.home !== undefined) || releasedWithHome().length > 0
+    const held = releasedHeld()
+    const isWatched = [...running.values()].some(entry => entry.heldForAgent !== undefined || conversationRunOf(entry.sessionId)?.home !== undefined) || releasedWithHome().length > 0 || held.length > 0
     if (!isWatched) return undefined
     const ledger = ledgerOf(policy.accounts, [])
     const frees = soonestFreeAt(ledger.marks, ledger)
     const retries = [...returnNotBefore.values()].filter(at => at > ledger.at)
-    const due = [...(frees === null ? [] : [frees]), ...retries, ...(isSweepDue ? [ledger.at] : [])]
+    const heldDue = held.flatMap(released => {
+      const until = released.run.held?.until
+      return typeof until === "string" && Date.parse(until) > ledger.at ? [Date.parse(until)] : []
+    })
+    const due = [...(frees === null ? [] : [frees]), ...retries, ...heldDue, ...(isSweepDue ? [ledger.at] : [])]
     return due.length === 0 ? undefined : Math.min(...due)
   }
 
@@ -5757,14 +5807,16 @@ export const createConversationHost = (options: {
             if (session.run?.kind !== "conversation") return session
             if (session.machine !== machineId) return session
             if (!session.alive && session.run.summary.status === "exited") {
-              return session
+              if (session.run.summary.waitingForAgent === undefined || session.run.held !== undefined) return session
+              changed = true
+              return mapConversationRun(session, (run) => ({ ...run, summary: restingRunSummary(run) }))
             }
             if (running.has(session.id)) return session
             changed = true
             const interrupted = session.run.summary.status === "running" || session.run.summary.status === "waiting"
             return mapConversationRun({ ...session, alive: false }, (run) => ({
               ...run,
-              summary: restingSummary(run.summary),
+              summary: restingRunSummary(run),
               rest: RELEASED,
               ...(interrupted ? { interruptedTurn: { kind: "lost-host" as const, epoch: run.summary.epoch, observedAt: new Date(now()).toISOString() } } : {}),
             }))
@@ -5818,7 +5870,7 @@ export const createConversationHost = (options: {
             changed = true
             return mapConversationRun({ ...session, alive: false }, run => ({
               ...run,
-              summary: restingSummary(run.summary),
+              summary: restingRunSummary(run),
               rest: RELEASED,
               ...(taken.activeTurn ? { interruptedTurn: { kind: "shutdown" as const, epoch: taken.epoch, observedAt: new Date(now()).toISOString() } } : {}),
             }))

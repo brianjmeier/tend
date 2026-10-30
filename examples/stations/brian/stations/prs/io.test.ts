@@ -256,13 +256,18 @@ test("a fixer this station just sent to Workers gets no card from a tick whose s
 
 test("a PR worker whose conversation waits for an agent to come back is carried to the lanes as waiting", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
-	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-held", role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3662", state: "idle", createdAt: "2026-10-08T16:00:00.000Z" }] }) } as unknown as WorkerDelegation;
+	const delegation = { reconcile: async () => ({ workers: ["sess-held", "sess-released"].map((sessionId) => ({ slot: "worker", sessionId, role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3662", state: "idle", createdAt: "2026-10-08T16:00:00.000Z" })) }) } as unknown as WorkerDelegation;
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
-	const ctx = { sessions: [{ id: "sess-held", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } } }] } as unknown as StationProps;
+	const ctx = { sessions: [
+		{ id: "sess-held", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } } },
+		{ id: "sess-released", alive: false, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "exited", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: "2026-10-08T16:00:00.000Z" } } },
+	] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-waiting-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
-		expect(await io.roster()).toMatchObject([{ id: "sess-held", waitingForAgent: true }]);
+		const roster = await io.roster();
+		expect(roster).toMatchObject([{ id: "sess-held", waitingForAgent: true, alive: true }, { id: "sess-released", waitingForAgent: true, alive: false, waitingUntil: Date.parse("2026-10-08T16:00:00.000Z") }]);
+		expect(roster[0]).not.toHaveProperty("waitingUntil");
 	} finally {
 		await rmdir(dir);
 	}

@@ -33,7 +33,8 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ProviderRefusal } from "../../../../packages/tend/src/index"
+import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ProviderRefusal, type HandoffPrompt, type UsageLimit } from "../../../../packages/tend/src/index"
+import { decodeUploadedFileOf as decodeUploadedFile, decodeUsageLimit } from "../../../../packages/protocol/src/conversation-wire"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadders, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -177,6 +178,14 @@ export type ConversationLeftFrom = {
   refusal?: ProviderRefusal
 }
 
+/** A conversation held until an agent on its ladder can take it again,
+ *  and the prompt that agent refused, sent again when it wakes. */
+export type ConversationHeld = {
+  readonly limit: UsageLimit
+  readonly until: string | null
+  readonly failedPrompt: HandoffPrompt | null
+}
+
 export type ConversationRest =
   | { readonly kind: "none" }
   | { readonly kind: "released" }
@@ -202,6 +211,7 @@ export type ConversationRunRecord = {
   home?: ConversationHome
   pinned?: ConversationPin
   leftFrom?: ConversationLeftFrom
+  held?: ConversationHeld
   retired?: readonly string[]
   handoff?: ConversationHandoffRecord
   transcriptAccess?: TranscriptAccessRecord
@@ -1108,6 +1118,24 @@ const decodeLeftFrom = (value: unknown, where: string): ConversationLeftFrom => 
   }
 }
 
+const decodeHeld = (value: unknown, where: string): ConversationHeld => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["limit", "until", "failedPrompt"], where)
+  const until = value.until === null ? null : expectString(value.until, `${where}.until`)
+  if (until !== null && Number.isNaN(Date.parse(until))) refuse(`${where}.until must be a time`)
+  return { limit: decodeUsageLimit(value.limit, `${where}.limit`, refuse), until, failedPrompt: decodeHeldPrompt(value.failedPrompt, `${where}.failedPrompt`) }
+}
+
+const decodeHeldPrompt = (value: unknown, where: string): HandoffPrompt | null => {
+  if (value === null) return null
+  if (!isRecord(value)) refuse(`${where} must be an object or null`)
+  expectKeys(value, ["message"], ["attachments"], where)
+  const message = expectString(value.message, `${where}.message`)
+  if (!Object.hasOwn(value, "attachments")) return { message }
+  if (!Array.isArray(value.attachments)) refuse(`${where}.attachments must be an array`)
+  return { message, attachments: (value.attachments as unknown[]).map((file, at) => decodeUploadedFile(file, `${where}.attachments[${at}]`, refuse)) }
+}
+
 const decodeRest = (record: Record<string, unknown>, where: string): ConversationRest => {
   const rest = record.rest
   if (!isRecord(rest)) refuse(`${where}.rest must be an object`)
@@ -1154,6 +1182,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "home",
         "pinned",
         "leftFrom",
+        "held",
       ],
       where,
     )
@@ -1244,6 +1273,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : {}),
       ...(Object.hasOwn(record, "leftFrom")
         ? { leftFrom: decodeLeftFrom(record.leftFrom, `${where}.leftFrom`) }
+        : {}),
+      ...(Object.hasOwn(record, "held")
+        ? { held: decodeHeld(record.held, `${where}.held`) }
         : {}),
       ...(record.configured === undefined
         ? {}

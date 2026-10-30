@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { begin, emptyLedger } from "../rules-engine"
-import { asReported, decodeState, emptyMemory, encodeState, givenUpAt, hasGivenUp, hasLaneGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { asReported, decodeState, emptyMemory, encodeState, givenUpAt, hasGivenUp, hasLaneGivenUp, heard, isHeldAt, isStalled, waitingOf, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
 const SPEC = { name: "prs.json", path: "/state/prs.json", version: 5, keyOf: Number, switches: ["fixing", "reviewing"] as const }
@@ -352,5 +352,25 @@ describe("writing a large state", () => {
     const whole = JSON.stringify({ version: 5, switches, memories: Object.fromEntries(changed), engine: grown }, null, 2)
     expect(encodeState(5, changed, switches, grown)).toBe(whole)
     expect(decodeState(encodeState(5, changed, switches, grown), SPEC).memories.get(150)?.instruction?.text).toBe("changed")
+  })
+})
+
+describe("a session waiting for its agent", () => {
+  const MINUTE = 60_000
+  const NOW = 10 * 60 * MINUTE
+  const waiting = (until: number, alive: boolean, lastActiveAt = NOW - 30 * MINUTE): Session =>
+    ({ ...session("held", true), startedAt: NOW - 60 * MINUTE, lastActiveAt, ...waitingOf(alive, { until: new Date(until).toISOString() }) })
+
+  test("stalls once the hold's end has passed and it has been silent twenty minutes", () => {
+    expect(isStalled(waiting(NOW - 60 * MINUTE, true), NOW)).toBe(true)
+  })
+
+  test("is spared while the hold's end is still ahead and it is alive", () => {
+    expect(isStalled(waiting(NOW + 60 * MINUTE, true), NOW)).toBe(false)
+    expect(isStalled({ ...session("held", true), startedAt: 0, lastActiveAt: 0, ...waitingOf(true, { until: null }) }, NOW)).toBe(false)
+  })
+
+  test("a session no longer alive is reaped past the ceiling even while it reads as waiting", () => {
+    expect(isStalled({ ...waiting(NOW + 60 * MINUTE, false, NOW - MINUTE), startedAt: NOW - 3 * 60 * MINUTE }, NOW)).toBe(true)
   })
 })

@@ -578,7 +578,7 @@ export const decodeConversationProgramsAnswer = (value: unknown, where: string, 
   return { currentProgram, programs }
 }
 
-const decodeUploadedFileOf = (value: unknown, where: string, refuse: Refuse): UploadedFile => {
+export const decodeUploadedFileOf = (value: unknown, where: string, refuse: Refuse): UploadedFile => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["type", "machine", "id", "name", "mimeType", "sizeBytes"], [], where, refuse)
   if (record.type !== "file") refuse(`${where}.type must be "file"`)

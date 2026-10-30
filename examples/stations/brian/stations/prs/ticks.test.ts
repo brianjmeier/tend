@@ -946,6 +946,20 @@ test("a reviewer still waiting for memory past the two-hour ceiling is reaped li
 	expect(aborted(tend)).toEqual(["sess-1"]);
 });
 
+test("a reviewer held for its agent's limit is spared while the hold stands, and reaped once the hold ended an hour ago (R-393)", async () => {
+	const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: 3804, author: "bob", requestedReviewers: [ME] }] });
+	await tend.tick();
+	expect(started(tend)).toMatchObject([{ pr: 3804, session: "sess-1" }]);
+	tend.waitsForAgent("sess-1", 30, true);
+	tend.wait(25);
+	await tend.tick();
+	expect(aborted(tend)).toEqual([]);
+	tend.wait(65);
+	tend.waitsForAgent("sess-1", -60, false);
+	await tend.tick();
+	expect(aborted(tend)).toEqual(["sess-1"]);
+});
+
 describe("a fix worker's report", () => {
 	const reported = async (report: Parameters<Tend["reports"]["fix"]>[1], github: Partial<WorldPull> = {}) => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(report.pr, { remembered: { selfReviewedAtHead: true } })] });
