@@ -12,7 +12,7 @@ mod chip;
 pub mod code_tendies;
 pub mod code_tendy;
 pub mod conversation;
-mod desk;
+pub mod desk;
 mod face;
 pub mod garden_card;
 mod grid;

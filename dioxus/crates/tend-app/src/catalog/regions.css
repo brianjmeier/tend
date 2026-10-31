@@ -154,3 +154,11 @@
 [data-log] time { color: var(--color-faint); font-size: var(--text-meta); }
 [data-log="fault"] { color: var(--color-red); }
 [data-view="press"] { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1); }
+
+[data-desk] { display: flex; flex-direction: column; gap: calc(var(--spacing) * 2); min-width: 0; }
+[data-desk] [role="tree"] { margin: 0; padding: 0; list-style: none; }
+[data-desk] [aria-level="2"] { padding-left: calc(var(--spacing) * 3); }
+[data-desk] [aria-level="3"] { padding-left: calc(var(--spacing) * 6); }
+[data-desk] [aria-level="4"] { padding-left: calc(var(--spacing) * 9); }
+[data-reveal] { align-self: flex-start; }
+[data-lines] { margin: 0; font-family: var(--font-mono); font-size: var(--text-meta); white-space: pre; overflow-x: auto; }
