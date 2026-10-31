@@ -39,6 +39,7 @@ fn decl(id: &str, default: Value, control: Control) -> SettingDecl {
 /// store's own.
 fn declared() -> (Vec<Toolset>, Vec<Scarf>) {
     let mut tools = fixture::toolset(Vec::new());
+    tools.id = "hours".parse().unwrap();
     tools.settings = vec![decl("hours.weekends", json!(false), Control::Toggle), decl("hours.zone", json!("UTC"), Control::Text)];
     tools.secrets = vec![SecretDecl { id: setting("hours.token"), label: "Hours token".to_owned() }];
     (vec![tools], vec![fixture::scarf("builder", &[], Vec::new())])
