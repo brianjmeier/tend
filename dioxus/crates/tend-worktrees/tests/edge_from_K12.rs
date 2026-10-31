@@ -528,8 +528,10 @@ async fn on_git_branch_tracking_the_agent_sets_never_stops_a_push_or_a_squash() 
 // Step 1, fourth pass, after the cards say P6 ignores every clone config key off its allowlist and
 // hands git only the entries it checked (86ec49d68): what an agent writes to its clone's config
 // never signs, monitors or names T13's squash and never turns the fetch `release` reads after T13's
-// push; a `commondir` planted in the clone or a `config.worktree` planted beside a worktree is
-// refused by name, for push and squash alike, and nothing reaches the remote.
+// push; a `commondir` planted in the clone is refused by name, for push and squash alike, and
+// nothing reaches the remote. A `config.worktree` planted in the folder git keeps for a worktree
+// is never read (the runner runs in the clone), so T13's push and squash land and nothing it names
+// runs; a filter driver the agent writes never runs when `release` removes the worktree.
 
 impl Bench {
     fn program(&self, name: &str, marks: &Path, exit: u8) -> PathBuf {
@@ -610,25 +612,26 @@ async fn on_git_a_url_rewrite_the_agent_writes_never_turns_the_fetch_release_rea
 }
 
 #[tokio::test]
-async fn on_git_a_config_worktree_the_agent_plants_refuses_push_and_squash_by_name() {
+async fn on_git_a_config_worktree_beside_the_worktree_is_never_read_and_the_push_and_squash_land() {
     let bench = Bench::new();
     let remote = bench.remote();
     let (git, worktrees) = bench.worktrees();
     let wt = checkout(&worktrees, "builder-1", &remote, "feat/planted").await;
-    bench.commit(&wt.path, "work");
+    bench.commit(&wt.path, "one");
+    let first = bench.commit(&wt.path, "two");
     let marked = bench.path("marks");
     let hooks = bench.hooks(&marked);
     bench.git(&wt.path, &["config", "extensions.worktreeConfig", "true"]);
     let planted = format!("[core]\n\thooksPath = {}\n", hooks.display());
     std::fs::write(bench.admin(&wt.path).join("config.worktree"), planted).expect("config.worktree planted");
 
-    let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
-    let squashed = git.squash(&wt.path, &branch("main"), "squashed").await;
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+    let squashed = git.squash(&wt.path, &branch("main"), "one and two").await.expect("the squash");
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: lease(&first) }).await.expect("the squash lands under its lease");
 
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("config.worktree")), "{pushed:?}");
-    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains("config.worktree")), "{squashed:?}");
-    assert!(bench.fails(Path::new(remote.as_str()), &["rev-parse", "--verify", "refs/heads/feat/planted"]), "the push landed");
     assert_eq!(marks(&marked), Vec::<String>::new());
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/planted"), squashed.to_string());
+    assert_eq!(bench.git(&wt.path, &["config", "--get", "core.hooksPath"]), hooks.display().to_string(), "the planted file was live for the agent's own git");
 }
 
 #[tokio::test]
@@ -651,4 +654,38 @@ async fn on_git_a_commondir_planted_in_the_clone_refuses_push_and_squash_by_name
     assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("commondir")), "{pushed:?}");
     assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains("commondir")), "{squashed:?}");
     assert!(bench.fails(Path::new(remote.as_str()), &["rev-parse", "--verify", "refs/heads/feat/common"]), "the push landed");
+}
+
+/// Gives `file` a modified time of its own, so git must read it again to know it is unchanged.
+fn touched(file: &Path, seconds: u64) {
+    let at = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+    std::fs::File::options().write(true).open(file).expect("the file").set_modified(at).expect("a modified time");
+}
+
+#[tokio::test]
+async fn on_git_a_filter_the_agent_writes_never_runs_when_release_removes_the_worktree() {
+    use std::os::unix::fs::PermissionsExt;
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/filter").await;
+    std::fs::write(wt.path.join(".gitattributes"), "* filter=mark\n").expect("an attributes file");
+    bench.commit(&wt.path, "work");
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+    let marked = bench.path("marks");
+    std::fs::create_dir_all(&marked).expect("a marks folder");
+    let clean = bench.path("clean");
+    std::fs::write(&clean, format!("#!/bin/sh\ntouch '{}/clean'\ncat\n", marked.display())).expect("a filter");
+    std::fs::set_permissions(&clean, std::fs::Permissions::from_mode(0o755)).expect("an executable filter");
+    bench.git(&wt.path, &["config", "filter.mark.clean", clean.to_str().expect("utf-8")]);
+    touched(&wt.path.join("work"), 1_000_000_000);
+    bench.git(&wt.path, &["status", "--porcelain"]);
+    assert_eq!(marks(&marked), vec!["clean".to_owned()], "the filter was not live for the agent's own git");
+    std::fs::remove_file(marked.join("clean")).expect("the mark cleared");
+    touched(&wt.path.join("work"), 1_000_000_100);
+
+    let released = worktrees.release(&wt).await;
+
+    assert_eq!(released, Released::Removed);
+    assert_eq!(marks(&marked), Vec::<String>::new());
 }
