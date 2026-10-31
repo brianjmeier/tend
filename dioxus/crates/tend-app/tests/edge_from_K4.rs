@@ -287,7 +287,7 @@ mod desktop_shell {
         write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
         let health = s.sup.health();
 
-        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)).await;
 
         let (client, _checked) = reached.unwrap_or_else(|why| panic!("connect refused a daemon of the app's build: {why}"));
         let mut board = client.board().await.expect("the client connect answers carries the app's credential");
@@ -341,7 +341,7 @@ mod desktop_shell {
         listening(&s.install.socket).await;
         write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
 
-        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(OTHER)), || {}).await;
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(OTHER)).await;
 
         assert!(matches!(reached, Err(Unreached::Skew { .. })), "got {}", words(&reached));
         assert!(!kickstarted(&s.fw), "skew is A6's warning; the daemon N1 joined is not replaced behind the person's back");
@@ -354,7 +354,7 @@ mod desktop_shell {
         write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
         let first = serve(&s.install.socket, BUILD);
         listening(&s.install.socket).await;
-        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)).await;
         assert!(reached.is_ok(), "{}", words(&reached));
         first.stop().await;
 
@@ -378,7 +378,7 @@ mod desktop_shell {
         let _daemon = serve(&s.install.socket, BUILD);
         listening(&s.install.socket).await;
 
-        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)).await;
 
         assert!(matches!(reached, Err(Unreached::Credential { .. })), "got {}", words(&reached));
         assert_eq!(*s.sup.health().borrow(), Health::Ready, "the daemon is up; only the app's credential is missing");

@@ -4,19 +4,17 @@
 //! (`connect(sup, install, files, build) -> Result<Client, Unreached>`) before reading A6.
 //!
 //! The daemon is D2's real `Server` on the install's socket; launchd is N1's fake `Processes`
-//! (never asked here: a daemon of the app's build is joined). Time moves only by the fake clock.
+//! (never asked here: a daemon of the app's build is joined). The fake clock never moves: joining a
+//! daemon that is up waits on no timer, so no health deadline races the real socket.
 
-use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::pin::pin;
 use std::sync::Arc;
-use std::task::Poll;
 
 use serde_json::json;
 use tend_app::desktop::daemon::{Unreached, connect};
 use tend_client::{BoardStream, Client};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
-use tend_supervise::{Daemon, POLL, STARTUP, Supervisor};
+use tend_supervise::{Daemon, Supervisor};
 use tend_wire::r#gen::host;
 use tend_wire::r#gen::types::{Empty, HostReleaseInput};
 use tend_wire::next::SessionId;
@@ -90,25 +88,8 @@ async fn serve(server: Server, socket: &Path) -> JoinHandle<()> {
     serving
 }
 
-/// Polls `fut` to completion, letting real socket work run between polls and moving the fake
-/// clock by `POLL` at a time, never further than twice `STARTUP`.
-async fn drive<T>(fw: &FakeWorld, fut: impl Future<Output = T>) -> T {
-    let mut fut = pin!(fut);
-    let ticks = 2 * STARTUP.as_millis() / POLL.as_millis();
-    for _ in 0..ticks {
-        for _ in 0..64 {
-            if let Poll::Ready(value) = futures::poll!(fut.as_mut()) {
-                return value;
-            }
-            tokio::task::yield_now().await;
-        }
-        fw.clock.advance(POLL);
-    }
-    panic!("connect was still waiting at twice STARTUP");
-}
-
 async fn connected(s: &Setup, build: &str) -> Result<(Client, BoardStream), Unreached> {
-    drive(&s.fw, connect(&s.sup, &s.install, &*s.fw.files, BuildId::parse(build).unwrap())).await
+    connect(&s.sup, &s.install, &*s.fw.files, BuildId::parse(build).unwrap()).await
 }
 
 async fn the_app_is_answered(client: &Client) -> bool {
