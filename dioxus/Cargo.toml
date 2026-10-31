@@ -69,6 +69,7 @@ github = { path = "tools/github" }
 plan = { path = "tools/plan" }
 pr = { path = "tools/pr" }
 push = { path = "tools/push" }
+scarf-home = { path = "scarves/home" }
 scarf-pantry = { path = "scarves/pantry" }
 scarf-plan = { path = "scarves/plan" }
 scarf-safety-gate = { path = "scarves/safety-gate" }
