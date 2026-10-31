@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures::future::ready;
 use futures::{FutureExt, Stream, StreamExt};
+use serde_json::json;
 use tend_programs::record::Traffic;
 use tend_programs::{
     Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hand, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
@@ -406,6 +407,35 @@ async fn turn_events_reach_every_subscriber_and_a_switch_to_another_credential_o
     assert_eq!(first.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(second.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(events.switches(), vec![(session, to)]);
+}
+
+#[test]
+fn a_route_keeps_its_credential_by_name_and_reads_back_as_it_was_kept() {
+    // D11 and D6 keep routes in the state document, so a record one build kept must read in the next.
+    let own = plan(None).route;
+    let kept = [
+        (
+            Route { credential: Credential::Home("work".parse().unwrap()), effort: Some("high".parse().unwrap()), ..own.clone() },
+            json!({ "program": "fake", "credential": { "home": "work" }, "model": "provider-a:large", "effort": "high" }),
+        ),
+        (
+            Route { credential: Credential::Tag("spare".parse().unwrap()), model: None, ..own.clone() },
+            json!({ "program": "fake", "credential": { "tag": "spare" }, "model": null, "effort": null }),
+        ),
+        (own, json!({ "program": "fake", "credential": "own", "model": "provider-a:large", "effort": null })),
+    ];
+
+    for (route, json) in kept {
+        assert_eq!(serde_json::to_value(&route).unwrap(), json, "{route:?}");
+        assert_eq!(serde_json::from_value::<Route>(json).unwrap(), route);
+    }
+}
+
+#[test]
+fn a_kept_route_with_a_field_it_does_not_name_does_not_read() {
+    let kept = json!({ "program": "fake", "credential": "own", "model": null, "effort": null, "key": "sk-live-1" });
+
+    assert!(serde_json::from_value::<Route>(kept).is_err());
 }
 
 #[tokio::test]

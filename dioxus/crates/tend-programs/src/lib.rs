@@ -109,8 +109,10 @@ pub struct LaunchPlan {
 }
 
 /// What a conversation runs on: a program, the credential its limits count against, and the model
-/// and effort when the route names them, else the program's own. A launch and a switch carry one.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// and effort when the route names them, else the program's own. A launch and a switch carry one,
+/// and D11 and D6 keep it as it is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Route {
     pub program: ProgramName,
     pub credential: Credential,
@@ -120,7 +122,8 @@ pub struct Route {
 
 /// What a limit counts against, by its name on this machine and never a secret: a home of the
 /// program's own, a tag the program resolves here, or the program's own sign-in.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Credential {
     Home(CredentialName),
     Tag(CredentialName),
