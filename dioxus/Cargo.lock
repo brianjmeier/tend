@@ -6275,6 +6275,7 @@ dependencies = [
  "futures",
  "jiff",
  "merman",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

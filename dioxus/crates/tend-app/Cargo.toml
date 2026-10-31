@@ -28,6 +28,7 @@ tracing.workspace = true
 # The desktop shell and its hold on the daemon; the web build has neither.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jiff.workspace = true
+rustix.workspace = true
 tend-client.workspace = true
 tend-supervise.workspace = true
 tend-update.workspace = true

@@ -1,11 +1,13 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub const SOCKET_ENV: &str = "TEND_APP_SOCKET";
+pub const UNDER_ENV: &str = "TEND_APP_UNDER";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
-    pub socket: PathBuf,
+    /// The folder that holds the install the app and its daemon share: its data and its socket.
+    /// shortcut: required until D32's boot resolves the Rust app's `Install`, as R2's `--under` is.
+    pub under: PathBuf,
     pub self_check: Option<Duration>,
     pub session: Option<String>,
     /// Words the self-check types into the picked session's composer and sends, as the person would.
@@ -13,8 +15,8 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn parse(args: Vec<String>, env_socket: Option<String>) -> Result<Self, String> {
-        let mut socket = env_socket.map(PathBuf::from);
+    pub fn parse(args: Vec<String>, env_under: Option<String>) -> Result<Self, String> {
+        let mut under = env_under.map(PathBuf::from);
         let mut self_check = None;
         let mut session = None;
         let mut say = None;
@@ -22,7 +24,7 @@ impl Options {
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or(format!("{arg} needs a value"));
             match arg.as_str() {
-                "--socket" => socket = Some(PathBuf::from(value()?)),
+                "--under" => under = Some(PathBuf::from(value()?)),
                 "--session" => session = Some(value()?),
                 "--say" => say = Some(value()?),
                 "--self-check" => {
@@ -32,7 +34,7 @@ impl Options {
                 other => return Err(format!("unknown argument {other}")),
             }
         }
-        let socket = socket.ok_or(format!("pass --socket <path> or set {SOCKET_ENV}; there is no default daemon"))?;
-        Ok(Self { socket, self_check, session, say })
+        let under = under.ok_or(format!("pass --under <folder> or set {UNDER_ENV}; there is no default install"))?;
+        Ok(Self { under, self_check, session, say })
     }
 }
