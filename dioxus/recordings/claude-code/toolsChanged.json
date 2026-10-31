@@ -112,7 +112,7 @@
         "item": "toolu_01SitniyfdcBVNKAuBhzJ8Mr",
         "kind": {
           "command": {
-            "line": "ToolSearch {\"max_results\":1,\"query\":\"select:mcp__tend_d1299cda6a5f3fe7__second\"}"
+            "line": "ToolSearch {\"query\":\"select:mcp__tend_d1299cda6a5f3fe7__second\",\"max_results\":1}"
           }
         }
       }
@@ -194,7 +194,7 @@
             "callId": "call-1",
             "name": "command",
             "input": {
-              "line": "ToolSearch {\"max_results\":1,\"query\":\"select:mcp__tend_d1299cda6a5f3fe7__second\"}"
+              "line": "ToolSearch {\"query\":\"select:mcp__tend_d1299cda6a5f3fe7__second\",\"max_results\":1}"
             },
             "state": "failed",
             "output": "PreToolUse:ToolSearch hook error: the gate refused this command"
@@ -233,5 +233,5 @@
       "cursor": "3"
     }
   ],
-  "checksum": "sha256:8987648aab88a0c3845fa4899ee95e771f8a5111894ab22e81c3a1063c0be673"
+  "checksum": "sha256:cfd7cba3731a1732363203cdc29af37108ec169340ea2424c6c3bc0dc74b76f4"
 }
