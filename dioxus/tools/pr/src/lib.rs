@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Answer, Cx, Hand, Refusal, RefusalKind, SessionId, Tool, ToolId, Toolset};
+use tend_sdk::{Allowed, Answer, Cx, Hand, Refusal, RefusalKind, SessionId, Tool, ToolId, Toolset};
 
 pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes};
 pub use report::{FixOutcome, ReviewOutcome};
@@ -209,22 +209,25 @@ pub fn words_verdict(session: &SessionId, quote: &str) -> String {
     format!("{WORDS}{session}: “{quote}”")
 }
 
-/// Whose choice a reviewer request is: the person's own press, their reviewer rule naming every
-/// login, or their words in the caller's own session, as the gate's allow (`checked`) cites them in
-/// `words_verdict`'s form.
+/// Whose choice a reviewer request is: the person's own press or allow once (`checked` by the
+/// person), their reviewer rule naming every login, or their words in the caller's own session, as
+/// the gate's allow cites them in `words_verdict`'s form.
 ///
 /// # Errors
 ///
 /// `Denied` with the ask route when none of these names the reviewers.
-pub fn reviewer_source(who: &Hand, checked: Option<&str>, rulings: &Rulings, pr: u64, reviewers: &[String]) -> Result<String, Refusal> {
+pub fn reviewer_source(who: &Hand, checked: Option<&Allowed>, rulings: &Rulings, pr: u64, reviewers: &[String]) -> Result<String, Refusal> {
     if *who == Hand::Person {
         return Ok("the person's own press".to_owned());
+    }
+    if checked.is_some_and(|allowed| allowed.by == Hand::Person) {
+        return Ok("the person's allow".to_owned());
     }
     if !reviewers.is_empty() && reviewers.iter().all(|login| rulings.reviewers.contains(login)) {
         return Ok("the person's reviewer rule".to_owned());
     }
-    if let (Hand::Session(me), Some(reason)) = (who, checked)
-        && let Some(words) = words_in(reason, me)
+    if let (Hand::Session(me), Some(allowed)) = (who, checked)
+        && let Some(words) = words_in(&allowed.reason, me)
     {
         return Ok(words.to_owned());
     }

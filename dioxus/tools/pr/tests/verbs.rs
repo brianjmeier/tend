@@ -10,7 +10,7 @@ use github::{Ci, ReviewState};
 use pr::{BODY_AT_MOST, Edit, FindQuery, MergeHow, PrRef, Standing, Verdict, reviewer_source, words_verdict};
 use serde_json::{Value, json};
 use tend_sdk::world::{HttpResponse, Method};
-use tend_sdk::{Hand, RefusalKind, SessionId, SettingId};
+use tend_sdk::{Allowed, Hand, RefusalKind, SessionId, SettingId};
 
 fn approved() -> github::PrFacts {
     let mut f = facts();
@@ -261,7 +261,7 @@ fn a_reviewer_request_the_gate_allowed_on_the_callers_own_words_requests_and_rec
     let cx = agent(&garden);
     let Hand::Session(me) = cx.caller().who.clone() else { panic!() };
     let words = words_verdict(&me, "all packs are to be reviewed by tarun");
-    garden.allow(words.clone());
+    garden.allow(words.clone(), safety());
     answer(world, Method::Post, &format!("{REST}/pulls/7/requested_reviewers"), ok(json!({})));
 
     let requested = done(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
@@ -276,9 +276,30 @@ fn the_allow_t12_writes_after_its_reviewers_reason_counts_as_the_words_verdict()
     let words = words_verdict(&me, "ask tarun");
     let checked = format!("Brian asked for it. {words}");
 
-    let source = reviewer_source(&Hand::Session(me), Some(&checked), &common::rulings(), 7, &["tarun".to_owned()]).unwrap();
+    let allowed = Allowed { reason: checked, by: safety() };
+
+    let source = reviewer_source(&Hand::Session(me), Some(&allowed), &common::rulings(), 7, &["tarun".to_owned()]).unwrap();
 
     assert_eq!(source, words);
+}
+
+/// The Safety gate's Tendy, which allows a reviewer request on the person's words.
+fn safety() -> Hand {
+    Hand::Tendy("safety".parse().unwrap())
+}
+
+#[test]
+fn a_reviewer_request_the_person_let_run_once_requests_as_their_allow() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    garden.allow("allowed once", Hand::Person);
+    answer(world, Method::Post, &format!("{REST}/pulls/7/requested_reviewers"), ok(json!({})));
+
+    let requested = done(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
+
+    assert_eq!(requested.fields()["source"], "the person's allow");
+    assert_eq!(body(&writes(world)[0])["reviewers"], json!(["tarun"]));
 }
 
 // traces: T3 test "a lookalike reason is refused with the ask route (UPK-186)"
@@ -298,7 +319,7 @@ fn a_lookalike_allow_or_none_is_refused_with_the_ask_route_and_sends_nothing() {
         let cx = agent(&garden);
         assert_eq!(cx.caller().who, Hand::Session("session-1".parse().unwrap()));
         if let Some(reason) = &checked {
-            garden.allow(reason.clone());
+            garden.allow(reason.clone(), safety());
         }
 
         let refusal = refused(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));

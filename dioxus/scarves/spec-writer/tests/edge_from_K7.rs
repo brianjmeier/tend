@@ -1,13 +1,18 @@
 //! K7's edge on S11: what D11 takes from the Spec writer when it spawns one. D11's `SpawnSpec`
 //! carries the scarf's id (which D6 resolves a ladder for) and the brief's text, written once into
 //! the session's own part. So the scarf must be an agent scarf under its own id, picking only
-//! ticket tools, and the brief it renders must name the ticket it specs and only tools it picks,
-//! or C5 refuses the start before D11 ever records it.
+//! ticket tools. Its brief is its sender's (C5: a scarf writes no brief), and one naming a tool
+//! it does not pick is refused before D11 ever records it.
 
 use futures::executor::block_on;
-use scarf_spec_writer::{brief, scarf};
+use scarf_spec_writer::scarf;
 use tend_sdk::testing::Garden;
-use tend_sdk::{Answer, ScarfId, ToolId, Toolset};
+use tend_sdk::{Answer, Brief, RefusalKind, ScarfId, ToolId, Toolset};
+
+/// A sender's brief for the Spec writer, naming its ticket and a tool it picks.
+fn sent(ticket: &str) -> Brief {
+    Brief::new(format!("Write the spec for ticket {ticket} with `tickets.rows`."))
+}
 
 fn pr_work() -> Vec<Toolset> {
     vec![tickets::toolset(), pr::toolset(), push::toolset(), unblock::toolset(), plan::toolset()]
@@ -45,26 +50,16 @@ fn every_tool_the_spec_writer_picks_is_one_a_pr_work_garden_offers() {
 }
 
 #[test]
-fn the_brief_names_the_ticket_it_specs_and_not_another() {
-    let forty_two = brief("THE-42");
-    let forty_three = brief("THE-43");
+fn a_start_whose_brief_names_a_tool_the_spec_writer_does_not_pick_is_refused_before_d11_records_it() {
+    let worn = scarf();
+    let garden = Garden::new(pr_work(), vec![worn.clone()]);
+    let cx = garden.wear(&worn.id).unwrap();
 
-    assert!(forty_two.text.contains("THE-42"));
-    assert!(!forty_two.text.contains("THE-43"));
-    assert!(forty_three.text.contains("THE-43"));
-}
-
-#[test]
-fn the_brief_names_a_tool_the_spec_writer_picks_and_no_tool_it_does_not() {
-    let picks = scarf().tools;
-    let rendered = brief("THE-42");
-
-    let named: Vec<ToolId> = every_tool().into_iter().filter(|tool| rendered.names(tool)).collect();
-
-    assert!(!named.is_empty(), "the brief names no tool, so the agent cannot file the spec");
-    for tool in &named {
-        assert!(picks.contains(tool), "the brief names {tool}, which the Spec writer does not pick");
+    for tool in every_tool().into_iter().filter(|tool| !worn.tools.contains(tool)) {
+        let answer = block_on(cx.start(&worn.id, Brief::new(format!("Spec THE-42, then call `{tool}`."))));
+        assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{tool}: {answer:?}");
     }
+    assert!(garden.record().starts.is_empty());
 }
 
 #[test]
@@ -73,12 +68,12 @@ fn a_start_of_the_spec_writer_on_its_brief_is_accepted_and_carries_that_text_to_
     let garden = Garden::new(pr_work(), vec![worn.clone()]);
     let cx = garden.wear(&worn.id).unwrap();
 
-    let answer = block_on(cx.start(&worn.id, brief("THE-42")));
+    let answer = block_on(cx.start(&worn.id, sent("THE-42")));
 
     assert!(matches!(answer, Answer::Done(_)), "the start was not accepted: {answer:?}");
     let starts = garden.record().starts;
     assert_eq!(starts.len(), 1);
     assert_eq!(starts[0].scarf, worn.id);
-    assert_eq!(starts[0].brief.text, brief("THE-42").text);
+    assert_eq!(starts[0].brief.text, sent("THE-42").text);
     assert!(!starts[0].brief.text.trim().is_empty());
 }

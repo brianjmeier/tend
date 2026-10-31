@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::Method;
-use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Schema, Tool, ToolId};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Schema, TOOL_DEADLINE, Tool, ToolId};
 
 use crate::report::{Filed, ReportIn, outcomes};
 use crate::{
@@ -216,11 +216,28 @@ struct Claimed {
     since: At,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress {
-    comment: u64,
+    comment: Option<u64>,
     lines: Vec<String>,
+    /// How many of `lines` the comment shows.
+    shown: usize,
+    /// Since when a call writes the comment; it writes every line added meanwhile.
+    writing: Option<At>,
+}
+
+impl Progress {
+    /// The comment and lines to write when the call may write them: none while another call writes
+    /// (until its call's deadline has passed) or once the comment shows every line.
+    fn take_write(&mut self, now: At) -> Option<(Option<u64>, Vec<String>)> {
+        let held = self.writing.is_some_and(|since| now.duration_since(since).unsigned_abs() < TOOL_DEADLINE);
+        if held || self.shown == self.lines.len() {
+            return None;
+        }
+        self.writing = Some(now);
+        Some((self.comment, self.lines.clone()))
+    }
 }
 
 const FIND: &str = "query($owner: String!, $name: String!, $states: [PullRequestState!], $head: String, $base: String) {
@@ -380,23 +397,49 @@ async fn progress(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> 
     let ProgressIn { pr, line } = parse("pr.progress", input)?;
     let pr = scope(rulings, &pr)?;
     let key = format!("{}:{}", pr.key("progress"), hand_words(&cx.caller().who));
-    // shortcut: read then written across the GitHub call, so two progress calls of one caller at once can post two comments; mark the post in an update if callers ever overlap.
-    let kept: Option<Progress> = cx.store().get(&key).and_then(|kept| serde_json::from_value(kept).ok());
-    let mut lines = kept.as_ref().map(|kept| kept.lines.clone()).unwrap_or_default();
-    lines.push(line);
+    let now = || cx.world().clock.wall();
+    let mut write = progress_update(cx, &key, |kept| {
+        kept.lines.push(line);
+        kept.take_write(now())
+    })?;
+    let mut comment = None;
+    while let Some((kept, lines)) = write {
+        let written = write_progress(client, &pr, kept, &lines).await;
+        write = progress_update(cx, &key, |kept| {
+            kept.writing = None;
+            let id = written.as_ref().ok()?;
+            kept.comment = Some(*id);
+            kept.shown = lines.len();
+            kept.take_write(now())
+        })?;
+        comment = Some(written?);
+    }
+    Ok(comment.map_or_else(|| Done::new("comment", "the line joins the comment another call is writing"), |id| Done::new("comment", id)))
+}
+
+/// Changes the caller's kept progress in one store update, answering what `f` answers.
+fn progress_update<T>(cx: &Cx, key: &str, f: impl FnOnce(&mut Progress) -> Option<T>) -> Result<Option<T>, Answer> {
+    let mut f = Some(f);
+    let mut answer = None;
+    cx.store()
+        .update(key, &mut |slot| {
+            let mut kept: Progress = slot.clone().and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default();
+            answer = f.take().and_then(|f| f(&mut kept));
+            *slot = Some(json!(kept));
+        })
+        .map_err(|_| refused(RefusalKind::Gone, "the progress could not be kept: the call ended"))?;
+    Ok(answer)
+}
+
+/// Posts the progress comment, or edits the one posted before, to show `lines`.
+async fn write_progress(client: &Client, pr: &Scoped, comment: Option<u64>, lines: &[String]) -> Result<u64, Answer> {
     let body = json!({ "body": clip(&lines.join("\n"), BODY_AT_MOST) });
-    let comment = match kept {
-        Some(kept) => {
-            rest(client, Method::Patch, &pr.path(&format!("/issues/comments/{}", kept.comment)), Some(body)).await?;
-            kept.comment
-        }
-        None => {
-            let posted = rest(client, Method::Post, &pr.issue("/comments"), Some(body)).await?;
-            posted["id"].as_u64().ok_or_else(|| refused(RefusalKind::Unreachable, "GitHub posted the progress comment without an id"))?
-        }
-    };
-    let _ = cx.store().put(&key, json!(Progress { comment, lines }));
-    Ok(Done::new("comment", comment))
+    if let Some(comment) = comment {
+        rest(client, Method::Patch, &pr.path(&format!("/issues/comments/{comment}")), Some(body)).await?;
+        return Ok(comment);
+    }
+    let posted = rest(client, Method::Post, &pr.issue("/comments"), Some(body)).await?;
+    posted["id"].as_u64().ok_or_else(|| refused(RefusalKind::Unreachable, "GitHub posted the progress comment without an id"))
 }
 
 /// Keeps `input` as the caller's report on its PR, replacing the one it filed before.
@@ -596,5 +639,24 @@ impl Tool for Verb {
 
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
         async move { run(cx, self.0.as_str(), input).await.map_or_else(|answer| answer, Answer::Done) }.boxed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{At, Progress, TOOL_DEADLINE};
+
+    #[test]
+    fn a_progress_mark_holds_until_its_writers_deadline_and_is_free_from_then_on() {
+        let marked = At::UNIX_EPOCH;
+        let mut kept = Progress { comment: Some(9), lines: vec!["rebased".to_owned()], shown: 0, writing: Some(marked) };
+        let before = marked.checked_add(TOOL_DEADLINE.saturating_sub(Duration::from_secs(1))).unwrap();
+        let deadline = marked.checked_add(TOOL_DEADLINE).unwrap();
+
+        assert_eq!(kept.take_write(before), None);
+        assert_eq!(kept.take_write(deadline), Some((Some(9), vec!["rebased".to_owned()])));
+        assert_eq!(kept.writing, Some(deadline));
     }
 }

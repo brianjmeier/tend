@@ -20,7 +20,7 @@ use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Branch, Bytes, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Tool, ToolId, View, Work, run_tool,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, View, Work, run_tool,
 };
 
 const GRAPHQL: &str = "https://api.github.com/graphql";
@@ -228,6 +228,12 @@ impl tend_sdk::Host for Deciding {
     fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()
     }
+    fn end<'a>(&'a self, _: &'a Cx, _: &'a SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
+    }
     fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
         not_here()
     }
@@ -319,7 +325,7 @@ fn a_reviewer_request_the_gate_allowed_on_the_callers_own_words_goes_out() {
     let garden = garden();
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
-    garden.allow(t12_allow("the person asked for this reviewer", &session_of(&cx), "ask alice to review it"));
+    garden.allow(t12_allow("the person asked for this reviewer", &session_of(&cx), "ask alice to review it"), Hand::Tend);
     let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
     assert!(!denied(&answer), "{answer:?}");
     assert_eq!(sent_to(&garden.world().http, Method::Post, "/repos/o/r/pulls/7/requested_reviewers"), 1, "{:?}", garden.world().http.sent());
@@ -330,7 +336,7 @@ fn the_cited_part_alone_as_the_allows_reason_counts_as_the_words_verdict() {
     let garden = garden();
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
-    garden.allow(pr::words_verdict(&session_of(&cx), "ask alice to review it"));
+    garden.allow(pr::words_verdict(&session_of(&cx), "ask alice to review it"), Hand::Tend);
     let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
     assert!(!denied(&answer), "{answer:?}");
     assert_eq!(sent_to(&garden.world().http, Method::Post, "/repos/o/r/pulls/7/requested_reviewers"), 1);
@@ -354,7 +360,7 @@ fn words_another_session_heard_never_let_this_caller_request_a_reviewer() {
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
     let other = garden.wear(&scarf("lander")).unwrap();
-    garden.allow(t12_allow("the person asked for this reviewer", &session_of(&other), "ask alice to review it"));
+    garden.allow(t12_allow("the person asked for this reviewer", &session_of(&other), "ask alice to review it"), Hand::Tend);
     let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
     assert!(denied(&answer), "{answer:?}");
     assert!(garden.world().http.sent().is_empty());
@@ -371,7 +377,7 @@ fn an_allow_reason_that_only_resembles_the_words_verdict_is_denied_and_sends_not
         format!("the reviewer read Brian, in words to {me}, as consent"),
         format!("the person asked. Brian, in words to {me}: “”"),
     ] {
-        garden.allow(reason.clone());
+        garden.allow(reason.clone(), Hand::Tend);
         let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
         assert!(denied(&answer), "{reason:?} let the request through: {answer:?}");
     }
@@ -572,6 +578,12 @@ impl tend_sdk::Host for SideBySide {
     }
     fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()
+    }
+    fn end<'a>(&'a self, _: &'a Cx, _: &'a SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
     }
     fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
         not_here()
