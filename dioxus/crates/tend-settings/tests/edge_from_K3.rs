@@ -256,3 +256,15 @@ async fn a_choice_is_still_there_after_the_daemon_opens_its_state_again() {
     assert_eq!(chosen(&s, &HOME_GARDEN, &MODE), Some(json!("fast")));
     assert_eq!(s.secret(&TOKEN).map(|t| t.expose().to_string()), Some("sk-kept".into()));
 }
+
+#[tokio::test]
+async fn every_scarf_the_grammar_lets_be_named_has_a_fence_settings_can_edit() {
+    let long = ScarfId::parse("c".repeat(125)).unwrap();
+    let long_scarf = Scarf { id: long.clone(), ..scarf() };
+    let s = Settings::new(writer(&World::fake().world).await, &[toolset()], &[long_scarf]);
+
+    let fence = Settings::fence_of(&long).expect("every scarf has one fence (F9)");
+
+    assert!(s.value(&HOME_GARDEN, &fence).is_some());
+    assert!(is_done(&s.write(Scope::Home, &fence, &[], json!({ "allow": [] })).await));
+}
