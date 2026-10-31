@@ -1,18 +1,19 @@
-//! Rule matching for the Safety gate: a gated call classified over the shared rules file (Pi's
-//! `permissions.json`: its `bash` lists for commands, `tend.tend` for Tend's tools), a repository's
-//! own rules that only tighten, a shell chain judged link by link, `denyAbsolute` first.
+//! Rule matching for the Safety gate, ported from the TS Safety's `stations/safety/rules.ts`: a
+//! gated call classified over the shared rules file (Pi's `permissions.json`: its `bash` lists for
+//! commands, `tend.tend` for Tend's tools), a repository's own rules that only tighten a command, a
+//! shell chain judged link by link, `denyAbsolute` first.
 
 mod shell;
 
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tend_sdk::wire::{CheckId, Control, Done};
+use tend_sdk::world::Bytes;
 use tend_sdk::{Answer, BoxFuture, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
-
-pub use shell::links;
 
 const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
@@ -21,16 +22,11 @@ const UNVOUCHED: &str = "Substitution or redirection: a pattern cannot vouch for
 const OWN_RULES: &str = ".pi/permissions.json";
 
 /// One kind's pattern lists.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tiers {
-    #[serde(default)]
     pub allow: Vec<String>,
-    #[serde(default)]
     pub deny: Vec<String>,
-    #[serde(default)]
     pub check: Vec<String>,
-    #[serde(default)]
     pub deny_absolute: Vec<String>,
 }
 
@@ -42,58 +38,72 @@ pub struct Rules {
 }
 
 const TIERS: [&str; 4] = ["allow", "deny", "check", "denyAbsolute"];
-const OTHER_KINDS: [&str; 6] = ["edit", "read", "mcp", "tend", "web", "other"];
+const TEND_KINDS: [&str; 6] = ["edit", "read", "mcp", "tend", "web", "other"];
+
+/// A list of non-blank patterns, or `None`.
+fn patterns(value: &Value) -> Option<Vec<String>> {
+    value.as_array()?.iter().map(|p| p.as_str().filter(|p| !p.trim().is_empty()).map(str::to_owned)).collect()
+}
 
 fn tiers(value: Option<&Value>, at: &str) -> Result<Tiers, String> {
-    match value {
-        None => Ok(Tiers::default()),
-        Some(value) => {
-            let tiers: Tiers = serde_json::from_value(value.clone()).map_err(|error| format!("{at}: {error}"))?;
-            match [&tiers.allow, &tiers.deny, &tiers.check, &tiers.deny_absolute].iter().any(|list| list.iter().any(|p| p.trim().is_empty())) {
-                true => Err(format!("{at} holds an empty pattern")),
-                false => Ok(tiers),
-            }
-        }
+    let Some(value) = value else { return Ok(Tiers::default()) };
+    let tiers = value.as_object().ok_or_else(|| format!("{at} must be an object of pattern lists"))?;
+    if let Some(stray) = tiers.keys().find(|key| !TIERS.contains(&key.as_str())) {
+        return Err(format!("{at} takes allow, deny, check and denyAbsolute, not \"{stray}\""));
     }
+    let list = |tier: &str| tiers.get(tier).map_or(Ok(Vec::new()), |list| patterns(list).ok_or_else(|| format!("{at}.{tier} must be a list of patterns")));
+    Ok(Tiers { allow: list("allow")?, deny: list("deny")?, check: list("check")?, deny_absolute: list("denyAbsolute")? })
 }
 
 impl Rules {
     /// Reads the shared rules file whole: its `bash` lists (other `bash` keys are Pi's own) and
-    /// `tend.tend`; any other key of `tend` must be a kind Pi knows.
+    /// every kind under `tend`, of which a Rust gated call is judged by `tend.tend`.
     ///
     /// # Errors
     ///
     /// Words that name where the file is malformed.
     pub fn decode(file: &Value) -> Result<Rules, String> {
-        let file = file.as_object().ok_or("the rules file must be a JSON object")?;
+        let file = file.as_object().ok_or("The rules file must be a JSON object.")?;
         let bash = match file.get("bash") {
             None => None,
             Some(Value::Object(bash)) => {
-                Some(Value::Object(bash.iter().filter(|(key, _)| TIERS.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>()))
+                Some(Value::Object(bash.iter().filter(|(key, _)| TIERS.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()))
             }
             Some(_) => return Err("bash must be an object of pattern lists".to_owned()),
         };
+        let commands = tiers(bash.as_ref(), "bash")?;
+        let no_kinds = Map::new();
         let tend = match file.get("tend") {
-            None => Map::new(),
-            Some(Value::Object(tend)) => tend.clone(),
+            None => &no_kinds,
+            Some(Value::Object(tend)) => tend,
             Some(_) => return Err("tend must be an object of kinds".to_owned()),
         };
-        if let Some(stray) = tend.keys().find(|kind| !OTHER_KINDS.contains(&kind.as_str())) {
+        if let Some(stray) = tend.keys().find(|kind| !TEND_KINDS.contains(&kind.as_str())) {
             return Err(format!("tend names no kind \"{stray}\""));
         }
-        Ok(Rules { commands: tiers(bash.as_ref(), "bash")?, tools: tiers(tend.get("tend"), "tend.tend")? })
+        for kind in TEND_KINDS {
+            tiers(tend.get(kind), &format!("tend.{kind}"))?;
+        }
+        Ok(Rules { commands, tools: tiers(tend.get("tend"), "tend.tend")? })
     }
 
-    /// The rules a repository's own file adds: its deny, check and absolute deny lists. It never
-    /// allows, so it can only tighten.
-    ///
-    /// # Errors
-    ///
-    /// As `decode`.
-    pub fn narrowing(file: &Value) -> Result<Rules, String> {
-        let own = Rules::decode(file)?;
-        let tighten = |tiers: Tiers| Tiers { allow: Vec::new(), ..tiers };
-        Ok(Rules { commands: tighten(own.commands), tools: tighten(own.tools) })
+    /// A repository's own rules, as TS's `withProject` takes them: the deny, check and absolute
+    /// deny lists of its `bash`, never an allow and nothing for a tool call. `None` when its `bash`
+    /// is not well formed, which leaves the shared rules to decide alone.
+    pub fn narrowing(file: &Value) -> Option<Rules> {
+        let no_bash = Map::new();
+        let bash = match file.as_object()?.get("bash") {
+            None => &no_bash,
+            Some(Value::Object(bash)) => bash,
+            Some(_) => return None,
+        };
+        let list = |key: &str| bash.get(key).map_or(Some(Vec::new()), patterns);
+        list("allow")?;
+        list("pushAllowBranches")?;
+        Some(Rules {
+            commands: Tiers { allow: Vec::new(), deny: list("deny")?, check: list("check")?, deny_absolute: list("denyAbsolute")? },
+            tools: Tiers::default(),
+        })
     }
 }
 
@@ -124,7 +134,8 @@ fn matches(pattern: &str, subject: &str, cwd: Option<&Path>) -> bool {
 }
 
 /// The most specific pattern that matches (a pattern with no `*` outranks any with one); at equal
-/// specificity deny beats check beats allow. An absolute deny that matches outranks them all.
+/// specificity deny beats check beats allow, then the pattern listed first. An absolute deny that
+/// matches outranks them all.
 fn match_of(tiers: &Tiers, subject: &str, cwd: Option<&Path>) -> Option<Classified> {
     if let Some(absolute) = tiers.deny_absolute.iter().find(|p| matches(p, subject, cwd)) {
         return Some(classified(Tier::Deny, format!("Matched absolute deny {absolute}")));
@@ -133,7 +144,7 @@ fn match_of(tiers: &Tiers, subject: &str, cwd: Option<&Path>) -> Option<Classifi
     [(Tier::Allow, &tiers.allow), (Tier::Deny, &tiers.deny), (Tier::Check, &tiers.check)]
         .into_iter()
         .flat_map(|(tier, list)| list.iter().filter(|p| matches(p, subject, cwd)).map(move |p| (specificity(p), tier, p)))
-        .max_by_key(|(score, tier, _)| (*score, *tier))
+        .min_by_key(|(score, tier, _)| Reverse((*score, *tier)))
         .map(|(_, tier, p)| classified(tier, format!("Matched {p}")))
 }
 
@@ -146,23 +157,24 @@ fn stricter(shared: Option<Classified>, narrow: Option<Classified>) -> Option<Cl
     }
 }
 
-fn judged(tiers: &Tiers, narrow: Option<&Tiers>, subject: &str, cwd: Option<&Path>) -> Classified {
-    stricter(match_of(tiers, subject, cwd), narrow.and_then(|n| match_of(n, subject, cwd))).unwrap_or_else(|| classified(Tier::Check, UNMATCHED))
+fn unmatched() -> Classified {
+    classified(Tier::Check, UNMATCHED)
 }
 
 /// What the rules say of `call`. A command is judged link by link: any denied link denies the
 /// chain, any checked link checks it, and only a chain whose every link is allowed is allowed; a
 /// link that substitutes or redirects is never allowed by a pattern. A tool call is judged whole,
-/// as `<tool> <input>`.
+/// as `<tool> <input>`, by the shared rules alone.
 pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>) -> Classified {
     match &call.gated {
-        Gated::Tool { tool, input } => judged(&rules.tools, narrow.map(|n| &n.tools), &format!("{tool} {input}"), None),
+        Gated::Tool { tool, input } => match_of(&rules.tools, &format!("{tool} {input}"), None).unwrap_or_else(unmatched),
         Gated::Command { line, cwd } => {
             let links = shell::links(line);
             let verdicts: Vec<(&String, Classified)> = links
                 .iter()
                 .map(|link| {
-                    let verdict = judged(&rules.commands, narrow.map(|n| &n.commands), link, Some(cwd));
+                    let verdict = stricter(match_of(&rules.commands, link, Some(cwd)), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd))))
+                        .unwrap_or_else(unmatched);
                     match verdict.tier == Tier::Allow && shell::unvouchable(link) {
                         true => (link, classified(Tier::Check, UNVOUCHED)),
                         false => (link, verdict),
@@ -187,34 +199,37 @@ pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>) -> Clas
     }
 }
 
-async fn read_json(cx: &Cx, path: &Path) -> Result<Option<Value>, String> {
+/// The file's bytes, or `None` when there is no file.
+async fn read(cx: &Cx, path: &Path) -> Result<Option<Bytes>, String> {
     match cx.world().files.read(path).await {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| format!("{} is not JSON: {error}", path.display())),
+        Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("{} cannot be read: {error}", path.display())),
     }
 }
 
 /// Classifies `call` over the shared rules file and, for a command, the rules of the repository
-/// it runs in. A repository file that cannot be read checks every call made in it.
+/// it runs in. A repository file that is not JSON or not well formed narrows nothing.
 ///
 /// # Errors
 ///
-/// `Invalid` when the shared rules file is not set, or cannot be read whole.
+/// `Invalid` when the shared rules file is not set or cannot be read whole, or a repository's
+/// file cannot be read.
 pub async fn classify_call(cx: &Cx, call: &GatedCall) -> Result<Classified, Refusal> {
     let invalid = |why: String| Refusal { kind: RefusalKind::Invalid, why };
     let path = cx
         .setting::<Option<String>>(&RULES_FILE)?
         .map(PathBuf::from)
         .ok_or_else(|| invalid(format!("set {RULES_FILE} in Home's settings: the shared rules file")))?;
-    let file = read_json(cx, &path).await.map_err(invalid)?.unwrap_or_else(|| json!({}));
+    let file = match read(cx, &path).await.map_err(invalid)? {
+        Some(bytes) => serde_json::from_slice(&bytes).map_err(|error| invalid(format!("{} is not JSON: {error}", path.display())))?,
+        None => json!({}),
+    };
     let rules = Rules::decode(&file).map_err(|why| invalid(format!("{}: {why}", path.display())))?;
     let Gated::Command { cwd, .. } = &call.gated else { return Ok(classify(call, &rules, None)) };
-    let own = cwd.join(OWN_RULES);
-    match read_json(cx, &own).await.and_then(|file| file.map(|file| Rules::narrowing(&file)).transpose()) {
-        Ok(narrow) => Ok(classify(call, &rules, narrow.as_ref())),
-        Err(why) => Ok(classified(Tier::Check, format!("The repository's own rules cannot be read ({why}), so every call in it is checked."))),
-    }
+    let own = read(cx, &cwd.join(OWN_RULES)).await.map_err(invalid)?;
+    let narrow = own.and_then(|bytes| serde_json::from_slice(&bytes).ok()).and_then(|file: Value| Rules::narrowing(&file));
+    Ok(classify(call, &rules, narrow.as_ref()))
 }
 
 #[derive(Deserialize)]

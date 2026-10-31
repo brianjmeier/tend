@@ -17,21 +17,21 @@ pub fn glob(pattern: &str, subject: &str) -> bool {
     rest.len() >= last.len() && rest.ends_with(last)
 }
 
-/// The end of a harmless redirection starting at `at` (`2>&1`, `>/dev/null`, `&>/dev/null`), if one does.
+/// The end of a harmless redirection starting at `at` (`2>&1`, `>/dev/null`, `&>/dev/null`), if one
+/// does. It is harmless only as a whole word: what follows must end the word as the shell ends it.
 fn harmless_at(text: &str, at: usize) -> Option<usize> {
-    let rest = &text[at..];
-    let spaced = rest.len() - rest.trim_start().len();
-    let body = &rest[spaced..];
+    let body = text[at..].trim_start();
     let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let after_fd = &body[digits(body)..];
-    if let Some(target) = after_fd.strip_prefix(">&") {
-        let n = digits(target);
-        return (n > 0).then(|| at + rest.len() - target.len() + n);
-    }
-    let unamped = body.strip_prefix('&').unwrap_or(body);
-    let redirect = unamped[digits(unamped)..].strip_prefix('>')?;
-    let null = redirect.trim_start().strip_prefix("/dev/null")?;
-    Some(at + rest.len() - null.len())
+    let tail = match after_fd.strip_prefix(">&") {
+        Some(target) if digits(target) > 0 => &target[digits(target)..],
+        Some(_) => return None,
+        None => {
+            let unamped = body.strip_prefix('&').unwrap_or(body);
+            unamped[digits(unamped)..].strip_prefix('>')?.trim_start().strip_prefix("/dev/null")?
+        }
+    };
+    (tail.is_empty() || tail.starts_with([' ', '\t', '\n', ';', '|', '&', ')'])).then_some(text.len() - tail.len())
 }
 
 fn without_harmless(text: &str) -> String {
@@ -51,7 +51,7 @@ fn without_harmless(text: &str) -> String {
 }
 
 /// The pieces between unquoted separators; `None` when quoting cannot be trusted to keep them
-/// apart (a quote spanning a line, ANSI-C quoting, an unclosed quote).
+/// apart (a quote spanning a line, ANSI-C or locale quoting, an unclosed quote).
 fn unquoted_pieces(command: &str) -> Option<Vec<String>> {
     let mut pieces = Vec::new();
     let mut piece = String::new();
@@ -62,7 +62,7 @@ fn unquoted_pieces(command: &str) -> Option<Vec<String>> {
         if quote.is_some() && (rest.starts_with(['\r', '\n']) || rest.starts_with("\\\n") || rest.starts_with("\\\r")) {
             return None;
         }
-        if quote.is_none() && rest.starts_with("$'") {
+        if quote.is_none() && (rest.starts_with("$'") || rest.starts_with("$\"")) {
             return None;
         }
         let mut step = c.len_utf8();

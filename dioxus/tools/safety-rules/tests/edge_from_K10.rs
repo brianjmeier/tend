@@ -95,8 +95,10 @@ fn classify_call_with_no_rules_file_is_refused_naming_the_setting_never_a_panic(
     assert!(refusal.why.contains("safety.rulesFile"), "{}", refusal.why);
 }
 
+/// T11 ports TS's `withProject`: a repository file that is not JSON narrows nothing, so the shared
+/// rules decide alone (it only ever tightens, and the agent can write it anyway).
 #[test]
-fn classify_call_checks_every_call_in_a_repository_whose_own_rules_cannot_be_read() {
+fn classify_call_judges_by_the_shared_rules_alone_in_a_repository_whose_own_rules_are_not_json() {
     let garden = garden();
     garden.choose(parse("safety.rulesFile"), json!("/rules/permissions.json"));
     write(&garden, "/rules/permissions.json", r#"{ "bash": { "allow": ["ls*"] } }"#);
@@ -105,7 +107,7 @@ fn classify_call_checks_every_call_in_a_repository_whose_own_rules_cannot_be_rea
 
     let classified = classify_call(&cx, &command("ls")).now_or_never().expect("classify answers without waiting").unwrap();
 
-    assert_eq!(classified.tier, Tier::Check, "{classified:?}");
+    assert_eq!(classified.tier, Tier::Allow, "{classified:?}");
 }
 
 #[test]
