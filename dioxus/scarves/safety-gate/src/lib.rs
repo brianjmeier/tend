@@ -417,6 +417,17 @@ async fn reviewers(cx: &Cx, session: &SessionId, state: &WorkState) -> Result<()
     }
 }
 
+/// On a (re)start, ends the reviewer of every session that left the roster while the gate was down,
+/// since D24 never replays the changes a Tendy missed.
+async fn catch_up(cx: &Cx) -> Result<(), Refusal> {
+    let roster = cx.roster();
+    let kept = cx.store().keys().into_iter().filter_map(|key| key.strip_prefix("reviewer:")?.parse::<SessionId>().ok());
+    for session in kept.filter(|session| roster.get(session).is_none()).collect::<Vec<_>>() {
+        retire(cx, &session).await?;
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy)]
 enum Which {
     Check,
@@ -436,7 +447,7 @@ impl Rule for GateRule {
     fn wakes_on(&self) -> &[EventKind] {
         match self.0 {
             Which::Check => &[EventKind::Judge],
-            Which::Reviewers => &[EventKind::SessionChanged],
+            Which::Reviewers => &[EventKind::Started, EventKind::SessionChanged],
         }
     }
 
@@ -445,6 +456,7 @@ impl Rule for GateRule {
             let ran = match event {
                 Event::Judge(call) => check(cx, call).await,
                 Event::SessionChanged { session, state } => reviewers(cx, &session, &state).await,
+                Event::Started => catch_up(cx).await,
                 _ => Ok(()),
             };
             ran.map_or_else(Outcome::Failed, |()| Outcome::Settled)

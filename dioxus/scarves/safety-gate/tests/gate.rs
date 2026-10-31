@@ -299,6 +299,22 @@ fn a_session_that_leaves_the_roster_has_its_reviewer_ended_and_forgotten() {
 }
 
 #[test]
+fn a_gate_that_starts_again_ends_only_the_reviewers_whose_sessions_left_while_it_was_down() {
+    let gate = Gate::new();
+    let left = gate.session("worker", None);
+    let stays = gate.session("worker", None);
+    let (left_reviewer, stays_reviewer) = (gate.reviewer_of(&left), gate.reviewer_of(&stays));
+    gate.garden.roster().remove(&left);
+    assert_eq!(gate.emit(Event::Started), Outcome::Settled);
+    let ends: Vec<SessionId> = gate.garden.record().ends.into_iter().map(|(ended, _)| ended).collect();
+    assert_eq!(ends, vec![left_reviewer]);
+    let (held, _) = gate.command(&stays, "make deploy a");
+    assert!(gate.check_mail(&stays, &held).contains("make deploy a"), "the staying session keeps its reviewer");
+    assert_eq!(gate.reviewer_of(&stays), stays_reviewer);
+    assert_eq!(gate.reviewers().len(), 2, "no reviewer was started again");
+}
+
+#[test]
 fn when_no_reviewer_can_start_checks_fail_closed_and_the_session_hears_it_once() {
     let gate = Gate::with(false);
     let (agent, started) = gate.session_told("worker", None);
