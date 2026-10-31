@@ -350,7 +350,7 @@ async fn a_spawned_session_is_found_by_its_id_or_its_callsign_and_got_by_its_id_
 #[tokio::test]
 async fn a_child_is_on_the_roster_under_its_parent_the_moment_spawn_answers() {
     let bench = Bench::new().await;
-    let parent = bench.spawn(coder("lead it")).await;
+    let parent = bench.spawn(coder("start a reviewer")).await;
     let mut roster = bench.lookup().watch();
     roster.mark_unchanged();
 
