@@ -688,3 +688,84 @@ fn one_callers_two_reports_side_by_side_keep_one_report_the_later_replacing_the_
     assert!(matches!(first, Answer::Done(_)) && matches!(second, Answer::Done(_)), "{first:?} / {second:?}");
     assert_eq!(replaced, 1, "{first:?} / {second:?}");
 }
+
+// --- Step 2 recheck: the typed allow D3 hands on, and progress lines side by side -------------
+
+#[test]
+fn the_persons_allow_once_of_a_refused_request_lets_the_sessions_retry_go_out_without_words() {
+    let garden = garden();
+    script_github(&garden.world().http, &[]);
+    let cx = garden.wear(&scarf("lander")).unwrap();
+    garden.allow("allowed once", Hand::Person, None);
+    let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
+    assert!(!denied(&answer), "the person's allow-once is their choice, yet the retry was refused: {answer:?}");
+    assert_eq!(sent_to(&garden.world().http, Method::Post, "/repos/o/r/pulls/7/requested_reviewers"), 1);
+}
+
+#[test]
+fn a_request_on_the_callers_own_words_answers_with_the_words_it_rests_on() {
+    let garden = garden();
+    script_github(&garden.world().http, &[]);
+    let cx = garden.wear(&scarf("lander")).unwrap();
+    garden.allow("the person asked for this reviewer", Hand::Tend, heard(&session_of(&cx), "ask alice to review it"));
+    let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
+    let Answer::Done(done) = &answer else { panic!("expected the request to go out: {answer:?}") };
+    let recorded = Value::Object(done.fields().clone()).to_string();
+    assert!(recorded.contains("ask alice to review it"), "the request does not record its source: {recorded}");
+}
+
+#[test]
+fn words_heard_with_another_sessions_id_never_count_even_when_the_reason_names_the_caller() {
+    let garden = garden();
+    script_github(&garden.world().http, &[]);
+    let cx = garden.wear(&scarf("lander")).unwrap();
+    let other = garden.wear(&scarf("lander")).unwrap();
+    let reason = format!("Brian, in words to {}: “ask alice to review it”", session_of(&cx));
+    garden.allow(reason, Hand::Tend, heard(&session_of(&other), "ask alice to review it"));
+    let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
+    assert!(denied(&answer), "{answer:?}");
+    assert!(garden.world().http.sent().is_empty());
+}
+
+fn comment_writes(http: &FakeHttp) -> Vec<String> {
+    http.sent()
+        .iter()
+        .filter(|req| {
+            let url = req.url.split('?').next().unwrap_or_default();
+            (req.method == Method::Post && url.ends_with("/repos/o/r/issues/7/comments"))
+                || (req.method == Method::Patch && url.ends_with("/repos/o/r/issues/comments/99"))
+        })
+        .map(|req| String::from_utf8_lossy(&req.body).into_owned())
+        .collect()
+}
+
+#[test]
+fn one_callers_progress_lines_side_by_side_both_reach_the_one_comment() {
+    let fake = FakeWorld::new();
+    script_github(&fake.http, &[]);
+    let host = Arc::new(SideBySide::new(&managed()));
+    let cx = side_by_side(&host, "session-1", &fake);
+    let (first, second) = block_on(join(pr::progress(&cx, &pr7(), "rebased on main"), pr::progress(&cx, &pr7(), "pushed the fix")));
+    assert!(!matches!(first, Answer::Refused(_)) && !matches!(second, Answer::Refused(_)), "{first:?} / {second:?}");
+    let writes = comment_writes(&fake.http);
+    let last = writes.last().expect("no progress comment was written");
+    assert!(last.contains("rebased on main") && last.contains("pushed the fix"), "a line D3 ran side by side was lost: {writes:?}");
+}
+
+#[test]
+fn two_sessions_progress_lines_side_by_side_each_keep_their_own_comment() {
+    let fake = FakeWorld::new();
+    script_github(&fake.http, &[]);
+    fake.http.respond(Method::Post, format!("{REST}/repos/o/r/issues/7/comments"), Ok(ok(201, json!({ "id": 98, "body": "" }))));
+    let host = Arc::new(SideBySide::new(&managed()));
+    let a = side_by_side(&host, "session-1", &fake);
+    let b = side_by_side(&host, "session-2", &fake);
+    let (first, second) = block_on(join(pr::progress(&a, &pr7(), "rebased on main"), pr::progress(&b, &pr7(), "pushed the fix")));
+    assert!(!matches!(first, Answer::Refused(_)) && !matches!(second, Answer::Refused(_)), "{first:?} / {second:?}");
+    assert_eq!(sent_to(&fake.http, Method::Post, "/repos/o/r/issues/7/comments"), 2, "{:?}", fake.http.sent());
+    let writes = comment_writes(&fake.http);
+    assert!(
+        writes.iter().all(|body| !(body.contains("rebased on main") && body.contains("pushed the fix"))),
+        "one session's line reached another's comment: {writes:?}"
+    );
+}
