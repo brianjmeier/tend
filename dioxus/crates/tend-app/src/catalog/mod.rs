@@ -37,8 +37,9 @@ use dioxus::prelude::*;
 use tend_view::Own;
 use tend_wire::next::View;
 
-/// Draws `view`. An entry reads the app's live data and the open board's path from the context the
-/// app root provides (`use_context::<Signal<tend_view::Data>>()`, `Signal<tend_view::BoardPath>`):
+/// Draws `view`. An entry reads the app's live data, the open board's path, the composer's ports
+/// and the wall clock from the context the app root provides (`use_context::<Signal<tend_view::Data>>()`,
+/// `Signal<tend_view::BoardPath>`, `conversation::composer::ComposerPorts`, `Arc<dyn tend_world::Clock>`):
 /// a face finds its session's state, callsign and scarf in the data, and an `Opens` press opens its
 /// board on the path.
 #[component]

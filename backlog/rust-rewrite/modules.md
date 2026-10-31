@@ -771,8 +771,8 @@ pub struct DrawnPage { pub session: SessionId, pub page: PageId, pub body: PageB
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;   // signature only; A2 builds it; `now` is the wall time the data's own times (`answer_by`, `since`) are read against
 #[component] pub fn Show(view: View) -> Element;                                         // match with one arm per entry; each arm calls a stub in its own file
 #[component] pub fn ShowOwn(own: Own) -> Element;                                        // match with one arm per own region; each arm calls a stub (`ShowGardens`, `ShowAsks { asker }`, …) in the file its owner's card names; its root carries `data-own` naming the region, as an entry's carries `data-view`
-// An entry or own region reads the app's live data from `Signal<Data>` and the open board's path from A2's `Signal<BoardPath>`, which the app root (R1) provides as Dioxus context and the catalog test provides too (`use_context`, so tend-app depends on tend-view):
-// a face finds its session in `Data.agents` (state through A2's `resolve`, callsign, scarf) and its scarf in `Data.scarves` (slot, name); an `Opens` press opens its board on the path
+// An entry or own region reads the app's live data from `Signal<Data>`, the open board's path from A2's `Signal<BoardPath>`, A11's `ComposerPorts` and the app's wall clock as C3's `Arc<dyn Clock>`, which the app root (R1) provides as Dioxus context and the catalog test provides too (`use_context`, so tend-app depends on tend-view):
+// a face finds its session in `Data.agents` (state through A2's `resolve`, callsign, scarf) and its scarf in `Data.scarves` (slot, name); an `Opens` press opens its board on the path; the conversation entry mounts A11's `Composer`; a time-left bar and Undo read the wall clock
 ```
 
 - `crates/tend-view (types), tend-app/src/catalog/ stubs, fixtures/templates.json` · depends on C2 · old app slice 2

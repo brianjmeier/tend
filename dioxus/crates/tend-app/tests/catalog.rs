@@ -1,12 +1,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
 use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
 use dioxus::prelude::*;
 use tend_app::board::{Board, BoardProps};
+use tend_app::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
 use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
 use tend_view::fixture::templates;
-use tend_view::{BoardPath, Data, Filled, Own, Shown};
+use tend_view::{BoardPath, Data, Filled, Own, SessionId, Shown};
 use tend_wire::next::{Card, Heading, List, Row, Stack, View};
+use tend_world::{Clock, FakeWorld};
 
 const VIEWS: &str = include_str!("../../tend-wire/fixtures/next/view.json");
 
@@ -24,11 +30,33 @@ fn with_nested(view: View) -> Vec<View> {
     std::iter::once(view).chain(nested.into_iter().flat_map(with_nested)).collect()
 }
 
+/// A daemon that refuses every turn: an entry's own tests drive the turns it takes.
+struct Refusing;
+
+impl Turns for Refusing {
+    fn prompt<'a>(&'a self, _session: &'a SessionId, _words: &'a str) -> Call<'a, ()> {
+        Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+    }
+
+    fn stop<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<String>> {
+        Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+    }
+}
+
 /// `dom` rendered under the root contexts the app root provides.
 fn rendered(mut dom: VirtualDom) -> VirtualDom {
+    let world = FakeWorld::new().world;
+    let ports = ComposerPorts {
+        turns: Rc::new(Refusing),
+        drafts: draft_store(world.files, PathBuf::from("/app/drafts")),
+        clock: world.clock.clone(),
+        timers: world.timers,
+    };
     let (data, path) = dom.in_scope(ScopeId::ROOT, || (Signal::new(Data::fixture()), Signal::new(BoardPath::home())));
     dom.provide_root_context(data);
     dom.provide_root_context(path);
+    dom.provide_root_context(ports);
+    dom.provide_root_context(world.clock);
     dom.rebuild_in_place();
     dom
 }
@@ -160,13 +188,13 @@ fn a_board_draws_an_own_region_through_its_own_component_and_an_entry_through_sh
 
 #[component]
 fn ReadsTheRootContexts() -> Element {
-    let _read = (use_context::<Signal<Data>>(), use_context::<Signal<BoardPath>>());
+    let _read = (use_context::<Signal<Data>>(), use_context::<Signal<BoardPath>>(), use_context::<ComposerPorts>(), use_context::<Arc<dyn Clock>>());
     rsx! {
         div { "data-view": "reader" }
     }
 }
 
 #[test]
-fn an_entry_reads_the_apps_data_and_the_open_board_path_from_the_root_context() {
+fn an_entry_reads_the_apps_data_the_open_board_path_the_composers_ports_and_the_wall_clock_from_the_root_context() {
     assert_eq!(kinds(&rendered(VirtualDom::new(ReadsTheRootContexts))), ["reader"]);
 }
