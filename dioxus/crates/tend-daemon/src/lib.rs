@@ -250,8 +250,8 @@ impl McpTools for SessionTools {
     }
 }
 
-/// The verbs no module owns yet: hand-offs (D20), starts (D11), asks and their withdrawals (D27),
-/// mail (D26), draws (D21) and monitors (D23).
+/// The verbs no module owns yet: hand-offs (D20), starts and ends (D11), asks and their withdrawals
+/// (D27), mail (D26), draws (D21) and monitors (D23).
 struct Unwired;
 
 impl Verbs for Unwired {
@@ -259,6 +259,7 @@ impl Verbs for Unwired {
         let owner = match verb {
             Verb::HandOff { .. } => "a hand-off waits on D20",
             Verb::Start { .. } => "a start waits on D11",
+            Verb::End { .. } => "an end waits on D11",
             Verb::Ask(_) => "an ask waits on D27",
             Verb::Withdraw { .. } => "a withdrawal waits on D27",
             Verb::Mail { .. } => "a mail waits on D26",

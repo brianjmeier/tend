@@ -228,6 +228,10 @@ impl Host for RunHost {
         self.hand_on(cx, format!("starting {scarf}"), Verb::Start { scarf: scarf.clone(), brief })
     }
 
+    fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("ending {session}"), Verb::End { session: session.clone(), why })
+    }
+
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, "asking the person".to_owned(), Verb::Ask(ask))
     }

@@ -42,6 +42,9 @@ impl tend_sdk::Host for Asks {
     fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
         elsewhere()
     }
+    fn end<'a>(&'a self, _: &'a Cx, _: &'a SessionId, _: String) -> BoxFuture<'a, Answer> {
+        elsewhere()
+    }
     fn ask<'a>(&'a self, _: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
         let mut asked = self.asked.lock().unwrap();
         asked.push(ask);

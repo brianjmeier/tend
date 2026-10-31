@@ -163,6 +163,9 @@ impl tend_sdk::Host for Runtime {
         self.started.fetch_add(1, Ordering::SeqCst);
         ready(Answer::Done(Done::new("started", "session-77"))).boxed()
     }
+    fn end<'a>(&'a self, _: &'a Cx, _: &'a SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn ask<'a>(&'a self, _: &'a Cx, _: Ask) -> BoxFuture<'a, Answer> {
         not_here()
     }

@@ -56,6 +56,7 @@ pub trait Host: Send + Sync {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer>;
     fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer>;
+    fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer>;
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer>;
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer>;
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer>;
@@ -187,6 +188,12 @@ impl Cx {
 
     pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer {
         self.act(|host| host.start(self, scarf, brief)).await
+    }
+
+    /// Ends `session`, saying why: only the hand that started it ends it, and any other is refused
+    /// `Denied`; one that has ended already is `Gone`.
+    pub async fn end(&self, session: &SessionId, why: String) -> Answer {
+        self.act(|host| host.end(self, session, why)).await
     }
 
     /// Asks the person `ask`, which is its asker's own: `ask.from` is this caller, a session or a

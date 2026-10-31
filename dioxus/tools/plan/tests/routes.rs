@@ -94,6 +94,9 @@ impl Host for Plans {
         }
         .boxed()
     }
+    fn end<'a>(&'a self, _: &'a Cx, _: &'a SessionId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn ask<'a>(&'a self, _: &'a Cx, _: Ask) -> BoxFuture<'a, Answer> {
         not_here()
     }

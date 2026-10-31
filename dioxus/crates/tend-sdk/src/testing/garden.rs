@@ -1,6 +1,6 @@
 //! A fake garden: real tool crates and scarves running over a scripted world with a manual clock,
-//! recording what its Tendies ask, withdraw, mail, draw, hand off, start, monitor, push, squash and
-//! judge.
+//! recording what its Tendies ask, withdraw, mail, draw, hand off, start, end, monitor, push, squash
+//! and judge.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -83,6 +83,8 @@ pub struct Record {
     pub draws: Vec<Drawn>,
     pub hand_offs: Vec<HandedOff>,
     pub starts: Vec<Started>,
+    /// Each session its starter ended, with why.
+    pub ends: Vec<(SessionId, String)>,
     pub monitors: Vec<(MonitorId, MonitorSpec)>,
     pub pushes: Vec<(Hand, Push)>,
     pub squashes: Vec<Squashed>,
@@ -372,6 +374,22 @@ impl Host for Grounds {
 
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
         ready(self.start_now(cx, scarf, brief)).boxed()
+    }
+
+    /// Ends a session the caller started, which the roster then lists no more.
+    fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer> {
+        let mut state = lock(&self.state);
+        let started = state.record.starts.iter().any(|start| &start.session == session && start.by == cx.caller().who);
+        let answer = match (started, self.roster.roster().get(session).is_some()) {
+            (false, _) => refused(RefusalKind::Denied, format!("{session} is its starter's to end")),
+            (true, false) => refused(RefusalKind::Gone, format!("{session} has ended already")),
+            (true, true) => {
+                self.roster.remove(session);
+                state.record.ends.push((session.clone(), why));
+                Answer::Done(Done::new("ended", session.as_str()))
+            }
+        };
+        ready(answer).boxed()
     }
 
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {

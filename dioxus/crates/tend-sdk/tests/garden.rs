@@ -190,6 +190,24 @@ async fn a_started_session_joins_the_roster_in_its_starters_garden_under_the_ses
 }
 
 #[tokio::test]
+async fn a_starter_ends_a_session_it_started_saying_why_and_no_other_hand_ends_it() {
+    let garden = two_scarves();
+    let (planner, other) = (garden.wear(&scarf("planner")).unwrap(), garden.wear(&scarf("planner")).unwrap());
+    planner.start(&scarf("helper"), Brief::new("Say the hour.")).await;
+    let helper = garden.record().starts[0].session.clone();
+
+    let by_other = other.end(&helper, "Nobody asked for the hour.".to_owned()).await;
+    let by_starter = planner.end(&helper, "The hour was said.".to_owned()).await;
+    let again = planner.end(&helper, "The hour was said.".to_owned()).await;
+
+    assert_eq!(kind(&by_other), Some(&RefusalKind::Denied));
+    assert_eq!(by_starter, Answer::Done(Done::new("ended", helper.as_str())));
+    assert_eq!(kind(&again), Some(&RefusalKind::Gone));
+    assert!(garden.roster().roster().get(&helper).is_none(), "an ended session leaves the roster");
+    assert_eq!(garden.record().ends, vec![(helper, "The hour was said.".to_owned())]);
+}
+
+#[tokio::test]
 async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
     let garden = two_scarves();
     let planner = garden.wear(&scarf("planner")).unwrap();

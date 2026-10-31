@@ -238,6 +238,7 @@ pub trait McpTools: Send + Sync {
 pub enum Verb {
     HandOff { garden: GardenId, to: RoleName, work: Work },
     Start { scarf: ScarfId, brief: Brief },
+    End { session: SessionId, why: String },
     Ask(Ask),
     Withdraw { ask: AskId, why: String },
     Mail { to: SessionId, body: String },
@@ -245,8 +246,8 @@ pub enum Verb {
     Monitor(MonitorSpec),
 }
 
-/// The verbs other modules own: hand-offs, starts, asks, withdrawals, mail, draws and monitors. The
-/// runtime hands each on with its caller as owner state has it (KI-4).
+/// The verbs other modules own: hand-offs, starts, ends, asks, withdrawals, mail, draws and
+/// monitors. The runtime hands each on with its caller as owner state has it (KI-4).
 pub trait Verbs: Send + Sync {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer>;
 }
