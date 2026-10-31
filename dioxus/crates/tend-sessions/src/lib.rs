@@ -15,6 +15,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
+use futures::future::BoxFuture;
+use futures::stream::FuturesUnordered;
 use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
 use tend_programs::{Credential, ProgramName, ResumeToken, Route, TurnEvent, TurnEvents};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
@@ -418,11 +420,6 @@ impl Sessions {
         .await
     }
 
-    /// The roster: every live session.
-    pub fn watch(&self) -> watch::Receiver<Arc<Roster>> {
-        self.roster.subscribe()
-    }
-
     /// What each live session holds, which decides what its calls may touch.
     pub fn owner_state(&self) -> OwnerState {
         let doc = self.doc();
@@ -638,15 +635,25 @@ impl Sessions {
 
     /// Follows every conversation's turns for as long as they are told: its state moves with them,
     /// D6 is asked where it runs next at each turn's end and each refusal, a move is handed back
-    /// through `TurnEvents::switch`, and the route and conversation it lands on are recorded.
+    /// through `TurnEvents::switch`, and the route and conversation it lands on are recorded. A
+    /// switch answers only once it lands, after the turn it was asked in, so its answer is awaited
+    /// beside the events, never before the next one.
     pub async fn follow(&self) {
         let mut events = self.turns.subscribe();
-        while let Some((id, event)) = events.next().await {
-            self.heard(&id, event).await;
+        let mut switches = FuturesUnordered::new();
+        loop {
+            tokio::select! {
+                heard = events.next() => match heard {
+                    Some((id, event)) => switches.extend(self.heard(&id, event).await),
+                    None => return,
+                },
+                Some(()) = switches.next() => {}
+            }
         }
     }
 
-    async fn heard(&self, id: &SessionId, event: TurnEvent) {
+    /// Takes one event in; a switch it asks for comes back for `follow` to await.
+    async fn heard(&self, id: &SessionId, event: TurnEvent) -> Option<BoxFuture<'_, ()>> {
         let moved = match &event {
             TurnEvent::Started => Some(Event::TurnStarted),
             TurnEvent::Ended => Some(Event::TurnEnded),
@@ -654,7 +661,7 @@ impl Sessions {
             TurnEvent::Working => Some(Event::Spoke),
             _ => None,
         };
-        let Ok(Some(record)) = live(&self.doc(), id) else { return };
+        let Ok(Some(record)) = live(&self.doc(), id) else { return None };
         if let Some(moved) = moved
             && let Err(Refused::Unwritten(why)) = self.apply(id, record.version, moved).await
         {
@@ -662,12 +669,12 @@ impl Sessions {
         }
         let route = record.route.clone();
         match event {
-            TurnEvent::Ended => self.route(&record, route, RoutingEvent::Idle).await,
+            TurnEvent::Ended => return self.route(&record, route, RoutingEvent::Idle).await,
             TurnEvent::ModelRefused(refusal) => {
                 if let Err(error) = self.models.mark(&Account::of(&route), &refusal, self.w.clock.wall()).await {
                     tracing::warn!(session = id.as_str(), %error, "a refusal was not marked");
                 }
-                self.route(&record, route, RoutingEvent::Refused(refusal)).await;
+                return self.route(&record, route, RoutingEvent::Refused(refusal)).await;
             }
             TurnEvent::Switched(to) => {
                 self.landed(id, |record| {
@@ -681,17 +688,22 @@ impl Sessions {
             TurnEvent::Resumable(token) => self.landed(id, |record| record.resume = Some(token.0)).await,
             _ => {}
         }
+        None
     }
 
-    /// Asks D6 where the session runs next, and hands a move back to its conversation.
-    async fn route(&self, record: &Record, route: Route, event: RoutingEvent) {
-        let Decision::Move { to, why } = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event) else { return };
+    /// Asks D6 where the session runs next, and hands a move back to its conversation: the switch
+    /// is asked now and answers once it lands.
+    async fn route(&self, record: &Record, route: Route, event: RoutingEvent) -> Option<BoxFuture<'_, ()>> {
+        let Decision::Move { to, why } = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event) else { return None };
         if let Err(error) = self.models.moved(&record.id, &route, &to, &why).await {
             tracing::warn!(session = record.id.as_str(), %error, "a move was not kept");
         }
-        if let Err(refusal) = self.turns.switch(&record.id, to).await {
-            tracing::warn!(session = record.id.as_str(), why = refusal.why, "a move was refused");
-        }
+        let (id, switch) = (record.id.clone(), self.turns.switch(&record.id, to));
+        Some(Box::pin(async move {
+            if let Err(refusal) = switch.await {
+                tracing::warn!(session = id.as_str(), why = refusal.why, "a move was refused");
+            }
+        }))
     }
 
     /// Writes what the conversation reported into the session's record.
