@@ -8,7 +8,7 @@ pub mod options;
 pub mod updater;
 pub mod view;
 
-#[cfg(feature = "desktop")]
+#[cfg(not(target_arch = "wasm32"))]
 pub mod desktop;
 #[cfg(test)]
 mod tokens_test;

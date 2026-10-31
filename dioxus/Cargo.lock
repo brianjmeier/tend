@@ -5885,6 +5885,8 @@ dependencies = [
  "sha2",
  "tempfile",
  "tend-client",
+ "tend-serve",
+ "tend-supervise",
  "tend-update",
  "tend-view",
  "tend-wire",

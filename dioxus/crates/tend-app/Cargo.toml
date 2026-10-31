@@ -9,7 +9,7 @@ workspace = true
 
 [features]
 default = []
-desktop = ["dioxus/desktop", "dep:tokio", "tend-world/real"]
+desktop = ["dioxus/desktop", "tend-world/real"]
 web = ["dioxus/web", "dioxus-primitives/web"]
 
 [dependencies]
@@ -17,22 +17,26 @@ comrak.workspace = true
 dioxus.workspace = true
 dioxus-primitives.workspace = true
 futures.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tend-view.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
-tokio = { workspace = true, optional = true }
 tracing.workspace = true
 
+# The desktop shell and its hold on the daemon; the web build has neither.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jiff.workspace = true
 tend-client.workspace = true
+tend-supervise.workspace = true
 tend-update.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
-serde.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
+tend-serve.workspace = true
+tend-world = { workspace = true, features = ["real"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [[example]]

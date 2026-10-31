@@ -1,0 +1,172 @@
+//! The window around the board: one app per install, its frame kept in the app's own data folder,
+//! ⌘W and the close button hide it, the Dock brings it back, ⌘Q quits, links open in the browser
+//! (Dioxus hands every http, https and mailto navigation to it) and the traffic lights sit inset in
+//! the top bar.
+
+use std::io;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tend_world::{Files, Install, Lock, LockFault};
+use tokio::net::{UnixListener, UnixStream};
+
+/// The window's frame in logical pixels, as the person last left it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Frame {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// A first launch's window, and the smallest one the board lays out in (the TS shell's).
+pub const FIRST: Frame = Frame { x: 120.0, y: 80.0, width: 1280.0, height: 820.0 };
+pub const SMALLEST: (f64, f64) = (780.0, 560.0);
+
+fn frame_file(install: &Install) -> PathBuf {
+    install.data_dir.join("window.json")
+}
+
+/// The frame the app last saved for `install`; a first launch, or a file it cannot read, opens at
+/// [`FIRST`]. A saved frame smaller than [`SMALLEST`] grows to it.
+pub async fn saved_frame(install: &Install, files: &dyn Files) -> Frame {
+    let saved = files.read(&frame_file(install)).await.ok().and_then(|bytes| serde_json::from_slice::<Frame>(&bytes).ok());
+    let frame = saved.unwrap_or(FIRST);
+    Frame { width: frame.width.max(SMALLEST.0), height: frame.height.max(SMALLEST.1), ..frame }
+}
+
+/// Keeps `frame` for the next launch, in the install's own data folder.
+///
+/// # Errors
+/// The file cannot be written.
+pub async fn save_frame(install: &Install, files: &dyn Files, frame: Frame) -> io::Result<()> {
+    files.write_atomic(&frame_file(install), serde_json::to_vec(&frame)?.into()).await
+}
+
+/// This launch's standing among the app's launches on one install.
+pub enum Launch {
+    /// The only one running: it shows the window, and each later launch arrives through `Arrivals`.
+    First(Arrivals),
+    /// Another launch holds the install; it has been told to come forward, and this one ends.
+    Later,
+}
+
+/// Later launches knocking: the first launch brings its window forward on each.
+pub struct Arrivals {
+    listener: UnixListener,
+    _held: Lock,
+}
+
+impl Arrivals {
+    /// Resolves when a later launch arrives.
+    ///
+    /// # Errors
+    /// The socket stopped taking connections.
+    pub async fn next(&self) -> io::Result<()> {
+        self.listener.accept().await.map(drop)
+    }
+}
+
+/// Claims `install` for this launch: the first takes the install's app lock and listens beside
+/// it; a later one knocks there and is told it is `Later`. The system lets the lock go when the
+/// first launch ends, however it ends, so a crash never locks the app out.
+///
+/// # Errors
+/// The lock or the socket cannot be made.
+pub async fn claim(install: &Install, files: &dyn Files) -> io::Result<Launch> {
+    let knock = install.data_dir.join("app.sock");
+    match files.lock(&install.data_dir.join("app.lock"), "app").await {
+        Ok(held) => {
+            files.remove(&knock).await?;
+            Ok(Launch::First(Arrivals { listener: UnixListener::bind(&knock)?, _held: held }))
+        }
+        Err(LockFault::Held { .. }) => {
+            if let Err(error) = UnixStream::connect(&knock).await {
+                tracing::warn!(%error, "the running app is not listening yet; it shows its window when it starts");
+            }
+            Ok(Launch::Later)
+        }
+        Err(LockFault::Io(error)) => Err(error),
+    }
+}
+
+#[cfg(feature = "desktop")]
+pub use window::{come_forward, desktop_config};
+
+#[cfg(feature = "desktop")]
+mod window {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use dioxus::desktop::tao::event::{Event, WindowEvent};
+    use dioxus::desktop::tao::window::Window;
+    use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour};
+    use tend_world::{Files, Install};
+
+    use super::{Arrivals, Frame, SMALLEST, save_frame, saved_frame};
+
+    /// Where the traffic lights sit, as the TS shell placed them beside its top bar.
+    #[cfg(target_os = "macos")]
+    const TRAFFIC_LIGHTS: (f64, f64) = (14.0, 21.0);
+
+    /// The desktop app's config: the window at its saved frame, titled Tend, with the traffic
+    /// lights inset in the top bar; close hides it, the Dock shows it again, and its frame is kept
+    /// in `install`'s data folder each time it hides and when the app quits.
+    pub async fn desktop_config(install: &Install, store: Arc<dyn Files>) -> Config {
+        let frame = saved_frame(install, store.as_ref()).await;
+        let window = WindowBuilder::new()
+            .with_title("Tend")
+            .with_position(LogicalPosition::new(frame.x, frame.y))
+            .with_inner_size(LogicalSize::new(frame.width, frame.height))
+            .with_min_inner_size(LogicalSize::new(SMALLEST.0, SMALLEST.1));
+        #[cfg(target_os = "macos")]
+        let window = {
+            use dioxus::desktop::tao::platform::macos::WindowBuilderExtMacOS;
+            window
+                .with_titlebar_transparent(true)
+                .with_title_hidden(true)
+                .with_fullsize_content_view(true)
+                .with_traffic_light_inset(LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1))
+        };
+        let shown: Rc<RefCell<Option<Arc<Window>>>> = Rc::default();
+        let held = shown.clone();
+        let install = install.clone();
+        Config::new()
+            .with_window(window)
+            .with_close_behaviour(WindowCloseBehaviour::WindowHides)
+            .with_on_window(move |window, _| *held.borrow_mut() = Some(window))
+            .with_custom_event_handler(move |event, _| {
+                let Some(window) = shown.borrow().clone() else { return };
+                match event {
+                    Event::WindowEvent { event: WindowEvent::CloseRequested, .. } | Event::LoopDestroyed => keep(&install, store.as_ref(), &window),
+                    Event::Reopen { has_visible_windows: false, .. } => forward(&window),
+                    _ => {}
+                }
+            })
+    }
+
+    /// Brings the window forward each time a later launch arrives; mount it once, in the root.
+    pub async fn come_forward(arrivals: Arrivals) {
+        while arrivals.next().await.is_ok() {
+            forward(&dioxus::desktop::window().window);
+        }
+    }
+
+    fn forward(window: &Window) {
+        window.set_visible(true);
+        window.set_focus();
+    }
+
+    /// Saves the window's frame now, before it hides or the app ends; the event loop waits on the
+    /// one small write.
+    fn keep(install: &Install, files: &dyn Files, window: &Window) {
+        let scale = window.scale_factor();
+        let (Ok(at), size) = (window.outer_position(), window.inner_size()) else { return };
+        let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+        let frame = Frame { x: at.x, y: at.y, width: size.width, height: size.height };
+        if let Err(error) = futures::executor::block_on(save_frame(install, files, frame)) {
+            tracing::warn!(%error, "the window's frame could not be kept");
+        }
+    }
+}
