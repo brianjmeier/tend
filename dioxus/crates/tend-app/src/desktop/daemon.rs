@@ -6,7 +6,7 @@ use std::fmt;
 use std::io;
 
 use dioxus::prelude::*;
-use tend_client::{Client, ClientError};
+use tend_client::{BoardStream, Client, ClientError};
 use tend_supervise::{SuperviseFault, Supervisor};
 use tend_wire::stream::BuildId;
 use tend_world::{Files, Install};
@@ -18,10 +18,12 @@ pub enum Unreached {
     Down(SuperviseFault),
     /// The daemon's credential for the app could not be read.
     Credential(io::Error),
-    /// The board stream could not be opened, or ended before naming its build.
-    Stream(Option<ClientError>),
+    /// The board stream could not be opened or read.
+    Stream(ClientError),
+    /// The board stream ended before naming its build.
+    NoHello,
     /// The daemon answering the stream runs another build than the app: swapped after `ensure`.
-    Skew { app: BuildId, daemon: String },
+    Skew { app: BuildId, daemon: BuildId },
 }
 
 impl fmt::Display for Unreached {
@@ -29,8 +31,8 @@ impl fmt::Display for Unreached {
         match self {
             Self::Down(fault) => fault.fmt(f),
             Self::Credential(error) => write!(f, "Tend could not read its local service's key: {error}"),
-            Self::Stream(Some(error)) => write!(f, "Tend's local service did not open its board: {error}"),
-            Self::Stream(None) => f.write_str("Tend's local service closed its board before naming its build."),
+            Self::Stream(error) => write!(f, "Tend's local service did not open its board: {error}"),
+            Self::NoHello => f.write_str("Tend's local service closed its board before naming its build."),
             Self::Skew { .. } => f.write_str("Tend’s local service runs a different Tend build. Quit Tend and open it again to replace it."),
         }
     }
@@ -38,23 +40,24 @@ impl fmt::Display for Unreached {
 
 impl std::error::Error for Unreached {}
 
-/// The person's client to a daemon of `build`: `sup` brings one up, the client sends the
-/// credential that daemon keeps for the app at `install`'s `app_credential`, and the board
-/// stream's `hello` must name `build`. One attempt; the shell calls it at launch and again when its stream ends.
+/// The person's client to a daemon of `build` and its board stream: `sup` brings one up, the client
+/// sends the credential that daemon keeps for the app at `install`'s `app_credential`, and the
+/// stream's `hello` must name `build`. The stream comes back with its first board in `latest()`
+/// (none if it ended there). One attempt; the shell calls it at launch and again when its stream ends.
 ///
 /// # Errors
 /// What [`Unreached`] names.
-pub async fn connect(sup: &Supervisor, install: &Install, files: &dyn Files, build: BuildId) -> Result<Client, Unreached> {
+pub async fn connect(sup: &Supervisor, install: &Install, files: &dyn Files, build: BuildId) -> Result<(Client, BoardStream), Unreached> {
     let socket = sup.ensure().await.map_err(Unreached::Down)?;
     let credential = files.read(&install.app_credential()).await.map_err(Unreached::Credential)?;
-    let credential = String::from_utf8_lossy(&credential);
+    let credential = std::str::from_utf8(&credential).map_err(|error| Unreached::Credential(io::Error::other(error)))?;
     let client = Client::for_app(&socket, credential.trim()).map_err(|error| Unreached::Credential(io::Error::other(error)))?;
-    let mut stream = client.board().await.map_err(|error| Unreached::Stream(Some(error)))?;
-    stream.next().await.map_err(|error| Unreached::Stream(Some(error)))?;
+    let mut stream = client.board().await.map_err(Unreached::Stream)?;
+    stream.next().await.map_err(Unreached::Stream)?;
     match stream.build_id() {
-        Some(named) if named == build.as_str() => Ok(client),
-        Some(named) => Err(Unreached::Skew { app: build, daemon: named.to_owned() }),
-        None => Err(Unreached::Stream(None)),
+        Some(named) if *named == build => Ok((client, stream)),
+        Some(named) => Err(Unreached::Skew { app: build, daemon: named.clone() }),
+        None => Err(Unreached::NoHello),
     }
 }
 

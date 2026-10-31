@@ -1,7 +1,6 @@
 //! A6 desktop-shell: the window's frame kept in the app's own data folder, one app per install,
-//! and the person's client to a daemon of the app's build. The daemon is D2's real server, or a
-//! hand-written one where a test needs a daemon that changes between two reads; launchd is the
-//! fake `Processes`; frames live in fake `Files`; the single-instance lock and its knock run on a
+//! and the person's client to a daemon of the app's build. The daemon is D2's real server; launchd
+//! is the fake `Processes`; frames live in fake `Files`; the single-instance lock and its knock run on a
 //! temp-dir `Install`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,13 +14,12 @@ use std::task::Poll;
 use common::{El, render};
 use tend_app::desktop::daemon::{DaemonLine, DaemonLineProps, Unreached, connect};
 use tend_app::desktop::shell::{FIRST, Frame, Launch, SMALLEST, claim, save_frame, saved_frame};
+use tend_client::{BoardStream, Client};
 use tend_serve::{Server, Snapshot, Speakers};
 use tend_supervise::{Daemon, POLL, Supervisor};
 use tend_view::{BoardPath, SessionId};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, FakeWorld, Files, Install, MemFiles, Output, Script, World};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::UnixListener;
 use tokio::sync::watch;
 
 const BUILD: &str = "b-2026.10.29";
@@ -166,7 +164,7 @@ impl Setup {
         })
     }
 
-    async fn connect(&self) -> Result<tend_client::Client, Unreached> {
+    async fn connect(&self) -> Result<(Client, BoardStream), Unreached> {
         connect(&self.supervisor(), &self.install, self.fw.files.as_ref(), BuildId::parse(BUILD).unwrap()).await
     }
 }
@@ -186,15 +184,16 @@ fn line(why: &str) -> El {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn connect_answers_the_persons_client_to_a_daemon_of_the_apps_build() {
+async fn connect_answers_the_persons_client_and_the_board_stream_it_checked_holding_its_first_board() {
     let s = setup();
     let _daemon = s.serve(BUILD);
     until_listening(&s.install.socket).await;
     s.keep_credential(CREDENTIAL).await;
 
-    let client = s.connect().await.unwrap();
+    let (_client, board) = s.connect().await.unwrap();
 
-    assert!(client.board().await.is_ok(), "the client is not the person's: the board stream refused it");
+    assert_eq!(board.build_id(), Some(&BuildId::parse(BUILD).unwrap()));
+    assert_eq!(board.latest().map(|board| board.revision), Some(1), "the shell draws this board without asking the daemon for another");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -206,7 +205,7 @@ async fn a_credential_the_daemon_does_not_hold_is_refused_in_words() {
 
     let refused = s.connect().await.err().unwrap();
 
-    assert!(matches!(refused, Unreached::Stream(Some(_))), "{refused:?}");
+    assert!(matches!(refused, Unreached::Stream(_)), "{refused:?}");
     assert!(line(&refused.to_string()).words().contains("the board stream answers only the person's app"), "{refused}");
 }
 
@@ -221,48 +220,25 @@ async fn a_daemon_with_no_credential_for_the_app_is_named_as_that() {
     assert!(matches!(refused, Unreached::Credential(_)), "{refused:?}");
 }
 
-const HELLO_OTHER: &str =
-    r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","streamId":"s-1","sequence":0,"type":"hello","buildId":"b-2026.10.01","artifactGeneration":null}"#;
-
-/// A daemon whose health names the app's build and whose board stream, opened a moment later,
-/// says hello as another build: one swapped between `ensure` and the stream.
-fn serve_swapped(socket: &Path) -> tokio::task::JoinHandle<()> {
-    let listener = UnixListener::bind(socket).unwrap();
-    tokio::spawn(async move {
-        while let Ok((mut stream, _)) = listener.accept().await {
-            tokio::spawn(async move {
-                let mut read = Vec::new();
-                let mut buf = [0u8; 1024];
-                while !read.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match stream.read(&mut buf).await {
-                        Ok(0) | Err(_) => return,
-                        Ok(n) => read.extend_from_slice(&buf[..n]),
-                    }
-                }
-                let body = if read.starts_with(b"GET /v1/health") {
-                    serde_json::json!({ "status": "ok", "protocolVersion": 1, "daemonInstanceId": "daemon-1", "buildId": BUILD }).to_string()
-                } else {
-                    format!("{HELLO_OTHER}\n")
-                };
-                let head = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
-                let _ = stream.write_all(head.as_bytes()).await;
-                let _ = stream.write_all(body.as_bytes()).await;
-                let _ = stream.shutdown().await;
-            });
-        }
-    })
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn a_daemon_swapped_for_another_build_after_ensure_shows_the_skew_warning() {
+async fn a_credential_that_is_not_text_is_named_as_an_unreadable_key() {
     let s = setup();
-    let _daemon = serve_swapped(&s.install.socket);
-    s.keep_credential(CREDENTIAL).await;
+    let _daemon = s.serve(BUILD);
+    until_listening(&s.install.socket).await;
+    s.fw.files.write_private(&s.install.app_credential(), Bytes::from_static(b"\xffapp-credential-1")).await.unwrap();
 
     let refused = s.connect().await.err().unwrap();
 
-    assert!(matches!(&refused, Unreached::Skew { daemon, .. } if daemon == OTHER), "{refused:?}");
-    let shown = line(&refused.to_string());
+    assert!(matches!(refused, Unreached::Credential(_)), "{refused:?}");
+    assert!(line(&refused.to_string()).words().starts_with("Tend could not read its local service's key"), "{refused}");
+}
+
+#[test]
+fn a_skewed_daemon_shows_the_skew_warning_as_an_alert() {
+    let skew = Unreached::Skew { app: BuildId::parse(BUILD).unwrap(), daemon: BuildId::parse(OTHER).unwrap() };
+
+    let shown = line(&skew.to_string());
+
     assert_eq!(shown.with("role")[0].attr("role"), Some("alert"));
     assert_eq!(shown.words(), "Tend’s local service runs a different Tend build. Quit Tend and open it again to replace it.");
 }

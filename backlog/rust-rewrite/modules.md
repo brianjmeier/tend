@@ -899,8 +899,9 @@ Sprite atlas, generated keyframes, reduced motion, scarf ring in its slot colour
 Single instance keyed on `dev.tend`, window state in the Rust app's own data directory, close-to-hide, Dock reopen, external links, traffic lights on Dioxus/wry/tao; the supervision crate wired into the app, and the build-skew warning from the stream's `hello`.
 
 ```rust
-pub fn desktop_config(install: &Install, store: Arc<dyn Files>) -> dioxus::desktop::Config;
-pub async fn connect(sup: &Supervisor, build: BuildId) -> Result<Client, Skew>;
+pub async fn desktop_config(install: &Install, store: Arc<dyn Files>) -> dioxus::desktop::Config;   // the saved frame is read through the async `Files`
+pub async fn connect(sup: &Supervisor, install: &Install, files: &dyn Files, build: BuildId) -> Result<(Client, BoardStream), Unreached>;   // the checked stream, its first board in `latest()`; the credential at `install.app_credential()`
+pub enum Unreached { Down(SuperviseFault), Credential(io::Error), Stream(ClientError), NoHello, Skew { app: BuildId, daemon: BuildId } }
 ```
 
 - `tend-app/src/desktop/{shell,daemon}.rs` · depends on N1, C1, C3 · old app slice 0, 15

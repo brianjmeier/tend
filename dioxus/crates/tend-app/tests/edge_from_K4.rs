@@ -289,10 +289,10 @@ mod desktop_shell {
 
         let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
 
-        let client = reached.unwrap_or_else(|why| panic!("connect refused a daemon of the app's build: {why}"));
+        let (client, _checked) = reached.unwrap_or_else(|why| panic!("connect refused a daemon of the app's build: {why}"));
         let mut board = client.board().await.expect("the client connect answers carries the app's credential");
         board.next().await.unwrap();
-        assert_eq!(board.build_id(), Some(BUILD));
+        assert_eq!(board.build_id(), Some(&build(BUILD)));
         assert_eq!(*health.borrow(), Health::Ready, "connect asks N1, so N1's health reads the daemon it joined");
         assert!(!launchd_asked(&s.fw), "joining a running daemon of the app's build never touches launchd");
     }

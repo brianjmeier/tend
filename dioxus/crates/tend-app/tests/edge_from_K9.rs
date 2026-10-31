@@ -14,7 +14,7 @@ use std::task::Poll;
 
 use serde_json::json;
 use tend_app::desktop::daemon::{Unreached, connect};
-use tend_client::Client;
+use tend_client::{BoardStream, Client};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
 use tend_supervise::{Daemon, POLL, STARTUP, Supervisor};
 use tend_wire::r#gen::host;
@@ -107,7 +107,7 @@ async fn drive<T>(fw: &FakeWorld, fut: impl Future<Output = T>) -> T {
     panic!("connect was still waiting at twice STARTUP");
 }
 
-async fn connected(s: &Setup, build: &str) -> Result<Client, Unreached> {
+async fn connected(s: &Setup, build: &str) -> Result<(Client, BoardStream), Unreached> {
     drive(&s.fw, connect(&s.sup, &s.install, &*s.fw.files, BuildId::parse(build).unwrap())).await
 }
 
@@ -149,7 +149,7 @@ async fn connect_to_a_daemon_of_the_apps_build_answers_a_client_the_daemon_serve
     let (_board, watching) = watch::channel(board(1));
     let _d2 = serve(daemon(BUILD, APP, watching), &s.install.socket).await;
 
-    let client = connected(&s, BUILD).await.unwrap();
+    let (client, _board) = connected(&s, BUILD).await.unwrap();
 
     assert!(the_app_is_answered(&client).await, "D2 answers procedures only for the app's credential; connect's client must carry it");
 }
@@ -186,7 +186,7 @@ async fn a_credential_the_daemon_does_not_hold_is_not_a_client() {
 
     let unreached = connected(&s, BUILD).await.err().expect("D2 refuses the board stream to a stranger's bearer");
 
-    assert!(matches!(unreached, Unreached::Stream(Some(_))), "a refused stream, not skew or a client that fails every call: {unreached:?}");
+    assert!(matches!(unreached, Unreached::Stream(_)), "a refused stream, not skew or a client that fails every call: {unreached:?}");
 }
 
 #[tokio::test]
@@ -206,7 +206,7 @@ async fn connect_after_a_daemon_restart_reads_the_credential_that_start_minted()
     write_credential(&s, APP).await;
     let (_board, watching) = watch::channel(board(1));
     let first = serve(daemon(BUILD, APP, watching.clone()), &s.install.socket).await;
-    let before = connected(&s, BUILD).await.unwrap();
+    let (before, _) = connected(&s, BUILD).await.unwrap();
     assert!(the_app_is_answered(&before).await);
 
     first.abort();
@@ -216,21 +216,26 @@ async fn connect_after_a_daemon_restart_reads_the_credential_that_start_minted()
     write_credential(&s, NEXT_APP).await;
     let _second = serve(daemon(BUILD, NEXT_APP, watching), &s.install.socket).await;
 
-    let after = connected(&s, BUILD).await.unwrap();
+    let (after, _) = connected(&s, BUILD).await.unwrap();
 
     assert!(the_app_is_answered(&after).await, "the second start's credential, read again, not the first one kept");
 }
 
 #[tokio::test]
-async fn the_board_stream_connect_reads_its_hello_from_is_let_go_on_the_daemon() {
+async fn the_board_stream_connect_reads_its_hello_from_is_the_one_d2_serves_the_app_and_lets_go_when_it_drops() {
     let s = setup();
     write_credential(&s, APP).await;
     let (board_tx, watching) = watch::channel(board(1));
     let _d2 = serve(daemon(BUILD, APP, watching), &s.install.socket).await;
     let holding = board_tx.receiver_count();
 
-    let _client = connected(&s, BUILD).await.unwrap();
+    let (_client, mut checked) = connected(&s, BUILD).await.unwrap();
     board_tx.send(board(2)).unwrap();
+
+    assert_eq!(checked.next().await.unwrap().map(|board| board.revision), Some(2), "the checked stream carries the next board, not a second whole start");
+    assert_eq!(board_tx.receiver_count(), holding + 1, "connect leaves D2 serving one board subscription: the one it hands back");
+    drop(checked);
+    board_tx.send(board(3)).unwrap();
 
     for _ in 0..10_000 {
         if board_tx.receiver_count() == holding {
@@ -238,5 +243,5 @@ async fn the_board_stream_connect_reads_its_hello_from_is_let_go_on_the_daemon()
         }
         tokio::task::yield_now().await;
     }
-    panic!("D2 still holds {} board subscriptions after connect returned, {holding} before", board_tx.receiver_count());
+    panic!("D2 still holds {} board subscriptions after the checked stream dropped, {holding} before connect", board_tx.receiver_count());
 }

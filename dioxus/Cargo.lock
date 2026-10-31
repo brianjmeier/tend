@@ -6273,13 +6273,16 @@ dependencies = [
  "dioxus",
  "dioxus-primitives",
  "futures",
+ "jiff",
  "merman",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tend-client",
  "tend-serve",
  "tend-supervise",
+ "tend-update",
  "tend-view",
  "tend-wire",
  "tend-world",
@@ -6415,6 +6418,23 @@ dependencies = [
  "tend-repo",
  "tend-world",
  "tokio",
+]
+
+[[package]]
+name = "tend-handover"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "tempfile",
+ "tend-client",
+ "tend-serve",
+ "tend-state",
+ "tend-wire",
+ "tend-world",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
