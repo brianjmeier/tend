@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tend_wire::next::{
     Answer, Answered, Ask, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState, MachineFault,
     MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, Until,
-    View, WorkState,
+    View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -210,6 +210,13 @@ fn an_answer_reads_as_its_done_and_one_that_waits_or_was_refused_comes_back_whol
     assert_eq!(Answer::Done(done.clone()).into_done(), Ok(done));
     assert_eq!(waits.clone().into_done(), Err(waits));
     assert_eq!(refused.clone().into_done(), Err(refused));
+}
+
+#[test]
+fn the_closest_names_are_up_to_three_live_ones_sharing_the_longest_start_first_and_ties_keep_their_order() {
+    assert_eq!(closest("coun", ["echo", "check", "counter", "count"]), ["counter", "count", "check"]);
+    assert_eq!(closest("helpr", ["planner", "helper"]), ["helper", "planner"]);
+    assert!(closest("helpr", []).is_empty());
 }
 
 // traces: C2 keep "A machine fault's words name that machine and the procedure, never the caller's own daemon"

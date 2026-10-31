@@ -103,6 +103,15 @@ pub enum RefusalKind {
     Machine(MachineFault),
 }
 
+/// The names an `Unknown` refusal offers as `closest`: up to three of `live`, those sharing the
+/// longest start with `name` first, ties in the order given.
+pub fn closest<'a>(name: &str, live: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let shared = |other: &str| name.chars().zip(other.chars()).take_while(|(a, b)| a == b).count();
+    let mut ranked: Vec<&str> = live.into_iter().collect();
+    ranked.sort_by_key(|other| std::cmp::Reverse(shared(other)));
+    ranked.into_iter().take(3).map(str::to_owned).collect()
+}
+
 /// A forwarded call's failure as it crosses the wire: the machine, the procedure, why, and how long
 /// the call waited. `id` is the machine's name as `tend_world::MachineId` spells it; this crate
 /// depends on nothing, so it carries the text.

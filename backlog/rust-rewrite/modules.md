@@ -524,6 +524,7 @@ pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }   impl Answe
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
 pub enum Hand { Person, Session(SessionId), Tendy(TendyId), Tend, Machine(String) }   // whose hand did something; a call forwarded over another machine's authenticated link acts as that machine (D10), named as C3's MachineId spells it, as MachineFault's `id` is
 pub enum RefusalKind { Unknown { closest: Vec<String> }, Unreachable, Gone, Denied, Invalid, Machine(MachineFault) }
+pub fn closest<'a>(name: &str, live: impl IntoIterator<Item = &'a str>) -> Vec<String>;   // the names an Unknown refusal offers as `closest`: up to three of `live`, those sharing the longest start with `name` first, ties in the order given
 pub struct MachineFault { pub id: String, pub procedure: String, pub reason: MachineReason, pub waited: Duration }   // a call forwarded to another machine that got no answer; `id` is the machine's name as C3's MachineId spells it; Display is the one wording
 pub enum MachineReason { SignedOut, Unreachable, Refused { why: String }, Deadline }   // Deadline: sent, unanswered in time; it may have run
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }

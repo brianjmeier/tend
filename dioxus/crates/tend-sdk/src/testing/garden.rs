@@ -12,7 +12,7 @@ use futures::future::ready;
 use serde_json::Value;
 use tend_wire::next::{
     Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Setting,
-    SettingId, View,
+    SettingId, View, closest,
 };
 use tend_world::{Branch, FakeWorld, Push};
 
@@ -263,14 +263,6 @@ fn invalid(why: String) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why }
 }
 
-/// Up to three of `names`, those sharing the longest start with `name` first.
-fn nearest<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> Vec<String> {
-    let shared = |other: &str| name.chars().zip(other.chars()).take_while(|(a, b)| a == b).count();
-    let mut ranked: Vec<&str> = names.collect();
-    ranked.sort_by_key(|other| std::cmp::Reverse(shared(other)));
-    ranked.into_iter().take(3).map(str::to_owned).collect()
-}
-
 impl Grounds {
     fn mint<T: FromStr<Err = IdError>>(&self, kind: &str) -> T {
         id(&format!("{kind}-{}", self.minted.fetch_add(1, Ordering::Relaxed) + 1))
@@ -281,7 +273,7 @@ impl Grounds {
     }
 
     fn unknown_scarf(&self, scarf: &ScarfId) -> Refusal {
-        let closest = nearest(scarf.as_str(), self.scarves.keys().map(ScarfId::as_str));
+        let closest = closest(scarf.as_str(), self.scarves.keys().map(ScarfId::as_str));
         Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no scarf is called {scarf}") }
     }
 
@@ -331,7 +323,7 @@ impl Host for Grounds {
             match (picks, self.tools.get(tool)) {
                 (false, _) => refused(RefusalKind::Denied, format!("{scarf} does not pick {tool}")),
                 (true, None) => {
-                    let closest = nearest(tool.as_str(), self.tools.keys().map(ToolId::as_str));
+                    let closest = closest(tool.as_str(), self.tools.keys().map(ToolId::as_str));
                     refused(RefusalKind::Unknown { closest }, format!("no tool is called {tool}"))
                 }
                 (true, Some((set, found))) => {
@@ -369,7 +361,7 @@ impl Host for Grounds {
             Some(_) => refused(RefusalKind::Denied, format!("{ask} is its raiser's to withdraw")),
             None if state.record.asks.iter().any(|raised| &raised.id == ask) => refused(RefusalKind::Gone, format!("{ask} is already answered or withdrawn")),
             None => {
-                let closest = nearest(ask.as_str(), state.open_asks.keys().map(AskId::as_str));
+                let closest = closest(ask.as_str(), state.open_asks.keys().map(AskId::as_str));
                 refused(RefusalKind::Unknown { closest }, format!("no ask {ask} is open"))
             }
         };
@@ -387,7 +379,7 @@ impl Host for Grounds {
                 Answer::Done(done)
             }
             false => {
-                let closest = nearest(to.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
+                let closest = closest(to.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
                 refused(RefusalKind::Unknown { closest }, format!("no session {to} is on the roster"))
             }
         };
@@ -428,7 +420,7 @@ impl Host for Grounds {
         } else if state.record.verdicts.iter().any(|(settled, _)| settled == check) {
             refused(RefusalKind::Gone, format!("check {check} is already settled"))
         } else {
-            let closest = nearest(check.as_str(), state.waiting.iter().map(CheckId::as_str));
+            let closest = closest(check.as_str(), state.waiting.iter().map(CheckId::as_str));
             refused(RefusalKind::Unknown { closest }, format!("no check {check} waits for a verdict"))
         };
         ready(answer).boxed()
