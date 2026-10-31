@@ -5597,6 +5597,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "scarf-safety-gate"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-sdk",
+ "tool-hours",
+ "tool-safety-rules",
+ "tool-verdicts",
+]
+
+[[package]]
+name = "scarf-safety-reviewer"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-sdk",
+ "tool-verdicts",
+]
+
+[[package]]
 name = "scarf-spec-writer"
 version = "0.0.0"
 dependencies = [

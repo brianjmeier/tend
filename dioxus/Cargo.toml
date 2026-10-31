@@ -71,6 +71,8 @@ pr = { path = "tools/pr" }
 push = { path = "tools/push" }
 scarf-pantry = { path = "scarves/pantry" }
 scarf-plan = { path = "scarves/plan" }
+scarf-safety-gate = { path = "scarves/safety-gate" }
+scarf-safety-reviewer = { path = "scarves/safety-reviewer" }
 scarf-spec-writer = { path = "scarves/spec-writer" }
 scarf-tunnels = { path = "scarves/tunnels" }
 scarf-upkeep = { path = "scarves/upkeep" }

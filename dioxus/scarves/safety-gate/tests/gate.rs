@@ -1,0 +1,385 @@
+//! The Safety gate's code Tendy in a fake garden running the real rules (T11), verdicts (T12) and
+//! hours (T1): each judge event either settles its check from code or reaches the calling session's
+//! own reviewer by mail. Reviewers start as their sessions start working, and the test puts each on
+//! the roster as the sessions module would.
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use futures::executor::block_on;
+use serde_json::{Value, json};
+use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::world::Bytes;
+use tend_sdk::{Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, ScarfId, SessionId, ToolId, Verdict, WorkState};
+
+fn id<T: std::str::FromStr>(text: &str) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    text.parse().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+const RULES: &str = r#"{
+  "bash": { "allow": ["ls *", "git status"], "deny": ["rm -rf *"], "check": ["make deploy *"] },
+  "tend": { "tend": { "allow": ["board.*"], "check": ["pr.*"] } }
+}"#;
+
+fn working() -> WorkState {
+    WorkState::Working { verb: "working".to_owned() }
+}
+
+struct Gate {
+    garden: Garden,
+    /// The gate's own context: the judging scarf's, acting as Tend.
+    tendy: Cx,
+    checks: Cell<u32>,
+}
+
+impl Gate {
+    fn new() -> Gate {
+        Gate::with(true)
+    }
+
+    /// A garden whose reviewer scarf exists only when `reviewers` is true.
+    fn with(reviewers: bool) -> Gate {
+        let mut scarves = vec![scarf_safety_gate::scarf(), fixture::scarf("worker", &[], Vec::new())];
+        if reviewers {
+            scarves.push(fixture::scarf("safety-reviewer", &["safety.verdict", "safety.askBrianSaid", "safety.brianSaid"], Vec::new()));
+        }
+        let garden = Garden::new(vec![tool_safety_rules::toolset(), tool_verdicts::toolset(), tool_hours::toolset()], scarves);
+        garden.world().env.set("HOME", "/home/me");
+        garden.choose(id("safety.rulesFile"), json!("/rules.json"));
+        let tendy = garden.wear_as(&id("safety-gate"), Hand::Tend).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let gate = Gate { garden, tendy, checks: Cell::new(0) };
+        gate.rules(RULES);
+        gate
+    }
+
+    fn rules(&self, text: &str) {
+        block_on(self.garden.world().world.files.write_atomic(Path::new("/rules.json"), Bytes::from(text.to_owned())))
+            .unwrap_or_else(|error| panic!("{error}"));
+    }
+
+    fn emit(&self, event: Event) -> Outcome {
+        let outcomes = block_on(self.garden.emit(&self.tendy, event));
+        let [(_, outcome)] = outcomes.as_slice() else { panic!("one rule wakes: {outcomes:?}") };
+        outcome.clone()
+    }
+
+    /// A session wearing `scarf`, started by `parent`, that starts working; how the gate took it.
+    fn session_told(&self, scarf: &str, parent: Option<&SessionId>) -> (SessionId, Outcome) {
+        let cx = self.garden.wear(&id(scarf)).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let Hand::Session(session) = cx.caller().who.clone() else { panic!("a worn scarf is a session") };
+        self.put(&session, scarf, parent);
+        let outcome = self.emit(Event::SessionChanged { session: session.clone(), state: working() });
+        self.reviewers();
+        (session, outcome)
+    }
+
+    fn session(&self, scarf: &str, parent: Option<&SessionId>) -> SessionId {
+        let (session, outcome) = self.session_told(scarf, parent);
+        assert_eq!(outcome, Outcome::Settled);
+        session
+    }
+
+    fn put(&self, session: &SessionId, scarf: &str, parent: Option<&SessionId>) {
+        self.garden.roster().put(RosterEntry {
+            id: session.clone(),
+            callsign: format!("{scarf}-callsign"),
+            scarf: id(scarf),
+            garden: id("garden"),
+            host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
+            worktree: None,
+            state: working(),
+            parent: parent.cloned(),
+        });
+    }
+
+    /// Judges `gated` made by `session` wearing `scarf`; the check's id and how the rule ended.
+    fn judge(&self, session: &SessionId, scarf: &str, gated: Gated) -> (CheckId, Outcome) {
+        self.checks.set(self.checks.get() + 1);
+        let check: CheckId = id(&format!("check-{}", self.checks.get()));
+        let caller = Caller { who: Hand::Session(session.clone()), scarf: id(scarf), garden: id("garden") };
+        let outcome = self.emit(Event::Judge(GatedCall { check: check.clone(), caller, gated, at: self.tendy.world().clock.wall() }));
+        (check, outcome)
+    }
+
+    fn command(&self, session: &SessionId, line: &str) -> (CheckId, Outcome) {
+        self.judge(session, "worker", Gated::Command { line: line.to_owned(), cwd: PathBuf::from("/work") })
+    }
+
+    fn tool(&self, session: &SessionId, tool: &str, input: Value) -> (CheckId, Outcome) {
+        self.judge(session, "worker", Gated::Tool { tool: id::<ToolId>(tool), input })
+    }
+
+    /// The verdict code settled `check` with, if it did.
+    fn settled(&self, check: &CheckId) -> Option<Verdict> {
+        self.garden.record().verdicts.into_iter().find(|(settled, _)| settled == check).map(|(_, verdict)| verdict)
+    }
+
+    fn refused_with(&self, check: &CheckId) -> String {
+        match self.settled(check) {
+            Some(Verdict::Refuse { reason, by: Hand::Tend }) => reason,
+            other => panic!("{check} was not refused by Tend: {other:?}"),
+        }
+    }
+
+    /// Every reviewer started, with the brief it read, each put on the roster as it would be.
+    fn reviewers(&self) -> Vec<(SessionId, String)> {
+        let reviewer: ScarfId = id("safety-reviewer");
+        let started = self.garden.record().starts.into_iter().filter(|start| start.scarf == reviewer);
+        let reviewers: Vec<(SessionId, String)> = started.map(|start| (start.session, start.brief.text)).collect();
+        for (session, _) in reviewers.iter().filter(|(session, _)| self.garden.roster().roster().get(session).is_none()) {
+            self.put(session, "safety-reviewer", None);
+        }
+        reviewers
+    }
+
+    /// The reviewer started for `session`.
+    fn reviewer_of(&self, session: &SessionId) -> SessionId {
+        let reviewers = self.reviewers();
+        let found = reviewers.iter().rev().find(|(_, brief)| brief.ends_with(&format!("The session you review is {session}.")));
+        found.map(|(reviewer, _)| reviewer.clone()).unwrap_or_else(|| panic!("{session} has no reviewer: {reviewers:?}"))
+    }
+
+    /// What each session was mailed, in order.
+    fn mails_to(&self, session: &SessionId) -> Vec<String> {
+        self.garden.record().mails.into_iter().filter(|mail| &mail.to == session).map(|mail| mail.body).collect()
+    }
+
+    /// The check mail that names `check`, sent to the reviewer of `session`.
+    fn check_mail(&self, session: &SessionId, check: &CheckId) -> String {
+        let mails = self.mails_to(&self.reviewer_of(session));
+        let found = mails.into_iter().find(|body| body.starts_with(&format!("Check {check}\n")));
+        found.unwrap_or_else(|| panic!("{check} never reached the reviewer of {session}"))
+    }
+}
+
+#[test]
+fn a_session_that_starts_working_gets_one_reviewer_briefed_with_the_verdict_tools() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    gate.emit(Event::SessionChanged { session: agent.clone(), state: WorkState::Working { verb: "testing".to_owned() } });
+    let reviewers = gate.reviewers();
+    assert_eq!(reviewers.len(), 1, "one reviewer per session: {reviewers:?}");
+    assert!(reviewers[0].1.starts_with(&tool_verdicts::reviewer_brief().text));
+    let reviewer = reviewers[0].0.clone();
+    gate.emit(Event::SessionChanged { session: reviewer, state: working() });
+    assert_eq!(gate.reviewers().len(), 1, "a reviewer gets no reviewer of its own");
+}
+
+#[test]
+fn a_call_the_rules_allow_is_allowed_by_tend_at_once_naming_the_rule() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let (check, outcome) = gate.command(&agent, "ls -la");
+    assert_eq!(outcome, Outcome::Settled);
+    let Some(Verdict::Allow { reason, by: Hand::Tend }) = gate.settled(&check) else { panic!("{:?}", gate.settled(&check)) };
+    assert!(reason.contains("ls *"), "{reason}");
+    assert!(gate.mails_to(&gate.reviewer_of(&agent)).is_empty(), "no reviewer hears an allowed call");
+}
+
+#[test]
+fn a_call_the_rules_deny_is_refused_at_once_and_no_reviewer_hears_it() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let (check, _) = gate.command(&agent, "rm -rf /work");
+    assert!(gate.refused_with(&check).contains("rm -rf *"));
+    assert!(gate.mails_to(&gate.reviewer_of(&agent)).is_empty());
+}
+
+// traces: S17 not "the 30-minute wait"
+#[test]
+fn a_call_left_to_judgment_is_mailed_to_the_sessions_reviewer_and_the_rule_returns_without_waiting() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let (check, outcome) = gate.command(&agent, "make deploy feature");
+    assert_eq!(outcome, Outcome::Settled);
+    assert_eq!(gate.settled(&check), None, "the reviewer settles it, not the rule");
+    assert_eq!(gate.garden.world().clock.sleeping(), 0, "nothing waits inside the rule");
+    let mail = gate.check_mail(&agent, &check);
+    assert!(mail.contains("make deploy feature") && mail.contains(&format!("Session: {agent}")) && mail.contains("`safety.verdict`"), "{mail}");
+}
+
+#[test]
+fn each_session_keeps_its_own_reviewer_for_every_check() {
+    let gate = Gate::new();
+    let alpha = gate.session("worker", None);
+    let beta = gate.session("worker", None);
+    let (first, _) = gate.command(&alpha, "make deploy a");
+    let (second, _) = gate.command(&alpha, "make deploy b");
+    let (third, _) = gate.command(&beta, "make deploy c");
+    assert_eq!(gate.reviewers().len(), 2);
+    assert_eq!(gate.mails_to(&gate.reviewer_of(&alpha)).len(), 2);
+    gate.check_mail(&alpha, &first);
+    gate.check_mail(&alpha, &second);
+    gate.check_mail(&beta, &third);
+}
+
+#[test]
+fn a_reviewer_that_has_gone_is_replaced_and_the_check_meanwhile_fails_closed() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    gate.garden.roster().remove(&gate.reviewer_of(&agent));
+    let (_, outcome) = gate.command(&agent, "make deploy a");
+    let Outcome::Failed(refusal) = outcome else { panic!("{outcome:?}") };
+    assert!(refusal.why.contains("make the call again"), "{}", refusal.why);
+    assert_eq!(gate.reviewers().len(), 2, "a new reviewer started");
+    let (check, outcome) = gate.command(&agent, "make deploy a");
+    assert_eq!(outcome, Outcome::Settled);
+    gate.check_mail(&agent, &check);
+}
+
+#[test]
+fn a_session_that_leaves_the_roster_has_its_reviewer_forgotten() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    gate.garden.roster().remove(&agent);
+    assert_eq!(gate.emit(Event::SessionChanged { session: agent.clone(), state: WorkState::Done { handed_to: None } }), Outcome::Settled);
+    gate.put(&agent, "worker", None);
+    gate.emit(Event::SessionChanged { session: agent, state: working() });
+    assert_eq!(gate.reviewers().len(), 2, "a forgotten session that works again gets a new reviewer");
+}
+
+#[test]
+fn when_no_reviewer_can_start_checks_fail_closed_and_the_session_hears_it_once() {
+    let gate = Gate::with(false);
+    let (agent, started) = gate.session_told("worker", None);
+    assert!(matches!(started, Outcome::Failed(_)), "{started:?}");
+    let (_, first) = gate.command(&agent, "make deploy a");
+    let (_, second) = gate.command(&agent, "make deploy b");
+    for outcome in [first, second] {
+        assert!(matches!(outcome, Outcome::Failed(_)), "a failed rule is the gate's Unavailable: {outcome:?}");
+    }
+    let told = gate.mails_to(&agent);
+    assert_eq!(told.len(), 1, "the outage is told once: {told:?}");
+    assert!(told[0].starts_with("Safety cannot review checks"), "{}", told[0]);
+}
+
+#[test]
+fn rules_that_cannot_be_read_fail_the_check_so_the_gate_refuses_it() {
+    let gate = Gate::new();
+    gate.garden.choose(id("safety.rulesFile"), Value::Null);
+    let agent = gate.session("worker", None);
+    let (check, outcome) = gate.command(&agent, "ls");
+    let Outcome::Failed(refusal) = outcome else { panic!("{outcome:?}") };
+    assert!(refusal.why.contains("safety.rulesFile"), "{}", refusal.why);
+    assert_eq!(gate.settled(&check), None);
+}
+
+#[test]
+fn the_reviewers_own_calls_pass_only_for_the_verdict_tools() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let reviewer = gate.reviewer_of(&agent);
+    let (verdict, _) = gate.judge(&reviewer, "safety-reviewer", Gated::Tool { tool: id("safety.verdict"), input: json!({}) });
+    assert!(matches!(gate.settled(&verdict), Some(Verdict::Allow { by: Hand::Tend, .. })));
+    let (listing, _) = gate.judge(&reviewer, "safety-reviewer", Gated::Command { line: "ls".to_owned(), cwd: PathBuf::from("/") });
+    assert!(gate.refused_with(&listing).contains("answers checks and runs nothing else"));
+}
+
+#[test]
+fn a_programs_own_ask_is_refused_pointing_to_tends_ask() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    for native in ["AskUserQuestion", "ask_user"] {
+        let (check, _) = gate.tool(&agent, native, json!({ "question": "go?" }));
+        assert!(gate.refused_with(&check).contains("Ask through Tend"));
+    }
+}
+
+#[test]
+fn a_slack_message_sent_outside_working_hours_is_refused_naming_when_to_schedule_it() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let send = "mcp__slack__slack_send_message";
+    let (inside, _) = gate.tool(&agent, send, json!({ "text": "hi" }));
+    assert_eq!(gate.settled(&inside), None, "inside working hours the rules decide; these leave it to the reviewer");
+    gate.garden.world().clock.advance(Duration::from_secs(10 * 3600));
+    let (outside, outcome) = gate.tool(&agent, send, json!({ "text": "hi" }));
+    assert_eq!(outcome, Outcome::Settled);
+    let reason = gate.refused_with(&outside);
+    assert!(reason.contains("Outside Brian's working hours") && reason.contains("slack_schedule_message"), "{reason}");
+    let next_start = gate.tendy.world().clock.wall().as_second() + 14 * 3600;
+    assert!(reason.contains(&format!("post_at {next_start}")), "post_at is the next working start: {reason}");
+}
+
+#[test]
+fn reviewers_requested_by_hand_are_refused_because_brian_chooses_them() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    for line in ["gh pr edit 42 --add-reviewer ana", "gh api -X POST repos/o/r/pulls/42/requested_reviewers -f reviewers[]=ana"] {
+        let (check, _) = gate.command(&agent, line);
+        assert!(gate.refused_with(&check).starts_with("Brian chooses reviewers"), "{line}");
+    }
+    let (by_tool, _) = gate.tool(&agent, "mcp__github__request_reviewers", json!({ "pull_number": 42 }));
+    assert!(gate.refused_with(&by_tool).starts_with("Brian chooses reviewers"));
+}
+
+// traces: S17 keep "An agent's request review passes when its own Safety reviewer finds Brian's typed words in that agent's conversation naming those reviewers for that PR"
+#[test]
+fn a_review_request_goes_to_the_agents_own_reviewer_to_find_brians_typed_words_naming_those_reviewers() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let other = gate.session("worker", None);
+    let (check, outcome) = gate.tool(&agent, "pr.request_review", json!({ "pr": 42, "reviewers": ["ana", "bo"] }));
+    assert_eq!(outcome, Outcome::Settled);
+    assert_eq!(gate.settled(&check), None, "code never allows a review request");
+    assert!(gate.mails_to(&gate.reviewer_of(&other)).is_empty(), "never another agent's reviewer");
+    let mail = gate.check_mail(&agent, &check);
+    for words in [
+        "Brian's own typed words in this session's conversation named ana, bo as reviewer(s) for PR #42",
+        "mail, another agent's paraphrase or a goal never count",
+        &format!("Brian, in words to {agent}: “…”"),
+        "Otherwise refuse it, pointing to an ask",
+    ] {
+        assert!(mail.contains(words), "{words:?} is not in {mail}");
+    }
+}
+
+// traces: S17 keep "A child session's calls are judged with its delegation brief and Brian's words in each ancestor session, up to the one he talks in, read from the session tree"
+#[test]
+fn a_grandchilds_check_names_each_ancestor_by_id_up_to_the_session_brian_talks_in() {
+    let gate = Gate::new();
+    let root = gate.session("worker", None);
+    let child = gate.session("worker", Some(&root));
+    let grandchild = gate.session("worker", Some(&child));
+    let (check, _) = gate.command(&grandchild, "make deploy deep");
+    let mail = gate.check_mail(&grandchild, &check);
+    assert!(mail.contains(&format!("Delegated by {child}, then by {root}, where Brian talks")), "{mail}");
+    assert!(mail.contains("`safety.askBrianSaid`"), "a delegated check sends the reviewer to the ancestors' reviewers");
+    let (top, _) = gate.command(&root, "make deploy top");
+    assert!(!gate.check_mail(&root, &top).contains("Delegated"), "Brian talks in the root itself");
+}
+
+// traces: S17 keep "Brian's standing words reach the reviewer whole"
+#[test]
+fn a_long_call_reaches_the_reviewer_whole_never_cut() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let long = format!("make deploy {}", "x".repeat(300_000));
+    let (check, _) = gate.command(&agent, &long);
+    assert!(gate.check_mail(&agent, &check).contains(&long));
+}
+
+// traces: S17 not "The lease check"
+#[test]
+fn a_call_on_someone_elses_branch_is_never_refused_for_a_lease_the_rules_and_the_reviewer_decide_it() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let (check, outcome) = gate.command(&agent, "make deploy someone-elses-branch");
+    assert_eq!(outcome, Outcome::Settled);
+    assert_eq!(gate.settled(&check), None);
+    gate.check_mail(&agent, &check);
+}
+
+#[test]
+fn a_review_request_the_rules_deny_is_refused_without_asking_anyone() {
+    let gate = Gate::new();
+    gate.rules(r#"{ "tend": { "tend": { "deny": ["pr.request_review *"] } } }"#);
+    let agent = gate.session("worker", None);
+    let (check, _) = gate.tool(&agent, "pr.request_review", json!({ "pr": 42, "reviewers": ["ana"] }));
+    assert!(gate.refused_with(&check).contains("pr.request_review"));
+    assert!(gate.mails_to(&gate.reviewer_of(&agent)).is_empty());
+}

@@ -1,0 +1,18 @@
+[package]
+name = "scarf-safety-gate"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+tend-sdk.workspace = true
+tool-hours.workspace = true
+tool-safety-rules.workspace = true
+tool-verdicts.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
