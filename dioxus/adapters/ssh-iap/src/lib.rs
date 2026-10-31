@@ -1,8 +1,10 @@
 //! The ssh-over-IAP adapter of `Pipe`. Every channel is its own `ssh` connection (no shared master),
-//! so bulk never queues in front of control. The far end announces itself with a ready line before
-//! the link's bytes flow; an `ssh` that ends first is read here, once, into a `LinkFault`, so gcloud's
-//! sign-in text never travels further than this crate. On the machine reached, `ends` takes each
-//! lane's connection from `hand_over`, the far end's command, as C7's `FarEnds`.
+//! so bulk never queues in front of control, and so is every script, which `/bin/sh -s` runs there
+//! from ssh's input. The far end announces itself with a ready line before the link's bytes flow; an
+//! `ssh` that ends first, or one that ends a script with ssh's own exit, is read here, once, into a
+//! `LinkFault`, so gcloud's sign-in text never travels further than this crate. On the machine
+//! reached, `ends` takes each lane's connection from `hand_over`, the far end's command, as C7's
+//! `FarEnds`.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -14,13 +16,31 @@ use std::time::Duration;
 
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
-use tend_link::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Pipe, World};
-use tend_world::Instant;
+use tend_link::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Output, Pipe, World};
+use tend_world::{Exit, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
+/// Every `ssh` this adapter runs: its own connection, and ssh's own checks that it still lives.
+const OPTIONS: [&str; 13] = [
+    "-T",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ControlMaster=no",
+    "-o",
+    "ControlPath=none",
+    "-o",
+    "ServerAliveInterval=5",
+    "-o",
+    "ServerAliveCountMax=4",
+    "-o",
+    "ConnectTimeout=30",
+];
+/// ssh's own exit, when its connection failed or dropped; a script's own 255 reads the same.
+const SSH_LOST: i32 = 255;
 /// How long an open waits for the far end's ready line.
 pub const CONNECT: Duration = Duration::from_secs(60);
 /// The line the far end sends before anything else.
@@ -95,7 +115,8 @@ const SIGN_IN: &[&str] = &[
     "Please run:",
 ];
 
-/// What an `ssh` that ended before the far end was ready said, as a fault.
+/// What an `ssh` that failed on its own said, before the far end was ready or as its own exit, as a
+/// fault.
 pub fn fault_of(stderr: &str) -> LinkFault {
     let signed_out = stderr.lines().any(|line| {
         line.strip_prefix("ERROR: (gcloud.").and_then(|rest| rest.split_once(") ")).is_some_and(|(_, said)| {
@@ -115,18 +136,29 @@ impl SshPipe {
             .map(|word| shell_word(&word))
             .collect();
         let mut cmd = Command::new(&self.cfg.ssh);
-        cmd.args(["-T", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ControlPath=none"])
-            .args(["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=30"])
-            .args(["--", alias, &remote.join(" ")])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+        cmd.args(OPTIONS).args(["--", alias, &remote.join(" ")]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         cmd
     }
 
+    fn alias(&self, m: &MachineId) -> Result<&str, LinkFault> {
+        self.cfg.hosts.get(m).map(String::as_str).filter(|alias| valid_alias(alias)).ok_or_else(|| LinkFault::Refused(format!("{m} has no ssh host")))
+    }
+
+    async fn run_script(&self, m: &MachineId, script: Bytes) -> Result<Output, LinkFault> {
+        let mut cmd = tend_world::Command::new(&self.cfg.ssh, "/").args(OPTIONS).args(["--", self.alias(m)?, "/bin/sh -s"]);
+        cmd.env = self.w.env.vars().into_iter().collect();
+        cmd.stdin = script;
+        let output = self.w.processes.run(cmd).await;
+        match &output.exit {
+            Exit::Code(SSH_LOST) => Err(fault_of(&String::from_utf8_lossy(&output.stderr))),
+            Exit::Code(_) => Ok(output),
+            Exit::Signal(_) => Err(LinkFault::Unreachable),
+            Exit::NotStarted(why) => Err(LinkFault::Refused(format!("ssh could not start: {why}"))),
+        }
+    }
+
     async fn dial(&self, m: &MachineId, lane: Lane) -> Result<Channel, LinkFault> {
-        let alias = self.cfg.hosts.get(m).filter(|alias| valid_alias(alias)).ok_or_else(|| LinkFault::Refused(format!("{m} has no ssh host")))?;
+        let alias = self.alias(m)?;
         let credential = &self.cfg.credential;
         if credential.is_empty() || credential.len() > CREDENTIAL_MOST || credential.contains('\n') {
             return Err(LinkFault::Refused("the link's credential is not one line a lane carries".into()));
@@ -189,6 +221,11 @@ impl Pipe for SshPipe {
     fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
         let m = m.clone();
         async move { self.dial(&m, lane).await }.boxed()
+    }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        let m = m.clone();
+        async move { self.run_script(&m, script).await }.boxed()
     }
 }
 

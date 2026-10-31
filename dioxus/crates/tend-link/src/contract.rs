@@ -1,18 +1,23 @@
-//! The suite every `Pipe` adapter passes, against `FakePipe` on every run and against a real machine
-//! when a person runs it by hand. It panics, naming the clause, on the first one an adapter breaks.
+//! The suite every `Pipe` adapter passes, `pipe` for its lanes and `shell` for its scripts, against
+//! `FakePipe` on every run and against a real machine when a person runs it by hand. It panics,
+//! naming the clause, on the first one an adapter breaks.
 
 use std::time::Duration;
 
 use futures::StreamExt;
 use futures::future::{Either, select};
+use tend_world::Exit;
 
-use crate::{Bytes, Channel, Lane, MachineId, Pipe, World};
+use crate::{Bytes, Channel, Lane, MachineId, Output, Pipe, World};
 
 /// How long the suite waits for bytes to come back before it fails the adapter.
 pub const WAIT: Duration = Duration::from_secs(30);
 
 /// Longer than any request's deadline: a channel quiet this long is still open (KI-6).
 pub const QUIET: Duration = Duration::from_secs(5 * 60);
+
+/// What `shell` runs: a line on each of its two streams, then a failure of its own.
+pub const SCRIPT: &str = "printf 'tend-contract out\\n'\nprintf 'tend-contract err\\n' >&2\nexit 3\n";
 
 async fn round_trip(channel: &mut Channel, lane: Lane, w: &World) {
     let sent: Vec<Bytes> = (1..=3).map(|n| Bytes::from(format!("tend-contract {n}\n"))).collect();
@@ -62,5 +67,17 @@ pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(
         pass(QUIET).await;
         round_trip(&mut channel, lane, w).await;
         let_go(channel, lane, w).await;
+    }
+}
+
+/// `SCRIPT` run on `sh`, a machine whose shell is `sh`, comes back as its shell ran it: what it
+/// printed on each stream, whole and apart, and how it ended; a script that fails is answered, never
+/// a fault.
+pub async fn shell(p: &dyn Pipe, sh: &MachineId, w: &World) {
+    let ran = Output { exit: Exit::Code(3), stdout: Bytes::from_static(b"tend-contract out\n"), stderr: Bytes::from_static(b"tend-contract err\n") };
+    match select(p.run(sh, Bytes::from_static(SCRIPT.as_bytes())), w.timers.sleep_until(w.clock.now() + WAIT)).await {
+        Either::Left((Ok(output), _)) => assert_eq!(output, ran, "the script run on {sh} did not come back as its shell ran it"),
+        Either::Left((Err(fault), _)) => panic!("the script run on {sh} failed as {fault:?}, where a script that fails is answered"),
+        Either::Right(_) => panic!("the script run on {sh} was not answered within {} s", WAIT.as_secs()),
     }
 }

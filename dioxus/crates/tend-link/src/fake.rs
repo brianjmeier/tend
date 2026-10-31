@@ -1,7 +1,8 @@
 //! Channels in memory. A test serves a machine and takes the far end of every channel opened to it,
-//! or has the machine echo; it can refuse opens, stall every channel's bytes both ways, and cut every
-//! channel at once, as a dropped connection would. An end that drops its outgoing ends what the
-//! other end hears, after everything it sent, as a far end letting go of its connection does.
+//! or has the machine echo, and says what the machine's shell answers each script run on it; it can
+//! refuse opens and runs, stall every channel's bytes both ways, and cut every channel at once, as a
+//! dropped connection would. An end that drops its outgoing ends what the other end hears, after
+//! everything it sent, as a far end letting go of its connection does.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -10,7 +11,9 @@ use futures::channel::mpsc;
 use futures::future::ready;
 use futures::{FutureExt, StreamExt};
 
-use crate::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Pipe};
+use crate::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Output, Pipe};
+
+type Shell = Arc<dyn Fn(Bytes) -> Output + Send + Sync>;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -42,6 +45,7 @@ fn deliver(inbox: &mpsc::UnboundedSender<Bytes>, sent: Option<Bytes>) -> Result<
 #[derive(Default)]
 struct Machine {
     far: Option<Far>,
+    shell: Option<Shell>,
     refusing: Option<LinkFault>,
     stalled: bool,
     channels: Vec<Duplex>,
@@ -86,7 +90,13 @@ impl FakePipe {
         self.machine(m, |machine| machine.far = Some(Far::Echo));
     }
 
-    /// Opens to `m` fail with `fault` until `admit`.
+    /// Every script run on `m` from now on is answered by `sh`, as `m`'s shell would answer it,
+    /// whether or not anything serves `m`'s lanes.
+    pub fn shell(&self, m: &MachineId, sh: impl Fn(Bytes) -> Output + Send + Sync + 'static) {
+        self.machine(m, |machine| machine.shell = Some(Arc::new(sh)));
+    }
+
+    /// Opens to `m` and scripts run on it fail with `fault` until `admit`.
     pub fn refuse(&self, m: &MachineId, fault: LinkFault) {
         self.machine(m, |machine| machine.refusing = Some(fault));
     }
@@ -161,11 +171,26 @@ impl FakePipe {
         }
         Ok(self.end(m, channel, 0, near))
     }
+
+    fn sh(&self, m: &MachineId) -> Result<Shell, LinkFault> {
+        let pipes = lock(&self.pipes);
+        let machine = pipes.machines.get(m).ok_or(LinkFault::Unreachable)?;
+        if let Some(fault) = &machine.refusing {
+            return Err(fault.clone());
+        }
+        machine.shell.clone().ok_or(LinkFault::Unreachable)
+    }
 }
 
 impl Pipe for FakePipe {
     fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
         ready(self.dial(m, lane)).boxed()
+    }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        let m = m.clone();
+        // The shell answers outside the lock, so a test's shell may reach this pipe.
+        async move { self.sh(&m).map(|sh| sh(script)) }.boxed()
     }
 }
 

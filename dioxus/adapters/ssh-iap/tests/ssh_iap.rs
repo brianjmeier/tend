@@ -5,9 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
-use tend_link::{Bytes, Lane, LinkFault, MachineId, Pipe, contract};
+use tend_link::{Bytes, Lane, LinkFault, MachineId, Output, Pipe, contract};
 use tend_ssh_iap::{SshConfig, ends, fault_of, hand_over, pipe};
-use tend_world::FakeWorld;
+use tend_world::{Exit, FakeWorld, Script, World};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn devbox() -> MachineId {
@@ -50,6 +50,58 @@ async fn the_ssh_pipe_passes_the_contract_against_an_echoing_far_end() {
     let p = pipe(w.world.clone(), ssh(dir.path(), ECHO));
 
     contract::pipe(&p, &devbox(), &w.world, async |by| w.clock.advance(by)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_ssh_pipe_runs_the_contracts_script_in_the_machines_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = World { processes: World::real().processes, ..FakeWorld::new().world };
+    let p = pipe(w.clone(), ssh(dir.path(), "exec /bin/sh -s"));
+
+    contract::shell(&p, &devbox(), &w).await;
+}
+
+#[tokio::test]
+async fn a_script_is_its_own_ssh_with_the_daemons_environment_on_its_input_and_never_with_the_links_credential() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = FakeWorld::new();
+    w.env.set("HOME", "/home/person");
+    let cfg = ssh(dir.path(), ECHO);
+    w.processes.script(&cfg.ssh, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
+    let p = pipe(w.world.clone(), cfg);
+    let script = Bytes::from_static(b"systemctl --user daemon-reload\n");
+
+    p.run(&devbox(), script.clone()).await.unwrap();
+
+    let ran = w.processes.ran();
+    assert_eq!(ran.len(), 1);
+    let args = ran[0].args.join(" ");
+    assert!(args.contains("-o ControlMaster=no -o ControlPath=none"), "{args}");
+    assert!(args.ends_with("-- devbox-iap /bin/sh -s"), "{args}");
+    assert!(!args.contains(CREDENTIAL), "{args}");
+    assert!(ran[0].env.contains(&("HOME".to_owned(), "/home/person".to_owned())), "ssh finds its config and keys from the daemon's environment");
+    assert_eq!(ran[0].stdin, script);
+}
+
+// traces: P7 not "gcloud error text parsed in core"
+#[tokio::test]
+async fn a_script_whose_ssh_fails_is_a_fault_and_one_signed_out_of_gcloud_is_signed_out_not_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = FakeWorld::new();
+    let cfg = ssh(dir.path(), ECHO);
+    let program = cfg.ssh.clone();
+    let p = pipe(w.world.clone(), cfg);
+    let ended = |exit: Exit, stderr: &str| Script::Ends(Output { exit, stdout: Bytes::new(), stderr: Bytes::from(stderr.to_owned()) });
+
+    for (ssh, fault) in [
+        (ended(Exit::Code(255), SIGNED_OUT), LinkFault::SignedOut),
+        (ended(Exit::Code(255), "Connection to devbox-iap closed by remote host."), LinkFault::Unreachable),
+        (ended(Exit::Signal(9), ""), LinkFault::Unreachable),
+        (ended(Exit::NotStarted("no such file".into()), ""), LinkFault::Refused("ssh could not start: no such file".into())),
+    ] {
+        w.processes.script(&program, ssh);
+        assert_eq!(p.run(&devbox(), Bytes::from_static(b"true\n")).await, Err(fault));
+    }
 }
 
 // traces: P7 not "KI-6: one master for every lane"
@@ -125,7 +177,10 @@ async fn a_machine_with_no_ssh_host_or_one_that_reads_as_an_option_is_refused_wi
 
     assert!(matches!(p.open(&MachineId::parse("nowhere").unwrap(), Lane::Control).await.err(), Some(LinkFault::Refused(_))));
     assert!(matches!(p.open(&MachineId::parse("other").unwrap(), Lane::Control).await.err(), Some(LinkFault::Refused(_))));
+    assert!(matches!(p.run(&MachineId::parse("nowhere").unwrap(), Bytes::from_static(b"true\n")).await, Err(LinkFault::Refused(_))));
+    assert!(matches!(p.run(&MachineId::parse("other").unwrap(), Bytes::from_static(b"true\n")).await, Err(LinkFault::Refused(_))));
     assert!(ran(dir.path()).is_empty());
+    assert!(w.processes.ran().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -172,6 +227,7 @@ async fn manual_lane_the_ssh_pipe_passes_the_contract_against_the_devbox() {
     let p = pipe(w.clone(), cfg);
 
     contract::pipe(&p, &devbox(), &w, async |by| w.timers.sleep_until(w.clock.now() + by).await).await;
+    contract::shell(&p, &devbox(), &w).await;
 }
 
 /// A lane's far end as `hand_over` runs it: the test holds the ssh side of its stdin and stdout.

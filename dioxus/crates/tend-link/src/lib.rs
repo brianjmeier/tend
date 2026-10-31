@@ -1,8 +1,8 @@
-//! The byte-pipe port a machine link runs over: duplex channels to a machine, one per lane, so bulk
-//! transfers never queue in front of requests. A channel's incoming ends only when its connection
-//! drops or the other end lets go; the pipe never retires one for being slow or quiet, since
-//! liveness belongs to the link above it, read from bytes seen (KI-6). `contract` is the suite every
-//! adapter passes; `FakePipe` is the fake.
+//! The pipe port a machine is reached through: duplex channels to it, one per lane, so bulk
+//! transfers never queue in front of requests, and one-shot scripts run in its shell. A channel's
+//! incoming ends only when its connection drops or the other end lets go; the pipe never retires
+//! one for being slow or quiet, since liveness belongs to the link above it, read from bytes seen
+//! (KI-6). `contract` is the suite every adapter passes; `FakePipe` is the fake.
 
 pub mod contract;
 mod fake;
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use futures::stream::BoxStream;
-pub use tend_world::{BoxFuture, Bytes, MachineId, World};
+pub use tend_world::{BoxFuture, Bytes, MachineId, Output, World};
 use tokio::sync::watch;
 
 pub use fake::FakePipe;
@@ -20,6 +20,10 @@ pub use link::{DEADLINE, Frame, Link, LinkCredential, PROBE_WAIT, Request, Revis
 
 pub trait Pipe: Send + Sync {
     fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>;
+    /// Runs `script` once in `m`'s shell, `sh` reading it on its standard input, and answers how it
+    /// ended and what it printed, a script that fails among them. A run whose connection drops
+    /// before its answer is `Unreachable`, and the script may have run.
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>>;
 }
 
 /// Each lane rides its own connection: control carries requests and answers, streams what sessions

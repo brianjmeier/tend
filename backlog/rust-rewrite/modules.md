@@ -713,7 +713,7 @@ pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received)
 
 #### C7 `machine-ports` · core · M · wave 0b
 
-The repository port (full clones, worktrees, every push: archive refs and branches, and every squash) and the byte-pipe port a machine link runs over, with fakes and contract suites.
+The repository port (full clones, worktrees, every push: archive refs and branches, and every squash) and the pipe port a machine is reached through (the lanes its link runs over, and the one-shot scripts D16's machine work runs in its shell), with fakes and contract suites.
 
 ```rust
 pub trait Repo: Send + Sync { fn ensure(&self, r: &Remote) -> BoxFuture<'_, Result<RepoDir, RepoFault>>; fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
@@ -722,7 +722,8 @@ pub trait Repo: Send + Sync { fn ensure(&self, r: &Remote) -> BoxFuture<'_, Resu
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>;   // what no ref of the remote holds, newest first, read after a fetch: a remote it cannot reach is `Unreachable`, never answered from the refs fetched before
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>;   // archive refs (D15) and branches (T13 through Cx::push); a ref that already holds the head is done, lease or none, so a push repeated once it landed answers as it did
     fn squash(&self, at: &Path, base: &Branch, message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>>; }   // the branch as one commit on where it left `base` (as the clone last fetched it), holding its head's tree, under `message`, authored and committed as its head's author, answering that commit; uncommitted changes stay as they were; `Refused`, changing nothing, with no commits since or a base the clone lacks (T13 through Cx::squash)
-pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>; }
+pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>;
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>>; }   // `script` run once in m's shell, `sh` reading it on its standard input, answered with how it ended and what it printed, a script that fails among them; a run whose connection drops before its answer is `Unreachable` and may have run; signed out is `SignedOut` from the adapter, never text
 pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
 pub struct Channel { pub incoming: BoxStream<'static, Bytes>, pub outgoing: Box<dyn Outgoing> }   // incoming ends only when its connection drops or the other end lets go, after everything that end sent
@@ -732,15 +733,15 @@ pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Res
 pub struct Remote(String);       // parsed: no empty address, no whitespace or control characters, no leading `-`
 pub struct RepoDir(pub PathBuf); // where a remote's clone lives on this machine
 pub enum RepoFault { Unreachable(String), Missing(PathBuf), Taken { branch: Branch, at: PathBuf }, Rejected { to: RefName, why: String }, Dirty(PathBuf), Refused(String) }   // Unreachable even when a clone exists
-pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)); }   // `echo`: a machine whose far end sends back every byte and lets go once what it hears ends; `pass` lets time pass on `w`, as C3's `contract::time` takes it
+pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)); pub async fn shell(p: &dyn Pipe, sh: &MachineId, w: &World); pub const SCRIPT: &str; }   // `echo`: a machine whose far end sends back every byte and lets go once what it hears ends; `pass` lets time pass on `w`, as C3's `contract::time` takes it; `sh`: a machine whose shell is `sh`, which `shell` runs `SCRIPT` on (a line on each stream, then its own failure)
 pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> PathBuf; fn touch(&self, at: &Path); fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId>; fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId>;
     fn cut(&self); fn mend(&self); }   // contract::Bench: changes and commits are made by agents and other pushers, never by the port; `cut` makes the remote unreachable from this machine until `mend`
 ```
 
 - `crates/tend-repo, crates/tend-link (port half)` · depends on C3
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote; its commits carry no message or author, which P6's own tests read), `FakePipe` (in-process duplex with injectable stalls and drops; an end that lets go ends the other's incoming behind whatever a stall holds; `serve(m)` hands out `m`'s `FarEnds`).
-- Ports: `lib/workspace-checkout.ts`, `D/machines/machine-ssh.ts:347-486` · rows rebuild-worktrees, rebuild-link
+- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote; its commits carry no message or author, which P6's own tests read), `FakePipe` (in-process duplex with injectable stalls and drops; an end that lets go ends the other's incoming behind whatever a stall holds; `serve(m)` hands out `m`'s `FarEnds`; `shell(m, sh)` answers each script run on `m`, served or not; `refuse(m, fault)` refuses runs as it refuses opens).
+- Ports: `lib/workspace-checkout.ts`, `D/machines/machine-ssh.ts:347-486` · rows rebuild-worktrees, rebuild-link, port-ssh (running a command)
 - Must not migrate: KI-6: liveness from a slow request
 
 #### C8 `view-contract` · core · S · wave 0b
@@ -1329,7 +1330,7 @@ pub fn repo(w: World) -> impl Repo;
 
 #### P7 `ssh-iap` · core · M · wave 1
 
-The ssh-over-IAP adapter of `Pipe`: one ssh connection per lane, bulk on its own, gcloud signed out as a `LinkFault`, not parsed text upstream. On the machine it reaches, it delivers each lane's connection to the daemon there as C7's `FarEnds`.
+The ssh-over-IAP adapter of `Pipe`: one ssh connection per lane, bulk on its own, and one more for each script, which `/bin/sh -s` runs there from ssh's input (never with the link's credential); gcloud signed out as a `LinkFault` for a lane and a script alike, not parsed text upstream. On the machine it reaches, it delivers each lane's connection to the daemon there as C7's `FarEnds`.
 
 ```rust
 pub fn pipe(w: World, cfg: SshConfig) -> impl Pipe;
@@ -1610,7 +1611,7 @@ pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World)
 
 #### D16 `machines` · core · M · wave 2
 
-One-shot machine work: provisioning, the remote user service under the Rust app's own name and data directory, install, update, downgrade, update holds, machine files, downloads, the memory floor, host reload, restart and sync. It also keeps C7's `Links`: it starts a machine's D10 `Link` when it adds the machine and drops it when it removes one.
+One-shot machine work: provisioning, the remote user service under the Rust app's own name and data directory, install, update, downgrade, update holds, machine files, downloads, the memory floor, host reload, restart and sync. Each piece of remote work is a script run once through the machine's C7 `Pipe::run`, so a signed-out machine answers signed out as P7 reads it, and D16 runs no ssh of its own. It also keeps C7's `Links`: it starts a machine's D10 `Link` when it adds the machine and drops it when it removes one.
 
 ```rust
 pub struct Machines; impl Machines { pub async fn provision(&self, m: &MachineId) -> Answer; pub async fn update(&self, m: &MachineId, to: BuildId) -> Answer; pub async fn files(&self, m: &MachineId) -> MachineFiles; pub fn admit(&self, ask: MemoryAsk) -> Admission; }
@@ -1618,7 +1619,7 @@ pub struct Machines; impl Machines { pub async fn provision(&self, m: &MachineId
 
 - `crates/tend-machines` · depends on D10
 - Owner: K9 · reviewed by K3
-- Adapters and fakes: Fake `Link` requests; fake processes.
+- Adapters and fakes: Fake `Link` requests; `FakePipe`'s `shell` for the scripts a machine runs, and its `refuse` for a machine signed out or out of reach.
 - Ports: `D/machines/machine-provisioner.ts`, `remote-user-service*.ts`, `remote-daemon-plan.ts`, `remote-downgrade.ts`, `remote-update-hold.ts`, `machine-files.ts`, `downloads.ts`, `memory-admission.ts:64` · rows port-ssh, port-memory, port-host-presses, port-downloads
 - Must not migrate: Setup sync and activation confirm that loop on a lost reply (Rebuild 5); the TS app's remote service name
 

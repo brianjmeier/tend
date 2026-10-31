@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use futures::{FutureExt, StreamExt};
-use tend_link::{BoxFuture, Bytes, Channel, FakePipe, Lane, LinkFault, MachineId, Pipe, World, contract};
-use tend_world::FakeWorld;
+use tend_link::{BoxFuture, Bytes, Channel, FakePipe, Lane, LinkFault, MachineId, Output, Pipe, World, contract};
+use tend_world::{Exit, FakeWorld};
 
 fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
@@ -15,6 +15,26 @@ fn devbox() -> MachineId {
 
 fn message(payload: Box<dyn std::any::Any + Send>) -> String {
     payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_owned())).unwrap_or_default()
+}
+
+/// devbox's shell, as far as the suite reaches it: the suite's script answered as `sh` answers it,
+/// any other script as one `sh` could not run.
+fn sh(script: Bytes) -> Output {
+    match script == contract::SCRIPT {
+        true => Output { exit: Exit::Code(3), stdout: Bytes::from_static(b"tend-contract out\n"), stderr: Bytes::from_static(b"tend-contract err\n") },
+        false => Output { exit: Exit::Code(127), stdout: Bytes::new(), stderr: Bytes::from_static(b"sh: not the script the suite runs\n") },
+    }
+}
+
+fn shelled() -> FakePipe {
+    let pipe = FakePipe::default();
+    pipe.shell(&devbox(), sh);
+    pipe
+}
+
+async fn shell_broken_by(pipe: &dyn Pipe) -> String {
+    let w = FakeWorld::new();
+    message(AssertUnwindSafe(contract::shell(pipe, &devbox(), &w.world)).catch_unwind().await.unwrap_err())
 }
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -44,6 +64,10 @@ impl Pipe for Impatient {
         }
         .boxed()
     }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        self.pipe.run(m, script)
+    }
 }
 
 /// A pipe whose incoming goes on after the other end lets go, as one that never reads that end would.
@@ -55,6 +79,46 @@ impl Pipe for Lingering {
         async move {
             let Channel { incoming, outgoing } = opened.await?;
             Ok(Channel { incoming: incoming.chain(futures::stream::pending()).boxed(), outgoing })
+        }
+        .boxed()
+    }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        self.0.run(m, script)
+    }
+}
+
+/// A pipe that answers a script that fails as a fault, as one reading every failure as its link's would.
+struct Faulting(FakePipe);
+
+impl Pipe for Faulting {
+    fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
+        self.0.open(m, lane)
+    }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        let ran = self.0.run(m, script);
+        async move {
+            let output = ran.await?;
+            if output.succeeded() { Ok(output) } else { Err(LinkFault::Unreachable) }
+        }
+        .boxed()
+    }
+}
+
+/// A pipe that hands back what a script printed on both its streams as one.
+struct Merging(FakePipe);
+
+impl Pipe for Merging {
+    fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
+        self.0.open(m, lane)
+    }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        let ran = self.0.run(m, script);
+        async move {
+            let Output { exit, stdout, stderr } = ran.await?;
+            Ok(Output { exit, stdout: Bytes::from([stdout, stderr].concat()), stderr: Bytes::new() })
         }
         .boxed()
     }
@@ -75,6 +139,41 @@ async fn the_fake_pipe_passes_the_contract() {
     pipe.echo(&devbox());
 
     contract::pipe(&pipe, &devbox(), &w.world, async |by| w.clock.advance(by)).await;
+}
+
+#[tokio::test]
+async fn the_fake_pipes_shell_passes_the_contract() {
+    let w = FakeWorld::new();
+
+    contract::shell(&shelled(), &devbox(), &w.world).await;
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_pipe_that_answers_a_script_that_fails_as_a_fault() {
+    let failed = shell_broken_by(&Faulting(shelled())).await;
+
+    assert!(failed.contains("failed as Unreachable"), "{failed}");
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_pipe_that_hands_back_both_streams_of_a_script_as_one() {
+    let failed = shell_broken_by(&Merging(shelled())).await;
+
+    assert!(failed.contains("did not come back as its shell ran it"), "{failed}");
+}
+
+#[tokio::test]
+async fn a_run_on_a_machine_with_no_shell_is_unreachable_and_a_refused_one_says_why() {
+    let pipe = FakePipe::default();
+    let script = Bytes::from_static(b"true\n");
+    let run = || pipe.run(&devbox(), script.clone());
+
+    assert_eq!(run().await, Err(LinkFault::Unreachable));
+    pipe.shell(&devbox(), sh);
+    pipe.refuse(&devbox(), LinkFault::SignedOut);
+    assert_eq!(run().await, Err(LinkFault::SignedOut), "a signed-out machine runs nothing");
+    pipe.admit(&devbox());
+    assert_eq!(run().await, Ok(sh(script.clone())), "a machine's shell answers with no far end serving it");
 }
 
 // traces: C7 not "KI-6: liveness from a slow request"
