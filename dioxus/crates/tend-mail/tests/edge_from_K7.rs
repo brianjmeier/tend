@@ -267,3 +267,19 @@ async fn a_sender_whose_held_mail_went_with_a_session_that_ended_is_never_told_i
     let told: Vec<String> = home.heard("s-2").await.into_iter().filter(|words| words.contains("s-1")).collect();
     assert!(told.iter().all(|words| !words.contains("still waits")), "s-1 has ended, yet its sender heard: {told:?}");
 }
+
+#[tokio::test]
+async fn mail_waiting_on_a_revive_that_brings_back_no_conversation_here_is_never_lost_without_a_word_to_its_sender() {
+    let mut home = Home::new(vec![RosterEntry { state: WorkState::StoppedByDaemon, ..entry("s-1", "amber-otter") }, entry("s-2", "brisk-heron")]);
+    home.converse("s-2").await;
+    let waiting = home.send("s-2", "s-1", "the plan is ready").await;
+    assert!(matches!(waiting, Answer::Queued(_)), "{waiting:?}");
+    settle().await;
+
+    home.roster.put(entry("s-1", "amber-otter"));
+    settle().await;
+    home.fw.clock.advance(STUCK * 2);
+
+    let told: Vec<String> = home.heard("s-2").await.into_iter().filter(|words| words.contains("s-1")).collect();
+    assert_eq!(told.len(), 1, "mail answered Queued that never reaches s-1 is told to its sender once: {told:?}");
+}
