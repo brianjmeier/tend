@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tend_link::{Link, Links};
-use tend_mail::{Mail, Message};
+use tend_mail::{Mail, Message, STUCK};
 use tend_programs::{
     BoxFuture, Capabilities, Credential, FakeProgram, Guidance, Hand, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Route, Running, SessionId,
 };
@@ -57,7 +57,7 @@ struct Home {
     conversations: Conversations,
     mail: Mail,
     programs: BTreeMap<SessionId, Arc<FakeProgram>>,
-    turns: Vec<Turns>,
+    turns: BTreeMap<SessionId, Turns>,
     _links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>,
 }
 
@@ -71,7 +71,7 @@ impl Home {
         let conversations = Conversations::new(fw.world.clone(), ROOT, Arc::new(NoSwitch));
         let (links, read): (_, Links) = watch::channel(BTreeMap::new());
         let mail = Mail::new(Arc::new(FakeLookup::new(roster.clone())), conversations.clone(), read, fw.world.clone());
-        Home { fw, roster, conversations, mail, programs: BTreeMap::new(), turns: Vec::new(), _links: links }
+        Home { fw, roster, conversations, mail, programs: BTreeMap::new(), turns: BTreeMap::new(), _links: links }
     }
 
     /// Starts the session's conversation here, as R2 does when D11 spawns it.
@@ -89,7 +89,7 @@ impl Home {
             resume: None,
         };
         let running = program.launch(plan).await.unwrap();
-        self.turns.push(self.conversations.start(id(session), running).await);
+        self.turns.insert(id(session), self.conversations.start(id(session), running).await);
         self.programs.insert(id(session), program);
     }
 
@@ -99,9 +99,7 @@ impl Home {
 
     /// Every word the session's program was handed, once nothing is left to run.
     async fn heard(&self, session: &str) -> Vec<String> {
-        for _ in 0..1000 {
-            tokio::task::yield_now().await;
-        }
+        settle().await;
         self.programs[&id(session)].deliveries().into_iter().map(|d| d.text).collect()
     }
 
@@ -121,6 +119,13 @@ impl Home {
             }
         }
         found
+    }
+}
+
+/// Lets every task run until none has anything left to do without time passing.
+async fn settle() {
+    for _ in 0..1000 {
+        tokio::task::yield_now().await;
     }
 }
 
@@ -243,4 +248,22 @@ async fn delivered_mail_is_written_only_inside_the_conversations_never_beside_th
     assert!(!written.is_empty());
     let outside: Vec<&&PathBuf> = written.iter().filter(|path| !path.starts_with(Path::new(ROOT).join("s-1"))).collect();
     assert!(outside.is_empty(), "mail wrote outside the receiver's conversation: {outside:?}");
+}
+
+#[tokio::test]
+async fn a_sender_whose_held_mail_went_with_a_session_that_ended_is_never_told_it_still_waits() {
+    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
+    home.converse("s-1").await;
+    home.converse("s-2").await;
+    home.turns[&id("s-1")].stop(Hand::Person).await;
+    let held = home.send("s-2", "s-1", "the plan is ready").await;
+    assert!(matches!(held, Answer::Queued(_)), "{held:?}");
+
+    settle().await;
+
+    home.roster.remove(&id("s-1"));
+    home.fw.clock.advance(STUCK * 2);
+
+    let told: Vec<String> = home.heard("s-2").await.into_iter().filter(|words| words.contains("s-1")).collect();
+    assert!(told.iter().all(|words| !words.contains("still waits")), "s-1 has ended, yet its sender heard: {told:?}");
 }
