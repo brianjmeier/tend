@@ -20,8 +20,8 @@ use super::contract::Bench;
 use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
-    Allowed, BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema, SettingValue,
-    Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
+    Allowed, BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema,
+    SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -249,10 +249,11 @@ impl Garden {
         lock(&self.grounds.state).record.clone()
     }
 
-    /// Every later call runs as if `by` allowed it at the gate for `reason`, which its tool reads
-    /// with `Cx::checked`. The garden has no gate, so until a test says, its calls run under none.
-    pub fn allow(&self, reason: impl Into<String>, by: Hand) {
-        lock(&self.grounds.state).allowed = Some(Allowed { reason: reason.into(), by });
+    /// Every later call runs as if `by` allowed it at the gate for `reason`, on the person's `words`
+    /// when given; its tool reads the allow with `Cx::checked`. The garden has no gate, so until a
+    /// test says, its calls run under none.
+    pub fn allow(&self, reason: impl Into<String>, by: Hand, words: Option<Quoted>) {
+        lock(&self.grounds.state).allowed = Some(Allowed { reason: reason.into(), by, words });
     }
 }
 

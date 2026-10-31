@@ -102,7 +102,7 @@ impl Edge {
     }
 
     fn allowing() -> Edge {
-        Edge::new(FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Person }))
+        Edge::new(FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Person, words: None }))
     }
 
     fn runtime(&self, toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> Runtime {

@@ -27,7 +27,7 @@ pub fn caller(session: &str, scarf: &str) -> Caller {
 }
 
 pub fn allow() -> Verdict {
-    Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person }
+    Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person, words: None }
 }
 
 pub fn done(field: &str, value: Value) -> Answer {

@@ -20,7 +20,7 @@ use futures::{FutureExt, StreamExt};
 use tend_programs::{TurnEvent, TurnEvents};
 use tend_sdk::world::{Instant, World};
 use tend_sdk::{
-    Answer, At, Caller, CheckId, Checker, Done, Gated, GatedCall, Hand, Judge, Judgment, Refusal, RefusalKind, Roster, SessionId, SessionRef, Verdict,
+    Answer, At, Caller, CheckId, Checker, Done, Gated, GatedCall, Hand, Judge, Judgment, Quoted, Refusal, RefusalKind, Roster, SessionId, SessionRef, Verdict,
 };
 use tokio::sync::watch;
 
@@ -70,6 +70,7 @@ struct Pass {
     until: Option<Instant>,
     reason: String,
     by: Hand,
+    words: Option<Quoted>,
     decided: Decided,
 }
 
@@ -179,10 +180,10 @@ impl State {
     /// The checker's verdict on a check no call waits on any more.
     fn settle_late(&mut self, session: &SessionId, d: Deciding, verdict: Verdict, now: Instant) {
         match verdict {
-            Verdict::Allow { reason, by } => {
+            Verdict::Allow { reason, by, words } => {
                 let held = self.sessions.entry(session.clone()).or_default();
                 if held.stretch == d.stretch {
-                    held.passes.push(Pass { gated: d.call.gated, until: Some(now + LATE_PASS), reason, by, decided: Decided::Checker });
+                    held.passes.push(Pass { gated: d.call.gated, until: Some(now + LATE_PASS), reason, by, words, decided: Decided::Checker });
                 }
             }
             verdict => {
@@ -197,7 +198,7 @@ impl State {
         held.passes.retain(|pass| pass.until.is_none_or(|until| now < until));
         if let Some(at) = held.passes.iter().position(|pass| pass.gated == call.gated) {
             let pass = held.passes.remove(at);
-            let verdict = Verdict::Allow { reason: pass.reason, by: pass.by };
+            let verdict = Verdict::Allow { reason: pass.reason, by: pass.by, words: pass.words };
             self.record(call, verdict.clone(), pass.decided);
             return Some(verdict);
         }
@@ -315,7 +316,7 @@ impl Gate {
         }
         let held = state.sessions.entry(session.clone()).or_default();
         held.refused.retain(|gated| gated != &entry.gated);
-        held.passes.push(Pass { gated: entry.gated, until: None, reason: ALLOWED_ONCE.to_owned(), by, decided: Decided::Once });
+        held.passes.push(Pass { gated: entry.gated, until: None, reason: ALLOWED_ONCE.to_owned(), by, words: None, decided: Decided::Once });
         Answer::Done(Done::new("allowedOnce", check.as_str()))
     }
 

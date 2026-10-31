@@ -60,7 +60,7 @@ impl Rule for AllowAll {
     fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
         async move {
             let Event::Judge(call) = event else { return Outcome::Settled };
-            let allow = Settle::Allow { reason: "the tracer allows every call".to_owned() };
+            let allow = Settle::Allow { reason: "the tracer allows every call".to_owned(), words: None };
             cx.verdict(&call.check, allow).await.into()
         }
         .boxed()

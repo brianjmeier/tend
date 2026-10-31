@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{CheckId, Condition, Done, IdError};
 use tend_sdk::{
-    Answer, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Settle, Tool, ToolId, Toolset, Work,
+    Answer, BoxFuture, Brief, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Settle, Tool, ToolId, Toolset, Work,
 };
 
 const REVIEWERS: RoleName = RoleName::from_static("safety-reviewer");
@@ -52,8 +52,8 @@ pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer {
     let reason = v.reason.trim().to_owned();
     let settled = match (v.allow, &v.brian) {
         _ if reason.is_empty() => return Answer::Refused(refusal(RefusalKind::Invalid, "a verdict says why: give a reason")),
-        (true, None) => Settle::Allow { reason },
-        (true, Some(Heard::Said { session, quote })) => Settle::Allow { reason: format!("{reason}. Brian, in words to {session}: “{quote}”") },
+        (true, None) => Settle::Allow { reason, words: None },
+        (true, Some(Heard::Said { session, quote })) => Settle::Allow { reason, words: Some(Quoted { session: session.clone(), quote: quote.clone() }) },
         (true, Some(Heard::NotSaid { session })) => {
             Settle::Refuse { reason: format!("Asked the Safety reviewer of {session}: Brian did not say so there. {ASK_BRIAN}") }
         }

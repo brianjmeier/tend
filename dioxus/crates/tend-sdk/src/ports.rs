@@ -189,11 +189,12 @@ pub enum Gated {
     Tool { tool: ToolId, input: Value },
 }
 
-/// What a gated call may do, and why, which the gate's journal and the hook's answer carry. One
-/// that cannot be had is `Unavailable`, and the gate fails closed on it.
+/// What a gated call may do, and why, which the gate's journal and the hook's answer carry; an allow
+/// also carries the person's own words it rests on, when it rests on any. One that cannot be had is
+/// `Unavailable`, and the gate fails closed on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Allow { reason: String, by: Hand },
+    Allow { reason: String, by: Hand, words: Option<Quoted> },
     Refuse { reason: String, by: Hand },
     Unavailable { why: String },
 }
@@ -202,7 +203,7 @@ pub enum Verdict {
 /// the settling caller's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Settle {
-    Allow { reason: String },
+    Allow { reason: String, words: Option<Quoted> },
     Refuse { reason: String },
 }
 
@@ -210,18 +211,28 @@ impl Settle {
     /// The verdict this settles a check with, given by `by`.
     pub fn by(self, by: Hand) -> Verdict {
         match self {
-            Settle::Allow { reason } => Verdict::Allow { reason, by },
+            Settle::Allow { reason, words } => Verdict::Allow { reason, by, words },
             Settle::Refuse { reason } => Verdict::Refuse { reason, by },
         }
     }
 }
 
-/// The allow a call the gate judged runs under: why, and whose hand gave it, the person's when they
-/// let a refused call run once.
+/// The allow a call the gate judged runs under: why, whose hand gave it (the person's when they
+/// let a refused call run once), and the person's own words it rests on, when it rests on any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Allowed {
     pub reason: String,
     pub by: Hand,
+    pub words: Option<Quoted>,
+}
+
+/// The person's own typed words, quoted from the session they typed them in, named by its id. An
+/// allow carries them here: a tool reads them from this field, never from a reason's text, and
+/// checks the session is the one it acts for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quoted {
+    pub session: SessionId,
+    pub quote: String,
 }
 
 /// The gate's answer: a verdict, or, once its wait is over with none, that it is still deciding. A

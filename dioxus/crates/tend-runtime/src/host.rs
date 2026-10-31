@@ -89,7 +89,7 @@ impl Inner {
             at: self.world.clock.wall(),
         };
         let allowed = match self.ports.judge.judge(gated).await {
-            Judgment::Verdict(Verdict::Allow { reason, by }) => Allowed { reason, by },
+            Judgment::Verdict(Verdict::Allow { reason, by, words }) => Allowed { reason, by, words },
             Judgment::Verdict(Verdict::Refuse { reason, .. }) => return refused(RefusalKind::Denied, reason),
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
             Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why }),

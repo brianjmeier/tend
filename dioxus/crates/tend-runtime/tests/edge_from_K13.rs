@@ -52,7 +52,7 @@ fn done(field: &str, value: impl Into<Value>) -> Answer {
 }
 
 fn allow() -> FakeJudge {
-    FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend })
+    FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend, words: None })
 }
 
 struct Bench {
@@ -364,7 +364,7 @@ fn verdict_tool() -> Arc<dyn Tool> {
         async move {
             let check: CheckId = id(input["check"].as_str().unwrap_or("none"));
             let verdict = match input["allow"].as_bool() {
-                Some(true) => Settle::Allow { reason: input["reason"].as_str().unwrap_or("").to_owned() },
+                Some(true) => Settle::Allow { reason: input["reason"].as_str().unwrap_or("").to_owned(), words: None },
                 _ => Settle::Refuse { reason: input["reason"].as_str().unwrap_or("").to_owned() },
             };
             cx.verdict(&check, verdict).await
@@ -391,7 +391,7 @@ fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_revi
         check.await
     });
 
-    assert_eq!(verdict, Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) });
+    assert_eq!(verdict, Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None });
 }
 
 #[test]

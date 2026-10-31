@@ -81,7 +81,7 @@ fn verdict_tool() -> Arc<dyn tend_sdk::Tool> {
 fn a_verdict_is_admitted_only_from_a_scarf_that_picks_it_on_the_real_cx() {
     let fake = FakeWorld::new();
     let roster = FakeRoster::new(vec![entry("s-1", "worker", "billing", "mac", None), entry("s-2", "reviewer", "home", "mac", None)]);
-    let judge = Arc::new(FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend }));
+    let judge = Arc::new(FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend, words: None }));
     let ports = Ports {
         admit: Arc::new(Admission::new(roster.watch(), Arc::new(book()))),
         judge: judge.clone(),

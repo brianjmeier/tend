@@ -11,8 +11,8 @@ use tend_sdk::wire::{AnsweredBy, AskOption, Asker, Heading, Question, Setting, W
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Allowed, Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId,
-    MonitorSpec, Outcome, Push, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Told,
-    Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
+    MonitorSpec, Outcome, Push, Quoted, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then,
+    Told, Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -518,14 +518,15 @@ fn judged() -> (Garden, Cx, Cx, GatedCall) {
 }
 
 #[tokio::test]
-async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded_by_the_reviewers_hand() {
+async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded_by_the_reviewers_hand_with_the_words_it_rests_on() {
     let (garden, gate, reviewer, call) = judged();
     garden.emit(&gate, Event::Judge(call.clone())).await;
+    let words = Some(Quoted { session: "worker-1".parse().unwrap(), quote: "run make deploy".to_owned() });
 
-    let answer = reviewer.verdict(&call.check, Settle::Allow { reason: "Brian named this reviewer".to_owned() }).await;
+    let answer = reviewer.verdict(&call.check, Settle::Allow { reason: "Brian asked for the deploy".to_owned(), words: words.clone() }).await;
 
     assert_eq!(answer, Answer::Done(Done::new("settled", "check-1")));
-    let allowed = Verdict::Allow { reason: "Brian named this reviewer".to_owned(), by: reviewer.caller().who.clone() };
+    let allowed = Verdict::Allow { reason: "Brian asked for the deploy".to_owned(), by: reviewer.caller().who.clone(), words };
     assert_eq!(garden.record().verdicts, vec![(call.check, allowed)]);
 }
 
@@ -538,7 +539,7 @@ async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_ch
 
     let unknown = reviewer.verdict(&other, refuse()).await;
     reviewer.verdict(&call.check, refuse()).await;
-    let again = reviewer.verdict(&call.check, Settle::Allow { reason: "it only reads".to_owned() }).await;
+    let again = reviewer.verdict(&call.check, Settle::Allow { reason: "it only reads".to_owned(), words: None }).await;
 
     assert_eq!(kind(&unknown), Some(&RefusalKind::Unknown { closest: vec!["check-1".to_owned()] }));
     assert_eq!(kind(&again), Some(&RefusalKind::Gone));
@@ -556,13 +557,14 @@ async fn a_call_runs_under_the_allow_the_test_chooses_and_under_none_before_it_c
     });
     let garden = Garden::new(vec![fixture::toolset(vec![checked])], vec![fixture::scarf("asker", &["gate.checked"], Vec::new())]);
     let asker = garden.wear(&scarf("asker")).unwrap();
-    let once = "The person let this refused call run once.";
+    let reviewer = Hand::Session("reviewer-1".parse().unwrap());
+    let words = Some(Quoted { session: "worker-1".parse().unwrap(), quote: "ask ana to look at it".to_owned() });
 
     asker.call(&tool("gate.checked"), json!({})).await;
-    garden.allow(once, Hand::Person);
+    garden.allow("Brian named ana", reviewer.clone(), words.clone());
     asker.call(&tool("gate.checked"), json!({})).await;
 
-    assert_eq!(*seen.lock().unwrap(), vec![None, Some(Allowed { reason: once.to_owned(), by: Hand::Person })]);
+    assert_eq!(*seen.lock().unwrap(), vec![None, Some(Allowed { reason: "Brian named ana".to_owned(), by: reviewer, words })]);
     assert_eq!(asker.checked(), None, "a session's own context ran under an allow");
 }
 

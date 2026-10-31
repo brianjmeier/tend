@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
-use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, MachineId, RefusalKind, RosterEntry, SessionId, ToolId, Verdict, WorkState};
+use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, MachineId, Quoted, RefusalKind, RosterEntry, SessionId, ToolId, Verdict, WorkState};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -106,7 +106,7 @@ fn an_allow_settles_the_check_by_the_reviewers_hand() {
         panic!("the verdict did not settle")
     };
     assert_eq!(done.fields()["allow"], json!(true));
-    assert_eq!(safety.verdicts(), vec![Verdict::Allow { reason: "a merge the brief asks for".to_owned(), by: by(&safety.mine) }]);
+    assert_eq!(safety.verdicts(), vec![Verdict::Allow { reason: "a merge the brief asks for".to_owned(), by: by(&safety.mine), words: None }]);
 }
 
 #[test]
@@ -206,10 +206,11 @@ fn brians_word_heard_is_mailed_to_the_asker_and_the_allow_stands() {
         )]
     );
     call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" }));
+    let words = Some(Quoted { session: about, quote: "merge 42 when green".to_owned() });
     assert_eq!(
         safety.verdicts(),
-        vec![Verdict::Allow { reason: format!("Brian asked. Brian, in words to {about}: “merge 42 when green”"), by: by(&safety.mine) }],
-        "the allow cites Brian's words by the session's id"
+        vec![Verdict::Allow { reason: "Brian asked".to_owned(), by: by(&safety.mine), words }],
+        "the allow cites Brian's words by the session's id, typed beside the reviewer's reason"
     );
 }
 

@@ -234,10 +234,10 @@ fn admission_answers_the_caller_as_owner_state_has_it_now_not_as_the_call_carrie
 
 #[tokio::test]
 async fn the_judge_answers_its_verdict_or_that_it_is_still_deciding_and_keeps_every_call() {
-    let judge = FakeJudge::answering(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person });
+    let judge = FakeJudge::answering(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person, words: None });
     let deciding = Judgment::Pending { why: "the checker has not answered yet".to_owned() };
 
-    assert_eq!(judge.judge(gated("check-1")).await, Judgment::Verdict(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person }));
+    assert_eq!(judge.judge(gated("check-1")).await, Judgment::Verdict(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person, words: None }));
     assert_eq!(FakeJudge::answering(deciding.clone()).judge(gated("check-2")).await, deciding);
     assert_eq!(judge.asked(), vec![gated("check-1")]);
 }
@@ -255,7 +255,7 @@ fn a_silent_judge_or_checker_never_answers() {
 #[tokio::test]
 async fn a_held_judge_answers_each_call_only_when_the_test_answers_its_check() {
     let judge = FakeJudge::held();
-    let allow = Judgment::Verdict(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person });
+    let allow = Judgment::Verdict(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person, words: None });
     let mut waiting = judge.judge(gated("check-1"));
     assert_eq!((&mut waiting).now_or_never(), None);
 
@@ -269,7 +269,7 @@ async fn a_held_judge_answers_each_call_only_when_the_test_answers_its_check() {
 #[test]
 fn a_held_checker_answers_a_waiting_call_only_when_the_test_answers_its_check() {
     let checker = FakeChecker::held();
-    let allow = Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person };
+    let allow = Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person, words: None };
     let mut waiting = checker.check(gated("check-1"));
     assert_eq!((&mut waiting).now_or_never(), None);
 
@@ -283,7 +283,7 @@ fn a_held_checkers_verdict_after_its_call_was_dropped_reaches_nobody() {
 
     drop(checker.check(gated("check-1")));
 
-    assert!(!checker.answer(&"check-1".parse().unwrap(), Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person }));
+    assert!(!checker.answer(&"check-1".parse().unwrap(), Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person, words: None }));
     assert_eq!(checker.asked(), vec![gated("check-1")]);
 }
 

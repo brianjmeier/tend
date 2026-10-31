@@ -18,7 +18,7 @@ use tend_gate::{CHECK_WAIT, Check, Decided, Gate, LATE_PASS, STOP_AFTER};
 use tend_programs::{FakeTurnEvents, Route, TurnEvent, TurnEvents};
 use tend_sdk::testing::{FakeChecker, FakeRoster, FakeWorld};
 use tend_sdk::{
-    Answer, Caller, CheckId, Done, Gated, GatedCall, Hand, Judge, Judgment, MachineId, Refusal, RefusalKind, RosterEntry, SessionId, Verdict, WorkState,
+    Answer, Caller, CheckId, Done, Gated, GatedCall, Hand, Judge, Judgment, MachineId, Quoted, Refusal, RefusalKind, RosterEntry, SessionId, Verdict, WorkState,
 };
 
 fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
@@ -109,7 +109,7 @@ fn refuse(reason: &str) -> Verdict {
 }
 
 fn allow() -> Verdict {
-    Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tendy(id("safety-gate")) }
+    Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tendy(id("safety-gate")), words: None }
 }
 
 fn reason(verdict: &Verdict) -> &str {
@@ -261,6 +261,18 @@ fn a_checker_silent_for_45_seconds_fails_the_call_closed_and_its_late_allow_lets
     let mut asked_again = Box::pin(bed.gate.judge(bed.call("s-1", "cargo publish")));
     assert!(asked_again.as_mut().now_or_never().is_none(), "a late allow let the call run more than once");
     assert_eq!(bed.checker.asked().len(), 2);
+}
+
+#[test]
+fn a_late_allow_lets_its_call_run_on_the_persons_words_it_rests_on() {
+    let bed = bed(FakeChecker::held());
+    let check = waited_out(&bed, "s-1", "cargo publish");
+    let words = Some(Quoted { session: id("s-1"), quote: "publish the crate".to_owned() });
+    let on_words = Verdict::Allow { reason: "the person asked".to_owned(), by: Hand::Session(id("r1")), words };
+
+    bed.checker.answer(&check, on_words.clone());
+
+    assert_eq!(bed.judge(bed.call("s-1", "cargo publish")), on_words);
 }
 
 #[test]

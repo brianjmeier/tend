@@ -96,16 +96,16 @@ impl Future for YieldNow {
 
 #[test]
 fn the_checker_hears_the_call_as_gated_and_its_verdict_is_the_judgment_journalled() {
-    let b = bench(FakeChecker::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) }));
+    let b = bench(FakeChecker::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None }));
 
     let judged = block_on(b.gate.judge(call("s1", "chk-1", "git status")));
 
-    assert_eq!(judged, Judgment::Verdict(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) }));
+    assert_eq!(judged, Judgment::Verdict(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None }));
     assert_eq!(b.checker.asked(), vec![call("s1", "chk-1", "git status")]);
     let journal = b.gate.journal();
     assert_eq!(journal.len(), 1);
     assert_eq!(journal[0].id, id("chk-1"));
-    assert_eq!(journal[0].verdict, Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) });
+    assert_eq!(journal[0].verdict, Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None });
     assert_eq!(journal[0].decided, Decided::Checker);
 }
 
@@ -145,7 +145,7 @@ fn a_session_is_judged_one_call_at_a_time_and_other_sessions_do_not_wait() {
         let asked: Vec<String> = b.checker.asked().iter().map(|c| c.check.to_string()).collect();
         assert_eq!(asked, vec!["chk-1", "chk-3"]);
 
-        assert!(b.checker.answer(&id("chk-1"), Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend }));
+        assert!(b.checker.answer(&id("chk-1"), Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend, words: None }));
         assert!(matches!(first.await, Judgment::Verdict(Verdict::Allow { .. })));
         assert!(poll!(second.as_mut()).is_pending());
         let asked: Vec<String> = b.checker.asked().iter().map(|c| c.check.to_string()).collect();
@@ -171,10 +171,10 @@ fn past_the_wait_a_call_is_pending_and_a_late_allow_lets_the_same_call_through()
     });
     assert!(matches!(judged, Judgment::Pending { .. }), "{judged:?}");
 
-    assert!(b.checker.answer(&id("chk-1"), Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) }));
+    assert!(b.checker.answer(&id("chk-1"), Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None }));
     let retried = block_on(b.gate.judge(call("s1", "chk-2", "rm -r build")));
 
-    assert_eq!(retried, Judgment::Verdict(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) }));
+    assert_eq!(retried, Judgment::Verdict(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None }));
     assert_eq!(b.checker.asked().len(), 1, "the late verdict decided the retry");
 }
 
@@ -255,7 +255,7 @@ fn pending_past_the_wait(b: &Bench, c: GatedCall) -> Judgment {
 }
 
 fn allow_by_reviewer() -> Verdict {
-    Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) }
+    Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")), words: None }
 }
 
 /// Judges `c` while S17's reviewer, once the gate has asked about `c`, settles it with `v`.

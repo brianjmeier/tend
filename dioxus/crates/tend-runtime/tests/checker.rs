@@ -24,7 +24,7 @@ fn gated(check: &str) -> GatedCall {
 }
 
 fn reads() -> Settle {
-    Settle::Allow { reason: "it only reads".to_owned() }
+    Settle::Allow { reason: "it only reads".to_owned(), words: None }
 }
 
 /// A rule that settles every judge event with `settle`.
@@ -86,7 +86,7 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_revi
     };
     let (verdict, settled) = run(join(runtime.checker().check(gated("check-1")), later));
 
-    assert_eq!(verdict, Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Session(id("s-9")) });
+    assert_eq!(verdict, Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Session(id("s-9")), words: None });
     assert_eq!(settled, done("settled", json!("check-1")));
 }
 

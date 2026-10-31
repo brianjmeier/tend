@@ -160,7 +160,8 @@ impl Cx {
     }
 
     /// The gate's allow of the call this context runs: why, as its checker or the person said it,
-    /// and whose hand gave it; none outside a call the gate judged.
+    /// whose hand gave it, and the person's own words it rests on; none outside a call the gate
+    /// judged.
     pub fn checked(&self) -> Option<&Allowed> {
         self.checked.as_ref()
     }
