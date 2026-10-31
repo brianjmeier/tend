@@ -2019,7 +2019,7 @@ Rule matching: classify a gated call over the shared rules file, repo narrowing 
 
 ```rust
 pub fn toolset() -> Toolset;   // tool safety.classify
-pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>) -> Classified;
+pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &str) -> Classified;   // `home` is what `~/` at a pattern's start stands for
 ```
 
 - `tools/safety-rules` · depends on C5
