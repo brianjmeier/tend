@@ -37,6 +37,7 @@ impl fmt::Debug for Secret {
 }
 
 struct Declared {
+    label: String,
     default: Value,
     control: Control,
     /// Chosen in Home alone: a fence or a secret.
@@ -71,6 +72,15 @@ fn chosen(doc: &Doc, at: &Scope, id: &SettingId) -> Option<Value> {
     }
 }
 
+/// The choice `at` sees: its own, else Home's. A garden holds no choice of its own of a setting
+/// chosen in Home alone.
+fn seen(doc: &Doc, at: &Scope, id: &SettingId, declared: &Declared) -> Option<Value> {
+    match at {
+        Scope::Home => chosen(doc, at, id),
+        Scope::Garden(_) => (!declared.home_only).then(|| chosen(doc, at, id)).flatten().or_else(|| chosen(doc, &Scope::Home, id)),
+    }
+}
+
 impl Settings {
     /// The settings and secrets `toolsets` and `scarves` declare, and one fence per scarf. The first
     /// declaration of an id is the one kept.
@@ -79,13 +89,25 @@ impl Settings {
         let secrets = toolsets.iter().flat_map(|set| &set.secrets).chain(scarves.iter().flat_map(|scarf| &scarf.secrets));
         let mut declared = BTreeMap::new();
         for decl in settings {
-            declared.entry(decl.id.clone()).or_insert(Declared { default: decl.default.clone(), control: decl.control.clone(), home_only: false });
+            declared.entry(decl.id.clone()).or_insert(Declared {
+                label: decl.label.clone(),
+                default: decl.default.clone(),
+                control: decl.control.clone(),
+                home_only: false,
+            });
         }
         for decl in secrets {
-            declared.entry(decl.id.clone()).or_insert(Declared { default: Value::Null, control: Control::Secret, home_only: true });
+            declared.entry(decl.id.clone()).or_insert(Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true });
         }
-        for fence in scarves.iter().filter_map(|scarf| Settings::fence_of(&scarf.id)) {
-            declared.entry(fence).or_insert(Declared { default: Value::Null, control: Control::Json, home_only: true });
+        for scarf in scarves {
+            if let Some(fence) = Settings::fence_of(&scarf.id) {
+                declared.entry(fence).or_insert(Declared {
+                    label: format!("{}'s fence", scarf.id),
+                    default: Value::Null,
+                    control: Control::Json,
+                    home_only: true,
+                });
+            }
         }
         Settings { writer, declared }
     }
@@ -101,8 +123,28 @@ impl Settings {
     pub fn value(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
         let declared = self.declared.get(id)?;
         let doc = self.writer.watch().borrow().clone();
-        let own = (!declared.home_only).then(|| chosen(&doc, &Scope::Garden(garden.clone()), id)).flatten();
-        Some(SettingValue { chosen: own.or_else(|| chosen(&doc, &Scope::Home, id)), default: declared.default.clone() })
+        Some(SettingValue { chosen: seen(&doc, &Scope::Garden(garden.clone()), id, declared), default: declared.default.clone() })
+    }
+
+    /// Every declared setting, secret and fence as `at` sees it: the choice made there, else the one
+    /// inherited, else the default. A secret's value is always null; whether it is given reads from
+    /// `signins_needed`.
+    pub fn list(&self, at: &Scope) -> Vec<Setting> {
+        let doc = self.writer.watch().borrow().clone();
+        let value = |id, declared: &Declared| match declared.control {
+            Control::Secret => Value::Null,
+            _ => seen(&doc, at, id, declared).unwrap_or_else(|| declared.default.clone()),
+        };
+        self.declared
+            .iter()
+            .map(|(id, declared)| Setting {
+                id: id.clone(),
+                path: Vec::new(),
+                label: declared.label.clone(),
+                value: value(id, declared),
+                control: declared.control.clone(),
+            })
+            .collect()
     }
 
     /// The setting as `garden` reads it, as `T`.
@@ -135,7 +177,7 @@ impl Settings {
         let Some(at_key) = key(&at, id) else {
             return refused(RefusalKind::Invalid, format!("{id} cannot be kept under that garden"));
         };
-        let mut answer = refused(RefusalKind::Invalid, String::new());
+        let mut answer = Answer::Done(Done::new("written", id.as_str()));
         let committed = self
             .writer
             .commit(|doc| {
@@ -144,11 +186,7 @@ impl Settings {
                     answer = Answer::Done(Done::new("cleared", id.as_str()));
                     return Change::Write;
                 }
-                let inherited = match &at {
-                    Scope::Home => None,
-                    Scope::Garden(_) => chosen(doc, &Scope::Home, id),
-                };
-                let now = chosen(doc, &at, id).or(inherited).unwrap_or_else(|| declared.default.clone());
+                let now = seen(doc, &at, id, declared).unwrap_or_else(|| declared.default.clone());
                 let Some(whole) = Setting::write(now, path, v) else {
                     answer = refused(RefusalKind::Invalid, format!("{id} holds no place at {}", path.join(".")));
                     return Change::Discard;
@@ -158,10 +196,7 @@ impl Settings {
                     return Change::Discard;
                 }
                 match doc.put(at_key, whole) {
-                    Ok(()) => {
-                        answer = Answer::Done(Done::new("written", id.as_str()));
-                        Change::Write
-                    }
+                    Ok(()) => Change::Write,
                     Err(error) => {
                         answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
                         Change::Discard

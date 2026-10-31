@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tend_sdk::testing::fixture;
+use tend_sdk::wire::Setting;
 use tend_sdk::{Answer, Control, Refusal, RefusalKind, Scarf, SecretDecl, SettingDecl, SettingId, SettingValue, Toolset};
 use tend_settings::{Scope, Settings};
 use tend_state::Writer;
@@ -199,7 +200,7 @@ async fn a_fence_is_edited_through_the_same_write_as_any_setting_place_by_place(
 }
 
 #[tokio::test]
-async fn a_secret_is_kept_once_in_home_and_handed_out_only_by_secret() {
+async fn a_secret_is_given_in_home_alone_and_neither_its_answer_nor_its_debug_form_prints_it() {
     let fake = FakeWorld::new();
     let settings = open(&fake.world).await;
     let token: SettingId = id("hours.token");
@@ -214,6 +215,29 @@ async fn a_secret_is_kept_once_in_home_and_handed_out_only_by_secret() {
     assert_eq!(secret.expose(), "tok-123");
     assert!(!format!("{secret:?}").contains("tok-123"), "a secret never prints");
     assert_eq!(settings.secret(&id("hours.zone")).map(|secret| secret.expose().to_owned()), None, "only a declared secret is a secret");
+}
+
+#[tokio::test]
+async fn the_list_at_a_scope_holds_every_declared_setting_with_its_label_and_the_value_seen_there_and_no_secrets_value() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    done(settings.write(home(), &id("hours.zone"), &[], json!("Europe/Zurich")).await);
+    done(settings.write(garden("billing"), &id("lander.squash"), &[], json!(false)).await);
+    done(settings.write(home(), &id("hours.token"), &[], json!("tok-123")).await);
+
+    let at_billing = settings.list(&garden("billing"));
+    let at_home = settings.list(&home());
+
+    let entry = |list: &[Setting], name: &str| list.iter().find(|setting| setting.id.as_str() == name).cloned().unwrap();
+    assert_eq!(at_billing.len(), 7, "four settings, one secret and a fence for each of two scarves");
+    assert_eq!(entry(&at_billing, "hours.zone").value, json!("Europe/Zurich"), "a garden sees Home's choice");
+    assert_eq!(entry(&at_billing, "lander.squash").value, json!(false));
+    assert_eq!(entry(&at_home, "lander.squash").value, json!(true), "Home sees no garden's choice");
+    assert_eq!(entry(&at_home, "hours.columns").value, json!({ "late": false, "early": true }));
+    let token = entry(&at_home, "hours.token");
+    assert_eq!((token.label.as_str(), token.value, token.control), ("Calendar token", Value::Null, Control::Secret));
+    let fence = entry(&at_home, Settings::fence_of(&id("scout")).unwrap().as_str());
+    assert!(fence.label.contains("scout") && fence.path.is_empty(), "{fence:?}");
 }
 
 #[tokio::test]
