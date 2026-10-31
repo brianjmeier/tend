@@ -3,9 +3,9 @@
 //! goes over that machine's link, keyed so the far end delivers it once; mail for a session here goes
 //! into its conversation through D5, the one queue that holds words a session cannot take yet. What
 //! one delivery finds is one `Readiness`, matched once: no retry loop (KI-2). A hold that sticks past
-//! `STUCK` tells each sender waiting on it, once.
+//! `STUCK` tells each sender waiting on it, once. Mail for a session the daemon stopped waits here
+//! until the roster has it back, then goes after its revive.
 
-use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -17,10 +17,10 @@ use serde_json::{Value, json};
 use tend_link::{Link, Links, Request};
 use tend_programs::{BoxFuture, Hand, SessionId, TurnEvent, TurnEvents};
 use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, closest};
-use tend_sdk::{SessionLookup, SessionRef};
+use tend_sdk::{Roster, RosterEntry, SessionLookup, SessionRef, WorkState};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tend_world::World;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 pub use tend_turns::Wait as WaitReason;
 
@@ -59,10 +59,12 @@ pub enum Readiness {
 }
 
 /// What the watcher hears of a mail. `Owed` goes before the mail reaches D5, so the watcher has it
-/// before any turn event the mail causes.
+/// before any turn event the mail causes. `Parked` is mail for a session the daemon stopped, delivered
+/// once the roster has it back.
 enum Note {
     Owed { sender: SessionId, to: SessionId },
     Held { to: SessionId, wait: WaitReason },
+    Parked { to: SessionId, delivery: Delivery },
 }
 
 /// Home mail as it crosses a link.
@@ -79,9 +81,9 @@ pub struct Mail {
     conversations: Conversations,
     links: Links,
     w: World,
-    /// Each key home mail reached this machine with, and its answer once delivered.
-    /// shortcut: every key since the daemon started; bound it when home mail is heavy.
-    delivered: Mutex<BTreeMap<String, Option<Answer>>>,
+    /// The keys of home mail under way here. A delivered key leaves its answer as a receipt in the
+    /// receiver's conversation, which the next daemon reads too.
+    arriving: Mutex<BTreeSet<String>>,
     notes: mpsc::UnboundedSender<Note>,
 }
 
@@ -98,6 +100,7 @@ fn waiting(wait: WaitReason) -> &'static str {
         WaitReason::Stopped => "to be continued by the person, who stopped it",
         WaitReason::Switching => "to finish switching its program",
         WaitReason::Compacting => "to finish compacting its context",
+        WaitReason::Reviving => "to be revived after this machine's daemon stopped it",
     }
 }
 
@@ -130,9 +133,9 @@ impl Mail {
     /// machines whose sessions it forwards to.
     pub fn new(sessions: Arc<dyn SessionLookup>, conversations: Conversations, links: Links, w: World) -> Mail {
         let (notes, heard) = mpsc::unbounded_channel();
-        let watcher = Watcher { conversations: conversations.clone(), w: w.clone(), owed: BTreeMap::new(), holds: 0 };
-        tokio::spawn(watcher.run(heard, conversations.subscribe()));
-        Mail { sessions, conversations, links, w, delivered: Mutex::default(), notes }
+        let watcher = Watcher { conversations: conversations.clone(), w: w.clone(), owed: BTreeMap::new(), parked: BTreeMap::new(), holds: 0 };
+        tokio::spawn(watcher.run(heard, conversations.subscribe(), sessions.watch()));
+        Mail { sessions, conversations, links, w, arriving: Mutex::default(), notes }
     }
 
     /// Mails `to`, by id or callsign, wherever it is hosted.
@@ -142,7 +145,7 @@ impl Mail {
         let link = self.links.borrow().get(&entry.host).cloned();
         match link {
             Some(link) => forward(&link, &from, &entry.id, words, self.w.ids.mint().to_string()).await,
-            None => self.local(from, entry.id, words).await,
+            None => self.local(from, entry, words).await,
         }
     }
 
@@ -152,24 +155,27 @@ impl Mail {
             Ok(forwarded) => forwarded,
             Err(error) => return refused(RefusalKind::Invalid, format!("that is not mail: {error}")),
         };
-        let kept = match lock(&self.delivered).entry(key.clone()) {
-            Entry::Occupied(kept) => Some(kept.get().clone()),
-            Entry::Vacant(slot) => {
-                slot.insert(None);
-                None
+        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return self.missing(&to) };
+        if self.links.borrow().contains_key(&entry.host) {
+            return refused(RefusalKind::Unreachable, format!("{} is not hosted on this machine", entry.id));
+        }
+        if !lock(&self.arriving).insert(key.clone()) {
+            return Answer::Queued(Condition { waits_for: "the same mail, sent before, to be delivered".to_owned() });
+        }
+        let hex: String = key.bytes().map(|b| format!("{b:02x}")).collect();
+        let receipt = self.conversations.folder(&entry.id).join(format!("{hex}.mail"));
+        let kept = self.w.files.read(&receipt).await.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let answer = match kept {
+            Some(answer) => answer,
+            None => {
+                let answer = self.local(by, entry, words).await;
+                if let Err(error) = self.w.files.write_atomic(&receipt, serde_json::to_vec(&answer).unwrap_or_default().into()).await {
+                    tracing::warn!(path = %receipt.display(), %error, "a home-mail receipt was not written");
+                }
+                answer
             }
         };
-        match kept {
-            Some(Some(answer)) => return answer,
-            Some(None) => return Answer::Queued(Condition { waits_for: "the same mail, sent before, to be delivered".to_owned() }),
-            None => {}
-        }
-        let answer = match self.sessions.find(&SessionRef::from(&to)) {
-            Some(entry) if !self.links.borrow().contains_key(&entry.host) => self.local(by, entry.id, words).await,
-            Some(entry) => refused(RefusalKind::Unreachable, format!("{} is not hosted on this machine", entry.id)),
-            None => self.missing(&to),
-        };
-        lock(&self.delivered).insert(key, Some(answer.clone()));
+        lock(&self.arriving).remove(&key);
         answer
     }
 
@@ -195,14 +201,21 @@ impl Mail {
     }
 
     /// Into the conversation here; the person's words are a prompt, never mail (KI-14).
-    async fn local(&self, from: Hand, to: SessionId, words: String) -> Answer {
+    /// A session the daemon stopped gets the mail once it is revived.
+    async fn local(&self, from: Hand, entry: RosterEntry, words: String) -> Answer {
         if from == Hand::Person {
             return refused(RefusalKind::Invalid, "the person's words go to a session as their own prompt, never as mail".to_owned());
         }
+        let RosterEntry { id: to, state, .. } = entry;
         if let Hand::Session(sender) = &from {
             let _ = self.notes.send(Note::Owed { sender: sender.clone(), to: to.clone() });
         }
-        let readiness = match self.conversations.deliver(&to, Delivery { words, from, when: When::Queue }).await {
+        let delivery = Delivery { words, from, when: When::Queue };
+        if state == WorkState::StoppedByDaemon {
+            let _ = self.notes.send(Note::Parked { to: to.clone(), delivery });
+            return answer(&to, Readiness::Wait(WaitReason::Reviving));
+        }
+        let readiness = match self.conversations.deliver(&to, delivery).await {
             Err(_) => return refused(RefusalKind::Unreachable, format!("no program runs for {to} on this machine")),
             Ok(Delivered::Started | Delivered::Queued | Delivered::Steered) => Readiness::Ready,
             Ok(Delivered::Held(wait)) => Readiness::Wait(wait),
@@ -223,18 +236,26 @@ struct Owed {
     hold: Option<(u64, WaitReason)>,
 }
 
-/// Watches the turns of sessions owed mail, and tells senders of a hold that sticks.
+/// Watches the turns of sessions owed mail and the roster, tells senders of a hold that sticks or a
+/// receiver that ended, and delivers mail parked for a session once the daemon revived it.
 struct Watcher {
     conversations: Conversations,
     w: World,
     owed: BTreeMap<SessionId, Owed>,
+    /// Mail for sessions the daemon stopped, in the order it came.
+    parked: BTreeMap<SessionId, Vec<Delivery>>,
     holds: u64,
 }
 
 type Sticking = BoxFuture<'static, (SessionId, u64)>;
 
 impl Watcher {
-    async fn run(mut self, mut notes: mpsc::UnboundedReceiver<Note>, mut events: BoxStream<'static, (SessionId, TurnEvent)>) {
+    async fn run(
+        mut self,
+        mut notes: mpsc::UnboundedReceiver<Note>,
+        mut events: BoxStream<'static, (SessionId, TurnEvent)>,
+        mut roster: watch::Receiver<Arc<Roster>>,
+    ) {
         let mut sticking = FuturesUnordered::new();
         loop {
             tokio::select! {
@@ -243,11 +264,45 @@ impl Watcher {
                     None => return,
                     Some(Note::Owed { sender, to }) => drop(self.owed.entry(to).or_default().senders.insert(sender)),
                     Some(Note::Held { to, wait }) => sticking.extend(self.hold(&to, wait)),
+                    Some(Note::Parked { to, delivery }) => {
+                        sticking.extend(self.hold(&to, WaitReason::Reviving));
+                        self.parked.entry(to).or_default().push(delivery);
+                        roster.mark_changed();
+                    }
                 },
                 Some((s, event)) = events.next() => sticking.extend(self.heard(&s, &event)),
+                Ok(()) = roster.changed() => {
+                    let now = roster.borrow_and_update().clone();
+                    sticking.extend(self.moved(&now).await);
+                }
                 Some((s, hold)) = sticking.next() => self.stuck(&s, hold).await,
             }
         }
+    }
+
+    /// A receiver the roster no longer lists takes its mail with it, and the senders of mail it held
+    /// hear so, once; one the daemon revived gets its parked mail, after its revive's words.
+    async fn moved(&mut self, roster: &Roster) -> Vec<Sticking> {
+        let ended: Vec<(SessionId, Owed)> = self.owed.extract_if(.., |s, _| roster.get(s).is_none()).collect();
+        for (s, owed) in ended.into_iter().filter(|(_, owed)| owed.hold.is_some()) {
+            self.tell(owed.senders, &s, &format!("Your mail to {s} was not delivered: {s} has ended.")).await;
+        }
+        let back: Vec<(SessionId, Vec<Delivery>)> =
+            self.parked.extract_if(.., |s, _| roster.get(s).is_none_or(|entry| entry.state != WorkState::StoppedByDaemon)).collect();
+        let mut sticking = Vec::new();
+        for (s, mail) in back.into_iter().filter(|(s, _)| roster.get(s).is_some()) {
+            if let Some(owed) = self.owed.get_mut(&s) {
+                owed.hold = None;
+            }
+            for delivery in mail {
+                match self.conversations.deliver(&s, delivery).await {
+                    Ok(Delivered::Held(wait)) => sticking.extend(self.hold(&s, wait)),
+                    Ok(Delivered::Refused(refusal)) | Err(refusal) => tracing::warn!(to = %s, why = %refusal.why, "mail held for a revive was not delivered"),
+                    Ok(Delivered::Started | Delivered::Queued | Delivered::Steered) => {}
+                }
+            }
+        }
+        sticking
     }
 
     /// The session holds its mail from now; a hold already under way keeps its start.
@@ -284,10 +339,14 @@ impl Watcher {
     async fn stuck(&mut self, s: &SessionId, hold: u64) {
         let Some(owed) = self.owed.get_mut(s) else { return };
         let Some((_, wait)) = owed.hold.filter(|(at, _)| *at == hold) else { return };
-        for sender in std::mem::take(&mut owed.senders) {
-            let words = format!("Your mail to {s} still waits for {s} {}.", waiting(wait));
-            if let Err(refusal) = self.conversations.deliver(&sender, Delivery { words, from: Hand::Tend, when: When::Queue }).await {
-                tracing::warn!(sender = %sender, to = %s, why = %refusal.why, "a sender could not hear that its mail waits");
+        let senders = std::mem::take(&mut owed.senders);
+        self.tell(senders, s, &format!("Your mail to {s} still waits for {s} {}.", waiting(wait))).await;
+    }
+
+    async fn tell(&self, senders: BTreeSet<SessionId>, to: &SessionId, words: &str) {
+        for sender in senders {
+            if let Err(refusal) = self.conversations.deliver(&sender, Delivery { words: words.to_owned(), from: Hand::Tend, when: When::Queue }).await {
+                tracing::warn!(sender = %sender, to = %to, why = %refusal.why, "a sender could not hear what became of its mail");
             }
         }
     }

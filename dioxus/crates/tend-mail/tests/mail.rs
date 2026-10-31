@@ -258,6 +258,35 @@ async fn a_hold_that_clears_before_it_sticks_tells_the_sender_nothing() {
 }
 
 #[tokio::test]
+async fn mail_to_a_session_the_daemon_stopped_says_it_waits_for_the_revive() {
+    let d = Daemon::alone("home");
+    let sender = d.session("s-bold-finch", "bold-finch").await;
+    d.roster.put(RosterEntry { state: WorkState::StoppedByDaemon, ..d.entry("s-quiet-heron", "quiet-heron", &d.name) });
+
+    let answer = d.send(&sender, &id("s-quiet-heron"), "the plan is ready").await;
+
+    let Answer::Queued(waits) = &answer else { panic!("{answer:?}") };
+    assert!(waits.waits_for.contains("s-quiet-heron to be revived"), "{answer:?}");
+}
+
+#[tokio::test]
+async fn held_mail_whose_receiver_ends_tells_its_sender_once_that_it_was_not_delivered() {
+    let d = Daemon::alone("home");
+    let sender = d.session("s-bold-finch", "bold-finch").await;
+    let receiver = d.session("s-quiet-heron", "quiet-heron").await;
+    d.turns(&receiver).stop(Hand::Person).await;
+    d.send(&sender, &receiver, "the plan is ready").await;
+
+    d.roster.remove(&receiver);
+    settle().await;
+    d.pass(STUCK * 2).await;
+
+    let told: Vec<String> = d.rows(&sender).into_iter().filter(|row| row.contains(receiver.as_str())).collect();
+    assert_eq!(told.len(), 1, "the sender hears once: {told:?}");
+    assert!(told[0].contains("ended") && !told[0].contains("still waits"), "{told:?}");
+}
+
+#[tokio::test]
 async fn a_stop_of_the_turn_mail_started_holds_it_and_the_sender_hears_once() {
     let d = Daemon::alone("home");
     let sender = d.session("s-bold-finch", "bold-finch").await;

@@ -82,6 +82,9 @@ pub enum Wait {
     Switching,
     /// Its program is compacting its context; the words go once the context starts over (KI-2).
     Compacting,
+    /// The daemon stopped the session and has not revived it yet; mail holds the words until it is
+    /// back, then delivers them after its revive's own (KI-8).
+    Reviving,
 }
 
 /// Launches a session's program on a new route, as a switch asks.
@@ -154,10 +157,15 @@ impl Conversations {
         let transcript = Arc::new(Mutex::new(Transcript::default()));
         let (commands, inbox) = unbounded_channel();
         self.register(&id, &commands);
-        let folder = self.root.join(id.as_str());
+        let folder = self.folder(&id);
         let task = conversation::Conversation::load(id, running, self.clone(), folder, transcript.clone()).await;
         tokio::spawn(task.run(inbox));
         Turns { commands, transcript }
+    }
+
+    /// Where the session's conversation lives: its rows, its attachments and what mail keeps of it.
+    pub fn folder(&self, s: &SessionId) -> PathBuf {
+        self.root.join(s.as_str())
     }
 
     /// `Turns::deliver` on the session's conversation here, found by its id; `Err` when it has none on
