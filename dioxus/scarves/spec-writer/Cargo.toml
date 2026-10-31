@@ -1,0 +1,20 @@
+[package]
+name = "scarf-spec-writer"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tend-sdk.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+github.workspace = true
+plan.workspace = true
+pr.workspace = true
+push.workspace = true
+tickets.workspace = true
+unblock.workspace = true
