@@ -36,7 +36,9 @@ fn all(view: &View) -> Vec<&View> {
         View::Row(v) => v.items.iter().collect(),
         View::Card(v) => v.items.iter().collect(),
         View::List(v) => v.items.iter().collect(),
-        View::Grid(v) => v.rows.iter().flat_map(|row| row.cells.iter()).collect(),
+        View::Grid(v) => {
+            v.columns.iter().flat_map(|column| column.beside.iter()).chain(v.rows.iter().flat_map(|row| row.beside.iter().chain(&row.cells))).collect()
+        }
         _ => Vec::new(),
     };
     std::iter::once(view).chain(nested.into_iter().flat_map(all)).collect()

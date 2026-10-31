@@ -1,10 +1,18 @@
+//! A note: who stepped in or refused, when, and what they said.
+
 use dioxus::prelude::*;
 use tend_wire::next::Note;
 
 #[component]
 pub fn ShowNote(entry: Note) -> Element {
-    let _unbuilt = entry;
+    let Note { by, at, text } = entry;
     rsx! {
-        div { "data-view": "note" }
+        p { "data-view": "note",
+            span { "data-by": "", "{by}" }
+            " "
+            time { datetime: "{at}", "{at}" }
+            " "
+            span { "{text}" }
+        }
     }
 }

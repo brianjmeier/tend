@@ -235,7 +235,14 @@ const FIXTURE: &str = include_str!("../../tend-wire/fixtures/next/view.json");
 fn fixture_views(view: View, into: &mut Vec<View>) {
     let nested = match &view {
         View::Stack(Stack { items }) | View::Row(Row { items }) | View::Card(Card { items }) | View::List(List { items }) => items.clone(),
-        View::Grid(grid) => grid.rows.iter().flat_map(|row| row.cells.clone()).collect(),
+        View::Grid(grid) => {
+            let beside_labels = grid.columns.iter().flat_map(|column| column.beside.clone());
+            let rows = grid
+                .rows
+                .iter()
+                .flat_map(|row| row.beside.iter().chain(&row.cells).cloned().chain(row.press.iter().chain(&row.menu).cloned().map(View::Press)));
+            beside_labels.chain(rows).collect()
+        }
         _ => Vec::new(),
     };
     into.push(view);

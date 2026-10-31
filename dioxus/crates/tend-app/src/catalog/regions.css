@@ -162,3 +162,64 @@
 [data-desk] [aria-level="4"] { padding-left: calc(var(--spacing) * 9); }
 [data-reveal] { align-self: flex-start; }
 [data-lines] { margin: 0; font-family: var(--font-mono); font-size: var(--text-meta); white-space: pre; overflow-x: auto; }
+
+/* The grid: a sticky first column whose title keeps at least 12ch and truncates last; what is drawn
+   beside it wraps out of sight, whole, before the title shrinks; the press and the ⋯ never shrink. */
+[data-view="grid"] { container: grid / inline-size; min-width: 0; overflow-x: auto; }
+[role="grid"] {
+  display: grid;
+  grid-template-columns: minmax(12ch, 2fr) repeat(var(--grid-columns), minmax(max-content, 1fr));
+  min-width: 0;
+}
+[role="grid"] > [role="row"] { display: contents; }
+[role="columnheader"] {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 1);
+  white-space: nowrap;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+[role="rowheader"] {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-width: 12ch;
+  background: var(--color-card);
+}
+[data-title] {
+  flex: 1 1 auto;
+  min-width: 12ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-beside] {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-height: 1lh;
+  overflow: hidden;
+  gap: calc(var(--spacing) * 1);
+}
+[data-drop] { flex: none; }
+[data-row-press],
+[data-row-menu] { flex: none; }
+[role="gridcell"] { min-width: 0; }
+[role="gridcell"]:focus-visible { outline: 2px solid var(--color-accent); }
+
+/* Under 640 px each row stacks into a step track, its press icon-only. */
+@container grid (width < 640px) {
+  [role="grid"] { display: flex; flex-direction: column; gap: calc(var(--spacing) * 3); }
+  [data-grid-head] { display: none; }
+  [role="grid"] > [data-grid-row] { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 1); }
+  [data-grid-row] > [role="rowheader"] { position: static; flex: 1 0 100%; }
+  [data-row-press] button { font-size: 0; }
+  [data-row-press] button::before { content: "→"; font-size: var(--text-meta); }
+}
+
+[data-view="note"] { margin: 0; color: var(--color-muted); font-size: var(--text-meta); }
+[data-view="note"] [data-by] { color: var(--color-ink); }

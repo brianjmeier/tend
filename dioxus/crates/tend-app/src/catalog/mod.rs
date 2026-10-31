@@ -15,7 +15,7 @@ pub mod conversation;
 pub mod desk;
 mod face;
 pub mod garden_card;
-mod grid;
+pub mod grid;
 pub mod header;
 mod heading;
 pub mod health;
