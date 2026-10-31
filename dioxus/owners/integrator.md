@@ -551,3 +551,44 @@ so the later-verdict filter skips it either way).
 - K1's follow-up for K12: `pr::toolset()` carries T2's name, tool and secret. Until T3 calls T2
   through its wrappers, R2 must not list `github::toolset()` beside it.
 - tend-app's `--features desktop` lint was not rerun: this landing touches no app crate.
+
+## Step 2: K9's D16 and D17 landed, both wired into R2 (2026-10-31, on origin/main f4bef57db)
+
+**Landed.** K9 at 088b0ad67, rebased onto origin/main f4bef57db with no conflict. The four reviewer
+commits were already on K9's branch from its fix round, so none was cherry-picked: `git cherry`
+shows K4's edges 37e0d8fd3 and K3's edges and ledger ce7690f9a and 12fe331ff patch-equivalent to
+bbb0c13ac, 286e22380 and 89c4cbabb. K4's ledger a4dc3669b is not patch-equivalent only because it was
+written on an older K4.md: its "K4 on K9" section is in 3a8d2d448 word for word.
+
+**Wired (R2).** `compose` in `crates/tend-daemon/src/lib.rs`:
+- D16 (C7's `Links` line: "through the sender R2 hands it"): R2 makes the `Links` channel, hands its
+  sender to `Machines::new` and its receiver to D26, replacing the shortcut channel whose sender was
+  dropped. `memory.machines` answers this machine's `Machines::memory()`, under `parts.machine`.
+- D17 (its card owns `gateway.*` and `devices.*`; R2 registers every handler): `Gateway::new` on the
+  install's socket, the app credential compose mints and `install.ports.gateway`; `devices.pair`
+  (`show_code`), `devices.revoke`, `gateway.status`, `gateway.configure` and `gateway.rekey`, each
+  answered with the gateway's status after the press.
+- shortcuts, in the code: no memory reader fills D16's reading, so `memory.machines` lists no host and
+  no start waits; no machine is added (the person's machines and their P7 `Pipe`s do not reach R2),
+  so `Links` stays empty; no relay link or LAN door hands D17 a phone's pipe, so `door` is never
+  reached and `gateway.relay` is not registered.
+- Tests: `crates/tend-daemon/tests/phones.rs` (3), the person's app over the socket: the code shown
+  is the one `gateway.status` reports with access on; a rekey keeps access on and lists no phone, and
+  revoking a phone never paired is refused; `memory.machines` lists no machine while nothing reads it.
+- C9's harness counts D16 and D17 in `WIRED`. No scenario names them, so none is newly armed.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (`--workspace --all-targets`), test (2348
+passed, 0 failed, 12 ignored, all named manual lanes), boundaries, leaks, scarf-diff origin/main and
+edge-tests origin/main pass. `traceability D16 D17` passes: every Must keep and Must not maps to a
+named test, no strays. The workspace run has no strays and the same four orphans as the last two
+landings, none K9's: P4's random server name, P6's record and worktrees-link Must keeps, and T14's
+cited-quote one. Acceptance (C9) on R2: 11 scenarios pass, `tracer` armed and the rest waiting on
+unwired modules. Mutants do not apply (D16 and D17 are size M).
+
+**Open.**
+- D16's card still lists "host reload, restart and sync", downgrade, update holds and downloads;
+  reload and sync have no wire procedure on a machine (K9's ledger), and `host.restart` takes a
+  station id, so no R2 handler reaches `Machines::restart`, `provision`, `update` or `files` yet.
+- D17's devices and seal, and D16's floor, live in memory (K9's shortcuts); a daemon restart forgets
+  them.
+- tend-app's `--features desktop` lint was not rerun: this landing touches no app crate.
