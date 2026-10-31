@@ -6587,6 +6587,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-phone"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "serde_json",
+ "tempfile",
+ "tend-client",
+ "tend-line",
+ "tend-serve",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-pi"
 version = "0.0.0"
 dependencies = [
