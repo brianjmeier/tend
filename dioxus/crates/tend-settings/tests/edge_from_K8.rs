@@ -46,7 +46,7 @@ fn declared() -> (Vec<Toolset>, Vec<Scarf>) {
 
 fn settings(writer: &Arc<Writer>) -> Settings {
     let (toolsets, scarves) = declared();
-    Settings::new(writer.clone(), &toolsets, &scarves)
+    Settings::new(writer.clone(), &toolsets, &scarves).expect("the fixture declares valid settings")
 }
 
 async fn open(world: &World) -> Arc<Writer> {

@@ -58,7 +58,7 @@ async fn writer(world: &World) -> Arc<Writer> {
 }
 
 async fn settings_on(world: &World) -> Settings {
-    Settings::new(writer(world).await, &[toolset()], &[scarf()])
+    Settings::new(writer(world).await, &[toolset()], &[scarf()]).expect("the fixture declares valid settings")
 }
 
 async fn settings() -> Settings {
@@ -261,7 +261,7 @@ async fn a_choice_is_still_there_after_the_daemon_opens_its_state_again() {
 async fn every_scarf_the_grammar_lets_be_named_has_a_fence_settings_can_edit() {
     let long = ScarfId::parse("c".repeat(125)).unwrap();
     let long_scarf = Scarf { id: long.clone(), ..scarf() };
-    let s = Settings::new(writer(&World::fake().world).await, &[toolset()], &[long_scarf]);
+    let s = Settings::new(writer(&World::fake().world).await, &[toolset()], &[long_scarf]).expect("a long scarf declares valid settings");
 
     let fence = Settings::fence_of(&long).expect("every scarf has one fence (F9)");
 

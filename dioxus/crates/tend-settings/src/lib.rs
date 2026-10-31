@@ -4,6 +4,7 @@
 //! handed out only by `Settings::secret`. Every choice lives in the state document (D1).
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::fmt;
 use std::sync::Arc;
 
@@ -81,23 +82,81 @@ fn seen(doc: &Doc, at: &Scope, id: &SettingId, declared: &Declared) -> Option<Va
     }
 }
 
-impl Settings {
-    /// The settings and secrets `toolsets` and `scarves` declare, and one fence per scarf. The first
-    /// declaration of an id is the one kept.
-    pub fn new(writer: Arc<Writer>, toolsets: &[Toolset], scarves: &[Scarf]) -> Settings {
-        let settings = toolsets.iter().flat_map(|set| &set.settings).chain(scarves.iter().flat_map(|scarf| &scarf.settings));
-        let secrets = toolsets.iter().flat_map(|set| &set.secrets).chain(scarves.iter().flat_map(|scarf| &scarf.secrets));
-        let mut declared = BTreeMap::new();
-        for decl in settings {
-            declared.entry(decl.id.clone()).or_insert(Declared {
-                label: decl.label.clone(),
-                default: decl.default.clone(),
-                control: decl.control.clone(),
-                home_only: false,
-            });
+/// Whether `id` names its owner: it is the scarf's id, or sits in the scarf's `<scarf>.` namespace.
+fn in_namespace(id: &SettingId, scarf: &ScarfId) -> bool {
+    id.as_str() == scarf.as_str() || id.as_str().starts_with(&format!("{scarf}."))
+}
+
+/// Whether `id` is a fence id (`fence` or `fence.…`), which only Tend declares.
+fn is_fence(id: &SettingId) -> bool {
+    id.as_str() == "fence" || id.as_str().starts_with("fence.")
+}
+
+/// Records one declaration, refusing a fence id, one outside `owner`'s namespace, or a second
+/// declaration of an id already taken.
+fn declare(into: &mut BTreeMap<SettingId, Declared>, id: &SettingId, decl: Declared, owner: Option<&ScarfId>) -> Result<(), Refusal> {
+    let refuse = |why| Refusal { kind: RefusalKind::Invalid, why };
+    if is_fence(id) {
+        return Err(refuse(format!("{id} is a fence id, which only Tend declares, one per scarf")));
+    }
+    if let Some(scarf) = owner.filter(|scarf| !in_namespace(id, scarf)) {
+        return Err(refuse(format!("the scarf {scarf} declares {id}, outside its own {scarf}. namespace")));
+    }
+    match into.entry(id.clone()) {
+        Entry::Vacant(slot) => {
+            slot.insert(decl);
+            Ok(())
         }
-        for decl in secrets {
-            declared.entry(decl.id.clone()).or_insert(Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true });
+        Entry::Occupied(_) => Err(refuse(format!("the setting {id} is declared twice; one id has one declaration"))),
+    }
+}
+
+impl Settings {
+    /// The settings and secrets `toolsets` and `scarves` declare, and one fence per scarf.
+    ///
+    /// # Errors
+    ///
+    /// `Invalid`, naming the id, when a toolset or scarf declares a `fence.` id, a scarf declares an
+    /// id outside its own namespace, or one id is declared twice: no declaration quietly takes over
+    /// a fence or another owner's setting, and no load is settled by whichever declaration loaded
+    /// first.
+    pub fn new(writer: Arc<Writer>, toolsets: &[Toolset], scarves: &[Scarf]) -> Result<Settings, Refusal> {
+        let mut declared = BTreeMap::new();
+        for set in toolsets {
+            for decl in &set.settings {
+                declare(
+                    &mut declared,
+                    &decl.id,
+                    Declared { label: decl.label.clone(), default: decl.default.clone(), control: decl.control.clone(), home_only: false },
+                    None,
+                )?;
+            }
+            for decl in &set.secrets {
+                declare(
+                    &mut declared,
+                    &decl.id,
+                    Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true },
+                    None,
+                )?;
+            }
+        }
+        for scarf in scarves {
+            for decl in &scarf.settings {
+                declare(
+                    &mut declared,
+                    &decl.id,
+                    Declared { label: decl.label.clone(), default: decl.default.clone(), control: decl.control.clone(), home_only: false },
+                    Some(&scarf.id),
+                )?;
+            }
+            for decl in &scarf.secrets {
+                declare(
+                    &mut declared,
+                    &decl.id,
+                    Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true },
+                    Some(&scarf.id),
+                )?;
+            }
         }
         for scarf in scarves {
             if let Some(fence) = Settings::fence_of(&scarf.id) {
@@ -109,7 +168,7 @@ impl Settings {
                 });
             }
         }
-        Settings { writer, declared }
+        Ok(Settings { writer, declared })
     }
 
     /// The setting that holds `scarf`'s fence: the programs it may run, the credential kinds allowed
@@ -119,9 +178,13 @@ impl Settings {
     }
 
     /// The setting as `garden` sees it: its own choice, else Home's, beside the declared default.
-    /// `None` when nothing declares it.
+    /// `None` when nothing declares it, or when it is a secret: a secret is handed out only through
+    /// [`Settings::secret`], never through this read.
     pub fn value(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
         let declared = self.declared.get(id)?;
+        if declared.control == Control::Secret {
+            return None;
+        }
         let doc = self.writer.watch().borrow().clone();
         Some(SettingValue { chosen: seen(&doc, &Scope::Garden(garden.clone()), id, declared), default: declared.default.clone() })
     }
@@ -151,9 +214,13 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// `Unknown` when nothing declares `id`; `Invalid`, naming the setting and never repeating a
-    /// text choice, when the value does not read as `T`.
+    /// `Unknown` when nothing declares `id`; `Invalid` when `id` is a secret (a secret is read only
+    /// through [`Settings::secret`]) or, naming the setting and never repeating a text choice, when
+    /// the value does not read as `T`.
     pub fn read<T: DeserializeOwned>(&self, garden: &GardenId, id: &SettingId) -> Result<T, Refusal> {
+        if self.declared.get(id).is_some_and(|declared| declared.control == Control::Secret) {
+            return Err(Refusal { kind: RefusalKind::Invalid, why: format!("{id} is a secret; read it through secret()") });
+        }
         let Some(value) = self.value(garden, id) else {
             return Err(Refusal { kind: RefusalKind::Unknown { closest: self.closest(id) }, why: format!("nothing declares the setting {id}") });
         };

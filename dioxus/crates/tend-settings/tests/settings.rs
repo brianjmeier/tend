@@ -41,7 +41,7 @@ fn declared() -> (Vec<Toolset>, Vec<Scarf>) {
 async fn open(world: &World) -> Settings {
     let (writer, _doc) = Writer::open(Path::new(DIR), world).await.unwrap();
     let (toolsets, scarves) = declared();
-    Settings::new(Arc::new(writer), &toolsets, &scarves)
+    Settings::new(Arc::new(writer), &toolsets, &scarves).expect("the fixture declares valid settings")
 }
 
 fn home() -> Scope {
@@ -287,4 +287,50 @@ async fn a_choice_that_does_not_read_as_its_type_refuses_only_its_own_read_and_n
     assert_eq!(refused.kind, RefusalKind::Invalid);
     assert!(refused.why.contains("hours.zone") && !refused.why.contains("Olympus"), "{}", refused.why);
     assert_eq!(settings.read::<bool>(&id("billing"), &id("lander.squash")), Ok(true), "the other settings still read");
+}
+
+// traces: D14 keep "A setting id names its owner"
+#[tokio::test]
+async fn a_setting_id_names_its_owner_or_the_load_is_refused() {
+    let fake = FakeWorld::new();
+    let (writer, _doc) = Writer::open(Path::new(DIR), &fake.world).await.unwrap();
+    let writer = Arc::new(writer);
+    let refused = |result: Result<Settings, Refusal>, needle: &str| {
+        let refusal = result.err().expect("the load is refused");
+        assert_eq!(refusal.kind, RefusalKind::Invalid);
+        assert!(refusal.why.contains(needle), "{}", refusal.why);
+    };
+
+    let mut fence = fixture::toolset(Vec::new());
+    fence.settings.push(decl("fence.lander", json!({}), Control::Json));
+    refused(Settings::new(writer.clone(), &[fence], &[]), "fence");
+
+    let mut first = fixture::toolset(Vec::new());
+    first.settings.push(decl("hours.zone", json!("UTC"), Control::Text));
+    let mut again = fixture::toolset(Vec::new());
+    again.settings.push(decl("hours.zone", json!("GMT"), Control::Text));
+    refused(Settings::new(writer.clone(), &[first, again], &[]), "twice");
+
+    let mut lander = fixture::scarf("lander", &[], Vec::new());
+    lander.settings.push(decl("scout.squash", json!(true), Control::Toggle));
+    refused(Settings::new(writer.clone(), &[], &[lander]), "namespace");
+
+    let mut own = fixture::scarf("lander", &[], Vec::new());
+    own.settings.push(decl("lander.squash", json!(true), Control::Toggle));
+    assert!(Settings::new(writer, &[], &[own]).is_ok(), "a scarf declaring in its own namespace loads");
+}
+
+// traces: D14 keep "A secret is read only through secret()"
+#[tokio::test]
+async fn a_secret_is_read_only_through_secret_never_through_value_or_read() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let token: SettingId = id("hours.token");
+    done(settings.write(home(), &token, &[], json!("tok-xyz")).await);
+
+    assert_eq!(settings.value(&id("billing"), &token), None, "value never serves a secret");
+    let refused = settings.read::<String>(&id("billing"), &token).unwrap_err();
+    assert_eq!(refused.kind, RefusalKind::Invalid);
+    assert!(!refused.why.contains("tok-xyz"), "a refusal never repeats the secret: {}", refused.why);
+    assert_eq!(settings.secret(&token).map(|secret| secret.expose().to_owned()), Some("tok-xyz".to_owned()), "secret() is the one path");
 }
