@@ -473,9 +473,13 @@ async fn a_callsign_is_the_word_pair_callsign_ts_mints_for_the_same_id() {
         let id = bench.spawn(coder("work")).await;
         minted.push((id.to_string(), bench.view(&id).callsign));
     }
+    // s-id-4's own pair is sunny-grouse; taken, it gives way to the next one.
+    bench.sessions.rename(&SessionId::parse("s-id-1").unwrap(), "sunny-grouse").await.unwrap();
+    let fourth = bench.spawn(coder("work")).await;
 
     let as_ts_mints = [("s-id-1", "sleek-fox"), ("s-id-2", "keen-gecko"), ("s-id-3", "clever-gopher")];
     assert_eq!(minted, as_ts_mints.map(|(id, callsign)| (id.to_owned(), callsign.to_owned())));
+    assert_eq!((fourth.as_str(), bench.view(&fourth).callsign.as_str()), ("s-id-4", "sunny-hare"));
 }
 
 #[tokio::test]
