@@ -592,3 +592,43 @@ unwired modules. Mutants do not apply (D16 and D17 are size M).
 - D17's devices and seal, and D16's floor, live in memory (K9's shortcuts); a daemon restart forgets
   them.
 - tend-app's `--features desktop` lint was not rerun: this landing touches no app crate.
+
+## Step 2: K13's S13, S15, S17, S18 and S20 landed; four wired into R2, S17 waits (2026-10-31, on origin/main acec3e6b9)
+
+**Landed.** K13 at 12f996122, rebased onto origin/main acec3e6b9. Conflicts were mechanical only:
+the workspace dependency list and `Cargo.lock` on the pantry, tunnels and safety commits (both
+sides kept, the lock regenerated offline), and K7's ledger, where main's "K7 on K12" sections and
+K13's copy of "K7 on K13" both append at the end (both kept, main's first). Reviewer commits: K7's
+edges c43b016b0 and d101bbb97 are patch-equivalent to K13's 18b7b09f7 and 4b0d911f8; K7's ledger
+701e6d3ce adds word for word what K13's 1160607f6 adds (only the context differs), so neither was
+cherry-picked. K10's edges 565f84da3 and ledger aabc1512b were cherry-picked (the ledger conflicted
+only as two appended sections, both kept).
+
+**Wired (R2).** `catalog::scarves()` lists `home` (S20), `pantry` (S13), `safety-reviewer` (S18)
+and `tunnels` (S15), so the registry, the tool table and the rule table hold them; the catalog test
+names all four. C9's harness counts S13, S15, S18 and S20 in `WIRED`.
+
+**Not wired: S17.** R2 must name the one scarf that answers judge events (D3's Must keep), so listing
+S17 means naming it and dropping the tracer's allow-all scarf. Tried: every gated call then comes
+back refused `unreachable`, "safety.check could not judge: set safety.rulesFile in Home's settings",
+because the runtime reads every setting's default until D13 (`tend-runtime/src/host.rs:127`) and
+T11's rules file defaults to null. C9's `tracer` fails on it. So the tracer keeps its judge
+stand-in, marked as a shortcut in `catalog.rs` and `tracer.rs`, until the runtime reads the person's
+settings; then R2 lists S17 and names `safety-gate` as `judging`.
+
+**Not wired, no card line: Home's start.** K13's ledger says R2 starts the Home Tendy with
+`scarf_home::brief()` and binds T5's `home()` role to it. R2's card says nothing of starting a
+session, and starts reach no verb in R2 yet (D11's). Left for the card that owns boot (D32) or D24.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (`--workspace --all-targets`), test (2426
+passed, 0 failed, 12 ignored, all named manual lanes), boundaries, leaks, scarf-diff origin/main and
+edge-tests origin/main pass. `traceability S13 S15 S17 S18 S20` passes: every bullet maps, no
+strays. The workspace run has no strays and three orphans, none K13's: P4's random server name and
+P6's record and worktrees-link Must keeps (T14's cited-quote orphan is gone). Acceptance (C9) on R2:
+11 scenarios pass, `tracer` armed and the rest waiting on unwired modules. Mutants do not apply (no
+K13 module is size L).
+
+**Open.**
+- K1's skills follow-up for K13 (the reviewer's and Home's standing text as skills) is not on K13's
+  branch: Home still ships `brief()` and every scarf lists `skills: Vec::new()`.
+- tend-app's `--features desktop` lint was not rerun: this landing touches no app crate.
