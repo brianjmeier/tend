@@ -282,6 +282,48 @@ fn a_paused_holder_reads_paused_in_the_line() {
     assert!(line.contains("alpha (session") && line.contains("paused since"), "{line}");
 }
 
+fn rest(p: &Pantry, w: &Worker, state: WorkState) {
+    let mut entry = p.roster.roster().get(&w.id).cloned().unwrap_or_else(|| panic!("{} is on the roster", w.id));
+    entry.state = state;
+    p.roster.put(entry);
+}
+
+fn db_state(p: &Pantry, cx: &Cx) -> Value {
+    p.status(cx)["databases"][0]["state"]["state"].clone()
+}
+
+#[test]
+fn a_database_whose_every_holder_rests_stops_keeping_its_data_and_starts_again_when_one_works() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let beta = p.worker("beta");
+    ready(&p, &alpha);
+    done(ask(&beta, json!({ "needs": "db" })));
+    rest(&p, &alpha, WorkState::Idle);
+    p.pass(&alpha.cx);
+    assert_eq!(db_state(&p, &alpha.cx), "running", "one holder still works");
+
+    rest(&p, &beta, WorkState::Done { handed_to: None });
+    p.pass(&alpha.cx);
+    assert_eq!(db_state(&p, &alpha.cx), "stopped");
+    let stop = p.garden.world().processes.ran().into_iter().find(|cmd| cmd.args.first().map(String::as_str) == Some("stop"));
+    assert!(stop.is_some_and(|cmd| !cmd.args.iter().any(|arg| arg == "--no-backup")), "a resting holder's data is kept");
+    assert_eq!(p.status(&alpha.cx)["leases"].as_array().map(Vec::len), Some(2), "resting holders keep their leases");
+
+    let before = p.mails().len();
+    rest(&p, &beta, WorkState::Working { verb: "building".to_owned() });
+    p.pass(&alpha.cx);
+    assert_eq!(db_state(&p, &alpha.cx), "running");
+    let told: Vec<SessionId> = p.mails().into_iter().skip(before).filter(|(_, body)| body.contains("is ready")).map(|(to, _)| to).collect();
+    assert!(told.contains(&beta.id) && told.contains(&alpha.id), "both holders hear their database is back: {told:?}");
+
+    rest(&p, &beta, WorkState::Idle);
+    p.pass(&alpha.cx);
+    assert_eq!(db_state(&p, &alpha.cx), "stopped");
+    let waiting = waits_for(ask(&alpha, json!({ "needs": "db" })));
+    assert!(waiting.contains("ready arrives by mail"), "a stopped database is never answered ready: {waiting}");
+}
+
 // traces: T8 keep "A fresh named lease is seeded like main, in the background (the call answers \"seeding\", ready arrives by mail)"
 #[test]
 fn a_fresh_named_lease_answers_seeding_then_mails_ready_with_its_env_file() {

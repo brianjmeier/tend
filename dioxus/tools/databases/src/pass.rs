@@ -12,7 +12,7 @@ use std::time::Duration;
 use futures::FutureExt;
 use tend_sdk::wire::Done;
 use tend_sdk::world::{Command, Exit, SpawnFault};
-use tend_sdk::{Answer, At, Cx, Refusal, Roster, SessionId};
+use tend_sdk::{Answer, At, Cx, Refusal, Roster, SessionId, WorkState};
 
 use crate::record::{Database, DbState, Held, Job, Lease, LeaseState, Needs, Record, Work, starting};
 use crate::{CLI, MAX_RUNNING, SEED, named, real_folder, root, schema, write_env};
@@ -289,7 +289,11 @@ impl Pass<'_> {
             (Work::Stop, Ok(())) => {
                 let db = rec.database_mut(id)?;
                 db.state = DbState::Stopped { since: now };
-                self.did.push(format!("stopped {id}, idle since {}; its data is kept", db.idle_since.unwrap_or(now)));
+                let said = db.idle_since.map_or_else(|| "its holders rest".to_owned(), |since| format!("idle since {since}"));
+                for lease in rec.leases.iter_mut().filter(|lease| lease.database == id) {
+                    lease.state = LeaseState::Waiting;
+                }
+                self.did.push(format!("stopped {id}, {said}; its data is kept"));
                 None
             }
             (Work::PutAway, Ok(())) => {
@@ -311,17 +315,34 @@ impl Pass<'_> {
         }
     }
 
-    /// Begins the work each database waits on that has none running.
+    /// Whether `holder` rests: its turn is over, so its databases may stop until it works again.
+    fn rests(&self, holder: &SessionId) -> bool {
+        self.roster.get(holder).is_some_and(|entry| matches!(entry.state, WorkState::Idle | WorkState::Done { .. }))
+    }
+
+    /// Begins the work each database waits on that has none running. A database whose every holder
+    /// rests stops, keeping its data, and its leases wait for it to start again once one works.
     async fn plan(&mut self, most: usize, room: bool) {
         let free: Vec<Database> = self.held.record.databases.iter().filter(|db| !self.held.jobs.contains_key(&db.id)).cloned().collect();
         let mut queued = Vec::new();
-        for db in free {
+        for mut db in free {
             let rec = &self.held.record;
             let idle = db.idle_since.is_some_and(|since| since.checked_add(IDLE_STOP).is_ok_and(|due| due <= self.now));
+            let resting = rec.leases.iter().filter(|lease| lease.database == db.id).all(|lease| self.rests(&lease.holder));
             let work = match (rec.leased(&db.id), db.shared, &db.state) {
                 (false, false, _) => Work::PutAway,
                 (false, true, DbState::Running) if idle => Work::Stop,
                 (_, _, DbState::Running) if seeding(rec, &db.id).next().is_some() => Work::Seed { tries: 1 },
+                (true, _, DbState::Running) if resting => Work::Stop,
+                (true, _, DbState::Stopped { .. }) if !resting => {
+                    if let Some(waking) = self.held.record.database_mut(&db.id) {
+                        waking.state = DbState::Queued;
+                        waking.queued_at = self.now;
+                        db = waking.clone();
+                    }
+                    queued.push(db);
+                    continue;
+                }
                 (_, _, DbState::Queued) => {
                     queued.push(db);
                     continue;
