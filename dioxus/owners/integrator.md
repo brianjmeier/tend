@@ -385,3 +385,42 @@ config.worktree edges pass. P6 already links through `Files::create_dir_all` and
 **Gates (whole workspace).** fmt, clippy -D warnings, test, boundaries, leaks, scarf-diff
 origin/main, edge-tests origin/main, and traceability over every module pass; test ran 1612 passed,
 0 failed, 2 ignored.
+
+## Step 2: K3's A8-A15 and A25 landed (2026-10-31, on origin/main 8d2f920b1)
+
+**Landed.** K3 at 854600ce3 rebased onto main with no conflicts. K2's and K6's edge tests and ledgers
+(5fa435bed, 1f766f6ce, bca87b3a9, b8ac2b08f) were already on K3's branch from its fix round, as
+b4a84ef82, 1d27e8ee8, 2200aca55 and 0c40d951a. `git range-diff` shows each one identical, so none
+was cherry-picked again. K3's own later commits fix two of K2's test reads (9db045c41) and adapt
+K2's edges to the inlined `board_of` and to main's brave-lark.
+
+**Wired (R1, ab914af6a).** The C8 card names four root contexts. K1's cd31de8ca left the clock in
+desktop.rs, and both new contexts in the web root, to the integrator.
+- The web root (`fixture::App`) provides C3's `Arc<dyn Clock>` and A11's `ComposerPorts`. The clock
+  is a `ManualClock` standing at the fixture's instant (2026-01-05T09:00:00Z, the instant `fill`
+  reads). The ports hold drafts in `MemFiles` under `/drafts`, that clock's timers, and a `Turns`
+  that refuses each call in words, because no daemon runs behind the fixture. Home's Tendy composer
+  and its asks' time-left bars read them. `tests/root.rs::the_web_root_draws_home_under_only_the_contexts_it_provides_itself_the_wall_clock_and_the_composers_ports_among_them`
+  draws the web root under no context but its own (`common::render_bare`). Before the change it
+  panicked on the missing clock and ports.
+- The desktop root adds the world's clock beside the `ComposerPorts` it already provided. It still
+  draws the POC `Screen` (shortcut, as before).
+- R2: nothing. A8-A15 and A25 are app components.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (also `-p tend-app --features desktop` over
+lib, bins and tests), test (2033 passed, 0 failed, 12 ignored, all named manual lanes; tend-app with
+`--features desktop`: 255 passed), boundaries, leaks, scarf-diff origin/main and edge-tests
+origin/main pass. Traceability: A8, A9, A11, A12 and A15 map every bullet (A10, A13 and A25 have
+none), and there are no strays. The workspace still lists main's two orphans, P6's commondir and
+`--` Must keeps (K7's). Acceptance (C9) on R2: 11 scenarios pass, with `tracer` armed and the other
+ten waiting on unwired modules (42 tests). Mutants on A9, the one size-L module (`cargo mutants
+--in-place -p tend-app` over ask.rs, asks_region.rs and time_left.rs; in place because tend-app's
+tests read files outside dioxus/): 49, 37 caught, 12 unviable, none missed.
+
+**Open.**
+- `examples/seed.rs` still does not build (`Client::rpc` and `TranscriptRequest` were removed in
+  C1), so `--all-targets --features desktop` fails on it. That predates this landing.
+- C3's `Install::app_credential()` (77f8f0a5f): R2's `app_credential`, C9's harness and the desktop
+  root's `person` still spell `credentials/app` themselves.
+- No test can open an agent board in the web root, because the root holds its own
+  `Signal<BoardPath>`. Starting a new agent (`Starts`) has no root yet (D20, wave 3).
