@@ -761,3 +761,84 @@ async fn a_remote_git_would_reach_at_another_url_than_the_recorded_one_is_refuse
     assert!(matches!(&ensured, Err(RepoFault::Refused(why)) if named(why)), "{ensured:?}");
     assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }
+
+// traces: P6 keep "The common directory Tend hands git is checked like the clone before every run"
+#[tokio::test]
+async fn a_config_or_any_other_file_planted_in_a_common_directory_is_refused_naming_it_and_runs_nothing() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let before = bench.commit(&at).await;
+    let (planted, decoy) = (bench.tripwire("planted").display().to_string(), bench.bare("decoy.git").await);
+    let config = format!("[credential]\n\thelper = !{planted}\n[url \"{}\"]\n\tpushInsteadOf = {}\n", decoy.display(), bench.served().display());
+    let common = |repository: &Path| PathBuf::from(format!("{}.common", repository.display()));
+    let (clone_common, remote_common) = (common(&clone.0), common(&clone.0.with_extension("remote")));
+
+    // As a session can, by the path beside the clone its worktree's `.git` leads to.
+    for (folder, name) in [(&clone_common, "config"), (&remote_common, "config"), (&clone_common, "packed-refs"), (&remote_common, "worktrees")] {
+        let planted = folder.join(name);
+        std::fs::write(&planted, &config).unwrap();
+
+        let mut answers = vec![
+            repo.push(&at, &to("refs/heads/feature")).await,
+            repo.unpushed(&at).await.map(|_| ()),
+            repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
+        ];
+        // `ensure` runs git only in Tend's own repository.
+        if folder == &remote_common {
+            answers.push(repo.ensure(&bench.remote()).await.map(|_| ()));
+        }
+
+        let named = |why: &str| why.contains(&planted.display().to_string());
+        for answer in answers {
+            assert!(matches!(&answer, Err(RepoFault::Refused(why)) if named(why)), "{}: {answer:?}", planted.display());
+        }
+        std::fs::remove_file(&planted).unwrap();
+    }
+    assert!(!bench.tripped("planted"), "a program the planted config names ran");
+    assert_eq!(bench.holds(&clone.0, "refs/heads/feature").await, Some(before.to_string()));
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+    assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
+}
+
+// A contract pin: no remote Tend records starts with `-` (such a record is refused first), so no
+// run can show git reading one as an option; the `--` on the command line is the contract.
+// traces: P6 keep "Every git command that names a remote puts `--` before it"
+#[tokio::test]
+async fn every_command_that_names_the_remote_puts_double_dash_before_it() {
+    let (_, ran, ..) = ran_on_a_fake_world(None, "").await;
+
+    let naming: Vec<&Command> = ran.iter().filter(|command| command.args.iter().any(|arg| arg == FAKE_REMOTE)).collect();
+    assert!(naming.iter().any(|command| command.args.iter().any(|arg| arg == "fetch")), "no fetch named the remote");
+    for command in naming {
+        let (dashes, remote) = (command.args.iter().position(|arg| arg == "--"), command.args.iter().position(|arg| arg == FAKE_REMOTE));
+        assert!(dashes.is_some_and(|dashes| Some(dashes) < remote), "{:?}", command.args);
+    }
+}
+
+// traces: P6 keep "the recorded remote URL is parsed again when read, so a record that starts with `-` is refused"
+#[tokio::test]
+async fn a_record_naming_a_remote_that_starts_with_a_dash_is_refused_naming_it_and_runs_nothing() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    bench.commit(&at).await;
+    let planted = format!("--upload-pack={}", bench.tripwire("planted").display());
+    let record = clone.0.with_extension("json");
+    let kept = std::fs::read_to_string(&record).unwrap();
+    // As a session can, by the path beside the clone.
+    std::fs::write(&record, kept.replace(&bench.served().display().to_string(), &planted)).unwrap();
+
+    let answers = [
+        repo.push(&at, &to("refs/heads/feature")).await,
+        repo.unpushed(&at).await.map(|_| ()),
+        repo.clones().await.map(|_| ()),
+        repo.ensure(&bench.remote()).await.map(|_| ()),
+    ];
+
+    for answer in answers {
+        assert!(matches!(&answer, Err(RepoFault::Refused(why)) if why.contains(&planted)), "{answer:?}");
+    }
+    assert!(!bench.tripped("planted"), "the planted program ran");
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+}

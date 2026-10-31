@@ -246,13 +246,32 @@ impl GitRepo {
 
     /// The entries of `repository`'s config (the clone's, or Tend's own repository's beside it)
     /// that are `allowed`, as git itself reads that file alone, includes unfollowed, each as `-c`
-    /// takes it; every other key is left out. A repository holding a file of `PLANTABLE` is
+    /// takes it; every other key is left out. A repository holding a file of `PLANTABLE`, or a
+    /// common directory holding anything but its `refs` folder and a clone's `worktrees` link, is
     /// refused, named.
     async fn admit(&self, clone: &Path, repository: &Path) -> Result<Vec<String>, RepoFault> {
         for planted in PLANTABLE {
             match self.w.files.read(&repository.join(planted)).await {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
                 _ => return Err(RepoFault::Refused(format!("{} holds a {planted}, which Tend never writes and runs no git with", repository.display()))),
+            }
+        }
+        let common = match self.w.files.list(&common_of(repository)).await {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+            listed => listed.map_err(refused)?,
+        };
+        for entry in common {
+            let linked = self.w.files.is_symlink(&entry).await.map_err(refused)?;
+            let kept = match entry.file_name().and_then(|name| name.to_str()) {
+                Some("refs") => !linked,
+                Some("worktrees") => linked && repository == clone,
+                _ => false,
+            };
+            if !kept {
+                return Err(RepoFault::Refused(format!(
+                    "{} is not Tend's: the common directory git is handed holds only its refs folder and worktrees link",
+                    entry.display()
+                )));
             }
         }
         let config = match self.w.files.read(&repository.join("config")).await {
@@ -309,10 +328,16 @@ impl GitRepo {
         Ok(ran.ok.then_some(ran.stdout))
     }
 
+    /// The record kept beside `clone`, its origin parsed again, as anyone could have written it.
     async fn record(&self, clone: &Path) -> Result<Option<Record>, RepoFault> {
-        match self.w.files.read(&record_of(clone)).await {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            read => serde_json::from_slice(&read.map_err(refused)?).map(Some).map_err(refused),
+        let file = record_of(clone);
+        let record: Record = match self.w.files.read(&file).await {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            read => serde_json::from_slice(&read.map_err(refused)?).map_err(refused)?,
+        };
+        match Remote::parse(&record.origin) {
+            Ok(_) => Ok(Some(record)),
+            Err(error) => Err(RepoFault::Refused(format!("the record at {} names no repository Tend runs git on: {error}", file.display()))),
         }
     }
 
@@ -353,7 +378,7 @@ impl GitRepo {
 
     /// Fetches the remote's branches and Tend's refs into the clone, dropping what it no longer has.
     async fn fetch(&self, clone: &Path, origin: &str) -> Result<(), RepoFault> {
-        let args = ["fetch", "--quiet", "--prune", origin, "+refs/heads/*:refs/remotes/origin/*", "+refs/tend/*:refs/remotes/origin-tend/*"];
+        let args = ["fetch", "--quiet", "--prune", "--", origin, "+refs/heads/*:refs/remotes/origin/*", "+refs/tend/*:refs/remotes/origin-tend/*"];
         let ran = self.reach(At::Remote(clone), origin, &args).await?;
         if ran.ok { Ok(()) } else { Err(RepoFault::Unreachable(ran.stderr)) }
     }
@@ -379,7 +404,7 @@ impl GitRepo {
             self.w.files.write_atomic(&dir.join("objects/info/alternates"), Bytes::from(borrowed)).await.map_err(refused)?;
             // For an agent's own `git fetch` in its worktree; Tend reaches the remote by its record.
             let config = arg(&dir.join("config"));
-            self.make(self.git(&[], &["config", "--file", &config, "remote.origin.url", r.as_str()])).await?;
+            self.make(self.git(&[], &["config", "--file", &config, "--", "remote.origin.url", r.as_str()])).await?;
             self.make(self.git(&[], &["config", "--file", &config, "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"])).await?;
             self.make(self.git(&[], &["config", "--file", &config, "--add", "remote.origin.fetch", "+refs/tend/*:refs/remotes/origin-tend/*"])).await?;
             for folder in [common.join("refs"), common_of(&remote).join("refs"), worktrees.clone()] {
@@ -388,7 +413,7 @@ impl GitRepo {
             self.w.files.symlink(&worktrees, &common.join("worktrees")).await.map_err(refused)?;
         }
         self.fetch(&dir, r.as_str()).await?;
-        let head = self.reach(At::Remote(&dir), r.as_str(), &["ls-remote", "--symref", r.as_str(), "HEAD"]).await?;
+        let head = self.reach(At::Remote(&dir), r.as_str(), &["ls-remote", "--symref", "--", r.as_str(), "HEAD"]).await?;
         if !head.ok {
             return Err(RepoFault::Unreachable(head.stderr));
         }
@@ -475,7 +500,7 @@ impl GitRepo {
         let (onto, lease) = (format!("{head}:{}", p.to), p.lease.as_ref().map(|lease| format!("--force-with-lease={}:{lease}", p.to)));
         let mut args = vec!["push", "--porcelain"];
         args.extend(lease.as_deref());
-        args.extend([origin.as_str(), onto.as_str()]);
+        args.extend(["--", origin.as_str(), onto.as_str()]);
         let ran = self.reach(At::Borrowing(&clone), &origin, &args).await?;
         // `--porcelain` marks a ref the remote refused with `!`, its reason in the last field (the
         // remote's own words come on stderr as `remote:` lines); one that already held what was sent
