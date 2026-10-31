@@ -6829,6 +6829,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-templates"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tend-state",
+ "tend-view",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tend-terminal"
 version = "0.0.0"
 dependencies = [
