@@ -33,7 +33,7 @@ fn snapshot(event: &BoardEvent) -> &Snapshot {
 fn check_board_stream(dir: &Path) {
     let events = read_events(&std::fs::read(dir.join("board-stream.ndjson")).unwrap()).unwrap();
     assert_eq!(events.len(), 4);
-    assert!(matches!(&events[0], BoardEvent::Hello { build_id, .. } if build_id == "0.0.1-fixture"));
+    assert!(matches!(&events[0], BoardEvent::Hello { build_id, .. } if build_id.as_str() == "0.0.1-fixture"));
     assert!(matches!(&events[1], BoardEvent::Status { status } if status == "ready"));
 
     let small = snapshot(&events[2]);
@@ -148,6 +148,15 @@ fn refuses_another_protocol_version() {
     let mut lines = fixture_lines();
     lines[0] = String::from_utf8(lines[0].clone()).unwrap().replace("\"protocolVersion\":1", "\"protocolVersion\":2").into_bytes();
     assert!(matches!(read_events(&lines.join(&b'\n')).unwrap_err(), WireError::Protocol(2)));
+}
+
+// traces: C1 keep "One rule says what a build id is"
+#[test]
+fn refuses_a_hello_naming_a_build_no_build_id_reads() {
+    let mut lines = fixture_lines();
+    lines[0] = edited(&lines[0], |hello| hello["buildId"] = "0.0.1 fixture".into());
+    let error = refusal(&lines);
+    assert!(matches!(error, WireError::Json(_)) && error.to_string().contains("\"0.0.1 fixture\""), "{error}");
 }
 
 #[test]

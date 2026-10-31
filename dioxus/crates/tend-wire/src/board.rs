@@ -2,12 +2,14 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::stream::BuildId;
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum BoardEvent {
     Hello {
         #[serde(rename = "buildId")]
-        build_id: String,
+        build_id: BuildId,
         #[serde(rename = "artifactGeneration")]
         artifact_generation: Option<serde_json::Value>,
     },

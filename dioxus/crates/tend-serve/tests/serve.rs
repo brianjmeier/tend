@@ -281,7 +281,7 @@ async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
     moves.send(board(4)).unwrap();
 
     assert_eq!(stream.next().await.unwrap().unwrap().revision, 4);
-    assert_eq!(stream.build_id(), Some(BUILD));
+    assert_eq!(stream.build_id(), Some(&BuildId::from_static(BUILD)));
 }
 
 // traces: D2 not "Streams that restart from a whole snapshot"

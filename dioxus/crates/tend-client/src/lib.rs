@@ -14,7 +14,7 @@ use tend_wire::board::{BoardEvent, Snapshot};
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::Health;
 use tend_wire::next::{HoldLine, MachineFault};
-use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader, WireError};
+use tend_wire::stream::{BOARD_MAX_BYTES, BuildId, StreamReader, WireError};
 use tend_wire::transcript::Transcript;
 use tokio::net::UnixStream;
 
@@ -290,7 +290,7 @@ impl UpdateHold {
 pub struct BoardStream {
     lines: Lines,
     reader: StreamReader<BoardEvent>,
-    build_id: Option<String>,
+    build_id: Option<BuildId>,
     latest: Option<Snapshot>,
 }
 
@@ -313,7 +313,7 @@ impl BoardStream {
         self.latest.as_ref()
     }
 
-    pub fn build_id(&self) -> Option<&str> {
-        self.build_id.as_deref()
+    pub fn build_id(&self) -> Option<&BuildId> {
+        self.build_id.as_ref()
     }
 }

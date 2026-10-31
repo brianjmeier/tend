@@ -9,6 +9,7 @@ use tend_client::{Client, ClientError, McpPosted};
 use tend_wire::r#gen::types::ProgramJudgmentVerdict;
 use tend_wire::r#gen::{permissions, sessions};
 use tend_wire::next::{HoldLine, MachineFault, MachineReason};
+use tend_wire::stream::BuildId;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 
@@ -145,7 +146,7 @@ async fn board_stream_keeps_the_latest_whole_snapshot() {
     let daemon = fake_daemon();
     let mut board = Client::new(&daemon.socket).board().await.unwrap();
     assert_eq!(board.next().await.unwrap().map(|snapshot| snapshot.revision), Some(2));
-    assert_eq!(board.build_id(), Some("0.0.1-fixture"));
+    assert_eq!(board.build_id(), Some(&BuildId::from_static("0.0.1-fixture")));
     let latest = board.next().await.unwrap().unwrap();
     assert_eq!(latest.revision, 9);
     assert_eq!(latest.stations[0].sessions.len(), 400);
