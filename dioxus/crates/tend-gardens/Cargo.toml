@@ -1,0 +1,26 @@
+[package]
+name = "tend-gardens"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+tend-sdk.workspace = true
+tend-sessions.workspace = true
+tend-state.workspace = true
+tend-wire.workspace = true
+
+[dev-dependencies]
+futures.workspace = true
+tend-models.workspace = true
+tend-programs.workspace = true
+tend-registry.workspace = true
+tend-repo.workspace = true
+tend-terminal.workspace = true
+tend-world.workspace = true
+tend-worktrees.workspace = true
+tokio.workspace = true

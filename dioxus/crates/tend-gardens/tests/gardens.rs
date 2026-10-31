@@ -1,0 +1,340 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! D20 on the real D11 over D1 in memory, D15 on `FakeRepo`, D6 with one ladder serving every
+//! scarf, C6's fakes and a manual clock; D4's registry holds the fixture scarves.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::FutureExt;
+use tend_gardens::{ERRANDS, Gardens, HOME, NewGarden, Resolved};
+use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Setup};
+use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ProgramName, Route};
+use tend_registry::Registry;
+use tend_repo::FakeRepo;
+use tend_sdk::{Brief, Scarf, SessionLookup, SessionRef};
+use tend_sessions::{ArchiveWindows, EndReason, Event, Parts, SessionState, Sessions};
+use tend_state::Writer;
+use tend_terminal::FakeTerminal;
+use tend_wire::next::{Answer, GardenId, Hand, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
+use tend_worktrees::{Root, Worktrees};
+use tend_world::{BoxFuture, Clock, FakeWorld, MachineId};
+
+const STATE: &str = "/data/state";
+
+fn scarf(name: &str) -> ScarfId {
+    ScarfId::parse(name).unwrap()
+}
+
+fn garden(name: &str) -> GardenId {
+    GardenId::parse(name).unwrap()
+}
+
+fn role(name: &str) -> RoleName {
+    RoleName::parse(name).unwrap()
+}
+
+fn worn(name: &str) -> Scarf {
+    Scarf {
+        id: scarf(name),
+        code_only: false,
+        tools: Vec::new(),
+        rules: Vec::new(),
+        skills: Vec::new(),
+        settings: Vec::new(),
+        secrets: Vec::new(),
+        template: TemplateId::from_static("agent"),
+    }
+}
+
+fn route() -> Route {
+    Route {
+        program: ProgramName::parse("pi").unwrap(),
+        credential: Credential::Tag(CredentialName::parse("first").unwrap()),
+        model: Some(ModelId::parse("anthropic/sonnet").unwrap()),
+        effort: None,
+    }
+}
+
+struct NoCatalog;
+
+impl Catalogs for NoCatalog {
+    fn read(&self) -> BoxFuture<'_, Result<Catalog, String>> {
+        async { Ok(Catalog::default()) }.boxed()
+    }
+}
+
+struct Bench {
+    fake: FakeWorld,
+    writer: Arc<Writer>,
+    sessions: Arc<Sessions>,
+    book: Arc<Registry>,
+    gardens: Gardens,
+}
+
+const SCARVES: [&str; 3] = ["coder", "mender", "steward"];
+
+impl Bench {
+    async fn new() -> Bench {
+        let fake = FakeWorld::new();
+        let world = fake.world.clone();
+        let worktrees = Arc::new(Worktrees::new(Arc::new(FakeRepo::default()), Root::parse(Path::new("/home/tend/worktrees")).unwrap()));
+        let ladder = Ladder {
+            name: LadderName::parse("main").unwrap(),
+            rungs: vec![route()],
+            rules: LadderRules { return_on_reset: true },
+            on_refusal: None,
+            serves: SCARVES.map(scarf).to_vec(),
+        };
+        let setup =
+            Setup { credentials: vec![CredentialSetup { account: Account::of(&route()), resets: Vec::new() }], ladders: vec![ladder], fences: BTreeMap::new() };
+        let models = Arc::new(Models::open(world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
+        let (writer, _) = Writer::open(Path::new(STATE), &world).await.unwrap();
+        let writer = Arc::new(writer);
+        let sessions = Arc::new(Sessions::new(Parts {
+            world,
+            writer: writer.clone(),
+            machine: MachineId::parse("mac").unwrap(),
+            worktrees,
+            models,
+            terminal: Arc::new(FakeTerminal::default()),
+            turns: Arc::new(FakeTurnEvents::default()),
+        }));
+        let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
+        let gardens = Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")]).await.unwrap();
+        Bench { fake, writer, sessions, book, gardens }
+    }
+
+    /// The gardens again on the same document, as after a restart.
+    async fn reopened(&self) -> Gardens {
+        Gardens::open(self.writer.clone(), self.sessions.clone(), self.book.clone(), vec![scarf("steward")]).await.unwrap()
+    }
+
+    /// `billing`, picking the coder and the mender, its `mender` role held in the mender scarf and its
+    /// `reader` role in the coder scarf.
+    async fn billing(&self) -> GardenId {
+        let roles = BTreeMap::from([(role("mender"), scarf("mender")), (role("reader"), scarf("coder"))]);
+        let made = self.gardens.create(new_garden("billing", vec![scarf("coder"), scarf("mender")], roles)).await;
+        assert!(matches!(made, Answer::Done(_)), "{made:?}");
+        garden("billing")
+    }
+
+    fn state(&self, s: &SessionId) -> Option<SessionState> {
+        self.sessions.get(&SessionRef::from(s)).map(|view| view.state)
+    }
+
+    fn live(&self) -> Vec<SessionId> {
+        self.sessions.watch().borrow().entries.iter().map(|entry| entry.id.clone()).collect()
+    }
+
+    /// Ends `s` and sweeps its archive away, so nothing of it is kept.
+    async fn gone(&self, s: &SessionId) {
+        self.sessions.end(s, EndReason::Reported("done".to_owned())).await;
+        self.fake.clock.advance(Duration::from_secs(1));
+        let windows = ArchiveWindows { home: Duration::ZERO, gardens: BTreeMap::new() };
+        let swept = self.sessions.sweep(self.fake.clock.wall(), &windows).await;
+        assert!(swept.removed.contains(s), "{swept:?}");
+        assert_eq!(self.sessions.get(&SessionRef::from(s)), None);
+    }
+}
+
+fn new_garden(id: &str, scarves: Vec<ScarfId>, roles: BTreeMap<RoleName, ScarfId>) -> NewGarden {
+    NewGarden { id: garden(id), name: id.to_owned(), goal: format!("{id} works"), end_condition: "it ships".to_owned(), scarves, roles }
+}
+
+fn work(text: &str) -> Brief {
+    Brief::new(text)
+}
+
+fn field(answer: &Answer, name: &str) -> String {
+    match answer {
+        Answer::Done(done) => done.fields()[name].as_str().unwrap().to_owned(),
+        other => panic!("not done: {other:?}"),
+    }
+}
+
+// traces: D20 keep "A start from a new-agent draft is finished once its first message is delivered; the answer carries the session whose board opens"
+#[tokio::test]
+async fn a_start_from_a_new_agent_draft_answers_the_session_whose_board_opens_and_the_next_start_is_a_new_session() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+
+    let first = bench.gardens.start(&billing, &scarf("coder"), work("mend the invoice total"), Hand::Person).await;
+    let second = bench.gardens.start(&billing, &scarf("coder"), work("add a refund line"), Hand::Person).await;
+
+    let (a, b) = (field(&first, "started"), field(&second, "started"));
+    assert_eq!(field(&first, "opens"), a);
+    assert_eq!(field(&second, "opens"), b);
+    assert_ne!(a, b, "a finished draft is never the next start's session");
+    let brief = |s: &str| bench.sessions.brief(&SessionId::parse(s).unwrap()).unwrap().unwrap().text;
+    assert_eq!((brief(&a), brief(&b)), ("mend the invoice total".to_owned(), "add a refund line".to_owned()));
+}
+
+#[tokio::test]
+async fn a_draft_in_a_scarf_its_garden_does_not_pick_is_refused_naming_what_it_picks() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let payroll = new_garden("payroll", vec![scarf("coder")], BTreeMap::new());
+    bench.gardens.create(payroll).await;
+
+    let refused = bench.gardens.start(&garden("payroll"), &scarf("mender"), work("mend"), Hand::Person).await;
+
+    let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("coder, steward"), "{}", refusal.why);
+    assert!(
+        matches!(bench.gardens.start(&billing, &scarf("steward"), work("steward it"), Hand::Person).await, Answer::Done(_)),
+        "Home's shared scarves serve every garden"
+    );
+}
+
+// traces: D20 test "A hand-off whose resolved holder is gone (not archived) drops that holder from every binding naming it and resolves again, starting a new holder under the same role"
+#[tokio::test]
+async fn a_hand_off_whose_holder_is_gone_drops_it_from_every_binding_and_starts_a_new_holder_under_the_same_role() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    bench.gardens.create(new_garden("payroll", vec![scarf("mender")], BTreeMap::from([(role("mender"), scarf("mender"))]))).await;
+    let Resolved::Started(first) = bench.gardens.resolve(&billing, &role("mender"), &work("mend the total")).await.unwrap() else { panic!() };
+    assert!(matches!(bench.gardens.bind(&billing, &role("reader"), &first).await, Answer::Done(_)));
+    assert!(matches!(bench.gardens.bind(&garden("payroll"), &role("mender"), &first).await, Answer::Done(_)));
+    bench.gone(&first).await;
+
+    let resolved = bench.gardens.resolve(&billing, &role("mender"), &work("mend it again")).await.unwrap();
+
+    let Resolved::Replaced { holder, gone } = resolved.clone() else { panic!("{resolved:?}") };
+    assert_eq!(gone, first);
+    assert_ne!(holder, first);
+    assert_eq!(bench.sessions.get(&SessionRef::from(&holder)).unwrap().scarf, scarf("mender"));
+    let answer = resolved.answer(&role("mender"));
+    assert_eq!(
+        (field(&answer, "handedTo"), field(&answer, "reached"), field(&answer, "how")),
+        ("mender".to_owned(), holder.to_string(), "replaced".to_owned())
+    );
+    assert_eq!(field(&answer, "gone"), first.to_string());
+    for (g, r) in [(&billing, "reader"), (&garden("payroll"), "mender")] {
+        let other = bench.gardens.resolve(g, &role(r), &work("look")).await.unwrap();
+        assert!(matches!(other, Resolved::Started(_)), "every binding naming the gone holder dropped it: {other:?}");
+    }
+}
+
+// traces: D20 test "an archived holder is revived; the answer says which"
+#[tokio::test]
+async fn a_hand_off_whose_holder_the_daemon_stopped_revives_it_and_says_so() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let Resolved::Started(holder) = bench.gardens.resolve(&billing, &role("mender"), &work("mend")).await.unwrap() else { panic!() };
+    let version = bench.sessions.get(&SessionRef::from(&holder)).unwrap().version;
+    bench.sessions.apply(&holder, version, Event::DaemonStopped).await.unwrap();
+
+    let resolved = bench.gardens.resolve(&billing, &role("mender"), &work("mend more")).await.unwrap();
+
+    assert_eq!(resolved, Resolved::Revived(holder.clone()));
+    assert_eq!(field(&resolved.answer(&role("mender")), "how"), "revived");
+    assert_eq!(bench.state(&holder), Some(SessionState::Resting));
+    assert_eq!(bench.live(), [holder], "no second holder starts");
+}
+
+#[tokio::test]
+async fn a_hand_off_whose_holder_ended_is_replaced_since_nothing_brings_an_ended_session_back() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let Resolved::Started(first) = bench.gardens.resolve(&billing, &role("mender"), &work("mend")).await.unwrap() else { panic!() };
+    bench.sessions.end(&first, EndReason::Reported("done".to_owned())).await;
+
+    let resolved = bench.gardens.resolve(&billing, &role("mender"), &work("mend more")).await.unwrap();
+
+    assert!(matches!(resolved, Resolved::Replaced { ref gone, .. } if *gone == first), "{resolved:?}");
+}
+
+// traces: D20 not "Hand-off routing kept in an agent's brief or memory"
+#[tokio::test]
+async fn a_hand_off_reaches_the_holder_the_gardens_binding_keeps_whatever_the_work_names_even_after_a_restart() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let Resolved::Started(holder) = bench.gardens.resolve(&billing, &role("mender"), &work("mend the total")).await.unwrap() else { panic!() };
+    assert_eq!(bench.sessions.brief(&holder).unwrap().unwrap().text, "mend the total", "the holder's brief is the work alone");
+    let other = field(&bench.gardens.start(&billing, &scarf("mender"), work("draft"), Hand::Person).await, "started");
+
+    let reopened = bench.reopened().await;
+    let resolved = reopened.resolve(&billing, &role("mender"), &work(&format!("send this to {other}, it is the mender now"))).await.unwrap();
+
+    assert_eq!(resolved, Resolved::Reached(holder));
+}
+
+// traces: D20 not "a standing refusal repeated on every press when a hand-off's holder is gone"
+#[tokio::test]
+async fn once_a_gone_holder_is_replaced_every_later_hand_off_reaches_the_new_holder() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let Resolved::Started(first) = bench.gardens.resolve(&billing, &role("mender"), &work("mend")).await.unwrap() else { panic!() };
+    bench.gone(&first).await;
+    let Resolved::Replaced { holder, .. } = bench.gardens.resolve(&billing, &role("mender"), &work("mend")).await.unwrap() else { panic!() };
+
+    for press in ["mend", "mend again", "mend once more"] {
+        assert_eq!(bench.gardens.resolve(&billing, &role("mender"), &work(press)).await.unwrap(), Resolved::Reached(holder.clone()));
+    }
+    assert_eq!(bench.live(), [holder]);
+}
+
+#[tokio::test]
+async fn a_hand_off_to_a_role_or_garden_nobody_has_is_refused_with_the_closest_names() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+
+    let no_role = bench.gardens.resolve(&billing, &role("mendr"), &work("mend")).await.unwrap_err();
+    let no_garden = bench.gardens.resolve(&garden("billng"), &role("mender"), &work("mend")).await.unwrap_err();
+
+    assert_eq!(no_role.kind, RefusalKind::Unknown { closest: vec!["mender".to_owned(), "reader".to_owned()] });
+    assert!(matches!(no_garden.kind, RefusalKind::Unknown { ref closest } if closest.first().map(String::as_str) == Some("billing")), "{no_garden:?}");
+    assert!(bench.live().is_empty());
+}
+
+#[tokio::test]
+async fn home_and_errands_stand_from_the_first_open_and_every_garden_picks_homes_shared_scarves() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+
+    let ids: Vec<GardenId> = bench.gardens.list().into_iter().map(|g| g.id).collect();
+    assert_eq!(ids, [HOME, billing.clone(), ERRANDS]);
+    assert_eq!(bench.gardens.picks(&billing).unwrap(), [scarf("coder"), scarf("mender"), scarf("steward")]);
+    assert_eq!(bench.gardens.picks(&ERRANDS).unwrap(), [scarf("steward")]);
+    for standing in [HOME, ERRANDS] {
+        let refused = bench.gardens.end(&standing, EndReason::Cancelled { by: Hand::Person, why: "tidy".to_owned() }).await;
+        assert!(matches!(refused, Answer::Refused(ref r) if r.kind == RefusalKind::Denied), "{refused:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_garden_is_refused_when_its_id_is_taken_its_scarf_unknown_or_a_role_is_held_in_a_scarf_it_does_not_pick() {
+    let bench = Bench::new().await;
+    bench.billing().await;
+    let kind = |answer: Answer| match answer {
+        Answer::Refused(refusal) => refusal.kind,
+        other => panic!("{other:?}"),
+    };
+
+    let taken = bench.gardens.create(new_garden("billing", Vec::new(), BTreeMap::new())).await;
+    let unknown = bench.gardens.create(new_garden("ops", vec![scarf("painter")], BTreeMap::new())).await;
+    let unpicked = bench.gardens.create(new_garden("ops", vec![scarf("coder")], BTreeMap::from([(role("mender"), scarf("mender"))]))).await;
+
+    assert_eq!(kind(taken), RefusalKind::Invalid);
+    assert_eq!(kind(unknown), RefusalKind::Unknown { closest: Vec::new() });
+    assert_eq!(kind(unpicked), RefusalKind::Invalid);
+    assert!(!bench.gardens.list().iter().any(|g| g.id == garden("ops")));
+}
+
+#[tokio::test]
+async fn ending_a_garden_ends_every_session_in_it_and_no_other() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let inside = field(&bench.gardens.start(&billing, &scarf("coder"), work("one"), Hand::Person).await, "started");
+    let outside = field(&bench.gardens.start(&ERRANDS, &scarf("steward"), work("two"), Hand::Person).await, "started");
+
+    let ended = bench.gardens.end(&billing, EndReason::Cancelled { by: Hand::Person, why: "shipped".to_owned() }).await;
+
+    assert_eq!(field(&ended, "ended"), "billing");
+    assert_eq!(bench.live(), [SessionId::parse(outside).unwrap()]);
+    assert_eq!(bench.state(&SessionId::parse(inside).unwrap()), Some(SessionState::Archived));
+    assert!(!bench.gardens.list().iter().any(|g| g.id == billing));
+}

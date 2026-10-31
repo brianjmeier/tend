@@ -6863,6 +6863,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-gardens"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "tend-models",
+ "tend-programs",
+ "tend-registry",
+ "tend-repo",
+ "tend-sdk",
+ "tend-sessions",
+ "tend-state",
+ "tend-terminal",
+ "tend-wire",
+ "tend-worktrees",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-gate"
 version = "0.0.0"
 dependencies = [
