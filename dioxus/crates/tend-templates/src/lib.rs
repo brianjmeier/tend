@@ -37,18 +37,12 @@ fn named_key(garden: &GardenId) -> Option<Key> {
 }
 
 /// The shipped templates, each replaced by its written version, then the other written ones. A
-/// written one that cannot be read is dropped with a warning (KI-31).
+/// written one that cannot be read is dropped, its one warning given at load (KI-31).
 fn listed(shipped: &[Template], doc: &Doc) -> Vec<Template> {
     let mut all = shipped.to_vec();
     for key in doc.keys("templates") {
-        let template = match doc.get::<Kept>(key) {
-            Ok(Some(kept)) => kept.template.clone(),
-            Ok(None) => continue,
-            Err(error) => {
-                tracing::warn!(key = key.as_str(), %error, "a written template could not be read; it is dropped");
-                continue;
-            }
-        };
+        let Ok(Some(kept)) = doc.get::<Kept>(key) else { continue };
+        let template = kept.template.clone();
         match all.iter_mut().find(|shipped| shipped.id == template.id) {
             Some(shipped) => *shipped = template,
             None => all.push(template),
@@ -74,13 +68,24 @@ fn malformed(t: &Template) -> Option<String> {
 }
 
 impl Templates {
+    /// The shipped templates beside what `writer` keeps. Each written template or garden's choice
+    /// that cannot be read is warned of once, here, and dropped wherever it is read (KI-31).
     pub fn new(writer: Arc<Writer>) -> Templates {
+        let doc = writer.watch().borrow().clone();
+        let unreadable = doc
+            .keys("templates")
+            .filter_map(|key| doc.get::<Kept>(key).err().map(|error| (key, error)))
+            .chain(doc.keys("garden-templates").filter_map(|key| doc.get::<TemplateId>(key).err().map(|error| (key, error))));
+        for (key, error) in unreadable {
+            tracing::warn!(key = key.as_str(), %error, "a kept template record could not be read; it is dropped");
+        }
         Templates { writer, shipped: tend_view::fixture::templates() }
     }
 
     /// What `templates.list` answers.
     pub fn list(&self) -> Vec<Template> {
-        listed(&self.shipped, &self.writer.watch().borrow())
+        let doc = self.writer.watch().borrow().clone();
+        listed(&self.shipped, &doc)
     }
 
     /// Keeps `t` as written by `by`, in place of the template with its id. A locked template refuses
@@ -124,19 +129,20 @@ impl Templates {
         let committed = self
             .writer
             .commit(|doc| {
-                let all = listed(&self.shipped, doc);
-                if all.iter().any(|known| &known.id == template) {
-                    return match doc.put(key, template) {
-                        Ok(()) => Change::Write,
-                        Err(error) => {
-                            answer = refused(RefusalKind::Invalid, format!("{garden} could not keep its template: {error}"));
-                            Change::Discard
-                        }
-                    };
+                let written = kept_key(template).is_some_and(|kept| matches!(doc.get::<Kept>(&kept), Ok(Some(_))));
+                if !written && !self.shipped.iter().any(|shipped| &shipped.id == template) {
+                    let all = listed(&self.shipped, doc);
+                    let closest = closest(template.as_str(), all.iter().map(|known| known.id.as_str()));
+                    answer = refused(RefusalKind::Unknown { closest }, format!("no template is called {template}"));
+                    return Change::Discard;
                 }
-                let closest = closest(template.as_str(), all.iter().map(|known| known.id.as_str()));
-                answer = refused(RefusalKind::Unknown { closest }, format!("no template is called {template}"));
-                Change::Discard
+                match doc.put(key, template) {
+                    Ok(()) => Change::Write,
+                    Err(error) => {
+                        answer = refused(RefusalKind::Invalid, format!("{garden} could not keep its template: {error}"));
+                        Change::Discard
+                    }
+                }
             })
             .await;
         match committed {

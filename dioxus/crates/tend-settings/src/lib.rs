@@ -65,15 +65,14 @@ fn key(at: &Scope, id: &SettingId) -> Option<Key> {
     Key::parse(&text).ok()
 }
 
-/// The choice kept at `at`; one that cannot be read is dropped with a warning (KI-31).
+/// The choice kept at `at`; one that cannot be read is dropped, its one warning given at load (KI-31).
 fn chosen(doc: &Doc, at: &Scope, id: &SettingId) -> Option<Value> {
-    match doc.get::<Value>(&key(at, id)?) {
-        Ok(value) => value.map(|value| (*value).clone()),
-        Err(error) => {
-            tracing::warn!(setting = %id, %error, "a kept choice could not be read; it is dropped");
-            None
-        }
-    }
+    doc.get::<Value>(&key(at, id)?).ok().flatten().map(|value| (*value).clone())
+}
+
+/// The secret `id` as given in Home, if it is.
+fn given(doc: &Doc, id: &SettingId) -> Option<Secret> {
+    chosen(doc, &Scope::Home, id)?.as_str().map(|text| Secret(text.to_owned()))
 }
 
 /// The choice `at` sees: its own, else Home's. A garden holds no choice of its own of a setting
@@ -151,6 +150,10 @@ impl Settings {
                     toolset: None,
                 });
             }
+        }
+        let doc = writer.watch().borrow().clone();
+        for (key, error) in doc.keys("settings").filter_map(|key| doc.get::<Value>(key).err().map(|error| (key, error))) {
+            tracing::warn!(key = key.as_str(), %error, "a kept choice could not be read; it is dropped");
         }
         Ok(Settings { writer, declared })
     }
@@ -266,17 +269,14 @@ impl Settings {
     /// other reader gets none.
     pub fn secret(&self, by: &ToolsetId, id: &SettingId) -> Option<Secret> {
         self.declared.get(id).filter(|declared| declared.control == Control::Secret && declared.toolset.as_ref() == Some(by))?;
-        self.given(id)
+        let doc = self.writer.watch().borrow().clone();
+        given(&doc, id)
     }
 
     /// The declared secrets nobody has given yet: the sign-ins a tool still needs.
     pub fn signins_needed(&self) -> Vec<SettingId> {
-        self.declared.iter().filter(|(id, declared)| declared.control == Control::Secret && self.given(id).is_none()).map(|(id, _)| id.clone()).collect()
-    }
-
-    fn given(&self, id: &SettingId) -> Option<Secret> {
         let doc = self.writer.watch().borrow().clone();
-        chosen(&doc, &Scope::Home, id)?.as_str().map(|text| Secret(text.to_owned()))
+        self.declared.iter().filter(|(id, declared)| declared.control == Control::Secret && given(&doc, id).is_none()).map(|(id, _)| id.clone()).collect()
     }
 
     fn closest(&self, id: &SettingId) -> Vec<String> {
