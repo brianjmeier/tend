@@ -590,6 +590,29 @@ async fn long_words_travel_as_an_attachment_with_a_preview_never_refused_for_len
 }
 
 #[tokio::test]
+async fn words_up_to_sixteen_kib_go_whole_and_one_byte_more_travels_as_an_attachment() {
+    let whole = "x".repeat(16 * 1024);
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+
+    turns.deliver(person(&whole)).await;
+
+    assert_eq!(program.taken()[0].1, whole);
+    let row = &turns.page(Cursor::Recent).rows[0];
+    assert!(row.preview.is_none() && shown(row).ends_with(&whole));
+
+    let longer = format!("{whole}y");
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+
+    turns.deliver(person(&longer)).await;
+
+    assert!(program.taken()[0].1.starts_with("The message is attached as "));
+    let row = &turns.page(Cursor::Recent).rows[0];
+    assert_eq!(row.preview.as_ref().and_then(|p| p.omitted.as_ref()).and_then(|o| o.bytes.as_u64()), Some((longer.len() - tend_turns::PREVIEW) as u64));
+}
+
+#[tokio::test]
 async fn a_conversation_reloads_its_rows_past_the_attachments_beside_them() {
     let b = bench();
     let (turns, _program) = b.started(Interrupt::Accepted).await;
