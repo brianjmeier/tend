@@ -4808,6 +4808,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pr"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "github",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
 name = "precomputed-hash"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5560,6 +5571,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "scarf-plan"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "jiff",
+ "plan",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+ "tickets",
+]
+
+[[package]]
+name = "scarf-spec-writer"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "github",
+ "plan",
+ "pr",
+ "push",
+ "tend-sdk",
+ "tickets",
+ "unblock",
 ]
 
 [[package]]

@@ -1,0 +1,565 @@
+//! Each `pr.*` tool: its input, its scope (a managed repository, the named PR's own threads,
+//! reviews and comments) and its GitHub call through T2's client.
+
+use futures::FutureExt;
+use github::{Client, Fault, PrFacts};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tend_sdk::world::Method;
+use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Schema, Tool, ToolId};
+
+use crate::{BODY_AT_MOST, Edit, FindQuery, Gate, MergeHow, PrRef, PrState, Rulings, Standing, Verdict, clip, gates, owes, reviewer_source, tail};
+
+/// How much of a check's output `pr.logs` and of a text `pr.attach` keeps: its tail.
+const LOG_TAIL: usize = 20_000;
+
+pub(crate) struct Verb(pub(crate) ToolId);
+
+fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
+    Answer::Refused(Refusal { kind, why: why.into() })
+}
+
+fn fault(fault: &Fault) -> Answer {
+    let kind = match fault {
+        Fault::NoToken => RefusalKind::Invalid,
+        _ => RefusalKind::Unreachable,
+    };
+    refused(kind, fault.to_string())
+}
+
+fn parse<T: DeserializeOwned>(verb: &str, input: Value) -> Result<T, Answer> {
+    serde_json::from_value(input).map_err(|error| refused(RefusalKind::Invalid, format!("{verb} does not take that input: {error}")))
+}
+
+/// A PR in a repository the person manages: the only thing a verb acts on.
+struct Scoped {
+    owner: String,
+    name: String,
+    number: u64,
+}
+
+impl Scoped {
+    fn path(&self, rest: &str) -> String {
+        format!("/repos/{}/{}{rest}", self.owner, self.name)
+    }
+
+    fn pull(&self, rest: &str) -> String {
+        self.path(&format!("/pulls/{}{rest}", self.number))
+    }
+
+    fn issue(&self, rest: &str) -> String {
+        self.path(&format!("/issues/{}{rest}", self.number))
+    }
+
+    fn key(&self, kind: &str) -> String {
+        format!("{kind}:{}/{}#{}", self.owner, self.name, self.number)
+    }
+}
+
+fn repository(rulings: &Rulings, repo: &str) -> Result<(String, String), Answer> {
+    let managed = rulings.repositories.iter().any(|each| each == repo);
+    match (managed, repo.split_once('/')) {
+        (true, Some((owner, name))) => Ok((owner.to_owned(), name.to_owned())),
+        _ => Err(refused(
+            RefusalKind::Denied,
+            format!("{repo} is not a repository Tend works on ({}); the person adds one in settings, under pr.repositories", rulings.repositories.join(", ")),
+        )),
+    }
+}
+
+fn scope(rulings: &Rulings, pr: &PrRef) -> Result<Scoped, Answer> {
+    let (owner, name) = repository(rulings, &pr.repo)?;
+    Ok(Scoped { owner, name, number: pr.number })
+}
+
+async fn facts(client: &Client, pr: &Scoped) -> Result<PrFacts, Answer> {
+    match github::pull(client, &pr.owner, &pr.name, pr.number).await {
+        Ok(Some(facts)) => Ok(facts),
+        Ok(None) => Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("{}/{} has no PR #{}", pr.owner, pr.name, pr.number))),
+        Err(error) => Err(fault(&error)),
+    }
+}
+
+async fn rest(client: &Client, method: Method, path: &str, body: Option<Value>) -> Result<Value, Answer> {
+    client.rest(method, path, body).await.map_err(|error| fault(&error))
+}
+
+async fn graphql(client: &Client, query: &str, variables: Value) -> Result<Value, Answer> {
+    client.graphql(query, variables).await.map_err(|error| fault(&error))
+}
+
+fn hand_words(hand: &Hand) -> String {
+    match hand {
+        Hand::Person => "the person".to_owned(),
+        Hand::Session(session) => format!("session {session}"),
+        Hand::Tendy(tendy) => format!("Tendy {tendy}"),
+        Hand::Tend => "Tend".to_owned(),
+        Hand::Machine(machine) => format!("machine {machine}"),
+    }
+}
+
+/// The gates `unmet` leaves for `who`: the person alone passes the ADR gate.
+fn blocking(unmet: Vec<Gate>, who: &Hand) -> Vec<Gate> {
+    unmet.into_iter().filter(|gate| !(*gate == Gate::Adr && *who == Hand::Person)).collect()
+}
+
+fn gate_refusal(number: u64, what: &str, unmet: &[Gate]) -> Answer {
+    let words: Vec<&str> = unmet.iter().map(|gate| gate.words()).collect();
+    refused(RefusalKind::Denied, format!("#{number} does not {what}: {}", words.join("; ")))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct On {
+    pr: PrRef,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiffIn {
+    pr: PrRef,
+    page: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogsIn {
+    pr: PrRef,
+    check: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditIn {
+    pr: PrRef,
+    change: Edit,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplyIn {
+    pr: PrRef,
+    thread: Option<String>,
+    body: String,
+    resolve: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewIn {
+    pr: PrRef,
+    verdict: Verdict,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MergeIn {
+    pr: PrRef,
+    how: MergeHow,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReviewersIn {
+    pr: PrRef,
+    reviewers: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DismissIn {
+    pr: PrRef,
+    reviews: Vec<String>,
+    why: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AttachIn {
+    pr: PrRef,
+    name: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClaimIn {
+    pr: PrRef,
+    release: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProgressIn {
+    pr: PrRef,
+    line: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OwesIn {
+    pr: PrRef,
+    #[serde(default)]
+    standing: Standing,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Claimed {
+    by: Hand,
+    since: At,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    comment: u64,
+    lines: Vec<String>,
+}
+
+const FIND: &str = "query($owner: String!, $name: String!, $states: [PullRequestState!], $head: String, $base: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: 30, states: $states, headRefName: $head, baseRefName: $base, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes { number title url state isDraft headRefName baseRefName headRefOid }
+    }
+  }
+}";
+const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }";
+const DRAFT: &str = "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { clientMutationId } }";
+const THREAD_REPLY: &str = "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { clientMutationId } }";
+const RESOLVE: &str = "mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { clientMutationId } }";
+const DISMISS: &str =
+    "mutation($review: ID!, $why: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $review, message: $why }) { clientMutationId } }";
+
+async fn find(rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let q: FindQuery = parse("pr.find", input)?;
+    let (owner, name) = repository(rulings, &q.repo)?;
+    let states = match q.state {
+        PrState::Open => json!(["OPEN"]),
+        PrState::Closed => json!(["CLOSED"]),
+        PrState::Merged => json!(["MERGED"]),
+        PrState::All => Value::Null,
+    };
+    let data = graphql(client, FIND, json!({ "owner": owner, "name": name, "states": states, "head": q.head, "base": q.base })).await?;
+    Ok(Done::new("prs", data["repository"]["pullRequests"]["nodes"].clone()))
+}
+
+async fn edit(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let EditIn { pr, change } = parse("pr.edit", input)?;
+    let pr = scope(rulings, &pr)?;
+    if change.title.is_some() || change.body.is_some() {
+        let mut fields = serde_json::Map::new();
+        fields.extend(change.title.map(|title| ("title".to_owned(), json!(clip(&title, 256)))));
+        fields.extend(change.body.map(|body| ("body".to_owned(), json!(clip(&body, BODY_AT_MOST)))));
+        rest(client, Method::Patch, &pr.pull(""), Some(Value::Object(fields))).await?;
+    }
+    if let Some(ready) = change.ready {
+        let facts = facts(client, &pr).await?;
+        let unmet = blocking(gates(&facts, rulings).ready, &cx.caller().who);
+        if ready && !unmet.is_empty() {
+            return Err(gate_refusal(pr.number, "leave draft, so it stays one", &unmet));
+        }
+        graphql(client, if ready { READY } else { DRAFT }, json!({ "id": facts.id })).await?;
+    }
+    Ok(Done::new("edited", pr.number))
+}
+
+async fn reply(rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let ReplyIn { pr, thread, body, resolve } = parse("pr.reply", input)?;
+    let pr = scope(rulings, &pr)?;
+    let body = clip(&body, BODY_AT_MOST);
+    let Some(thread) = thread else {
+        if resolve {
+            return Err(refused(RefusalKind::Invalid, "resolve names a thread; a reply on the PR itself resolves nothing"));
+        }
+        rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": body }))).await?;
+        return Ok(Done::new("replied", pr.number));
+    };
+    let facts = facts(client, &pr).await?;
+    if !facts.threads.iter().any(|own| own.id == thread) {
+        return Err(refused(RefusalKind::Denied, format!("{thread} is not one of #{}'s threads; nothing was sent", pr.number)));
+    }
+    graphql(client, THREAD_REPLY, json!({ "thread": thread, "body": body })).await?;
+    if resolve {
+        graphql(client, RESOLVE, json!({ "thread": thread })).await?;
+    }
+    Ok(Done::new("replied", thread).with("resolved", resolve))
+}
+
+async fn merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let MergeIn { pr, how } = parse("pr.merge", input)?;
+    let pr = scope(rulings, &pr)?;
+    let facts = facts(client, &pr).await?;
+    let unmet = blocking(gates(&facts, rulings).land, &cx.caller().who);
+    if !unmet.is_empty() {
+        return Err(gate_refusal(pr.number, "land yet", &unmet));
+    }
+    let body = json!({ "merge_method": how, "sha": facts.head });
+    rest(client, Method::Put, &pr.pull("/merge"), Some(body)).await?;
+    Ok(Done::new("merged", pr.number).with("head", facts.head))
+}
+
+async fn request_review(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let ReviewersIn { pr, reviewers } = parse("pr.request_review", input)?;
+    let pr = scope(rulings, &pr)?;
+    // shortcut: the gate's allow does not reach a tool's `Cx` yet, so a words verdict counts only once C5 hands it here.
+    let source = reviewer_source(&cx.caller().who, None, rulings, pr.number, &reviewers).map_err(Answer::Refused)?;
+    rest(client, Method::Post, &pr.pull("/requested_reviewers"), Some(json!({ "reviewers": reviewers }))).await?;
+    Ok(Done::new("requested", reviewers).with("source", source))
+}
+
+async fn dismiss(rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let DismissIn { pr, reviews, why } = parse("pr.dismiss", input)?;
+    let pr = scope(rulings, &pr)?;
+    let facts = facts(client, &pr).await?;
+    let mut items = Vec::new();
+    for review in reviews {
+        let item = match facts.reviews.iter().any(|own| own.id == review) {
+            false => json!({ "review": review, "refused": format!("not one of #{}'s reviews; nothing was sent", pr.number) }),
+            true => match graphql(client, DISMISS, json!({ "review": review, "why": clip(&why, BODY_AT_MOST) })).await {
+                Ok(_) => json!({ "review": review, "dismissed": true }),
+                Err(Answer::Refused(refusal)) => json!({ "review": review, "refused": refusal.why }),
+                Err(answer) => return Err(answer),
+            },
+        };
+        items.push(item);
+    }
+    Ok(Done::new("items", items))
+}
+
+/// A fence one backtick longer than any run of backticks in `text`.
+fn fence(text: &str) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    "`".repeat(longest.max(2) + 1)
+}
+
+async fn attach(rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let AttachIn { pr, name, text } = parse("pr.attach", input)?;
+    let pr = scope(rulings, &pr)?;
+    let text = tail(&text, LOG_TAIL);
+    let fence = fence(&text);
+    let name = clip(&name, 200);
+    let body = format!("<details><summary>{name}</summary>\n\n{fence}text\n{text}\n{fence}\n</details>");
+    let posted = rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": body }))).await?;
+    Ok(Done::new("attached", name).with("url", posted["html_url"].clone()))
+}
+
+fn claim(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
+    let ClaimIn { pr, release } = parse("pr.claim", input)?;
+    let pr = scope(rulings, &pr)?;
+    let who = cx.caller().who.clone();
+    let now = cx.world().clock.wall();
+    let mut answer = Err(refused(RefusalKind::Gone, "the claim could not be kept: the call ended"));
+    let _ = cx.store().update(&pr.key("claim"), &mut |slot| {
+        let held: Option<Claimed> = slot.clone().and_then(|kept| serde_json::from_value(kept).ok());
+        answer = match (held, release) {
+            (Some(held), _) if held.by != who && !(release && who == Hand::Person) => Err(refused(
+                RefusalKind::Denied,
+                format!("#{} is claimed by {} since {}; only they or the person let go of it", pr.number, hand_words(&held.by), held.since),
+            )),
+            (_, true) => {
+                *slot = None;
+                Ok(Done::new("released", pr.number))
+            }
+            (Some(held), false) => Ok(Done::new("claimed", pr.number).with("since", held.since.to_string())),
+            (None, false) => {
+                *slot = Some(json!(Claimed { by: who.clone(), since: now }));
+                Ok(Done::new("claimed", pr.number).with("since", now.to_string()))
+            }
+        };
+    });
+    answer
+}
+
+async fn progress(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let ProgressIn { pr, line } = parse("pr.progress", input)?;
+    let pr = scope(rulings, &pr)?;
+    let key = format!("{}:{}", pr.key("progress"), hand_words(&cx.caller().who));
+    // shortcut: read then written across the GitHub call, so two progress calls of one caller at once can post two comments; mark the post in an update if callers ever overlap.
+    let kept: Option<Progress> = cx.store().get(&key).and_then(|kept| serde_json::from_value(kept).ok());
+    let mut lines = kept.as_ref().map(|kept| kept.lines.clone()).unwrap_or_default();
+    lines.push(line);
+    let body = json!({ "body": clip(&lines.join("\n"), BODY_AT_MOST) });
+    let comment = match kept {
+        Some(kept) => {
+            rest(client, Method::Patch, &pr.path(&format!("/issues/comments/{}", kept.comment)), Some(body)).await?;
+            kept.comment
+        }
+        None => {
+            let posted = rest(client, Method::Post, &pr.issue("/comments"), Some(body)).await?;
+            posted["id"].as_u64().ok_or_else(|| refused(RefusalKind::Unreachable, "GitHub posted the progress comment without an id"))?
+        }
+    };
+    let _ = cx.store().put(&key, json!(Progress { comment, lines }));
+    Ok(Done::new("comment", comment))
+}
+
+async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
+    let rulings = Rulings::read(cx)?;
+    let client = github::client(cx);
+    let on = |input: Value| parse::<On>(verb, input).and_then(|on| scope(&rulings, &on.pr));
+    match verb {
+        "pr.find" => find(&rulings, &client, input).await,
+        "pr.view" => {
+            let pr = on(input)?;
+            Ok(Done::new("pr", json!(facts(&client, &pr).await?)))
+        }
+        "pr.diff" => {
+            let DiffIn { pr, page } = parse(verb, input)?;
+            let pr = scope(&rulings, &pr)?;
+            let files = rest(&client, Method::Get, &pr.pull(&format!("/files?per_page=100&page={page}")), None).await?;
+            Ok(Done::new("files", files).with("page", page))
+        }
+        "pr.logs" => {
+            let LogsIn { pr, check } = parse(verb, input)?;
+            let pr = scope(&rulings, &pr)?;
+            let head = facts(&client, &pr).await?.head;
+            let runs = rest(&client, Method::Get, &pr.path(&format!("/commits/{head}/check-runs?per_page=100")), None).await?;
+            let found = runs["check_runs"].as_array().and_then(|runs| runs.iter().find(|run| run["name"] == check.as_str()));
+            let Some(found) = found else {
+                return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no check {check} ran on #{}'s head", pr.number)));
+            };
+            let output = format!("{}\n{}", found["output"]["summary"].as_str().unwrap_or(""), found["output"]["text"].as_str().unwrap_or(""));
+            Ok(Done::new("check", check)
+                .with("status", found["status"].clone())
+                .with("conclusion", found["conclusion"].clone())
+                .with("url", found["html_url"].clone())
+                .with("log", tail(output.trim(), LOG_TAIL)))
+        }
+        "pr.edit" => edit(cx, &rulings, &client, input).await,
+        "pr.reply" => reply(&rulings, &client, input).await,
+        "pr.review" => {
+            let ReviewIn { pr, verdict, body } = parse(verb, input)?;
+            let pr = scope(&rulings, &pr)?;
+            let event = match verdict {
+                Verdict::Approve => "APPROVE",
+                Verdict::Comment => "COMMENT",
+                Verdict::RequestChanges => "REQUEST_CHANGES",
+            };
+            let body = json!({ "event": event, "body": clip(&body, BODY_AT_MOST) });
+            rest(&client, Method::Post, &pr.pull("/reviews"), Some(body)).await?;
+            Ok(Done::new("reviewed", pr.number))
+        }
+        "pr.merge" => merge(cx, &rulings, &client, input).await,
+        "pr.close" => {
+            let pr = on(input)?;
+            rest(&client, Method::Patch, &pr.pull(""), Some(json!({ "state": "closed" }))).await?;
+            Ok(Done::new("closed", pr.number))
+        }
+        "pr.request_review" => request_review(cx, &rulings, &client, input).await,
+        "pr.dismiss" => dismiss(&rulings, &client, input).await,
+        "pr.attach" => attach(&rulings, &client, input).await,
+        "pr.claim" => claim(cx, &rulings, input),
+        "pr.progress" => progress(cx, &rulings, &client, input).await,
+        "pr.owes" => {
+            let OwesIn { pr, standing } = parse(verb, input)?;
+            let pr = scope(&rulings, &pr)?;
+            Ok(Done::new("owed", json!(owes(&facts(&client, &pr).await?, &standing, &rulings))))
+        }
+        "pr.gates" => {
+            let pr = on(input)?;
+            Ok(Done::new("gates", json!(gates(&facts(&client, &pr).await?, &rulings))))
+        }
+        _ => Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no PR verb is called {verb}"))),
+    }
+}
+
+fn pr_property() -> Value {
+    json!({
+        "type": "object",
+        "description": "The PR: its repository as owner/name, one the person manages, and its number.",
+        "properties": { "repo": { "type": "string" }, "number": { "type": "integer" } },
+        "required": ["repo", "number"],
+        "additionalProperties": false,
+    })
+}
+
+fn schema(description: &str, properties: Value, required: &[&str]) -> Schema {
+    let mut properties = properties;
+    if let Some(each) = properties.as_object_mut() {
+        each.insert("pr".to_owned(), pr_property());
+    }
+    let required: Vec<&str> = std::iter::once("pr").chain(required.iter().copied()).collect();
+    Schema(json!({ "type": "object", "description": description, "properties": properties, "required": required, "additionalProperties": false }))
+}
+
+fn input_of(verb: &str) -> Schema {
+    let text = json!({ "type": "string" });
+    match verb {
+        "pr.find" => Schema(json!({
+            "type": "object",
+            "description": "List PRs of a managed repository (owner/name), newest first: open by default, or closed, merged or all; head and base narrow it to those branches.",
+            "properties": { "repo": text, "state": { "enum": ["open", "closed", "merged", "all"] }, "head": text, "base": text },
+            "required": ["repo"],
+            "additionalProperties": false,
+        })),
+        "pr.view" => schema("Read one PR's facts from GitHub: head, base, draft, mergeable, CI, reviews, comments and threads with their ids.", json!({}), &[]),
+        "pr.diff" => {
+            schema("Read one page (from 1) of a PR's changed files, each with its patch.", json!({ "page": { "type": "integer", "minimum": 1 } }), &["page"])
+        }
+        "pr.logs" => {
+            schema("Read the named check on a PR's head: its state, conclusion, link and the tail of its output.", json!({ "check": text }), &["check"])
+        }
+        "pr.edit" => schema(
+            "Change a PR's title or description, or mark it ready (ready: true) or a draft (ready: false). A stacked PR stays a draft until the PR below it lands, a PR leaves draft only with green CI, and only the person readies an ADR.",
+            json!({ "change": { "type": "object", "properties": { "title": text, "body": text, "ready": { "type": "boolean" } }, "additionalProperties": false } }),
+            &["change"],
+        ),
+        "pr.reply" => schema(
+            "Reply on one of the PR's threads by its id from pr.view (resolve: true also resolves it), or with thread null on the PR itself.",
+            json!({ "thread": { "type": ["string", "null"] }, "body": text, "resolve": { "type": "boolean" } }),
+            &["thread", "body", "resolve"],
+        ),
+        "pr.review" => schema(
+            "Post a review on a PR: approve, comment or requestChanges, with its body.",
+            json!({ "verdict": { "enum": ["approve", "comment", "requestChanges"] }, "body": text }),
+            &["verdict", "body"],
+        ),
+        "pr.merge" => schema(
+            "Merge a PR at the head Tend read: refused, naming what is unmet, until it may land (pr.gates).",
+            json!({ "how": { "enum": ["squash", "merge", "rebase"] } }),
+            &["how"],
+        ),
+        "pr.close" => schema("Close a PR without merging it; its branch stays.", json!({}), &[]),
+        "pr.request_review" => schema(
+            "Request reviewers on a PR. The person chooses reviewers: an agent's request goes through for the logins their reviewer rule names, or their own words in your conversation; else it is refused with the question to ask them.",
+            json!({ "reviewers": { "type": "array", "items": text } }),
+            &["reviewers"],
+        ),
+        "pr.dismiss" => schema(
+            "Dismiss reviews of the PR by their ids from pr.view, saying why; each id answers on its own, and an id not on this PR is refused.",
+            json!({ "reviews": { "type": "array", "items": text }, "why": text }),
+            &["reviews", "why"],
+        ),
+        "pr.attach" => schema("Post a named text on the PR, folded; a long one keeps its end.", json!({ "name": text, "text": text }), &["name", "text"]),
+        "pr.claim" => schema(
+            "Claim a PR for your work (release: false), or let go of your claim (release: true). A PR another holds is refused naming them.",
+            json!({ "release": { "type": "boolean" } }),
+            &["release"],
+        ),
+        "pr.progress" => schema("Add a line to your one progress comment on the PR, which is edited in place.", json!({ "line": text }), &["line"]),
+        "pr.owes" => schema(
+            "What the PR owes a fixer, and the feedback an outside approval sends to follow-ups. standing says what the lane knows: a promotion it waits on, a refused rebase, an asked fix.",
+            json!({ "standing": { "type": "object", "properties": { "promotion": { "type": ["string", "null"] }, "rebaseRefused": { "type": "boolean" }, "fixAsked": { "type": "boolean" } }, "additionalProperties": false } }),
+            &[],
+        ),
+        "pr.gates" => schema("What the PR does not meet yet to land, and to leave draft.", json!({}), &[]),
+        _ => Schema(json!({ "type": "object" })),
+    }
+}
+
+impl Tool for Verb {
+    fn id(&self) -> ToolId {
+        self.0.clone()
+    }
+
+    fn input(&self) -> Schema {
+        input_of(self.0.as_str())
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        async move { run(cx, self.0.as_str(), input).await.map_or_else(|answer| answer, Answer::Done) }.boxed()
+    }
+}

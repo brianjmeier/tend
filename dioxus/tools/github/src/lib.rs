@@ -78,6 +78,14 @@ pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Answer>
     serde_json::from_value(items).map_err(|error| Answer::Refused(refusal(RefusalKind::Invalid, format!("github.pulls answered no items: {error}"))))
 }
 
+/// One PR's facts, read now and charged to `client`'s budget; `Ok(None)` when the repository has no
+/// PR by that number. A tool of this toolset reads a PR it is about to write to with it.
+pub async fn pull(client: &Client, owner: &str, repo: &str, number: u64) -> Result<Option<PrFacts>, Fault> {
+    let data = client.graphql(facts::DETAIL_QUERY, json!({ "owner": owner, "name": repo, "number": number })).await?;
+    let pull = data.get("repository").and_then(|repo| repo.get("pullRequest")).cloned().unwrap_or_default();
+    facts::facts_of(pull).map_err(|error| Fault::Decode { why: error.to_string() })
+}
+
 fn refusal(kind: RefusalKind, why: String) -> Refusal {
     Refusal { kind, why }
 }
@@ -202,11 +210,8 @@ async fn detail(cx: &Cx, client: &Client, q: &PullsQuery, number: u64, by: Insta
         return Err(Fault::Timeout);
     }
     let stall = world.timers.sleep_until(until);
-    let read = client.graphql(facts::DETAIL_QUERY, json!({ "owner": q.owner, "name": q.repo, "number": number }));
-    let data = match future::select(read.boxed(), stall).await {
-        Either::Left((answer, _)) => answer?,
-        Either::Right(((), _)) => return Err(Fault::Timeout),
-    };
-    let pull = data.get("repository").and_then(|repo| repo.get("pullRequest")).cloned().unwrap_or_default();
-    facts::facts_of(pull).map_err(|error| Fault::Decode { why: error.to_string() })
+    match future::select(pull(client, &q.owner, &q.repo, number).boxed(), stall).await {
+        Either::Left((answer, _)) => answer,
+        Either::Right(((), _)) => Err(Fault::Timeout),
+    }
 }

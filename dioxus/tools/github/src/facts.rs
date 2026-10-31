@@ -24,7 +24,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      number title url author { __typename login } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
+      id number title url author { __typename login } labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
@@ -100,10 +100,15 @@ pub struct Thread {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrFacts {
+    /// GitHub's node id of the PR, which its GraphQL writes name.
+    #[serde(default)]
+    pub id: String,
     pub number: u64,
     pub title: String,
     pub url: String,
     pub author: Author,
+    #[serde(default)]
+    pub labels: Vec<String>,
     pub head: String,
     pub head_ref: String,
     pub base_ref: String,
@@ -173,6 +178,11 @@ struct Login {
 }
 
 #[derive(Deserialize)]
+struct Label {
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct Oid {
     oid: String,
 }
@@ -209,10 +219,14 @@ struct RawThread {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawPull {
+    #[serde(default)]
+    id: String,
     number: u64,
     title: String,
     url: String,
     author: Option<RawAuthor>,
+    #[serde(default)]
+    labels: Option<Nodes<Label>>,
     head_ref_oid: String,
     head_ref_name: String,
     base_ref_name: String,
@@ -243,10 +257,12 @@ pub(crate) fn facts_of(pull: Value) -> Result<Option<PrFacts>, serde_json::Error
     let Some(raw) = serde_json::from_value::<Option<RawPull>>(pull)? else { return Ok(None) };
     let opener = |thread: &mut RawThread| thread.comments.nodes.pop().and_then(|opener| opener.author);
     Ok(Some(PrFacts {
+        id: raw.id,
         number: raw.number,
         title: raw.title,
         url: raw.url,
         author: raw.author.into(),
+        labels: raw.labels.map(|labels| labels.nodes.into_iter().map(|label| label.name).collect()).unwrap_or_default(),
         head: raw.head_ref_oid,
         head_ref: raw.head_ref_name,
         base_ref: raw.base_ref_name,

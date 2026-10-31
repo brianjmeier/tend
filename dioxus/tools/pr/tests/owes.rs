@@ -1,0 +1,186 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use common::{bot, comment, facts, person_author, review, rulings, thread};
+use github::{Ci, Mergeable, ReviewState};
+use pr::{ADR_LABEL, Gate, Standing, gates, owes};
+
+fn ids(owed: &[pr::Obligation]) -> Vec<&str> {
+    owed.iter().map(|each| each.id.split(':').next().unwrap()).collect()
+}
+
+fn approved() -> github::PrFacts {
+    let mut f = facts();
+    f.reviews.push(review("R1", person_author("ana"), ReviewState::Approved));
+    f
+}
+
+// traces: T3 test "An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval"
+#[test]
+fn an_approved_pr_with_ci_running_a_bot_comment_and_an_open_thread_owes_nothing() {
+    let mut f = approved();
+    f.ci = Some(Ci::Running);
+    f.comments.push(comment("C1", bot("coderabbitai")));
+    f.threads.push(thread("T1", person_author("ana")));
+
+    let owed = owes(&f, &Standing::default(), &rulings());
+
+    assert!(owed.fix.is_empty(), "{owed:?}");
+    assert_eq!(ids(&owed.followups), vec!["thread"]);
+}
+
+// traces: T3 keep "While a PR has an approval from someone other than its author, its commented reviews, standalone comments and threads owe nothing and go to follow-ups"
+#[test]
+fn an_outside_approval_sends_commented_reviews_standalone_comments_and_threads_to_followups() {
+    let mut f = approved();
+    f.reviews.push(review("R2", person_author("tarun"), ReviewState::Commented));
+    f.comments.push(comment("C1", person_author("tarun")));
+    f.threads.push(thread("T1", person_author("tarun")));
+
+    let owed = owes(&f, &Standing::default(), &rulings());
+
+    assert!(owed.fix.is_empty(), "{owed:?}");
+    assert_eq!(ids(&owed.followups), vec!["comment-review", "comment", "thread"]);
+}
+
+#[test]
+fn without_an_outside_approval_the_same_feedback_owes_a_fix() {
+    let mut f = facts();
+    f.reviews.push(review("R2", person_author("tarun"), ReviewState::Commented));
+    f.comments.push(comment("C1", person_author("tarun")));
+    f.threads.push(thread("T1", person_author("tarun")));
+
+    let owed = owes(&f, &Standing::default(), &rulings());
+
+    assert_eq!(ids(&owed.fix), vec!["comment-review", "comment", "thread"]);
+    assert!(owed.followups.is_empty());
+}
+
+#[test]
+fn the_authors_own_approval_is_not_an_outside_one() {
+    let mut f = facts();
+    f.reviews.push(review("R1", person_author("brian"), ReviewState::Approved));
+    f.threads.push(thread("T1", person_author("tarun")));
+
+    assert_eq!(ids(&owes(&f, &Standing::default(), &rulings()).fix), vec!["thread"]);
+}
+
+#[test]
+fn a_change_request_after_an_approval_by_the_same_reviewer_replaces_it() {
+    let mut f = approved();
+    f.reviews.push(review("R2", person_author("ana"), ReviewState::ChangesRequested));
+    f.threads.push(thread("T1", person_author("ana")));
+
+    let owed = owes(&f, &Standing::default(), &rulings());
+
+    assert_eq!(ids(&owed.fix), vec!["change", "thread"]);
+}
+
+// traces: T3 keep "change requests, red CI, conflicts, promotion, a refused rebase and an asked fix still owe (adce76ccc, UPK-214)"
+#[test]
+fn an_approval_still_owes_change_requests_red_ci_a_conflict_a_promotion_a_refused_rebase_and_an_asked_fix() {
+    let mut f = approved();
+    f.reviews.push(review("R2", person_author("tarun"), ReviewState::ChangesRequested));
+    f.ci = Some(Ci::Red);
+    f.mergeable = Mergeable::Conflicting;
+    let standing = Standing { promotion: Some("merged-6".to_owned()), rebase_refused: true, fix_asked: true };
+
+    let owed = owes(&f, &standing, &rulings());
+
+    assert_eq!(ids(&owed.fix), vec!["promotion", "conflict", "ci", "change", "rebase-refused", "asked"]);
+}
+
+// traces: T3 keep "A draft GitHub reports CONFLICTING, neither promoted nor asked to fix, owes only its conflict (d83e05c85, UPK-204)"
+#[test]
+fn a_conflicting_draft_neither_promoted_nor_asked_to_fix_owes_only_its_conflict() {
+    let mut f = facts();
+    f.draft = true;
+    f.mergeable = Mergeable::Conflicting;
+    f.ci = Some(Ci::Red);
+    f.threads.push(thread("T1", person_author("tarun")));
+
+    let owed = owes(&f, &Standing::default(), &rulings());
+
+    assert_eq!(ids(&owed.fix), vec!["conflict"]);
+    let asked = owes(&f, &Standing { fix_asked: true, ..Standing::default() }, &rulings());
+    assert_eq!(ids(&asked.fix), vec!["conflict", "ci", "asked", "thread"]);
+}
+
+// traces: T3 keep "A review bot's standalone comment, failure reply or not, never makes a fix owed; only its formal reviews and inline threads count"
+// traces: T3 not "a bot comment counted as review feedback that starts a fix (report 44)"
+#[test]
+fn a_review_bots_standalone_comment_never_owes_but_its_formal_review_and_threads_do() {
+    let mut f = facts();
+    f.comments.push(comment("C1", bot("coderabbitai")));
+    f.comments.push(github::Comment { id: "C2".to_owned(), by: bot("coderabbitai"), body: "Review failed: please try again".to_owned() });
+    assert!(owes(&f, &Standing::default(), &rulings()).fix.is_empty());
+
+    f.reviews.push(review("R1", bot("coderabbitai"), ReviewState::Commented));
+    f.threads.push(thread("T1", bot("coderabbitai")));
+
+    assert_eq!(ids(&owes(&f, &Standing::default(), &rulings()).fix), vec!["comment-review", "thread"]);
+}
+
+// traces: T3 not "KI-18: rulings hard-coded instead of declared"
+#[test]
+fn a_bot_the_rulings_do_not_name_as_a_review_bot_raises_nothing() {
+    let mut f = facts();
+    f.reviews.push(review("R1", bot("dependabot"), ReviewState::Commented));
+    f.threads.push(thread("T1", bot("dependabot")));
+    assert!(owes(&f, &Standing::default(), &rulings()).fix.is_empty());
+
+    let mut named = rulings();
+    named.review_bots.push("dependabot".to_owned());
+    assert_eq!(ids(&owes(&f, &Standing::default(), &named).fix), vec!["comment-review", "thread"]);
+}
+
+#[test]
+fn an_approved_green_pr_on_the_trunk_may_land_and_leave_draft() {
+    let report = gates(&approved(), &rulings());
+
+    assert!(report.land.is_empty() && report.ready.is_empty(), "{report:?}");
+}
+
+#[test]
+fn a_pr_with_nothing_met_names_every_gate() {
+    let mut f = facts();
+    f.reviews.push(review("R1", person_author("ana"), ReviewState::ChangesRequested));
+    f.ci = Some(Ci::Running);
+    f.mergeable = Mergeable::Conflicting;
+    f.draft = true;
+    f.base_ref = "brian/pr-6".to_owned();
+    f.labels.push(ADR_LABEL.to_owned());
+
+    let report = gates(&f, &rulings());
+
+    assert_eq!(report.land, vec![Gate::Approval, Gate::ChangesRequested, Gate::Ci, Gate::Conflict, Gate::Draft, Gate::Stacked, Gate::Adr]);
+    assert_eq!(report.ready, vec![Gate::Stacked, Gate::Ci, Gate::Adr]);
+}
+
+// traces: T3 not "KI-18: rulings hard-coded instead of declared"
+#[test]
+fn the_trunk_ruling_decides_which_prs_are_stacked() {
+    let mut f = approved();
+    f.base_ref = "develop".to_owned();
+    assert_eq!(gates(&f, &rulings()).ready, vec![Gate::Stacked]);
+
+    let mut develop = rulings();
+    develop.trunk = "develop".to_owned();
+    assert!(gates(&f, &develop).ready.is_empty());
+}
+
+#[test]
+fn a_commented_review_owes_only_at_the_head_and_until_its_reviewer_gives_a_verdict_there() {
+    let older = "older0000000000000000000000000000000000001".to_owned();
+    let mut f = approved();
+    f.reviews.push(review("R1", person_author("tarun"), ReviewState::Commented));
+    f.reviews.push(github::Review { head: Some(older.clone()), ..review("R2", person_author("lee"), ReviewState::Commented) });
+    f.reviews.push(review("R3", person_author("kim"), ReviewState::Commented));
+    f.reviews.push(github::Review { head: Some(older), ..review("R4", person_author("kim"), ReviewState::ChangesRequested) });
+    f.reviews.push(review("R5", person_author("tarun"), ReviewState::Approved));
+
+    let owed: Vec<String> = owes(&f, &Standing::default(), &rulings()).followups.into_iter().map(|each| each.id).collect();
+
+    assert_eq!(owed, vec!["comment-review:R3"]);
+}
