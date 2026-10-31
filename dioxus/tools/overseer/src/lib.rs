@@ -10,8 +10,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{AskId, Condition, Done, IdError, Note, Question, Wait};
 use tend_sdk::{
-    Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset, View,
-    Work,
+    Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset,
+    ToolsetId, View, Work,
 };
 
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -269,5 +269,10 @@ impl Tool for OverseerTool {
 
 pub fn toolset() -> Toolset {
     let tools = [Which::Stalls, Which::Press, Which::CrossGarden, Which::Note, Which::RaiseExpired];
-    Toolset { tools: tools.into_iter().map(|which| Arc::new(OverseerTool(which)) as Arc<dyn Tool>).collect(), settings: Vec::new(), secrets: Vec::new() }
+    Toolset {
+        id: ToolsetId::from_static("overseer"),
+        tools: tools.into_iter().map(|which| Arc::new(OverseerTool(which)) as Arc<dyn Tool>).collect(),
+        settings: Vec::new(),
+        secrets: Vec::new(),
+    }
 }

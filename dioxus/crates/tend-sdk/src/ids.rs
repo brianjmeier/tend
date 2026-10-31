@@ -3,6 +3,8 @@
 tend_wire::ids! {
     /// A tool as agents and rules call it: `hours.now`, `database`.
     ToolId,
+    /// A toolset, by the name its settings and secrets are declared under: `hours`.
+    ToolsetId,
     /// One rule of a scarf.
     RuleId,
     /// A monitor a Tendy added.

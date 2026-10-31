@@ -15,7 +15,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{Condition, Control, Done};
-use tend_sdk::{Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SettingDecl, SettingId, Tool, ToolId, Toolset, WorkState};
+use tend_sdk::{
+    Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId, WorkState,
+};
 
 pub use pass::pass;
 pub use record::Needs;
@@ -501,6 +503,7 @@ pub fn toolset() -> Toolset {
     let tool = |which| Arc::new(PoolTool(which)) as Arc<dyn Tool>;
     let setting = |id: SettingId, label: &str, default: Value, control| SettingDecl { id, label: label.to_owned(), default, control };
     Toolset {
+        id: ToolsetId::from_static("databases"),
         tools: vec![tool(Which::Status), tool(Which::Reclaim), tool(Which::Database), tool(Which::Release)],
         settings: vec![
             setting(ROOT, "The folder Pantry keeps its databases and record in (absolute)", Value::Null, Control::Text),

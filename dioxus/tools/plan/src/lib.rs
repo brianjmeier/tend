@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tend_sdk::wire::{Chip, Face, Grid, GridColumn, GridRow, Note, Prose, Setting};
-use tend_sdk::{Answer, At, Brief, Control, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, View, WorkState};
+use tend_sdk::{Answer, At, Brief, Control, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, ToolsetId, View, WorkState};
 use tickets::TicketRow;
 
 pub use ledger::{Board, Holding, Receipt};
@@ -74,7 +74,7 @@ pub fn toolset() -> Toolset {
         .into_iter()
         .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
         .collect();
-    Toolset { tools, settings: vec![columns], secrets: Vec::new() }
+    Toolset { id: ToolsetId::from_static("plan"), tools, settings: vec![columns], secrets: Vec::new() }
 }
 
 /// Claims `cell` for the caller. Claiming a cell the caller already holds is a no-op answering the

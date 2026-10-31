@@ -10,7 +10,7 @@ use jiff::{ToSpan, Zoned};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{Control, Done};
-use tend_sdk::{Answer, At, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
 /// The person's working week, in their own zone.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -66,6 +66,7 @@ fn invalid(why: String) -> Refusal {
 
 pub fn toolset() -> Toolset {
     Toolset {
+        id: ToolsetId::from_static("hours"),
         tools: vec![Arc::new(NowTool)],
         settings: vec![SettingDecl {
             id: WEEK,

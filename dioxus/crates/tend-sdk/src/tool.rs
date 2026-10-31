@@ -8,7 +8,7 @@ use futures::future::{self, Either};
 use serde_json::Value;
 use tend_wire::next::{Answer, Control, Refusal, RefusalKind, SettingId};
 
-use crate::{BoxFuture, Cx, ToolId};
+use crate::{BoxFuture, Cx, ToolId, ToolsetId};
 
 /// The JSON Schema of a tool's input, as MCP lists it; its `description` is what agents read.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +42,9 @@ pub trait Tool: Send + Sync {
 /// What a tool crate offers: every `tools/*` crate exports `pub fn toolset() -> Toolset`.
 #[derive(Clone)]
 pub struct Toolset {
+    /// Its own name, no other toolset's. Its settings and secrets are declared under it (the id,
+    /// or the id, a dot and the rest), as a scarf's are under the scarf's id.
+    pub id: ToolsetId,
     pub tools: Vec<Arc<dyn Tool>>,
     pub settings: Vec<SettingDecl>,
     pub secrets: Vec<SecretDecl>,

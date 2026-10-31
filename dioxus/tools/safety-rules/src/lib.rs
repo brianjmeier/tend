@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tend_sdk::wire::{CheckId, Control, Done};
 use tend_sdk::world::Bytes;
-use tend_sdk::{Answer, BoxFuture, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, BoxFuture, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
 const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
@@ -288,6 +288,7 @@ impl Tool for ClassifyTool {
 
 pub fn toolset() -> Toolset {
     Toolset {
+        id: ToolsetId::from_static("safety"),
         tools: vec![Arc::new(ClassifyTool)],
         settings: vec![SettingDecl {
             id: RULES_FILE,

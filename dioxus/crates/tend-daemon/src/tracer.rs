@@ -12,7 +12,7 @@ use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_programs::Program;
 use tend_repo::Repo;
-use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settle, Tool, ToolId, Toolset};
+use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settle, Tool, ToolId, Toolset, ToolsetId};
 use tend_serve::BuildId;
 use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
@@ -86,7 +86,7 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
         scarf(gate.clone(), true, Vec::new(), vec![Arc::new(AllowAll { id: RuleId::parse("allow-all")? })])?,
     ];
     scarves.extend(catalog::scarves());
-    let mut toolsets = vec![Toolset { tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }];
+    let mut toolsets = vec![Toolset { id: ToolsetId::parse("tracer")?, tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }];
     toolsets.extend(catalog::toolsets());
     Ok(Parts {
         build: BuildId::parse(build)?,

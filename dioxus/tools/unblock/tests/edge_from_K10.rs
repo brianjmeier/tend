@@ -221,7 +221,7 @@ impl Tool for Merge {
 
 fn garden_with_merge() -> Garden {
     let garden = Garden::new(
-        vec![unblock::toolset(), Toolset { tools: vec![Arc::new(Merge)], settings: Vec::new(), secrets: Vec::new() }],
+        vec![unblock::toolset(), Toolset { id: "forge".parse().unwrap(), tools: vec![Arc::new(Merge)], settings: Vec::new(), secrets: Vec::new() }],
         vec![fixture::scarf("lander", &["unblock.step", "unblock.clear"], Vec::new()), fixture::scarf("home", &["unblock.step", "unblock.clear"], Vec::new())],
     );
     let (home_garden, home_role) = unblock::home();

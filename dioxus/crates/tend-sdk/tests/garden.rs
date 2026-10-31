@@ -41,6 +41,15 @@ fn two_scarves() -> Garden {
     Garden::new(vec![tools], vec![fixture::scarf("planner", &["notes.add"], Vec::new()), fixture::scarf("helper", &["hours.now"], Vec::new())])
 }
 
+#[test]
+fn a_fixture_toolset_is_named_as_its_first_tool_begins_and_one_with_no_tools_is_named_fixture() {
+    let named = |tools: Vec<Arc<dyn Tool>>| fixture::toolset(tools).id.to_string();
+
+    assert_eq!(named(vec![answering("hours.now", Done::new("hour", 9)), answering("notes.add", Done::new("added", 1))]), "hours");
+    assert_eq!(named(vec![answering("echo", Done::new("echoed", 1))]), "echo");
+    assert_eq!(named(Vec::new()), "fixture");
+}
+
 #[tokio::test]
 async fn a_picked_tool_no_toolset_offers_is_unknown_and_the_closest_names_are_offered() {
     let garden =
@@ -571,7 +580,8 @@ async fn a_call_runs_under_the_allow_the_test_chooses_and_under_none_before_it_c
 fn with_settings() -> Garden {
     let setting = SettingDecl { id: "hours.start".parse().unwrap(), label: "Day starts at".to_owned(), default: json!(9), control: Control::Json };
     let secret = SecretDecl { id: "hours.key".parse().unwrap(), label: "Hours key".to_owned() };
-    let tools = Toolset { tools: vec![answering("hours.now", Done::new("hour", 9))], settings: vec![setting], secrets: vec![secret] };
+    let tools =
+        Toolset { id: "hours".parse().unwrap(), tools: vec![answering("hours.now", Done::new("hour", 9))], settings: vec![setting], secrets: vec![secret] };
     Garden::new(vec![tools], vec![fixture::scarf("clock", &["hours.now"], Vec::new())])
 }
 
@@ -665,7 +675,8 @@ fn with_columns() -> Garden {
         default: json!({ "build": { "auto": true, "scarf": "builder" }, "ship": { "auto": true, "scarf": "shipper" } }),
         control: Control::Json,
     };
-    let tools = Toolset { tools: vec![answering("plan.board", Done::new("board", 1))], settings: vec![columns], secrets: Vec::new() };
+    let tools =
+        Toolset { id: "plan".parse().unwrap(), tools: vec![answering("plan.board", Done::new("board", 1))], settings: vec![columns], secrets: Vec::new() };
     Garden::new(vec![tools], vec![fixture::scarf("planner", &["plan.board"], Vec::new())])
 }
 

@@ -13,7 +13,7 @@ mod tool;
 
 pub use cx::{Caller, Cx, Host, Open, SettingValue, Store, StoreFault};
 pub use futures::future::BoxFuture;
-pub use ids::{MonitorId, RuleId, ToolId};
+pub use ids::{MonitorId, RuleId, ToolId, ToolsetId};
 pub use ports::{
     Admit, Admitted, Allowed, Call, Checker, Gated, GatedCall, Held, Judge, Judgment, Listed, McpTools, OwnerState, Quoted, Roster, RosterEntry, Said,
     ScarfBook, SessionLookup, SessionRef, Settle, Told, ToolListing, Verb, Verbs, Verdict, Words,

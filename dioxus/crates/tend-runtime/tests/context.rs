@@ -21,8 +21,12 @@ fn a_tool_and_a_rule_read_the_defaults_their_toolset_and_scarf_declare() {
         let (limit, token): (u32, Option<String>) = (cx.setting(&id("limit")).unwrap(), cx.setting(&id("token")).unwrap());
         ready(done("read", json!([limit, token]))).boxed()
     });
-    let toolset =
-        Toolset { tools: vec![reads], settings: vec![setting("limit", json!(3))], secrets: vec![SecretDecl { id: id("token"), label: "token".to_owned() }] };
+    let toolset = Toolset {
+        id: id("reads"),
+        tools: vec![reads],
+        settings: vec![setting("limit", json!(3))],
+        secrets: vec![SecretDecl { id: id("token"), label: "token".to_owned() }],
+    };
     let notes = fixture::rule("notes", &[EventKind::Started], |cx, _| {
         let quiet: bool = cx.setting(&id("quiet")).unwrap();
         cx.store().put("quiet", json!(quiet)).unwrap();

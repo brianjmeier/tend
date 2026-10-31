@@ -11,7 +11,7 @@ use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::{Branch, CommitId};
-use tend_sdk::{Answer, BoxFuture, Cx, Push, Refusal, RefusalKind, Schema, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, BoxFuture, Cx, Push, Refusal, RefusalKind, Schema, Tool, ToolId, Toolset, ToolsetId};
 
 pub use squash::{SquashHow, squash};
 
@@ -29,7 +29,7 @@ pub struct PushHow {
 }
 
 pub fn toolset() -> Toolset {
-    Toolset { tools: vec![Arc::new(PushTool), Arc::new(squash::Squash)], settings: Vec::new(), secrets: Vec::new() }
+    Toolset { id: ToolsetId::from_static("push"), tools: vec![Arc::new(PushTool), Arc::new(squash::Squash)], settings: Vec::new(), secrets: Vec::new() }
 }
 
 pub async fn push(cx: &Cx, how: PushHow) -> Answer {

@@ -10,7 +10,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{CheckId, Condition, Done, IdError};
 use tend_sdk::{
-    Answer, BoxFuture, Brief, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Settle, Tool, ToolId, Toolset, Work,
+    Answer, BoxFuture, Brief, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Settle, Tool, ToolId, Toolset,
+    ToolsetId, Work,
 };
 
 const REVIEWERS: RoleName = RoleName::from_static("safety-reviewer");
@@ -302,5 +303,10 @@ impl Tool for VerdictTool {
 pub fn toolset() -> Toolset {
     let board = Shared::default();
     let tool = |which| Arc::new(VerdictTool { which, board: board.clone() }) as Arc<dyn Tool>;
-    Toolset { tools: vec![tool(Which::Verdict), tool(Which::Ask), tool(Which::Answer)], settings: Vec::new(), secrets: Vec::new() }
+    Toolset {
+        id: ToolsetId::from_static("verdicts"),
+        tools: vec![tool(Which::Verdict), tool(Which::Ask), tool(Which::Answer)],
+        settings: Vec::new(),
+        secrets: Vec::new(),
+    }
 }

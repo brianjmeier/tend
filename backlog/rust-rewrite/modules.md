@@ -612,7 +612,7 @@ cargo xtask leaks               // core crates, whole words only: no GitHub|Line
 Everything a tool or a scarf can see: tools, rules, events, the context a rule or tool runs in, tool and scarf declarations (settings, secrets, skills, template; a scarf never names a ladder), stores, monitors, hand-off, asks, mail and draws. Plus `tend_sdk::testing`, the fake garden every tool and scarf tests in. It also holds the daemon's shared session types and the ports that cross daemon modules, so no module waits on another to learn them: `Roster` and `OwnerState` (D11 fills them; D19 and D28 read them), `SessionLookup` (D11 fills it; D3, D26 and D30 ask it), `ScarfBook` (D4 fills it), `Admit`, `Judge` and `Checker` (D19, D28 and D3 fill them), `McpTools` (R2 builds it from D19's list and D3's call; D2 serves it), `Verbs` (R2 composes it from D20, D11, D27, D26, D21 and D23; D3 hands it every hand-off, start, end, ask, withdrawal, mail, draw and monitor), and `Words` (R2 composes it from the brief D11 keeps for each session and the person's lines in D5's transcript; D3 asks it for every `Cx::told`).
 
 ```rust
-pub struct Toolset { pub tools: Vec<Arc<dyn Tool>>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl> }   // every tools/* crate exports `pub fn toolset() -> Toolset`
+pub struct Toolset { pub id: ToolsetId, pub tools: Vec<Arc<dyn Tool>>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl> }   // every tools/* crate exports `pub fn toolset() -> Toolset`; `id` is its own name, no other toolset's, and its settings and secrets are declared under it (the id, or the id, a dot and the rest), as a scarf's are under the scarf's id (D14)
 pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>, pub rules: Vec<Arc<dyn Rule>>, pub skills: Vec<SkillName>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl>, pub template: TemplateId }   // every scarves/* crate exports `pub fn scarf() -> Scarf`; no ladder: Home's ladders name the scarves they serve (D6)
 pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema; fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>; }
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }
@@ -1894,7 +1894,7 @@ Every tool is its own crate under `tools/`, importable by every scarf. "Used by"
 Working hours: the setting (shown in Home's settings like any tool's), `hours.now`, and the off-hours refusal rules use.
 
 ```rust
-pub fn toolset() -> Toolset;   // tool hours.now; setting hours.week
+pub fn toolset() -> Toolset;   // toolset hours; tool hours.now; setting hours.week
 pub async fn now(cx: &Cx) -> Result<Hours, Answer>;   // Hours { working: bool, next_change: At }
 ```
 
@@ -1912,7 +1912,7 @@ pub async fn now(cx: &Cx) -> Result<Hours, Answer>;   // Hours { working: bool, 
 GitHub reads and the GitHub client: one query for PR facts per item, the caught-up rule, per-item read failures, the last-read cache, and GitHub's GraphQL rate limit (cost per call, rest until a retry-after, doubling rests). Budget and cache live in the toolset's store, so its tools and every scarf that imports one share one budget.
 
 ```rust
-pub fn toolset() -> Toolset;   // tool github.pulls; secret github.token
+pub fn toolset() -> Toolset;   // toolset github; tool github.pulls; secret github.token
 pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Answer>;   // one failed item is Item::Failed, never a failed pass
 pub fn client(cx: &Cx) -> Client;   // GraphQL and REST over World::http, every call charged to the one budget
 ```
@@ -1957,7 +1957,7 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 The unblock ladder for any stuck work item: every item moves or asks once per reason; stall abort, retry ×3, give back; the last rung hands to the Home Tendy.
 
 ```rust
-pub fn toolset() -> Toolset;   // tool unblock.step
+pub fn toolset() -> Toolset;   // toolset unblock; tool unblock.step
 pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Answer>;   // Rung::{Abort, Retry(u8), GiveBack, ToHome}
 ```
 
@@ -1977,7 +1977,7 @@ pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Ans
 Plan board tools: `plan.start`, `plan.rail` (the per-column Auto switch), one holder per ticket × step released in the same transition as settle, the `Grid` draw: each column's Auto switch (a toggle `Setting` field on that column's place in the setting, drawn on or off) and scarf beside its label, from the per-column setting, and each ticket's title as its row's header with its marks beside it, from T7's rows, so the app reads no plan setting.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools plan.start plan.rail plan.claim plan.settle; setting: Auto per column
+pub fn toolset() -> Toolset;   // toolset plan; tools plan.start plan.rail plan.claim plan.settle; setting: Auto per column
 pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async fn settle(cx: &Cx, cell: &CellRef, s: Settle) -> Answer;   // release and settle in one transition
 ```
 
@@ -1998,7 +1998,7 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async
 A garden's ticket source over Linear (the Linear client lives in this crate): rows for the plan grid, the projects the user leads, filing flake and follow-up tickets.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools tickets.rows tickets.led tickets.file; secret linear.token
+pub fn toolset() -> Toolset;   // toolset linear; tools tickets.rows tickets.led tickets.file; secret linear.token
 pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer>;
 ```
 
@@ -2015,7 +2015,7 @@ pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer>;
 Pantry's database pool and the database tools agents call, in one crate. The pool: the Supabase CLI driven through `World::processes`, stacks by schema digest and CLI version, golden volumes, preflight, disk floor, running cap, memory ask, generations, crash-safe records, failed cleanup, strays listed never stopped. The agents' tools: a lease from the pool as a plain function call, `.env` written in the caller's checkout, the supabase shim, the `done` drift refusal. A scarf picks only the tool ids it needs.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools pool.status pool.reclaim database releaseDatabase
+pub fn toolset() -> Toolset;   // toolset databases; tools pool.status pool.reclaim database releaseDatabase
 pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal>;   pub async fn give_back(cx: &Cx, s: &StackId) -> Answer;
 pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release(cx: &Cx, lease: &LeaseId) -> Answer;
 ```
@@ -2040,7 +2040,7 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release
 Tunnels on the Mac: `tunnel` and `closeTunnel` for agents, Brian's open, close and list.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools tunnel, closeTunnel, tunnels.list
+pub fn toolset() -> Toolset;   // toolset tunnels; tools tunnel, closeTunnel, tunnels.list
 ```
 
 - `tools/tunnels` · depends on C5
@@ -2055,7 +2055,7 @@ pub fn toolset() -> Toolset;   // tools tunnel, closeTunnel, tunnels.list
 Rule matching: classify a gated call over the shared rules file, repo narrowing that only tightens, a shell chain judged link by link, `denyAbsolute` first.
 
 ```rust
-pub fn toolset() -> Toolset;   // tool safety.classify
+pub fn toolset() -> Toolset;   // toolset safety; tool safety.classify
 pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &str) -> Classified;   // `home` is what `~/` at a pattern's start stands for
 ```
 
@@ -2071,7 +2071,7 @@ pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &
 How a Safety reviewer answers the gate: `verdict`, `askBrianSaid`, `brianSaid`; Brian's word cited by session id; `by` on every verdict.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools safety.verdict, safety.askBrianSaid, safety.brianSaid
+pub fn toolset() -> Toolset;   // toolset verdicts; tools safety.verdict, safety.askBrianSaid, safety.brianSaid
 pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
 ```
 
@@ -2089,7 +2089,7 @@ pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
 Push and squash from an agent's worktree. Squash rewrites the branch in the worktree; the push goes through `Cx::push` to the Repo port (P6), the one push path, where D3 refuses any ref but the branch the worktree holds.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools push, squash
+pub fn toolset() -> Toolset;   // toolset push; tools push, squash
 pub async fn push(cx: &Cx, how: PushHow) -> Answer;
 ```
 
@@ -2107,7 +2107,7 @@ pub async fn push(cx: &Cx, how: PushHow) -> Answer;
 The overseer tools: grouped stall asks, station trouble, presses made for Brian (done only when the answer says so), cross-garden work, the stand-up and "stepped in" notes, raising an expired ask once.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools overseer.stalls overseer.press overseer.cross_garden overseer.note overseer.raise_expired
+pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overseer.press overseer.cross_garden overseer.note overseer.raise_expired
 ```
 
 - `tools/overseer` · depends on C5

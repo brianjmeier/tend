@@ -16,7 +16,7 @@ use tend_sdk::wire::{Question, Wait};
 use tend_sdk::world::CommitId;
 use tend_sdk::{
     Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Done, GardenId, Hand, Refusal, RefusalKind, Report, RoleName, Schema, SessionId, Tool, ToolId,
-    Toolset, Work,
+    Toolset, ToolsetId, Work,
 };
 
 /// A holder idle, unreported and unasked for this long has gone quiet.
@@ -170,7 +170,7 @@ pub async fn clear(cx: &Cx, item: &WorkRef, why: StuckReason, cleared: Cleared) 
 }
 
 pub fn toolset() -> Toolset {
-    Toolset { tools: vec![Arc::new(Step), Arc::new(Clear)], settings: Vec::new(), secrets: Vec::new() }
+    Toolset { id: ToolsetId::from_static("unblock"), tools: vec![Arc::new(Step), Arc::new(Clear)], settings: Vec::new(), secrets: Vec::new() }
 }
 
 #[derive(Deserialize)]

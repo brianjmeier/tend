@@ -43,9 +43,12 @@ where
     Arc::new(ClosureTool { id: id(name), call: Box::new(call) })
 }
 
-/// A toolset of `tools`, with no settings or secrets.
+/// A toolset of `tools`, with no settings or secrets, named as its first tool's id begins (`hours`
+/// for `hours.now`), or `fixture` when it has none.
 pub fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
-    Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
+    let first = tools.first().map_or_else(|| "fixture".to_owned(), |tool| tool.id().to_string());
+    let name = first.split_once('.').map_or(first.as_str(), |(name, _)| name);
+    Toolset { id: id(name), tools, settings: Vec::new(), secrets: Vec::new() }
 }
 
 struct ClosureRule {

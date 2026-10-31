@@ -295,7 +295,7 @@ fn a_tool_reads_its_toolsets_declared_setting_and_the_runtimes_clock() {
         async move { Answer::Done(Done::new("week", week).with("at", at)) }.boxed()
     });
     let week = SettingDecl { id: id("hours.week"), label: "Working hours".to_owned(), default: json!("mon-fri 09:00-18:00"), control: Control::Text };
-    let hours = Toolset { tools: vec![now], settings: vec![week], secrets: Vec::new() };
+    let hours = Toolset { id: id("hours"), tools: vec![now], settings: vec![week], secrets: Vec::new() };
     let b = bench(vec![hours], Vec::new(), None, allow(), Vec::new());
 
     let answer = block_on(b.rt.call(session("s1", "lander", "g1"), &id("hours.now"), json!({})));

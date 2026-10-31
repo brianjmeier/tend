@@ -79,7 +79,7 @@ fn scarf(id: &str, tools: &[&str], rules: Vec<Arc<dyn Rule>>) -> Scarf {
 }
 
 fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
-    Toolset { tools, settings: vec![], secrets: vec![] }
+    Toolset { id: "edge".parse().unwrap(), tools, settings: vec![], secrets: vec![] }
 }
 
 // D3 calls every tool through `run_tool`: a call past the deadline, by the world's clock, is

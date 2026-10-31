@@ -13,7 +13,7 @@ use futures::{FutureExt, StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::Instant;
-use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset, ToolsetId};
 
 pub use client::{Client, Fault, client};
 pub use facts::{Author, Ci, Comment, Mergeable, PrFacts, Review, ReviewState, Thread};
@@ -67,7 +67,7 @@ impl<T> Item<T> {
 
 pub fn toolset() -> Toolset {
     let token = SecretDecl { id: client::token_id(), label: "GitHub token".to_owned() };
-    Toolset { tools: vec![Arc::new(Pulls)], settings: Vec::new(), secrets: vec![token] }
+    Toolset { id: ToolsetId::from_static("github"), tools: vec![Arc::new(Pulls)], settings: Vec::new(), secrets: vec![token] }
 }
 
 /// The open PRs of `q`'s repository, each read on its own: one failed item is `Item::Failed`,

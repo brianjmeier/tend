@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{Control, Done};
 use tend_sdk::world::Command;
-use tend_sdk::{Answer, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
 const SCRIPT: SettingId = SettingId::from_static("tunnels.script");
 const HOST: SettingId = SettingId::from_static("tunnels.host");
@@ -164,6 +164,7 @@ impl Tool for TunnelTool {
 pub fn toolset() -> Toolset {
     let setting = |id: SettingId, label: &str, default: Value| SettingDecl { id, label: label.to_owned(), default, control: Control::Text };
     Toolset {
+        id: ToolsetId::from_static("tunnels"),
         tools: vec![Arc::new(TunnelTool(Which::Open)), Arc::new(TunnelTool(Which::Close)), Arc::new(TunnelTool(Which::List))],
         settings: vec![
             setting(SCRIPT, "The tunnel script on this Mac", json!("tunnel")),

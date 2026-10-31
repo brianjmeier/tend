@@ -10,7 +10,9 @@ use std::sync::Arc;
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Answer, At, BoxFuture, Condition, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, SettingId, TOOL_DEADLINE, Tool, ToolId, Toolset};
+use tend_sdk::{
+    Answer, At, BoxFuture, Condition, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, SettingId, TOOL_DEADLINE, Tool, ToolId, Toolset, ToolsetId,
+};
 
 pub use linear::Fault;
 
@@ -118,7 +120,7 @@ impl Filed {
 pub fn toolset() -> Toolset {
     let token = SecretDecl { id: token_id(), label: "Linear API key".to_owned() };
     let tools: Vec<Arc<dyn Tool>> = vec![Arc::new(Tickets::Rows), Arc::new(Tickets::Led), Arc::new(Tickets::File)];
-    Toolset { tools, settings: Vec::new(), secrets: vec![token] }
+    Toolset { id: ToolsetId::from_static("linear"), tools, settings: Vec::new(), secrets: vec![token] }
 }
 
 pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer> {
