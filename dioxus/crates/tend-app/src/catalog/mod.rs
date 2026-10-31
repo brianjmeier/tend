@@ -33,6 +33,7 @@ pub mod standup;
 mod terminal;
 pub mod time_left;
 mod unknown;
+pub mod workflow;
 
 use dioxus::prelude::*;
 use tend_view::Own;
