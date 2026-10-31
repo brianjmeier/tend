@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tend_link::{BoxFuture, Channel, FakePipe, Lane, Link, LinkFault, Pipe};
-use tend_machines::{Admission, MachineFile, MachineFiles, Machines, MemoryAsk, MemoryReading, StartedBy};
+use tend_machines::{Admission, MachineFile, Machines, MemoryAsk, MemoryReading, StartedBy};
+use tend_wire::r#gen::types::FloorSource;
 use tend_wire::next::{Answer, MachineFault, MachineReason, RefusalKind};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
@@ -125,6 +126,10 @@ impl Far {
     }
 }
 
+fn lost(procedure: &str) -> RefusalKind {
+    RefusalKind::Machine(MachineFault { id: "devbox".into(), procedure: procedure.into(), reason: MachineReason::Deadline, waited: Duration::ZERO })
+}
+
 fn refusal(answer: Answer) -> (RefusalKind, String) {
     match answer {
         Answer::Refused(refusal) => (refusal.kind, refusal.why),
@@ -203,8 +208,8 @@ async fn a_provision_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
     fake.clock.advance(Duration::from_secs(600));
     tokio::task::yield_now().await;
 
-    assert_eq!(kind, RefusalKind::Unreachable);
-    assert_eq!(why, "the connection to devbox dropped before it answered, so provisioning may have run; ask again to finish it");
+    assert_eq!(kind, lost("provisioning"));
+    assert_eq!(why, "devbox did not answer provisioning within 0 s; it may have run");
     assert_eq!(pipe.runs.load(Ordering::SeqCst), 1, "sent again by itself");
 }
 
@@ -218,8 +223,8 @@ async fn an_update_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
     fake.clock.advance(Duration::from_secs(600));
     tokio::task::yield_now().await;
 
-    assert_eq!(kind, RefusalKind::Unreachable);
-    assert!(why.contains("the update may have run"), "{why}");
+    assert_eq!(kind, lost("the update"));
+    assert!(why.ends_with("it may have run"), "{why}");
     assert_eq!(pipe.runs.load(Ordering::SeqCst), 1, "sent again by itself");
 }
 
@@ -240,7 +245,7 @@ async fn work_the_pipe_refuses_answers_in_the_pipes_words() {
     let (_fake, fixture, pipe) = faked();
     pipe.pipe.refuse(&devbox(), LinkFault::Refused("no ssh host is set for devbox".into()));
 
-    let MachineFiles::Refused(refusal) = fixture.machines.files(&devbox()).await else { panic!("listed") };
+    let refusal = fixture.machines.files(&devbox()).await.unwrap_err();
 
     assert!(
         matches!(&refusal.kind, RefusalKind::Machine(MachineFault { reason: MachineReason::Refused { why }, .. }) if why == "no ssh host is set for devbox"),
@@ -261,6 +266,32 @@ async fn updating_points_the_service_at_the_staged_build_and_restarts_it() {
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
     assert_eq!(std::fs::read_link(far.data().join("current")).unwrap(), Path::new("builds/b2"));
     assert_eq!(far.asked(), "--user restart dev.tend.daemon.service\n");
+}
+
+#[tokio::test]
+async fn restarting_restarts_the_service_under_the_rust_apps_name_on_the_build_it_runs() {
+    let far = far();
+    far.stage("b1");
+    std::os::unix::fs::symlink("builds/b1", far.data().join("current")).unwrap();
+
+    let answer = far.fixture.machines.restart(&devbox()).await;
+
+    assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
+    assert_eq!(std::fs::read_link(far.data().join("current")).unwrap(), Path::new("builds/b1"));
+    assert_eq!(far.asked(), "--user restart dev.tend.daemon.service\n");
+}
+
+#[tokio::test]
+async fn a_restart_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
+    let (fake, fixture, pipe) = faked();
+    pipe.pipe.refuse(&devbox(), LinkFault::Unreachable);
+
+    let (kind, _) = refusal(fixture.machines.restart(&devbox()).await);
+    fake.clock.advance(Duration::from_secs(600));
+    tokio::task::yield_now().await;
+
+    assert_eq!(kind, lost("the restart"));
+    assert_eq!(pipe.runs.load(Ordering::SeqCst), 1, "sent again by itself");
 }
 
 #[tokio::test]
@@ -299,13 +330,13 @@ async fn files_lists_what_the_machine_holds_for_the_person() {
 
     let held = far.fixture.machines.files(&devbox()).await;
 
-    assert_eq!(held, MachineFiles::Held(vec![MachineFile { name: "a report.pdf".into(), bytes: 12 }, MachineFile { name: "notes.txt".into(), bytes: 4 }]));
+    assert_eq!(held, Ok(vec![MachineFile { name: "a report.pdf".into(), bytes: 12 }, MachineFile { name: "notes.txt".into(), bytes: 4 }]));
 }
 
 #[tokio::test]
 async fn files_on_a_machine_that_holds_none_is_an_empty_list() {
     let far = far();
-    assert_eq!(far.fixture.machines.files(&devbox()).await, MachineFiles::Held(Vec::new()));
+    assert_eq!(far.fixture.machines.files(&devbox()).await, Ok(Vec::new()));
 }
 
 #[tokio::test]
@@ -313,10 +344,9 @@ async fn files_on_a_machine_out_of_reach_says_so() {
     let (_fake, fixture, pipe) = faked();
     pipe.pipe.refuse(&devbox(), LinkFault::Unreachable);
 
-    let MachineFiles::Refused(refusal) = fixture.machines.files(&devbox()).await else { panic!("listed") };
+    let refusal = fixture.machines.files(&devbox()).await.unwrap_err();
 
-    assert_eq!(refusal.kind, RefusalKind::Unreachable);
-    assert!(refusal.why.starts_with("the connection to devbox dropped"), "{}", refusal.why);
+    assert_eq!(refusal.kind, lost("listing its files"));
 }
 
 fn ask(key: &str, gib: u64, by: StartedBy) -> MemoryAsk {
@@ -395,6 +425,33 @@ async fn the_floor_is_a_quarter_of_memory_unless_the_person_set_one() {
 
     fixture.machines.set_floor(None);
     assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)), Admission::Admitted);
+}
+
+#[tokio::test]
+async fn the_memory_facts_show_the_floor_in_effect_the_waiting_line_and_what_admitted_starts_hold() {
+    let (fake, fixture, _pipe) = faked();
+    reading(&fixture, 16, 8);
+    fixture.machines.admit(ask("held", 3, StartedBy::Automatic));
+    fixture.machines.admit(ask("waits", 3, StartedBy::Automatic));
+
+    let derived = fixture.machines.memory().unwrap();
+    fixture.machines.set_floor(Some(6 * GIB));
+    let set = fixture.machines.memory().unwrap();
+    fake.clock.advance(Duration::from_secs(60));
+    let settled = fixture.machines.memory().unwrap();
+
+    assert_eq!((derived.floor_bytes.as_u64(), derived.floor), (Some(4 * GIB), FloorSource::Derived));
+    assert_eq!((set.floor_bytes.as_u64(), set.floor), (Some(6 * GIB), FloorSource::Set));
+    assert_eq!((set.total_bytes.as_u64(), set.available_bytes.as_u64()), (Some(16 * GIB), Some(8 * GIB)));
+    assert_eq!((set.waiting.as_u64(), set.reserved_bytes.as_u64()), (Some(1), Some(3 * GIB)));
+    assert_eq!(settled.reserved_bytes.as_u64(), Some(0));
+}
+
+#[tokio::test]
+async fn with_no_reading_there_are_no_memory_facts() {
+    let (_fake, fixture, _pipe) = faked();
+    fixture.memory.send_replace(None);
+    assert_eq!(fixture.machines.memory(), None);
 }
 
 #[tokio::test]

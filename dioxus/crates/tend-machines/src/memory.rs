@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use tend_wire::r#gen::types::{FloorSource, MemoryFacts};
 use tend_world::Instant;
 
 /// What an admitted start is counted as taking until the machine shows it itself.
@@ -76,6 +77,22 @@ impl Line {
         match self.waiting.iter().position(|waiter| waiter.id == id) {
             None => Admission::Admitted,
             Some(ahead) => Admission::Waiting { ahead },
+        }
+    }
+
+    pub(crate) fn facts(&mut self, reading: MemoryReading, now: Instant) -> MemoryFacts {
+        self.reserved.retain(|(_, until)| *until > now);
+        let (floor_bytes, floor) = match self.floor {
+            Some(bytes) => (bytes, FloorSource::Set),
+            None => (derived_floor(reading.total_bytes), FloorSource::Derived),
+        };
+        MemoryFacts {
+            total_bytes: reading.total_bytes.into(),
+            available_bytes: reading.available_bytes.into(),
+            floor_bytes: floor_bytes.into(),
+            floor,
+            waiting: self.waiting.len().into(),
+            reserved_bytes: self.reserved.iter().map(|(bytes, _)| bytes).sum::<u64>().into(),
         }
     }
 

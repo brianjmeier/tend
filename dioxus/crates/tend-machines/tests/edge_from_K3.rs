@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tend_link::{Channel, FakePipe, Lane, Link, LinkFault, Pipe};
-use tend_machines::{Admission, MachineFiles, Machines, MemoryAsk, MemoryReading, StartedBy};
+use tend_machines::{Admission, Machines, MemoryAsk, MemoryReading, StartedBy};
 use tend_wire::next::{Answer, MachineReason, RefusalKind};
 use tend_wire::stream::BuildId;
 use tend_world::{BoxFuture, Bytes, Exit, Install, MachineId, Output, World};
@@ -100,7 +100,7 @@ async fn a_signed_out_machine_answers_signed_out_so_a21_offers_sign_in_again() {
     assert_eq!(fault.reason, MachineReason::SignedOut);
     assert!(refusal.why.contains("sign in to devbox again"), "the words A21 shows: {}", refusal.why);
 
-    let MachineFiles::Refused(files) = home.machines.files(&machine("devbox")).await else { panic!("files of a signed-out machine are refused") };
+    let Err(files) = home.machines.files(&machine("devbox")).await else { panic!("files of a signed-out machine are refused") };
     assert!(matches!(&files.kind, RefusalKind::Machine(fault) if fault.reason == MachineReason::SignedOut));
 }
 
@@ -111,6 +111,7 @@ async fn a_lost_reply_answers_once_that_the_work_may_have_run_and_is_never_sent_
     home.pipe.fake.refuse(&machine("devbox"), LinkFault::Unreachable);
 
     let Answer::Refused(refusal) = home.machines.update(&machine("devbox"), BuildId::from_static("alpha.2")).await else { panic!("a lost reply refuses") };
+    assert!(matches!(&refusal.kind, RefusalKind::Machine(fault) if fault.reason == MachineReason::Deadline), "{:?}", refusal.kind);
     assert!(refusal.why.contains("may have run"), "A21 says the update may have run: {}", refusal.why);
     tokio::task::yield_now().await;
     assert_eq!(home.pipe.runs.load(Ordering::SeqCst), 1, "only the person's next press sends it again");

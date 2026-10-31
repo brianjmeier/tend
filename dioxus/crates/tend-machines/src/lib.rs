@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tend_link::{Link, LinkFault, Pipe};
-use tend_wire::next::{Answer, Done, MachineFault, Refusal, RefusalKind, closest};
+use tend_wire::r#gen::types::MemoryFacts;
+use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, closest};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, Install, MachineId, Output, World};
 use tokio::sync::watch;
@@ -24,11 +25,7 @@ pub struct MachineFile {
     pub bytes: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MachineFiles {
-    Held(Vec<MachineFile>),
-    Refused(Refusal),
-}
+pub type MachineFiles = Result<Vec<MachineFile>, Refusal>;
 
 pub struct Machines {
     w: World,
@@ -85,10 +82,7 @@ impl Machines {
             data = self.data_line(),
             service = self.service(),
         );
-        match self.run(m, "provisioning", script).await {
-            Ok(_) => Answer::Done(Done::new("provisioned", m.as_str()).with("service", unit)),
-            Err(refusal) => Answer::Refused(refusal),
-        }
+        self.press(m, "provisioning", script, Done::new("provisioned", m.as_str()).with("service", unit)).await
     }
 
     /// Points `m`'s service at the staged build `to` and restarts it.
@@ -100,10 +94,7 @@ impl Machines {
             data = self.data_line(),
             to = to.as_str(),
         );
-        match self.run(m, "the update", script).await {
-            Ok(_) => Answer::Done(Done::new("updated", m.as_str()).with("build", to.as_str())),
-            Err(refusal) => Answer::Refused(refusal),
-        }
+        self.press(m, "the update", script, Done::new("updated", m.as_str()).with("build", to.as_str())).await
     }
 
     /// The files `m` holds for the person, in its data folder's `files`.
@@ -113,18 +104,21 @@ impl Machines {
              for f in *; do [ -f \"$f\" ] && printf '%s\\t%s\\0' \"$(wc -c < \"$f\" | tr -d ' ')\" \"$f\"; done; exit 0\n",
             data = self.data_line(),
         );
-        match self.run(m, "listing its files", script).await {
-            Ok(listed) => MachineFiles::Held(
-                listed
-                    .split(|byte| *byte == 0)
-                    .filter_map(|entry| {
-                        let (bytes, name) = std::str::from_utf8(entry).ok()?.split_once('\t')?;
-                        Some(MachineFile { name: name.to_owned(), bytes: bytes.parse().ok()? })
-                    })
-                    .collect(),
-            ),
-            Err(refusal) => MachineFiles::Refused(refusal),
-        }
+        let listed = self.run(m, "listing its files", script).await?;
+        Ok(listed
+            .split(|byte| *byte == 0)
+            .filter_map(|entry| {
+                let entry = String::from_utf8_lossy(entry);
+                let (bytes, name) = entry.split_once('\t')?;
+                Some(MachineFile { name: name.to_owned(), bytes: bytes.parse().ok()? })
+            })
+            .collect())
+    }
+
+    /// Restarts `m`'s service on the build it runs now.
+    pub async fn restart(&self, m: &MachineId) -> Answer {
+        let script = format!("set -eu\nsystemctl --user restart {}\n", self.unit());
+        self.press(m, "the restart", script, Done::new("restarted", m.as_str())).await
     }
 
     /// Whether a start may go ahead on this machine now; ask again while it waits.
@@ -139,8 +133,17 @@ impl Machines {
     }
 
     /// The person's floor, or none for a quarter of the machine's memory.
+    /// shortcut: the person's floor lives in memory, so a daemon restart forgets it; keep it in D1's
+    /// owner state once a card line names where.
     pub fn set_floor(&self, bytes: Option<u64>) {
         lock(&self.line).floor = bytes;
+    }
+
+    /// This machine's memory as last read, the floor in effect, and the line; none while it cannot
+    /// be read.
+    pub fn memory(&self) -> Option<MemoryFacts> {
+        let reading = (*self.memory.borrow())?;
+        Some(lock(&self.line).facts(reading, self.w.clock.now()))
     }
 
     fn unit(&self) -> String {
@@ -160,6 +163,11 @@ impl Machines {
         )
     }
 
+    /// `run`, answered `done` when it succeeds.
+    async fn press(&self, m: &MachineId, what: &str, script: String, done: Done) -> Answer {
+        self.run(m, what, script).await.map_or_else(Answer::Refused, |_| Answer::Done(done))
+    }
+
     /// Runs `script` once on `m` through its pipe and hands back what it printed.
     async fn run(&self, m: &MachineId, what: &str, script: String) -> Result<Bytes, Refusal> {
         let pipe = lock(&self.pipes).get(m).cloned();
@@ -171,13 +179,10 @@ impl Machines {
         match pipe.run(m, Bytes::from(script)).await {
             Ok(Output { exit: Exit::Code(0), stdout, .. }) => Ok(stdout),
             Ok(Output { stderr, .. }) => Err(refused(RefusalKind::Invalid, format!("{m} refused {what}: {}", String::from_utf8_lossy(&stderr).trim()))),
-            Err(LinkFault::Unreachable) => Err(refused(
-                RefusalKind::Unreachable,
-                format!("the connection to {m} dropped before it answered, so {what} may have run; ask again to finish it"),
-            )),
             Err(fault) => {
-                let fault =
-                    MachineFault { id: m.as_str().to_owned(), procedure: what.to_owned(), reason: fault.into(), waited: self.w.clock.now().since(started) };
+                // A run is sent before its connection can drop, so a lost reply may have run.
+                let reason = if fault == LinkFault::Unreachable { MachineReason::Deadline } else { fault.into() };
+                let fault = MachineFault { id: m.as_str().to_owned(), procedure: what.to_owned(), reason, waited: self.w.clock.now().since(started) };
                 Err(refused(RefusalKind::Machine(fault.clone()), fault.to_string()))
             }
         }
