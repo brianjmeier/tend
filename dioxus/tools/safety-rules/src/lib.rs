@@ -125,25 +125,33 @@ fn classified(tier: Tier, reason: impl Into<String>) -> Classified {
     Classified { tier, reason: reason.into() }
 }
 
-fn matches(pattern: &str, subject: &str, cwd: Option<&Path>) -> bool {
-    match (pattern.contains("{cwd}"), cwd) {
-        (true, None) => false,
-        (true, Some(cwd)) => shell::glob(&pattern.replace("{cwd}", &cwd.to_string_lossy()), subject),
-        (false, _) => shell::glob(pattern, subject),
+/// A pattern as it stands for this call: `~/` at its start is the person's home, `{cwd}` the call's
+/// working directory, and a `{cwd}` pattern matches nothing when the call has none.
+fn matches(pattern: &str, subject: &str, cwd: Option<&Path>, home: &str) -> bool {
+    if pattern.contains("{cwd}") && cwd.is_none() {
+        return false;
+    }
+    let rooted = match pattern.strip_prefix('~') {
+        Some(rest) if rest.starts_with('/') => format!("{home}{rest}"),
+        _ => pattern.to_owned(),
+    };
+    match cwd {
+        Some(cwd) => shell::glob(&rooted.replace("{cwd}", &cwd.to_string_lossy()), subject),
+        None => shell::glob(&rooted, subject),
     }
 }
 
 /// The most specific pattern that matches (a pattern with no `*` outranks any with one); at equal
 /// specificity deny beats check beats allow, then the pattern listed first. An absolute deny that
 /// matches outranks them all.
-fn match_of(tiers: &Tiers, subject: &str, cwd: Option<&Path>) -> Option<Classified> {
-    if let Some(absolute) = tiers.deny_absolute.iter().find(|p| matches(p, subject, cwd)) {
+fn match_of(tiers: &Tiers, subject: &str, cwd: Option<&Path>, home: &str) -> Option<Classified> {
+    if let Some(absolute) = tiers.deny_absolute.iter().find(|p| matches(p, subject, cwd, home)) {
         return Some(classified(Tier::Deny, format!("Matched absolute deny {absolute}")));
     }
-    let specificity = |p: &str| p.chars().filter(|c| *c != '*').count() + if p.contains('*') { 0 } else { 10_000 };
+    let specificity = |p: &str| p.encode_utf16().filter(|unit| *unit != u16::from(b'*')).count() + if p.contains('*') { 0 } else { 10_000 };
     [(Tier::Allow, &tiers.allow), (Tier::Deny, &tiers.deny), (Tier::Check, &tiers.check)]
         .into_iter()
-        .flat_map(|(tier, list)| list.iter().filter(|p| matches(p, subject, cwd)).map(move |p| (specificity(p), tier, p)))
+        .flat_map(|(tier, list)| list.iter().filter(|p| matches(p, subject, cwd, home)).map(move |p| (specificity(p), tier, p)))
         .min_by_key(|(score, tier, _)| Reverse((*score, *tier)))
         .map(|(_, tier, p)| classified(tier, format!("Matched {p}")))
 }
@@ -164,16 +172,16 @@ fn unmatched() -> Classified {
 /// What the rules say of `call`. A command is judged link by link: any denied link denies the
 /// chain, any checked link checks it, and only a chain whose every link is allowed is allowed; a
 /// link that substitutes or redirects is never allowed by a pattern. A tool call is judged whole,
-/// as `<tool> <input>`, by the shared rules alone.
-pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>) -> Classified {
+/// as `<tool> <input>`, by the shared rules alone. `home` is what `~/` at a pattern's start stands for.
+pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &str) -> Classified {
     match &call.gated {
-        Gated::Tool { tool, input } => match_of(&rules.tools, &format!("{tool} {input}"), None).unwrap_or_else(unmatched),
+        Gated::Tool { tool, input } => match_of(&rules.tools, &format!("{tool} {input}"), None, home).unwrap_or_else(unmatched),
         Gated::Command { line, cwd } => {
             let links = shell::links(line);
             let verdicts: Vec<(&String, Classified)> = links
                 .iter()
                 .map(|link| {
-                    let verdict = stricter(match_of(&rules.commands, link, Some(cwd)), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd))))
+                    let verdict = stricter(match_of(&rules.commands, link, Some(cwd), home), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd), home)))
                         .unwrap_or_else(unmatched);
                     match verdict.tier == Tier::Allow && shell::unvouchable(link) {
                         true => (link, classified(Tier::Check, UNVOUCHED)),
@@ -213,23 +221,25 @@ async fn read(cx: &Cx, path: &Path) -> Result<Option<Bytes>, String> {
 ///
 /// # Errors
 ///
-/// `Invalid` when the shared rules file is not set or cannot be read whole, or a repository's
-/// file cannot be read.
+/// `Invalid` when the shared rules file is not set or cannot be read whole, when the daemon's
+/// environment has no `HOME` (as TS's Safety will not start without one), or a repository's file
+/// cannot be read.
 pub async fn classify_call(cx: &Cx, call: &GatedCall) -> Result<Classified, Refusal> {
     let invalid = |why: String| Refusal { kind: RefusalKind::Invalid, why };
     let path = cx
         .setting::<Option<String>>(&RULES_FILE)?
         .map(PathBuf::from)
         .ok_or_else(|| invalid(format!("set {RULES_FILE} in Home's settings: the shared rules file")))?;
+    let home = cx.world().env.var("HOME").filter(|home| !home.is_empty()).ok_or_else(|| invalid("Safety needs HOME to expand ~/ in its rules.".to_owned()))?;
     let file = match read(cx, &path).await.map_err(invalid)? {
         Some(bytes) => serde_json::from_slice(&bytes).map_err(|error| invalid(format!("{} is not JSON: {error}", path.display())))?,
         None => json!({}),
     };
     let rules = Rules::decode(&file).map_err(|why| invalid(format!("{}: {why}", path.display())))?;
-    let Gated::Command { cwd, .. } = &call.gated else { return Ok(classify(call, &rules, None)) };
+    let Gated::Command { cwd, .. } = &call.gated else { return Ok(classify(call, &rules, None, &home)) };
     let own = read(cx, &cwd.join(OWN_RULES)).await.map_err(invalid)?;
     let narrow = own.and_then(|bytes| serde_json::from_slice(&bytes).ok()).and_then(|file: Value| Rules::narrowing(&file));
-    Ok(classify(call, &rules, narrow.as_ref()))
+    Ok(classify(call, &rules, narrow.as_ref(), &home))
 }
 
 #[derive(Deserialize)]

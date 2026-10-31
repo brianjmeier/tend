@@ -3,24 +3,37 @@
 
 const SEPARATORS: [&str; 7] = ["&&", "||", ";", "|", "&", "\r\n", "\n"];
 
-/// Whether `pattern` matches all of `subject`: `*` is any text, every other character itself.
+/// What TS's `\s` matches.
+fn is_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// Whether `pattern` matches all of `subject`: `*` is any text within one line, as TS's `.*` is,
+/// every other character itself.
 pub fn glob(pattern: &str, subject: &str) -> bool {
-    let parts: Vec<&str> = pattern.split('*').collect();
-    let [first, middle @ .., last] = parts.as_slice() else { return pattern == subject };
-    let Some(mut rest) = subject.strip_prefix(first) else { return false };
-    for part in middle {
-        match rest.find(part) {
-            Some(at) => rest = &rest[at + part.len()..],
-            None => return false,
-        }
+    let pattern: Vec<char> = pattern.chars().collect();
+    let mut row = vec![false; pattern.len() + 1];
+    row[0] = true;
+    for (j, p) in pattern.iter().enumerate() {
+        row[j + 1] = row[j] && *p == '*';
     }
-    rest.len() >= last.len() && rest.ends_with(last)
+    for c in subject.chars() {
+        let mut next = vec![false; row.len()];
+        for (j, p) in pattern.iter().enumerate() {
+            next[j + 1] = match p {
+                '*' => next[j] || (row[j + 1] && !matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')),
+                p => row[j] && *p == c,
+            };
+        }
+        row = next;
+    }
+    row.last().copied().unwrap_or(false)
 }
 
 /// The end of a harmless redirection starting at `at` (`2>&1`, `>/dev/null`, `&>/dev/null`), if one
 /// does. It is harmless only as a whole word: what follows must end the word as the shell ends it.
 fn harmless_at(text: &str, at: usize) -> Option<usize> {
-    let body = text[at..].trim_start();
+    let body = text[at..].trim_start_matches(is_space);
     let digits = |s: &str| s.len() - s.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let after_fd = &body[digits(body)..];
     let tail = match after_fd.strip_prefix(">&") {
@@ -28,10 +41,10 @@ fn harmless_at(text: &str, at: usize) -> Option<usize> {
         Some(_) => return None,
         None => {
             let unamped = body.strip_prefix('&').unwrap_or(body);
-            unamped[digits(unamped)..].strip_prefix('>')?.trim_start().strip_prefix("/dev/null")?
+            unamped[digits(unamped)..].strip_prefix('>')?.trim_start_matches(is_space).strip_prefix("/dev/null")?
         }
     };
-    (tail.is_empty() || tail.starts_with([' ', '\t', '\n', ';', '|', '&', ')'])).then_some(text.len() - tail.len())
+    (tail.is_empty() || tail.starts_with([' ', '\t', '\n', ';', '|', '&', '(', ')', '<', '>'])).then_some(text.len() - tail.len())
 }
 
 fn without_harmless(text: &str) -> String {
@@ -131,7 +144,11 @@ fn every_piece(command: &str) -> Vec<String> {
 pub fn links(command: &str) -> Vec<String> {
     let bare = without_harmless(command);
     let pieces = unquoted_pieces(&bare).unwrap_or_else(|| every_piece(&bare));
-    let links: Vec<String> = pieces.iter().map(|piece| piece.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|link| !link.is_empty()).collect();
+    let links: Vec<String> = pieces
+        .iter()
+        .map(|piece| piece.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" "))
+        .filter(|link| !link.is_empty())
+        .collect();
     if links.is_empty() { vec![String::new()] } else { links }
 }
 
