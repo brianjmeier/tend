@@ -134,10 +134,14 @@ fn a_garden_card_says_its_roll_up_in_words_and_opens_its_garden_by_name() {
 fn a_garden_card_carries_the_dot_its_roll_up_gives() {
     let page = own(Own::Gardens);
 
-    let dots: Vec<&str> = page.all().into_iter().filter(|el| el.attr("data-face").is_none()).filter_map(|el| el.attr("data-dot")).collect();
+    let dots = |els: Vec<&El>| -> Vec<String> { els.into_iter().filter_map(|el| el.attr("data-state-dot")).map(str::to_owned).collect() };
+    let mut card_dots = dots(page.all());
+    for face_dot in page.with("data-face").into_iter().flat_map(|face| dots(face.all())) {
+        let at = card_dots.iter().position(|dot| *dot == face_dot).unwrap();
+        card_dots.remove(at);
+    }
 
-    assert!(dots.contains(&"stall"), "Payments has a stalled agent, so its dot is red: {dots:?}");
-    assert!(!dots.contains(&"you"), "a stall outranks a wait, and Onboarding has neither: {dots:?}");
+    assert_eq!(card_dots, ["stall"], "Payments' stalled agent outranks its wait; Onboarding has neither, so no dot");
 }
 
 #[test]
@@ -446,8 +450,8 @@ fn the_regions_sheet_reads_only_tokens_a1_copied_or_properties_someone_sets() {
 fn the_regions_sheets_container_queries_name_only_containers_that_exist() {
     let declared: BTreeSet<String> = SETTERS
         .iter()
-        .flat_map(|text| text.lines())
-        .filter_map(|line| line.trim().strip_prefix("container-name:").or_else(|| line.trim().strip_prefix("container:")))
+        .flat_map(|text| text.split([';', '{', '}']))
+        .filter_map(|declaration| declaration.trim().strip_prefix("container-name:").or_else(|| declaration.trim().strip_prefix("container:")))
         .flat_map(|names| names.split('/').next().unwrap_or_default().split_whitespace().map(str::to_owned).collect::<Vec<_>>())
         .collect();
 
