@@ -120,6 +120,8 @@ struct State {
     waiting: BTreeSet<CheckId>,
     /// The asks no answer or withdrawal has settled, with the hand that raised each.
     open_asks: BTreeMap<AskId, Hand>,
+    /// Why the gate allows every call, once the test says.
+    allowed: Option<String>,
     record: Record,
 }
 
@@ -232,6 +234,12 @@ impl Garden {
     pub fn record(&self) -> Record {
         lock(&self.grounds.state).record.clone()
     }
+
+    /// Every later call runs as if the gate allowed it for `reason`, which its tool reads with
+    /// `Cx::checked`. The garden has no gate, so until a test says, its calls run under none.
+    pub fn allow(&self, reason: impl Into<String>) {
+        lock(&self.grounds.state).allowed = Some(reason.into());
+    }
 }
 
 /// The garden's scarves and the tools of its toolsets, as the registry would compile them.
@@ -327,7 +335,12 @@ impl Host for Grounds {
                     refused(RefusalKind::Unknown { closest }, format!("no tool is called {tool}"))
                 }
                 (true, Some((set, found))) => {
-                    let (run, _open) = cx.for_run(self.store(&format!("toolset:{set}")));
+                    let store = self.store(&format!("toolset:{set}"));
+                    let allowed = lock(&self.state).allowed.clone();
+                    let (run, _open) = match allowed {
+                        Some(reason) => cx.for_call(store, reason),
+                        None => cx.for_run(store),
+                    };
                     run_tool(found.as_ref(), &run, input).await
                 }
             }

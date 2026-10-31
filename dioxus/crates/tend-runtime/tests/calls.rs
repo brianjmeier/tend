@@ -92,6 +92,16 @@ fn an_allowed_call_runs_its_tool_as_the_caller_owner_state_names_now() {
 }
 
 #[test]
+fn an_allowed_call_runs_its_tool_under_the_reason_the_gate_allowed_it_for() {
+    let tool = fixture::tool("checked", |cx, _| ready(done("checked", json!(cx.checked()))).boxed());
+    let bed = bed(vec![tool], vec![scarf("worker", &["checked"], vec![])], FakeJudge::answering(allow()));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("checked"), json!({})));
+
+    assert_eq!(answer, done("checked", json!("it only reads")));
+}
+
+#[test]
 fn a_call_to_a_tool_nothing_offers_is_refused_naming_the_closest_tools() {
     let (tool, _) = counted("count");
     let bed = bed(vec![tool], vec![scarf("worker", &["count"], vec![])], FakeJudge::answering(allow()));

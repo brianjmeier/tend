@@ -83,6 +83,7 @@ pub struct Cx {
     world: World,
     store: Arc<dyn Store>,
     open: Arc<AtomicBool>,
+    checked: Option<String>,
 }
 
 /// Keeps one run's context and store open; dropping it ends the run for both.
@@ -134,15 +135,31 @@ impl Store for RunStore {
 impl Cx {
     /// A session's context, open for as long as the session holds it.
     pub fn new(host: Arc<dyn Host>, caller: Caller, world: World, store: Arc<dyn Store>) -> Cx {
-        Cx { host, caller, world, store, open: Arc::new(AtomicBool::new(true)) }
+        Cx { host, caller, world, store, open: Arc::new(AtomicBool::new(true)), checked: None }
     }
 
     /// The same caller and host for one run over `store`, the scarf's for a rule run and the toolset's
-    /// for a call, open until the `Open` drops. Every host starts its runs here.
+    /// for a call no gate judged, open until the `Open` drops. Every host starts its runs here or in
+    /// `for_call`.
     pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open) {
+        self.run(store, None)
+    }
+
+    /// `for_run` for a call the gate allowed for `reason`, which its tool reads with `checked`.
+    pub fn for_call(&self, store: Arc<dyn Store>, reason: String) -> (Cx, Open) {
+        self.run(store, Some(reason))
+    }
+
+    fn run(&self, store: Arc<dyn Store>, checked: Option<String>) -> (Cx, Open) {
         let open = Arc::new(AtomicBool::new(true));
         let store = Arc::new(RunStore { store, open: open.clone() });
-        (Cx { store, open: open.clone(), ..self.clone() }, Open(open))
+        (Cx { store, open: open.clone(), checked, ..self.clone() }, Open(open))
+    }
+
+    /// Why the gate allowed the call this context runs, as its checker said it; none outside a call
+    /// the gate judged.
+    pub fn checked(&self) -> Option<&str> {
+        self.checked.as_deref()
     }
 
     /// What `verb` answers, or `Gone` once the run this context was handed to has ended.

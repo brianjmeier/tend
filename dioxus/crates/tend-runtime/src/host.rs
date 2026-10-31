@@ -88,14 +88,14 @@ impl Inner {
             gated: Gated::Tool { tool: call.tool.clone(), input: call.input.clone() },
             at: self.world.clock.wall(),
         };
-        match self.ports.judge.judge(gated).await {
-            Judgment::Verdict(Verdict::Allow { .. }) => {}
+        let allowed = match self.ports.judge.judge(gated).await {
+            Judgment::Verdict(Verdict::Allow { reason, .. }) => reason,
             Judgment::Verdict(Verdict::Refuse { reason, .. }) => return refused(RefusalKind::Denied, reason),
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
             Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why }),
-        }
+        };
         let store = self.store(format!("toolset:{set}"));
-        let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone()).for_run(store);
+        let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone()).for_call(store, allowed);
         run_tool(tool.as_ref(), &cx, call.input).await
     }
 

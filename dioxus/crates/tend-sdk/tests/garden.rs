@@ -477,6 +477,22 @@ async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_ch
     assert_eq!(garden.record().verdicts, vec![(call.check, refused)]);
 }
 
+#[tokio::test]
+async fn a_call_runs_under_the_allow_the_test_chooses_and_under_none_before_it_chooses_one() {
+    let checked = fixture::tool("gate.checked", |cx, _| futures::future::ready(Answer::Done(Done::new("checked", cx.checked()))).boxed());
+    let garden = Garden::new(vec![fixture::toolset(vec![checked])], vec![fixture::scarf("asker", &["gate.checked"], Vec::new())]);
+    let asker = garden.wear(&scarf("asker")).unwrap();
+    let words = "The person, in words to quiet-heron: “ask tarun”";
+
+    let before = asker.call(&tool("gate.checked"), json!({})).await;
+    garden.allow(words);
+    let after = asker.call(&tool("gate.checked"), json!({})).await;
+
+    assert_eq!(before, Answer::Done(Done::new("checked", Value::Null)));
+    assert_eq!(after, Answer::Done(Done::new("checked", words)));
+    assert_eq!(asker.checked(), None, "a session's own context ran under an allow");
+}
+
 fn with_settings() -> Garden {
     let setting = SettingDecl { id: "hours.start".parse().unwrap(), label: "Day starts at".to_owned(), default: json!(9), control: Control::Json };
     let secret = SecretDecl { id: "hours.key".parse().unwrap(), label: "Hours key".to_owned() };
