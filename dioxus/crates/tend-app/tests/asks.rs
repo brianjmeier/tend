@@ -306,6 +306,7 @@ fn the_time_left_is_drawn_as_a_bar_on_the_apps_clock_with_no_count_of_seconds() 
     assert_eq!(meter.attr("aria-valuenow"), Some("75"));
     assert_eq!(meter.attr("aria-valuetext"), Some("until 2026-01-05T09:10:00Z"));
     assert_eq!(meter.words(), "");
+    assert_eq!(page.with("data-bar")[0].attr("style"), Some("width: 75%; animation-duration: 450000ms"));
 }
 
 #[test]
