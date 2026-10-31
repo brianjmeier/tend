@@ -10,7 +10,7 @@ const HOME: &str = "/Users/someone";
 fn shares_nothing_with_the_ts_app(install: &Install) {
     let home = Path::new(HOME);
     let ts_data = home.join("Library/Application Support/dev.michiadas.tend");
-    for path in [&install.data_dir, &install.socket, &install.state_dir()] {
+    for path in [&install.data_dir, &install.socket, &install.state_dir(), &install.app_credential()] {
         assert!(path.starts_with(home), "{} is outside the home folder", path.display());
         assert!(!path.starts_with(&ts_data) && !path.starts_with(home.join(".config/tend")), "{} is the TS app's", path.display());
         assert!(!path.to_string_lossy().contains("michiadas"));
@@ -22,7 +22,7 @@ fn shares_nothing_with_the_ts_app(install: &Install) {
 
 /// Fails when `a` and `b` share a folder (one inside the other), a socket, a port or a label.
 fn apart(a: &Install, b: &Install) {
-    for (x, y) in [(&a.data_dir, &b.data_dir), (&a.state_dir(), &b.state_dir())] {
+    for (x, y) in [(&a.data_dir, &b.data_dir), (&a.state_dir(), &b.state_dir()), (&a.app_credential(), &b.app_credential())] {
         assert!(!x.starts_with(y) && !y.starts_with(x), "{} and {}", x.display(), y.display());
     }
     assert_ne!(a.socket, b.socket);
@@ -43,7 +43,9 @@ fn the_rust_install_shares_no_path_label_or_port_with_the_ts_app() {
 fn a_test_install_keeps_every_path_inside_its_folder_and_asks_for_free_ports() {
     let dir = Path::new("/tmp/one-test");
     let install = Install::under(dir);
-    assert!(install.data_dir.starts_with(dir) && install.socket.starts_with(dir) && install.state_dir().starts_with(dir));
+    for path in [&install.data_dir, &install.socket, &install.state_dir(), &install.app_credential()] {
+        assert!(path.starts_with(dir), "{} is outside the test's folder", path.display());
+    }
     assert_eq!(install.ports.gateway, 0);
     assert_ne!(install.launchd_label, Install::for_home(Path::new(HOME)).launchd_label);
 }

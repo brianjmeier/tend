@@ -103,4 +103,10 @@ impl Install {
     pub fn state_dir(&self) -> PathBuf {
         self.data_dir.join("state")
     }
+
+    /// The credential the person's app sends, in a folder beside the socket: the file the daemon
+    /// writes and the app reads.
+    pub fn app_credential(&self) -> PathBuf {
+        self.socket.with_file_name("credentials").join("app")
+    }
 }
