@@ -25,8 +25,9 @@ use crate::{DeviceId, Gateway, Inner, PairOffer, SIGNED_OUT, lock};
 
 /// How long a phone has to say hello once its pipe opens.
 pub const HANDSHAKE: Duration = Duration::from_secs(10);
-/// Requests one phone may have in flight; past it the door answers busy.
+/// Answers one phone may have running; past it the door answers busy.
 pub const IN_FLIGHT: usize = 16;
+const REUSED: &str = "This phone already has a request with that id in flight.";
 const CHUNK: usize = 64 * 1024;
 /// Headers that belong to one hop or to the phone's own credentials, never carried to the daemon.
 const DROPPED: &[&str] = &[
@@ -194,7 +195,7 @@ fn offer_of(offered: &[u8]) -> Option<PairOffer> {
     Some(PairOffer { code: offer["code"].as_str()?.to_owned(), name: offer["name"].as_str()?.to_owned() })
 }
 
-async fn answer(gateway: Gateway, out: mpsc::Sender<Vec<u8>>, id: u32, answering: Answering) -> u32 {
+async fn answer(gateway: Gateway, out: mpsc::Sender<Vec<u8>>, id: u32, answering: Answering) {
     match answering {
         Answering::Local(status, answer) => local(&out, id, status, &answer).await,
         Answering::Daemon(request, as_app) => forward(&gateway.0, &out, id, request, as_app).await,
@@ -207,7 +208,6 @@ async fn answer(gateway: Gateway, out: mpsc::Sender<Vec<u8>>, id: u32, answering
             },
         },
     }
-    id
 }
 
 /// What one sealed control asks of the door.
@@ -245,34 +245,12 @@ impl Gateway {
         let mut held: Option<Held> = None;
         loop {
             tokio::select! {
-                frame = recv.next() => match frame {
-                    Some(Frame::Binary(bytes)) => {
-                        let control = opener.open(&bytes).ok().and_then(|text| match decode_plain(&text) {
-                            Some(Plain::Control(text)) => serde_json::from_str::<Value>(text).ok(),
-                            Some(Plain::Chunk { .. }) => Some(Value::Null),
-                            None => None,
-                        });
-                        let heard = control.map_or(Heard::Broken, |control| self.hear(&control, flights.len() >= IN_FLIGHT, &mut held));
-                        match heard {
-                            Heard::Nothing => {}
-                            Heard::Abort(id) => flights.remove(&id).iter().for_each(AbortHandle::abort),
-                            Heard::Answer(id, answering) => {
-                                flights.insert(id, answers.spawn(answer(self.clone(), out.clone(), id, answering)));
-                            }
-                            Heard::SignOut => return refuse(&mut send, &mut sealer).await,
-                            Heard::Broken => return close(&mut send, SEAL_BROKEN).await,
-                        }
-                    }
-                    Some(Frame::Text(_) | Frame::Ping | Frame::Pong) => {}
-                    Some(Frame::Close(..)) | None => return,
-                },
-                Some(frame) = plain.recv() => {
-                    if !sealed(&mut send, &mut sealer, &frame).await {
-                        return close(&mut send, SEAL_BROKEN).await;
-                    }
-                }
-                Some(Ok(id)) = answers.join_next() => {
-                    flights.remove(&id);
+                // Finished answers leave before the next request is counted, and a revocation is
+                // heard before anything else the phone sends.
+                biased;
+                Some(joined) = answers.join_next_with_id() => {
+                    let task = joined.map_or_else(|failed| failed.id(), |(task, ())| task);
+                    flights.retain(|_, flight| flight.id() != task);
                 }
                 changed = gate.changed() => {
                     let Ok(()) = changed else { return };
@@ -287,6 +265,35 @@ impl Gateway {
                         (true, false) => {}
                     }
                 }
+                Some(frame) = plain.recv() => {
+                    if !sealed(&mut send, &mut sealer, &frame).await {
+                        return close(&mut send, SEAL_BROKEN).await;
+                    }
+                }
+                frame = recv.next() => match frame {
+                    Some(Frame::Binary(bytes)) => {
+                        let control = opener.open(&bytes).ok().and_then(|text| match decode_plain(&text) {
+                            Some(Plain::Control(text)) => serde_json::from_str::<Value>(text).ok(),
+                            Some(Plain::Chunk { .. }) => Some(Value::Null),
+                            None => None,
+                        });
+                        let heard = control.map_or(Heard::Broken, |control| self.hear(&control, flights.len() >= IN_FLIGHT, &mut held));
+                        match heard {
+                            Heard::Nothing => {}
+                            Heard::Abort(id) => flights.remove(&id).iter().for_each(AbortHandle::abort),
+                            Heard::Answer(id, _) if flights.contains_key(&id) => {
+                                answers.spawn(answer(self.clone(), out.clone(), id, Answering::Local(409, error(REUSED, "invalid"))));
+                            }
+                            Heard::Answer(id, answering) => {
+                                flights.insert(id, answers.spawn(answer(self.clone(), out.clone(), id, answering)));
+                            }
+                            Heard::SignOut => return refuse(&mut send, &mut sealer).await,
+                            Heard::Broken => return close(&mut send, SEAL_BROKEN).await,
+                        }
+                    }
+                    Some(Frame::Text(_) | Frame::Ping | Frame::Pong) => {}
+                    Some(Frame::Close(..)) | None => return,
+                },
             }
         }
     }

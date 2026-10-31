@@ -7,11 +7,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::StreamExt;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tend_client::{Client, ClientError};
-use tend_line::seal::HomeSeal;
-use tend_line::{Bridge, Deadlines, FakeRelay, Heartbeat, Line, LineConfig, LineFault, Request, bridge};
+use tend_line::seal::{HomeSeal, Opener, PhoneHello, Plain, Sealer, decode_plain, encode_control};
+use tend_line::{Bridge, Deadlines, Dial, FakeRelay, Frame, Heartbeat, Line, LineConfig, LineFault, Request, Socket, bridge};
 use tend_phone::{Daemon, DeviceId, Gateway, IN_FLIGHT, PairOffer, SIGNED_OUT};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
 use tend_wire::r#gen::host;
@@ -167,6 +169,60 @@ fn release_as(bearer: &str) -> Request {
 
 async fn signed_out(line: &Line) {
     line.state().wait_for(|state| *state == LinkState::SignedOut).await.unwrap();
+}
+
+/// A phone speaking the sealed pipe by hand, so a test picks every request's id.
+struct RawPhone {
+    socket: Socket,
+    sealer: Sealer,
+    opener: Opener,
+}
+
+impl RawPhone {
+    async fn open(home: &Home) -> RawPhone {
+        let phone = FakeWorld::new();
+        let mut socket = home.relay.dial(DOOR).await.unwrap();
+        let hello = PhoneHello::new(&home.fingerprint(), phone.world.random.as_ref()).unwrap();
+        socket.send.send(Frame::Binary(Bytes::copy_from_slice(hello.hello()))).await.unwrap();
+        let Some(Frame::Binary(welcome)) = socket.recv.next().await else { panic!("the home sent no welcome") };
+        let (sealer, opener) = hello.finish(&welcome).unwrap();
+        RawPhone { socket, sealer, opener }
+    }
+
+    /// Asks `host.release` as request `id`, carrying `bearer` when one is given.
+    async fn release(&mut self, id: u32, bearer: Option<&str>) {
+        let headers = bearer.map_or_else(|| json!({}), |bearer| json!({ "authorization": format!("Bearer {bearer}") }));
+        let body = STANDARD.encode(json!({ "stationId": "home" }).to_string());
+        let control = json!({ "t": "req", "id": id, "method": "POST", "path": "/v1/rpc/host.release", "headers": headers, "body": body });
+        let frame = self.sealer.seal(&encode_control(&control.to_string())).unwrap();
+        self.socket.send.send(Frame::Binary(frame.into())).await.unwrap();
+    }
+
+    /// The next control the home sends, past any body chunk.
+    async fn control(&mut self) -> Value {
+        loop {
+            let Some(Frame::Binary(sealed)) = self.socket.recv.next().await else { panic!("the pipe closed") };
+            let plain = self.opener.open(&sealed).unwrap();
+            if let Some(Plain::Control(text)) = decode_plain(&plain) {
+                return serde_json::from_str(text).unwrap();
+            }
+        }
+    }
+
+    /// The id and status of the next answer the home starts.
+    async fn answer(&mut self) -> (u64, u64) {
+        loop {
+            let control = self.control().await;
+            if control["t"] == "res" {
+                return (control["id"].as_u64().unwrap(), control["status"].as_u64().unwrap());
+            }
+        }
+    }
+
+    /// Reads on until answer `id` has ended.
+    async fn ended(&mut self, id: u32) {
+        while self.control().await != json!({ "t": "end", "id": id }) {}
+    }
 }
 
 #[tokio::test]
@@ -392,4 +448,66 @@ async fn a_gateway_that_is_off_opens_no_line() {
     home.gateway.configure(false);
 
     assert!(home.line().await.is_err());
+}
+
+// traces: D17 keep "a request reusing an id still in flight is refused"
+#[tokio::test]
+async fn a_request_reusing_an_id_still_in_flight_is_refused_and_the_first_answers_alone() {
+    let home = home_holding(true).await;
+    let (_line, credential) = home.paired().await;
+    let mut phone = RawPhone::open(&home).await;
+    phone.release(1, Some(&credential)).await;
+    home.entered.clone().wait_for(|count| *count == 1).await.unwrap();
+
+    phone.release(1, Some(&credential)).await;
+    phone.release(2, None).await;
+
+    assert_eq!(phone.answer().await, (1, 409));
+    assert_eq!(phone.answer().await, (2, 401));
+    home.release.send_replace(true);
+    assert_eq!(phone.answer().await, (1, 200));
+    assert_eq!(*home.entered.borrow(), 1);
+}
+
+// traces: D17 keep "a phone resending one id cannot run more than the cap at once"
+#[tokio::test]
+async fn a_phone_resending_one_id_past_the_cap_runs_it_once() {
+    let home = home_holding(true).await;
+    let (_line, credential) = home.paired().await;
+    let mut phone = RawPhone::open(&home).await;
+
+    for _ in 0..=IN_FLIGHT {
+        phone.release(1, Some(&credential)).await;
+    }
+    phone.release(2, None).await;
+
+    let mut heard = Vec::new();
+    for _ in 0..=IN_FLIGHT {
+        heard.push(phone.answer().await);
+    }
+    let mut refused = vec![(1, 409); IN_FLIGHT];
+    refused.push((2, 401));
+    assert_eq!(heard, refused);
+    home.release.send_replace(true);
+    assert_eq!(phone.answer().await, (1, 200));
+    assert_eq!(*home.entered.borrow(), 1);
+}
+
+// traces: D17 keep "a finished answer clears only its own flight"
+#[tokio::test]
+async fn a_finished_answer_leaves_the_one_still_running_in_flight() {
+    let home = home_holding(true).await;
+    let (_line, credential) = home.paired().await;
+    let mut phone = RawPhone::open(&home).await;
+    phone.release(1, Some(&credential)).await;
+    home.entered.clone().wait_for(|count| *count == 1).await.unwrap();
+    phone.release(2, None).await;
+    assert_eq!(phone.answer().await, (2, 401));
+    phone.ended(2).await;
+
+    phone.release(1, Some(&credential)).await;
+    phone.release(3, None).await;
+
+    assert_eq!(phone.answer().await, (1, 409));
+    assert_eq!(phone.answer().await, (3, 401));
 }
