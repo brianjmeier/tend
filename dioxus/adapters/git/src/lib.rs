@@ -256,9 +256,10 @@ impl GitRepo {
                 _ => return Err(RepoFault::Refused(format!("{} holds a {planted}, which Tend never writes and runs no git with", repository.display()))),
             }
         }
-        let common = match self.w.files.list(&common_of(repository)).await {
+        let common = common_of(repository);
+        let common = match self.w.files.list(&common).await {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-            listed => listed.map_err(refused)?,
+            listed => listed.map_err(|error| RepoFault::Refused(format!("{} cannot be listed: {error}", common.display())))?,
         };
         for entry in common {
             let linked = self.w.files.is_symlink(&entry).await.map_err(refused)?;
@@ -331,9 +332,10 @@ impl GitRepo {
     /// The record kept beside `clone`, its origin parsed again, as anyone could have written it.
     async fn record(&self, clone: &Path) -> Result<Option<Record>, RepoFault> {
         let file = record_of(clone);
+        let unread = |error: &dyn std::fmt::Display| RepoFault::Refused(format!("the record at {} does not read: {error}", file.display()));
         let record: Record = match self.w.files.read(&file).await {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            read => serde_json::from_slice(&read.map_err(refused)?).map_err(refused)?,
+            read => serde_json::from_slice(&read.map_err(|error| unread(&error))?).map_err(|error| unread(&error))?,
         };
         match Remote::parse(&record.origin) {
             Ok(_) => Ok(Some(record)),

@@ -801,6 +801,76 @@ async fn a_config_or_any_other_file_planted_in_a_common_directory_is_refused_nam
     assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }
 
+// traces: P6 keep "The common directory Tend hands git is checked like the clone before every run"
+#[tokio::test]
+async fn a_folder_in_place_of_the_worktrees_link_or_a_link_beside_tends_own_repository_is_refused_naming_it() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let common = |repository: &Path| PathBuf::from(format!("{}.common", repository.display()));
+    let (clone_link, remote_link) = (common(&clone.0).join("worktrees"), common(&clone.0.with_extension("remote")).join("worktrees"));
+    let target = std::fs::read_link(&clone_link).unwrap();
+    let named = |answer: &Result<(), RepoFault>, planted: &Path| matches!(answer, Err(RepoFault::Refused(why)) if why.contains(&planted.display().to_string()));
+
+    std::fs::remove_file(&clone_link).unwrap();
+    std::fs::create_dir(&clone_link).unwrap();
+    let swapped = repo.push(&at, &to("refs/heads/feature")).await;
+    assert!(named(&swapped, &clone_link), "{swapped:?}");
+    std::fs::remove_dir(&clone_link).unwrap();
+    std::os::unix::fs::symlink(&target, &clone_link).unwrap();
+
+    std::os::unix::fs::symlink(&target, &remote_link).unwrap();
+    let linked = repo.ensure(&bench.remote()).await.map(|_| ());
+    assert!(named(&linked, &remote_link), "{linked:?}");
+}
+
+// traces: P6 keep "The common directory Tend hands git is checked like the clone before every run"
+#[tokio::test]
+async fn a_file_in_place_of_a_common_directory_is_refused_naming_it_and_runs_nothing() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let planted = bench.tripwire("planted").display().to_string();
+    let common = PathBuf::from(format!("{}.common", clone.0.display()));
+    std::fs::remove_dir_all(&common).unwrap();
+    std::fs::write(&common, format!("[core]\n\tfsmonitor = {planted}\n")).unwrap();
+
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains(&common.display().to_string())), "{pushed:?}");
+    assert!(!bench.tripped("planted"), "a program the planted file names ran");
+}
+
+// A clone that is gone holds nothing planted: its worktree's commands answer `Missing`, as D15's
+// release reads it, never a refusal.
+#[tokio::test]
+async fn a_clone_gone_from_under_tend_with_its_common_directory_answers_missing() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    std::fs::remove_dir_all(&clone.0).unwrap();
+    std::fs::remove_dir_all(format!("{}.common", clone.0.display())).unwrap();
+
+    let removed = repo.remove_worktree(&at).await;
+
+    assert!(matches!(removed, Err(RepoFault::Missing(_))), "{removed:?}");
+}
+
+// A record that is there but does not read is refused, never taken for a clone Tend has no record of.
+#[tokio::test]
+async fn a_record_that_cannot_be_read_is_refused_naming_it_never_read_as_no_record() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let record = clone.0.with_extension("json");
+    std::fs::remove_file(&record).unwrap();
+    std::fs::create_dir(&record).unwrap();
+
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains(&record.display().to_string())), "{pushed:?}");
+}
+
 // A contract pin: no remote Tend records starts with `-` (such a record is refused first), so no
 // run can show git reading one as an option; the `--` on the command line is the contract.
 // traces: P6 keep "Every git command that names a remote puts `--` before it"
