@@ -38,6 +38,10 @@ impl Turns for Refusing {
         Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
     }
 
+    fn steer<'a>(&'a self, _session: &'a SessionId, _words: &'a str) -> Call<'a, ()> {
+        Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+    }
+
     fn stop<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<String>> {
         Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
     }
