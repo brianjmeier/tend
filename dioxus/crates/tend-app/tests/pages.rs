@@ -5,9 +5,9 @@
 mod common;
 
 use common::{El, render};
-use tend_app::catalog::page::{Page, PageBody, PageProps, PageView};
+use tend_app::catalog::page::{Page, PageProps, PageView};
 use tend_app::catalog::{Show, ShowProps};
-use tend_view::{BoardPath, SessionId, View};
+use tend_view::{BoardPath, PageBody, SessionId, View};
 use tend_wire::next::PageId;
 
 fn page(body: PageBody) -> El {
@@ -122,13 +122,39 @@ fn a_page_fills_its_region_with_no_canvas_shapes_or_zoom_around_it() {
     assert!(shown.all().iter().all(|el| el.tag != "button"), "no pan or zoom control");
 }
 
+fn entry(session: &str, page: &str) -> El {
+    let entry = View::Page(tend_wire::next::Page { session: SessionId::parse(session).unwrap(), page: PageId::parse(page).unwrap() });
+    render(Show, ShowProps { view: entry }, BoardPath::home())
+}
+
+#[test]
+fn a_page_entry_draws_the_html_page_its_session_drew() {
+    let shown = entry("s-quiet-heron", "report");
+
+    assert_eq!(shown.tagged("iframe")[0].attr("title"), Some("report"));
+    assert!(framed(&shown).contains("<h1>Why the refund webhook stalled</h1>"), "{}", framed(&shown));
+}
+
+#[test]
+fn a_page_entry_draws_the_markdown_page_its_session_drew_as_prose() {
+    let shown = entry("s-calm-otter", "refund-timing");
+
+    assert!(shown.tagged("iframe").is_empty());
+    assert_eq!(shown.tagged("h1")[0].words(), "Refund timing");
+}
+
+#[test]
+fn a_page_entry_finds_its_page_by_its_session_and_its_id_both() {
+    let shown = entry("s-quiet-heron", "refund-timing");
+
+    assert_eq!(shown.with("data-view")[0].words(), "The page refund-timing is not here yet.", "calm-otter drew that page, not quiet-heron");
+}
+
 #[test]
 fn a_page_entry_the_app_holds_no_page_for_says_so_instead_of_a_blank_region() {
-    let entry = View::Page(tend_wire::next::Page { session: SessionId::parse("s-quiet-heron").unwrap(), page: PageId::parse("report").unwrap() });
-
-    let shown = render(Show, ShowProps { view: entry }, BoardPath::home());
+    let shown = entry("s-quiet-heron", "summary");
 
     let note = shown.with("data-view")[0];
     assert_eq!((note.attr("data-view"), note.attr("role")), (Some("page"), Some("note")));
-    assert_eq!(note.words(), "The page report is not here yet.");
+    assert_eq!(note.words(), "The page summary is not here yet.");
 }

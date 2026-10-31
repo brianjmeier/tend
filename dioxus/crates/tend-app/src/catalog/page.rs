@@ -5,15 +5,10 @@
 
 use dioxus::prelude::*;
 use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
-use tend_wire::next::{PageId, Prose};
+use tend_view::{Data, PageBody, PageId};
+use tend_wire::next::Prose;
 
 use super::prose::ShowProse;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PageBody {
-    Html(String),
-    Markdown(String),
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageView {
@@ -49,13 +44,17 @@ pub fn Page(page: PageView) -> Element {
     }
 }
 
-/// The catalog's page entry.
-/// shortcut: `Data` holds no page bodies yet, so every page entry says it is not here, until C8's
-/// `Data` carries the pages sessions drew.
+/// The catalog's page entry: the page its session drew, from the app's data, or a note saying it
+/// is not here yet.
 #[component]
 pub fn ShowPage(entry: tend_wire::next::Page) -> Element {
-    rsx! {
-        div { "data-view": "page", role: "note", "The page {entry.page} is not here yet." }
+    let data = use_context::<Signal<Data>>();
+    let drawn = data.read().pages.iter().find(|drawn| drawn.session == entry.session && drawn.page == entry.page).map(|drawn| drawn.body.clone());
+    match drawn {
+        Some(body) => rsx! { Page { page: PageView { page: entry.page, body } } },
+        None => rsx! {
+            div { "data-view": "page", role: "note", "The page {entry.page} is not here yet." }
+        },
     }
 }
 
