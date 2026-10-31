@@ -133,6 +133,15 @@ fn the_whole_ask_reads_behind_a_press_and_answer_waits_until_every_question_is_p
 }
 
 #[test]
+fn the_whole_ask_holds_every_option_a_display_cap_clipped_as_its_asker_wrote_it() {
+    let page = shown(view(1));
+
+    let whole = page.tagged("details")[0].words();
+    assert!(whole.contains("Yes: Built blind against the docs, so nothing checks a partial refund before it ships"), "{whole:?}");
+    assert!(!whole.contains("Later:"), "an option nothing clipped shows once, on its press: {whole:?}");
+}
+
+#[test]
 fn an_ask_whose_asker_is_gone_says_so_and_takes_no_answer() {
     let mut ask = view(0);
     (ask.who, ask.gone) = ("s-calm-otter".to_owned(), true);
@@ -223,7 +232,20 @@ fn a_refused_undo_keeps_the_answer_and_says_why() {
 
     region.undo(id("ask-7"));
 
+    assert_eq!(region.open(), ["ask-8", "ask-9"], "an answer the daemon kept is never offered again");
     assert_eq!(region.asking.borrow().refused.get(&id("ask-7")).unwrap(), "the agent already acted on it");
+}
+
+#[test]
+fn a_refusal_leaves_with_its_ask_once_a_read_drops_it() {
+    let mut region = Region::new();
+    region.answer(person("ask-7", "s-calm-otter", "Nightly"));
+    region.settle(Err("calm-otter withdrew it".to_owned()));
+
+    let rest = Data::fixture().asks.into_iter().filter(|ask| ask.id != id("ask-7")).collect();
+    region.asking.borrow_mut().apply(Change::Read(rest));
+
+    assert!(region.asking.borrow().refused.is_empty());
 }
 
 // traces: A9 not "KI-26 (UPK-132): swapping the surface to `failed` on a read error"
@@ -335,7 +357,10 @@ fn the_asks_region_draws_a_card_per_open_ask_and_says_when_nothing_waits() {
 #[test]
 fn a_drawn_ask_shows_the_live_ask_and_one_no_longer_held_says_it_was_answered_or_withdrawn() {
     let entry = AskEntry { from: Asker::Session("s-calm-otter".parse().unwrap()), ask: id("ask-7") };
-    assert_eq!(render(ShowAsk, ShowAskProps { entry }, BoardPath::home()).with("data-ask").len(), 1);
+    let page = render(ShowAsk, ShowAskProps { entry }, BoardPath::home());
+    let asks: Vec<_> = page.with("data-ask").iter().map(|ask| ask.attr("data-ask").unwrap()).collect();
+    assert_eq!(asks, ["ask-7"], "only the drawn ask, though its asker raised others");
+    assert_eq!(page.with("data-asks-region").len(), 1, "a drawn ask answers as the asks region does: hidden at once, back with why, Undo while it lasts");
 
     let gone = AskEntry { from: Asker::Session("s-calm-otter".parse().unwrap()), ask: id("ask-99") };
     assert_eq!(render(ShowAsk, ShowAskProps { entry: gone }, BoardPath::home()).words(), "This ask was answered or withdrawn");

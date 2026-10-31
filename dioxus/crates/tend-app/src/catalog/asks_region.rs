@@ -27,6 +27,12 @@ pub fn ShowAsks(#[props(!optional)] asker: Option<Asker>) -> Element {
 
 #[component]
 pub fn AsksRegion(#[props(!optional)] asker: Option<Asker>) -> Element {
+    rsx! { Asks { asker, only: None } }
+}
+
+/// The open asks `asker` raised, or only the ask `only` names, answered with Undo while it lasts.
+#[component]
+pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)] only: Option<AskId>) -> Element {
     let data = use_context::<Signal<Data>>();
     let clock = use_context::<Arc<dyn Clock>>();
     // shortcut: until C8 names `Rc<dyn Answers>` as a root context, a region without it shows its
@@ -38,7 +44,8 @@ pub fn AsksRegion(#[props(!optional)] asker: Option<Asker>) -> Element {
         asking.write().apply(Change::Read(asks));
     });
 
-    let shown = in_scope(asker.as_ref(), &asking.read());
+    let mut shown = in_scope(asker.as_ref(), &asking.read());
+    shown.retain(|ask| only.as_ref().is_none_or(|only| *only == ask.id));
     let undoable: Vec<AskId> = if answers.is_some() { asking.read().undoable(clock.wall()).into_iter().cloned().collect() } else { Vec::new() };
     let refused: Vec<(AskId, String)> = asking.read().refused.iter().map(|(ask, why)| (ask.clone(), why.clone())).collect();
     let on_answer = {

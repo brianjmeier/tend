@@ -5,13 +5,13 @@
 //! noticed once, by the one notifier, whatever regions show it (KI-20).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
 use tend_view::{Ask, Asker, At, Data};
 use tend_wire::next::{AskEntry, AskId, Question, TimeLeft, Wait};
 
+use super::asks_region::Asks;
 use super::conversation::composer::Call;
 use super::time_left::ShowTimeLeft;
 
@@ -109,6 +109,7 @@ impl Asking {
     pub fn apply(&mut self, change: Change) {
         match change {
             Change::Read(asks) => {
+                self.refused.retain(|refused, _| asks.iter().any(|ask| ask.id == *refused));
                 self.known = asks;
                 self.stale = None;
             }
@@ -123,7 +124,6 @@ impl Asking {
             }
             Change::Refused { ask, why } => {
                 self.answering.remove(&ask);
-                self.undo_until.remove(&ask);
                 self.refused.insert(ask, why);
             }
             Change::Undone(ask) => {
@@ -228,6 +228,9 @@ pub fn AskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element {
             details { "data-context": "",
                 summary { "Read the whole ask" }
                 p { "{ask.context}" }
+                for whole in ask.questions.iter().flat_map(|question| &question.options).filter_map(|option| option.whole.as_ref()) {
+                    p { "{whole.label}: {whole.consequence}" }
+                }
             }
             p { "data-wait": "",
                 match &ask.wait {
@@ -283,30 +286,18 @@ pub fn AskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element {
     }
 }
 
-/// A drawn ask: the live ask from the app's data, read-only until the region that hosts it
-/// answers. An ask the data no longer holds says it was answered or withdrawn.
+/// A drawn ask: the live ask from the app's data, answered as the asks region answers it. An ask
+/// the data no longer holds says it was answered or withdrawn.
 #[component]
 pub fn ShowAsk(entry: AskEntry) -> Element {
     let data = use_context::<Signal<Data>>();
-    let data = data.read();
-    let found = data.asks.iter().find(|ask| ask.id == entry.ask && ask.from == entry.from).map(|ask| AskView::of(ask, &data));
-    // shortcut: until C8 names `Rc<dyn Answers>` as a root context, a catalog without one draws the
-    // card and its presses send nothing.
-    let answers = try_use_context::<Rc<dyn Answers>>();
+    let held = data.read().asks.iter().any(|ask| ask.id == entry.ask && ask.from == entry.from);
     rsx! {
         div { "data-view": "ask",
-            match found {
-                Some(view) => rsx! {
-                    AskCard {
-                        ask: view,
-                        on_answer: move |given: Answer| {
-                            if let Some(port) = answers.clone() {
-                                spawn(async move { self::answer(port.as_ref(), given, &mut |_| {}).await });
-                            }
-                        },
-                    }
-                },
-                None => rsx! { p { role: "note", "This ask was answered or withdrawn" } },
+            if held {
+                Asks { asker: Some(entry.from), only: Some(entry.ask) }
+            } else {
+                p { role: "note", "This ask was answered or withdrawn" }
             }
         }
     }
