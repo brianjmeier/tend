@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use futures::executor::block_on;
 use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::world::Clock;
 use tend_sdk::{Event, GardenId, Hand, MachineId, Outcome, RosterEntry, RuleId, ScarfId, SessionId, TendyId, WorkState};
 
 const GATE: ScarfId = ScarfId::from_static("safety-gate");
@@ -64,4 +65,27 @@ fn edge_safety_gate_spawns_one_reviewer_per_working_session_and_ends_it_once_the
     let ended: Vec<SessionId> = garden.record().ends.into_iter().map(|(session, _)| session).collect();
     assert_eq!(ended, vec![reviewer.clone()], "the gate ends its reviewer through D11's end, by the hand that started it");
     assert!(garden.roster().roster().get(&reviewer).is_none(), "no reviewer is left for a sweep");
+}
+
+#[test]
+fn edge_safety_gate_restarted_by_d24_ends_the_reviewer_of_a_session_that_left_while_it_was_down() {
+    let garden = garden();
+    garden.roster().put(worker());
+    let safety = || garden.wear_as(&GATE, Hand::Tendy(TendyId::from_static("safety"))).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let working = Event::SessionChanged { session: SessionId::from_static("worker"), state: WorkState::Working { verb: "building".to_owned() } };
+    block_on(garden.emit(&safety(), working));
+    let reviewer = garden.record().starts.first().map(|start| start.session.clone()).unwrap_or_else(|| panic!("the working session has a reviewer"));
+
+    garden.roster().remove(&SessionId::from_static("worker"));
+    let restarted = safety();
+    let at = garden.world().clock.wall();
+    let woke: Vec<_> = [Event::Started, Event::Tick { at }].into_iter().flat_map(|event| block_on(garden.emit(&restarted, event))).collect();
+
+    assert_eq!(failed(&woke), Vec::<String>::new());
+    let ended: Vec<SessionId> = garden.record().ends.into_iter().map(|(session, _)| session).collect();
+    assert_eq!(
+        ended,
+        vec![reviewer],
+        "D24 hands a restarted Tendy `Started` and its ticks, never the changes it missed; the gate's own record says which reviewers it still runs"
+    );
 }
