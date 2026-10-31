@@ -1,7 +1,8 @@
 //! shortcut: the tracer's stand-ins for what later waves build: one tool that echoes its input
 //! (until `tools/*` land), the scarf and garden every session wears, which picks it (until D11
 //! records each session's own and `scarves/*` land), and a judging scarf whose rule allows every
-//! call the gate asks about (until S17). The binary and C9's harness
+//! call the gate asks about (until the runtime reads the person's settings, D13, so S17 finds its
+//! shared rules file: named today, S17 fails every gated call closed). The binary and C9's harness
 //! both compose on `parts`, so the tracer runs the same daemon either way.
 
 use std::path::PathBuf;

@@ -19,8 +19,19 @@ pub fn toolsets() -> Vec<Toolset> {
     ]
 }
 
+/// shortcut: the safety gate (S17) is not listed, so the tracer's allow-all scarf still answers
+/// judge events, until the runtime reads the person's settings (D13): before then S17 cannot find
+/// its shared rules file and fails every gated call closed.
 pub fn scarves() -> Vec<Scarf> {
-    vec![scarf_plan::scarf(), scarf_spec_writer::scarf(), scarf_upkeep::scarf()]
+    vec![
+        scarf_home::scarf(),
+        scarf_pantry::scarf(),
+        scarf_plan::scarf(),
+        scarf_safety_reviewer::scarf(),
+        scarf_spec_writer::scarf(),
+        scarf_tunnels::scarf(),
+        scarf_upkeep::scarf(),
+    ]
 }
 
 #[cfg(test)]
@@ -73,7 +84,7 @@ mod tests {
         {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }
-        for scarf in ["plan", "spec-writer", "upkeep"] {
+        for scarf in ["home", "pantry", "plan", "safety-reviewer", "spec-writer", "tunnels", "upkeep"] {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
     }
