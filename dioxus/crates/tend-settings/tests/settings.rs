@@ -1,0 +1,266 @@
+//! Settings as the runtime, Settings' write procedure and a tool's sign-in read them: declared
+//! settings and secrets with Home's choices and a garden's own, written through one procedure, kept
+//! in the state document.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::fmt::Debug;
+use std::path::Path;
+use std::str::FromStr;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use tend_sdk::testing::fixture;
+use tend_sdk::{Answer, Control, Refusal, RefusalKind, Scarf, SecretDecl, SettingDecl, SettingId, SettingValue, Toolset};
+use tend_settings::{Scope, Settings};
+use tend_state::Writer;
+use tend_world::{FakeWorld, World};
+
+const DIR: &str = "/data/dev.tend/state";
+
+fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
+    text.parse().unwrap()
+}
+
+fn decl(name: &str, default: Value, control: Control) -> SettingDecl {
+    SettingDecl { id: id(name), label: name.to_owned(), default, control }
+}
+
+/// The hours tool's settings and its sign-in, and two scarves: one with a ruling of its own.
+fn declared() -> (Vec<Toolset>, Vec<Scarf>) {
+    let mut hours = fixture::toolset(Vec::new());
+    hours.settings.push(decl("hours.zone", json!("UTC"), Control::Text));
+    hours.settings.push(decl("hours.columns", json!({ "late": false, "early": true }), Control::Json));
+    hours.secrets.push(SecretDecl { id: id("hours.token"), label: "Calendar token".to_owned() });
+    let mut lander = fixture::scarf("lander", &[], Vec::new());
+    lander.settings.push(decl("lander.squash", json!(true), Control::Toggle));
+    lander.settings.push(decl("lander.reviewer", json!("bot"), Control::Select { options: vec!["bot".to_owned(), "person".to_owned()] }));
+    (vec![hours], vec![lander, fixture::scarf("scout", &[], Vec::new())])
+}
+
+async fn open(world: &World) -> Settings {
+    let (writer, _doc) = Writer::open(Path::new(DIR), world).await.unwrap();
+    let (toolsets, scarves) = declared();
+    Settings::new(Arc::new(writer), &toolsets, &scarves)
+}
+
+fn home() -> Scope {
+    Scope::Home
+}
+
+fn garden(name: &str) -> Scope {
+    Scope::Garden(id(name))
+}
+
+fn path(places: &[&str]) -> Vec<String> {
+    places.iter().map(|place| (*place).to_owned()).collect()
+}
+
+fn refusal(answer: Answer) -> (RefusalKind, String) {
+    match answer {
+        Answer::Refused(refusal) => (refusal.kind, refusal.why),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+fn done(answer: Answer) {
+    assert!(matches!(answer, Answer::Done(_)), "expected done, got {answer:?}");
+}
+
+#[tokio::test]
+async fn a_garden_reads_its_own_choice_then_homes_then_the_declared_default() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let zone: SettingId = id("hours.zone");
+
+    assert_eq!(settings.value(&id("billing"), &zone), Some(SettingValue { chosen: None, default: json!("UTC") }));
+    assert_eq!(settings.read::<String>(&id("billing"), &zone), Ok("UTC".to_owned()));
+
+    done(settings.write(home(), &zone, &[], json!("Europe/Zurich")).await);
+    done(settings.write(garden("billing"), &zone, &[], json!("America/New_York")).await);
+
+    assert_eq!(settings.read::<String>(&id("billing"), &zone), Ok("America/New_York".to_owned()));
+    assert_eq!(settings.read::<String>(&id("billing-2"), &zone), Ok("Europe/Zurich".to_owned()), "another garden reads Home's choice");
+    assert_eq!(settings.value(&id("billing"), &zone).unwrap().default, json!("UTC"));
+}
+
+#[tokio::test]
+async fn null_on_the_whole_setting_clears_the_choice_so_the_one_below_shows_again() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let zone: SettingId = id("hours.zone");
+    done(settings.write(home(), &zone, &[], json!("Europe/Zurich")).await);
+    done(settings.write(garden("billing"), &zone, &[], json!("Asia/Tokyo")).await);
+
+    done(settings.write(garden("billing"), &zone, &[], Value::Null).await);
+    assert_eq!(settings.read::<String>(&id("billing"), &zone), Ok("Europe/Zurich".to_owned()));
+
+    done(settings.write(home(), &zone, &[], Value::Null).await);
+    assert_eq!(settings.value(&id("billing"), &zone), Some(SettingValue { chosen: None, default: json!("UTC") }));
+}
+
+#[tokio::test]
+async fn a_field_writes_the_place_its_path_names_and_keeps_the_rest_of_the_setting() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let columns: SettingId = id("hours.columns");
+
+    done(settings.write(garden("billing"), &columns, &path(&["late"]), json!(true)).await);
+
+    assert_eq!(settings.read::<Value>(&id("billing"), &columns), Ok(json!({ "late": true, "early": true })));
+    assert_eq!(settings.read::<Value>(&id("ops"), &columns), Ok(json!({ "late": false, "early": true })), "Home still reads the default");
+}
+
+#[tokio::test]
+async fn a_place_the_setting_does_not_hold_is_refused_invalid_and_nothing_is_written() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let columns: SettingId = id("hours.columns");
+
+    let (kind, why) = refusal(settings.write(home(), &columns, &path(&["weekend"]), json!(true)).await);
+
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert!(why.contains("hours.columns") && why.contains("weekend"), "{why}");
+    assert_eq!(settings.value(&id("ops"), &columns).unwrap().chosen, None);
+}
+
+#[tokio::test]
+async fn a_value_the_settings_field_cannot_write_is_refused_invalid() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+
+    let (toggle, _) = refusal(settings.write(home(), &id("lander.squash"), &[], json!("yes")).await);
+    let (select, why) = refusal(settings.write(garden("billing"), &id("lander.reviewer"), &[], json!("anyone")).await);
+    let (text, _) = refusal(settings.write(home(), &id("hours.zone"), &[], json!(7)).await);
+
+    assert_eq!([toggle, select, text], [RefusalKind::Invalid, RefusalKind::Invalid, RefusalKind::Invalid]);
+    assert!(why.contains("lander.reviewer"), "{why}");
+    assert_eq!(settings.read::<String>(&id("billing"), &id("lander.reviewer")), Ok("bot".to_owned()));
+}
+
+// traces: D13 not "KI-18: rulings hard-coded instead of declared"
+#[tokio::test]
+async fn a_ruling_is_a_declared_setting_and_one_nobody_declares_is_neither_read_nor_written() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    done(settings.write(garden("billing"), &id("lander.squash"), &[], json!(false)).await);
+
+    assert_eq!(settings.read::<bool>(&id("billing"), &id("lander.squash")), Ok(false), "the scarf reads the person's ruling, not a constant");
+
+    let (kind, why) = refusal(settings.write(home(), &id("lander.squosh"), &[], json!(true)).await);
+    assert!(matches!(&kind, RefusalKind::Unknown { closest } if closest.first().map(String::as_str) == Some("lander.squash")), "{kind:?}");
+    assert!(why.contains("lander.squosh"), "{why}");
+    assert_eq!(settings.value(&id("billing"), &id("lander.squosh")), None);
+    assert!(matches!(settings.read::<bool>(&id("billing"), &id("lander.squosh")), Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })));
+}
+
+// traces: D13 keep "Fences are settings: one per scarf"
+#[tokio::test]
+async fn every_scarf_has_one_fence_setting_and_core_ships_no_fence_value() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+
+    for scarf in ["lander", "scout"] {
+        let fence = Settings::fence_of(&id(scarf)).unwrap();
+        assert_eq!(settings.value(&id("billing"), &fence), Some(SettingValue { chosen: None, default: Value::Null }), "{scarf}");
+    }
+    assert_eq!(settings.value(&id("billing"), &Settings::fence_of(&id("nobody")).unwrap()), None);
+}
+
+// traces: D13 keep "set once in Home"
+#[tokio::test]
+async fn a_fence_is_set_once_in_home_and_no_garden_sets_its_own() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let fence = Settings::fence_of(&id("lander")).unwrap();
+    let only_claude = json!({ "programs": ["claude-code"], "kinds": {}, "denyProviders": [] });
+
+    let (kind, why) = refusal(settings.write(garden("billing"), &fence, &[], only_claude.clone()).await);
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert!(why.contains("Home"), "{why}");
+
+    done(settings.write(home(), &fence, &[], only_claude.clone()).await);
+    assert_eq!(settings.read::<Value>(&id("billing"), &fence), Ok(only_claude.clone()));
+    assert_eq!(settings.read::<Value>(&id("ops"), &fence), Ok(only_claude));
+}
+
+// traces: D13 keep "edited through the one settings write path (F9)"
+#[tokio::test]
+async fn a_fence_is_edited_through_the_same_write_as_any_setting_place_by_place() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let fence = Settings::fence_of(&id("scout")).unwrap();
+    done(settings.write(home(), &fence, &[], json!({ "programs": null, "kinds": {}, "denyProviders": [] })).await);
+
+    done(settings.write(home(), &fence, &path(&["denyProviders"]), json!(["openai"])).await);
+    let (kind, _) = refusal(settings.write(home(), &fence, &path(&["budget"]), json!(3)).await);
+
+    assert_eq!(settings.read::<Value>(&id("billing"), &fence), Ok(json!({ "programs": null, "kinds": {}, "denyProviders": ["openai"] })));
+    assert_eq!(kind, RefusalKind::Invalid);
+}
+
+#[tokio::test]
+async fn a_secret_is_kept_once_in_home_and_handed_out_only_by_secret() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let token: SettingId = id("hours.token");
+    assert_eq!(settings.secret(&token).map(|secret| secret.expose().to_owned()), None);
+
+    let (kind, _) = refusal(settings.write(garden("billing"), &token, &[], json!("tok-garden")).await);
+    assert_eq!(kind, RefusalKind::Invalid);
+    let answer = settings.write(home(), &token, &[], json!("tok-123")).await;
+
+    assert!(!format!("{answer:?}").contains("tok-123"), "the answer never repeats a secret");
+    let secret = settings.secret(&token).unwrap();
+    assert_eq!(secret.expose(), "tok-123");
+    assert!(!format!("{secret:?}").contains("tok-123"), "a secret never prints");
+    assert_eq!(settings.secret(&id("hours.zone")).map(|secret| secret.expose().to_owned()), None, "only a declared secret is a secret");
+}
+
+#[tokio::test]
+async fn a_refused_secret_never_repeats_what_was_sent() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+
+    let (kind, why) = refusal(settings.write(home(), &id("hours.token"), &path(&["inner"]), json!("tok-leak")).await);
+
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert!(!why.contains("tok-leak"), "{why}");
+}
+
+#[tokio::test]
+async fn the_sign_ins_still_needed_are_the_declared_secrets_not_given_yet() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    assert_eq!(settings.signins_needed(), vec![id::<SettingId, _>("hours.token")]);
+
+    done(settings.write(home(), &id("hours.token"), &[], json!("tok-123")).await);
+
+    assert!(settings.signins_needed().is_empty());
+}
+
+#[tokio::test]
+async fn choices_and_secrets_survive_a_restart() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    done(settings.write(garden("billing"), &id("lander.squash"), &[], json!(false)).await);
+    done(settings.write(home(), &id("hours.token"), &[], json!("tok-123")).await);
+    drop(settings);
+
+    let settings = open(&fake.world).await;
+
+    assert_eq!(settings.read::<bool>(&id("billing"), &id("lander.squash")), Ok(false));
+    assert_eq!(settings.secret(&id("hours.token")).map(|secret| secret.expose().to_owned()), Some("tok-123".to_owned()));
+}
+
+#[tokio::test]
+async fn a_choice_that_does_not_read_as_its_type_refuses_only_its_own_read_and_never_repeats_text() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    done(settings.write(home(), &id("hours.zone"), &[], json!("Mars/Olympus")).await);
+
+    let refused = settings.read::<u32>(&id("billing"), &id("hours.zone")).unwrap_err();
+
+    assert_eq!(refused.kind, RefusalKind::Invalid);
+    assert!(refused.why.contains("hours.zone") && !refused.why.contains("Olympus"), "{}", refused.why);
+    assert_eq!(settings.read::<bool>(&id("billing"), &id("lander.squash")), Ok(true), "the other settings still read");
+}

@@ -1,0 +1,197 @@
+//! Declared settings and secrets: what each toolset and scarf declares, Home's choice of each and a
+//! garden's own, and the one write procedure every setting is changed through. A scarf's fence is a
+//! setting like any other, kept in Home alone (F9). A secret is a declared setting kept in Home and
+//! handed out only by `Settings::secret`. Every choice lives in the state document (D1).
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tend_sdk::wire::Setting;
+use tend_sdk::{Answer, Control, Done, GardenId, Refusal, RefusalKind, Scarf, ScarfId, SettingId, SettingValue, Toolset};
+use tend_state::{Change, Doc, Key, Writer};
+
+/// Where a choice is made: Home's, which every garden reads, or one garden's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scope {
+    Home,
+    Garden(GardenId),
+}
+
+/// A secret's value. It never prints.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(..)")
+    }
+}
+
+struct Declared {
+    default: Value,
+    control: Control,
+    /// Chosen in Home alone: a fence or a secret.
+    home_only: bool,
+}
+
+pub struct Settings {
+    writer: Arc<Writer>,
+    declared: BTreeMap<SettingId, Declared>,
+}
+
+fn refused(kind: RefusalKind, why: String) -> Answer {
+    Answer::Refused(Refusal { kind, why })
+}
+
+fn key(at: &Scope, id: &SettingId) -> Option<Key> {
+    let text = match at {
+        Scope::Home => format!("settings/home/{id}"),
+        Scope::Garden(garden) => format!("settings/gardens/{garden}/{id}"),
+    };
+    Key::parse(&text).ok()
+}
+
+/// The choice kept at `at`; one that cannot be read is dropped with a warning (KI-31).
+fn chosen(doc: &Doc, at: &Scope, id: &SettingId) -> Option<Value> {
+    match doc.get::<Value>(&key(at, id)?) {
+        Ok(value) => value.map(|value| (*value).clone()),
+        Err(error) => {
+            tracing::warn!(setting = %id, %error, "a kept choice could not be read; it is dropped");
+            None
+        }
+    }
+}
+
+impl Settings {
+    /// The settings and secrets `toolsets` and `scarves` declare, and one fence per scarf. The first
+    /// declaration of an id is the one kept.
+    pub fn new(writer: Arc<Writer>, toolsets: &[Toolset], scarves: &[Scarf]) -> Settings {
+        let settings = toolsets.iter().flat_map(|set| &set.settings).chain(scarves.iter().flat_map(|scarf| &scarf.settings));
+        let secrets = toolsets.iter().flat_map(|set| &set.secrets).chain(scarves.iter().flat_map(|scarf| &scarf.secrets));
+        let mut declared = BTreeMap::new();
+        for decl in settings {
+            declared.entry(decl.id.clone()).or_insert(Declared { default: decl.default.clone(), control: decl.control.clone(), home_only: false });
+        }
+        for decl in secrets {
+            declared.entry(decl.id.clone()).or_insert(Declared { default: Value::Null, control: Control::Secret, home_only: true });
+        }
+        for fence in scarves.iter().filter_map(|scarf| Settings::fence_of(&scarf.id)) {
+            declared.entry(fence).or_insert(Declared { default: Value::Null, control: Control::Json, home_only: true });
+        }
+        Settings { writer, declared }
+    }
+
+    /// The setting that holds `scarf`'s fence: the programs it may run, the credential kinds allowed
+    /// per program, and the providers it must never reach. `None` for a scarf id too long to name one.
+    pub fn fence_of(scarf: &ScarfId) -> Option<SettingId> {
+        SettingId::parse(format!("fence.{scarf}")).ok()
+    }
+
+    /// The setting as `garden` sees it: its own choice, else Home's, beside the declared default.
+    /// `None` when nothing declares it.
+    pub fn value(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
+        let declared = self.declared.get(id)?;
+        let doc = self.writer.watch().borrow().clone();
+        let own = (!declared.home_only).then(|| chosen(&doc, &Scope::Garden(garden.clone()), id)).flatten();
+        Some(SettingValue { chosen: own.or_else(|| chosen(&doc, &Scope::Home, id)), default: declared.default.clone() })
+    }
+
+    /// The setting as `garden` reads it, as `T`.
+    ///
+    /// # Errors
+    ///
+    /// `Unknown` when nothing declares `id`; `Invalid`, naming the setting and never repeating a
+    /// text choice, when the value does not read as `T`.
+    pub fn read<T: DeserializeOwned>(&self, garden: &GardenId, id: &SettingId) -> Result<T, Refusal> {
+        let Some(value) = self.value(garden, id) else {
+            return Err(Refusal { kind: RefusalKind::Unknown { closest: self.closest(id) }, why: format!("nothing declares the setting {id}") });
+        };
+        serde_json::from_value(value.chosen.unwrap_or(value.default)).map_err(|_| Refusal {
+            kind: RefusalKind::Invalid,
+            why: format!("the value chosen for {id} does not read as that setting; choose it again in settings"),
+        })
+    }
+
+    /// Writes `v` at `path` inside the setting `id`, as chosen at `at`: the whole setting when `path`
+    /// is empty, where null clears the choice. A place the setting does not hold, or a value its
+    /// field cannot write, is refused `Invalid`; so is a garden's choice of a setting Home alone
+    /// holds.
+    pub async fn write(&self, at: Scope, id: &SettingId, path: &[String], v: Value) -> Answer {
+        let Some(declared) = self.declared.get(id) else {
+            return refused(RefusalKind::Unknown { closest: self.closest(id) }, format!("nothing declares the setting {id}"));
+        };
+        if declared.home_only && at != Scope::Home {
+            return refused(RefusalKind::Invalid, format!("{id} is chosen once, in Home's settings, for every garden"));
+        }
+        let Some(at_key) = key(&at, id) else {
+            return refused(RefusalKind::Invalid, format!("{id} cannot be kept under that garden"));
+        };
+        let mut answer = refused(RefusalKind::Invalid, String::new());
+        let committed = self
+            .writer
+            .commit(|doc| {
+                if path.is_empty() && v.is_null() {
+                    doc.remove(&at_key);
+                    answer = Answer::Done(Done::new("cleared", id.as_str()));
+                    return Change::Write;
+                }
+                let inherited = match &at {
+                    Scope::Home => None,
+                    Scope::Garden(_) => chosen(doc, &Scope::Home, id),
+                };
+                let now = chosen(doc, &at, id).or(inherited).unwrap_or_else(|| declared.default.clone());
+                let Some(whole) = Setting::write(now, path, v) else {
+                    answer = refused(RefusalKind::Invalid, format!("{id} holds no place at {}", path.join(".")));
+                    return Change::Discard;
+                };
+                if !declared.control.can_write(&whole) {
+                    answer = refused(RefusalKind::Invalid, format!("{id} cannot take that value"));
+                    return Change::Discard;
+                }
+                match doc.put(at_key, whole) {
+                    Ok(()) => {
+                        answer = Answer::Done(Done::new("written", id.as_str()));
+                        Change::Write
+                    }
+                    Err(error) => {
+                        answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
+                        Change::Discard
+                    }
+                }
+            })
+            .await;
+        match committed {
+            Ok(_) => answer,
+            Err(fault) => refused(RefusalKind::Unreachable, fault.to_string()),
+        }
+    }
+
+    /// The secret `id`, once the person has given it.
+    pub fn secret(&self, id: &SettingId) -> Option<Secret> {
+        self.declared.get(id).filter(|declared| declared.control == Control::Secret)?;
+        let doc = self.writer.watch().borrow().clone();
+        chosen(&doc, &Scope::Home, id)?.as_str().map(|text| Secret(text.to_owned()))
+    }
+
+    /// The declared secrets nobody has given yet: the sign-ins a tool still needs.
+    pub fn signins_needed(&self) -> Vec<SettingId> {
+        self.declared.iter().filter(|(id, declared)| declared.control == Control::Secret && self.secret(id).is_none()).map(|(id, _)| id.clone()).collect()
+    }
+
+    /// Up to three declared ids, those sharing the longest start with `id` first.
+    fn closest(&self, id: &SettingId) -> Vec<String> {
+        let shared = |other: &str| id.as_str().chars().zip(other.chars()).take_while(|(a, b)| a == b).count();
+        let mut ranked: Vec<&str> = self.declared.keys().map(SettingId::as_str).collect();
+        ranked.sort_by_key(|other| std::cmp::Reverse(shared(other)));
+        ranked.into_iter().take(3).map(str::to_owned).collect()
+    }
+}

@@ -6778,6 +6778,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-settings"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tend-sdk",
+ "tend-state",
+ "tend-world",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tend-ssh-iap"
 version = "0.0.0"
 dependencies = [
