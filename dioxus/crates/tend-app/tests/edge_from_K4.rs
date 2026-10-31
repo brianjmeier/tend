@@ -252,9 +252,15 @@ mod desktop_shell {
         reached.as_ref().map_or_else(ToString::to_string, |_| "a client".to_owned())
     }
 
+    fn listens(socket: &Path) -> bool {
+        std::os::unix::net::UnixStream::connect(socket).is_ok()
+    }
+
     /// Polls `fut` to completion, letting real socket work run between polls and moving the fake
     /// clock by `POLL` at a time, never further than twice `STARTUP`. `tick` runs between polls.
-    async fn drive<T>(fw: &FakeWorld, fut: impl Future<Output = T>, mut tick: impl FnMut()) -> T {
+    /// Once a daemon listens on `socket`, the clock moves once more, when N1 sleeps, to wake its
+    /// poll, and then stands still: the health read that follows never races its own deadline.
+    async fn drive<T>(fw: &FakeWorld, socket: &Path, fut: impl Future<Output = T>, mut tick: impl FnMut()) -> T {
         let mut fut = pin!(fut);
         let ticks = 2 * STARTUP.as_millis() / POLL.as_millis();
         for _ in 0..ticks {
@@ -263,11 +269,27 @@ mod desktop_shell {
                     return value;
                 }
                 tick();
+                if listens(socket) {
+                    return woken_once(fw, fut).await;
+                }
                 tokio::task::yield_now().await;
             }
             fw.clock.advance(POLL);
         }
         panic!("connect was still waiting at twice STARTUP");
+    }
+
+    async fn woken_once<T>(fw: &FakeWorld, mut fut: std::pin::Pin<&mut impl Future<Output = T>>) -> T {
+        loop {
+            if let Poll::Ready(value) = futures::poll!(fut.as_mut()) {
+                return value;
+            }
+            if fw.clock.sleeping() > 0 {
+                fw.clock.advance(POLL);
+                return fut.await;
+            }
+            tokio::task::yield_now().await;
+        }
     }
 
     #[test]
@@ -304,7 +326,7 @@ mod desktop_shell {
         let mut started: Option<Serving> = None;
         let fw = &s.fw;
 
-        let reached = drive(fw, connect(&s.sup, &s.install, fw.world.files.as_ref(), build(BUILD)), || {
+        let reached = drive(fw, &s.install.socket, connect(&s.sup, &s.install, fw.world.files.as_ref(), build(BUILD)), || {
             if started.is_none() && kickstarted(fw) {
                 futures::executor::block_on(write_credential(fw.world.files.clone(), s.install.app_credential()));
                 started = Some(serve(&s.install.socket, BUILD));
@@ -322,7 +344,7 @@ mod desktop_shell {
         launchctl_answers(&s.fw, 5, "Bootstrap failed: 5: Input/output error");
         write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
 
-        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+        let reached = drive(&s.fw, &s.install.socket, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
 
         let line = words(&reached);
         let Err(Unreached::Down(fault)) = reached else {
@@ -360,7 +382,7 @@ mod desktop_shell {
 
         let mut restarted: Option<Serving> = None;
         let fw = &s.fw;
-        let again = drive(fw, connect(&s.sup, &s.install, fw.world.files.as_ref(), build(BUILD)), || {
+        let again = drive(fw, &s.install.socket, connect(&s.sup, &s.install, fw.world.files.as_ref(), build(BUILD)), || {
             if restarted.is_none() && kickstarted(fw) {
                 let _ = std::fs::remove_file(&s.install.socket);
                 restarted = Some(serve(&s.install.socket, BUILD));
@@ -382,5 +404,74 @@ mod desktop_shell {
 
         assert!(matches!(reached, Err(Unreached::Credential { .. })), "got {}", words(&reached));
         assert_eq!(*s.sup.health().borrow(), Health::Ready, "the daemon is up; only the app's credential is missing");
+    }
+
+    // Step 2, second round: `connect` now answers `(Client, BoardStream)`, the stream the hello was read from.
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_stream_connect_answers_already_holds_the_first_board_and_the_apps_build_and_carries_the_next() {
+        let s = setup();
+        let daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
+
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)).await;
+
+        let (_client, mut checked) = reached.unwrap_or_else(|why| panic!("connect refused a daemon of the app's build: {why}"));
+        assert_eq!(checked.build_id(), Some(&build(BUILD)), "the stream handed back is the one whose hello was checked");
+        assert_eq!(checked.latest().map(|board| board.revision), Some(1), "its first board is there before any next()");
+        daemon._board.send_replace(Snapshot { revision: 2, stations: json!([]) });
+        let next = checked.next().await.unwrap().map(|board| board.revision);
+        assert_eq!(next, Some(2), "the checked stream is live, not a closed probe");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn skew_names_the_apps_build_and_the_build_the_daemons_hello_named() {
+        let s = setup();
+        let _daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
+
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(OTHER)).await;
+
+        let line = words(&reached);
+        let Err(Unreached::Skew { app, daemon }) = reached else {
+            panic!("expected Skew, got {line}");
+        };
+        assert_eq!((app, daemon), (build(OTHER), build(BUILD)));
+        assert_eq!(*s.sup.health().borrow(), Health::Ready, "skew is A6's warning; N1's health still reads the daemon as up");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_credential_that_is_not_text_reads_as_credential_not_as_n1s_fault() {
+        let s = setup();
+        let _daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        let files = s.fw.world.files.clone();
+        let at = s.install.app_credential();
+        files.create_dir_all(at.parent().unwrap()).await.unwrap();
+        files.write_private(&at, Bytes::from(vec![0xff, 0xfe, 0x41])).await.unwrap();
+
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)).await;
+
+        assert!(matches!(reached, Err(Unreached::Credential(_))), "got {}", words(&reached));
+        assert_eq!(*s.sup.health().borrow(), Health::Ready);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_credential_the_daemon_refuses_reads_as_stream_and_leaves_n1_ready() {
+        let s = setup();
+        let _daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        let files = s.fw.world.files.clone();
+        let at = s.install.app_credential();
+        files.create_dir_all(at.parent().unwrap()).await.unwrap();
+        files.write_private(&at, Bytes::from(b"not-the-daemons-credential".to_vec())).await.unwrap();
+
+        let reached = connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)).await;
+
+        assert!(matches!(reached, Err(Unreached::Stream(_))), "got {}", words(&reached));
+        assert_eq!(*s.sup.health().borrow(), Health::Ready, "a refused bearer is the stream's, never N1's Down");
+        assert!(!launchd_asked(&s.fw), "a refused credential never restarts the daemon");
     }
 }
