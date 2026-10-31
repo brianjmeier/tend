@@ -1,0 +1,165 @@
+//! A conversation's rows (A10), from transcript rows on the wire.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use common::{El, render};
+use serde_json::{Value, json};
+use tend_app::catalog::conversation::rows::{RowView, Rows, RowsProps, Sender, ToolState, rows_of};
+use tend_view::BoardPath;
+use tend_wire::r#gen::types::ConversationTranscriptRow;
+
+const ANSWER: &str = include_str!("../../tend-wire/fixtures/transcript-answer.json");
+
+fn wire(value: Value) -> ConversationTranscriptRow {
+    serde_json::from_value(value).unwrap()
+}
+
+fn item(role: &str, parts: Value) -> ConversationTranscriptRow {
+    wire(json!({ "item": { "role": role, "parts": parts } }))
+}
+
+fn said(letters: Value) -> ConversationTranscriptRow {
+    wire(json!({ "item": { "role": "user", "parts": [] }, "said": { "letters": letters } }))
+}
+
+fn shown(rows: Vec<RowView>) -> El {
+    render(Rows, RowsProps { session: "s-bold-finch".parse().unwrap(), rows }, BoardPath::home())
+}
+
+#[test]
+fn the_wires_transcript_answer_reads_as_the_persons_words_thinking_prose_a_tool_and_compaction() {
+    let answer: Value = serde_json::from_str(ANSWER).unwrap();
+    let rows: Vec<ConversationTranscriptRow> = serde_json::from_value(answer["items"].clone()).unwrap();
+
+    let views: Vec<RowView> = rows.iter().flat_map(rows_of).collect();
+
+    assert_eq!(
+        views,
+        [
+            RowView::Person { words: "hello wire".to_owned() },
+            RowView::Thinking { text: "hmm".to_owned() },
+            RowView::Agent { markdown: "You said: hello wire".to_owned() },
+            RowView::Tool { name: "bash".to_owned(), state: ToolState::Done, output: Some("a\nb".to_owned()) },
+            RowView::Compaction { summary: "compacted".to_owned() },
+            RowView::Note { text: "an image".to_owned() },
+        ]
+    );
+}
+
+#[test]
+fn the_agents_words_render_as_markdown_through_the_catalogs_prose_and_the_persons_as_plain_text() {
+    let page = shown(vec![RowView::Person { words: "**not bold**".to_owned() }, RowView::Agent { markdown: "**bold**".to_owned() }]);
+
+    assert_eq!(page.with("data-turn")[0].words(), "**not bold**");
+    assert_eq!(page.with("data-view")[0].attr("data-view"), Some("prose"));
+    assert_eq!(page.tagged("strong")[0].words(), "bold");
+}
+
+#[test]
+fn a_tool_call_folds_to_its_name_and_state_and_stays_open_while_it_runs_or_after_it_fails() {
+    let tool = |state| RowView::Tool { name: "bash".to_owned(), state, output: Some("out".to_owned()) };
+
+    let page = shown(vec![tool(ToolState::Running), tool(ToolState::Done), tool(ToolState::Failed)]);
+
+    let tools = page.with("data-tool");
+    assert_eq!(tools.iter().map(|el| el.tagged("summary")[0].words()).collect::<Vec<_>>(), ["bash · running", "bash · done", "bash · failed"]);
+    assert_eq!(tools.iter().map(|el| el.attr("open").unwrap()).collect::<Vec<_>>(), ["true", "false", "true"]);
+}
+
+#[test]
+fn a_subagent_call_is_a_card_naming_its_task() {
+    let row = item("tool", json!([{ "kind": "tool", "callId": "c9", "name": "Task", "state": "running", "input": { "description": "find the flaky test" } }]));
+
+    let views = rows_of(&row);
+
+    assert_eq!(views, [RowView::Subagent { task: "find the flaky test".to_owned(), state: ToolState::Running }]);
+    assert_eq!(shown(views).with("data-subagent")[0].words(), "Subagent: find the flaky test · running");
+}
+
+#[test]
+fn mail_from_another_session_names_its_callsign_from_the_roster_with_its_stamp() {
+    let row = said(json!([{
+        "from": { "kind": "session", "name": "s-quiet-heron" },
+        "mail": { "via": "Workers", "tags": ["notes"], "revision": 4 },
+        "content": { "kind": "words", "body": "ready for *a look*" }
+    }]));
+
+    let views = rows_of(&row);
+    let page = shown(views.clone());
+
+    assert_eq!(
+        views,
+        [RowView::Mail {
+            from: Sender::Session("s-quiet-heron".parse().unwrap()),
+            markdown: "ready for *a look*".to_owned(),
+            stamp: Some("via Workers · notes · message 4".to_owned())
+        }]
+    );
+    assert_eq!(page.with("data-said")[0].words(), "quiet-heron");
+    assert_eq!(page.tagged("em")[0].words(), "a look");
+}
+
+#[test]
+fn the_persons_own_words_said_into_a_session_are_their_turn_and_tends_say_tend() {
+    let row = said(json!([
+        { "from": { "kind": "user" }, "mail": null, "content": { "kind": "words", "body": "go on" } },
+        { "from": { "kind": "tend" }, "mail": null, "content": { "kind": "words", "body": "restarted" } },
+    ]));
+
+    let views = rows_of(&row);
+
+    assert_eq!(views[0], RowView::Person { words: "go on".to_owned() });
+    assert_eq!(shown(views).with("data-said")[0].words(), "Tend");
+}
+
+#[test]
+fn a_press_says_whose_press_it_was_and_a_session_the_roster_lacks_shows_its_id() {
+    let row = said(json!([
+        { "from": { "kind": "press", "stationId": "plan", "title": "Plan", "action": "Start", "by": { "kind": "user" } }, "mail": null, "content": { "kind": "words", "body": "start it" } },
+        { "from": { "kind": "session", "name": "s-gone-lark" }, "mail": null, "content": { "kind": "words", "body": "bye" } },
+    ]));
+
+    let page = shown(rows_of(&row));
+
+    assert_eq!(page.with("data-said").iter().map(|el| el.words()).collect::<Vec<_>>(), ["Plan · Start by you", "s-gone-lark"]);
+}
+
+#[test]
+fn board_comments_fold_to_the_board_and_how_many() {
+    let row = said(json!([{
+        "from": { "kind": "user" },
+        "mail": null,
+        "content": { "kind": "board-comments", "board": { "id": "plan", "name": "Plan", "holder": { "kind": "session", "id": "s-bold-finch" }, "revision": 2 },
+            "comments": [{ "id": "c1", "shape": "a", "element": null, "body": "too wide" }] }
+    }]));
+
+    let RowView::Mail { markdown, .. } = &rows_of(&row)[0] else { panic!("a mail row") };
+    assert_eq!(markdown, "1 comment on Plan\n\n- too wide");
+}
+
+#[test]
+fn restarts_stops_switches_and_refusals_each_read_as_their_own_row() {
+    let row = item(
+        "note",
+        json!([
+            { "kind": "note", "text": "", "note": "restart" },
+            { "kind": "note", "text": "", "note": "aborted" },
+            { "kind": "note", "text": "switched", "switched": { "from": { "program": "pi", "label": "Pi" }, "to": { "program": "claude", "label": "Claude Code" }, "caveats": "tools reload" } },
+            { "kind": "note", "text": "refused: curl to the bank", "note": "error" },
+        ]),
+    );
+
+    let page = shown(rows_of(&row));
+
+    let notes: Vec<_> = page.with("data-note").iter().map(|el| el.words()).collect();
+    assert_eq!(notes, ["started over", "aborted", "Pi → Claude Code"]);
+    assert_eq!(page.with("data-caveats")[0].words(), "tools reload");
+    let refusal = &page.with("data-refusal")[0];
+    assert_eq!((refusal.attr("role"), refusal.words().as_str()), (Some("alert"), "refused: curl to the bank"));
+}
+
+#[test]
+fn empty_text_parts_draw_no_row() {
+    assert!(rows_of(&item("agent", json!([{ "kind": "text", "text": "  " }]))).is_empty());
+}

@@ -1,0 +1,211 @@
+//! A conversation's rows: the person's words, the agent's prose, its thinking and tool calls folded
+//! to a line, subagent cards, mail from anyone else with who said it, compaction, restarts, program
+//! switches and refusal cards. Markdown goes through the catalog's prose; no row renders HTML.
+
+use dioxus::prelude::*;
+use tend_view::{Data, SessionId, View};
+use tend_wire::r#gen::types::{
+    ConversationItemRole, ConversationPart, ConversationPartNoteNote, ConversationPartToolState, ConversationTranscriptRow, Letter, LetterContent,
+    LetterSender, MailStamp, Presser,
+};
+use tend_wire::next::Prose;
+
+use crate::catalog::Show;
+
+/// Who said something into a conversation other than the agent itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sender {
+    Person,
+    Tend,
+    /// Another session, by its id; the row shows its callsign from the app's data.
+    Session(SessionId),
+    Station {
+        title: String,
+    },
+    Press {
+        title: String,
+        action: String,
+        by: Box<Sender>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolState {
+    Running,
+    Done,
+    Failed,
+}
+
+/// One row as the chat shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowView {
+    Person { words: String },
+    Agent { markdown: String },
+    Thinking { text: String },
+    Tool { name: String, state: ToolState, output: Option<String> },
+    Subagent { task: String, state: ToolState },
+    Mail { from: Sender, markdown: String, stamp: Option<String> },
+    Compaction { summary: String },
+    Restart,
+    Aborted,
+    Switch { from: String, to: String, caveats: String },
+    Refusal { why: String },
+    Note { text: String },
+}
+
+/// The rows one transcript row shows, in order: what was said into it (`said`), else its parts.
+pub fn rows_of(row: &ConversationTranscriptRow) -> Vec<RowView> {
+    if let Some(said) = &row.said {
+        return said.letters.iter().map(letter).collect();
+    }
+    let role = &row.item.role;
+    row.item.parts.iter().filter_map(|part| part_row(role, part)).collect()
+}
+
+fn letter(letter: &Letter) -> RowView {
+    let from = sender(&letter.from);
+    let markdown = match &letter.content {
+        LetterContent::Words { body } => body.clone(),
+        LetterContent::BoardReply { board, body, .. } => format!("Reply on {}: {body}", board.name.as_deref().unwrap_or(&board.id)),
+        LetterContent::BoardComments { board, comments } => {
+            let count = comments.len();
+            let noun = if count == 1 { "comment" } else { "comments" };
+            let bodies: Vec<_> = comments.iter().map(|comment| format!("- {}", comment.body)).collect();
+            format!("{count} {noun} on {}\n\n{}", board.name.as_deref().unwrap_or(&board.id), bodies.join("\n"))
+        }
+    };
+    match (&from, &letter.mail, &letter.content) {
+        (Sender::Person, None, LetterContent::Words { body }) => RowView::Person { words: body.clone() },
+        _ => RowView::Mail { from, markdown, stamp: letter.mail.as_ref().map(stamp) },
+    }
+}
+
+fn stamp(mail: &MailStamp) -> String {
+    let via = mail.via.iter().map(|via| format!("via {via}"));
+    via.chain(mail.tags.iter().cloned()).chain([format!("message {}", mail.revision)]).collect::<Vec<_>>().join(" · ")
+}
+
+fn sender(from: &LetterSender) -> Sender {
+    match from {
+        LetterSender::User {} => Sender::Person,
+        LetterSender::Tend {} => Sender::Tend,
+        LetterSender::Session { name } => SessionId::parse(name.clone()).map_or_else(|_| Sender::Station { title: name.clone() }, Sender::Session),
+        LetterSender::Station { title, .. } => Sender::Station { title: title.clone() },
+        LetterSender::Press { title, action, by, .. } => {
+            let by = match by {
+                Presser::User {} => Sender::Person,
+                Presser::Session { name } => SessionId::parse(name.clone()).map_or_else(|_| Sender::Station { title: name.clone() }, Sender::Session),
+            };
+            Sender::Press { title: title.clone(), action: action.clone(), by: Box::new(by) }
+        }
+    }
+}
+
+fn part_row(role: &ConversationItemRole, part: &ConversationPart) -> Option<RowView> {
+    Some(match part {
+        ConversationPart::Text { text } if text.trim().is_empty() => return None,
+        ConversationPart::Text { text } => match role {
+            ConversationItemRole::User => RowView::Person { words: text.clone() },
+            ConversationItemRole::Agent | ConversationItemRole::Tool | ConversationItemRole::Note => RowView::Agent { markdown: text.clone() },
+        },
+        ConversationPart::Thinking { text } => RowView::Thinking { text: text.clone() },
+        ConversationPart::Tool { name, state, input, output, .. } => {
+            let state = match state {
+                ConversationPartToolState::Running => ToolState::Running,
+                ConversationPartToolState::Done => ToolState::Done,
+                ConversationPartToolState::Failed => ToolState::Failed,
+            };
+            match name.as_str() {
+                "Task" | "Agent" => {
+                    let task = input.as_ref().and_then(|input| input.get("description")).and_then(|task| task.as_str()).unwrap_or("a subagent");
+                    RowView::Subagent { task: task.to_owned(), state }
+                }
+                _ => RowView::Tool { name: name.clone(), state, output: output.clone() },
+            }
+        }
+        ConversationPart::Note { switched: Some(switch), .. } => {
+            RowView::Switch { from: switch.from.label.clone(), to: switch.to.label.clone(), caveats: switch.caveats.clone() }
+        }
+        ConversationPart::Note { text, note, .. } => match note {
+            Some(ConversationPartNoteNote::Compaction) => RowView::Compaction { summary: text.clone() },
+            Some(ConversationPartNoteNote::Restart) => RowView::Restart,
+            Some(ConversationPartNoteNote::Aborted) => RowView::Aborted,
+            Some(ConversationPartNoteNote::Error) => RowView::Refusal { why: text.clone() },
+            Some(ConversationPartNoteNote::System) | None => RowView::Note { text: text.clone() },
+        },
+        ConversationPart::Image { .. } => RowView::Note { text: "an image".to_owned() },
+    })
+}
+
+fn state_word(state: ToolState) -> &'static str {
+    match state {
+        ToolState::Running => "running",
+        ToolState::Done => "done",
+        ToolState::Failed => "failed",
+    }
+}
+
+fn who(sender: &Sender, data: &Data) -> String {
+    match sender {
+        Sender::Person => "you".to_owned(),
+        Sender::Tend => "Tend".to_owned(),
+        Sender::Session(session) => {
+            data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone())
+        }
+        Sender::Station { title } => title.clone(),
+        Sender::Press { title, action, by } => format!("{title} · {action} by {}", who(by, data)),
+    }
+}
+
+fn prose(markdown: &str) -> View {
+    View::Prose(Prose { markdown: markdown.to_owned() })
+}
+
+/// One session's rows, in order.
+#[component]
+pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
+    let data = use_context::<Signal<Data>>();
+    let data = data.read();
+    rsx! {
+        ol { "data-rows": "{session}",
+            for (at, row) in rows.into_iter().enumerate() {
+                li { key: "{at}",
+                    match row {
+                        RowView::Person { words } => rsx! { p { "data-turn": "person", "{words}" } },
+                        RowView::Agent { markdown } => rsx! { div { "data-turn": "agent", Show { view: prose(&markdown) } } },
+                        RowView::Thinking { text } => rsx! {
+                            details { "data-thinking": "", summary { "Thinking" } p { "{text}" } }
+                        },
+                        RowView::Tool { name, state, output } => rsx! {
+                            details { "data-tool": state_word(state), open: state != ToolState::Done,
+                                summary { "{name} · {state_word(state)}" }
+                                if let Some(output) = output { pre { "{output}" } }
+                            }
+                        },
+                        RowView::Subagent { task, state } => rsx! {
+                            article { "data-subagent": state_word(state), "Subagent: {task} · {state_word(state)}" }
+                        },
+                        RowView::Mail { from, markdown, stamp } => rsx! {
+                            details { "data-mail": "",
+                                summary { "Message from " span { "data-said": "", "{who(&from, &data)}" } }
+                                Show { view: prose(&markdown) }
+                                if let Some(stamp) = stamp { p { "data-stamp": "", "{stamp}" } }
+                            }
+                        },
+                        RowView::Compaction { summary } => rsx! {
+                            details { "data-note": "compaction", summary { "compacted context" } Show { view: prose(&summary) } }
+                        },
+                        RowView::Restart => rsx! { p { "data-note": "restart", "started over" } },
+                        RowView::Aborted => rsx! { p { "data-note": "aborted", "aborted" } },
+                        RowView::Switch { from, to, caveats } => rsx! {
+                            p { "data-note": "switch", "{from} → {to}" }
+                            if !caveats.is_empty() { p { "data-caveats": "", "{caveats}" } }
+                        },
+                        RowView::Refusal { why } => rsx! { article { role: "alert", "data-refusal": "", "{why}" } },
+                        RowView::Note { text } => rsx! { p { "data-note": "system", "{text}" } },
+                    }
+                }
+            }
+        }
+    }
+}

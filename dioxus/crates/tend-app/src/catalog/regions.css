@@ -109,3 +109,29 @@
 @media (prefers-reduced-motion: reduce) {
   [data-view="timeLeft"] > [data-bar] { animation: none; }
 }
+
+[data-rows] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+[data-turn="person"] { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+[data-thinking],
+[data-tool],
+[data-note],
+[data-stamp],
+[data-caveats] { color: var(--color-muted); font-size: var(--text-meta); margin: 0; }
+[data-tool="failed"] > summary,
+[data-refusal] { color: var(--color-red); }
+[data-tool] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-subagent],
+[data-refusal] {
+  padding: calc(var(--spacing) * 2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}

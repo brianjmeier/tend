@@ -1,4 +1,5 @@
 pub mod composer;
+pub mod rows;
 
 use dioxus::prelude::*;
 use tend_wire::next::Conversation;
