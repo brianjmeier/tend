@@ -17,8 +17,8 @@ query($owner: String!, $name: String!, $after: String) {
   }
 }";
 
-// shortcut: each connection reads its first or last 100 nodes and no further page; page on when a
-// PR outgrows one.
+// shortcut: labels, review requests, comments and threads read their first or last 100 nodes and
+// no further page; page them on when a PR outgrows one. Reviews and dismissals page to their start.
 pub(crate) const DETAIL_QUERY: &str = "
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
@@ -29,13 +29,41 @@ query($owner: String!, $name: String!, $number: Int!) {
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
-      reviews(last: 100) { nodes { id author { __typename login } state body commit { oid } viewerDidAuthor } }
-      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { nodes { ... on ReviewDismissedEvent { actor { login } previousReviewState review { id } } } }
+      reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       comments(last: 100) { nodes { id author { __typename login } body } }
       reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } } } } }
     }
   }
 }";
+
+/// The page of a PR's reviews just before `$before`.
+pub(crate) const OLDER_REVIEWS: &str = "
+query($owner: String!, $name: String!, $number: Int!, $before: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviews(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
+    }
+  }
+}";
+
+/// The page of a PR's review dismissals just before `$before`.
+pub(crate) const OLDER_DISMISSALS: &str = "
+query($owner: String!, $name: String!, $number: Int!, $before: String!) {
+  rateLimit { cost remaining resetAt }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
+    }
+  }
+}";
+
+/// The two lists a detail read pages to their start, by their field and the query for an older page.
+pub(crate) const PAGED: [(&str, &str); 2] = [("reviews", OLDER_REVIEWS), ("timelineItems", OLDER_DISMISSALS)];
+
+/// The pages one list may take before it counts as cut short.
+pub(crate) const MOST_PAGES: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,12 +108,16 @@ pub struct Review {
     /// The commit it reviewed, when GitHub still has it.
     pub head: Option<String>,
     pub body: String,
-    /// Made through Tend's own token (`github.token`'s account).
-    #[serde(default)]
-    pub by_tend: bool,
-    /// What the review was when Tend's own token dismissed it.
-    #[serde(default)]
-    pub tend_dismissed: Option<ReviewState>,
+}
+
+/// One review's dismissal: who dismissed it (`None` for an account GitHub no longer has) and what
+/// it was before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dismissal {
+    pub review: String,
+    pub by: Option<Author>,
+    pub was: ReviewState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,14 +160,69 @@ pub struct PrFacts {
     pub ci: Option<Ci>,
     pub requested_reviewers: Vec<String>,
     pub reviews: Vec<Review>,
+    /// Every review dismissal, oldest first.
+    #[serde(default)]
+    pub dismissals: Vec<Dismissal>,
+    /// The login of `github.token`'s account as GitHub named it on this read: Tend's own hand.
+    #[serde(default)]
+    pub tend: Option<String>,
+    /// Reviews and dismissals were read to their start and Tend's login with them; until they are,
+    /// neither is trusted.
+    #[serde(default)]
+    pub whole: bool,
     pub comments: Vec<Comment>,
     pub threads: Vec<Thread>,
+}
+
+/// A login as GitHub's lists compare it: without case, and without the `[bot]` suffix an app's
+/// account carries in some answers and not in others.
+fn login_key(login: &str) -> String {
+    let login = login.to_lowercase();
+    login.strip_suffix("[bot]").map(str::to_owned).unwrap_or(login)
+}
+
+impl PrFacts {
+    /// Whether `who` is Tend's own token's account. While this read did not name Tend's login,
+    /// everyone might be.
+    pub fn tends(&self, who: &Author) -> bool {
+        self.tend.as_deref().is_none_or(|tend| login_key(tend) == login_key(&who.login))
+    }
+
+    /// The last dismissal of `review`, when one was read.
+    pub fn dismissal(&self, review: &str) -> Option<&Dismissal> {
+        self.dismissals.iter().rev().find(|dismissal| dismissal.review == review)
+    }
+
+    /// Whether a person dismissed `review` last: never a bot, an account GitHub lost, or Tend.
+    pub fn dismissed_by_person(&self, review: &str) -> bool {
+        self.dismissal(review).and_then(|dismissal| dismissal.by.as_ref()).is_some_and(|by| !by.bot && !self.tends(by))
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Nodes<T> {
     nodes: Vec<T>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageInfo {
+    has_previous_page: bool,
+}
+
+/// A list paged from its end: whole only when its last page read reached its start.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Paged<T> {
+    nodes: Vec<T>,
+    page_info: Option<PageInfo>,
+}
+
+impl<T> Paged<T> {
+    fn whole(&self) -> bool {
+        self.page_info.as_ref().is_some_and(|page| !page.has_previous_page)
+    }
 }
 
 #[derive(Deserialize)]
@@ -202,8 +289,6 @@ struct RawReview {
     state: ReviewState,
     body: String,
     commit: Option<Oid>,
-    #[serde(default, rename = "viewerDidAuthor")]
-    by_viewer: bool,
 }
 
 #[derive(Deserialize)]
@@ -213,8 +298,8 @@ struct ReviewId {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Dismissal {
-    actor: Option<Login>,
+struct RawDismissal {
+    actor: Option<RawAuthor>,
     previous_review_state: ReviewState,
     review: Option<ReviewId>,
 }
@@ -260,9 +345,9 @@ struct RawPull {
     auto_merge_request: Option<Value>,
     commits: Nodes<CommitNode>,
     review_requests: Nodes<Requested>,
-    reviews: Nodes<RawReview>,
+    reviews: Paged<RawReview>,
     #[serde(default)]
-    timeline_items: Option<Nodes<Dismissal>>,
+    timeline_items: Option<Paged<RawDismissal>>,
     comments: Nodes<RawComment>,
     review_threads: Nodes<RawThread>,
 }
@@ -276,21 +361,14 @@ fn ci_of(commits: Nodes<CommitNode>) -> Option<Ci> {
     }
 }
 
-/// The PR in a detail answer's `repository.pullRequest`, its reviews and dismissals by `viewer`
-/// (the token's own login) marked Tend's; `Ok(None)` when GitHub has no open PR by that number any
-/// more.
-pub(crate) fn facts_of(pull: Value, viewer: Option<&str>) -> Result<Option<PrFacts>, serde_json::Error> {
+/// The PR in a detail answer's `repository.pullRequest` with its reviews and dismissals paged in,
+/// and `tend` the login of the token's own account as `viewer` named it; `Ok(None)` when GitHub has
+/// no open PR by that number any more.
+pub(crate) fn facts_of(pull: Value, tend: Option<String>) -> Result<Option<PrFacts>, serde_json::Error> {
     let Some(raw) = serde_json::from_value::<Option<RawPull>>(pull)? else { return Ok(None) };
     let opener = |thread: &mut RawThread| thread.comments.nodes.pop().and_then(|opener| opener.author);
+    let whole = tend.is_some() && raw.reviews.whole() && raw.timeline_items.as_ref().is_some_and(Paged::whole);
     let dismissals = raw.timeline_items.map(|items| items.nodes).unwrap_or_default();
-    let tend_dismissed = |id: &str| {
-        dismissals
-            .iter()
-            .rev()
-            .find(|event| event.review.as_ref().is_some_and(|review| review.id == id))
-            .filter(|event| viewer.is_some() && event.actor.as_ref().and_then(|actor| actor.login.as_deref()) == viewer)
-            .map(|event| event.previous_review_state)
-    };
     Ok(Some(PrFacts {
         id: raw.id,
         number: raw.number,
@@ -313,15 +391,19 @@ pub(crate) fn facts_of(pull: Value, viewer: Option<&str>) -> Result<Option<PrFac
             .nodes
             .into_iter()
             .map(|review| Review {
-                tend_dismissed: (review.state == ReviewState::Dismissed).then(|| tend_dismissed(&review.id)).flatten(),
                 id: review.id,
                 by: review.author.into(),
                 state: review.state,
                 head: review.commit.map(|commit| commit.oid),
                 body: review.body,
-                by_tend: review.by_viewer,
             })
             .collect(),
+        dismissals: dismissals
+            .into_iter()
+            .filter_map(|event| Some(Dismissal { review: event.review?.id, by: event.actor.map(|actor| Some(actor).into()), was: event.previous_review_state }))
+            .collect(),
+        tend,
+        whole,
         comments: raw.comments.nodes.into_iter().map(|comment| Comment { id: comment.id, by: comment.author.into(), body: comment.body }).collect(),
         threads: raw
             .review_threads

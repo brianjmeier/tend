@@ -4,7 +4,9 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use common::{GRAPHQL, REST, agent, answer, body, done, facts, garden, graphql_ok, ok, person, person_author, pr_ref, refused, review, shows, thread, writes};
+use common::{
+    GRAPHQL, REST, agent, answer, body, dismiss, done, facts, garden, graphql_ok, ok, person, person_author, pr_ref, refused, review, shows, thread, writes,
+};
 use futures::executor::block_on;
 use github::{Ci, ReviewState};
 use pr::{BODY_AT_MOST, Edit, FindQuery, MergeHow, PrRef, Standing, Verdict};
@@ -151,10 +153,10 @@ fn a_merge_on_tends_own_approval_and_its_own_dismissal_of_a_change_request_is_re
     let garden = garden();
     let world = garden.world();
     let mut f = facts();
-    f.reviews.push(github::Review { by_tend: true, ..review("R1", person_author(common::TEND), ReviewState::Approved) });
-    f.reviews.push(github::Review { tend_dismissed: Some(ReviewState::ChangesRequested), ..review("R2", person_author("kim"), ReviewState::Dismissed) });
-    f.reviews.push(review("R3", person_author("lee"), ReviewState::Dismissed));
-    f.reviews.push(review("R4", person_author("max"), ReviewState::Dismissed));
+    f.reviews.push(review("R1", person_author("Tend-Agent"), ReviewState::Approved));
+    dismiss(&mut f, review("R2", person_author("kim"), ReviewState::ChangesRequested), Some(person_author(common::TEND)));
+    dismiss(&mut f, review("R3", person_author("lee"), ReviewState::Approved), Some(person_author("brian")));
+    dismiss(&mut f, review("R4", person_author("max"), ReviewState::ChangesRequested), Some(person_author("brian")));
     shows(world, &f);
     let gates = done(block_on(pr::gated(&agent(&garden), &pr_ref())));
     shows(world, &f);
@@ -170,12 +172,27 @@ fn a_merge_on_tends_own_approval_and_its_own_dismissal_of_a_change_request_is_re
 fn a_change_request_a_person_dismissed_on_github_no_longer_blocks_the_land() {
     let garden = garden();
     let mut f = approved();
-    f.reviews.push(review("R2", person_author("kim"), ReviewState::Dismissed));
+    dismiss(&mut f, review("R2", person_author("kim"), ReviewState::ChangesRequested), Some(person_author("brian")));
     shows(garden.world(), &f);
 
     let gates = done(block_on(pr::gated(&agent(&garden), &pr_ref())));
 
     assert_eq!(gates.fields()["gates"]["land"], json!([]));
+}
+
+// traces: T2 keep "A PR's reviews and dismissals are read whole or not trusted"
+#[test]
+fn a_merge_of_a_pr_whose_reviews_github_cut_short_is_refused_and_sends_nothing() {
+    let garden = garden();
+    let world = garden.world();
+    let mut f = approved();
+    f.whole = false;
+    shows(world, &f);
+
+    let refusal = refused(block_on(pr::merge(&agent(&garden), &pr_ref(), MergeHow::Squash)));
+
+    assert!(refusal.why.contains("not read whole"), "{}", refusal.why);
+    assert!(writes(world).is_empty());
 }
 
 #[test]

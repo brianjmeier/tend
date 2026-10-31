@@ -102,6 +102,7 @@ fn detail(labels: &[&str]) -> HttpResponse {
         200,
         json!({ "data": {
             "rateLimit": { "cost": 1, "remaining": 3999, "resetAt": "2026-01-05T10:00:00Z" },
+            "viewer": { "login": "tend-agent" },
             "repository": { "pullRequest": {
                 "id": "PR_7", "number": 7, "title": "PR 7", "url": "https://github.com/o/r/pull/7",
                 "author": { "__typename": "User", "login": "brian" },
@@ -110,7 +111,8 @@ fn detail(labels: &[&str]) -> HttpResponse {
                 "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null,
                 "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
                 "reviewRequests": { "nodes": [] },
-                "reviews": { "nodes": [{ "id": "R1", "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head() } }] },
+                "reviews": { "pageInfo": { "hasPreviousPage": false, "startCursor": null }, "nodes": [{ "id": "R1", "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head() } }] },
+                "timelineItems": { "pageInfo": { "hasPreviousPage": false, "startCursor": null }, "nodes": [] },
                 "comments": { "nodes": [] },
                 "reviewThreads": { "nodes": [] },
             } },

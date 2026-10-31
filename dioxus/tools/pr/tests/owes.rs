@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{bot, comment, facts, person_author, review, rulings, thread};
+use common::{TEND, bot, comment, dismiss, facts, person_author, review, rulings, thread};
 use github::{Ci, Mergeable, ReviewState};
 use pr::{ADR_LABEL, Gate, Standing, gates, owes};
 
@@ -191,14 +191,6 @@ fn at_older(review: github::Review) -> github::Review {
     github::Review { head: Some(OLDER.to_owned()), ..review }
 }
 
-fn by_tend(review: github::Review) -> github::Review {
-    github::Review { by_tend: true, ..review }
-}
-
-fn dismissed_by_tend(review: github::Review) -> github::Review {
-    github::Review { tend_dismissed: Some(review.state), state: ReviewState::Dismissed, ..review }
-}
-
 // traces: T3 keep "The land gate counts an approval only at the PR's head"
 #[test]
 fn an_approval_of_an_older_head_does_not_let_the_pr_land() {
@@ -220,7 +212,7 @@ fn a_change_request_on_an_older_head_blocks_until_its_reviewer_approves_or_a_per
     assert!(gates(&approved_later, &rulings()).land.is_empty());
 
     let mut dismissed = approved();
-    dismissed.reviews.push(at_older(review("R2", person_author("kim"), ReviewState::Dismissed)));
+    dismiss(&mut dismissed, at_older(review("R2", person_author("kim"), ReviewState::ChangesRequested)), Some(person_author("lee")));
     assert!(gates(&dismissed, &rulings()).land.is_empty());
 }
 
@@ -228,7 +220,7 @@ fn a_change_request_on_an_older_head_blocks_until_its_reviewer_approves_or_a_per
 #[test]
 fn an_approval_through_tends_own_token_does_not_let_the_pr_land() {
     let mut f = facts();
-    f.reviews.push(by_tend(review("R1", person_author("tend-agent"), ReviewState::Approved)));
+    f.reviews.push(review("R1", person_author(TEND), ReviewState::Approved));
 
     assert_eq!(gates(&f, &rulings()).land, vec![Gate::Approval]);
 }
@@ -237,7 +229,51 @@ fn an_approval_through_tends_own_token_does_not_let_the_pr_land() {
 #[test]
 fn a_change_request_tends_own_token_dismissed_still_blocks_the_land() {
     let mut f = approved();
-    f.reviews.push(dismissed_by_tend(review("R2", person_author("kim"), ReviewState::ChangesRequested)));
+    dismiss(&mut f, review("R2", person_author("kim"), ReviewState::ChangesRequested), Some(person_author(TEND)));
 
     assert_eq!(gates(&f, &rulings()).land, vec![Gate::ChangesRequested]);
+}
+
+// traces: T3 keep "the land gate reads the login of Tend's token from GitHub and ignores every approval that login wrote"
+#[test]
+fn an_approval_by_tends_login_in_any_case_or_with_a_bot_suffix_never_lets_the_pr_land() {
+    for login in ["Tend-Agent", "TEND-AGENT", "tend-agent[bot]"] {
+        let mut f = facts();
+        f.reviews.push(review("R1", person_author(login), ReviewState::Approved));
+
+        assert_eq!(gates(&f, &rulings()).land, vec![Gate::Approval], "{login}");
+    }
+}
+
+// traces: T3 keep "and every dismissal it made (the dismissal event's actor), however it was made"
+#[test]
+fn a_change_request_dismissed_by_tends_login_a_bot_or_a_lost_account_still_blocks_the_land() {
+    for by in [Some(person_author("Tend-Agent[bot]")), Some(bot("mergify")), None] {
+        let mut f = approved();
+        dismiss(&mut f, review("R2", person_author("kim"), ReviewState::ChangesRequested), by.clone());
+
+        assert_eq!(gates(&f, &rulings()).land, vec![Gate::ChangesRequested], "{by:?}");
+    }
+}
+
+// traces: T3 keep "whether or not Tend's call saw an answer, so a lost reply never turns Tend's approval into a person's"
+#[test]
+fn an_approval_tends_token_wrote_counts_as_tends_from_its_login_alone() {
+    let mut f = facts();
+    f.reviews.push(review("R1", person_author(TEND), ReviewState::Approved));
+    f.reviews.push(review("R2", person_author("ana"), ReviewState::Commented));
+
+    assert_eq!(gates(&f, &rulings()).land, vec![Gate::Approval], "nothing but the login tells Tend's approval");
+}
+
+// traces: T2 keep "a list GitHub cut short counts as unknown, which keeps the land gate shut"
+#[test]
+fn a_pr_whose_reviews_were_not_read_whole_never_lands() {
+    let mut cut_short = approved();
+    cut_short.whole = false;
+    let mut tend_unknown = approved();
+    tend_unknown.tend = None;
+
+    assert_eq!(gates(&cut_short, &rulings()).land, vec![Gate::Unread]);
+    assert!(gates(&tend_unknown, &rulings()).land.contains(&Gate::Approval), "unknown, anyone might be Tend");
 }

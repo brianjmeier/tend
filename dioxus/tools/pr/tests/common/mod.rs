@@ -1,6 +1,6 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
-use github::{Author, Ci, Comment, Mergeable, PrFacts, Review, ReviewState, Thread};
+use github::{Author, Ci, Comment, Dismissal, Mergeable, PrFacts, Review, ReviewState, Thread};
 use pr::{PrRef, Rulings};
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
@@ -59,7 +59,13 @@ pub fn bot(login: &str) -> Author {
 }
 
 pub fn review(id: &str, by: Author, state: ReviewState) -> Review {
-    Review { id: id.to_owned(), by, state, head: Some(HEAD.to_owned()), body: String::new(), by_tend: false, tend_dismissed: None }
+    Review { id: id.to_owned(), by, state, head: Some(HEAD.to_owned()), body: String::new() }
+}
+
+/// `review`, dismissed by `by` (`None`: an account GitHub no longer has).
+pub fn dismiss(f: &mut PrFacts, review: Review, by: Option<Author>) {
+    f.dismissals.push(Dismissal { review: review.id.clone(), by, was: review.state });
+    f.reviews.push(Review { state: ReviewState::Dismissed, ..review });
 }
 
 pub fn comment(id: &str, by: Author) -> Comment {
@@ -90,6 +96,9 @@ pub fn facts() -> PrFacts {
         ci: Some(Ci::Green),
         requested_reviewers: Vec::new(),
         reviews: Vec::new(),
+        dismissals: Vec::new(),
+        tend: Some(TEND.to_owned()),
+        whole: true,
         comments: Vec::new(),
         threads: Vec::new(),
     }
@@ -107,6 +116,7 @@ pub fn detail(f: &PrFacts) -> HttpResponse {
         Some(Ci::Running) => json!({ "state": "PENDING" }),
         None => Value::Null,
     };
+    let page = json!({ "hasPreviousPage": !f.whole, "startCursor": null });
     let pull = json!({
         "id": f.id, "number": f.number, "title": f.title, "url": f.url, "author": author_json(&f.author),
         "labels": { "nodes": f.labels.iter().map(|name| json!({ "name": name })).collect::<Vec<_>>() },
@@ -114,17 +124,15 @@ pub fn detail(f: &PrFacts) -> HttpResponse {
         "isDraft": f.draft, "mergeable": f.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": ci } }] },
         "reviewRequests": { "nodes": [] },
-        "reviews": { "nodes": f.reviews.iter().map(|r| json!({ "id": r.id, "author": author_json(&r.by), "state": r.state, "body": r.body, "commit": { "oid": r.head }, "viewerDidAuthor": r.by_tend })).collect::<Vec<_>>() },
-        "timelineItems": { "nodes": f.reviews.iter().filter(|r| r.state == ReviewState::Dismissed).map(|r| json!({
-            "actor": { "login": if r.tend_dismissed.is_some() { TEND } else { f.author.login.as_str() } },
-            "previousReviewState": r.tend_dismissed.unwrap_or(ReviewState::ChangesRequested),
-            "review": { "id": r.id },
+        "reviews": { "pageInfo": page, "nodes": f.reviews.iter().map(|r| json!({ "id": r.id, "author": author_json(&r.by), "state": r.state, "body": r.body, "commit": { "oid": r.head } })).collect::<Vec<_>>() },
+        "timelineItems": { "pageInfo": page, "nodes": f.dismissals.iter().map(|d| json!({
+            "actor": d.by.as_ref().map(author_json), "previousReviewState": d.was, "review": { "id": d.review },
         })).collect::<Vec<_>>() },
         "comments": { "nodes": f.comments.iter().map(|c| json!({ "id": c.id, "author": author_json(&c.by), "body": c.body })).collect::<Vec<_>>() },
         "reviewThreads": { "nodes": f.threads.iter().map(|t| json!({ "id": t.id, "isResolved": t.resolved, "comments": { "nodes": [{ "author": author_json(&t.opened_by) }] } })).collect::<Vec<_>>() },
     });
     ok(
-        json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2030-01-01T00:00:00Z" }, "viewer": { "login": TEND }, "repository": { "pullRequest": pull } } }),
+        json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2030-01-01T00:00:00Z" }, "viewer": { "login": f.tend }, "repository": { "pullRequest": pull } } }),
     )
 }
 

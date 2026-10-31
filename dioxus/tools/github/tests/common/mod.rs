@@ -66,16 +66,44 @@ pub fn pull(n: u64, version: u32) -> Value {
         "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
         "reviewRequests": { "nodes": [] },
-        "reviews": { "nodes": [{ "id": format!("R{n}"), "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head(n, version) } }] },
+        "reviews": start_of(vec![json!({ "id": format!("R{n}"), "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head(n, version) } })]),
+        "timelineItems": start_of(Vec::new()),
         "comments": { "nodes": [{ "id": format!("C{n}"), "author": { "__typename": "Bot", "login": "coderabbitai" }, "body": "walkthrough" }] },
         "reviewThreads": { "nodes": [{ "id": format!("T{n}"), "isResolved": false, "comments": { "nodes": [{ "author": { "__typename": "User", "login": "ana" } }] } }] },
     })
 }
 
-pub fn detail(n: u64, version: u32) -> HttpResponse {
+/// The login of the account behind `github.token`, as GitHub's `viewer` names it.
+pub const TEND: &str = "tend-agent";
+
+/// A list's last page, read back to its start.
+pub fn start_of(nodes: Vec<Value>) -> Value {
+    json!({ "pageInfo": { "hasPreviousPage": false, "startCursor": null }, "nodes": nodes })
+}
+
+/// A list's page with older pages before `cursor`.
+pub fn page_before(cursor: &str, nodes: Vec<Value>) -> Value {
+    json!({ "pageInfo": { "hasPreviousPage": true, "startCursor": cursor }, "nodes": nodes })
+}
+
+/// GitHub's detail answer showing `pull`.
+pub fn detail_of(pull: Value) -> HttpResponse {
     ok(json!({ "data": {
         "rateLimit": { "cost": 1, "remaining": 3999, "resetAt": "2026-01-05T10:00:00Z" },
-        "repository": { "pullRequest": pull(n, version) },
+        "viewer": { "login": TEND },
+        "repository": { "pullRequest": pull },
+    } }))
+}
+
+pub fn detail(n: u64, version: u32) -> HttpResponse {
+    detail_of(pull(n, version))
+}
+
+/// GitHub's answer to an older page of the PR's `field` list.
+pub fn older(field: &str, page: Value) -> HttpResponse {
+    ok(json!({ "data": {
+        "rateLimit": { "cost": 1, "remaining": 3998, "resetAt": "2026-01-05T10:00:00Z" },
+        "repository": { "pullRequest": { field: page } },
     } }))
 }
 

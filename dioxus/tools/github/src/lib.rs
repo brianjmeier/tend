@@ -16,7 +16,7 @@ use tend_sdk::world::Instant;
 use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset, ToolsetId};
 
 pub use client::{Client, Fault, client};
-pub use facts::{Author, Ci, Comment, Mergeable, PrFacts, Review, ReviewState, Thread};
+pub use facts::{Author, Ci, Comment, Dismissal, Mergeable, PrFacts, Review, ReviewState, Thread};
 
 /// A PR's detail is read again once it is this old, even when its list fields did not change.
 pub const DETAIL_MAX_AGE: Duration = Duration::from_secs(10 * 60);
@@ -81,10 +81,38 @@ pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Answer>
 /// One PR's facts, read now and charged to `client`'s budget; `Ok(None)` when the repository has no
 /// PR by that number. A tool of this toolset reads a PR it is about to write to with it.
 pub async fn pull(client: &Client, owner: &str, repo: &str, number: u64) -> Result<Option<PrFacts>, Fault> {
-    let data = client.graphql(facts::DETAIL_QUERY, json!({ "owner": owner, "name": repo, "number": number })).await?;
-    let pull = data.get("repository").and_then(|repo| repo.get("pullRequest")).cloned().unwrap_or_default();
-    let viewer = data.get("viewer").and_then(|viewer| viewer.get("login")).and_then(Value::as_str);
-    facts::facts_of(pull, viewer).map_err(|error| Fault::Decode { why: error.to_string() })
+    let vars = json!({ "owner": owner, "name": repo, "number": number });
+    let mut data = client.graphql(facts::DETAIL_QUERY, vars.clone()).await?;
+    let mut pull = data.pointer_mut("/repository/pullRequest").map(Value::take).unwrap_or_default();
+    let tend = data.pointer("/viewer/login").and_then(Value::as_str).map(str::to_owned);
+    for (field, older) in facts::PAGED {
+        if let Some(list) = pull.get_mut(field) {
+            page_back(client, &vars, list, field, older).await?;
+        }
+    }
+    facts::facts_of(pull, tend).map_err(|error| Fault::Decode { why: error.to_string() })
+}
+
+/// Reads `list` (the PR's `field`) back to its start, page by page, oldest nodes first. A list that
+/// stops paging before its start keeps saying it has more, so it is not read whole.
+async fn page_back(client: &Client, vars: &Value, list: &mut Value, field: &str, older: &str) -> Result<(), Fault> {
+    for _ in 0..facts::MOST_PAGES {
+        let before = match (list.pointer("/pageInfo/hasPreviousPage"), list.pointer("/pageInfo/startCursor").and_then(Value::as_str)) {
+            (Some(Value::Bool(true)), Some(before)) => before.to_owned(),
+            _ => return Ok(()),
+        };
+        let mut vars = vars.clone();
+        vars["before"] = json!(before);
+        let mut data = client.graphql(older, vars).await?;
+        let Some(mut page) = data.pointer_mut(&format!("/repository/pullRequest/{field}")).map(Value::take) else { return Ok(()) };
+        if page.pointer("/pageInfo/startCursor").and_then(Value::as_str) == Some(before.as_str()) {
+            return Ok(());
+        }
+        let mut nodes = page.get_mut("nodes").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+        nodes.extend(list.get_mut("nodes").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default());
+        *list = json!({ "pageInfo": page.get_mut("pageInfo").map(Value::take), "nodes": nodes });
+    }
+    Ok(())
 }
 
 fn refusal(kind: RefusalKind, why: String) -> Refusal {
