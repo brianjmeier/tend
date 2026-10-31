@@ -10,7 +10,7 @@ use futures::channel::oneshot;
 use futures::io::BufReader;
 use futures::{AsyncBufReadExt, AsyncWriteExt, FutureExt};
 use serde_json::{Value, json};
-use tend_isolate::{CALLS, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, QUIET, SOURCE_BYTES, Source, StepId};
+use tend_isolate::{CALLS, CPU_SECONDS, Confine, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, MEMORY_KIB, QUIET, SOURCE_BYTES, Source, StepId};
 use tend_sdk::testing::{FakeLookup, FakeRoster};
 use tend_sdk::world::{FakeWorld, PipedProgram, Script};
 use tend_sdk::{Answer, BoxFuture, Brief, Done, GardenId, MachineId, RefusalKind, RosterEntry, ScarfId, SessionId, ToolId, WorkState};
@@ -143,6 +143,58 @@ async fn the_isolate_starts_the_bun_it_was_given_through_the_worlds_processes_wi
     assert!(started.env.is_empty(), "the child inherits no environment");
     assert!(started.args.iter().any(|arg| arg == BUN), "{:?}", started.args);
     assert!(w.fake.processes.live().is_empty(), "the child is ended once it answered");
+}
+
+// traces: D30 keep "it runs under the OS sandbox"
+#[tokio::test]
+async fn the_child_runs_under_the_os_sandbox_with_caps_set_before_it() {
+    let w = world();
+    let child = async {
+        let mut child = Child::started(&w).await;
+        child.heard().await;
+        child.say(json!({ "t": "done", "ok": true, "value": 0 })).await;
+    };
+    let (_, ()) = futures::join!(run(&w, "return 0"), child);
+
+    let [started] = w.fake.processes.ran().try_into().unwrap();
+    assert_eq!(started.program, PathBuf::from("/bin/sh"));
+    assert_eq!(started.args.first().map(String::as_str), Some("-c"));
+    let script = &started.args[1];
+    assert!(script.contains(&format!("ulimit -t {CPU_SECONDS}")), "{script}");
+    assert!(script.contains(&format!("ulimit -v {MEMORY_KIB}")), "{script}");
+    assert!(script.contains(r#"exec "$@""#), "{script}");
+
+    let bun_at = started.args.iter().position(|arg| arg == BUN).expect("bun is run");
+    let wrapper = &started.args[3..bun_at];
+    assert!(!wrapper.is_empty(), "the sandbox runs before bun, not bun directly: {:?}", started.args);
+    match Confine::host() {
+        Confine::Seatbelt => {
+            assert_eq!(wrapper.first().map(String::as_str), Some("/usr/bin/sandbox-exec"));
+            assert!(wrapper.iter().any(|arg| arg.contains("(deny default)")), "{wrapper:?}");
+        }
+        Confine::Bwrap => {
+            assert_eq!(wrapper.first().map(String::as_str), Some("bwrap"));
+            assert!(wrapper.iter().any(|arg| arg == "--unshare-all"), "{wrapper:?}");
+        }
+    }
+}
+
+// traces: D30 keep "it runs under the OS sandbox"
+#[test]
+fn both_sandboxes_deny_by_default_and_let_only_bun_run() {
+    let bun = "/nix/store/bun/bin/bun";
+    let seatbelt = Confine::Seatbelt.wrap(bun);
+    assert_eq!(seatbelt.first().map(String::as_str), Some("/usr/bin/sandbox-exec"));
+    let profile = seatbelt.last().expect("a profile");
+    assert!(profile.contains("(deny default)"), "{profile}");
+    assert!(profile.contains(&format!("process-exec* (literal {bun:?})")), "{profile}");
+    assert!(!profile.contains("(allow network"), "no network is allowed: {profile}");
+
+    let bwrap = Confine::Bwrap.wrap(bun);
+    assert_eq!(bwrap.first().map(String::as_str), Some("bwrap"));
+    assert!(bwrap.iter().any(|arg| arg == "--unshare-all"), "{bwrap:?}");
+    assert!(bwrap.windows(2).any(|w| w == ["--ro-bind", bun]), "bun is the only file, read-only: {bwrap:?}");
+    assert!(bwrap.iter().any(|arg| arg == "--seccomp"), "a seccomp filter blocks new processes: {bwrap:?}");
 }
 
 #[tokio::test]
@@ -375,4 +427,38 @@ async fn the_real_bun_runs_a_tiny_script_through_the_shim() {
     assert_eq!(api.calls(), ["phase build", "agent 1 builder one", "agent 2 reviewer two", r#"call hours.now {"zone":"UTC"}"#]);
     let threw = isolate.run(&session(), source("throw new Error('no')"), api).await;
     assert_eq!(threw, IsolateAnswer::Threw("no".to_owned()));
+}
+
+/// The sandbox is the boundary, not the realm. This script escapes the `node:vm` realm — a
+/// host-thrown error carries the host realm's constructors, through which it reaches the real
+/// `process` and `require` — and yet, run under the OS sandbox, still reads no file, spawns no
+/// child and opens no socket. Run without the sandbox the same escape reads and spawns freely,
+/// which is why the realm alone cannot be trusted.
+// traces: D30 keep "it runs under the OS sandbox"
+#[tokio::test]
+#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine"]
+async fn code_that_escapes_the_realm_reaches_nothing_but_isolate_api() {
+    let world = tend_sdk::world::World::real();
+    let bun = world.env.var("TEND_BUN").expect("TEND_BUN names the Bun to run");
+    let isolate = Isolate::new(world, PathBuf::from(bun), roster());
+    let api = Arc::new(Recorded::default());
+    let escape = r#"
+        let host;
+        try { await import("node:fs") } catch (e) { host = e.constructor.constructor("return globalThis")(); }
+        const grab = (f) => { try { f(); return "reached" } catch (e) { return "blocked:" + (e.code || "x") } };
+        return {
+            escaped: typeof host.process === "object" && typeof host.process.pid === "number",
+            read: grab(() => host.require("fs").readFileSync("/etc/hosts")),
+            spawn: grab(() => host.require("child_process").execSync("echo hi")),
+            net: await (async () => { try { await host.fetch("http://127.0.0.1:9/"); return "reached" } catch (e) { return "blocked:" + (e.code || ("" + e).slice(0, 24)) } })(),
+        };
+    "#;
+
+    let answer = isolate.run(&session(), source(escape), api).await;
+
+    let IsolateAnswer::Returned(value) = answer else { panic!("the escape script returned, got {answer:?}") };
+    assert_eq!(value["escaped"], json!(true), "the script does escape the realm to the host process");
+    assert!(value["read"].as_str().unwrap().starts_with("blocked"), "no file is read: {}", value["read"]);
+    assert!(value["spawn"].as_str().unwrap().starts_with("blocked"), "no child is spawned: {}", value["spawn"]);
+    assert!(value["net"].as_str().unwrap().starts_with("blocked"), "no socket is opened: {}", value["net"]);
 }

@@ -27,9 +27,60 @@ pub const CALLS: usize = 128;
 pub const QUIET: Duration = Duration::from_secs(300);
 /// The processor time the kernel lets the child use, so a busy child ends even with no daemon.
 pub const CPU_SECONDS: u32 = 300;
+/// The address space, in KiB, the child may hold, set before it is handed to the sandbox. On Linux
+/// the kernel enforces it; macOS keeps no address-space rlimit for the child, so there Seatbelt's
+/// isolation is the boundary and this cap is best-effort.
+pub const MEMORY_KIB: u32 = 1024 * 1024;
 
 const SHIM: &str = include_str!("shim.js");
-const LIMITED: &str = r#"ulimit -t "$1" && shift && exec "$@""#;
+
+/// The OS sandbox the child runs inside: no network, no file beyond its own program and its two
+/// pipes, no child processes. Seatbelt on macOS, bubblewrap with seccomp on Linux. The sandbox, not
+/// the JS realm, is the boundary: code that escapes the realm still reaches nothing but
+/// [`IsolateApi`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confine {
+    Seatbelt,
+    Bwrap,
+}
+
+impl Confine {
+    /// The sandbox this machine runs the child under.
+    #[must_use]
+    pub fn host() -> Confine {
+        if cfg!(target_os = "macos") { Confine::Seatbelt } else { Confine::Bwrap }
+    }
+
+    /// The words that, placed before `bun`, run it confined.
+    #[must_use]
+    pub fn wrap(self, bun: &str) -> Vec<String> {
+        match self {
+            Confine::Seatbelt => vec!["/usr/bin/sandbox-exec".to_owned(), "-p".to_owned(), seatbelt(bun)],
+            Confine::Bwrap => bwrap(bun),
+        }
+    }
+}
+
+/// A Seatbelt profile that denies everything, then lets the child only map and run `bun`, read the
+/// filesystem root's own node, and read the kernel's values. No other file, no network, no process
+/// but `bun`: a run that escapes the realm and reaches the host's `process` still gets `EPERM` on
+/// every file, spawn and socket.
+fn seatbelt(bun: &str) -> String {
+    format!(
+        "(version 1)(deny default)(allow process-exec* (literal {bun:?}))(allow file-map-executable)(allow file-read-data (literal \"/\"))(allow sysctl-read)"
+    )
+}
+
+/// The bubblewrap words: a child in fresh namespaces (network unshared, so no network), `bun` bound
+/// read-only as its only file, every capability dropped, dying with Tend. The seccomp filter that
+/// refuses `clone`, `fork` and `execve` is passed by the runtime on fd 10 (`--seccomp 10`); until
+/// C3's `Command` can carry that fd, this branch is unverified (see the hand-back).
+fn bwrap(bun: &str) -> Vec<String> {
+    ["bwrap", "--unshare-all", "--new-session", "--die-with-parent", "--cap-drop", "ALL", "--ro-bind", bun, bun, "--seccomp", "10"]
+        .iter()
+        .map(|word| (*word).to_owned())
+        .collect()
+}
 
 /// The body of an `async function`, in strict JavaScript, at most `SOURCE_BYTES` long.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,7 +179,11 @@ impl Isolate {
             return IsolateAnswer::Refused(Refusal { kind: RefusalKind::Gone, why: format!("the session {s} is not on the roster, so its code does not run") });
         }
         let bun = self.bun.to_string_lossy().into_owned();
-        let cmd = Command::new("/bin/sh", "/").args(["-c", LIMITED, "isolate", &CPU_SECONDS.to_string(), &bun, "-e", SHIM]);
+        let script = format!("ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KIB} 2>/dev/null; exec \"$@\"");
+        let mut argv = vec!["-c".to_owned(), script, "isolate".to_owned()];
+        argv.extend(Confine::host().wrap(&bun));
+        argv.extend([bun, "-e".to_owned(), SHIM.to_owned()]);
+        let cmd = Command::new("/bin/sh", "/").args(argv);
         let Piped { group: _child, mut input, output } = match self.world.processes.pipe(cmd).await {
             Ok(piped) => piped,
             Err(fault) => return IsolateAnswer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("Bun could not start: {fault:?}") }),
