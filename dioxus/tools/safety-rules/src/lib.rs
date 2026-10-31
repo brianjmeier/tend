@@ -5,6 +5,9 @@
 
 mod shell;
 
+/// The links of a shell chain as the rules read them, so another reader splits a line the same way.
+pub use shell::links;
+
 use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
