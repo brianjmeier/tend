@@ -6024,6 +6024,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-handover"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "tempfile",
+ "tend-client",
+ "tend-serve",
+ "tend-state",
+ "tend-wire",
+ "tend-world",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "tend-helper"
 version = "0.0.0"
 dependencies = [
