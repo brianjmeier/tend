@@ -6852,6 +6852,7 @@ dependencies = [
  "tend-world",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

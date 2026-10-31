@@ -5,9 +5,10 @@
 use std::fmt::Debug;
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use tend_state::Writer;
+use serde_json::json;
+use tend_state::{Change, Key, Writer};
 use tend_templates::Templates;
 use tend_view::fixture;
 use tend_wire::next::{Answer, Area, Hand, RefusalKind, Region, Source, Template, TemplateId};
@@ -149,4 +150,58 @@ async fn a_garden_naming_a_template_nobody_has_is_refused_with_the_closest_names
 
     assert!(matches!(&kind, RefusalKind::Unknown { closest } if closest.first().map(String::as_str) == Some("garden")), "{kind:?}");
     assert_eq!(templates.of_garden(&id("billing")), id::<TemplateId, _>("garden"));
+}
+
+#[tokio::test]
+async fn each_record_that_does_not_read_is_warned_of_once_however_often_it_is_read() {
+    let logs = Logs::default();
+    let _guard = tracing::subscriber::set_default(logs.subscriber());
+    let fake = FakeWorld::new();
+    let (writer, _doc) = Writer::open(Path::new(DIR), &fake.world).await.unwrap();
+    writer
+        .commit(|doc| {
+            doc.put(Key::parse("templates/broken").unwrap(), json!({"not": "a template"})).unwrap();
+            doc.put(Key::parse("garden-templates/billing").unwrap(), json!(["not", "an", "id"])).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+
+    let templates = Templates::new(Arc::new(writer));
+    for _ in 0..3 {
+        assert_eq!(ids(&templates.list()), ["home", "garden", "agent", "code-tendy", "settings"]);
+        assert_eq!(templates.of_garden(&id("billing")), id::<TemplateId, _>("garden"));
+    }
+    assert!(matches!(templates.name(&id("ops"), &id("agent")).await, Answer::Done(_)));
+    assert!(matches!(refusal(templates.name(&id("ops"), &id("broken")).await), RefusalKind::Unknown { .. }));
+
+    let warnings: Vec<String> = logs.lines().into_iter().filter(|line| line.starts_with("WARN")).collect();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings.iter().any(|line| line.contains("templates/broken")), "{warnings:?}");
+    assert!(warnings.iter().any(|line| line.contains("garden-templates/billing")), "{warnings:?}");
+}
+
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Logs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Logs {
+    fn subscriber(&self) -> impl tracing::Subscriber + Send + Sync {
+        let to = self.clone();
+        tracing_subscriber::fmt().with_writer(move || to.clone()).with_ansi(false).without_time().with_target(false).finish()
+    }
+
+    fn lines(&self) -> Vec<String> {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).lines().map(|line| line.trim().to_owned()).collect()
+    }
 }
