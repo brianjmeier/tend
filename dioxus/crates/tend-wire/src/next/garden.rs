@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, At, GardenId, ScarfId, TendyId};
+use super::{AskId, At, GardenId, ScarfId, SkillName, TendyId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -25,6 +25,15 @@ pub struct ScarfInfo {
     pub slot: u8,
     pub code_only: bool,
     pub base: bool,
+}
+
+/// A skill a scarf ships (C5's `Scarf.skills`) and a launch carries (C6's `LaunchPlan.skills`): its
+/// body, the whole `SKILL.md`, is written into the conversation's own folder under its name, one
+/// lowercase path segment, so only inside that folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skill {
+    pub name: SkillName,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

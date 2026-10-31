@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use futures::stream::BoxStream;
 use serde::{Deserialize, Serialize};
-pub use tend_wire::next::{At, Hand, ModelId, ProgramName, Refusal, RefusalKind, SessionId, SkillName};
+pub use tend_wire::next::{At, Hand, ModelId, ProgramName, Refusal, RefusalKind, SessionId, Skill, SkillName};
 pub use tend_world::{BoxFuture, World};
 
 pub use fake::{FakeProgram, FakeTurnEvents, Step};
@@ -151,14 +151,6 @@ pub struct Hook {
     pub args: Vec<String>,
     /// As `McpServer::env`: the hook's environment, never its arguments.
     pub env: BTreeMap<String, String>,
-}
-
-/// A skill written into the conversation's own folder, under its name: one lowercase path segment,
-/// so a launch writes it only inside that folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Skill {
-    pub name: SkillName,
-    pub body: String,
 }
 
 /// The program's own handle on a conversation it can resume.

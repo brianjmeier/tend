@@ -8,8 +8,8 @@ use serde_json::json;
 use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWords, FakeWorld, Garden, McpCall, fixture};
 use tend_sdk::{
     Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Judgment, Listed, MachineId, McpTools, MonitorSpec, OwnerState,
-    Refusal, RefusalKind, RosterEntry, Said, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, Told, ToolListing, Verb, Verbs, Verdict, When,
-    Words, Work, WorkState,
+    Refusal, RefusalKind, RosterEntry, Said, Scarf, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Skill, SkillName, Then, Told, ToolListing, Verb,
+    Verbs, Verdict, When, Words, Work, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -195,6 +195,14 @@ fn the_garden_as_a_scarf_book_finds_each_scarf_and_each_tools_input_and_none_it_
 
     assert_eq!((found("helper"), found("planner"), found("scout")), (Some("helper".to_owned()), Some("planner".to_owned()), None));
     assert_eq!((input("hours.now"), input("notes.add")), (Some(hours.input()), None));
+}
+
+#[test]
+fn a_scarf_in_the_book_carries_each_skill_with_the_body_a_launch_writes() {
+    let notes = Skill { name: SkillName::from_static("notes"), body: "---\nname: notes\n---\nKeep notes as you go.".to_owned() };
+    let book = Garden::new(Vec::new(), vec![Scarf { skills: vec![notes.clone()], ..fixture::scarf("helper", &[], Vec::new()) }]);
+
+    assert_eq!(book.scarf(&"helper".parse().unwrap()).map(|scarf| scarf.skills.clone()), Some(vec![notes]));
 }
 
 #[test]

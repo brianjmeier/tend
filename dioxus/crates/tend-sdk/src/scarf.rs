@@ -8,18 +8,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tend_wire::next::{ActionId, Answer, Answered, At, Condition, Hand, Refusal, ScarfId, SessionId, TemplateId, WorkState};
 
-use crate::{BoxFuture, Cx, GatedCall, MonitorId, RuleId, SecretDecl, SettingDecl, SkillName, ToolId};
+use crate::{BoxFuture, Cx, GatedCall, MonitorId, RuleId, SecretDecl, SettingDecl, Skill, ToolId};
 
 /// Every `scarves/*` crate exports `pub fn scarf() -> Scarf`. A scarf names no model ladder:
 /// Home's ladders name the scarves they serve. Nor does it write the briefs its wearer receives:
-/// what its wearer needs for any work, whoever sends it, is in its `skills`.
+/// what its wearer needs for any work, whoever sends it, is in its `skills`, each with its body,
+/// which every launch, a revive's among them, writes into the conversation's own folder; a brief
+/// is a first prompt, which compaction may summarise.
 #[derive(Clone)]
 pub struct Scarf {
     pub id: ScarfId,
     pub code_only: bool,
     pub tools: Vec<ToolId>,
     pub rules: Vec<Arc<dyn Rule>>,
-    pub skills: Vec<SkillName>,
+    pub skills: Vec<Skill>,
     pub settings: Vec<SettingDecl>,
     pub secrets: Vec<SecretDecl>,
     pub template: TemplateId,
