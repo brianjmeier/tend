@@ -112,6 +112,11 @@ pub trait SessionLookup: Send + Sync {
     fn find(&self, r: &SessionRef) -> Option<RosterEntry>;
     fn watch(&self) -> watch::Receiver<Arc<Roster>>;
 
+    /// Whether `r`, an id or a callsign, names a session that has ended, until its archive is
+    /// swept. The roster lists no such session, so a reference to it is refused `Gone`, never
+    /// `Unknown` (KI-A).
+    fn ended(&self, r: &SessionRef) -> bool;
+
     /// The session whose id is `id`, as the roster has it now (`Roster::get`).
     fn get(&self, id: &SessionId) -> Option<RosterEntry> {
         self.watch().borrow().get(id).cloned()

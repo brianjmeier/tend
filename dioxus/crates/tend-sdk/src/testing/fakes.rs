@@ -21,11 +21,13 @@ use crate::{
 #[derive(Clone)]
 pub struct FakeRoster {
     roster: Arc<watch::Sender<Arc<Roster>>>,
+    /// The sessions `remove` ended, as the roster listed them.
+    ended: Arc<Mutex<Roster>>,
 }
 
 impl FakeRoster {
     pub fn new(entries: Vec<RosterEntry>) -> FakeRoster {
-        FakeRoster { roster: Arc::new(watch::Sender::new(Arc::new(Roster { entries }))) }
+        FakeRoster { roster: Arc::new(watch::Sender::new(Arc::new(Roster { entries }))), ended: Arc::default() }
     }
 
     /// Adds the session, or replaces the one with its id.
@@ -37,9 +39,11 @@ impl FakeRoster {
         });
     }
 
+    /// Ends the session: the roster lists it no more, and the lookup answers that it ended.
     pub fn remove(&self, id: &SessionId) {
         self.roster.send_modify(|roster| {
-            let entries = roster.entries.iter().filter(|kept| &kept.id != id).cloned().collect();
+            let (ended, entries) = roster.entries.iter().cloned().partition(|kept| &kept.id == id);
+            lock(&self.ended).entries.extend(ended);
             *roster = Arc::new(Roster { entries });
         });
     }
@@ -77,6 +81,11 @@ impl SessionLookup for FakeLookup {
 
     fn watch(&self) -> watch::Receiver<Arc<Roster>> {
         self.roster.watch()
+    }
+
+    fn ended(&self, r: &SessionRef) -> bool {
+        lock(&self.asked).push(r.clone());
+        self.roster.roster().find(r).is_none() && lock(&self.roster.ended).find(r).is_some()
     }
 }
 

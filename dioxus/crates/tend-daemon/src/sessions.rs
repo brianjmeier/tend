@@ -270,6 +270,11 @@ impl SessionLookup for Sessions {
     fn watch(&self) -> watch::Receiver<Arc<Roster>> {
         self.roster.subscribe()
     }
+
+    /// No session ends here: ending one waits on D11.
+    fn ended(&self, _r: &SessionRef) -> bool {
+        false
+    }
 }
 
 /// A switch relaunches a session on another route; only D11 knows a session's launch inputs.

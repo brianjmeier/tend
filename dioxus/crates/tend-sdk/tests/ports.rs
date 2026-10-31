@@ -51,6 +51,35 @@ fn the_lookup_finds_a_session_by_id_or_callsign_and_keeps_what_it_was_asked() {
     assert_eq!(lookup.asked(), ["s-1", "quiet-heron", "loud-crow"].map(SessionRef::new).to_vec());
 }
 
+#[test]
+fn a_session_the_roster_removed_has_ended_by_its_id_and_its_callsign_and_no_other_has() {
+    let roster = FakeRoster::new(vec![entry("s-1", "quiet-heron", None), entry("s-2", "loud-crow", None)]);
+    let lookup = FakeLookup::new(roster.clone());
+
+    roster.remove(&session("s-1"));
+    roster.remove(&session("s-9"));
+
+    let ended = |named: &str| lookup.ended(&SessionRef::new(named));
+    assert!(ended("s-1"), "a removed session has ended");
+    assert!(ended("quiet-heron"), "a removed session has ended by its callsign too");
+    assert!(!ended("s-2"), "a live session has not ended");
+    assert!(!ended("s-9"), "an id the roster never listed has not ended, though it was removed");
+    assert!(!ended("s-"), "an id no session ever held has not ended");
+    assert_eq!(lookup.asked(), ["s-1", "quiet-heron", "s-2", "s-9", "s-"].map(SessionRef::new).to_vec());
+}
+
+#[test]
+fn a_session_the_roster_lists_again_has_not_ended() {
+    let roster = FakeRoster::new(vec![entry("s-1", "quiet-heron", None)]);
+    let lookup = FakeLookup::new(roster.clone());
+
+    roster.remove(&session("s-1"));
+    roster.put(entry("s-1", "quiet-heron", None));
+
+    assert!(!lookup.ended(&SessionRef::new("s-1")));
+    assert!(!lookup.ended(&SessionRef::new("quiet-heron")));
+}
+
 // traces: C5 keep "matches ids only"
 #[test]
 fn a_session_is_got_by_its_id_alone_never_by_a_callsign_that_reads_like_it() {
