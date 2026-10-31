@@ -14,7 +14,7 @@ use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRe
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
 use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
-use tend_state::Writer;
+use tend_state::{Change, Doc, Key, Writer};
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
 use tend_wire::next::{GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SessionId, WorkState};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
@@ -190,10 +190,24 @@ impl Bench {
 
     /// The daemon again on the same files, as after a restart.
     async fn restart(self) -> Bench {
+        self.restart_after(|_| {}).await
+    }
+
+    /// The daemon again after `plant` wrote into its document while it was down.
+    async fn restart_after(self, plant: impl FnOnce(&mut Doc)) -> Bench {
         let Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower } = self;
         follower.abort();
         let _ = follower.await;
         drop(sessions);
+        let (writer, _) = Writer::open(Path::new(STATE), &world).await.unwrap();
+        writer
+            .commit(|doc| {
+                plant(doc);
+                Change::Write
+            })
+            .await
+            .unwrap();
+        drop(writer);
         let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns).await;
         Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
     }
@@ -737,4 +751,23 @@ async fn the_brief_a_session_was_started_with_is_kept_none_when_the_person_start
     assert_eq!(bench.sessions.brief(&ended).map_err(|refusal| refusal.kind), Err(RefusalKind::Gone));
     let unknown = bench.sessions.brief(&SessionId::parse("s-id-7").unwrap()).map_err(|refusal| refusal.kind);
     assert_eq!(unknown, Err(RefusalKind::Unknown { closest: vec![briefed.to_string(), typed.to_string()] }));
+}
+
+// A part that is in the document but does not read is never taken for an answer.
+#[tokio::test]
+async fn a_brief_or_a_live_record_that_does_not_read_is_refused_unreachable_never_read_as_none_or_unknown() {
+    let bench = Bench::new().await;
+    let briefed = bench.spawn(coder("check the refund timing")).await;
+    let broken = bench.spawn(coder("check the payout")).await;
+    let bench = bench
+        .restart_after(|doc| {
+            doc.put(Key::parse(&format!("sessions/brief/{briefed}")).unwrap(), 42).unwrap();
+            doc.put(Key::parse(&format!("sessions/live/{broken}")).unwrap(), "no record").unwrap();
+        })
+        .await;
+
+    assert_eq!(bench.sessions.brief(&briefed).map_err(|refusal| refusal.kind), Err(RefusalKind::Unreachable));
+    assert_eq!(bench.sessions.brief(&broken).map_err(|refusal| refusal.kind), Err(RefusalKind::Unreachable));
+    let ended = bench.sessions.cancel(&Hand::Tend, &broken, "stop".to_owned()).await;
+    assert_eq!(ended.map_err(|refusal| refusal.kind), Err(RefusalKind::Unreachable));
 }

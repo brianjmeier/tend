@@ -20,7 +20,7 @@ use futures::stream::FuturesUnordered;
 use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
 use tend_programs::{Credential, ProgramName, ResumeToken, Route, TurnEvent, TurnEvents};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
-use tend_state::{CommitFault, Doc, KeyError, Writer};
+use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
 use tend_terminal::{PaneFault, Terminal};
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState, closest};
 use tend_worktrees::{Released, Worktree, Worktrees};
@@ -194,6 +194,17 @@ fn all<T: serde::de::DeserializeOwned + Send + Sync + 'static>(doc: &Doc, folder
 /// Whether `id` ended and keeps its slim row, until its archive is swept.
 fn has_ended(doc: &Doc, id: &SessionId) -> bool {
     matches!(kept::ended(id).map(|key| doc.get::<Row>(&key)), Ok(Ok(Some(_))))
+}
+
+/// The `part` of `id` kept at `key`, refused `Unreachable` when it is there but does not read.
+fn read<T: serde::de::DeserializeOwned + Send + Sync + 'static>(
+    doc: &Doc,
+    key: Result<Key, KeyError>,
+    id: &SessionId,
+    part: &str,
+) -> Result<Option<Arc<T>>, Refusal> {
+    let unread = |why: String| Refusal { kind: RefusalKind::Unreachable, why: format!("{id}'s {part} does not read: {why}") };
+    doc.get::<T>(&key.map_err(|error| unread(error.to_string()))?).map_err(|error| unread(error.to_string()))
 }
 
 /// The live record of `id`, if it lives.
@@ -505,7 +516,7 @@ impl Sessions {
     /// `Verb::End`); any other hand is refused `Denied`.
     pub async fn cancel(&self, by: &Hand, id: &SessionId, why: String) -> Result<Ended, Refusal> {
         let doc = self.doc();
-        let record = live(&doc, id).ok().flatten().ok_or_else(|| Self::not_live(&doc, id))?;
+        let record = read::<Record>(&doc, kept::live(id), id, "record")?.ok_or_else(|| Self::not_live(&doc, id))?;
         if record.by != *by {
             return Err(Refusal { kind: RefusalKind::Denied, why: format!("only the hand that started {id} may end it") });
         }
@@ -519,10 +530,10 @@ impl Sessions {
     /// C5's `Words`, refused as `Cx::told` is.
     pub fn brief(&self, id: &SessionId) -> Result<Option<Brief>, Refusal> {
         let doc = self.doc();
-        if !matches!(live(&doc, id), Ok(Some(_))) {
+        if read::<Record>(&doc, kept::live(id), id, "record")?.is_none() {
             return Err(Self::not_live(&doc, id));
         }
-        let text = kept::brief(id).ok().and_then(|key| doc.get::<String>(&key).ok().flatten());
+        let text = read::<String>(&doc, kept::brief(id), id, "brief")?;
         Ok(text.map(|text| Brief::new((*text).clone())))
     }
 
