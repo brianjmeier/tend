@@ -1,25 +1,21 @@
 //! One-shot machine work: the remote user service under the Rust app's own name and data folder,
 //! the build it runs, the files it holds, the memory floor on this machine, and the `Links` every
-//! reader of another machine finds its link in. Each piece of remote work is one ssh run, answered
-//! once: a reply lost on the way back says the work may have run and is never sent again by itself
-//! (a press runs it again, and every script is safe to run twice).
+//! reader of another machine finds its link in. Each piece of remote work is one script run through
+//! the machine's `Pipe::run`, answered once: a reply lost on the way back says the work may have run
+//! and is never sent again by itself (a press runs it again, and every script is safe to run twice).
 
 mod memory;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tend_link::{Link, Pipe};
-use tend_wire::next::{Answer, Done, Refusal, RefusalKind};
+use tend_link::{Link, LinkFault, Pipe};
+use tend_wire::next::{Answer, Done, MachineFault, Refusal, RefusalKind, closest};
 use tend_wire::stream::BuildId;
-use tend_world::{Bytes, Command, Exit, Install, MachineId, World};
+use tend_world::{Bytes, Exit, Install, MachineId, Output, World};
 use tokio::sync::watch;
 
 pub use memory::{ADMITTED_SETTLE, Admission, HEAD_PATIENCE, MemoryAsk, MemoryReading, StartedBy, derived_floor};
-
-/// ssh's own exit when the connection failed or dropped, before or after the far command ran.
-const SSH_LOST: i32 = 255;
 
 /// One file a machine holds for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,18 +30,11 @@ pub enum MachineFiles {
     Refused(Refusal),
 }
 
-/// How this daemon reaches other machines: the `ssh` it runs and the variables it runs it with.
-pub struct Ssh {
-    pub program: PathBuf,
-    pub env: Vec<(String, String)>,
-}
-
 pub struct Machines {
     w: World,
     install: Install,
-    ssh: Ssh,
     links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>,
-    hosts: Mutex<BTreeMap<MachineId, String>>,
+    pipes: Mutex<BTreeMap<MachineId, Arc<dyn Pipe>>>,
     memory: watch::Receiver<Option<MemoryReading>>,
     line: Mutex<memory::Line>,
 }
@@ -58,37 +47,17 @@ fn refused(kind: RefusalKind, why: String) -> Refusal {
     Refusal { kind, why }
 }
 
-/// Whether a remote run did its work, else why not, in the machine's words.
-fn outcome(m: &MachineId, what: &str, exit: &Exit, stderr: &[u8]) -> Result<(), Refusal> {
-    let said = String::from_utf8_lossy(stderr).trim().to_owned();
-    match exit {
-        Exit::Code(0) => Ok(()),
-        Exit::Code(SSH_LOST) => Err(refused(
-            RefusalKind::Unreachable,
-            format!("the connection to {m} dropped before it answered, so {what} may have run; ask again to finish it ({said})"),
-        )),
-        Exit::NotStarted(why) => Err(refused(RefusalKind::Unreachable, format!("ssh could not start, so {what} did not reach {m}: {why}"))),
-        Exit::Code(_) | Exit::Signal(_) => Err(refused(RefusalKind::Invalid, format!("{m} refused {what}: {said}"))),
-    }
-}
-
 impl Machines {
     /// `links` is the sender of the `Links` every reader gets; `memory` this machine's last reading,
     /// none while it cannot be read (then no start waits for memory).
-    pub fn new(
-        w: World,
-        install: Install,
-        ssh: Ssh,
-        links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>,
-        memory: watch::Receiver<Option<MemoryReading>>,
-    ) -> Machines {
-        Machines { w, install, ssh, links, hosts: Mutex::new(BTreeMap::new()), memory, line: Mutex::default() }
+    pub fn new(w: World, install: Install, links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>, memory: watch::Receiver<Option<MemoryReading>>) -> Machines {
+        Machines { w, install, links, pipes: Mutex::new(BTreeMap::new()), memory, line: Mutex::default() }
     }
 
-    /// Starts `m`'s link over `pipe` and names its ssh `host`; a machine already linked keeps its one
-    /// link and takes the new host.
-    pub fn add(&self, m: MachineId, host: String, pipe: Arc<dyn Pipe>) {
-        lock(&self.hosts).insert(m.clone(), host);
+    /// Starts `m`'s link over `pipe`, which runs `m`'s work too; a machine already linked keeps its
+    /// one link and runs its work over the new pipe.
+    pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) {
+        lock(&self.pipes).insert(m.clone(), Arc::clone(&pipe));
         self.links.send_if_modified(|links| {
             let fresh = !links.contains_key(&m);
             if fresh {
@@ -100,7 +69,7 @@ impl Machines {
 
     /// Drops `m`'s link; it ends once the last reader lets its `Arc` go.
     pub fn remove(&self, m: &MachineId) {
-        lock(&self.hosts).remove(m);
+        lock(&self.pipes).remove(m);
         self.links.send_if_modified(|links| links.remove(m).is_some());
     }
 
@@ -191,31 +160,26 @@ impl Machines {
         )
     }
 
-    /// Runs `script` once on `m` through ssh and hands back what it printed.
+    /// Runs `script` once on `m` through its pipe and hands back what it printed.
     async fn run(&self, m: &MachineId, what: &str, script: String) -> Result<Bytes, Refusal> {
-        let host = lock(&self.hosts).get(m).cloned();
-        let Some(host) = host else {
-            let closest = lock(&self.hosts).keys().map(ToString::to_string).collect();
+        let pipe = lock(&self.pipes).get(m).cloned();
+        let Some(pipe) = pipe else {
+            let closest = closest(m.as_str(), lock(&self.pipes).keys().map(MachineId::as_str));
             return Err(refused(RefusalKind::Unknown { closest }, format!("Tend knows no machine {m}")));
         };
-        let mut cmd = Command::new(&self.ssh.program, "/").args([
-            "-T",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ServerAliveInterval=5",
-            "-o",
-            "ServerAliveCountMax=4",
-            "-o",
-            "ConnectTimeout=30",
-            "--",
-            host.as_str(),
-            "sh",
-            "-s",
-        ]);
-        cmd.env = self.ssh.env.clone();
-        cmd.stdin = Bytes::from(script);
-        let output = self.w.processes.run(cmd).await;
-        outcome(m, what, &output.exit, &output.stderr).map(|()| output.stdout)
+        let started = self.w.clock.now();
+        match pipe.run(m, Bytes::from(script)).await {
+            Ok(Output { exit: Exit::Code(0), stdout, .. }) => Ok(stdout),
+            Ok(Output { stderr, .. }) => Err(refused(RefusalKind::Invalid, format!("{m} refused {what}: {}", String::from_utf8_lossy(&stderr).trim()))),
+            Err(LinkFault::Unreachable) => Err(refused(
+                RefusalKind::Unreachable,
+                format!("the connection to {m} dropped before it answered, so {what} may have run; ask again to finish it"),
+            )),
+            Err(fault) => {
+                let fault =
+                    MachineFault { id: m.as_str().to_owned(), procedure: what.to_owned(), reason: fault.into(), waited: self.w.clock.now().since(started) };
+                Err(refused(RefusalKind::Machine(fault.clone()), fault.to_string()))
+            }
+        }
     }
 }

@@ -1,16 +1,19 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use tend_link::{FakePipe, Link};
-use tend_machines::{Admission, MachineFile, MachineFiles, Machines, MemoryAsk, MemoryReading, Ssh, StartedBy};
-use tend_wire::next::{Answer, RefusalKind};
+use tend_link::{BoxFuture, Channel, FakePipe, Lane, Link, LinkFault, Pipe};
+use tend_machines::{Admission, MachineFile, MachineFiles, Machines, MemoryAsk, MemoryReading, StartedBy};
+use tend_wire::next::{Answer, MachineFault, MachineReason, RefusalKind};
 use tend_wire::stream::BuildId;
-use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, Script, World};
+use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 use tokio::sync::watch;
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -27,26 +30,42 @@ struct Fixture {
     memory: watch::Sender<Option<MemoryReading>>,
 }
 
-fn machines(w: World, install: Install, ssh: Ssh) -> Fixture {
+fn machines(w: World, install: Install) -> Fixture {
     let (links_sender, links) = watch::channel(BTreeMap::new());
     let (memory, reading) = watch::channel(Some(MemoryReading { total_bytes: 16 * GIB, available_bytes: 8 * GIB }));
-    Fixture { machines: Machines::new(w, install, ssh, links_sender, reading), links, memory }
+    Fixture { machines: Machines::new(w, install, links_sender, reading), links, memory }
 }
 
-/// Machines over the fake world, whose ssh does what each test scripts.
-fn faked() -> (FakeWorld, Fixture) {
+/// `FakePipe`, counting every script run handed to it, answered or refused, so a run sent again
+/// by itself, at once or later, shows.
+#[derive(Default)]
+struct Counted {
+    pipe: FakePipe,
+    runs: AtomicUsize,
+}
+
+impl Pipe for Counted {
+    fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
+        self.pipe.open(m, lane)
+    }
+
+    fn run(&self, m: &MachineId, script: Bytes) -> BoxFuture<'_, Result<Output, LinkFault>> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        self.pipe.run(m, script)
+    }
+}
+
+/// Machines over the fake world, with devbox reached through a pipe each test scripts.
+fn faked() -> (FakeWorld, Fixture, Arc<Counted>) {
     let fake = FakeWorld::new();
-    let fixture = machines(fake.world.clone(), Install::for_home(Path::new("/home/person")), Ssh { program: "/usr/bin/ssh".into(), env: Vec::new() });
-    fixture.machines.add(devbox(), "devbox".into(), Arc::new(FakePipe::default()));
-    (fake, fixture)
+    let fixture = machines(fake.world.clone(), Install::for_home(Path::new("/home/person")));
+    let pipe = Arc::new(Counted::default());
+    fixture.machines.add(devbox(), Arc::clone(&pipe) as Arc<dyn Pipe>);
+    (fake, fixture, pipe)
 }
 
-fn ended(code: i32, stderr: &str) -> Script {
-    Script::Ends(Output { exit: Exit::Code(code), stdout: Bytes::new(), stderr: Bytes::from(stderr.to_owned()) })
-}
-
-/// A machine played by this one: an `ssh` that runs the far command here, in `home`, and a
-/// `systemctl` that writes down what it was asked.
+/// A machine played by this one: its shell is `sh` in `home`, with a `systemctl` that writes down
+/// what it was asked.
 struct Far {
     _dir: tempfile::TempDir,
     home: PathBuf,
@@ -58,18 +77,35 @@ fn write_program(path: &Path, body: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// `script` run by `sh -s` with only `HOME` and a `PATH` that finds `bin` first, as the far shell.
+fn sh(home: &Path, bin: &Path, script: &[u8]) -> Output {
+    let mut child = std::process::Command::new("/bin/sh")
+        .arg("-s")
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(script).unwrap();
+    let ran = child.wait_with_output().unwrap();
+    Output { exit: Exit::Code(ran.status.code().unwrap()), stdout: Bytes::from(ran.stdout), stderr: Bytes::from(ran.stderr) }
+}
+
 fn far() -> Far {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&bin).unwrap();
-    write_program(&bin.join("ssh"), "while [ \"$1\" != -- ]; do shift; done\nshift 2\nexec \"$@\"\n");
     write_program(&bin.join("systemctl"), "echo \"$*\" >> \"$HOME/systemctl.log\"\n");
-    let env = vec![("HOME".to_owned(), home.display().to_string()), ("PATH".to_owned(), format!("{}:/usr/bin:/bin", bin.display()))];
-    let world = World { processes: World::real().processes, ..FakeWorld::new().world };
-    let fixture = machines(world, Install::for_home(Path::new("/Users/person")), Ssh { program: bin.join("ssh"), env });
-    fixture.machines.add(devbox(), "devbox".into(), Arc::new(FakePipe::default()));
+    let pipe = FakePipe::default();
+    let shell_home = home.clone();
+    pipe.shell(&devbox(), move |script| sh(&shell_home, &bin, &script));
+    let fixture = machines(FakeWorld::new().world, Install::for_home(Path::new("/Users/person")));
+    fixture.machines.add(devbox(), Arc::new(pipe));
     Far { _dir: dir, home, fixture }
 }
 
@@ -98,7 +134,7 @@ fn refusal(answer: Answer) -> (RefusalKind, String) {
 
 #[tokio::test]
 async fn adding_a_machine_publishes_its_link_to_every_reader_and_removing_it_drops_it() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     assert!(fixture.links.borrow().contains_key(&devbox()));
     fixture.machines.remove(&devbox());
     assert!(fixture.links.borrow().is_empty());
@@ -106,9 +142,9 @@ async fn adding_a_machine_publishes_its_link_to_every_reader_and_removing_it_dro
 
 #[tokio::test]
 async fn adding_a_machine_already_linked_keeps_its_one_link() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     let first = fixture.links.borrow().get(&devbox()).cloned().unwrap();
-    fixture.machines.add(devbox(), "devbox-2".into(), Arc::new(FakePipe::default()));
+    fixture.machines.add(devbox(), Arc::new(FakePipe::default()));
     let now = fixture.links.borrow().get(&devbox()).cloned().unwrap();
     assert!(Arc::ptr_eq(&first, &now));
 }
@@ -160,23 +196,23 @@ async fn provisioning_a_machine_with_no_staged_build_is_refused_in_the_machines_
 // traces: D16 not "activation confirm that loop on a lost reply"
 #[tokio::test]
 async fn a_provision_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
-    let (fake, fixture) = faked();
-    fake.processes.script("/usr/bin/ssh", ended(255, "Connection to devbox closed by remote host."));
+    let (fake, fixture, pipe) = faked();
+    pipe.pipe.refuse(&devbox(), LinkFault::Unreachable);
 
     let (kind, why) = refusal(fixture.machines.provision(&devbox()).await);
     fake.clock.advance(Duration::from_secs(600));
     tokio::task::yield_now().await;
 
     assert_eq!(kind, RefusalKind::Unreachable);
-    assert!(why.contains("provisioning may have run"), "{why}");
-    assert_eq!(fake.processes.ran().len(), 1);
+    assert_eq!(why, "the connection to devbox dropped before it answered, so provisioning may have run; ask again to finish it");
+    assert_eq!(pipe.runs.load(Ordering::SeqCst), 1, "sent again by itself");
 }
 
 // traces: D16 not "Setup sync and activation confirm that loop on a lost reply"
 #[tokio::test]
 async fn an_update_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
-    let (fake, fixture) = faked();
-    fake.processes.script("/usr/bin/ssh", ended(255, ""));
+    let (fake, fixture, pipe) = faked();
+    pipe.pipe.refuse(&devbox(), LinkFault::Unreachable);
 
     let (kind, why) = refusal(fixture.machines.update(&devbox(), BuildId::from_static("b2")).await);
     fake.clock.advance(Duration::from_secs(600));
@@ -184,18 +220,33 @@ async fn an_update_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
 
     assert_eq!(kind, RefusalKind::Unreachable);
     assert!(why.contains("the update may have run"), "{why}");
-    assert_eq!(fake.processes.ran().len(), 1);
+    assert_eq!(pipe.runs.load(Ordering::SeqCst), 1, "sent again by itself");
 }
 
 #[tokio::test]
-async fn an_ssh_that_cannot_start_says_the_work_never_reached_the_machine() {
-    let (fake, fixture) = faked();
-    fake.processes.script("/usr/bin/ssh", Script::Ends(Output { exit: Exit::NotStarted("no such file".into()), stdout: Bytes::new(), stderr: Bytes::new() }));
+async fn work_on_a_signed_out_machine_answers_signed_out_as_its_pipe_reads_it() {
+    let (_fake, fixture, pipe) = faked();
+    pipe.pipe.refuse(&devbox(), LinkFault::SignedOut);
 
     let (kind, why) = refusal(fixture.machines.provision(&devbox()).await);
 
-    assert_eq!(kind, RefusalKind::Unreachable);
-    assert_eq!(why, "ssh could not start, so provisioning did not reach devbox: no such file");
+    let fault = MachineFault { id: "devbox".into(), procedure: "provisioning".into(), reason: MachineReason::SignedOut, waited: Duration::ZERO };
+    assert_eq!(kind, RefusalKind::Machine(fault));
+    assert_eq!(why, "devbox is signed out, so provisioning did not reach it; sign in to devbox again");
+}
+
+#[tokio::test]
+async fn work_the_pipe_refuses_answers_in_the_pipes_words() {
+    let (_fake, fixture, pipe) = faked();
+    pipe.pipe.refuse(&devbox(), LinkFault::Refused("no ssh host is set for devbox".into()));
+
+    let MachineFiles::Refused(refusal) = fixture.machines.files(&devbox()).await else { panic!("listed") };
+
+    assert!(
+        matches!(&refusal.kind, RefusalKind::Machine(MachineFault { reason: MachineReason::Refused { why }, .. }) if why == "no ssh host is set for devbox"),
+        "{refusal:?}"
+    );
+    assert_eq!(refusal.why, "devbox refused listing its files: no ssh host is set for devbox");
 }
 
 #[tokio::test]
@@ -228,14 +279,14 @@ async fn an_update_to_a_build_the_machine_has_not_staged_is_refused_and_keeps_th
 
 #[tokio::test]
 async fn work_on_a_machine_tend_does_not_know_is_refused_unknown_naming_the_known_ones() {
-    let (fake, fixture) = faked();
+    let (_fake, fixture, pipe) = faked();
     let elsewhere = MachineId::parse("laptop").unwrap();
 
     let (kind, why) = refusal(fixture.machines.provision(&elsewhere).await);
 
     assert_eq!(kind, RefusalKind::Unknown { closest: vec!["devbox".into()] });
     assert_eq!(why, "Tend knows no machine laptop");
-    assert!(fake.processes.ran().is_empty());
+    assert_eq!(pipe.runs.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -258,14 +309,14 @@ async fn files_on_a_machine_that_holds_none_is_an_empty_list() {
 }
 
 #[tokio::test]
-async fn files_on_a_machine_ssh_cannot_reach_says_so() {
-    let (fake, fixture) = faked();
-    fake.processes.script("/usr/bin/ssh", ended(255, "ssh: connect to host devbox: Connection refused"));
+async fn files_on_a_machine_out_of_reach_says_so() {
+    let (_fake, fixture, pipe) = faked();
+    pipe.pipe.refuse(&devbox(), LinkFault::Unreachable);
 
     let MachineFiles::Refused(refusal) = fixture.machines.files(&devbox()).await else { panic!("listed") };
 
     assert_eq!(refusal.kind, RefusalKind::Unreachable);
-    assert!(refusal.why.contains("Connection refused"), "{}", refusal.why);
+    assert!(refusal.why.starts_with("the connection to devbox dropped"), "{}", refusal.why);
 }
 
 fn ask(key: &str, gib: u64, by: StartedBy) -> MemoryAsk {
@@ -278,14 +329,14 @@ fn reading(fixture: &Fixture, total_gib: u64, available_gib: u64) {
 
 #[tokio::test]
 async fn a_start_is_admitted_while_the_floor_stays_free() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 8);
     assert_eq!(fixture.machines.admit(ask("a", 4, StartedBy::Automatic)), Admission::Admitted);
 }
 
 #[tokio::test]
 async fn a_start_that_would_cross_the_floor_waits_with_its_place_in_line() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 5);
 
     assert_eq!(fixture.machines.admit(ask("a", 2, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
@@ -296,7 +347,7 @@ async fn a_start_that_would_cross_the_floor_waits_with_its_place_in_line() {
 
 #[tokio::test]
 async fn the_persons_and_blocked_on_starts_go_ahead_of_automatic_ones() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 4);
     fixture.machines.admit(ask("auto", 1, StartedBy::Automatic));
     fixture.machines.admit(ask("mine", 1, StartedBy::Person));
@@ -308,7 +359,7 @@ async fn the_persons_and_blocked_on_starts_go_ahead_of_automatic_ones() {
 
 #[tokio::test]
 async fn an_admitted_start_counts_against_the_floor_for_a_minute() {
-    let (fake, fixture) = faked();
+    let (fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 8);
     assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Automatic)), Admission::Admitted);
 
@@ -319,7 +370,7 @@ async fn an_admitted_start_counts_against_the_floor_for_a_minute() {
 
 #[tokio::test]
 async fn a_head_that_does_not_fit_lets_smaller_starts_by_for_two_minutes_at_most() {
-    let (fake, fixture) = faked();
+    let (fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 6);
     assert_eq!(fixture.machines.admit(ask("big", 4, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
     assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)), Admission::Admitted);
@@ -330,27 +381,61 @@ async fn a_head_that_does_not_fit_lets_smaller_starts_by_for_two_minutes_at_most
 
 #[tokio::test]
 async fn with_no_reading_every_start_is_admitted() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     fixture.memory.send_replace(None);
     assert_eq!(fixture.machines.admit(ask("huge", 1024, StartedBy::Automatic)), Admission::Admitted);
 }
 
 #[tokio::test]
 async fn the_floor_is_a_quarter_of_memory_unless_the_person_set_one() {
-    let (_fake, fixture) = faked();
-    reading(&fixture, 16, 6);
-    assert_eq!(fixture.machines.admit(ask("a", 2, StartedBy::Person)), Admission::Admitted);
-    fixture.machines.set_floor(Some(5 * GIB));
+    let (_fake, fixture, _pipe) = faked();
+    reading(&fixture, 16, 8);
+    fixture.machines.set_floor(Some(6 * GIB));
+    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)), Admission::Waiting { ahead: 0 });
 
-    assert_eq!(fixture.machines.admit(ask("b", 1, StartedBy::Person)), Admission::Waiting { ahead: 0 });
+    fixture.machines.set_floor(None);
+    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)), Admission::Admitted);
 }
 
 #[tokio::test]
 async fn a_withdrawn_start_leaves_the_line() {
-    let (_fake, fixture) = faked();
+    let (_fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 4);
-    fixture.machines.admit(ask("first", 1, StartedBy::Automatic));
+    for key in ["first", "second", "third"] {
+        fixture.machines.admit(ask(key, 1, StartedBy::Automatic));
+    }
     fixture.machines.withdraw("sessions", "first");
 
+    assert_eq!(fixture.machines.admit(ask("third", 1, StartedBy::Automatic)), Admission::Waiting { ahead: 1 });
     assert_eq!(fixture.machines.admit(ask("second", 1, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
+}
+
+#[tokio::test]
+async fn a_head_admitted_after_others_went_by_has_its_whole_patience_when_it_waits_again() {
+    let (fake, fixture, _pipe) = faked();
+    reading(&fixture, 16, 6);
+    fixture.machines.admit(ask("big", 4, StartedBy::Automatic));
+    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)), Admission::Admitted);
+    reading(&fixture, 16, 16);
+    assert_eq!(fixture.machines.admit(ask("big", 4, StartedBy::Automatic)), Admission::Admitted);
+
+    fake.clock.advance(Duration::from_secs(120));
+    reading(&fixture, 16, 6);
+    fixture.machines.admit(ask("big", 4, StartedBy::Automatic));
+
+    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)), Admission::Admitted);
+}
+
+#[tokio::test]
+async fn a_new_head_has_its_own_patience_once_the_one_before_it_withdrew() {
+    let (fake, fixture, _pipe) = faked();
+    reading(&fixture, 16, 6);
+    fixture.machines.admit(ask("big", 4, StartedBy::Automatic));
+    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)), Admission::Admitted);
+    fixture.machines.withdraw("sessions", "big");
+
+    fake.clock.advance(Duration::from_secs(120));
+    fixture.machines.admit(ask("other", 4, StartedBy::Automatic));
+
+    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)), Admission::Admitted);
 }

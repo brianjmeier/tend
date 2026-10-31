@@ -12,6 +12,9 @@ gcloud = "the manual lane isolates the TS daemon's gcloud config inside a temp h
 [tend-link]
 lane = "C7's card names the pipe's `Lane`: control, streams and bulk each ride their own connection"
 
+[tend-machines]
+lane = "D16's tests count every script run through a `Pipe` around C7's `FakePipe`, which forwards `open(m, Lane)`"
+
 [tend-daemon]
 lane = "R2 serves D10's far end on C7's `Lane`s, which P7 hands over at the link socket; `tend-daemon link <lane>` is that far command"
 github = "R2's catalog lists every compiled toolset by its crate, and T2's crate is `github` (tool `github.pulls`)"
