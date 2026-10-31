@@ -19,6 +19,7 @@ const NEAR_MODE: &str = "agents.mod";
 const AUTO_ON: SettingId = SettingId::from_static("agents.auto");
 const COLUMNS: SettingId = SettingId::from_static("plan.columns");
 const TOKEN: SettingId = SettingId::from_static("calendar.token");
+const CALENDAR: ToolsetId = ToolsetId::from_static("calendar");
 const CODER: ScarfId = ScarfId::from_static("coder");
 const HOME_GARDEN: GardenId = GardenId::from_static("g-one");
 const OTHER_GARDEN: GardenId = GardenId::from_static("g-two");
@@ -45,7 +46,7 @@ fn toolsets() -> Vec<Toolset> {
             settings: vec![SettingDecl { id: COLUMNS, label: "Columns".into(), default: json!({ "build": { "auto": false } }), control: Control::Json }],
             secrets: vec![],
         },
-        Toolset { id: ToolsetId::from_static("calendar"), tools: vec![], settings: vec![], secrets: vec![SecretDecl { id: TOKEN, label: "Calendar token".into() }] },
+        Toolset { id: CALENDAR, tools: vec![], settings: vec![], secrets: vec![SecretDecl { id: TOKEN, label: "Calendar token".into() }] },
     ]
 }
 
@@ -188,11 +189,11 @@ async fn a_place_the_setting_does_not_hold_is_refused_invalid_and_never_made() {
 async fn a_secret_given_in_home_is_read_back_never_printed_and_no_longer_a_sign_in_needed() {
     let s = settings().await;
     assert!(s.signins_needed().contains(&TOKEN));
-    assert!(s.secret(&TOKEN).is_none());
+    assert!(s.secret(&CALENDAR, &TOKEN).is_none());
 
     assert!(is_done(&s.write(Scope::Home, &TOKEN, &[], json!("sk-very-secret")).await));
 
-    let secret = s.secret(&TOKEN).expect("given");
+    let secret = s.secret(&CALENDAR, &TOKEN).expect("given");
     assert_eq!(secret.expose(), "sk-very-secret");
     assert!(!format!("{secret:?}").contains("sk-very-secret"));
     assert!(!s.signins_needed().contains(&TOKEN));
@@ -205,7 +206,7 @@ async fn clearing_a_secret_makes_it_a_sign_in_needed_again() {
 
     assert!(is_done(&s.write(Scope::Home, &TOKEN, &[], Value::Null).await));
 
-    assert!(s.secret(&TOKEN).is_none());
+    assert!(s.secret(&CALENDAR, &TOKEN).is_none());
     assert!(s.signins_needed().contains(&TOKEN));
 }
 
@@ -217,7 +218,7 @@ async fn a_secret_written_at_a_garden_is_refused_invalid_and_never_kept() {
 
     assert_eq!(kind, RefusalKind::Invalid);
     assert!(!why.contains("sk-garden-secret"), "the refusal repeats the secret: {why}");
-    assert!(s.secret(&TOKEN).is_none());
+    assert!(s.secret(&CALENDAR, &TOKEN).is_none());
 }
 
 #[tokio::test]
@@ -263,7 +264,7 @@ async fn a_choice_is_still_there_after_the_daemon_opens_its_state_again() {
     let s = settings_on(&fake.world).await;
 
     assert_eq!(chosen(&s, &HOME_GARDEN, &MODE), Some(json!("fast")));
-    assert_eq!(s.secret(&TOKEN).map(|t| t.expose().to_string()), Some("sk-kept".into()));
+    assert_eq!(s.secret(&CALENDAR, &TOKEN).map(|t| t.expose().to_string()), Some("sk-kept".into()));
 }
 
 #[tokio::test]

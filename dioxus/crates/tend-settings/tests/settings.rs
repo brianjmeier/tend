@@ -11,7 +11,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tend_sdk::testing::fixture;
 use tend_sdk::wire::Setting;
-use tend_sdk::{Answer, Control, Refusal, RefusalKind, Scarf, SecretDecl, SettingDecl, SettingId, SettingValue, Toolset};
+use tend_sdk::{Answer, Control, Refusal, RefusalKind, Scarf, SecretDecl, SettingDecl, SettingId, SettingValue, Toolset, ToolsetId};
 use tend_settings::{Scope, Settings};
 use tend_state::Writer;
 use tend_world::{FakeWorld, World};
@@ -29,6 +29,7 @@ fn decl(name: &str, default: Value, control: Control) -> SettingDecl {
 /// The hours tool's settings and its sign-in, and two scarves: one with a ruling of its own.
 fn declared() -> (Vec<Toolset>, Vec<Scarf>) {
     let mut hours = fixture::toolset(Vec::new());
+    hours.id = id("hours");
     hours.settings.push(decl("hours.zone", json!("UTC"), Control::Text));
     hours.settings.push(decl("hours.columns", json!({ "late": false, "early": true }), Control::Json));
     hours.secrets.push(SecretDecl { id: id("hours.token"), label: "Calendar token".to_owned() });
@@ -61,6 +62,17 @@ fn refusal(answer: Answer) -> (RefusalKind, String) {
         Answer::Refused(refusal) => (refusal.kind, refusal.why),
         other => panic!("expected a refusal, got {other:?}"),
     }
+}
+
+fn hours() -> ToolsetId {
+    id("hours")
+}
+
+fn toolset(name: &str, settings: &[&str]) -> Toolset {
+    let mut set = fixture::toolset(Vec::new());
+    set.id = id(name);
+    set.settings = settings.iter().map(|setting| decl(setting, json!("UTC"), Control::Text)).collect();
+    set
 }
 
 fn done(answer: Answer) {
@@ -204,17 +216,17 @@ async fn a_secret_is_given_in_home_alone_and_neither_its_answer_nor_its_debug_fo
     let fake = FakeWorld::new();
     let settings = open(&fake.world).await;
     let token: SettingId = id("hours.token");
-    assert_eq!(settings.secret(&token).map(|secret| secret.expose().to_owned()), None);
+    assert_eq!(settings.secret(&hours(), &token).map(|secret| secret.expose().to_owned()), None);
 
     let (kind, _) = refusal(settings.write(garden("billing"), &token, &[], json!("tok-garden")).await);
     assert_eq!(kind, RefusalKind::Invalid);
     let answer = settings.write(home(), &token, &[], json!("tok-123")).await;
 
     assert!(!format!("{answer:?}").contains("tok-123"), "the answer never repeats a secret");
-    let secret = settings.secret(&token).unwrap();
+    let secret = settings.secret(&hours(), &token).unwrap();
     assert_eq!(secret.expose(), "tok-123");
     assert!(!format!("{secret:?}").contains("tok-123"), "a secret never prints");
-    assert_eq!(settings.secret(&id("hours.zone")).map(|secret| secret.expose().to_owned()), None, "only a declared secret is a secret");
+    assert_eq!(settings.secret(&hours(), &id("hours.zone")).map(|secret| secret.expose().to_owned()), None, "only a declared secret is a secret");
 }
 
 #[tokio::test]
@@ -273,7 +285,7 @@ async fn choices_and_secrets_survive_a_restart() {
     let settings = open(&fake.world).await;
 
     assert_eq!(settings.read::<bool>(&id("billing"), &id("lander.squash")), Ok(false));
-    assert_eq!(settings.secret(&id("hours.token")).map(|secret| secret.expose().to_owned()), Some("tok-123".to_owned()));
+    assert_eq!(settings.secret(&hours(), &id("hours.token")).map(|secret| secret.expose().to_owned()), Some("tok-123".to_owned()));
 }
 
 #[tokio::test]
@@ -301,15 +313,14 @@ async fn a_setting_id_names_its_owner_or_the_load_is_refused() {
         assert!(refusal.why.contains(needle), "{}", refusal.why);
     };
 
-    let mut fence = fixture::toolset(Vec::new());
-    fence.settings.push(decl("fence.lander", json!({}), Control::Json));
-    refused(Settings::new(writer.clone(), &[fence], &[]), "fence");
-
-    let mut first = fixture::toolset(Vec::new());
-    first.settings.push(decl("hours.zone", json!("UTC"), Control::Text));
-    let mut again = fixture::toolset(Vec::new());
-    again.settings.push(decl("hours.zone", json!("GMT"), Control::Text));
-    refused(Settings::new(writer.clone(), &[first, again], &[]), "twice");
+    refused(Settings::new(writer.clone(), &[toolset("hours", &["fence.lander"])], &[]), "fence");
+    refused(Settings::new(writer.clone(), &[toolset("fence", &["fence.lander"])], &[]), "fence");
+    refused(Settings::new(writer.clone(), &[toolset("hours", &["calendar.zone"])], &[]), "namespace");
+    refused(Settings::new(writer.clone(), &[toolset("hours", &["hoursly.zone"])], &[]), "namespace");
+    refused(Settings::new(writer.clone(), &[toolset("hours", &["hours.zone"]), toolset("hours", &["hours.zone"])], &[]), "twice");
+    let mut twin = fixture::scarf("hours", &[], Vec::new());
+    twin.settings.push(decl("hours.zone", json!("GMT"), Control::Text));
+    refused(Settings::new(writer.clone(), &[toolset("hours", &["hours.zone"])], &[twin]), "twice");
 
     let mut lander = fixture::scarf("lander", &[], Vec::new());
     lander.settings.push(decl("scout.squash", json!(true), Control::Toggle));
@@ -317,12 +328,12 @@ async fn a_setting_id_names_its_owner_or_the_load_is_refused() {
 
     let mut own = fixture::scarf("lander", &[], Vec::new());
     own.settings.push(decl("lander.squash", json!(true), Control::Toggle));
-    assert!(Settings::new(writer, &[], &[own]).is_ok(), "a scarf declaring in its own namespace loads");
+    assert!(Settings::new(writer, &[toolset("hours", &["hours", "hours.zone"])], &[own]).is_ok(), "each declaring in its own namespace loads");
 }
 
 // traces: D14 keep "A secret is read only through secret()"
 #[tokio::test]
-async fn a_secret_is_read_only_through_secret_never_through_value_or_read() {
+async fn a_secret_is_read_only_through_secret_by_the_toolset_that_declared_it() {
     let fake = FakeWorld::new();
     let settings = open(&fake.world).await;
     let token: SettingId = id("hours.token");
@@ -332,5 +343,6 @@ async fn a_secret_is_read_only_through_secret_never_through_value_or_read() {
     let refused = settings.read::<String>(&id("billing"), &token).unwrap_err();
     assert_eq!(refused.kind, RefusalKind::Invalid);
     assert!(!refused.why.contains("tok-xyz"), "a refusal never repeats the secret: {}", refused.why);
-    assert_eq!(settings.secret(&token).map(|secret| secret.expose().to_owned()), Some("tok-xyz".to_owned()), "secret() is the one path");
+    assert_eq!(settings.secret(&id("plan"), &token), None, "another toolset reads none of it");
+    assert_eq!(settings.secret(&hours(), &token).map(|secret| secret.expose().to_owned()), Some("tok-xyz".to_owned()), "secret() is the one path");
 }

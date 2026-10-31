@@ -184,7 +184,7 @@ async fn home_and_garden_choices_and_a_secret_survive_a_handover_to_the_next_wri
 
     assert_eq!(next.read::<String>(&garden("g-1"), &setting("hours.zone")).unwrap(), "Europe/Paris");
     assert_eq!(next.read::<String>(&garden("g-2"), &setting("hours.zone")).unwrap(), "Asia/Tokyo");
-    assert_eq!(next.secret(&setting("hours.token")).unwrap().expose(), "t-123");
+    assert_eq!(next.secret(&"hours".parse().unwrap(), &setting("hours.token")).unwrap().expose(), "t-123");
     assert!(next.signins_needed().is_empty());
 }
 

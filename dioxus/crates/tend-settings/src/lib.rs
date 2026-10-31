@@ -1,7 +1,8 @@
 //! Declared settings and secrets: what each toolset and scarf declares, Home's choice of each and a
 //! garden's own, and the one write procedure every setting is changed through. A scarf's fence is a
 //! setting like any other, kept in Home alone (F9). A secret is a declared setting kept in Home and
-//! handed out only by `Settings::secret`. Every choice lives in the state document (D1).
+//! handed out only by `Settings::secret`, to the toolset that declared it. Every choice lives in the
+//! state document (D1).
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tend_sdk::wire::{Setting, closest};
-use tend_sdk::{Answer, Control, Done, GardenId, Refusal, RefusalKind, Scarf, ScarfId, SettingId, SettingValue, Toolset};
+use tend_sdk::{Answer, Control, Done, GardenId, Refusal, RefusalKind, Scarf, ScarfId, SettingId, SettingValue, Toolset, ToolsetId};
 use tend_state::{Change, Doc, Key, Writer};
 
 /// Where a choice is made: Home's, which every garden reads, or one garden's own.
@@ -43,6 +44,8 @@ struct Declared {
     control: Control,
     /// Chosen in Home alone: a fence or a secret.
     home_only: bool,
+    /// The toolset that declared it, the one reader of its secret.
+    toolset: Option<ToolsetId>,
 }
 
 pub struct Settings {
@@ -82,9 +85,9 @@ fn seen(doc: &Doc, at: &Scope, id: &SettingId, declared: &Declared) -> Option<Va
     }
 }
 
-/// Whether `id` names its owner: it is the scarf's id, or sits in the scarf's `<scarf>.` namespace.
-fn in_namespace(id: &SettingId, scarf: &ScarfId) -> bool {
-    id.as_str() == scarf.as_str() || id.as_str().starts_with(&format!("{scarf}."))
+/// Whether `id` names its owner: it is the owner's name, or sits in its `<owner>.` namespace.
+fn in_namespace(id: &SettingId, owner: &str) -> bool {
+    id.as_str().strip_prefix(owner).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// Whether `id` is a fence id (`fence` or `fence.…`), which only Tend declares.
@@ -92,15 +95,16 @@ fn is_fence(id: &SettingId) -> bool {
     id.as_str() == "fence" || id.as_str().starts_with("fence.")
 }
 
-/// Records one declaration, refusing a fence id, one outside `owner`'s namespace, or a second
-/// declaration of an id already taken.
-fn declare(into: &mut BTreeMap<SettingId, Declared>, id: &SettingId, decl: Declared, owner: Option<&ScarfId>) -> Result<(), Refusal> {
+/// Records one declaration by `owner` (kind and name: `("toolset", "hours")`), refusing a fence id,
+/// one outside the owner's namespace, or a second declaration of an id already taken.
+fn declare(into: &mut BTreeMap<SettingId, Declared>, id: &SettingId, decl: Declared, owner: (&str, &str)) -> Result<(), Refusal> {
     let refuse = |why| Refusal { kind: RefusalKind::Invalid, why };
+    let (kind, name) = owner;
     if is_fence(id) {
-        return Err(refuse(format!("{id} is a fence id, which only Tend declares, one per scarf")));
+        return Err(refuse(format!("the {kind} {name} declares {id}, a fence id, which only Tend declares, one per scarf")));
     }
-    if let Some(scarf) = owner.filter(|scarf| !in_namespace(id, scarf)) {
-        return Err(refuse(format!("the scarf {scarf} declares {id}, outside its own {scarf}. namespace")));
+    if !in_namespace(id, name) {
+        return Err(refuse(format!("the {kind} {name} declares {id}, outside its own {name}. namespace")));
     }
     match into.entry(id.clone()) {
         Entry::Vacant(slot) => {
@@ -116,46 +120,25 @@ impl Settings {
     ///
     /// # Errors
     ///
-    /// `Invalid`, naming the id, when a toolset or scarf declares a `fence.` id, a scarf declares an
-    /// id outside its own namespace, or one id is declared twice: no declaration quietly takes over
+    /// `Invalid`, naming the id, when a toolset or scarf declares a `fence.` id or an id outside its
+    /// own namespace, or one id is declared twice: no declaration quietly takes over
     /// a fence or another owner's setting, and no load is settled by whichever declaration loaded
     /// first.
     pub fn new(writer: Arc<Writer>, toolsets: &[Toolset], scarves: &[Scarf]) -> Result<Settings, Refusal> {
         let mut declared = BTreeMap::new();
-        for set in toolsets {
-            for decl in &set.settings {
-                declare(
-                    &mut declared,
-                    &decl.id,
-                    Declared { label: decl.label.clone(), default: decl.default.clone(), control: decl.control.clone(), home_only: false },
-                    None,
-                )?;
+        let owners = toolsets
+            .iter()
+            .map(|set| (("toolset", set.id.as_str()), Some(&set.id), &set.settings, &set.secrets))
+            .chain(scarves.iter().map(|scarf| (("scarf", scarf.id.as_str()), None, &scarf.settings, &scarf.secrets)));
+        for (owner, toolset, settings, secrets) in owners {
+            for decl in settings {
+                let kept =
+                    Declared { label: decl.label.clone(), default: decl.default.clone(), control: decl.control.clone(), home_only: false, toolset: None };
+                declare(&mut declared, &decl.id, kept, owner)?;
             }
-            for decl in &set.secrets {
-                declare(
-                    &mut declared,
-                    &decl.id,
-                    Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true },
-                    None,
-                )?;
-            }
-        }
-        for scarf in scarves {
-            for decl in &scarf.settings {
-                declare(
-                    &mut declared,
-                    &decl.id,
-                    Declared { label: decl.label.clone(), default: decl.default.clone(), control: decl.control.clone(), home_only: false },
-                    Some(&scarf.id),
-                )?;
-            }
-            for decl in &scarf.secrets {
-                declare(
-                    &mut declared,
-                    &decl.id,
-                    Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true },
-                    Some(&scarf.id),
-                )?;
+            for decl in secrets {
+                let kept = Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true, toolset: toolset.cloned() };
+                declare(&mut declared, &decl.id, kept, owner)?;
             }
         }
         for scarf in scarves {
@@ -165,6 +148,7 @@ impl Settings {
                     default: Value::Null,
                     control: Control::Json,
                     home_only: true,
+                    toolset: None,
                 });
             }
         }
@@ -172,7 +156,8 @@ impl Settings {
     }
 
     /// The setting that holds `scarf`'s fence: the programs it may run, the credential kinds allowed
-    /// per program, and the providers it must never reach. `None` for a scarf id too long to name one.
+    /// per program, and the providers it must never reach. C2's setting grammar holds `fence.` before
+    /// every scarf id, so this is `None` for no scarf.
     pub fn fence_of(scarf: &ScarfId) -> Option<SettingId> {
         SettingId::parse(format!("fence.{scarf}")).ok()
     }
@@ -277,16 +262,21 @@ impl Settings {
         }
     }
 
-    /// The secret `id`, once the person has given it.
-    pub fn secret(&self, id: &SettingId) -> Option<Secret> {
-        self.declared.get(id).filter(|declared| declared.control == Control::Secret)?;
-        let doc = self.writer.watch().borrow().clone();
-        chosen(&doc, &Scope::Home, id)?.as_str().map(|text| Secret(text.to_owned()))
+    /// The secret `id`, once the person has given it, for the toolset `by` that declared it; any
+    /// other reader gets none.
+    pub fn secret(&self, by: &ToolsetId, id: &SettingId) -> Option<Secret> {
+        self.declared.get(id).filter(|declared| declared.control == Control::Secret && declared.toolset.as_ref() == Some(by))?;
+        self.given(id)
     }
 
     /// The declared secrets nobody has given yet: the sign-ins a tool still needs.
     pub fn signins_needed(&self) -> Vec<SettingId> {
-        self.declared.iter().filter(|(id, declared)| declared.control == Control::Secret && self.secret(id).is_none()).map(|(id, _)| id.clone()).collect()
+        self.declared.iter().filter(|(id, declared)| declared.control == Control::Secret && self.given(id).is_none()).map(|(id, _)| id.clone()).collect()
+    }
+
+    fn given(&self, id: &SettingId) -> Option<Secret> {
+        let doc = self.writer.watch().borrow().clone();
+        chosen(&doc, &Scope::Home, id)?.as_str().map(|text| Secret(text.to_owned()))
     }
 
     fn closest(&self, id: &SettingId) -> Vec<String> {
