@@ -6557,6 +6557,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-isolate"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-line"
 version = "0.0.0"
 dependencies = [
