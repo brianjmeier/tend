@@ -524,3 +524,131 @@ async fn on_git_branch_tracking_the_agent_sets_never_stops_a_push_or_a_squash() 
     assert_eq!(bench.tip(&remote, "refs/heads/feat/track"), squashed.to_string());
     assert_eq!(worktrees.release(&wt).await, Released::Removed);
 }
+
+// Step 1, fourth pass, after the cards say P6 ignores every clone config key off its allowlist and
+// hands git only the entries it checked (86ec49d68): what an agent writes to its clone's config
+// never signs, monitors or names T13's squash and never turns the fetch `release` reads after T13's
+// push; a `commondir` planted in the clone or a `config.worktree` planted beside a worktree is
+// refused by name, for push and squash alike, and nothing reaches the remote.
+
+impl Bench {
+    fn program(&self, name: &str, marks: &Path, exit: u8) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(marks).expect("a marks folder");
+        let script = self.path(name);
+        std::fs::write(&script, format!("#!/bin/sh\ntouch '{}/{name}'\nexit {exit}\n", marks.display())).expect("a program");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("an executable program");
+        script
+    }
+
+    fn signed(&self, at: &Path, commit: &str) -> (String, String) {
+        let both = self.git(at, &["log", "-1", "--format=%an <%ae>%n%cn <%ce>", commit]);
+        let (author, committer) = both.split_once('\n').expect("two lines");
+        (author.to_owned(), committer.to_owned())
+    }
+}
+
+#[tokio::test]
+async fn on_git_an_identity_the_agent_writes_never_names_the_squash() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/who").await;
+    bench.commit(&wt.path, "one");
+    std::fs::write(wt.path.join("two"), "two").expect("a file");
+    bench.git(&wt.path, &["add", "."]);
+    bench.git(&wt.path, &["commit", "--author=Head Author <head@example.com>", "-m", "two"]);
+    bench.git(&wt.path, &["config", "user.name", "Planted"]);
+    bench.git(&wt.path, &["config", "user.email", "planted@example.com"]);
+
+    let squashed = git.squash(&wt.path, &branch("main"), "one and two").await.expect("the squash");
+
+    let (author, committer) = bench.signed(&wt.path, &squashed.to_string());
+    assert_eq!(author, "Head Author <head@example.com>");
+    assert_eq!(committer, "Head Author <head@example.com>");
+}
+
+#[tokio::test]
+async fn on_git_signing_and_an_fsmonitor_the_agent_writes_never_run_on_a_push_or_a_squash() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/sign").await;
+    bench.commit(&wt.path, "one");
+    let first = bench.commit(&wt.path, "two");
+    let marked = bench.path("marks");
+    let gpg = bench.program("gpg", &marked, 1);
+    let monitor = bench.program("fsmonitor", &marked, 0);
+    bench.git(&wt.path, &["config", "commit.gpgSign", "true"]);
+    bench.git(&wt.path, &["config", "gpg.program", gpg.to_str().expect("utf-8")]);
+    bench.git(&wt.path, &["config", "core.fsmonitor", monitor.to_str().expect("utf-8")]);
+
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+    let squashed = git.squash(&wt.path, &branch("main"), "one and two").await.expect("the squash");
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: lease(&first) }).await.expect("the squash lands under its lease");
+
+    assert_eq!(marks(&marked), Vec::<String>::new());
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/sign"), squashed.to_string());
+}
+
+#[tokio::test]
+async fn on_git_a_url_rewrite_the_agent_writes_never_turns_the_fetch_release_reads() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/fetch").await;
+    let work = bench.commit(&wt.path, "work");
+    let decoy = bench.bare("decoy.git");
+    let key = format!("url.{}.insteadOf", decoy.display());
+    bench.git(&wt.path, &["config", &key, remote.as_str()]);
+
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+    let released = worktrees.release(&wt).await;
+
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/fetch"), work);
+    assert_eq!(released, Released::Removed);
+}
+
+#[tokio::test]
+async fn on_git_a_config_worktree_the_agent_plants_refuses_push_and_squash_by_name() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/planted").await;
+    bench.commit(&wt.path, "work");
+    let marked = bench.path("marks");
+    let hooks = bench.hooks(&marked);
+    bench.git(&wt.path, &["config", "extensions.worktreeConfig", "true"]);
+    let planted = format!("[core]\n\thooksPath = {}\n", hooks.display());
+    std::fs::write(bench.admin(&wt.path).join("config.worktree"), planted).expect("config.worktree planted");
+
+    let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
+    let squashed = git.squash(&wt.path, &branch("main"), "squashed").await;
+
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("config.worktree")), "{pushed:?}");
+    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains("config.worktree")), "{squashed:?}");
+    assert!(bench.fails(Path::new(remote.as_str()), &["rev-parse", "--verify", "refs/heads/feat/planted"]), "the push landed");
+    assert_eq!(marks(&marked), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn on_git_a_commondir_planted_in_the_clone_refuses_push_and_squash_by_name() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/common").await;
+    bench.commit(&wt.path, "work");
+    let elsewhere = bench.path("elsewhere");
+    std::fs::create_dir_all(&elsewhere).expect("a folder");
+    bench.git(&elsewhere, &["init", "--initial-branch=feat/common"]);
+    bench.commit(&elsewhere, "theirs");
+    let planted = format!("{}\n", elsewhere.join(".git").display());
+    std::fs::write(bench.clone_of(&wt.path).join("commondir"), planted).expect("commondir planted");
+
+    let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
+    let squashed = git.squash(&wt.path, &branch("main"), "squashed").await;
+
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("commondir")), "{pushed:?}");
+    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains("commondir")), "{squashed:?}");
+    assert!(bench.fails(Path::new(remote.as_str()), &["rev-parse", "--verify", "refs/heads/feat/common"]), "the push landed");
+}
