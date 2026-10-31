@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWorld, Garden, McpCall, fixture};
+use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWords, FakeWorld, Garden, McpCall, fixture};
 use tend_sdk::{
     Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Judgment, Listed, MachineId, McpTools, MonitorSpec, OwnerState,
-    Refusal, RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
+    Refusal, RefusalKind, RosterEntry, Said, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, Told, ToolListing, Verb, Verbs, Verdict, When,
+    Words, Work, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -78,6 +79,36 @@ fn a_session_the_roster_lists_again_has_not_ended() {
 
     assert!(!lookup.ended(&SessionRef::new("s-1")));
     assert!(!lookup.ended(&SessionRef::new("quiet-heron")));
+}
+
+fn said(line: &str, answered: Option<&str>) -> Said {
+    Said { line: line.to_owned(), answered: answered.map(str::to_owned), at: FakeWorld::START }
+}
+
+#[tokio::test]
+async fn a_listed_session_is_told_the_persons_lines_oldest_first_and_one_told_nothing_answers_nothing() {
+    let roster = FakeRoster::new(vec![entry("s-1", "quiet-heron", None), entry("s-2", "loud-crow", None)]);
+    let words = FakeWords::new(roster);
+
+    words.say(&session("s-1"), said("Deploy the billing page.", Some("Which page goes first?")));
+    words.say(&session("s-1"), said("Then tell me.", None));
+
+    let lines = vec![said("Deploy the billing page.", Some("Which page goes first?")), said("Then tell me.", None)];
+    assert_eq!(words.told(&session("s-1")).await, Ok(Told { brief: None, said: lines }));
+    assert_eq!(words.told(&session("s-2")).await, Ok(Told::default()));
+}
+
+#[tokio::test]
+async fn what_an_ended_session_was_told_is_gone_and_a_session_never_listed_is_unknown_naming_the_closest() {
+    let roster = FakeRoster::new(vec![entry("s-1", "quiet-heron", None), entry("s-2", "loud-crow", None)]);
+    let words = FakeWords::new(roster.clone());
+    words.say(&session("s-2"), said("Deploy the billing page.", None));
+
+    roster.remove(&session("s-2"));
+
+    let kind = |told: Result<Told, Refusal>| told.err().map(|refusal| refusal.kind);
+    assert_eq!(kind(words.told(&session("s-2")).await), Some(RefusalKind::Gone));
+    assert_eq!(kind(words.told(&session("s-11")).await), Some(RefusalKind::Unknown { closest: vec!["s-1".to_owned()] }));
 }
 
 // traces: C5 keep "matches ids only"

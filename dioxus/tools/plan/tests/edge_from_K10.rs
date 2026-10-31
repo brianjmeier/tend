@@ -19,7 +19,7 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Branch, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, Done, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName,
-    Roster, ScarfId, SessionId, SettingId, SettingValue, Store, StoreFault, ToolId, Toolset, View, Work, run_tool,
+    Roster, ScarfId, SessionId, SettingId, SettingValue, Store, StoreFault, Told, ToolId, Toolset, View, Work, run_tool,
 };
 
 const PLAN_TOOLS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
@@ -199,6 +199,9 @@ impl tend_sdk::Host for Runtime {
     fn setting(&self, _: &Cx, id: &SettingId) -> Option<SettingValue> {
         let declared = self.tools.settings.iter().find(|s| &s.id == id)?;
         Some(SettingValue { chosen: None, default: declared.default.clone() })
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Unreachable, why: "not in this test".to_owned() })).boxed()
     }
     fn roster(&self) -> Arc<Roster> {
         Arc::default()

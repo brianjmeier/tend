@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Done, GardenId, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle as Verdicted, Store, StoreFault, ToolId, View, Work, run_tool,
+    ScarfId, SessionId, SettingId, SettingValue, Settle as Verdicted, Store, StoreFault, Told, ToolId, View, Work, run_tool,
 };
 
 #[derive(Default)]
@@ -123,6 +123,9 @@ impl Host for Plans {
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
         work
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
     }
     fn roster(&self) -> Arc<Roster> {
         Arc::default()

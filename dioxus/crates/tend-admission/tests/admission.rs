@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tend_admission::{Admission, admit, listing, reach_held, reach_session};
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, Garden, fixture};
+use tend_sdk::testing::{FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, Garden, fixture};
 use tend_sdk::{
     Admit, Answer, Call, Caller, Done, Hand, Held, OwnerState, RefusalKind, Roster, RosterEntry, Scarf, ScarfBook, SessionId, SessionRef, ToolId, Verdict,
     WorkState,
@@ -86,6 +86,7 @@ fn a_verdict_is_admitted_only_from_a_scarf_that_picks_it_on_the_real_cx() {
         admit: Arc::new(Admission::new(roster.watch(), Arc::new(book()))),
         judge: judge.clone(),
         sessions: Arc::new(FakeLookup::new(roster.clone())),
+        words: Arc::new(FakeWords::new(roster.clone())),
         repo: Arc::new(FakeRepo::default()),
         verbs: Arc::new(FakeVerbs::answering(done())),
     };

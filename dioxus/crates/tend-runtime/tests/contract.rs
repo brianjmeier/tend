@@ -12,7 +12,7 @@ use serde_json::json;
 use tend_repo::FakeRepo;
 use tend_runtime::{RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::contract::{self, Bench};
-use tend_sdk::testing::{FakeJudge, FakeRoster, FakeVerbs, FakeWorld};
+use tend_sdk::testing::{FakeJudge, FakeRoster, FakeVerbs, FakeWords, FakeWorld};
 use tend_sdk::{Admit, Admitted, BoxFuture, Call, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfId, Toolset};
 
 /// Admission as far as the scenarios need it: a session calls only what its scarf picks.
@@ -33,8 +33,9 @@ struct OnRuntime {
 }
 
 fn runtime(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> OnRuntime {
-    let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
-    let ports = ports(Arc::new(Picks(scarves.clone())), Arc::new(FakeJudge::answering(allow())), &FakeRoster::new(Vec::new()), &FakeRepo::default(), verbs);
+    let (verbs, roster) = (Arc::new(FakeVerbs::answering(done("acted", json!(true)))), FakeRoster::new(Vec::new()));
+    let words = Arc::new(FakeWords::new(roster.clone()));
+    let ports = ports(Arc::new(Picks(scarves.clone())), Arc::new(FakeJudge::answering(allow())), &roster, &FakeRepo::default(), verbs, words);
     let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports);
     OnRuntime { runtime, minted: AtomicU64::new(0) }
 }

@@ -16,7 +16,7 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Branch, CommitId, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, Toolset, View, Work, run_tool,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, Toolset, View, Work, run_tool,
 };
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -206,6 +206,9 @@ impl tend_sdk::Host for Runtime {
     }
     fn setting(&self, _: &Cx, _: &SettingId) -> Option<SettingValue> {
         None
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Unreachable, why: "not in this test".to_owned() })).boxed()
     }
     fn roster(&self) -> Arc<Roster> {
         Arc::default()

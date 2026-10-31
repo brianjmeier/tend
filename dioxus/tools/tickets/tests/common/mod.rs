@@ -9,7 +9,7 @@ use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Bytes, HttpResponse, Method, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, View, Work, run_tool,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, View, Work, run_tool,
 };
 
 pub const LINEAR: &str = "https://api.linear.app/graphql";
@@ -125,6 +125,9 @@ impl Host for Tickets {
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
         work
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
     }
     fn roster(&self) -> Arc<Roster> {
         Arc::default()

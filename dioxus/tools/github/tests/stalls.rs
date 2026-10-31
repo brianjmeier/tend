@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::{Clock, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, Roster, ScarfId,
-    SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Tool, ToolId, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, View, Work, run_tool,
 };
 
 /// GitHub that answers its scripted answers, then stops answering.
@@ -128,6 +128,9 @@ impl Host for OneTool {
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
         work
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
     }
     fn roster(&self) -> Arc<Roster> {
         Arc::default()

@@ -1,7 +1,7 @@
 //! The daemon's shared session types and the ports that cross daemon modules, so no module waits on
 //! another to learn them: the sessions module fills the roster, owner state and lookup; the
 //! registry fills the scarf book; admission, the gate and the runtime fill `Admit`, `Judge` and
-//! `Checker`; the daemon root builds `McpTools` and `Verbs`.
+//! `Checker`; the daemon root builds `McpTools`, `Verbs` and `Words`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -121,6 +121,30 @@ pub trait SessionLookup: Send + Sync {
     fn get(&self, id: &SessionId) -> Option<RosterEntry> {
         self.watch().borrow().get(id).cloned()
     }
+}
+
+/// What a session was told by those it works for: the brief it was started with, none when the
+/// person started it, and each line the person typed in it, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Told {
+    pub brief: Option<Brief>,
+    pub said: Vec<Said>,
+}
+
+/// One line the person typed, whole, with the agent message it answered when one came between it
+/// and the line before. Mail, agent text and a program's task notices are never a line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    pub line: String,
+    pub answered: Option<String>,
+    pub at: At,
+}
+
+/// What each live session was told.
+pub trait Words: Send + Sync {
+    /// A session that has ended is refused `Gone`, one the roster never listed `Unknown`, naming
+    /// the closest it lists.
+    fn told(&self, session: &SessionId) -> BoxFuture<'_, Result<Told, Refusal>>;
 }
 
 /// The compiled scarves and tools: each scarf by its id, and the input each tool takes, which

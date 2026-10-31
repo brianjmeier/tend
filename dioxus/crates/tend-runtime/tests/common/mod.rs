@@ -14,7 +14,7 @@ use futures::future::{poll_fn, ready};
 use serde_json::{Value, json};
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, fixture};
+use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::{Admit, Answer, Caller, Done, Hand, Judge, Refusal, RefusalKind, Rule, Scarf, ScarfId, Tool, Toolset, Verdict};
 
 pub fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
@@ -64,13 +64,14 @@ pub struct Bed {
     pub roster: FakeRoster,
     pub repo: FakeRepo,
     pub verbs: Arc<FakeVerbs>,
+    pub words: Arc<FakeWords>,
     pub runtime: Runtime,
 }
 
 /// The ports a runtime takes, over `admit`, `judge`, an empty roster, a repository serving
-/// nothing yet and verbs that answer `verbs`.
-pub fn ports(admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, roster: &FakeRoster, repo: &FakeRepo, verbs: Arc<FakeVerbs>) -> Ports {
-    Ports { admit, judge, sessions: Arc::new(FakeLookup::new(roster.clone())), repo: Arc::new(repo.clone()), verbs }
+/// nothing yet, verbs that answer `verbs` and what each session was told, as `words` has it.
+pub fn ports(admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, roster: &FakeRoster, repo: &FakeRepo, verbs: Arc<FakeVerbs>, words: Arc<FakeWords>) -> Ports {
+    Ports { admit, judge, sessions: Arc::new(FakeLookup::new(roster.clone())), repo: Arc::new(repo.clone()), verbs, words }
 }
 
 /// A runtime over a fake world, admitting every call and judging each with `judge`; every verb
@@ -86,9 +87,10 @@ pub fn bed_of(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judging: Option<Scarf
     let judge = Arc::new(judge);
     let (roster, repo) = (FakeRoster::new(Vec::new()), FakeRepo::default());
     let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
-    let ports = ports(admit.clone(), judge.clone(), &roster, &repo, verbs.clone());
+    let words = Arc::new(FakeWords::new(roster.clone()));
+    let ports = ports(admit.clone(), judge.clone(), &roster, &repo, verbs.clone(), words.clone());
     let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves, judging).unwrap(), ports);
-    Bed { fake, admit, judge, roster, repo, verbs, runtime }
+    Bed { fake, admit, judge, roster, repo, verbs, words, runtime }
 }
 
 /// Where a test's log lines go.

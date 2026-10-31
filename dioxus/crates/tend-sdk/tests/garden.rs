@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::{Value, json};
-use tend_sdk::testing::{Drawn, Garden, HandedOff, Mailed, Rendered, Squashed, fixture};
+use tend_sdk::testing::{Drawn, FakeWorld, Garden, HandedOff, Mailed, Rendered, Squashed, fixture};
 use tend_sdk::wire::{AnsweredBy, AskOption, Asker, Heading, Question, Setting, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
-    Outcome, Push, Refusal, RefusalKind, Report, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Tool, ToolId, Toolset,
-    Verdict, View, When, Work, WorkState,
+    Outcome, Push, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Told, Tool, ToolId,
+    Toolset, Verdict, View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -187,6 +187,19 @@ async fn a_started_session_joins_the_roster_in_its_starters_garden_under_the_ses
     assert_eq!(roster.get(&by_tend).unwrap().parent, None, "Tend is no session, so what it starts has no parent");
     let mailed = planner.mail(by_planner.clone(), "The hour is nine.".to_owned()).await;
     assert_eq!(mailed, Answer::Done(Done::new("mailed", by_planner.as_str())));
+}
+
+#[tokio::test]
+async fn a_session_was_told_the_brief_it_was_started_with_and_the_lines_the_person_typed_there() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    planner.start(&scarf("helper"), Brief::new("Say the hour.")).await;
+    let helper = garden.record().starts[0].session.clone();
+    let said = Said { line: "Say it in my zone.".to_owned(), answered: Some("Which zone do you mean?".to_owned()), at: FakeWorld::START };
+
+    garden.words().say(&helper, said.clone());
+
+    assert_eq!(planner.told(&helper).await, Ok(Told { brief: Some(Brief::new("Say the hour.")), said: vec![said] }));
 }
 
 #[tokio::test]

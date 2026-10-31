@@ -4,7 +4,7 @@
 //! deadline and names the step it waits on, and a panic ends only its own run. The runtime also
 //! fills C5's `Checker`: the gate's question goes to the scarf R2 names to answer judge events.
 //! The verbs other modules own go to the ports R2 hands in: pushes to the repository from the
-//! pusher's worktree, everything else to `Verbs`.
+//! pusher's worktree, everything else to `Verbs`; what a session was told comes from `Words`.
 
 mod checker;
 mod host;
@@ -17,7 +17,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tend_repo::Repo;
 use tend_sdk::world::World;
-use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, RuleId, SessionLookup, ToolId, Verbs};
+use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, RuleId, SessionLookup, ToolId, Verbs, Words};
 
 pub use runs::RunId;
 pub use tables::{RuleTable, ToolTable};
@@ -36,6 +36,7 @@ pub struct Ports {
     pub sessions: Arc<dyn SessionLookup>,
     pub repo: Arc<dyn Repo>,
     pub verbs: Arc<dyn Verbs>,
+    pub words: Arc<dyn Words>,
 }
 
 /// The rule runtime. Cloning it shares the one runtime.

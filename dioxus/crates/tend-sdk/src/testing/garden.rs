@@ -17,11 +17,11 @@ use tend_wire::next::{
 use tend_world::{Branch, FakeWorld, MachineId, Push};
 
 use super::contract::Bench;
-use super::{FakeRoster, id, lock};
+use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
     BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema, SettingValue, Settle,
-    Store, StoreFault, Tool, ToolId, Toolset, Verdict, Work, run_tool,
+    Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -110,6 +110,7 @@ struct Grounds {
     /// `Control::Secret`.
     settings: BTreeMap<SettingId, (Value, Control)>,
     roster: FakeRoster,
+    words: FakeWords,
     minted: AtomicU64,
     state: Mutex<State>,
 }
@@ -141,8 +142,9 @@ impl Garden {
         let tools = toolsets.into_iter().enumerate().flat_map(|(set, toolset)| toolset.tools.into_iter().map(move |tool| (tool.id(), (set, tool)))).collect();
         let scarves = scarves.into_iter().map(|scarf| (scarf.id.clone(), scarf)).collect();
         let roster = FakeRoster::new(Vec::new());
+        let words = FakeWords::new(roster.clone());
         let grounds =
-            Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, settings, roster, minted: AtomicU64::new(0), state: Mutex::default() };
+            Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, settings, roster, words, minted: AtomicU64::new(0), state: Mutex::default() };
         Garden { grounds: Arc::new(grounds) }
     }
 
@@ -155,6 +157,12 @@ impl Garden {
     /// start, each in its starter's garden under the session that started it, if one did.
     pub fn roster(&self) -> &FakeRoster {
         &self.grounds.roster
+    }
+
+    /// What each session on the roster was told, as every `Cx` of the garden reads it: the brief a
+    /// session its Tendies started was started with, and each line a test says the person typed.
+    pub fn words(&self) -> &FakeWords {
+        &self.grounds.words
     }
 
     /// A new session wearing `scarf`, and the `Cx` it acts in.
@@ -337,6 +345,7 @@ impl Grounds {
             state: WorkState::Idle,
             parent,
         });
+        self.words.brief(&session, brief.clone());
         let done = Done::new("started", session.as_str());
         lock(&self.state).record.starts.push(Started { by: cx.caller().who.clone(), session, scarf: scarf.clone(), brief });
         Answer::Done(done)
@@ -486,6 +495,10 @@ impl Host for Grounds {
 
     fn roster(&self) -> Arc<Roster> {
         self.roster.roster()
+    }
+
+    fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        self.words.told(session)
     }
 }
 

@@ -13,8 +13,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec,
-    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, Verb,
-    Verdict, View, Work, run_tool,
+    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId,
+    Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -274,6 +274,10 @@ impl Host for RunHost {
 
     fn roster(&self) -> Arc<Roster> {
         self.inner.ports.sessions.watch().borrow().clone()
+    }
+
+    fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        self.stepped(format!("reading what {session} was told"), self.inner.ports.words.told(session))
     }
 }
 

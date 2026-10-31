@@ -1,5 +1,5 @@
-//! What a tool or rule reads through the real `Cx`: declared settings and secrets, its store, and
-//! every session on the roster, whatever its garden.
+//! What a tool or rule reads through the real `Cx`: declared settings and secrets, its store, every
+//! session on the roster, whatever its garden, and what each session was told.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -8,8 +8,8 @@ use common::*;
 use futures::FutureExt;
 use futures::future::ready;
 use serde_json::{Value, json};
-use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Control, Event, EventKind, MachineId, Outcome, RosterEntry, Scarf, SecretDecl, SettingDecl, Toolset, WorkState};
+use tend_sdk::testing::{FakeJudge, FakeWorld, fixture};
+use tend_sdk::{Control, Event, EventKind, MachineId, Outcome, RosterEntry, Said, Scarf, SecretDecl, SettingDecl, Toolset, WorkState};
 
 fn setting(name: &str, default: Value) -> SettingDecl {
     SettingDecl { id: id(name), label: name.to_owned(), default, control: Control::Json }
@@ -86,4 +86,22 @@ fn a_tool_reads_every_session_whatever_its_garden_as_the_sessions_port_has_them_
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("roster.read"), json!({})));
 
     assert_eq!(answer, done("sessions", json!([["s-1", "garden"], ["s-2", "elsewhere"]])));
+}
+
+#[test]
+fn a_tool_reads_what_another_session_was_told_as_the_words_port_has_it() {
+    let reads = fixture::tool("told.read", |cx, _| {
+        async move {
+            let told = cx.told(&id("s-2")).await.unwrap();
+            done("lines", json!(told.said.iter().map(|said| said.line.as_str()).collect::<Vec<_>>()))
+        }
+        .boxed()
+    });
+    let bed = bed(vec![reads], vec![scarf("worker", &["told.read"], vec![])], FakeJudge::answering(allow()));
+    bed.roster.put(session_of("elsewhere", "s-2"));
+    bed.words.say(&id("s-2"), Said { line: "Merge it once CI is green.".to_owned(), answered: None, at: FakeWorld::START });
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("told.read"), json!({})));
+
+    assert_eq!(answer, done("lines", json!(["Merge it once CI is green."])));
 }

@@ -13,7 +13,7 @@ use serde_json::json;
 use tend_admission::Admission;
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeJudge, FakeLookup, FakeRoster, FakeVerbs, Garden, fixture};
+use tend_sdk::testing::{FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, Garden, fixture};
 use tend_sdk::{Answer, Caller, Done, Hand, MachineId, RefusalKind, RosterEntry, Toolset, Verdict, WorkState, World};
 
 fn id<T: FromStr>(text: &str) -> T
@@ -57,6 +57,7 @@ fn a_verdict_is_admitted_only_from_a_session_whose_scarf_picks_the_verdict_tools
         admit: Arc::new(Admission::new(roster.watch(), book)),
         judge: judge.clone(),
         sessions: Arc::new(FakeLookup::new(roster.clone())),
+        words: Arc::new(FakeWords::new(roster.clone())),
         repo: Arc::new(FakeRepo::default()),
         verbs: Arc::new(FakeVerbs::answering(Answer::Done(Done::new("handed", "on")))),
     };

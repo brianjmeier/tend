@@ -16,7 +16,7 @@ use futures::{FutureExt, poll};
 use serde_json::{Value, json};
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, fixture};
+use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::wire::Control;
 use tend_sdk::{
     Answer, Caller, CheckId, Done, EventKind, Gated, GatedCall, Hand, Judgment, MachineId, Outcome, Refusal, RefusalKind, RosterEntry, Scarf, SettingDecl,
@@ -75,6 +75,7 @@ fn bench(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judging: Option<&str>, jud
         admit: admit.clone(),
         judge: judge.clone(),
         sessions: Arc::new(FakeLookup::new(roster.clone())),
+        words: Arc::new(FakeWords::new(roster.clone())),
         repo: Arc::new(FakeRepo::default()),
         verbs: verbs.clone(),
     };

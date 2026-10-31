@@ -26,7 +26,9 @@ use tend_programs::Program;
 use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::{Answer, Caller, Checker, GatedCall, McpTools, Roster, Scarf, SessionId, SessionLookup, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict};
+use tend_sdk::{
+    Answer, Caller, Checker, GatedCall, McpTools, Roster, Scarf, SessionId, SessionLookup, Told, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict, Words,
+};
 use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
 use tend_wire::r#gen::{permissions, sessions as wire};
@@ -157,7 +159,14 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let checker = Arc::new(RuntimeChecker::default());
     let gate = Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone());
     let admit = Admission::new(roster.clone(), book.clone());
-    let ports = Ports { admit: Arc::new(admit), judge: Arc::new(gate), sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
+    let ports = Ports {
+        admit: Arc::new(admit),
+        judge: Arc::new(gate),
+        sessions: sessions.clone(),
+        repo: parts.repo,
+        verbs: Arc::new(Unwired),
+        words: Arc::new(Untold),
+    };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
     let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), rules, ports);
     let asked = runtime.checker();
@@ -267,6 +276,16 @@ impl Verbs for Unwired {
             Verb::Monitor(_) => "a monitor waits on D23",
         };
         futures::future::ready(Answer::Refused(unwired(owner))).boxed()
+    }
+}
+
+/// What a session was told: the brief its record keeps (D11) and the person's lines in its
+/// conversation (D5), which R2 does not compose yet.
+struct Untold;
+
+impl Words for Untold {
+    fn told(&self, _session: &SessionId) -> BoxFuture<'_, Result<Told, Refusal>> {
+        futures::future::ready(Err(unwired("what a session was told waits on D11 and D5"))).boxed()
     }
 }
 

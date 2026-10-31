@@ -10,7 +10,7 @@ use tend_wire::next::{Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, Refusa
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{BoxFuture, Brief, MonitorSpec, Roster, Settle, ToolId, Work};
+use crate::{BoxFuture, Brief, MonitorSpec, Roster, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +72,8 @@ pub trait Host: Send + Sync {
     fn setting(&self, cx: &Cx, id: &SettingId) -> Option<SettingValue>;
     /// Every session, as the roster has it now.
     fn roster(&self) -> Arc<Roster>;
+    /// What `session` was told, as the daemon's `Words` port has it.
+    fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>>;
 }
 
 /// The context a tool or rule runs in. It has no cancellation signal to opt into: a cancelled run
@@ -263,6 +265,17 @@ impl Cx {
     /// its parent.
     pub fn roster(&self) -> Arc<Roster> {
         self.host.roster()
+    }
+
+    /// What `session` was told by those it works for: the brief it was started with, none when the
+    /// person started it, and each line the person typed in it, whole, with the agent message it
+    /// answered, oldest first; never mail, agent text or a task notice.
+    ///
+    /// # Errors
+    ///
+    /// `Gone` for a session that has ended, `Unknown`, naming the closest, for one no session holds.
+    pub async fn told(&self, session: &SessionId) -> Result<Told, Refusal> {
+        self.host.told(session).await
     }
 
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes. `p.to`

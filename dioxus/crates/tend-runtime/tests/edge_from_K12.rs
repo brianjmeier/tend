@@ -14,7 +14,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_repo::{Branch, CommitId, FakeRepo, RefName, Remote, Repo};
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, fixture};
+use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::{
     Answer, Brief, Caller, Condition, Control, Cx, Done, Hand, Judgment, MachineId, Push, Refusal, RefusalKind, RosterEntry, Scarf, SettingDecl, TOOL_DEADLINE,
     Tool, ToolId, Toolset, Verb, Verdict, WorkState,
@@ -110,6 +110,7 @@ impl Edge {
             admit: self.admit.clone(),
             judge: self.judge.clone(),
             sessions: Arc::new(FakeLookup::new(self.roster.clone())),
+            words: Arc::new(FakeWords::new(self.roster.clone())),
             repo: Arc::new(self.repo.clone()),
             verbs: self.verbs.clone(),
         };

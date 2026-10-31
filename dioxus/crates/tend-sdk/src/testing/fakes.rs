@@ -8,13 +8,13 @@ use futures::FutureExt;
 use futures::channel::oneshot;
 use futures::future::{pending, ready};
 use serde_json::Value;
-use tend_wire::next::{Answer, CheckId, Hand, Refusal, RefusalKind, SessionId};
+use tend_wire::next::{Answer, CheckId, Hand, Refusal, RefusalKind, SessionId, closest};
 use tokio::sync::watch;
 
 use super::lock;
 use crate::{
-    Admit, Admitted, BoxFuture, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId,
-    ToolListing, Verb, Verbs, Verdict,
+    Admit, Admitted, BoxFuture, Brief, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, Roster, RosterEntry, Said, SessionLookup, SessionRef, Told,
+    ToolId, ToolListing, Verb, Verbs, Verdict, Words,
 };
 
 /// The roster a test writes: every watcher sees each change.
@@ -86,6 +86,43 @@ impl SessionLookup for FakeLookup {
     fn ended(&self, r: &SessionRef) -> bool {
         lock(&self.asked).push(r.clone());
         self.roster.roster().find(r).is_none() && lock(&self.roster.ended).find(r).is_some()
+    }
+}
+
+/// What each session on a `FakeRoster` was told, as a test says it.
+pub struct FakeWords {
+    roster: FakeRoster,
+    told: Mutex<BTreeMap<SessionId, Told>>,
+}
+
+impl FakeWords {
+    pub fn new(roster: FakeRoster) -> FakeWords {
+        FakeWords { roster, told: Mutex::default() }
+    }
+
+    /// The person types `said` in `session`, after every line before it.
+    pub fn say(&self, session: &SessionId, said: Said) {
+        lock(&self.told).entry(session.clone()).or_default().said.push(said);
+    }
+
+    /// `session` was started with `brief`.
+    pub(super) fn brief(&self, session: &SessionId, brief: Brief) {
+        lock(&self.told).entry(session.clone()).or_default().brief = Some(brief);
+    }
+}
+
+impl Words for FakeWords {
+    fn told(&self, session: &SessionId) -> BoxFuture<'_, Result<Told, Refusal>> {
+        let roster = self.roster.roster();
+        let told = if roster.get(session).is_some() {
+            Ok(lock(&self.told).get(session).cloned().unwrap_or_default())
+        } else if lock(&self.roster.ended).get(session).is_some() {
+            Err(Refusal { kind: RefusalKind::Gone, why: format!("{session} has ended") })
+        } else {
+            let closest = closest(session.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
+            Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session {session} is on the roster") })
+        };
+        ready(told).boxed()
     }
 }
 

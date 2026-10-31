@@ -15,7 +15,7 @@ use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::{Branch, CommitId, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, View, Work,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, View, Work,
 };
 use unblock::{Holder, ItemId, Rung, StuckReason, WorkRef};
 
@@ -90,6 +90,9 @@ impl tend_sdk::Host for Asks {
     }
     fn setting(&self, _: &Cx, _: &SettingId) -> Option<SettingValue> {
         None
+    }
+    fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
+        futures::future::ready(Err(Refusal { kind: RefusalKind::Unreachable, why: "not in this test".to_owned() })).boxed()
     }
     fn roster(&self) -> Arc<Roster> {
         Arc::default()
