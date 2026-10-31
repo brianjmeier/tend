@@ -9,7 +9,11 @@ use serde_json::{Value, json};
 use tend_sdk::world::Method;
 use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Schema, Tool, ToolId};
 
-use crate::{BODY_AT_MOST, Edit, FindQuery, Gate, MergeHow, PrRef, PrState, Rulings, Standing, Verdict, clip, gates, owes, reviewer_source, tail};
+use crate::report::{Filed, ReportIn, outcomes};
+use crate::{
+    BODY_AT_MOST, Edit, FindQuery, FixOutcome, Gate, MergeHow, PrRef, PrState, ReviewOutcome, Rulings, Standing, Verdict, clip, gates, owes, reviewer_source,
+    tail,
+};
 
 /// How much of a check's output `pr.logs` and of a text `pr.attach` keeps: its tail.
 const LOG_TAIL: usize = 20_000;
@@ -304,8 +308,7 @@ async fn merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Res
 async fn request_review(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
     let ReviewersIn { pr, reviewers } = parse("pr.request_review", input)?;
     let pr = scope(rulings, &pr)?;
-    // shortcut: the gate's allow does not reach a tool's `Cx` yet, so a words verdict counts only once C5 hands it here.
-    let source = reviewer_source(&cx.caller().who, None, rulings, pr.number, &reviewers).map_err(Answer::Refused)?;
+    let source = reviewer_source(&cx.caller().who, cx.checked(), rulings, pr.number, &reviewers).map_err(Answer::Refused)?;
     rest(client, Method::Post, &pr.pull("/requested_reviewers"), Some(json!({ "reviewers": reviewers }))).await?;
     Ok(Done::new("requested", reviewers).with("source", source))
 }
@@ -396,6 +399,31 @@ async fn progress(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> 
     Ok(Done::new("comment", comment))
 }
 
+/// Keeps `input` as the caller's report on its PR, replacing the one it filed before.
+fn report<O: DeserializeOwned + Serialize>(cx: &Cx, rulings: &Rulings, verb: &str, input: Value) -> Result<Done, Answer> {
+    let ReportIn::<O> { pr, outcome, why } = parse(verb, input)?;
+    let pr = scope(rulings, &pr)?;
+    let by = cx.caller().who.clone();
+    if !matches!(by, Hand::Session(_)) {
+        return Err(refused(RefusalKind::Denied, format!("only the session doing the work files its report; {} is not one", hand_words(&by))));
+    }
+    let outcome = json!(outcome);
+    let filed = Filed { by, outcome: outcome.clone(), why, at: cx.world().clock.wall() };
+    let key = format!("{}:{}", pr.key("report"), hand_words(&filed.by));
+    let mut replaces = None;
+    cx.store()
+        .update(&key, &mut |slot| {
+            replaces = slot.as_ref().map(|kept| kept["outcome"].clone());
+            *slot = Some(json!(filed));
+        })
+        .map_err(|_| refused(RefusalKind::Gone, "the report could not be kept: the call ended"))?;
+    let done = Done::new("filed", outcome).with("pr", pr.number);
+    Ok(match replaces {
+        Some(was) => done.with("replaces", was),
+        None => done,
+    })
+}
+
 async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
     let rulings = Rulings::read(cx)?;
     let client = github::client(cx);
@@ -453,6 +481,8 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.attach" => attach(&rulings, &client, input).await,
         "pr.claim" => claim(cx, &rulings, input),
         "pr.progress" => progress(cx, &rulings, &client, input).await,
+        "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
+        "pr.report_review" => report::<ReviewOutcome>(cx, &rulings, verb, input),
         "pr.owes" => {
             let OwesIn { pr, standing } = parse(verb, input)?;
             let pr = scope(&rulings, &pr)?;
@@ -546,6 +576,11 @@ fn input_of(verb: &str) -> Schema {
             &[],
         ),
         "pr.gates" => schema("What the PR does not meet yet to land, and to leave draft.", json!({}), &[]),
+        "pr.report_fix" | "pr.report_review" => schema(
+            "File where your work on the PR stands: one of the outcomes your work files, and why. A later report replaces your earlier one.",
+            json!({ "outcome": { "enum": outcomes(verb) }, "why": text }),
+            &["outcome", "why"],
+        ),
         _ => Schema(json!({ "type": "object" })),
     }
 }

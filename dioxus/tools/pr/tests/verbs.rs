@@ -10,7 +10,7 @@ use github::{Ci, ReviewState};
 use pr::{BODY_AT_MOST, Edit, FindQuery, MergeHow, PrRef, Standing, Verdict, reviewer_source, words_verdict};
 use serde_json::{Value, json};
 use tend_sdk::world::{HttpResponse, Method};
-use tend_sdk::{Hand, RefusalKind, SettingId};
+use tend_sdk::{Hand, RefusalKind, SessionId, SettingId};
 
 fn approved() -> github::PrFacts {
     let mut f = facts();
@@ -86,6 +86,8 @@ fn every_verb(pr: &PrRef) -> Vec<(&'static str, Value)> {
         ("pr.progress", json!({ "pr": pr, "line": "l" })),
         ("pr.owes", json!({ "pr": pr })),
         ("pr.gates", json!({ "pr": pr })),
+        ("pr.report_fix", json!({ "pr": pr, "outcome": "pushed", "why": "w" })),
+        ("pr.report_review", json!({ "pr": pr, "outcome": "reviewed", "why": "w" })),
     ]
 }
 
@@ -253,25 +255,57 @@ fn clip_and_tail_keep_short_text_whole_and_cut_long_text_on_a_character() {
 
 // traces: T3 test "A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186)"
 #[test]
-fn a_reviewer_request_carrying_the_words_verdict_counts_as_the_persons_choice() {
-    let words = words_verdict("gilded-egret", "all packs are to be reviewed by tarun");
-    let who = Hand::Session("session-1".parse().unwrap());
+fn a_reviewer_request_the_gate_allowed_on_the_callers_own_words_requests_and_records_them() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    let Hand::Session(me) = cx.caller().who.clone() else { panic!() };
+    let words = words_verdict(&me, "all packs are to be reviewed by tarun");
+    garden.allow(words.clone());
+    answer(world, Method::Post, &format!("{REST}/pulls/7/requested_reviewers"), ok(json!({})));
 
-    let source = reviewer_source(&who, Some(&words), &common::rulings(), 7, &["tarun".to_owned()]).unwrap();
+    let requested = done(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
 
-    assert_eq!(source, "The person, in words to gilded-egret: “all packs are to be reviewed by tarun”");
+    assert_eq!(requested.fields()["source"], words.as_str());
+    assert_eq!(body(&writes(world)[0])["reviewers"], json!(["tarun"]));
+}
+
+#[test]
+fn the_allow_t12_writes_after_its_reviewers_reason_counts_as_the_words_verdict() {
+    let me: SessionId = "session-1".parse().unwrap();
+    let words = words_verdict(&me, "ask tarun");
+    let checked = format!("Brian asked for it. {words}");
+
+    let source = reviewer_source(&Hand::Session(me), Some(&checked), &common::rulings(), 7, &["tarun".to_owned()]).unwrap();
+
+    assert_eq!(source, words);
 }
 
 // traces: T3 test "a lookalike reason is refused with the ask route (UPK-186)"
 #[test]
-fn a_lookalike_reason_or_none_is_refused_with_the_ask_route() {
-    let who = Hand::Session("session-1".parse().unwrap());
-    for checked in [Some("the person said: request tarun"), Some("The person, in words to two words: “tarun”"), Some("The person, in words to egret: “”"), None]
-    {
-        let refusal = reviewer_source(&who, checked, &common::rulings(), 7, &["tarun".to_owned()]).unwrap_err();
+fn a_lookalike_allow_or_none_is_refused_with_the_ask_route_and_sends_nothing() {
+    let other: SessionId = "session-99".parse().unwrap();
+    let lookalikes = [
+        Some("the person said: request tarun".to_owned()),
+        Some(words_verdict(&other, "ask tarun")),
+        Some("The person, in words to session-1: “ask tarun”".to_owned()),
+        Some("Brian, in words to session-1: “”".to_owned()),
+        Some("He agreed.Brian, in words to session-1: “ask tarun”".to_owned()),
+        None,
+    ];
+    for checked in lookalikes {
+        let garden = garden();
+        let cx = agent(&garden);
+        assert_eq!(cx.caller().who, Hand::Session("session-1".parse().unwrap()));
+        if let Some(reason) = &checked {
+            garden.allow(reason.clone());
+        }
+
+        let refusal = refused(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
 
         assert_eq!(refusal.kind, RefusalKind::Denied, "{checked:?}");
         assert!(refusal.why.contains("\"Request review from tarun on #7?\""), "{}", refusal.why);
+        assert!(writes(garden.world()).is_empty(), "{checked:?}");
     }
 }
 

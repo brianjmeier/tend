@@ -1,10 +1,12 @@
 //! PR verbs any scarf picks: find, view, diff, logs, edit, reply, review, merge, close, request
-//! review, dismiss, attach, claim and the progress comment edited in place, each scoped to the
-//! person's managed repositories and the named PR's own threads, reviews and comments; plus what a
-//! PR owes and whether it may land. The toolset is GitHub's (T2) with these verbs added, so every
-//! verb's GitHub call is charged to its one budget: a root lists this toolset in place of T2's.
+//! review, dismiss, attach, claim, the progress comment edited in place and the report of a fix or
+//! a review, each scoped to the person's managed repositories and the named PR's own threads,
+//! reviews and comments; plus what a PR owes and whether it may land. The toolset is GitHub's (T2)
+//! with these verbs added, so every verb's GitHub call is charged to its one budget: a root lists
+//! this toolset in place of T2's.
 
 mod owed;
+mod report;
 mod rulings;
 mod text;
 mod verbs;
@@ -13,14 +15,15 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Answer, Cx, Hand, Refusal, RefusalKind, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, Cx, Hand, Refusal, RefusalKind, SessionId, Tool, ToolId, Toolset};
 
 pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes};
+pub use report::{FixOutcome, ReviewOutcome};
 pub use rulings::Rulings;
 pub use text::{BODY_AT_MOST, clip, tail};
 
 /// Every verb this toolset adds to T2's.
-pub const VERBS: [&str; 16] = [
+pub const VERBS: [&str; 18] = [
     "pr.find",
     "pr.view",
     "pr.diff",
@@ -37,6 +40,8 @@ pub const VERBS: [&str; 16] = [
     "pr.progress",
     "pr.owes",
     "pr.gates",
+    "pr.report_fix",
+    "pr.report_review",
 ];
 
 fn id(name: &str) -> ToolId {
@@ -181,19 +186,31 @@ pub async fn owed(cx: &Cx, pr: &PrRef, standing: &Standing) -> Answer {
     call(cx, "pr.owes", json!({ "pr": pr, "standing": standing })).await
 }
 
+/// Files where the caller's fix of the PR stands.
+pub async fn report_fix(cx: &Cx, pr: &PrRef, outcome: FixOutcome, why: &str) -> Answer {
+    call(cx, "pr.report_fix", json!({ "pr": pr, "outcome": outcome, "why": why })).await
+}
+
+/// Files where the caller's review of the PR stands.
+pub async fn report_review(cx: &Cx, pr: &PrRef, outcome: ReviewOutcome, why: &str) -> Answer {
+    call(cx, "pr.report_review", json!({ "pr": pr, "outcome": outcome, "why": why })).await
+}
+
 /// What the PR does not meet yet (`gates` over its facts read now).
 pub async fn gated(cx: &Cx, pr: &PrRef) -> Answer {
     call(cx, "pr.gates", json!({ "pr": pr })).await
 }
 
-/// How the gate's allow reads when the person's own typed words in the calling session name the
-/// reviewers it requests; `reviewer_source` reads it back.
-pub fn words_verdict(callsign: &str, quote: &str) -> String {
-    format!("The person, in words to {callsign}: “{quote}”")
+const WORDS: &str = "Brian, in words to ";
+
+/// How the gate's allow cites the person's own typed words in `session`: T12's form for a heard
+/// `Said`, written after its reviewer's reason. `reviewer_source` reads it back.
+pub fn words_verdict(session: &SessionId, quote: &str) -> String {
+    format!("{WORDS}{session}: “{quote}”")
 }
 
 /// Whose choice a reviewer request is: the person's own press, their reviewer rule naming every
-/// login, or their words in the calling session, as the gate's allow (`checked`) says in
+/// login, or their words in the caller's own session, as the gate's allow (`checked`) cites them in
 /// `words_verdict`'s form.
 ///
 /// # Errors
@@ -206,7 +223,9 @@ pub fn reviewer_source(who: &Hand, checked: Option<&str>, rulings: &Rulings, pr:
     if !reviewers.is_empty() && reviewers.iter().all(|login| rulings.reviewers.contains(login)) {
         return Ok("the person's reviewer rule".to_owned());
     }
-    if let Some(words) = checked.filter(|reason| is_words_verdict(reason)) {
+    if let (Hand::Session(me), Some(reason)) = (who, checked)
+        && let Some(words) = words_in(reason, me)
+    {
         return Ok(words.to_owned());
     }
     let why = format!(
@@ -216,8 +235,10 @@ pub fn reviewer_source(who: &Hand, checked: Option<&str>, rulings: &Rulings, pr:
     Err(Refusal { kind: RefusalKind::Denied, why })
 }
 
-fn is_words_verdict(reason: &str) -> bool {
-    let Some(rest) = reason.strip_prefix("The person, in words to ") else { return false };
-    let Some((callsign, quote)) = rest.split_once(": “") else { return false };
-    !callsign.is_empty() && !callsign.contains(char::is_whitespace) && quote.len() > "”".len() && quote.ends_with('”')
+/// The words verdict that ends `reason`, whole or after a sentence, citing `me`'s session.
+fn words_in<'a>(reason: &'a str, me: &SessionId) -> Option<&'a str> {
+    let (at, _) = reason.match_indices(WORDS).find(|(at, _)| *at == 0 || reason[..*at].ends_with(". "))?;
+    let words = &reason[at..];
+    let (session, quote) = words[WORDS.len()..].split_once(": “")?;
+    (session == me.as_str() && quote.len() > "”".len() && quote.ends_with('”')).then_some(words)
 }
