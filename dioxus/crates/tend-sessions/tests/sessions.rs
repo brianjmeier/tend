@@ -12,11 +12,11 @@ use futures::FutureExt;
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Pinned, Setup};
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, TurnEvent, WindowName};
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
-use tend_sdk::{Held, SessionLookup, SessionRef};
+use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
 use tend_state::Writer;
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
-use tend_wire::next::{GardenId, Hand, RegionId, RoleName, ScarfId, SessionId, WorkState};
+use tend_wire::next::{GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SessionId, WorkState};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
 use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
 
@@ -55,9 +55,9 @@ fn after(at: At, by: Duration) -> At {
     at.checked_add(by).unwrap()
 }
 
-/// A coder of the `home` garden, on the ladder that serves coders.
+/// A coder of the `home` garden that Tend started, on the ladder that serves coders.
 fn coder(brief: &str) -> SpawnSpec {
-    SpawnSpec { scarf: scarf("coder"), garden: garden("home"), parent: None, program: None, credential: None, brief: brief.to_owned() }
+    SpawnSpec { scarf: scarf("coder"), garden: garden("home"), by: Hand::Tend, program: None, credential: None, brief: Some(Brief::new(brief)) }
 }
 
 /// A reviewer, which no ladder serves, so it names what it runs on.
@@ -65,10 +65,10 @@ fn reviewer(parent: &SessionId) -> SpawnSpec {
     SpawnSpec {
         scarf: scarf("reviewer"),
         garden: garden("home"),
-        parent: Some(parent.clone()),
+        by: Hand::Session(parent.clone()),
         program: Some(ProgramName::parse("claude-code").unwrap()),
         credential: Some(Credential::Own),
-        brief: "check it".to_owned(),
+        brief: Some(Brief::new("check it")),
     }
 }
 
@@ -410,13 +410,16 @@ async fn a_delegated_child_is_in_its_supervisors_tree_from_the_spawn_and_reaches
     bench.turns.send(quits.clone(), TurnEvent::Started);
     settle().await;
     let seen = bench.sessions.get(&SessionRef::from(&quits)).map(|view| (view.scarf, view.state));
-    bench.sessions.end(&cancelled, EndReason::Cancelled { by: Hand::Session(supervisor.clone()) }).await;
+    bench.sessions.cancel(&Hand::Session(supervisor.clone()), &cancelled, "not needed".to_owned()).await.unwrap();
     bench.sessions.end(&quits, EndReason::Quit { last_words: Some("I could not find the file".to_owned()) }).await;
 
     assert_eq!(tree, vec![quits.clone(), cancelled.clone()]);
     assert_eq!(seen, Some((scarf("reviewer"), SessionState::Working)));
     let report = |id: &SessionId| bench.sessions.get(&SessionRef::from(id)).map(|view| (view.parent, view.ending));
-    assert_eq!(report(&cancelled), Some((Some(supervisor.clone()), Some(EndReason::Cancelled { by: Hand::Session(supervisor.clone()) }))));
+    assert_eq!(
+        report(&cancelled),
+        Some((Some(supervisor.clone()), Some(EndReason::Cancelled { by: Hand::Session(supervisor.clone()), why: "not needed".to_owned() })))
+    );
     assert_eq!(report(&quits), Some((Some(supervisor), Some(EndReason::Quit { last_words: Some("I could not find the file".to_owned()) }))));
     let orphan = bench.sessions.spawn(reviewer(&cancelled)).await;
     assert!(matches!(orphan, Err(Refused::NoSession(_))), "a child of an ended session: {orphan:?}");
@@ -546,7 +549,7 @@ async fn a_session_the_daemon_stopped_has_its_own_state_and_is_never_ended_or_fa
     let revived = bench.apply(&id, Event::Revived).await;
 
     assert_eq!((stopped, revived), (Ok(SessionState::StoppedByDaemon), Ok(SessionState::Resting)));
-    assert_eq!(entry.state, WorkState::Idle, "a stop the daemon made reads as resting, never stalled or done");
+    assert_eq!(entry.state, WorkState::StoppedByDaemon, "a stop the daemon made reads as its own, never a rest, a stall or work done");
     assert_eq!((bench.view(&id).ending, bench.view(&id).ended), (None, None));
 }
 
@@ -677,4 +680,61 @@ async fn a_spawn_d6_holds_is_refused_in_d6s_words_and_starts_nothing() {
 
     assert!(matches!(&refused, Err(Refused::Held(refusal)) if refusal.why.contains("stranger")), "{refused:?}");
     assert_eq!(bench.sessions.storage().live, 0);
+}
+
+// D11's description: "the record keeps the hand that started the session beside its parent (a Tendy or Tend starts one with no parent), any other hand is refused `Denied`, and a session that has ended already is `Gone`"
+#[tokio::test]
+async fn only_the_hand_that_started_a_session_ends_it_and_one_already_ended_is_gone() {
+    let bench = Bench::new().await;
+    let supervisor = bench.spawn(coder("supervise")).await;
+    let child = bench.spawn(reviewer(&supervisor)).await;
+    let started_by_tend = bench.spawn(coder("work")).await;
+
+    let by_another = bench.sessions.cancel(&Hand::Person, &child, "mine now".to_owned()).await;
+    let by_itself = bench.sessions.cancel(&Hand::Session(child.clone()), &child, "done".to_owned()).await;
+    let by_tend = bench.sessions.cancel(&Hand::Tend, &started_by_tend, "retired".to_owned()).await;
+    let by_its_starter = bench.sessions.cancel(&Hand::Session(supervisor.clone()), &child, "retired".to_owned()).await;
+    let again = bench.sessions.cancel(&Hand::Session(supervisor.clone()), &child, "again".to_owned()).await;
+    let unknown = bench.sessions.cancel(&Hand::Tend, &SessionId::parse("s-id-9").unwrap(), "who".to_owned()).await;
+
+    let kind = |answer: &Result<Ended, tend_wire::next::Refusal>| answer.as_ref().err().map(|refusal| refusal.kind.clone());
+    assert_eq!((kind(&by_another), kind(&by_itself)), (Some(RefusalKind::Denied), Some(RefusalKind::Denied)));
+    assert_eq!((by_tend, by_its_starter), (Ok(Ended::Archived { kept: Vec::new() }), Ok(Ended::Archived { kept: Vec::new() })));
+    assert_eq!(kind(&again), Some(RefusalKind::Gone));
+    assert_eq!(kind(&unknown), Some(RefusalKind::Unknown { closest: vec![supervisor.to_string()] }));
+    assert_eq!(bench.view(&supervisor).parent, None, "Tend starts a session with no parent");
+    assert_eq!(bench.view(&child).ending, Some(EndReason::Cancelled { by: Hand::Session(supervisor), why: "retired".to_owned() }));
+}
+
+// D11's description: "`ended` answers from its slim ended rows, by id or callsign"
+#[tokio::test]
+async fn ended_names_a_session_that_ended_by_id_or_callsign_until_its_archive_is_swept() {
+    let bench = Bench::new().await;
+    let (live, ended) = (bench.spawn(coder("work")).await, bench.spawn(coder("done")).await);
+    let callsign = SessionRef::new(bench.view(&ended).callsign);
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+
+    let before = [&SessionRef::from(&ended), &callsign, &SessionRef::from(&live), &SessionRef::new("s-never")].map(|r| bench.sessions.ended(r));
+    bench.sessions.sweep(after(bench.now(), 8 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+
+    assert_eq!(before, [true, true, false, false]);
+    assert!(!bench.sessions.ended(&SessionRef::from(&ended)) && !bench.sessions.ended(&callsign), "a swept session is no longer ended, only unknown");
+}
+
+// D11's description: "keeps the brief each session was started with for C5's `Words`"
+#[tokio::test]
+async fn the_brief_a_session_was_started_with_is_kept_none_when_the_person_started_it_and_an_ended_ones_is_gone() {
+    let bench = Bench::new().await;
+    let briefed = bench.spawn(coder("check the refund timing")).await;
+    let typed = bench.spawn(SpawnSpec { by: Hand::Person, brief: None, ..coder("") }).await;
+    let ended = bench.spawn(coder("done")).await;
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+
+    let bench = bench.restart().await;
+
+    assert_eq!(bench.sessions.brief(&briefed), Ok(Some(Brief::new("check the refund timing"))));
+    assert_eq!(bench.sessions.brief(&typed), Ok(None));
+    assert_eq!(bench.sessions.brief(&ended).map_err(|refusal| refusal.kind), Err(RefusalKind::Gone));
+    let unknown = bench.sessions.brief(&SessionId::parse("s-id-7").unwrap()).map_err(|refusal| refusal.kind);
+    assert_eq!(unknown, Err(RefusalKind::Unknown { closest: vec![briefed.to_string(), typed.to_string()] }));
 }

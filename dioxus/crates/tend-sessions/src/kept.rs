@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tend_programs::{Credential, CredentialName, Effort, ModelId, ProgramName, Route};
+use tend_programs::Route;
 use tend_repo::{Branch, Remote};
 use tend_state::{Key, KeyError};
 use tend_terminal::PaneId;
@@ -36,12 +36,9 @@ pub enum EndReason {
     /// Its work is done, and this is its report.
     Reported(String),
     /// It ended without a report: its program quit, with its last words when it had any.
-    Quit {
-        last_words: Option<String>,
-    },
-    Cancelled {
-        by: Hand,
-    },
+    Quit { last_words: Option<String> },
+    /// The hand that started it ended it, saying why.
+    Cancelled { by: Hand, why: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +49,8 @@ pub(crate) struct Record {
     pub(crate) scarf: ScarfId,
     pub(crate) garden: GardenId,
     pub(crate) parent: Option<SessionId>,
+    /// The hand that started it, the one hand that may cancel it.
+    pub(crate) by: Hand,
     pub(crate) state: SessionState,
     /// Moves on with every transition, so a stale read is told apart.
     pub(crate) version: u64,
@@ -59,9 +58,9 @@ pub(crate) struct Record {
     pub(crate) handed_to: Option<RoleName>,
     pub(crate) born: At,
     pub(crate) ended: Option<At>,
-    pub(crate) home: KeptRoute,
-    pub(crate) route: KeptRoute,
-    pub(crate) left_from: Option<KeptRoute>,
+    pub(crate) home: Route,
+    pub(crate) route: Route,
+    pub(crate) left_from: Option<Route>,
     pub(crate) holdings: Vec<KeptHolding>,
     pub(crate) ending: Option<EndReason>,
     pub(crate) resume: Option<String>,
@@ -104,45 +103,6 @@ pub(crate) fn archive(id: &SessionId) -> Result<Key, KeyError> {
 /// What the session was asked at spawn, written once in a part of its own.
 pub(crate) fn brief(id: &SessionId) -> Result<Key, KeyError> {
     key(BRIEF, id)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct KeptRoute {
-    program: ProgramName,
-    credential: KeptCredential,
-    model: Option<ModelId>,
-    effort: Option<Effort>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-enum KeptCredential {
-    Home(CredentialName),
-    Tag(CredentialName),
-    Own,
-}
-
-impl From<&Route> for KeptRoute {
-    fn from(route: &Route) -> KeptRoute {
-        let credential = match &route.credential {
-            Credential::Home(name) => KeptCredential::Home(name.clone()),
-            Credential::Tag(name) => KeptCredential::Tag(name.clone()),
-            Credential::Own => KeptCredential::Own,
-        };
-        KeptRoute { program: route.program.clone(), credential, model: route.model.clone(), effort: route.effort.clone() }
-    }
-}
-
-impl From<&KeptRoute> for Route {
-    fn from(kept: &KeptRoute) -> Route {
-        let credential = match &kept.credential {
-            KeptCredential::Home(name) => Credential::Home(name.clone()),
-            KeptCredential::Tag(name) => Credential::Tag(name.clone()),
-            KeptCredential::Own => Credential::Own,
-        };
-        Route { program: kept.program.clone(), credential, model: kept.model.clone(), effort: kept.effort.clone() }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

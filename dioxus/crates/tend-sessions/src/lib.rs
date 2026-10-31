@@ -17,10 +17,10 @@ use std::time::Duration;
 use futures::StreamExt;
 use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
 use tend_programs::{Credential, ProgramName, ResumeToken, Route, TurnEvent, TurnEvents};
-use tend_sdk::{Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
+use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{CommitFault, Doc, KeyError, Writer};
 use tend_terminal::{PaneFault, Terminal};
-use tend_wire::next::{GardenId, Refusal, RoleName, ScarfId, SessionId, WorkState};
+use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState, closest};
 use tend_worktrees::{Released, Worktree, Worktrees};
 use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
@@ -28,7 +28,7 @@ use tokio::sync::watch;
 pub use kept::{EndReason, Holding};
 pub use table::{Event, EventKind, SessionState, TABLE, lifecycle};
 
-use kept::{KeptHolding, KeptRoute, Record, Row};
+use kept::{KeptHolding, Record, Row};
 
 /// What R2 hands the sessions module.
 pub struct Parts {
@@ -42,16 +42,17 @@ pub struct Parts {
     pub turns: Arc<dyn TurnEvents>,
 }
 
-/// A session to start: what it wears, where it works, who started it, what it runs on (as D6's
-/// `resolve_spawn` takes it) and what it is asked.
+/// A session to start: what it wears, where it works, the hand that starts it (a session starts
+/// it as its child), what it runs on (as D6's `resolve_spawn` takes it) and what it is asked, none
+/// when the person starts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpawnSpec {
     pub scarf: ScarfId,
     pub garden: GardenId,
-    pub parent: Option<SessionId>,
+    pub by: Hand,
     pub program: Option<ProgramName>,
     pub credential: Option<Credential>,
-    pub brief: String,
+    pub brief: Option<Brief>,
 }
 
 /// A session as anyone reads it.
@@ -188,6 +189,11 @@ fn all<T: serde::de::DeserializeOwned + Send + Sync + 'static>(doc: &Doc, folder
         .collect()
 }
 
+/// Whether `id` ended and keeps its slim row, until its archive is swept.
+fn has_ended(doc: &Doc, id: &SessionId) -> bool {
+    matches!(kept::ended(id).map(|key| doc.get::<Row>(&key)), Ok(Ok(Some(_))))
+}
+
 /// The live record of `id`, if it lives.
 fn live(doc: &Doc, id: &SessionId) -> Result<Option<Record>, Refused> {
     Ok(doc.get::<Record>(&kept::live(id)?)?.map(|record| (*record).clone()))
@@ -198,9 +204,8 @@ fn work_state(record: &Record) -> WorkState {
         SessionState::Working => WorkState::Working { verb: "working".to_owned() },
         SessionState::Stalled => WorkState::Stalled { silent_for: record.stalled_for.unwrap_or_default() },
         SessionState::HandedOff | SessionState::Archived => WorkState::Done { handed_to: record.handed_to.clone() },
-        // shortcut: C2's WorkState has no word for a session the daemon stopped, so it reads as
-        // resting; upgrade once C2 gains one (contract request).
-        SessionState::Resting | SessionState::StoppedByDaemon => WorkState::Idle,
+        SessionState::StoppedByDaemon => WorkState::StoppedByDaemon,
+        SessionState::Resting => WorkState::Idle,
     }
 }
 
@@ -278,10 +283,7 @@ impl Sessions {
 
     /// The id `r` names: a session's own id, else the live or ended session it is the callsign of.
     fn resolve(doc: &Doc, r: &SessionRef) -> Option<SessionId> {
-        let known = |id: &SessionId| {
-            matches!(kept::live(id).map(|key| doc.get::<Record>(&key)), Ok(Ok(Some(_))))
-                || matches!(kept::ended(id).map(|key| doc.get::<Row>(&key)), Ok(Ok(Some(_))))
-        };
+        let known = |id: &SessionId| matches!(kept::live(id).map(|key| doc.get::<Record>(&key)), Ok(Ok(Some(_)))) || has_ended(doc, id);
         let by_id = SessionId::parse(r.as_str()).ok().filter(known);
         by_id.or_else(|| {
             let live = all::<Record>(doc, kept::LIVE).into_iter().find(|record| record.callsign == r.as_str()).map(|record| record.id.clone());
@@ -295,29 +297,35 @@ impl Sessions {
         let route = self.models.resolve_spawn(&s.scarf, s.program.clone(), s.credential.clone()).map_err(Refused::Held)?;
         let id = SessionId::parse(format!("s-{}", self.w.ids.mint())).map_err(|error| Refused::Unwritten(error.to_string()))?;
         let born = self.w.clock.wall();
+        let parent = match &s.by {
+            Hand::Session(parent) => Some(parent.clone()),
+            _ => None,
+        };
         self.write(|doc| {
-            if let Some(parent) = &s.parent
+            if let Some(parent) = &parent
                 && live(doc, parent)?.is_none()
             {
                 return Err(Refused::NoSession(SessionRef::from(parent)));
             }
             let callsign = callsign::mint(&id, &Self::taken(doc));
-            doc.put(kept::brief(&id)?, &s.brief)?;
-            let home = KeptRoute::from(&route);
+            if let Some(brief) = &s.brief {
+                doc.put(kept::brief(&id)?, &brief.text)?;
+            }
             let record = Record {
                 id: id.clone(),
                 callsign,
                 scarf: s.scarf,
                 garden: s.garden,
-                parent: s.parent,
+                parent,
+                by: s.by,
                 state: SessionState::Resting,
                 version: 0,
                 stalled_for: None,
                 handed_to: None,
                 born,
                 ended: None,
-                route: home.clone(),
-                home,
+                route: route.clone(),
+                home: route,
                 left_from: None,
                 holdings: Vec::new(),
                 ending: None,
@@ -347,9 +355,9 @@ impl Sessions {
             handed_to: record.handed_to.clone(),
             born: record.born,
             ended: record.ended,
-            home: Route::from(&record.home),
-            route: Route::from(&record.route),
-            left_from: record.left_from.as_ref().map(Route::from),
+            home: record.home.clone(),
+            route: record.route.clone(),
+            left_from: record.left_from.clone(),
             pinned: self.models.pinned(&id),
             holdings: holdings(&record).collect(),
             ending: record.ending.clone(),
@@ -486,6 +494,41 @@ impl Sessions {
         kept
     }
 
+    /// Why `id` is not live: it has ended, else no session has that id (naming the closest live).
+    fn not_live(doc: &Doc, id: &SessionId) -> Refusal {
+        if has_ended(doc, id) {
+            return Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") };
+        }
+        let live = all::<Record>(doc, kept::LIVE);
+        let closest = closest(id.as_str(), live.iter().map(|record| record.id.as_str()));
+        Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session {id} is live") }
+    }
+
+    /// Ends the live session `id` for the hand that started it, the one hand that may (C5's
+    /// `Verb::End`); any other hand is refused `Denied`.
+    pub async fn cancel(&self, by: &Hand, id: &SessionId, why: String) -> Result<Ended, Refusal> {
+        let doc = self.doc();
+        let record = live(&doc, id).ok().flatten().ok_or_else(|| Self::not_live(&doc, id))?;
+        if record.by != *by {
+            return Err(Refusal { kind: RefusalKind::Denied, why: format!("only the hand that started {id} may end it") });
+        }
+        match self.end(id, EndReason::Cancelled { by: by.clone(), why }).await {
+            Ended::NotLive => Err(Self::not_live(&self.doc(), id)),
+            ended => Ok(ended),
+        }
+    }
+
+    /// The brief the live session `id` was started with, none when the person started it; for
+    /// C5's `Words`, refused as `Cx::told` is.
+    pub fn brief(&self, id: &SessionId) -> Result<Option<Brief>, Refusal> {
+        let doc = self.doc();
+        if !matches!(live(&doc, id), Ok(Some(_))) {
+            return Err(Self::not_live(&doc, id));
+        }
+        let text = kept::brief(id).ok().and_then(|key| doc.get::<String>(&key).ok().flatten());
+        Ok(text.map(|text| Brief::new((*text).clone())))
+    }
+
     /// Ends a live session in one pass: frees all it holds, has D6 forget it, and archives it at
     /// once, writing only its own parts. What could not be freed stays held for the next sweep.
     pub async fn end(&self, id: &SessionId, why: EndReason) -> Ended {
@@ -617,7 +660,7 @@ impl Sessions {
         {
             tracing::warn!(session = id.as_str(), %why, "a session's state was not written");
         }
-        let route = Route::from(&record.route);
+        let route = record.route.clone();
         match event {
             TurnEvent::Ended => self.route(&record, route, RoutingEvent::Idle).await,
             TurnEvent::ModelRefused(refusal) => {
@@ -627,7 +670,6 @@ impl Sessions {
                 self.route(&record, route, RoutingEvent::Refused(refusal)).await;
             }
             TurnEvent::Switched(to) => {
-                let to = KeptRoute::from(&to);
                 self.landed(id, |record| {
                     if record.route != to {
                         record.left_from = (to != record.home).then(|| record.route.clone());
@@ -675,5 +717,10 @@ impl SessionLookup for Sessions {
 
     fn watch(&self) -> watch::Receiver<Arc<Roster>> {
         self.roster.subscribe()
+    }
+
+    fn ended(&self, r: &SessionRef) -> bool {
+        let doc = self.doc();
+        Self::resolve(&doc, r).is_some_and(|id| has_ended(&doc, &id))
     }
 }
