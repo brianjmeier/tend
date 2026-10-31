@@ -32,7 +32,7 @@ fn scarf(id: &str, name: &str, slot: u8, code_only: bool) -> ScarfInfo {
 }
 
 fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) -> Agent {
-    Agent { session: parsed(&format!("s-{callsign}")), callsign: callsign.to_owned(), scarf: parsed(scarf), garden: garden.map(parsed), state }
+    Agent { session: parsed(&format!("s-{callsign}")), callsign: callsign.to_owned(), scarf: parsed(scarf), garden: garden.map(parsed), state, gated: true }
 }
 
 fn tendy(id: &str, name: &str, scarf: &str, state: TendyState) -> CodeTendy {
@@ -44,9 +44,10 @@ fn option(label: &str, consequence: &str, lean: bool) -> AskOption {
 }
 
 impl Data {
-    /// Two gardens, one whose end is met; an agent in each work state; a code Tendy in each of
-    /// its states; an agent's ask that blocks, one that carries on with an assumption, and the ask
-    /// the code Tendy waiting on the person raised; one drawn card; an HTML page and a markdown page.
+    /// Two gardens, one whose end is met; an agent in each work state, one of them on a program
+    /// with no blocking hook; a code Tendy in each of its states; an agent's ask that blocks, one
+    /// that carries on with an assumption, and the ask the code Tendy waiting on the person raised;
+    /// one drawn card; an HTML page and a markdown page.
     pub fn fixture() -> Data {
         Data {
             gardens: vec![
@@ -78,7 +79,7 @@ impl Data {
                 agent("bold-finch", "builder", Some("payments"), WorkState::Working { verb: "building".to_owned() }),
                 agent("quiet-heron", "builder", Some("payments"), WorkState::Stalled { silent_for: Duration::from_secs(18 * 60) }),
                 agent("calm-otter", "spec-writer", Some("payments"), WorkState::WaitingOnYou { ask: parsed("ask-7"), since: at("2026-01-05T08:02:00Z") }),
-                agent("swift-wren", "checker", Some("payments"), WorkState::Done { handed_to: Some(parsed("builder")) }),
+                Agent { gated: false, ..agent("swift-wren", "checker", Some("payments"), WorkState::Done { handed_to: Some(parsed("builder")) }) },
                 agent("still-moth", "builder", Some("onboarding"), WorkState::Waits { for_step: "spec".to_owned() }),
                 agent("tendy", "home", None, WorkState::Idle),
             ],

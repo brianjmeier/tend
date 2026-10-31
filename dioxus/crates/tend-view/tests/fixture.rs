@@ -133,6 +133,15 @@ fn the_fixture_data_holds_an_html_page_and_a_markdown_page() {
 }
 
 #[test]
+fn a_garden_in_the_fixture_data_holds_an_agent_the_gate_judges_and_one_that_runs_ungated() {
+    let data = Data::fixture();
+
+    let payments: BTreeSet<bool> = data.agents.iter().filter(|agent| agent.garden == Some(data.gardens[0].id.clone())).map(|agent| agent.gated).collect();
+
+    assert_eq!(payments, [false, true].into_iter().collect());
+}
+
+#[test]
 fn a_subject_names_a_garden_and_a_code_tendy_by_their_ids() {
     let data = Data::fixture();
 

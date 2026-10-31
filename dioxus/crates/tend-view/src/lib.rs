@@ -88,7 +88,8 @@ pub struct Data {
     pub pages: Vec<DrawnPage>,
 }
 
-/// An agent's session as boards show it: its callsign, its scarf, its garden, and what it is doing.
+/// An agent's session as boards show it: its callsign, its scarf, its garden, what it is doing, and
+/// whether the gate judges its program's own commands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agent {
     pub session: SessionId,
@@ -96,6 +97,9 @@ pub struct Agent {
     pub scarf: ScarfId,
     pub garden: Option<GardenId>,
     pub state: WorkState,
+    /// False when its program has no blocking hook (F8): its own commands run unjudged, and its
+    /// roster row says it runs ungated.
+    pub gated: bool,
 }
 
 /// What an agent drew into one region of its board.
