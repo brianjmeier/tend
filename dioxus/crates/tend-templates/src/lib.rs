@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tend_state::{Change, Doc, Key, Writer};
-use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, Template, TemplateId};
+use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, Template, TemplateId, closest};
 
 /// The template every garden opens on until it names another.
 const GARDEN: TemplateId = TemplateId::from_static("garden");
@@ -137,10 +137,7 @@ impl Templates {
                         }
                     };
                 }
-                let shared = |other: &str| template.as_str().chars().zip(other.chars()).take_while(|(a, b)| a == b).count();
-                let mut closest: Vec<String> = all.into_iter().map(|known| known.id.to_string()).collect();
-                closest.sort_by_key(|other| std::cmp::Reverse(shared(other)));
-                closest.truncate(3);
+                let closest = closest(template.as_str(), all.iter().map(|known| known.id.as_str()));
                 answer = refused(RefusalKind::Unknown { closest }, format!("no template is called {template}"));
                 Change::Discard
             })

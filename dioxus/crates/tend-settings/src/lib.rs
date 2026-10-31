@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_sdk::wire::Setting;
+use tend_sdk::wire::{Setting, closest};
 use tend_sdk::{Answer, Control, Done, GardenId, Refusal, RefusalKind, Scarf, ScarfId, SettingId, SettingValue, Toolset};
 use tend_state::{Change, Doc, Key, Writer};
 
@@ -187,11 +187,7 @@ impl Settings {
         self.declared.iter().filter(|(id, declared)| declared.control == Control::Secret && self.secret(id).is_none()).map(|(id, _)| id.clone()).collect()
     }
 
-    /// Up to three declared ids, those sharing the longest start with `id` first.
     fn closest(&self, id: &SettingId) -> Vec<String> {
-        let shared = |other: &str| id.as_str().chars().zip(other.chars()).take_while(|(a, b)| a == b).count();
-        let mut ranked: Vec<&str> = self.declared.keys().map(SettingId::as_str).collect();
-        ranked.sort_by_key(|other| std::cmp::Reverse(shared(other)));
-        ranked.into_iter().take(3).map(str::to_owned).collect()
+        closest(id.as_str(), self.declared.keys().map(SettingId::as_str))
     }
 }
