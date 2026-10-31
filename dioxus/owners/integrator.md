@@ -632,3 +632,19 @@ K13 module is size L).
 - K1's skills follow-up for K13 (the reviewer's and Home's standing text as skills) is not on K13's
   branch: Home still ships `brief()` and every scarf lists `skills: Vec::new()`.
 - tend-app's `--features desktop` lint was not rerun: this landing touches no app crate.
+
+## Step 2: D1's key cap fits D13's longest garden choice (2026-10-31, fix 1adadf3a9)
+
+**Landed.** C2 lets a GardenId reach 128 bytes and a SettingId 134 (`fence.` before the longest
+scarf id), so D13's `settings/gardens/<garden>/<setting>` reaches 280 bytes, and `Key::parse` capped
+a whole key at 256. The cap is now `LONGEST_KEY`, that shape's length spelled from C2's two limits
+in `tend-state/src/doc.rs`. tend-state does not depend on tend-wire, and C2 keeps its limits
+private, so the two limits are restated there by name rather than imported. Test first:
+`a_key_holds_a_gardens_choice_of_the_longest_setting_and_not_one_byte_more` (280 parses, 281 is
+refused). No line was added to D1's card.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (2427 passed, 0 failed, 12 ignored),
+boundaries, leaks, scarf-diff origin/main, edge-tests origin/main and `traceability D1` pass.
+
+**Open.** If C2 raises an id limit, `LONGEST_KEY` must follow by hand; K8's
+`a_gardens_choice_of_a_setting_with_the_longest_ids_lands_and_reads_back` (with K11) catches it.
