@@ -8,7 +8,7 @@ use serde_json::json;
 use tend_client::{Client, ClientError, McpPosted};
 use tend_wire::r#gen::types::ProgramJudgmentVerdict;
 use tend_wire::r#gen::{permissions, sessions};
-use tend_wire::next::{MachineFault, MachineReason};
+use tend_wire::next::{HoldLine, MachineFault, MachineReason};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 
@@ -288,6 +288,41 @@ async fn an_mcp_message_the_daemon_read_before_hanging_up_is_an_http_error() {
     let error = client.mcp(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call"}"#).await.unwrap_err();
 
     assert!(matches!(error, ClientError::Http(_)), "{error}");
+}
+
+/// The credential the fake daemon minted for the person's app.
+const APP: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+
+#[tokio::test]
+async fn an_update_hold_says_how_many_sessions_still_work_then_holds_until_the_app_lets_it_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("tend.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (let_go, heard) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let request = read_request(&mut stream).await;
+        let app = request.authorization == Some(format!("Bearer {APP}"));
+        if (request.method.as_str(), request.path.as_str(), app) != ("GET", "/v1/update/hold", true) {
+            return write_chunked(&mut stream, route(&request)).await;
+        }
+        stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ntransfer-encoding: chunked\r\n\r\n").await.unwrap();
+        for line in [r#"{"waiting":{"working":2}}"#, r#"{"waiting":{"working":1}}"#, r#""held""#] {
+            stream.write_all(format!("{:x}\r\n{line}\n\r\n", line.len() + 1).as_bytes()).await.unwrap();
+        }
+        let _hung_up = stream.read(&mut [0u8; 1]).await;
+        let_go.send(()).unwrap();
+    });
+    let mut hold = Client::for_app(&socket, APP).unwrap().update_hold().await.unwrap();
+
+    let mut said = Vec::new();
+    for _ in 0..3 {
+        said.push(hold.next().await.unwrap().unwrap());
+    }
+    drop(hold);
+
+    assert_eq!(said, [HoldLine::Waiting { working: 2 }, HoldLine::Waiting { working: 1 }, HoldLine::Held]);
+    heard.await.unwrap();
 }
 
 #[test]

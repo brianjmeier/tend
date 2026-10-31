@@ -169,6 +169,7 @@ pub const C2_ROUND_TRIP: Scenario = Scenario {
         ModuleId("D21"),
         ModuleId("D24"),
         ModuleId("D27"),
+        ModuleId("D34"),
     ],
     run: c2_round_trip,
 };

@@ -13,7 +13,7 @@ use tend_wire::Procedure;
 use tend_wire::board::{BoardEvent, Snapshot};
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::Health;
-use tend_wire::next::MachineFault;
+use tend_wire::next::{HoldLine, MachineFault};
 use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader, WireError};
 use tend_wire::transcript::Transcript;
 use tokio::net::UnixStream;
@@ -180,6 +180,12 @@ impl Client {
         Ok(BoardStream { lines: self.feed("/v1/board/stream").await?, reader: StreamReader::new(BOARD_MAX_BYTES), build_id: None, latest: None })
     }
 
+    /// Holds the daemon still for an update, as only the person's app may: it says how many
+    /// sessions still work until none does, then that it holds.
+    pub async fn update_hold(&self) -> Result<UpdateHold, ClientError> {
+        Ok(UpdateHold(self.feed("/v1/update/hold").await?))
+    }
+
     async fn feed(&self, path: &str) -> Result<Lines, ClientError> {
         let response = self.send(Method::GET, path, None).await?;
         if response.status() != StatusCode::OK {
@@ -265,6 +271,19 @@ impl ToolChanges {
     pub async fn next(&mut self) -> Result<Option<String>, ClientError> {
         let Some(line) = self.0.next().await? else { return Ok(None) };
         Ok(Some(serde_json::from_slice::<ToolVersion>(&line)?.version))
+    }
+}
+
+/// The daemon's update hold as the app keeps it. Dropping it closes its connection, which lets the
+/// hold go, so an app that ends never leaves its daemon held.
+#[derive(Debug)]
+pub struct UpdateHold(Lines);
+
+impl UpdateHold {
+    /// The next line the hold says; `None` once the daemon ended it, holding nothing.
+    pub async fn next(&mut self) -> Result<Option<HoldLine>, ClientError> {
+        let Some(line) = self.0.next().await? else { return Ok(None) };
+        Ok(Some(serde_json::from_slice(&line)?))
     }
 }
 

@@ -9,8 +9,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Answer, Answered, Ask, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason,
-    ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, Until, View, WorkState,
+    Answer, Answered, Ask, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState, MachineFault,
+    MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, Until,
+    View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -48,8 +49,16 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
         round_trips::<Garden>("garden.json"),
         round_trips::<ScarfInfo>("scarf-info.json"),
         round_trips::<CodeTendy>("code-tendy.json"),
+        round_trips::<HoldLine>("hold-line.json"),
     ];
     assert!(counts.iter().all(|count| *count > 0));
+}
+
+#[test]
+fn a_hold_line_that_says_more_than_its_shape_does_not_decode() {
+    for line in [json!({ "held": { "lease": "00000000-0000-4000-8000-000000000000" } }), json!({ "waiting": { "working": 1, "remote": 0 } })] {
+        assert!(serde_json::from_value::<HoldLine>(line.clone()).is_err(), "{line} decoded");
+    }
 }
 
 /// The kind of every entry in `value` that reads as one, nested entries included.

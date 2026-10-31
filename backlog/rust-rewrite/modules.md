@@ -489,7 +489,9 @@ pub mod gen { pub mod sessions; pub mod board; pub mod stations; pub mod setting
 pub trait Procedure { const NAME: &'static str; type Input: Serialize; type Output: DeserializeOwned; }
 pub struct BuildId(..);   // tend_wire::stream, beside PROTOCOL_VERSION: the build a daemon runs, as its health answer and hello name it; built only by `parse` (or `from_static`) by the TS `isBuildIdentity` rule: R2 parses the daemon's own and D2 serves it, N1, N3 and A6 parse the one a daemon names and compare
 // tend-client: the person's client, or one speaking for a session by its launch's bearer credential (D8 over D2's MCP endpoint); ClientError::Io and Request sent nothing, Http may have reached the daemon
-impl Client { pub fn new(socket: impl Into<PathBuf>) -> Client; pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Client, ClientError>; pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, ClientError>; pub async fn mcp(&self, message: &str) -> Result<McpPosted, ClientError>; pub async fn tool_changes(&self) -> Result<ToolChanges, ClientError>; }
+impl Client { pub fn new(socket: impl Into<PathBuf>) -> Client; pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Client, ClientError>; pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, ClientError>; pub async fn mcp(&self, message: &str) -> Result<McpPosted, ClientError>; pub async fn tool_changes(&self) -> Result<ToolChanges, ClientError>;
+              pub async fn update_hold(&self) -> Result<UpdateHold, ClientError>; }   // GET /v1/update/hold, which D2 answers only for the person's app: A16 fills N3's `Hold` with it
+pub struct UpdateHold; impl UpdateHold { pub async fn next(&mut self) -> Result<Option<HoldLine>, ClientError>; }   // C2's lines, then None once the daemon ends the hold; dropping it closes its connection, which lets the hold go, so an app that ends never leaves its daemon held
 pub enum McpPosted { Answer(String), Accepted, Refused(String) }
 // a refusal is {"error": {"message", "code", "machine"?}}; one whose `machine` reads as C2's MachineFault is ClientError::Machine, so a call forwarded to another machine fails naming that machine and the procedure (D10)
 ```
@@ -504,7 +506,7 @@ pub enum McpPosted { Answer(String), Accepted, Refused(String) }
 
 #### C2 `wire-shapes` · core · M · wave 0a
 
-The new shapes the Gardens model adds to the wire, before any daemon serves them: templates, the catalog `View`, `WorkState`, gardens, scarves, addresses, answers, refusals (a forwarded call's machine fault among them), asks with `answer_by` and `lean`, refusal records, link states, the landing record, code Tendy states.
+The new shapes the Gardens model adds to the wire, before any daemon serves them: templates, the catalog `View`, `WorkState`, gardens, scarves, addresses, answers, refusals (a forwarded call's machine fault among them), asks with `answer_by` and `lean`, refusal records, link states, the landing record, code Tendy states, the update hold's lines.
 
 ```rust
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
@@ -525,6 +527,7 @@ pub enum RefusalKind { Unknown { closest: Vec<String> }, Unreachable, Gone, Deni
 pub struct MachineFault { pub id: String, pub procedure: String, pub reason: MachineReason, pub waited: Duration }   // a call forwarded to another machine that got no answer; `id` is the machine's name as C3's MachineId spells it; Display is the one wording
 pub enum MachineReason { SignedOut, Unreachable, Refused { why: String }, Deadline }   // Deadline: sent, unanswered in time; it may have run
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }
+pub enum HoldLine { Waiting { working: u32 }, Held }   // the update hold's lines (C1's `Client::update_hold`): how many sessions this daemon runs still work, at once and on each change, until none does; then `Held`, and no turn starts until the app lets the hold go; tagged from outside (`"held"`), since serde lets a unit variant tagged inside carry fields it does not name
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }
 pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it answers", "until you sign in"
 tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`, or by the const `from_static` for one spelled in the source (one outside the grammar fails to compile); one grammar (KI-2), except that a `ModelId` joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`), and a `SkillName` (C5's `Scarf.skills`, C6's `Skill`) takes no capital letter and no `:`, since a launch writes the skill under it as one path segment
@@ -790,7 +793,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: `end_frees_everything` (group 24; D11, D15, D21, D29): `end` removes the worktree (unpushed commits archived first), kills the process group, drops the board fills and the given files in one pass; nothing is left for a sweep.
 - Test: `cancel_table` (group 7, group D): one table over every hook kind (rule pass, health run, action, judge, core call, forwarded call, isolate run, monitor check), each cancelled mid-flight, each ends within the grace and writes nothing after.
 - Test: `handover_mid_turn` (group 8; D32, D34, D5, D8): a handover during a turn, as D34 and D32 have it (every handover restarts every agent): the new daemon relaunches the session once on its own conversation (`Resume::Continue`), the turn carries on, and the cut-off work logs one warning, never an error. A helper MCP session that survives the swap is the real-process lane's.
-- Test: `c2_round_trip`: every shape the Rust daemon serves decodes against C2's fixtures, and every C2 fixture is served by some procedure.
+- Test: `c2_round_trip`: every shape the Rust daemon serves decodes against C2's fixtures, and every C2 fixture is served by some procedure or stream (the update hold's lines by D2's update hold, once D34 fills it).
 - Test: Real-process lane `handover_two_binaries`: two daemon binaries on one temp `Install`, the newcomer taking the old one's own socket and writer; a helper MCP session that survives the swap; a newcomer that fails health while the old daemon keeps the socket; after a passing handover every session revives.
 - Test: `tools_follow_a_move` (group 4; D11, D19, D2): a session moved while a call is in flight is judged against the station that now holds it, its next tool list is the new station's, and it is never left with only the base tools. Unarmed until D19 lands.
 - Test: `long_text_travels` (group 9; D26, D5): a 1 MB mail, brief and answer each arrive as an attachment with a preview; none is refused for length. Unarmed until D26 lands.
@@ -1039,9 +1042,9 @@ Updater glue on Dioxus: signing check, staged swap, hold until idle, version flo
 pub async fn run_updates(core: &UpdateCore, ui: UpdateUi) -> UpdateOutcome;
 ```
 
-- `tend-app/src/desktop/updater.rs` · depends on N3 · old app slice 14
+- `tend-app/src/desktop/updater.rs` · depends on N3, C1 · old app slice 14
 - Owner: K4 · reviewed by K8
-- Adapters and fakes: Fake feed and fake swap from N3.
+- Adapters and fakes: Fake feed and fake swap from N3. N3's `Hold` is filled from C1's `Client::update_hold`, the hold D34 keeps and D2 serves.
 - Ports: `native/tend-shell/src/updater.rs:77`, `update_hold.rs:152` · rows dec-updater
 - Manual lane checklist: On a real install: an update stages while an agent works and swaps only when idle; a refused signature leaves the running build; a build under the version floor refuses to start; the install handover keeps the daemon serving through the swap.
 
@@ -1363,10 +1366,12 @@ pub struct Writer; impl Writer { pub async fn open(dir: &Path, w: &World) -> Res
 
 #### D2 `serve` · core · M · wave 1
 
-The daemon side of the wire: the private socket named by `Install`, `hello` and build id, the board stream resumed from a revision, procedure dispatch to handlers the root registers, and the MCP endpoint the helper (D8) bridges through C5's `McpTools` port: `tools/list` and `tools/call` go to whatever R2 hands in (D19's list and D3's call), so this crate knows neither.
+The daemon side of the wire: the private socket named by `Install`, `hello` and build id, the board stream resumed from a revision, procedure dispatch to handlers the root registers, the update hold D34 keeps, and the MCP endpoint the helper (D8) bridges through C5's `McpTools` port: `tools/list` and `tools/call` go to whatever R2 hands in (D19's list and D3's call), so this crate knows neither.
 
 ```rust
-pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn handle<P: Procedure>(&mut self, h: impl Handler<P>); pub fn stream(&mut self, s: impl SnapshotSource); pub fn mcp(&mut self, tools: Arc<dyn McpTools>); pub async fn serve(self, sock: &Path) -> Result<(), ServeFault>; }
+pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn handle<P: Procedure>(&mut self, h: impl Handler<P>); pub fn stream(&mut self, s: impl SnapshotSource); pub fn mcp(&mut self, tools: Arc<dyn McpTools>); pub async fn serve(self, sock: &Path) -> Result<(), ServeFault>;
+                                   pub fn update_hold(&mut self, h: impl UpdateHolds); }
+pub trait UpdateHolds: Send + Sync + 'static { fn hold(&self) -> BoxStream<'static, HoldLine>; }   // D34 fills it; GET /v1/update/hold answers only the person's app, taking one hold per request and sending its C2 lines as NDJSON; the caller hanging up drops the stream, which lets that hold go
 ```
 
 - `crates/tend-serve` · depends on C1, C3, C5
@@ -1823,7 +1828,7 @@ pub struct Comments; impl Comments { pub fn post(&self, b: &BoardRef, c: NewComm
 
 #### D34 `handover` · core · M · wave 2
 
-The blue-green handover between two Rust daemons, behind a `Parts` trait so it needs no daemon module but state and serve: the new daemon starts, passes its health checks, takes the state writer and the socket; the old one keeps the socket and keeps running if the new one fails; one writer at a time. Every scarf update is a handover, and every handover restarts every agent: the new daemon revives each session from its record (D32 fills `Parts::revive`).
+The blue-green handover between two Rust daemons, behind a `Parts` trait so it needs no daemon module but state and serve: the new daemon starts, passes its health checks, takes the state writer and the socket; the old one keeps the socket and keeps running if the new one fails; one writer at a time. Every scarf update is a handover, and every handover restarts every agent: the new daemon revives each session from its record (D32 fills `Parts::revive`). It also keeps the update hold the app's updater (A16) waits on, filling D2's `UpdateHolds` (the port of `update-holds.ts`): each hold says how many sessions this daemon runs still work, at once and on each change, until none does; then `Held`, and no turn starts on this daemon until that hold's stream is dropped.
 
 ```rust
 pub trait Parts: Send + Sync { fn health(&self) -> BoxFuture<'_, Health>; fn revive(&self) -> BoxFuture<'_, Revived>; fn release(&self) -> BoxFuture<'_, ()>; }   // D32 fills it
@@ -2321,7 +2326,7 @@ dioxus/
 ## Composition roots
 
 - **R1 app root** (`tend-app/src/main.rs, desktop.rs, mobile/main.rs`). Builds `World::real()` and the Rust app's `Install` (`dev.tend`), the client (local socket through N1 on desktop, the sealed line on the phone), the template source (daemon, or C8's fixture until `templates.list` exists), and mounts the route that renders `Board` under the root contexts C8's card names. The only place that picks fixture or daemon.
-- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts, D27's asks, D26's mail, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets, D4 as the `ScarfBook`, Bun's path from mise for D30, D32's `Parts` for D34, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
+- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts, D27's asks, D26's mail, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets, D4 as the `ScarfBook`, Bun's path from mise for D30, D32's `Parts` for D34, D34's update holds for D2's `update_hold`, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
 
 Production code never defaults to a real adapter; tests build the same modules with fakes. The helper (D8) is its own small root over `tend-client`. It ships inside the app bundle, is never on PATH, and every program launches it by absolute path, as its stdio MCP server and as its one hook.
 

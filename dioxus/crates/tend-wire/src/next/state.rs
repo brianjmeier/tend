@@ -1,4 +1,4 @@
-//! States a person sees: what an agent is doing, and how a machine link is.
+//! States a person sees: what an agent is doing, how a machine link is, and what holds an update.
 
 use std::time::Duration;
 
@@ -41,4 +41,15 @@ pub enum LinkState {
     SignedOut,
     Updating,
     Down { since: At },
+}
+
+/// One line of the daemon's update hold, which only the person's app takes: how many sessions this
+/// daemon runs still work, at once and each time that changes, until none does; then `Held`, and
+/// no turn starts until the app lets the hold go. Tagged from outside, since serde lets a unit
+/// variant tagged inside (`{"hold": "held"}`) carry fields it does not name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum HoldLine {
+    Waiting { working: u32 },
+    Held,
 }
