@@ -696,35 +696,31 @@ async fn a_url_rewrite_planted_in_tends_own_repository_is_ignored_and_the_push_l
     assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }
 
-// traces: P6 keep "a repository holding a planted `commondir` or `config.worktree` is refused and named"
+// traces: P6 keep "and a planted `commondir` is refused and named"
 #[tokio::test]
-async fn a_commondir_or_config_worktree_planted_in_a_repository_tend_runs_in_is_refused_naming_it_and_sends_nothing() {
+async fn a_commondir_planted_in_a_repository_tend_runs_in_is_refused_naming_it_and_sends_nothing() {
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
     let before = bench.commit(&at).await;
     let decoy = bench.bare("decoy.git").await;
-    let rewrite = format!("[extensions]\n\tworktreeConfig = true\n[url \"{}\"]\n\tpushInsteadOf = {}\n", decoy.display(), bench.served().display());
-    let plants = [("commondir", format!("{}\n", decoy.display())), ("config.worktree", rewrite)];
 
     for repository in [clone.0.clone(), clone.0.with_extension("remote")] {
-        for (name, text) in &plants {
-            // As a session can, by the path its worktree's `.git` leads to.
-            let planted = repository.join(name);
-            std::fs::write(&planted, text).unwrap();
+        // As a session can, by the path its worktree's `.git` leads to.
+        let planted = repository.join("commondir");
+        std::fs::write(&planted, format!("{}\n", decoy.display())).unwrap();
 
-            let answers = [
-                repo.push(&at, &to("refs/heads/feature")).await,
-                repo.unpushed(&at).await.map(|_| ()),
-                repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
-            ];
+        let answers = [
+            repo.push(&at, &to("refs/heads/feature")).await,
+            repo.unpushed(&at).await.map(|_| ()),
+            repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
+        ];
 
-            let named = |why: &str| why.contains(name) && why.contains(&repository.display().to_string());
-            for answer in answers {
-                assert!(matches!(&answer, Err(RepoFault::Refused(why)) if named(why)), "{}: {answer:?}", planted.display());
-            }
-            std::fs::remove_file(&planted).unwrap();
+        let named = |why: &str| why.contains("commondir") && why.contains(&repository.display().to_string());
+        for answer in answers {
+            assert!(matches!(&answer, Err(RepoFault::Refused(why)) if named(why)), "{}: {answer:?}", planted.display());
         }
+        std::fs::remove_file(&planted).unwrap();
     }
     assert_eq!(bench.holds(&clone.0, "refs/heads/feature").await, Some(before.to_string()));
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);

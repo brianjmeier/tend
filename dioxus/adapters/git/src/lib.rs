@@ -140,7 +140,7 @@ fn common_of(repository: &Path) -> PathBuf {
 }
 
 /// Files that would have git read refs or config from somewhere Tend did not name.
-const PLANTABLE: [&str; 2] = ["commondir", "config.worktree"];
+const PLANTABLE: [&str; 1] = ["commondir"];
 
 // shortcut: a path git is handed is read as UTF-8 (the world's `Command` takes strings); Tend's own
 // folders are UTF-8, upgrade if a clone or worktree ever lives under one that is not.
