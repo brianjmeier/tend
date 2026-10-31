@@ -13,8 +13,8 @@ use serde_json::Value;
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Branch, CommitId, World};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, Report, RoleName,
-    Roster, ScarfId, Schema, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Tool, ToolId, Toolset, View, Work,
+    Answer, Ask, AskId, Asker, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, Report,
+    RoleName, Roster, ScarfId, Schema, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Tool, ToolId, Toolset, View, Work,
 };
 use unblock::{Holder, ItemId, Rung, StuckReason, WorkRef, step};
 
@@ -99,7 +99,7 @@ fn a_quiet_holder_that_pushed_nothing_is_asked_once_as_the_calling_session_and_t
     assert_eq!(block_on(step(&cx, &item(A1, Some(holder.clone())), StuckReason::Quiet)).unwrap(), Rung::Asked);
     let asks = garden.record().asks;
     assert_eq!(asks.len(), 1, "asks once");
-    assert_eq!(Hand::Session(asks[0].session.clone()), cx.caller().who);
+    assert_eq!(Asker::of(&cx.caller().who), Some(asks[0].from.clone()));
     assert_eq!(block_on(step(&cx, &item(B2, Some(holder)), StuckReason::Quiet)).unwrap(), Rung::Pushed);
     let withdrawn = garden.record().withdrawals;
     assert_eq!(withdrawn.len(), 1);

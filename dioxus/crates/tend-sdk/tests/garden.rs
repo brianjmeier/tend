@@ -7,7 +7,7 @@ use std::time::Duration;
 use futures::FutureExt;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Drawn, Garden, HandedOff, Mailed, Rendered, Squashed, fixture};
-use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Setting, Wait};
+use tend_sdk::wire::{AnsweredBy, AskOption, Asker, Heading, Question, Setting, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
@@ -243,9 +243,9 @@ fn a_report_keeps_its_first_max_chars_characters_and_cuts_the_rest() {
     assert_eq!(past_it.as_str(), whole);
 }
 
-/// The ask `id`, raised by the session `by` acts for.
+/// The ask `id`, from the session or code Tendy `by` acts for.
 fn ask(id: &str, by: &Cx) -> Ask {
-    let Hand::Session(session) = by.caller().who.clone() else { panic!("a worn scarf acts for a session") };
+    let from = Asker::of(&by.caller().who).expect("only a session or a code Tendy asks");
     let now = by.world().clock.wall();
     let options = vec![
         AskOption { label: "Yes".to_owned(), consequence: "Work stops until tomorrow.".to_owned(), lean: true },
@@ -253,7 +253,7 @@ fn ask(id: &str, by: &Cx) -> Ask {
     ];
     Ask {
         id: id.parse().unwrap(),
-        session,
+        from,
         context: "The hour is late.".to_owned(),
         questions: vec![Question { question: "Stop for today?".to_owned(), options }],
         wait: Wait::Blocks,
@@ -271,6 +271,25 @@ async fn an_ask_waits_for_the_person_and_is_recorded() {
     let answer = planner.ask(raised.clone()).await;
 
     assert!(matches!(answer, Answer::Queued(_)));
+    assert_eq!(garden.record().asks, vec![raised]);
+}
+
+#[tokio::test]
+async fn a_code_tendy_raises_and_withdraws_an_ask_of_its_own_and_no_hand_asks_for_another() {
+    let garden = two_scarves();
+    let tendy = garden.wear_as(&scarf("planner"), Hand::Tendy("lander".parse().unwrap())).unwrap();
+    let (planner, person) = (garden.wear(&scarf("planner")).unwrap(), garden.wear_as(&scarf("planner"), Hand::Person).unwrap());
+    let raised = ask("ask-1", &tendy);
+
+    let asked = tendy.ask(raised.clone()).await;
+    let for_another = planner.ask(Ask { id: "ask-2".parse().unwrap(), ..raised.clone() }).await;
+    let by_the_person = person.ask(ask("ask-3", &planner)).await;
+    let withdrawn = tendy.withdraw(&raised.id, "The checks finished.".to_owned()).await;
+
+    assert!(matches!(asked, Answer::Queued(_)), "{asked:?}");
+    assert_eq!(kind(&for_another), Some(&RefusalKind::Denied));
+    assert_eq!(kind(&by_the_person), Some(&RefusalKind::Denied));
+    assert_eq!(withdrawn, Answer::Done(Done::new("withdrawn", "ask-1")));
     assert_eq!(garden.record().asks, vec![raised]);
 }
 

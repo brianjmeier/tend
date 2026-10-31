@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use futures::FutureExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
+use tend_wire::next::{Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
@@ -189,7 +189,13 @@ impl Cx {
         self.act(|host| host.start(self, scarf, brief)).await
     }
 
+    /// Asks the person `ask`, which is its asker's own: `ask.from` is this caller, a session or a
+    /// code Tendy. Refused `Denied` otherwise: no hand asks for another, and the person, Tend and
+    /// another machine ask nothing.
     pub async fn ask(&self, ask: Ask) -> Answer {
+        if Asker::of(&self.caller.who).as_ref() != Some(&ask.from) {
+            return refused(RefusalKind::Denied, "an ask is its asker's own: `from` names the session or code Tendy raising it".to_owned());
+        }
         self.act(|host| host.ask(self, ask)).await
     }
 

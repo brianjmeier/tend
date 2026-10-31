@@ -158,7 +158,7 @@ fn every_face_and_ask_the_drawn_view_fixture_names_is_one_the_data_fixture_holds
     let views: serde_json::Value = serde_json::from_str(DRAWN_VIEWS).unwrap();
     let data = Data::fixture();
     let sessions: BTreeSet<&str> = data.agents.iter().map(|agent| agent.session.as_str()).collect();
-    let asks: BTreeSet<(&str, &str)> = data.asks.iter().map(|ask| (ask.session.as_str(), ask.id.as_str())).collect();
+    let asks: Vec<(serde_json::Value, &str)> = data.asks.iter().map(|ask| (serde_json::to_value(&ask.from).unwrap(), ask.id.as_str())).collect();
     let mut faces = Vec::new();
     drawn_of_kind(&views, "face", &mut faces);
     let mut drawn_asks = Vec::new();
@@ -173,7 +173,7 @@ fn every_face_and_ask_the_drawn_view_fixture_names_is_one_the_data_fixture_holds
         );
     }
     for ask in drawn_asks {
-        let pair = (ask["session"].as_str().unwrap(), ask["ask"].as_str().unwrap());
+        let pair = (ask["from"].clone(), ask["ask"].as_str().unwrap());
         assert!(asks.contains(&pair), "an ask entry drawn from C2's fixture over Data::fixture() finds no ask {pair:?}");
     }
 }

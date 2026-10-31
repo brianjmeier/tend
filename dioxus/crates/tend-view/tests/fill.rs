@@ -2,7 +2,7 @@
 
 use tend_view::fixture::templates;
 use tend_view::{At, Data, Filled, Subject, Template, Templates, View, fill};
-use tend_wire::next::{AskEntry, Card, Conversation, Desk, Face, Opens, Prose, Row, Stack};
+use tend_wire::next::{AskEntry, Asker, Card, Conversation, Desk, Face, Opens, Prose, Row, Stack};
 
 /// Twenty minutes after the fixture's tunnels outage began.
 fn now() -> At {
@@ -31,7 +31,7 @@ fn face(callsign: &str) -> View {
 }
 
 fn ask(callsign: &str, id: &str) -> View {
-    View::Ask(AskEntry { session: format!("s-{callsign}").parse().unwrap(), ask: id.parse().unwrap() })
+    View::Ask(AskEntry { from: Asker::Session(format!("s-{callsign}").parse().unwrap()), ask: id.parse().unwrap() })
 }
 
 fn prose(markdown: &str) -> View {
@@ -77,10 +77,11 @@ fn home_without_a_tendy_the_data_holds_leaves_its_chat_region_empty() {
 }
 
 #[test]
-fn homes_asks_region_collects_every_agents_open_asks() {
+fn homes_asks_region_collects_every_open_ask_a_code_tendys_among_them() {
     let filled = board(Subject::Home);
 
-    assert_eq!(region(&filled, "asks"), Some(stack(vec![ask("calm-otter", "ask-7"), ask("bold-finch", "ask-8")])));
+    let landers = View::Ask(AskEntry { from: Asker::Tendy("lander".parse().unwrap()), ask: "ask-9".parse().unwrap() });
+    assert_eq!(region(&filled, "asks"), Some(stack(vec![ask("calm-otter", "ask-7"), ask("bold-finch", "ask-8"), landers])));
 }
 
 #[test]

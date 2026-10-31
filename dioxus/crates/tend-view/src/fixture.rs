@@ -5,7 +5,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 use std::time::Duration;
 
-use tend_wire::next::{AskOption, At, Card, Heading, Prose, Question, TendyState, Wait};
+use tend_wire::next::{AskOption, Asker, At, Card, Heading, Prose, Question, TendyState, Wait};
 
 use crate::{Agent, Ask, CodeTendy, Data, Drawn, Garden, ScarfInfo, Template, View, WorkState};
 
@@ -45,7 +45,8 @@ fn option(label: &str, consequence: &str, lean: bool) -> AskOption {
 
 impl Data {
     /// Two gardens, one whose end is met; an agent in each work state; a code Tendy in each of
-    /// its states; an ask that blocks and one that carries on with an assumption; one drawn card.
+    /// its states; an agent's ask that blocks, one that carries on with an assumption, and the ask
+    /// the code Tendy waiting on the person raised; one drawn card.
     pub fn fixture() -> Data {
         Data {
             gardens: vec![
@@ -97,7 +98,7 @@ impl Data {
             asks: vec![
                 Ask {
                     id: parsed("ask-7"),
-                    session: parsed("s-calm-otter"),
+                    from: Asker::Session(parsed("s-calm-otter")),
                     context: "The refund step can run nightly or on every request.".to_owned(),
                     questions: vec![Question {
                         question: "When should refunds go out?".to_owned(),
@@ -112,7 +113,7 @@ impl Data {
                 },
                 Ask {
                     id: parsed("ask-8"),
-                    session: parsed("s-bold-finch"),
+                    from: Asker::Session(parsed("s-bold-finch")),
                     context: "The bank's sandbox has no partial refunds.".to_owned(),
                     questions: vec![Question {
                         question: "Build partial refunds now?".to_owned(),
@@ -121,6 +122,18 @@ impl Data {
                     wait: Wait::Assumption("Whole refunds only for now".to_owned()),
                     raised_at: at("2026-01-05T08:20:00Z"),
                     answer_by: at("2026-01-05T17:00:00Z"),
+                },
+                Ask {
+                    id: parsed("ask-9"),
+                    from: Asker::Tendy(parsed("lander")),
+                    context: "The refund webhook's checks never finished at its last three heads.".to_owned(),
+                    questions: vec![Question {
+                        question: "What should happen to the refund webhook?".to_owned(),
+                        options: vec![option("Retry it", "The checks run once more", true), option("Give it back", "Its builder takes it again", false)],
+                    }],
+                    wait: Wait::Blocks,
+                    raised_at: at("2026-01-05T08:30:00Z"),
+                    answer_by: at("2026-01-05T18:00:00Z"),
                 },
             ],
             drawn: vec![Drawn {

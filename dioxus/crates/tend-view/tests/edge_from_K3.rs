@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use tend_view::fixture::templates;
 use tend_view::{At, BoardPath, Data, Dot, Filled, Pose, Subject, Templates, View, WorkState, fill, resolve, roll_up};
+use tend_wire::next::Asker;
 
 fn at(text: &str) -> At {
     text.parse().unwrap_or_else(|_| panic!("{text} is not a time"))
@@ -107,11 +108,19 @@ fn home_settings_band_opens_settings() {
     assert_eq!(opened(band), vec![Subject::Settings]);
 }
 
+/// The id of whoever asks: a session's or a code Tendy's.
+fn asker(from: &Asker) -> String {
+    match from {
+        Asker::Session(session) => session.to_string(),
+        Asker::Tendy(tendy) => tendy.to_string(),
+    }
+}
+
 fn asks_in(view: &View) -> Vec<(String, String)> {
     all(view)
         .into_iter()
         .filter_map(|v| match v {
-            View::Ask(entry) => Some((entry.session.as_str().to_owned(), entry.ask.as_str().to_owned())),
+            View::Ask(entry) => Some((asker(&entry.from), entry.ask.as_str().to_owned())),
             _ => None,
         })
         .collect()
@@ -121,7 +130,7 @@ fn asks_in(view: &View) -> Vec<(String, String)> {
 fn home_asks_region_holds_every_open_ask_once() {
     let filled = board(Subject::Home);
     let asks = asks_in(region(&filled, "asks").expect("Home's asks region is filled"));
-    let mut expected: Vec<(String, String)> = Data::fixture().asks.iter().map(|a| (a.session.as_str().to_owned(), a.id.as_str().to_owned())).collect();
+    let mut expected: Vec<(String, String)> = Data::fixture().asks.iter().map(|a| (asker(&a.from), a.id.as_str().to_owned())).collect();
     let mut got = asks.clone();
     expected.sort();
     got.sort();

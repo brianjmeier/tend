@@ -7,7 +7,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::wire::{Condition, Done, Note};
-use tend_sdk::{Answer, Cx, Hand, Refusal, RefusalKind, ToolId, View};
+use tend_sdk::{Answer, Asker, Cx, Hand, Refusal, RefusalKind, ToolId, View};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -76,7 +76,7 @@ fn stalls_from_every_garden_are_one_ask_per_reason_listing_each_item_why_and_wha
         asks[0].context,
         "2 stalled: CI red at head\n- tend#42: lint fails (tried: retried the lane twice)\n- backlog THE-7: spec check fails (tried: retried the lane twice)"
     );
-    assert_eq!(asks[0].session.as_str(), session(&cx));
+    assert_eq!(Asker::of(&cx.caller().who), Some(asks[0].from.clone()));
     assert_eq!(asks[0].answer_by, FakeWorld::START.checked_add(Duration::from_secs(24 * 3600)).unwrap_or_else(|error| panic!("{error}")));
 }
 

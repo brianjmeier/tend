@@ -244,8 +244,8 @@ reads the agent's state, scarf and callsign from the data it holds and resolves
 menu }] }` (the plan grid: beside a column's label its drawer puts what it
 likes, a switch or a name; beside a row's header, its chips, tags and author,
 each dropped whole before the header truncates; the row's press and its ⋯
-menu) · `Ask { session,
-ask }` (embeds the live ask) · `Note { by, at, text }` (stepped in, refused) ·
+menu) · `Ask { from,
+ask }` (embeds the live ask; `from` is the session or code Tendy that asks) · `Note { by, at, text }` (stepped in, refused) ·
 `Progress` · `Board { session, board }` (a drawn board fitted to its region) ·
 `Conversation { session }` (chat and composer) · `Terminal { session }` (Take
 over) · `Desk { session }` · `Setting { id, path, label, value, control }` (a

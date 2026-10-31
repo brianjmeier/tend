@@ -15,7 +15,9 @@ use tend_repo::{Branch, RefName, Remote, Repo};
 use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::wire::{Heading, Wait};
 use tend_sdk::world::Push;
-use tend_sdk::{Answer, Ask, Brief, Caller, Cx, GardenId, Hand, MachineId, MonitorSpec, RefusalKind, RosterEntry, Then, Verb, View, When, Work, WorkState};
+use tend_sdk::{
+    Answer, Ask, Asker, Brief, Caller, Cx, GardenId, Hand, MachineId, MonitorSpec, RefusalKind, RosterEntry, Then, Verb, View, When, Work, WorkState,
+};
 
 fn worker(at: Option<&str>) -> RosterEntry {
     RosterEntry {
@@ -180,7 +182,15 @@ fn heading() -> View {
 
 fn ask(cx: &Cx) -> Ask {
     let now = cx.world().clock.wall();
-    Ask { id: id("ask-1"), session: id("s-1"), context: "The hour is late.".to_owned(), questions: vec![], wait: Wait::Blocks, raised_at: now, answer_by: now }
+    Ask {
+        id: id("ask-1"),
+        from: Asker::Session(id("s-1")),
+        context: "The hour is late.".to_owned(),
+        questions: vec![],
+        wait: Wait::Blocks,
+        raised_at: now,
+        answer_by: now,
+    }
 }
 
 fn work() -> Work {

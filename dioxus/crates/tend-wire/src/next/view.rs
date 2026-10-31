@@ -7,7 +7,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use super::{ActionId, AskId, At, BoardId, GardenId, PageId, SessionId, SettingId, TendyId, WorkState};
+use super::{ActionId, AskId, Asker, At, BoardId, GardenId, PageId, SessionId, SettingId, TendyId, WorkState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
@@ -119,11 +119,11 @@ pub struct GridRow {
     pub menu: Vec<Press>,
 }
 
-/// Embeds a live ask.
+/// Embeds a live ask, by its asker and its id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AskEntry {
-    pub session: SessionId,
+    pub from: Asker,
     pub ask: AskId,
 }
 

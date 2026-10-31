@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use tend_sdk::wire::{Question, Wait};
 use tend_sdk::world::CommitId;
 use tend_sdk::{
-    Answer, Ask, AskId, At, BoxFuture, Brief, Cx, Done, GardenId, Hand, Refusal, RefusalKind, Report, RoleName, Schema, SessionId, Tool, ToolId, Toolset, Work,
+    Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Done, GardenId, Hand, Refusal, RefusalKind, Report, RoleName, Schema, SessionId, Tool, ToolId,
+    Toolset, Work,
 };
 
 /// A holder idle, unreported and unasked for this long has gone quiet.
@@ -388,7 +389,7 @@ async fn ask(cx: &Cx, item: &WorkRef, why: &StuckReason, now: At, id: AskId) -> 
     };
     let ask = Ask {
         id,
-        session: session.clone(),
+        from: Asker::Session(session.clone()),
         context: context(item, why),
         questions: vec![Question { question: format!("What should happen to {}?", item.item), options: Vec::new() }],
         wait: Wait::Blocks,

@@ -1,20 +1,40 @@
-//! A question to the person: what it is about, its options with their consequences and the
-//! agent's lean, whether it blocks, and when it wants an answer by.
+//! A question to the person: who asks it, what it is about, its options with their consequences
+//! and the asker's lean, whether it blocks, and when it wants an answer by.
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, At, SessionId};
+use super::{AskId, At, Hand, SessionId, TendyId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Ask {
     pub id: AskId,
-    pub session: SessionId,
+    pub from: Asker,
     pub context: String,
     pub questions: Vec<Question>,
     pub wait: Wait,
     pub raised_at: At,
     pub answer_by: At,
+}
+
+/// Who asks: an agent's session or a code Tendy. Its ask is its own: it shows on its board and in
+/// Home's asks, and the answer comes back to it. The person, Tend and another machine ask nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Asker {
+    Session(SessionId),
+    Tendy(TendyId),
+}
+
+impl Asker {
+    /// The asker `hand` is, if it asks at all.
+    pub fn of(hand: &Hand) -> Option<Asker> {
+        match hand {
+            Hand::Session(session) => Some(Asker::Session(session.clone())),
+            Hand::Tendy(tendy) => Some(Asker::Tendy(tendy.clone())),
+            Hand::Person | Hand::Tend | Hand::Machine(_) => None,
+        }
+    }
 }
 
 /// One question. At most one of its options carries the agent's lean.

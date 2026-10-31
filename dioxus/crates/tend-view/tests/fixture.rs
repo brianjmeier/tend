@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use tend_view::fixture::templates;
 use tend_view::{Data, Subject, Template, WorkState};
-use tend_wire::next::{AskScope, Source, TendyState};
+use tend_wire::next::{AskScope, Asker, Source, TendyState};
 
 fn template<'a>(all: &'a [Template], id: &str) -> &'a Template {
     all.iter().find(|template| template.id.as_str() == id).unwrap()
@@ -92,12 +92,26 @@ fn every_name_in_the_fixture_data_points_at_something_it_holds() {
     let agent_board = template(&templates(), "agent").clone();
 
     let sessions: BTreeSet<_> = data.agents.iter().map(|agent| agent.session.clone()).collect();
+    let tendies: BTreeSet<_> = data.code_tendies.iter().map(|tendy| tendy.id.clone()).collect();
     let gardens: BTreeSet<_> = data.gardens.iter().map(|garden| garden.id.clone()).collect();
     let scarves: BTreeSet<_> = data.scarves.iter().map(|scarf| scarf.id.clone()).collect();
     let drawn_regions: BTreeSet<_> = agent_board.regions.iter().filter(|region| region.source == Source::Drawn).map(|region| region.id.clone()).collect();
+    let asks: Vec<_> = data.asks.iter().map(|ask| (ask.from.clone(), ask.id.clone())).collect();
+    let agents_waiting = data.agents.iter().filter_map(|agent| match &agent.state {
+        WorkState::WaitingOnYou { ask, .. } => Some((Asker::Session(agent.session.clone()), ask.clone())),
+        _ => None,
+    });
+    let tendies_waiting = data.code_tendies.iter().filter_map(|tendy| match &tendy.state {
+        TendyState::WaitingOnYou { ask, .. } => Some((Asker::Tendy(tendy.id.clone()), ask.clone())),
+        _ => None,
+    });
     assert!(data.agents.iter().all(|agent| scarves.contains(&agent.scarf) && agent.garden.iter().all(|garden| gardens.contains(garden))));
     assert!(data.gardens.iter().all(|garden| garden.scarves.iter().all(|scarf| scarves.contains(scarf))));
-    assert!(data.asks.iter().all(|ask| sessions.contains(&ask.session)));
+    assert!(data.asks.iter().all(|ask| match &ask.from {
+        Asker::Session(session) => sessions.contains(session),
+        Asker::Tendy(tendy) => tendies.contains(tendy),
+    }));
+    assert!(agents_waiting.chain(tendies_waiting).all(|waits| asks.contains(&waits)), "an agent or code Tendy waits on an ask of its own the data lacks");
     assert!(data.drawn.iter().all(|drawn| sessions.contains(&drawn.session) && drawn_regions.contains(&drawn.region)));
     assert!(data.home_tendy.as_ref().is_some_and(|tendy| sessions.contains(tendy)), "Home's chat region shows no agent the fixture holds");
 }

@@ -523,6 +523,8 @@ pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration },
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }   impl Answer { pub fn into_done(self) -> Result<Done, Answer>; }   // what a done answer says, else the answer whole, so a typed wrapper (C5) hands a queued call back as it came (KI-15)
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
 pub enum Hand { Person, Session(SessionId), Tendy(TendyId), Tend, Machine(String) }   // whose hand did something; a call forwarded over another machine's authenticated link acts as that machine (D10), named as C3's MachineId spells it, as MachineFault's `id` is
+pub struct Ask { pub id: AskId, pub from: Asker, pub context: String, pub questions: Vec<Question>, pub wait: Wait, pub raised_at: At, pub answer_by: At }   pub struct AskEntry { pub from: Asker, pub ask: AskId }   // an ask is its asker's own: it shows on the asker's board and in Home's asks, and the answer comes back to it
+pub enum Asker { Session(SessionId), Tendy(TendyId) }   impl Asker { pub fn of(hand: &Hand) -> Option<Asker>; }   // who asks: an agent's session, or a code Tendy (whose `TendyState::WaitingOnYou` names its own ask); the person, Tend and another machine ask nothing
 pub enum RefusalKind { Unknown { closest: Vec<String> }, Unreachable, Gone, Denied, Invalid, Machine(MachineFault) }
 pub fn closest<'a>(name: &str, live: impl IntoIterator<Item = &'a str>) -> Vec<String>;   // the names an Unknown refusal offers as `closest`: up to three of `live`, those sharing the longest start with `name` first, ties in the order given
 pub struct MachineFault { pub id: String, pub procedure: String, pub reason: MachineReason, pub waited: Duration }   // a call forwarded to another machine that got no answer; `id` is the machine's name as C3's MachineId spells it; Display is the one wording
@@ -614,7 +616,8 @@ pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema;
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }
 pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15)
 impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer;   // to whoever holds `to` in `garden` (D20 resolves it there): the caller's own, or another a Home code Tendy hands work across to; its `Done` names the role (`handedTo`) and the session the work reached (`reached`)
-          pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
+          pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
+          pub async fn ask(&self, ask: Ask) -> Answer;   // its asker's own: `ask.from` is the caller, a session or a code Tendy, and any other is refused `Denied` (KI-5), so no hand asks for another and the person, Tend and another machine ask nothing
           pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
           pub async fn mail(&self, to: SessionId, body: String) -> Answer;   // to a session in any garden, waking it if it rests (D26 delivers); mail names only a session (KI-A)
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> Result<T, Refusal>;   // the person's choice, else the declared default; a choice that does not decode as T is refused `Invalid`; an undeclared id or a default of another type panics (a bug its Garden tests meet)
@@ -1708,7 +1711,7 @@ pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, 
 
 #### D24 `tendies` · core · M · wave 3
 
-Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop.
+Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop. Its rules act as `Hand::Tendy(id)`, so its asks are its own (`Asker::Tendy`): waiting on one is its `WaitingOnYou` state, the ask shows in Home's asks, and the person's answer wakes its rules (`Event::Answered`).
 
 ```rust
 pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &MachineId) -> TendyId; pub fn state(&self, t: &TendyId) -> TendyState; pub fn log(&self, t: &TendyId, from: Cursor) -> Vec<LogRow>; pub async fn press(&self, t: &TendyId, b: &ButtonId) -> Answer; }
@@ -1737,10 +1740,10 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 
 #### D27 `asks` · core · M · wave 3
 
-Asks: raise, answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
+Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
 
 ```rust
-pub struct Asks; impl Asks { pub fn raise(&self, s: &SessionId, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
+pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
 ```
 
 - `crates/tend-asks` · depends on D11, D5, D10

@@ -10,7 +10,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{AskId, Condition, Done, IdError, Note, Question, Wait};
 use tend_sdk::{
-    Answer, Ask, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset, View, Work,
+    Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset, View,
+    Work,
 };
 
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -77,7 +78,7 @@ async fn stalls(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let ask_id: AskId = format!("ask-{}", cx.world().ids.mint()).parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, error.to_string()))?;
     let ask = Ask {
         id: ask_id.clone(),
-        session: session.clone(),
+        from: Asker::Session(session.clone()),
         context: format!("{} stalled: {reason}\n{}", fresh.len(), lines.join("\n")),
         questions: vec![question],
         wait: Wait::Blocks,

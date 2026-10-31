@@ -12,7 +12,7 @@ pub mod template;
 pub mod view;
 
 pub use answer::{Answer, Condition, Done, Hand, MachineFault, MachineReason, Refusal, RefusalKind, RefusalRecord, RefusedKind, closest};
-pub use ask::{Answered, AnsweredBy, Ask, AskOption, Question, Wait};
+pub use ask::{Answered, AnsweredBy, Ask, AskOption, Asker, Question, Wait};
 pub use garden::{CodeTendy, Garden, ScarfInfo, TendyState};
 pub use ids::{
     ActionId, AskId, BoardId, CheckId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId, SkillName,

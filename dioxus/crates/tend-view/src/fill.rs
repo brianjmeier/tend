@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use tend_wire::next::{AskEntry, AskScope, Card, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
+use tend_wire::next::{AskEntry, AskScope, Asker, Card, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
 
 use crate::state::span;
 use crate::{Ask, At, CodeTendy, Data, Filled, Garden, SessionId, Subject, Template, View};
@@ -26,7 +26,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Source::Asks(AskScope::Everyone) => stack(data.asks.iter().map(entry).collect()),
         Source::Asks(AskScope::ThisAgent) => {
             let session = agent?;
-            stack(data.asks.iter().filter(|ask| ask.session == *session).map(entry).collect())
+            stack(data.asks.iter().filter(|ask| matches!(&ask.from, Asker::Session(from) if from == session)).map(entry).collect())
         }
         Source::SettingsBand => Some(opens("Settings", Subject::Settings)),
         Source::Roster => roster(garden(subject, data)?, data),
@@ -56,7 +56,7 @@ fn stack(items: Vec<View>) -> Option<View> {
 }
 
 fn entry(ask: &Ask) -> View {
-    View::Ask(AskEntry { session: ask.session.clone(), ask: ask.id.clone() })
+    View::Ask(AskEntry { from: ask.from.clone(), ask: ask.id.clone() })
 }
 
 fn opens(label: &str, subject: Subject) -> View {

@@ -9,9 +9,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Answer, Answered, Ask, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState, MachineFault,
-    MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, Until,
-    View, WorkState, closest,
+    Answer, Answered, Ask, Asker, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState, MachineFault,
+    MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, TendyId,
+    Until, View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -52,6 +52,17 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
         round_trips::<HoldLine>("hold-line.json"),
     ];
     assert!(counts.iter().all(|count| *count > 0));
+}
+
+#[test]
+fn a_session_or_a_code_tendy_asks_as_itself_and_no_other_hand_asks() {
+    let (session, tendy): (SessionId, TendyId) = ("s-quiet-heron".parse().unwrap(), "lander".parse().unwrap());
+
+    assert_eq!(Asker::of(&Hand::Session(session.clone())), Some(Asker::Session(session)));
+    assert_eq!(Asker::of(&Hand::Tendy(tendy.clone())), Some(Asker::Tendy(tendy)));
+    for hand in [Hand::Person, Hand::Tend, Hand::Machine("devbox".to_owned())] {
+        assert_eq!(Asker::of(&hand), None, "{hand:?} asked");
+    }
 }
 
 #[test]

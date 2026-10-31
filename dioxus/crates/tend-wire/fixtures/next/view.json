@@ -32,7 +32,7 @@
       { "header": "Card retries", "beside": [], "cells": [{ "kind": "chip", "state": { "state": "idle" } }], "press": null, "menu": [] }
     ]
   },
-  { "kind": "ask", "session": "s-calm-otter", "ask": "ask-7" },
+  { "kind": "ask", "from": { "session": "s-calm-otter" }, "ask": "ask-7" },
   { "kind": "progress", "value": 40, "max": 100 },
   { "kind": "board", "session": "s-quiet-heron", "board": "plan" },
   { "kind": "conversation", "session": "s-quiet-heron" },
