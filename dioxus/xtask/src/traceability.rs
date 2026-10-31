@@ -131,18 +131,19 @@ pub struct Report {
     pub errors: Vec<String>,
 }
 
-/// Checks `modules`, or every module some test traces when `modules` is empty.
+/// Checks `modules`, their bullets and the traces that name them, or every module some test
+/// traces when `modules` is empty.
 pub fn check(cards: &[Bullet], traces: &[Trace], modules: &[String]) -> Report {
     let mut report = Report::default();
-    for trace in traces {
+    let checked: BTreeSet<&str> =
+        if modules.is_empty() { traces.iter().map(|t| t.module.as_str()).collect() } else { modules.iter().map(String::as_str).collect() };
+    for trace in traces.iter().filter(|t| checked.contains(t.module.as_str())) {
         let matching = cards.iter().filter(|b| b.module == trace.module && b.kind == trace.kind && b.text.contains(&trace.words)).count();
         if matching != 1 {
             let how = if matching == 0 { "no" } else { "more than one" };
             report.errors.push(format!("{}: {how} {:?} bullet of {} contains \"{}\"", trace.at, trace.kind, trace.module, trace.words));
         }
     }
-    let checked: BTreeSet<&str> =
-        if modules.is_empty() { traces.iter().map(|t| t.module.as_str()).collect() } else { modules.iter().map(String::as_str).collect() };
     for bullet in cards.iter().filter(|b| checked.contains(b.module.as_str())) {
         let tests: Vec<String> =
             traces.iter().filter(|t| t.module == bullet.module && t.kind == bullet.kind && bullet.text.contains(&t.words)).map(|t| t.test.clone()).collect();

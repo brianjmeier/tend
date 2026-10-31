@@ -283,6 +283,7 @@ fn traceability_maps_each_bullet_to_its_tests_and_fails_on_orphans_and_stray_tra
     let (traces, errors) = traceability::traces("z.rs", &stray);
     assert_eq!(errors.len(), 1, "a trace above a non-test was accepted");
     assert_eq!(traceability::check(&bullets, &traces, &[]).errors.len(), 1, "a trace matching no bullet was accepted");
+    assert!(traceability::check(&bullets, &traces, &["Z2".to_owned()]).errors.is_empty(), "Z1's stray trace failed Z2's check");
 
     let quoting = format!("{MARK}Z2 keep \"says \\\"until you sign in\\\"\"\n#[test]\nfn quoting() {{}}\n");
     let (traces, errors) = traceability::traces("z.rs", &quoting);
