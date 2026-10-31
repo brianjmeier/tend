@@ -26,6 +26,8 @@ pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + 'a>>;
 pub trait Turns {
     /// The person's turn, queued behind a running one.
     fn prompt<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()>;
+    /// The person's words spoken into the running turn, once; never resent as a turn.
+    fn steer<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()>;
     /// Asks the running turn to stop; answers once the stop is sent, with any words it took back.
     fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>>;
 }
@@ -195,11 +197,22 @@ pub async fn keep_drafts(drafts: &Drafts, of: &DraftOf, mut edits: impl Stream<I
 
 /// Sends the words as the person's turn. Refused, they stay in the composer and in the draft.
 pub async fn send(ports: &ComposerPorts, session: &SessionId, words: String, apply: Apply<'_>, keep: &dyn Fn(String)) {
-    if words.trim().is_empty() {
-        return;
+    if !words.trim().is_empty() {
+        delivered(ports.turns.prompt(session, &words).await, &words, apply, keep);
     }
-    match ports.turns.prompt(session, &words).await {
-        Ok(()) => keep(apply(Change::Sent(words))),
+}
+
+/// Speaks the words into the running turn, once. Sent, they leave the composer as a send's do;
+/// refused, they stay.
+pub async fn steer(ports: &ComposerPorts, session: &SessionId, words: String, apply: Apply<'_>, keep: &dyn Fn(String)) {
+    if !words.trim().is_empty() {
+        delivered(ports.turns.steer(session, &words).await, &words, apply, keep);
+    }
+}
+
+fn delivered(answer: Result<(), String>, words: &str, apply: Apply<'_>, keep: &dyn Fn(String)) {
+    match answer {
+        Ok(()) => keep(apply(Change::Sent(words.to_owned()))),
         Err(why) => {
             apply(Change::Refused(why));
         }
@@ -293,6 +306,14 @@ pub fn Composer(session: SessionId) -> Element {
             spawn(async move { send(&ports, &session, words, &mut changer(), &keep).await });
         }
     };
+    let on_steer = {
+        let (ports, session) = (ports.clone(), session.clone());
+        move |_| {
+            let (ports, session) = (ports.clone(), session.clone());
+            let words = state.peek().text.clone();
+            spawn(async move { steer(&ports, &session, words, &mut changer(), &keep).await });
+        }
+    };
     let on_stop = move |_| {
         let (ports, session) = (ports.clone(), session.clone());
         spawn(async move { stop(&ports, &session, &mut changer()).await });
@@ -303,6 +324,7 @@ pub fn Composer(session: SessionId) -> Element {
             textarea { "aria-label": "Message", value: composing.text, oninput: on_input }
             button { onclick: on_send, "Send" }
             if is_running {
+                button { onclick: on_steer, "Steer now" }
                 button { onclick: on_stop, "Stop" }
             }
             if let Some(status) = composing.status(is_running) {
@@ -331,6 +353,21 @@ mod daemon {
                     message: words.to_owned(),
                     attachments: None,
                     delivery: SessionsPromptInputDelivery::Queue,
+                    recall: None,
+                    request_id: None,
+                    expected_input_revision: None,
+                };
+                self.call::<sessions::Prompt>(&input).await.map(drop).map_err(|error| error.to_string())
+            })
+        }
+
+        fn steer<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
+            Box::pin(async move {
+                let input = SessionsPromptInput {
+                    id: session.to_string(),
+                    message: words.to_owned(),
+                    attachments: None,
+                    delivery: SessionsPromptInputDelivery::Steer,
                     recall: None,
                     request_id: None,
                     expected_input_revision: None,

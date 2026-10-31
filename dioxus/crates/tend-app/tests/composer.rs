@@ -10,7 +10,7 @@ use futures::channel::{mpsc, oneshot};
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use tend_app::catalog::conversation::composer::{
-    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, stop,
+    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, steer, stop,
 };
 use tend_wire::next::SessionId;
 use tend_world::{FakeWorld, Files};
@@ -20,6 +20,7 @@ use tend_world::{FakeWorld, Files};
 #[derive(Default)]
 struct Daemon {
     prompts: RefCell<Vec<String>>,
+    steers: RefCell<Vec<String>>,
     starts: RefCell<Vec<String>>,
     refuse: RefCell<Option<String>>,
     stop_answers: RefCell<Option<oneshot::Receiver<Vec<String>>>>,
@@ -40,6 +41,18 @@ impl Turns for Daemon {
                 Some(why) => Err(why),
                 None => {
                     self.prompts.borrow_mut().push(words.to_owned());
+                    Ok(())
+                }
+            }
+        })
+    }
+
+    fn steer<'a>(&'a self, _session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
+        Box::pin(async move {
+            match self.refuse.borrow().clone() {
+                Some(why) => Err(why),
+                None => {
+                    self.steers.borrow_mut().push(words.to_owned());
                     Ok(())
                 }
             }
@@ -155,6 +168,16 @@ impl App {
         self.settle();
     }
 
+    fn presses_steer(&mut self) {
+        let (ports, session, mut apply, keep) = (self.ports.clone(), self.session.clone(), self.applier(), self.keep.clone());
+        let words = self.composing.borrow().text.clone();
+        self.pool
+            .spawner()
+            .spawn_local(async move { steer(&ports, &session, words, &mut apply, &move |words| keep.unbounded_send(words).unwrap()).await })
+            .unwrap();
+        self.settle();
+    }
+
     fn presses_start(&mut self) {
         let (daemon, mut apply, keep, opened) = (self.daemon.clone(), self.applier(), self.keep.clone(), self.opened.clone());
         let words = self.composing.borrow().text.clone();
@@ -212,6 +235,32 @@ fn the_persons_words_go_out_as_their_turn_and_leave_an_empty_composer_and_no_dra
     assert_eq!(*app.daemon.prompts.borrow(), vec!["Run the tests".to_owned()]);
     assert_eq!(app.shown().text, "");
     assert_eq!(app.kept_draft(), "");
+}
+
+#[test]
+fn steered_words_are_spoken_into_the_running_turn_once_and_leave_the_composer() {
+    let mut app = App::new();
+    app.types("Use the staging bank");
+
+    app.presses_steer();
+
+    assert_eq!(*app.daemon.steers.borrow(), vec!["Use the staging bank".to_owned()]);
+    assert!(app.daemon.prompts.borrow().is_empty());
+    assert_eq!(app.shown().text, "");
+    assert_eq!(app.kept_draft(), "");
+}
+
+#[test]
+fn a_refused_steer_keeps_the_words_and_says_why() {
+    let mut app = App::new();
+    *app.daemon.refuse.borrow_mut() = Some("the turn already ended".to_owned());
+    app.types("Use the staging bank");
+
+    app.presses_steer();
+
+    assert_eq!(app.shown().text, "Use the staging bank");
+    assert_eq!(app.shown().refused.as_deref(), Some("the turn already ended"));
+    assert_eq!(app.kept_draft(), "Use the staging bank");
 }
 
 #[test]
@@ -350,7 +399,7 @@ fn words_typed_while_a_send_is_out_stay_after_it_lands() {
 }
 
 #[test]
-fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_stop_while_its_agent_works() {
+fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_steer_and_stop_while_its_agent_works() {
     use dioxus::dioxus_core::{DynamicNode, TemplateNode, VNode};
     use dioxus::prelude::*;
     use tend_app::catalog::conversation::composer::{Composer, ComposerProps};
@@ -384,7 +433,7 @@ fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_stop_while_it
     let working = tend_view::Data::fixture().agents.into_iter().find(|agent| matches!(agent.state, tend_wire::next::WorkState::Working { .. })).unwrap();
     let idle = tend_view::Data::fixture().agents.into_iter().find(|agent| agent.state == tend_wire::next::WorkState::Idle).unwrap();
 
-    assert_eq!(shown(working.session.as_str()), vec!["Send", "Stop"]);
+    assert_eq!(shown(working.session.as_str()), vec!["Send", "Steer now", "Stop"]);
     assert_eq!(shown(idle.session.as_str()), vec!["Send"]);
 }
 
