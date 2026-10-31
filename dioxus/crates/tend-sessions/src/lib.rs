@@ -643,11 +643,12 @@ impl Sessions {
         let mut switches = FuturesUnordered::new();
         loop {
             tokio::select! {
+                biased;
+                Some(()) = switches.next() => {}
                 heard = events.next() => match heard {
                     Some((id, event)) => switches.extend(self.heard(&id, event).await),
                     None => return,
                 },
-                Some(()) = switches.next() => {}
             }
         }
     }
