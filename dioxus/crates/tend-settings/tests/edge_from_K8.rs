@@ -194,7 +194,7 @@ async fn a_write_keys_its_records_under_settings_and_leaves_every_other_stores_r
     writer
         .commit(|doc| {
             doc.put(key("sessions/s-1"), json!({"scarf": "builder"})).unwrap();
-            doc.put(key("templates/review"), json!({"locked": false})).unwrap();
+            doc.put(key("templates/draft"), json!({"locked": false})).unwrap();
             Change::Write
         })
         .await
@@ -209,7 +209,7 @@ async fn a_write_keys_its_records_under_settings_and_leaves_every_other_stores_r
 
     let doc = writer.watch().borrow().clone();
     assert_eq!(doc.get::<Value>(&key("sessions/s-1")).unwrap().unwrap().as_ref(), &json!({"scarf": "builder"}));
-    assert_eq!(doc.get::<Value>(&key("templates/review")).unwrap().unwrap().as_ref(), &json!({"locked": false}));
+    assert_eq!(doc.get::<Value>(&key("templates/draft")).unwrap().unwrap().as_ref(), &json!({"locked": false}));
     let added: Vec<String> = keys(&doc).into_iter().filter(|k| !others.contains(k)).collect();
     assert_eq!(added.len(), 4, "one record per choice: {added:?}");
     assert!(added.iter().all(|k| k.starts_with("settings/")), "{added:?}");

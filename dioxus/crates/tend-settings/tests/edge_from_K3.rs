@@ -18,7 +18,7 @@ const MODE: SettingId = SettingId::from_static("agents.mode");
 const NEAR_MODE: &str = "agents.mod";
 const AUTO_ON: SettingId = SettingId::from_static("agents.auto");
 const COLUMNS: SettingId = SettingId::from_static("plan.columns");
-const TOKEN: SettingId = SettingId::from_static("github.token");
+const TOKEN: SettingId = SettingId::from_static("calendar.token");
 const CODER: ScarfId = ScarfId::from_static("coder");
 const HOME_GARDEN: GardenId = GardenId::from_static("g-one");
 const OTHER_GARDEN: GardenId = GardenId::from_static("g-two");
@@ -36,7 +36,7 @@ fn toolset() -> Toolset {
             SettingDecl { id: AUTO_ON, label: "Auto".into(), default: json!(false), control: Control::Toggle },
             SettingDecl { id: COLUMNS, label: "Columns".into(), default: json!({ "build": { "auto": false } }), control: Control::Json },
         ],
-        secrets: vec![SecretDecl { id: TOKEN, label: "GitHub token".into() }],
+        secrets: vec![SecretDecl { id: TOKEN, label: "Calendar token".into() }],
     }
 }
 
@@ -233,7 +233,7 @@ async fn each_scarf_has_one_fence_set_in_home_through_the_one_write_and_refused_
     assert_eq!(fresh.chosen, None);
     assert_eq!(fresh.default, Value::Null);
 
-    let wanted = json!({ "allow": ["github"] });
+    let wanted = json!({ "allow": ["calendar"] });
     assert!(is_done(&s.write(Scope::Home, &fence, &[], wanted.clone()).await));
     assert_eq!(chosen(&s, &OTHER_GARDEN, &fence), Some(wanted.clone()));
 

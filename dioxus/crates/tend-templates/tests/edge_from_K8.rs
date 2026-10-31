@@ -40,8 +40,8 @@ fn shipped_one(id: &str) -> Template {
 }
 
 /// The shipped garden board, written again under a new id.
-fn review() -> Template {
-    Template { id: template_id("review"), ..shipped_one("garden") }
+fn draft() -> Template {
+    Template { id: template_id("draft"), ..shipped_one("garden") }
 }
 
 async fn open(world: &World) -> Arc<Writer> {
@@ -180,7 +180,7 @@ async fn a_template_that_cannot_be_written_or_named_keeps_the_revision() {
     let writer = open(&fake.world).await;
     let templates = Templates::new(writer.clone());
     let before = revision(&writer);
-    let locks_itself = Template { locked: true, ..review() };
+    let locks_itself = Template { locked: true, ..draft() };
 
     let invalid = refused(templates.write(locks_itself, Hand::Person).await);
     let unknown = refused(templates.name(&garden("g-1"), &template_id("revue")).await);
@@ -196,9 +196,9 @@ async fn a_written_template_is_listed_as_soon_as_the_write_answers_done() {
     let writer = open(&fake.world).await;
     let templates = Templates::new(writer.clone());
 
-    done(templates.write(review(), Hand::Person).await);
+    done(templates.write(draft(), Hand::Person).await);
 
-    assert_eq!(ids(&templates.list()), ["home", "garden", "agent", "code-tendy", "settings", "review"]);
+    assert_eq!(ids(&templates.list()), ["home", "garden", "agent", "code-tendy", "settings", "draft"]);
 }
 
 #[tokio::test]
@@ -208,19 +208,19 @@ async fn written_templates_and_a_gardens_choice_survive_a_handover_to_the_next_w
     let templates = Templates::new(writer.clone());
     let mut garden_board = shipped_one("garden");
     garden_board.regions.pop();
-    done(templates.write(review(), Hand::Person).await);
+    done(templates.write(draft(), Hand::Person).await);
     done(templates.write(garden_board.clone(), Hand::Session(SessionId::parse("s-1").unwrap())).await);
-    done(templates.name(&garden("g-1"), &template_id("review")).await);
+    done(templates.name(&garden("g-1"), &template_id("draft")).await);
     drop(templates);
     drop(writer);
 
     let next = Templates::new(open(&fake.world).await);
 
     let list = next.list();
-    assert_eq!(ids(&list), ["home", "garden", "agent", "code-tendy", "settings", "review"]);
+    assert_eq!(ids(&list), ["home", "garden", "agent", "code-tendy", "settings", "draft"]);
     assert_eq!(list[1], garden_board);
-    assert_eq!(list[5], review());
-    assert_eq!(next.of_garden(&garden("g-1")), template_id("review"));
+    assert_eq!(list[5], draft());
+    assert_eq!(next.of_garden(&garden("g-1")), template_id("draft"));
     assert_eq!(next.of_garden(&garden("g-2")), template_id("garden"));
 }
 
@@ -240,12 +240,12 @@ async fn writing_the_template_a_hand_already_wrote_keeps_the_revision() {
     let fake = FakeWorld::new();
     let writer = open(&fake.world).await;
     let templates = Templates::new(writer.clone());
-    done(templates.write(review(), Hand::Person).await);
-    done(templates.name(&garden("g-1"), &template_id("review")).await);
+    done(templates.write(draft(), Hand::Person).await);
+    done(templates.name(&garden("g-1"), &template_id("draft")).await);
     let before = revision(&writer);
 
-    done(templates.write(review(), Hand::Person).await);
-    done(templates.name(&garden("g-1"), &template_id("review")).await);
+    done(templates.write(draft(), Hand::Person).await);
+    done(templates.name(&garden("g-1"), &template_id("draft")).await);
 
     assert_eq!(revision(&writer), before);
 }
@@ -265,15 +265,15 @@ async fn a_write_keys_its_records_under_its_own_prefixes_and_leaves_every_other_
     let others = keys(&writer.watch().borrow());
     let templates = Templates::new(writer.clone());
 
-    done(templates.write(review(), Hand::Person).await);
-    done(templates.name(&garden("g-1"), &template_id("review")).await);
+    done(templates.write(draft(), Hand::Person).await);
+    done(templates.name(&garden("g-1"), &template_id("draft")).await);
 
     let doc = writer.watch().borrow().clone();
     assert_eq!(doc.get::<Value>(&key("sessions/s-1")).unwrap().unwrap().as_ref(), &json!({"scarf": "builder"}));
     assert_eq!(doc.get::<Value>(&key("settings/home/hours.zone")).unwrap().unwrap().as_ref(), &json!("UTC"));
     let mut added: Vec<String> = keys(&doc).into_iter().filter(|k| !others.contains(k)).collect();
     added.sort();
-    assert_eq!(added, ["garden-templates/g-1", "templates/review"]);
+    assert_eq!(added, ["garden-templates/g-1", "templates/draft"]);
 }
 
 #[tokio::test]
@@ -283,7 +283,7 @@ async fn a_write_the_disk_refuses_is_refused_and_the_list_stays_as_it_was() {
     let templates = Templates::new(open(&world).await);
 
     disk.fill(true);
-    let write = templates.write(review(), Hand::Person).await;
+    let write = templates.write(draft(), Hand::Person).await;
     let name = templates.name(&garden("g-1"), &template_id("agent")).await;
     disk.fill(false);
 
@@ -291,7 +291,7 @@ async fn a_write_the_disk_refuses_is_refused_and_the_list_stays_as_it_was() {
     refused(name);
     assert_eq!(templates.list(), shipped());
     assert_eq!(templates.of_garden(&garden("g-1")), template_id("garden"));
-    done(templates.write(review(), Hand::Person).await);
+    done(templates.write(draft(), Hand::Person).await);
     assert_eq!(templates.list().len(), 6);
 }
 
@@ -299,7 +299,7 @@ async fn a_write_the_disk_refuses_is_refused_and_the_list_stays_as_it_was() {
 async fn a_written_template_that_does_not_read_fails_only_itself() {
     let fake = FakeWorld::new();
     let writer = open(&fake.world).await;
-    done(Templates::new(writer.clone()).write(review(), Hand::Person).await);
+    done(Templates::new(writer.clone()).write(draft(), Hand::Person).await);
     writer
         .commit(|doc| {
             doc.put(key("templates/broken"), json!({"not": ["a", "template"]})).unwrap();
@@ -311,7 +311,7 @@ async fn a_written_template_that_does_not_read_fails_only_itself() {
 
     let templates = Templates::new(writer.clone());
 
-    assert_eq!(ids(&templates.list()), ["home", "garden", "agent", "code-tendy", "settings", "review"]);
+    assert_eq!(ids(&templates.list()), ["home", "garden", "agent", "code-tendy", "settings", "draft"]);
     assert_eq!(templates.of_garden(&garden("g-2")), template_id("garden"));
 }
 
@@ -322,7 +322,7 @@ async fn a_template_write_and_another_stores_commit_at_once_both_land() {
     let templates = Templates::new(writer.clone());
 
     let (answer, other) = tokio::join!(
-        templates.write(review(), Hand::Person),
+        templates.write(draft(), Hand::Person),
         writer.commit(|doc| {
             doc.put(key("sessions/s-2"), json!({"scarf": "builder"})).unwrap();
             Change::Write
