@@ -77,3 +77,19 @@ fn a_start_of_the_spec_writer_on_its_brief_is_accepted_and_carries_that_text_to_
     assert_eq!(starts[0].brief.text, sent("THE-42").text);
     assert!(!starts[0].brief.text.trim().is_empty());
 }
+
+#[test]
+fn a_code_starters_step_brief_naming_no_tool_starts_the_spec_writer_and_reaches_d11_word_for_word() {
+    let worn = scarf();
+    let garden = Garden::new(pr_work(), vec![worn.clone()]);
+    let cx = garden.wear(&worn.id).unwrap();
+    let step = Brief::new("Ticket THE-42 is through Triage. Take it through Spec.");
+
+    let answer = block_on(cx.start(&worn.id, step.clone()));
+
+    assert!(matches!(answer, Answer::Done(_)), "a brief naming no tool was not accepted: {answer:?}");
+    let starts = garden.record().starts;
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0].scarf, worn.id);
+    assert_eq!(starts[0].brief, step);
+}
