@@ -75,6 +75,7 @@ tend-git = { path = "adapters/git" }
 tend-helper = { path = "crates/tend-helper" }
 tend-line = { path = "crates/tend-line" }
 tend-link = { path = "crates/tend-link" }
+tend-mail = { path = "crates/tend-mail" }
 tend-admission = { path = "crates/tend-admission" }
 tend-gate = { path = "crates/tend-gate" }
 tend-models = { path = "crates/tend-models" }

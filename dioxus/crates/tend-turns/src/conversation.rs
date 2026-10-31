@@ -9,12 +9,17 @@ use futures::channel::oneshot;
 use futures::future::pending;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{BoxFuture, DeliveryFault, Hand, Interrupt, LaunchRefusal, ProgramEvent, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent};
-use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote, Letter, LetterContent, LetterSender, Said};
+use tend_wire::r#gen::types::{
+    ConversationItemRole, ConversationPart, ConversationPartNoteNote, ConversationPreview, ConversationPreviewOmitted, Letter, LetterContent, LetterSender,
+    Said,
+};
 use tend_world::{Instant, Timers};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::assembler::{self, Assembler};
-use crate::{Command, Conversations, Delivered, Delivery, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Transcript, Wait, When, lock};
+use crate::{
+    Command, Conversations, Delivered, Delivery, INLINE, PREVIEW, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Transcript, Wait, When, lock,
+};
 
 enum Turn {
     Idle,
@@ -130,7 +135,7 @@ impl Conversation {
             }
         };
         let mut rows = Vec::with_capacity(listed.len());
-        for path in listed {
+        for path in listed.into_iter().filter(|path| path.extension().is_some_and(|ext| ext == "json")) {
             let read = files.read(&path).await.map_err(|error| error.to_string());
             match read.and_then(|bytes| serde_json::from_slice::<Row>(&bytes).map_err(|error| error.to_string())) {
                 Ok(row) => rows.push(row),
@@ -235,7 +240,8 @@ impl Conversation {
     }
 
     async fn prompt(&mut self, d: Delivery) -> Delivered {
-        match self.running.deliver(tend_programs::Delivery::prompt(d.words.clone())).await {
+        let text = self.spoken(&d.words).await;
+        match self.running.deliver(tend_programs::Delivery::prompt(text)).await {
             Ok(()) => {
                 let unanswered = (d.from == Hand::Person).then(|| d.words.clone());
                 self.turn = Turn::Running(Live { stops: self.stops, started: false, output: false, aborted: false, unanswered });
@@ -253,7 +259,7 @@ impl Conversation {
 
     /// Into the running turn once; a program that takes no words mid-turn gets them as the next turn.
     async fn steer(&mut self, d: Delivery) -> Delivered {
-        let steer = tend_programs::Delivery { text: d.words.clone(), mode: tend_programs::Mode::Steer };
+        let steer = tend_programs::Delivery { text: self.spoken(&d.words).await, mode: tend_programs::Mode::Steer };
         match self.running.deliver(steer).await {
             Ok(()) => {
                 self.said(&d).await;
@@ -481,14 +487,31 @@ impl Conversation {
         }
     }
 
-    /// The words as the conversation's row, with who said them when it was not the person.
+    /// The words as the program takes them: past `INLINE`, kept whole in a file beside the
+    /// transcript, with a preview naming it in their place (KI-9).
+    async fn spoken(&mut self, words: &str) -> String {
+        let Some(folder) = self.folder.as_ref().filter(|_| words.len() > INLINE) else { return words.to_owned() };
+        let path = folder.join(format!("{}.txt", self.hub.world.ids.mint()));
+        match self.hub.world.files.write_atomic(&path, words.as_bytes().to_vec().into()).await {
+            Ok(()) => format!("The message is attached as {}. Read the whole file and answer it. It begins:\n\n{}", path.display(), preview(words)),
+            Err(error) => {
+                tracing::warn!(session = %self.id, path = %path.display(), %error, "long words were not attached; they go whole");
+                words.to_owned()
+            }
+        }
+    }
+
+    /// The words as the conversation's row, with who said them when it was not the person; long
+    /// words show their preview and how much it leaves out.
     async fn said(&mut self, d: &Delivery) {
         let at = self.hub.world.clock.wall();
+        let shown = if d.words.len() > INLINE { preview(&d.words) } else { &d.words };
         let n = {
             let mut transcript = lock(&self.transcript);
             let n = transcript.rows.len();
-            let mut row = assembler::row(n, (ConversationItemRole::User, ConversationPart::Text { text: d.words.clone() }), at);
-            row.said = said_by(&d.from, &d.words);
+            let mut row = assembler::row(n, (ConversationItemRole::User, ConversationPart::Text { text: shown.to_owned() }), at);
+            row.said = said_by(&d.from, shown);
+            row.preview = (shown.len() < d.words.len()).then(|| omitted(&d.words[shown.len()..]));
             transcript.rows.push(row);
             n
         };
@@ -505,6 +528,16 @@ impl Conversation {
             }
         }
     }
+}
+
+/// The start of long words, cut at a character.
+fn preview(words: &str) -> &str {
+    words.char_indices().nth(PREVIEW).map_or(words, |(at, _)| &words[..at])
+}
+
+fn omitted(rest: &str) -> ConversationPreview {
+    let omitted = ConversationPreviewOmitted { bytes: rest.len().into(), lines: rest.lines().count().into() };
+    ConversationPreview { omitted: Some(omitted), fingerprint: None, submitted_fingerprint: None }
 }
 
 fn said_by(from: &Hand, words: &str) -> Option<Said> {

@@ -6492,6 +6492,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-mail"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-link",
+ "tend-programs",
+ "tend-sdk",
+ "tend-turns",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tend-models"
 version = "0.0.0"
 dependencies = [

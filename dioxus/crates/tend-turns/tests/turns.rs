@@ -572,15 +572,34 @@ async fn words_tend_sends_mid_turn_wait_behind_the_turn_and_go_once() {
 
 // traces: D5 not "KI-9: a length cap per surface"
 #[tokio::test]
-async fn long_words_are_delivered_whole_never_refused_for_length() {
+async fn long_words_travel_as_an_attachment_with_a_preview_never_refused_for_length() {
     let b = bench();
     let (turns, program) = b.started(Interrupt::Accepted).await;
-    let long = "x".repeat(1 << 20);
+    let long = format!("ledger {}", "x".repeat(1 << 20));
 
     assert_eq!(turns.deliver(person(&long)).await, Delivered::Started);
 
-    assert_eq!(program.taken()[0].1.len(), long.len());
-    assert_eq!(shown_all(&turns), [format!("User: {long}")]);
+    let taken = &program.taken()[0].1;
+    assert!(taken.len() < tend_turns::INLINE && taken.contains("ledger x"), "the program takes a preview");
+    let folder = Path::new(ROOT).join(session().as_str());
+    let attached = b.fake.files.list(&folder).await.unwrap().into_iter().find(|path| taken.contains(&path.display().to_string())).unwrap();
+    assert_eq!(b.fake.files.read(&attached).await.unwrap().to_vec(), long.as_bytes(), "the file it names holds the whole words");
+    let row = &turns.page(Cursor::Recent).rows[0];
+    assert!(shown(row).starts_with("User: ledger x") && shown(row).len() < tend_turns::INLINE);
+    assert_eq!(row.preview.as_ref().and_then(|p| p.omitted.as_ref()).and_then(|o| o.bytes.as_u64()), Some((long.len() - tend_turns::PREVIEW) as u64));
+}
+
+#[tokio::test]
+async fn a_conversation_reloads_its_rows_past_the_attachments_beside_them() {
+    let b = bench();
+    let (turns, _program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person(&"x".repeat(1 << 20))).await;
+    drop(turns);
+    settle().await;
+
+    let (again, _program) = b.started(Interrupt::Accepted).await;
+
+    assert_eq!(again.page(Cursor::Recent).rows.len(), 1, "the attachment is not read as a row");
 }
 
 #[tokio::test]

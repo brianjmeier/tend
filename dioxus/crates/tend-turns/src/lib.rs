@@ -37,6 +37,12 @@ pub const STALL_SILENCE: Duration = Duration::from_secs(15 * 60);
 /// How many rows a page holds.
 pub const PAGE: usize = 50;
 
+/// Words past this many bytes travel as an attachment with a preview, never refused for length (KI-9).
+pub const INLINE: usize = 16 * 1024;
+
+/// How many characters of long words their preview shows.
+pub const PREVIEW: usize = 600;
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -152,6 +158,12 @@ impl Conversations {
         let task = conversation::Conversation::load(id, running, self.clone(), folder, transcript.clone()).await;
         tokio::spawn(task.run(inbox));
         Turns { commands, transcript }
+    }
+
+    /// `Turns::deliver` on the session's conversation here, found by its id; `Err` when it has none on
+    /// this machine.
+    pub fn deliver(&self, s: &SessionId, d: Delivery) -> impl Future<Output = Result<Delivered, Refusal>> + Send + 'static {
+        self.ask(s, |answer| Command::Deliver(d, answer))
     }
 
     /// Where a switch finds the session's task; tasks whose conversations ended are forgotten.
