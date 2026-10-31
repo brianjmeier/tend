@@ -375,9 +375,6 @@ async fn ran_on_a_fake_world(credential_helper: Option<String>, config: &str) ->
     fake.processes.script(GIT, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from(listed), stderr: Bytes::new() }));
     let config_list = Output { exit: Exit::Code(0), stdout: Bytes::from(config.to_owned()), stderr: Bytes::new() };
     fake.processes.script_args(GIT, ["config", "--file", "-", "--null", "--list"], Script::Ends(config_list));
-    for program in ["/bin/mkdir", "/bin/ln"] {
-        fake.processes.script(program, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
-    }
     let git = Git { program: PathBuf::from(GIT), clones: PathBuf::from("/tend/clones"), env: Vec::new(), credential_helper };
     let repo = tend_git::repo(fake.world.clone(), git);
     let at = PathBuf::from("/tend/worktrees/s-1");
@@ -446,6 +443,18 @@ async fn every_run_is_handed_only_the_allowlisted_entries_and_a_common_directory
         let config = fake.files.read(&Path::new(common).join("config")).await;
         assert!(config.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound), "{common} holds a config git would read");
     }
+}
+
+// traces: P6 keep "sets the common directory itself for every repository it runs in"
+#[tokio::test]
+async fn a_clone_makes_its_common_directories_on_the_worlds_files_and_runs_nothing_but_git() {
+    let (fake, ran, clone, _) = ran_on_a_fake_world(None, "").await;
+
+    assert!(ran.iter().all(|command| command.program == Path::new(GIT)), "{:?}", ran.iter().map(|command| &command.program).collect::<Vec<_>>());
+    let common = PathBuf::from(format!("{}.common", clone.display()));
+    assert!(fake.files.is_symlink(&common.join("worktrees")).await.unwrap());
+    assert_eq!(fake.files.list(&common.join("refs")).await.unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(fake.files.list(&PathBuf::from(format!("{}.remote.common/refs", clone.display()))).await.unwrap(), Vec::<PathBuf>::new());
 }
 
 // A contract pin: with the repository's config unread, a command that names `origin` and one that

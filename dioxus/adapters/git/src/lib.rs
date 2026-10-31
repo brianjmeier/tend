@@ -139,11 +139,6 @@ fn common_of(repository: &Path) -> PathBuf {
     PathBuf::from(common)
 }
 
-// shortcut: the programs that make a folder and a symlink are at their POSIX paths, since the
-// world's `Files` makes neither; upgrade when it does, or a machine lacks them.
-const MKDIR: &str = "/bin/mkdir";
-const LN: &str = "/bin/ln";
-
 /// Files that would have git read refs or config from somewhere Tend did not name.
 const PLANTABLE: [&str; 2] = ["commondir", "config.worktree"];
 
@@ -387,9 +382,10 @@ impl GitRepo {
             self.make(self.git(&[], &["config", "--file", &config, "remote.origin.url", r.as_str()])).await?;
             self.make(self.git(&[], &["config", "--file", &config, "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"])).await?;
             self.make(self.git(&[], &["config", "--file", &config, "--add", "remote.origin.fetch", "+refs/tend/*:refs/remotes/origin-tend/*"])).await?;
-            let folders = [common.join("refs"), common_of(&remote).join("refs"), worktrees.clone()];
-            self.make(Command::new(MKDIR, "/").args(["-p"]).args(folders.iter().map(|folder| arg(folder)))).await?;
-            self.make(Command::new(LN, "/").args(["-s".to_owned(), arg(&worktrees), arg(&common.join("worktrees"))])).await?;
+            for folder in [common.join("refs"), common_of(&remote).join("refs"), worktrees.clone()] {
+                self.w.files.create_dir_all(&folder).await.map_err(refused)?;
+            }
+            self.w.files.symlink(&worktrees, &common.join("worktrees")).await.map_err(refused)?;
         }
         self.fetch(&dir, r.as_str()).await?;
         let head = self.reach(At::Remote(&dir), r.as_str(), &["ls-remote", "--symref", r.as_str(), "HEAD"]).await?;
