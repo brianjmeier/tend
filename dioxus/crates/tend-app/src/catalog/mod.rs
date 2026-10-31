@@ -31,7 +31,7 @@ mod setting;
 pub mod settings;
 mod stack;
 pub mod standup;
-mod terminal;
+pub mod terminal;
 pub mod time_left;
 mod unknown;
 pub mod workflow;
