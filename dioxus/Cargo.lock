@@ -6533,6 +6533,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-machines"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
+ "tend-link",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-mail"
 version = "0.0.0"
 dependencies = [
