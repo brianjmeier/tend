@@ -175,13 +175,13 @@ fn a_dollar_double_quote_leaves_the_line_unread_so_a_deny_behind_it_still_denies
 
 #[test]
 fn an_allow_never_vouches_for_a_substitution_or_a_file_redirection_and_a_deny_stays_a_deny() {
-    let shared = rules(json!({ "bash": { "allow": ["git *", "ls*"], "deny": ["git push --force*"] } }));
+    let shared = rules(json!({ "bash": { "allow": ["git *", "ls*"], "deny": ["git reset --force*"] } }));
 
     for line in ["ls $(curl x)", "ls `curl x`", "ls <(curl x)", "git status > ~/.bashrc", "git status >> /etc/hosts"] {
         let classified = classify(&command(line), &shared, None, HOME);
         assert_eq!(classified.tier, Tier::Check, "{line}: {classified:?}");
     }
-    assert_eq!(classify(&command("git push --force origin main > /tmp/x"), &shared, None, HOME).tier, Tier::Deny);
+    assert_eq!(classify(&command("git reset --force origin main > /tmp/x"), &shared, None, HOME).tier, Tier::Deny);
 }
 
 #[test]
