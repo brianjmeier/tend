@@ -366,3 +366,22 @@ D10 orphans are gone), and T5's stuck-reason orphan is gone with K12's landing. 
 11 scenarios pass, `tracer` and `long_text_travels` armed, the other nine waiting on unwired modules.
 Mutants (not required, D10 is size M) over the diff (`-p tend-link --in-diff`): 11, 10 caught,
 1 unviable, 0 missed.
+
+## wf_0d5047aa-eb3: K7's P6 config.worktree ruling and C3 Files (2026-10-31)
+
+**Landed.** K7 at 33dd8d4ba (already on 84eb26144, with K10's fb131df4 edges and ledger as
+ac3700cc7 and 9a93c8765) plus K12's r4: 3109c294d (edges), c69b80be7 (its config.worktree edge
+reads the card's repository as the clone) and 45aaa0485 (ledger), cherry-picked clean.
+
+**Ruled (main session).** K10's open finding: git writes `<clone>/config.worktree` itself on an
+ordinary `git sparse-checkout`, and Tend's git never reads it, so refusing it stopped a push, against
+the keep line "nothing written to a clone's config stops a push". `PLANTABLE` is `["commondir"]`;
+P6's last Must keep now ends "…and a planted `commondir` is refused and named"; git.rs's test is
+`a_commondir_planted_in_a_repository_tend_runs_in_is_refused_naming_it_and_sends_nothing`, tracing
+that wording. K10's `a_push_a_squash_and_the_listing_from_a_sparse_checkout_land` and the hostile
+config.worktree edges pass. P6 already links through `Files::create_dir_all` and `Files::symlink`
+(7c424f208), so no /bin/mkdir or /bin/ln remains; the git.rs:539 stale trace K1 named is gone.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test, boundaries, leaks, scarf-diff
+origin/main, edge-tests origin/main, and traceability over every module pass; test ran 1612 passed,
+0 failed, 2 ignored.
