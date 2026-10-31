@@ -3,14 +3,17 @@
 //! is drawn beside them, and every cell through the catalog. Under 640 px each row stacks into a
 //! step track. It renders only what the grid carries and reads no plan setting.
 
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use dioxus::prelude::*;
 pub use tend_wire::next::Grid as GridView;
 use tend_wire::next::{GridColumn, GridRow, Press, View};
 
 use super::Show;
 
-/// Where the one tab stop sits: a row and a column, `(0, 0)` the first cell.
-pub type At = (usize, usize);
+/// A cell by row and column, `(0, 0)` the first: where the one tab stop sits.
+pub type Cell = (usize, usize);
 
 /// Keys that move the tab stop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +41,7 @@ impl Move {
 }
 
 /// The tab stop after `step` from `at` in a grid of `rows` by `columns`; it stops at the edges.
-pub fn moved((row, column): At, step: Move, rows: usize, columns: usize) -> At {
+pub fn moved((row, column): Cell, step: Move, rows: usize, columns: usize) -> Cell {
     let (last_row, last_column) = (rows.saturating_sub(1), columns.saturating_sub(1));
     match step {
         Move::Up => (row.saturating_sub(1), column),
@@ -53,6 +56,7 @@ pub fn moved((row, column): At, step: Move, rows: usize, columns: usize) -> At {
 #[component]
 pub fn Grid(grid: GridView) -> Element {
     let mut stop = use_signal(|| (0, 0));
+    let mut mounted = use_signal(BTreeMap::<Cell, Rc<MountedData>>::new);
     let GridView { columns, rows } = grid;
     let (row_count, column_count) = (rows.len(), columns.len());
     rsx! {
@@ -64,7 +68,13 @@ pub fn Grid(grid: GridView) -> Element {
             onkeydown: move |event| {
                 if let Some(step) = Move::of(&event.key()) {
                     event.prevent_default();
-                    stop.set(moved(stop(), step, row_count, column_count));
+                    let next = moved(stop(), step, row_count, column_count);
+                    stop.set(next);
+                    if let Some(cell) = mounted.peek().get(&next).cloned() {
+                        spawn(async move {
+                            let _ = cell.set_focus(true).await;
+                        });
+                    }
                 }
             },
             div { role: "row", "data-grid-head": "",
@@ -96,6 +106,9 @@ pub fn Grid(grid: GridView) -> Element {
                             role: "gridcell",
                             tabindex: if stop() == (r, c) { "0" } else { "-1" },
                             onfocus: move |_| stop.set((r, c)),
+                            onmounted: move |event| {
+                                mounted.write().insert((r, c), event.data());
+                            },
                             Show { view }
                         }
                     }
