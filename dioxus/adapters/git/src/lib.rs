@@ -7,8 +7,10 @@
 //! each clone, outside every repository, its record (`<clone>.json`) keeps the remote it clones and
 //! each worktree Tend added to it: what is held and where is read from there, never back from the
 //! repository. Every git command goes through one runner, which names the repository itself and
-//! runs git only on a config it has checked; the only `git push` in Tend runs from Tend's own
-//! repository, and the only squash is here.
+//! hands git, on the command line, only the entries of that repository's config it checked: git's
+//! common directory is Tend's own folder beside the repository (`<repository>.common`), which holds
+//! no config, so the repository's own config file is never read. The only `git push` in Tend runs
+//! from Tend's own repository, to the URL Tend recorded, and the only squash is here.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -128,6 +130,23 @@ fn remote_of(clone: &Path) -> PathBuf {
     clone.with_extension("remote")
 }
 
+/// The common directory git is handed for `repository`: an empty `refs` and, for a clone, its
+/// `worktrees` linked in, so git finds the worktrees there while its refs and objects stay the
+/// repository's own and no config is read.
+fn common_of(repository: &Path) -> PathBuf {
+    let mut common = repository.as_os_str().to_owned();
+    common.push(".common");
+    PathBuf::from(common)
+}
+
+// shortcut: the programs that make a folder and a symlink are at their POSIX paths, since the
+// world's `Files` makes neither; upgrade when it does, or a machine lacks them.
+const MKDIR: &str = "/bin/mkdir";
+const LN: &str = "/bin/ln";
+
+/// Files that would have git read refs or config from somewhere Tend did not name.
+const PLANTABLE: [&str; 2] = ["commondir", "config.worktree"];
+
 // shortcut: a path git is handed is read as UTF-8 (the world's `Command` takes strings); Tend's own
 // folders are UTF-8, upgrade if a clone or worktree ever lives under one that is not.
 fn arg(p: &Path) -> String {
@@ -138,10 +157,11 @@ fn refused(error: impl ToString) -> RepoFault {
     RepoFault::Refused(error.to_string())
 }
 
-/// A config key Tend runs git with: the core basics, the remote Tend recorded (its address, as
-/// recorded, and its refspecs) and branch tracking.
+/// A config key Tend hands git: the core basics, the remote Tend recorded (its address, as
+/// recorded, and its refspecs) and branch tracking. A key holding `=` would not reach git whole.
 fn allowed(key: &str, value: &str, origin: &str) -> bool {
     match key {
+        _ if key.contains('=') => false,
         "remote.origin.url" => value == origin,
         "remote.origin.fetch" => true,
         _ if CORE.contains(&key) => true,
@@ -154,54 +174,73 @@ impl GitRepo {
         self.run_with(at, &[], args).await
     }
 
-    /// The one runner: git with `SWITCHES` and the credential helper Tend names, its messages in
-    /// English, only known protocols, no system or global config or system attributes, and its
-    /// repository named outright, never found from the folder or a file in it. A worktree's command
-    /// runs in its clone with the worktree as its work tree, so nothing in the folder git keeps for
-    /// the worktree (`HEAD`, `commondir`, the index) is read: git's ref store finds its common
-    /// directory from that folder's `commondir` whatever `GIT_COMMON_DIR` says. It runs only once
-    /// the repository's config passes `admit`, and in a worktree only while its `.git` still names
-    /// the git directory Tend recorded. `env` is set last.
-    async fn run_with(&self, at: At<'_>, env: &[(&str, &str)], args: &[&str]) -> Result<Ran, RepoFault> {
-        let clone = at.clone_dir();
-        let dir = match at {
-            At::Clone(_) | At::Worktree(..) => clone.to_path_buf(),
-            At::Remote(_) | At::Borrowing(_) => remote_of(clone),
-        };
-        self.admit(clone, &dir).await?;
-        let mut command = Command::new(&self.git.program, "/").args(SWITCHES);
+    /// git with `entries` as config, then `SWITCHES` and the credential helper Tend names, its
+    /// messages in English, only known protocols, no system or global config or system attributes,
+    /// in no repository unless the caller names one.
+    fn git(&self, entries: &[String], args: &[&str]) -> Command {
+        let mut command = Command::new(&self.git.program, "/").args(entries.iter().flat_map(|entry| ["-c", entry.as_str()])).args(SWITCHES);
         if let Some(helper) = &self.git.credential_helper {
             command = command.args(["-c".to_owned(), format!("credential.helper={helper}")]);
         }
         command = command.args(args.iter().copied());
         command.env.extend(self.git.env.iter().cloned());
-        command = command
+        command
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("LC_ALL", "C")
             .env("GIT_ALLOW_PROTOCOL", "file:git:http:https:ssh")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_ATTR_NOSYSTEM", "1")
-            .env("GIT_DIR", arg(&dir));
+    }
+
+    async fn spawn(&self, command: Command) -> Result<Ran, RepoFault> {
+        let output = self.w.processes.run(command).await;
+        if let Exit::NotStarted(why) = output.exit {
+            return Err(RepoFault::Refused(why));
+        }
+        let text = |bytes: &Bytes| String::from_utf8_lossy(bytes).trim().to_owned();
+        Ok(Ran { ok: output.succeeded(), stdout: text(&output.stdout), stderr: text(&output.stderr) })
+    }
+
+    /// Runs a command that makes a repository or Tend's folders beside it, refusing on any failure.
+    async fn make(&self, command: Command) -> Result<(), RepoFault> {
+        let ran = self.spawn(command).await?;
+        if ran.ok { Ok(()) } else { Err(RepoFault::Refused(ran.stderr)) }
+    }
+
+    /// The one runner: `git` with its repository named outright, never found from the folder or a
+    /// file in it, and handed only the config entries `admit` checked: its common directory is
+    /// Tend's folder beside the repository, which holds no config, and its objects are the
+    /// repository's own. A worktree's command runs in its clone with the worktree as its work tree,
+    /// so nothing in the folder git keeps for the worktree (`HEAD`, `commondir`, the index) is read:
+    /// git's ref store finds its common directory from that folder's `commondir` whatever
+    /// `GIT_COMMON_DIR` says. In a worktree it runs only while its `.git` still names the git
+    /// directory Tend recorded. `env` is set last.
+    async fn run_with(&self, at: At<'_>, env: &[(&str, &str)], args: &[&str]) -> Result<Ran, RepoFault> {
+        let clone = at.clone_dir();
+        let dir = match at {
+            At::Clone(_) | At::Worktree(..) => clone.to_path_buf(),
+            At::Remote(_) | At::Borrowing(_) => remote_of(clone),
+        };
+        let entries = self.admit(clone, &dir).await?;
+        let mut command = self
+            .git(&entries, args)
+            .env("GIT_DIR", arg(&dir))
+            .env("GIT_COMMON_DIR", arg(&common_of(&dir)))
+            .env("GIT_OBJECT_DIRECTORY", arg(&dir.join("objects")));
         match at {
             At::Borrowing(_) => command = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", arg(&clone.join("objects"))),
             At::Worktree(_, held) => {
                 self.check(held).await?;
-                command = command.env("GIT_COMMON_DIR", arg(clone)).env("GIT_WORK_TREE", arg(&held.path));
+                command = command.env("GIT_WORK_TREE", arg(&held.path));
             }
             At::Clone(_) | At::Remote(_) => {}
         }
         for (key, value) in env {
             command = command.env(*key, *value);
         }
-        let output = self.w.processes.run(command).await;
-        let text = |bytes: &Bytes| String::from_utf8_lossy(bytes).trim().to_owned();
-        let ran = Ran { ok: output.succeeded(), stdout: text(&output.stdout), stderr: text(&output.stderr) };
-        match output.exit {
-            Exit::NotStarted(why) => Err(RepoFault::Refused(why)),
-            _ if !ran.ok && ran.stderr.contains("not a git repository") => Err(RepoFault::Missing(dir)),
-            _ => Ok(ran),
-        }
+        let ran = self.spawn(command).await?;
+        if !ran.ok && ran.stderr.contains("not a git repository") { Err(RepoFault::Missing(dir)) } else { Ok(ran) }
     }
 
     /// As `run`, with any failure `Refused`, answering what git printed.
@@ -210,12 +249,19 @@ impl GitRepo {
         if ran.ok { Ok(ran.stdout) } else { Err(RepoFault::Refused(ran.stderr)) }
     }
 
-    /// The config of `repository` (the clone, or Tend's own repository beside it) holds only keys
-    /// `allowed`, as git itself reads that file alone, includes unfollowed; any other is refused
-    /// by name.
-    async fn admit(&self, clone: &Path, repository: &Path) -> Result<(), RepoFault> {
+    /// The entries of `repository`'s config (the clone's, or Tend's own repository's beside it)
+    /// that are `allowed`, as git itself reads that file alone, includes unfollowed, each as `-c`
+    /// takes it; every other key is left out. A repository holding a file of `PLANTABLE` is
+    /// refused, named.
+    async fn admit(&self, clone: &Path, repository: &Path) -> Result<Vec<String>, RepoFault> {
+        for planted in PLANTABLE {
+            match self.w.files.read(&repository.join(planted)).await {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                _ => return Err(RepoFault::Refused(format!("{} holds a {planted}, which Tend never writes and runs no git with", repository.display()))),
+            }
+        }
         let config = match self.w.files.read(&repository.join("config")).await {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             read => read.map_err(refused)?,
         };
         let origin = self.record(clone).await?.ok_or_else(|| RepoFault::Missing(clone.to_path_buf()))?.origin;
@@ -227,21 +273,27 @@ impl GitRepo {
             return Err(RepoFault::Refused(format!("git cannot read the config of {}: {why}", repository.display())));
         }
         let listed = String::from_utf8_lossy(&output.stdout);
-        let entries = listed.split('\0').filter(|entry| !entry.is_empty()).map(|entry| entry.split_once('\n').unwrap_or((entry, "")));
-        let off: Vec<&str> = entries.filter(|(key, value)| !allowed(key, value, &origin)).map(|(key, _)| key).collect();
-        if off.is_empty() {
-            return Ok(());
-        }
-        Err(RepoFault::Refused(format!("the config of {} holds {}, which Tend runs no git with", repository.display(), off.join(", "))))
+        // A key listed with no value is a boolean set true, which `-c` takes as the key alone.
+        let entries = listed.split('\0').filter(|entry| !entry.is_empty()).map(|entry| match entry.split_once('\n') {
+            Some((key, value)) => (key, value, format!("{key}={value}")),
+            None => (entry, "", entry.to_owned()),
+        });
+        Ok(entries.filter(|(key, value, _)| allowed(key, value, &origin)).map(|(.., entry)| entry).collect())
     }
 
-    /// Runs `args`, which reach the remote, once git would reach it at `origin` to fetch and to push.
+    /// Runs `args`, which reach the remote, once git would reach `origin` at that same address to
+    /// fetch and to push, whatever rewrite git's environment holds.
     async fn reach(&self, at: At<'_>, origin: &str, args: &[&str]) -> Result<Ran, RepoFault> {
-        for way in [&["remote", "get-url", "origin"][..], &["remote", "get-url", "--push", "origin"]] {
-            let url = self.done(at, way).await?;
-            if url != origin {
-                return Err(RepoFault::Refused(format!("git would reach {url}, not {origin} as Tend recorded")));
+        let named = format!("remote.origin.url={origin}");
+        let listed = self.done(at, &["-c", &named, "remote", "-v"]).await?;
+        let ways: Vec<(&str, &str)> = listed.lines().filter_map(|line| line.strip_prefix("origin\t")?.rsplit_once(' ')).collect();
+        for way in ["(fetch)", "(push)"] {
+            if !ways.iter().any(|(_, listed)| *listed == way) {
+                return Err(RepoFault::Refused(format!("git names no {way} address for {origin}")));
             }
+        }
+        if let Some((url, _)) = ways.iter().find(|(url, _)| *url != origin) {
+            return Err(RepoFault::Refused(format!("git would reach {url}, not {origin} as Tend recorded")));
         }
         self.run(at, args).await
     }
@@ -306,7 +358,7 @@ impl GitRepo {
 
     /// Fetches the remote's branches and Tend's refs into the clone, dropping what it no longer has.
     async fn fetch(&self, clone: &Path, origin: &str) -> Result<(), RepoFault> {
-        let args = ["fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*", "+refs/tend/*:refs/remotes/origin-tend/*"];
+        let args = ["fetch", "--quiet", "--prune", origin, "+refs/heads/*:refs/remotes/origin/*", "+refs/tend/*:refs/remotes/origin-tend/*"];
         let ran = self.reach(At::Remote(clone), origin, &args).await?;
         if ran.ok { Ok(()) } else { Err(RepoFault::Unreachable(ran.stderr)) }
     }
@@ -323,24 +375,24 @@ impl GitRepo {
                 None => self.save(&dir, &Record { origin: r.as_str().to_owned(), worktrees: Vec::new() }).await?,
             }
         }
-        let made = match self.run(At::Clone(&dir), &["config", "--get", "remote.origin.url"]).await {
-            Ok(ran) => ran.ok,
-            Err(RepoFault::Missing(_)) => false,
-            Err(fault) => return Err(fault),
-        };
-        if !made {
-            self.done(At::Clone(&dir), &["init", "--quiet", "--bare"]).await?;
-            self.done(At::Remote(&dir), &["init", "--quiet", "--bare"]).await?;
-            self.done(At::Remote(&dir), &["config", "remote.origin.url", r.as_str()]).await?;
-            let borrowed = format!("{}\n", remote_of(&dir).join("objects").display());
+        let (remote, common, worktrees) = (remote_of(&dir), common_of(&dir), dir.join("worktrees"));
+        // The link is made last, so a clone half-made is made again.
+        if !self.w.files.is_symlink(&common.join("worktrees")).await.map_err(refused)? {
+            self.make(self.git(&[], &["init", "--quiet", "--bare", &arg(&dir)])).await?;
+            self.make(self.git(&[], &["init", "--quiet", "--bare", &arg(&remote)])).await?;
+            let borrowed = format!("{}\n", remote.join("objects").display());
             self.w.files.write_atomic(&dir.join("objects/info/alternates"), Bytes::from(borrowed)).await.map_err(refused)?;
             // For an agent's own `git fetch` in its worktree; Tend reaches the remote by its record.
-            self.done(At::Clone(&dir), &["config", "remote.origin.url", r.as_str()]).await?;
-            self.done(At::Clone(&dir), &["config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]).await?;
-            self.done(At::Clone(&dir), &["config", "--add", "remote.origin.fetch", "+refs/tend/*:refs/remotes/origin-tend/*"]).await?;
+            let config = arg(&dir.join("config"));
+            self.make(self.git(&[], &["config", "--file", &config, "remote.origin.url", r.as_str()])).await?;
+            self.make(self.git(&[], &["config", "--file", &config, "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"])).await?;
+            self.make(self.git(&[], &["config", "--file", &config, "--add", "remote.origin.fetch", "+refs/tend/*:refs/remotes/origin-tend/*"])).await?;
+            let folders = [common.join("refs"), common_of(&remote).join("refs"), worktrees.clone()];
+            self.make(Command::new(MKDIR, "/").args(["-p"]).args(folders.iter().map(|folder| arg(folder)))).await?;
+            self.make(Command::new(LN, "/").args(["-s".to_owned(), arg(&worktrees), arg(&common.join("worktrees"))])).await?;
         }
         self.fetch(&dir, r.as_str()).await?;
-        let head = self.reach(At::Remote(&dir), r.as_str(), &["ls-remote", "--symref", "origin", "HEAD"]).await?;
+        let head = self.reach(At::Remote(&dir), r.as_str(), &["ls-remote", "--symref", r.as_str(), "HEAD"]).await?;
         if !head.ok {
             return Err(RepoFault::Unreachable(head.stderr));
         }
@@ -427,7 +479,7 @@ impl GitRepo {
         let (onto, lease) = (format!("{head}:{}", p.to), p.lease.as_ref().map(|lease| format!("--force-with-lease={}:{lease}", p.to)));
         let mut args = vec!["push", "--porcelain"];
         args.extend(lease.as_deref());
-        args.extend(["origin", onto.as_str()]);
+        args.extend([origin.as_str(), onto.as_str()]);
         let ran = self.reach(At::Borrowing(&clone), &origin, &args).await?;
         // `--porcelain` marks a ref the remote refused with `!`, its reason in the last field (the
         // remote's own words come on stderr as `remote:` lines); one that already held what was sent

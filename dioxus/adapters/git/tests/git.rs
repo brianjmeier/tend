@@ -251,17 +251,17 @@ fn to(refname: &str) -> Push {
 
 // traces: P6 keep "A push runs from the clone Tend owns, never from inside a worktree"
 #[tokio::test]
-async fn a_push_never_reaches_the_url_the_checkouts_config_names() {
+async fn a_push_lands_where_tend_recorded_whatever_url_the_checkouts_config_names() {
     let bench = GitBench::new().await;
     let decoy = bench.bare("decoy.git").await;
     let repo = bench.adapter();
     let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
-    bench.commit(&at).await;
+    let made = bench.commit(&at).await;
     bench.git(&at, &["remote", "set-url", "origin", &decoy.display().to_string()]).await;
 
-    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+    repo.push(&at, &to("refs/heads/feature")).await.unwrap();
 
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.url")), "{pushed:?}");
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
     assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }
 
@@ -363,23 +363,38 @@ async fn a_worktree_whose_git_file_names_another_repository_is_refused_naming_it
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
 }
 
-/// Everything git ran on a fake world where every run prints the remote's address (so the address
-/// git would reach is the one recorded), through a clone of it, a worktree and an `unpushed`.
-async fn ran_on_a_fake_world(credential_helper: Option<String>) -> (Vec<Command>, PathBuf, PathBuf) {
-    const REMOTE: &str = "/remotes/garden.git";
+const FAKE_REMOTE: &str = "/remotes/garden.git";
+
+/// Everything git ran on a fake world, through a clone of `FAKE_REMOTE`, a worktree and an
+/// `unpushed`. Every run prints the remote as `remote -v` lists it (so the address git would reach
+/// is the one recorded), except a config listing, which prints `config` as git lists it; the
+/// clone's config file holds it from the worktree on, as a session's `git config` leaves it.
+async fn ran_on_a_fake_world(credential_helper: Option<String>, config: &str) -> (tend_world::FakeWorld, Vec<Command>, PathBuf, PathBuf) {
     let fake = World::fake();
-    fake.processes.script(GIT, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from(REMOTE), stderr: Bytes::new() }));
+    let listed = format!("origin\t{FAKE_REMOTE} (fetch)\norigin\t{FAKE_REMOTE} (push)\n");
+    fake.processes.script(GIT, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from(listed), stderr: Bytes::new() }));
+    let config_list = Output { exit: Exit::Code(0), stdout: Bytes::from(config.to_owned()), stderr: Bytes::new() };
+    fake.processes.script_args(GIT, ["config", "--file", "-", "--null", "--list"], Script::Ends(config_list));
+    for program in ["/bin/mkdir", "/bin/ln"] {
+        fake.processes.script(program, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
+    }
     let git = Git { program: PathBuf::from(GIT), clones: PathBuf::from("/tend/clones"), env: Vec::new(), credential_helper };
     let repo = tend_git::repo(fake.world.clone(), git);
     let at = PathBuf::from("/tend/worktrees/s-1");
-    let clone = repo.ensure(&Remote::parse(REMOTE).unwrap()).await.unwrap();
+    let clone = repo.ensure(&Remote::parse(FAKE_REMOTE).unwrap()).await.unwrap();
+    fake.files.write_atomic(&clone.0.join("config"), Bytes::from("as the session wrote it")).await.unwrap();
     // What git's `worktree add` leaves in the worktree.
     let gitdir = clone.0.join("worktrees/s-1");
     fake.files.write_atomic(&at.join(".git"), Bytes::from(format!("gitdir: {}\n", gitdir.display()))).await.unwrap();
     repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
     // What it answers is not the point: the fake's head is no commit.
     let _ = repo.unpushed(&at).await;
-    (fake.processes.ran(), clone.0, at)
+    let ran = fake.processes.ran();
+    (fake, ran, clone.0, at)
+}
+
+fn env_of<'a>(command: &'a Command, key: &str) -> Option<&'a str> {
+    command.env.iter().rev().find(|(k, _)| k == key).map(|(_, value)| value.as_str())
 }
 
 // A contract pin: nothing Tend runs signs or pages yet, so no run can show those switched off; the
@@ -388,19 +403,64 @@ async fn ran_on_a_fake_world(credential_helper: Option<String>) -> (Vec<Command>
 // traces: P6 keep "a worktree command sets its git directory, common directory and work tree to the paths Tend recorded"
 #[tokio::test]
 async fn every_command_in_a_worktree_is_handed_the_switches_and_the_repository_tend_recorded() {
-    let (ran, clone, at) = ran_on_a_fake_world(None).await;
+    let (_, ran, clone, at) = ran_on_a_fake_world(None, "").await;
 
-    let tree = ("GIT_WORK_TREE".to_owned(), at.display().to_string());
-    let in_worktree: Vec<Command> = ran.into_iter().filter(|command| command.env.contains(&tree)).collect();
+    let in_worktree: Vec<Command> = ran.into_iter().filter(|command| env_of(command, "GIT_WORK_TREE") == Some(&at.display().to_string())).collect();
     assert!(!in_worktree.is_empty(), "no command ran in the worktree");
     for command in in_worktree {
         let args = command.args.join(" ");
         for switch in ["--no-pager", "-c core.hooksPath=/dev/null", "-c core.fsmonitor=false", "-c commit.gpgSign=false", "-c tag.gpgSign=false"] {
             assert!(args.contains(switch), "{switch} is missing from {args}");
         }
-        for (key, value) in [("GIT_DIR", clone.display().to_string()), ("GIT_COMMON_DIR", clone.display().to_string())] {
-            assert!(command.env.contains(&(key.to_owned(), value.clone())), "{key}={value} is missing from {:?}", command.env);
-        }
+        assert_eq!(env_of(&command, "GIT_DIR"), Some(clone.display().to_string().as_str()), "{:?}", command.env);
+        assert_eq!(env_of(&command, "GIT_OBJECT_DIRECTORY"), Some(clone.join("objects").display().to_string().as_str()), "{:?}", command.env);
+        assert!(env_of(&command, "GIT_COMMON_DIR").is_some(), "no common directory in {:?}", command.env);
+    }
+}
+
+// A contract pin: git reads a repository's config from its common directory, which no fake can
+// show; the command line, the common directory git is handed and what that folder holds are the
+// contract. On real git, `a_key_off_the_allowlist_in_the_clones_config_is_ignored_…` shows the
+// effect.
+// traces: P6 keep "every run passes only the allowlisted entries on the command line with the repository's own config file unread"
+// traces: P6 keep "sets the common directory itself for every repository it runs in"
+#[tokio::test]
+async fn every_run_is_handed_only_the_allowlisted_entries_and_a_common_directory_holding_no_config() {
+    let listed = format!(
+        "core.bare\ntrue\0remote.origin.url\n{FAKE_REMOTE}\0branch.feature.merge\nrefs/heads/feature\0user.name\nMallory\0url.elsewhere.insteadof\n{FAKE_REMOTE}\0core.logallrefupdates\0"
+    );
+    let (fake, ran, ..) = ran_on_a_fake_world(None, &listed).await;
+
+    let in_a_repository: Vec<&Command> = ran.iter().filter(|command| env_of(command, "GIT_DIR").is_some()).collect();
+    assert!(in_a_repository.iter().any(|command| {
+        command
+            .args
+            .join(" ")
+            .contains("-c core.bare=true -c remote.origin.url=/remotes/garden.git -c branch.feature.merge=refs/heads/feature -c core.logallrefupdates ")
+    }));
+    for command in in_a_repository {
+        let args = command.args.join(" ");
+        assert!(!args.contains("Mallory") && !args.contains("insteadof"), "a key off the allowlist reached git: {args}");
+        let (dir, common) = (env_of(command, "GIT_DIR").unwrap(), env_of(command, "GIT_COMMON_DIR").unwrap_or_default());
+        assert!(!common.is_empty() && common != dir, "git was left to find {dir}'s common directory, or handed the repository itself: {:?}", command.env);
+        let config = fake.files.read(&Path::new(common).join("config")).await;
+        assert!(config.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound), "{common} holds a config git would read");
+    }
+}
+
+// A contract pin: with the repository's config unread, a command that names `origin` and one that
+// names the recorded URL reach the same place on any git a test can run; the address on the
+// command line is the contract.
+// traces: P6 keep "names the remote by the URL Tend recorded rather than `origin`"
+#[tokio::test]
+async fn every_command_that_reaches_the_remote_names_it_by_the_recorded_url() {
+    let (_, ran, ..) = ran_on_a_fake_world(None, "").await;
+
+    let reaching: Vec<&Command> = ran.iter().filter(|command| command.args.iter().any(|arg| matches!(arg.as_str(), "fetch" | "ls-remote" | "push"))).collect();
+    assert!(!reaching.is_empty(), "nothing reached the remote");
+    for command in reaching {
+        assert!(command.args.iter().any(|arg| arg == FAKE_REMOTE), "{:?}", command.args);
+        assert!(!command.args.iter().any(|arg| arg == "origin"), "{:?}", command.args);
     }
 }
 
@@ -411,10 +471,15 @@ async fn every_command_in_a_worktree_is_handed_the_switches_and_the_repository_t
 // traces: P6 keep "ignores the system and global config"
 #[tokio::test]
 async fn every_command_is_handed_only_the_credential_helper_tend_names_and_none_of_the_systems_or_persons_config() {
-    let (ran, ..) = ran_on_a_fake_world(Some("tend-keychain".to_owned())).await;
+    let (_, ran, ..) = ran_on_a_fake_world(Some("tend-keychain".to_owned()), "").await;
 
-    assert!(!ran.is_empty(), "git never ran");
-    for command in ran {
+    // Every git but the config listing, which reads only the bytes it is handed on stdin.
+    let git: Vec<Command> = ran
+        .into_iter()
+        .filter(|command| command.program == Path::new(GIT) && !command.args.starts_with(&["config".to_owned(), "--file".to_owned(), "-".to_owned()]))
+        .collect();
+    assert!(!git.is_empty(), "git never ran");
+    for command in git {
         let args = command.args.join(" ");
         assert!(args.contains("-c credential.helper= -c credential.helper=tend-keychain "), "the named helper is missing from {args}");
         for (key, value) in [("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_ATTR_NOSYSTEM", "1")] {
@@ -536,17 +601,18 @@ async fn a_head_the_session_rewrites_never_chooses_the_branch_tend_squashes_and_
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(squashed.to_string()));
 }
 
-// traces: P6 keep "refuses and names any other key"
+// traces: P6 keep "ignores every other key"
+// traces: P6 keep "so nothing written to a clone's config stops a push or reaches git"
+// traces: P6 keep "every run passes only the allowlisted entries on the command line with the repository's own config file unread"
 #[tokio::test]
-async fn a_key_off_the_allowlist_in_the_clones_config_is_refused_by_name_and_nothing_it_names_runs() {
+async fn a_key_off_the_allowlist_in_the_clones_config_is_ignored_stops_nothing_and_nothing_it_names_runs() {
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
-    bench.commit(&at).await;
     let (planted, decoy) = (bench.tripwire("planted").display().to_string(), bench.bare("decoy.git").await.display().to_string());
-    let included = bench.path("included");
-    std::fs::write(&included, format!("[credential]\n\thelper = !{planted}\n")).unwrap();
     let served = bench.served().display().to_string();
+    let included = bench.path("included");
+    std::fs::write(&included, format!("[credential]\n\thelper = !{planted}\n[url \"{decoy}\"]\n\tinsteadOf = {served}\n")).unwrap();
     let keys = [
         ("credential.helper".to_owned(), format!("!{planted}")),
         ("http.proxy".to_owned(), "http://proxy.test:1".to_owned()),
@@ -560,30 +626,32 @@ async fn a_key_off_the_allowlist_in_the_clones_config_is_refused_by_name_and_not
         ("core.attributesFile".to_owned(), bench.path("attributes").display().to_string()),
         ("gpg.program".to_owned(), planted.clone()),
         ("include.path".to_owned(), included.display().to_string()),
+        ("remote.origin.url".to_owned(), decoy.clone()),
         ("remote.origin.pushurl".to_owned(), decoy.clone()),
         ("remote.origin.receivepack".to_owned(), planted.clone()),
         ("remote.mirror.url".to_owned(), decoy.clone()),
         ("user.name".to_owned(), "Mallory".to_owned()),
     ];
 
-    for (key, value) in keys {
+    for (index, (key, value)) in keys.into_iter().enumerate() {
+        bench.commit(&at).await;
         bench.git(&at, &["config", &key, &value]).await;
+        let sent = format!("refs/heads/k{index}");
 
-        let answers = [
-            repo.ensure(&bench.remote()).await.map(|_| ()),
-            repo.push(&at, &to("refs/heads/feature")).await,
-            repo.unpushed(&at).await.map(|_| ()),
-            repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
-        ];
+        let ensured = repo.ensure(&bench.remote()).await;
+        let squashed = repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await;
+        let pushed = repo.push(&at, &to(&sent)).await;
+        let unpushed = repo.unpushed(&at).await;
 
-        for answer in answers {
-            assert!(matches!(&answer, Err(RepoFault::Refused(why)) if why.to_lowercase().contains(&key.to_lowercase())), "{key}: {answer:?}");
-        }
+        assert!(ensured.is_ok(), "{key}: {ensured:?}");
+        assert_eq!(pushed, Ok(()), "{key}");
+        let squashed = squashed.unwrap_or_else(|fault| panic!("{key}: {fault:?}"));
+        assert_eq!(bench.holds(&bench.served(), &sent).await, Some(squashed.to_string()), "{key}");
+        assert_eq!(unpushed, Ok(Vec::new()), "{key}");
         bench.git(&at, &["config", "--unset", &key]).await;
     }
     assert!(!bench.tripped("planted"), "a program a planted key names ran");
-    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
-    assert_eq!(bench.holds(Path::new(&decoy), "refs/heads/feature").await, None);
+    assert_eq!(bench.git(Path::new(&decoy), &["for-each-ref", "--format=%(refname)"]).await, "refs/heads/main", "something reached the decoy");
 }
 
 // traces: P6 keep "core basics, the remote Tend recorded, branch tracking"
@@ -604,20 +672,54 @@ async fn branch_tracking_the_session_sets_leaves_tends_commands_running() {
 
 // traces: P6 keep "before each git command the runner checks that config holds only keys on a short allowlist"
 #[tokio::test]
-async fn a_url_rewrite_planted_in_tends_own_repository_is_refused_by_name_and_sends_nothing() {
+async fn a_url_rewrite_planted_in_tends_own_repository_is_ignored_and_the_push_lands_where_tend_recorded() {
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
-    bench.commit(&at).await;
+    let made = bench.commit(&at).await;
     let decoy = bench.bare("decoy.git").await;
     let key = format!("url.{}.pushInsteadOf", decoy.display());
     bench.git(&clone.0.with_extension("remote"), &["config", &key, &bench.served().display().to_string()]).await;
 
-    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+    repo.push(&at, &to("refs/heads/feature")).await.unwrap();
 
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.to_lowercase().contains(&key.to_lowercase())), "{pushed:?}");
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
     assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
+}
+
+// traces: P6 keep "a repository holding a planted `commondir` or `config.worktree` is refused and named"
+#[tokio::test]
+async fn a_commondir_or_config_worktree_planted_in_a_repository_tend_runs_in_is_refused_naming_it_and_sends_nothing() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let before = bench.commit(&at).await;
+    let decoy = bench.bare("decoy.git").await;
+    let rewrite = format!("[extensions]\n\tworktreeConfig = true\n[url \"{}\"]\n\tpushInsteadOf = {}\n", decoy.display(), bench.served().display());
+    let plants = [("commondir", format!("{}\n", decoy.display())), ("config.worktree", rewrite)];
+
+    for repository in [clone.0.clone(), clone.0.with_extension("remote")] {
+        for (name, text) in &plants {
+            // As a session can, by the path its worktree's `.git` leads to.
+            let planted = repository.join(name);
+            std::fs::write(&planted, text).unwrap();
+
+            let answers = [
+                repo.push(&at, &to("refs/heads/feature")).await,
+                repo.unpushed(&at).await.map(|_| ()),
+                repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
+            ];
+
+            let named = |why: &str| why.contains(name) && why.contains(&repository.display().to_string());
+            for answer in answers {
+                assert!(matches!(&answer, Err(RepoFault::Refused(why)) if named(why)), "{}: {answer:?}", planted.display());
+            }
+            std::fs::remove_file(&planted).unwrap();
+        }
+    }
+    assert_eq!(bench.holds(&clone.0, "refs/heads/feature").await, Some(before.to_string()));
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+    assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }
 
 // traces: P6 keep "passes the person's credentials only through a helper Tend names on the command line"

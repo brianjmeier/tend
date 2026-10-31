@@ -302,7 +302,7 @@ async fn on_git_hooks_the_agent_sets_in_its_worktree_never_run_on_a_push_or_a_sq
     let (git, worktrees) = bench.worktrees();
     let wt = checkout(&worktrees, "builder-1", &remote, "feat/hooks").await;
     bench.commit(&wt.path, "one");
-    bench.commit(&wt.path, "two");
+    let head = bench.commit(&wt.path, "two");
     let marked = bench.path("marks");
     let hooks = bench.hooks(&marked);
     bench.git(&wt.path, &["config", "core.hooksPath", hooks.to_str().expect("utf-8")]);
@@ -311,8 +311,9 @@ async fn on_git_hooks_the_agent_sets_in_its_worktree_never_run_on_a_push_or_a_sq
     let squashed = git.squash(&wt.path, &branch("main"), "squashed").await;
 
     assert_eq!(marks(&marked), Vec::<String>::new());
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("core.hookspath")), "{pushed:?}");
-    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains("core.hookspath")), "{squashed:?}");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/hooks"), head);
+    assert!(squashed.is_ok(), "{squashed:?}");
     bench.git(&wt.path, &["commit", "--allow-empty", "-m", "the agent's own"]);
     assert!(marks(&marked).contains(&"post-commit".to_owned()), "the hooks were live for the agent's own git");
 }
@@ -323,7 +324,7 @@ async fn on_git_a_push_never_reaches_what_the_worktree_names_as_origin() {
     let remote = bench.remote();
     let (git, worktrees) = bench.worktrees();
     let wt = checkout(&worktrees, "builder-1", &remote, "feat/origin").await;
-    bench.commit(&wt.path, "work");
+    let work = bench.commit(&wt.path, "work");
     let decoy = bench.bare("decoy.git");
     let decoy_url = decoy.to_str().expect("utf-8");
     bench.git(&wt.path, &["remote", "set-url", "origin", decoy_url]);
@@ -331,7 +332,8 @@ async fn on_git_a_push_never_reaches_what_the_worktree_names_as_origin() {
 
     let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
 
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.pushurl")), "{pushed:?}");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/origin"), work);
     assert!(bench.fails(&decoy, &["rev-parse", "--verify", "refs/heads/feat/origin"]), "the decoy got the push");
 }
 
@@ -341,7 +343,7 @@ async fn on_git_a_url_rewrite_the_agent_writes_never_redirects_a_push() {
     let remote = bench.remote();
     let (git, worktrees) = bench.worktrees();
     let wt = checkout(&worktrees, "builder-1", &remote, "feat/rewrite").await;
-    bench.commit(&wt.path, "work");
+    let work = bench.commit(&wt.path, "work");
     let decoy = bench.bare("decoy.git");
     let key = format!("url.{}.insteadOf", decoy.display());
     bench.git(&wt.path, &["config", &key, remote.as_str()]);
@@ -349,7 +351,8 @@ async fn on_git_a_url_rewrite_the_agent_writes_never_redirects_a_push() {
     let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
 
     assert!(bench.fails(&decoy, &["rev-parse", "--verify", "refs/heads/feat/rewrite"]), "the decoy got the push");
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("insteadof")), "{pushed:?}");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/rewrite"), work);
 }
 
 #[tokio::test]
@@ -489,7 +492,7 @@ async fn on_git_hooks_planted_in_the_clone_never_run_and_the_push_and_squash_sti
 }
 
 #[tokio::test]
-async fn on_git_an_identity_the_agent_writes_refuses_the_push_by_name_until_it_is_removed() {
+async fn on_git_an_identity_the_agent_writes_never_stops_the_push() {
     let bench = Bench::new();
     let remote = bench.remote();
     let (git, worktrees) = bench.worktrees();
@@ -497,13 +500,9 @@ async fn on_git_an_identity_the_agent_writes_refuses_the_push_by_name_until_it_i
     let work = bench.commit(&wt.path, "work");
     bench.git(&wt.path, &["config", "user.email", "agent@example.com"]);
 
-    let refused = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
+    let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
 
-    assert!(matches!(&refused, Err(RepoFault::Refused(why)) if why.contains("user.email")), "{refused:?}");
-    assert!(bench.fails(Path::new(remote.as_str()), &["rev-parse", "--verify", "refs/heads/feat/identity"]), "the push landed");
-
-    bench.git(&wt.path, &["config", "--unset", "user.email"]);
-    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands once the key is gone");
+    assert_eq!(pushed, Ok(()));
     assert_eq!(bench.tip(&remote, "refs/heads/feat/identity"), work);
 }
 

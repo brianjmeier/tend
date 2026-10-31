@@ -364,14 +364,15 @@ async fn a_push_never_reaches_the_origin_the_checkout_config_names() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    commit(&at, "change");
+    let head = commit(&at, "change");
     let decoy = desk.decoy();
     git(&at, &["config", "remote.origin.url", decoy.to_str().unwrap()]);
     git(&at, &["config", "remote.origin.pushurl", decoy.to_str().unwrap()]);
 
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.pushurl")), "{pushed:?}");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
     assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push went where the checkout's config said");
 }
 
@@ -380,7 +381,7 @@ async fn a_push_never_follows_a_url_rewrite_the_checkout_config_holds() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    commit(&at, "change");
+    let head = commit(&at, "change");
     let decoy = desk.decoy();
     let remote = desk.remote.to_str().unwrap();
     git(&at, &["config", &format!("url.{}.insteadOf", decoy.display()), remote]);
@@ -389,7 +390,8 @@ async fn a_push_never_follows_a_url_rewrite_the_checkout_config_holds() {
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push followed the checkout's url rewrite");
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("pushinsteadof")), "{pushed:?}");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
 }
 
 #[tokio::test]
@@ -414,7 +416,7 @@ async fn a_push_runs_no_hook_the_checkout_holds() {
     assert!(!marker.exists(), "a hook the checkout holds ran with the person's credentials");
     assert_eq!(pushed, Ok(()));
     assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
-    assert!(matches!(&pointed, Err(RepoFault::Refused(why)) if why.contains("core.hookspath")), "{pointed:?}");
+    assert_eq!(pointed, Ok(()));
 }
 
 #[tokio::test]
@@ -422,7 +424,7 @@ async fn a_push_runs_no_receive_pack_the_checkout_config_names() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    commit(&at, "change");
+    let head = commit(&at, "change");
     let marker = desk.base.join("receive-pack-ran");
     let pack = trap(&desk.base.join("receive-pack"), &marker, "exec git-receive-pack \"$@\"");
     let remote = desk.remote.to_str().unwrap();
@@ -432,8 +434,8 @@ async fn a_push_runs_no_receive_pack_the_checkout_config_names() {
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert!(!marker.exists(), "a receive-pack the checkout's config names ran");
-    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.receivepack")), "{pushed:?}");
-    assert_eq!(desk.remote_holds("refs/heads/feature"), None);
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
 }
 
 #[tokio::test]
@@ -499,7 +501,7 @@ async fn a_squash_runs_no_program_the_checkout_config_names() {
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
     commit(&at, "one");
-    commit(&at, "two");
+    let head = commit(&at, "two");
     let marker = desk.base.join("program-ran");
     let agents_hooks = desk.base.join("agents-hooks");
     std::fs::create_dir_all(&agents_hooks).unwrap();
@@ -516,8 +518,7 @@ async fn a_squash_runs_no_program_the_checkout_config_names() {
     let squashed = r.squash(&at, &branch("main"), "Squashed").await;
 
     assert!(!marker.exists(), "a program the checkout's config names ran during the squash");
-    let named = |why: &str| ["core.hookspath", "commit.gpgsign", "gpg.program", "core.fsmonitor"].iter().all(|key| why.contains(key));
-    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if named(why)), "the squash answered {squashed:?}");
+    assert_eq!(tree_of(&at, squashed.unwrap().as_str()), tree_of(&at, &head));
 }
 
 #[tokio::test]
@@ -581,8 +582,8 @@ async fn a_push_after_the_checkout_pruned_what_it_pushed_before_lands_and_leaves
 
 // What D3 needs of the runner that names its repositories and trusts no clone config (fd67d6cf7):
 // nothing an agent writes under its worktree (`.git`, `commondir`, `HEAD`) chooses what `Cx::push`
-// or `Cx::squash` acts on, and a key off the allowlist in the checkout's config is `Refused` naming
-// that key, which D3 hands the agent as `Denied`, with nothing planted run and nothing sent.
+// or `Cx::squash` acts on, and a key off the allowlist in the checkout's config is ignored: the
+// push and the squash land, with nothing planted run and nothing sent elsewhere (86ec49d68).
 
 /// The folder git keeps for the worktree at `at`, as its `.git` file names it.
 fn admin_folder(at: &Path) -> PathBuf {
@@ -741,26 +742,26 @@ fn hostile(desk: &Desk, marker: &Path) -> Vec<(&'static str, String)> {
 const HOSTILE_KEYS: usize = 10;
 
 #[tokio::test]
-async fn a_push_from_a_checkout_whose_config_holds_a_key_off_the_allowlist_is_refused_naming_it() {
+async fn a_push_from_a_checkout_whose_config_holds_a_key_off_the_allowlist_lands_and_runs_nothing() {
     for index in 0..HOSTILE_KEYS {
         let desk = Desk::new();
         let r = desk.repo();
         let (_, at) = worktree(&r, &desk, "feature").await;
-        commit(&at, "change");
+        let head = commit(&at, "change");
         let marker = desk.base.join("planted-ran");
         let (key, value) = hostile(&desk, &marker).swap_remove(index);
         plant(&at, key, &value);
 
         let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
-        assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains(key)), "{key}: the push answered {pushed:?}");
+        assert_eq!(pushed, Ok(()), "{key}");
         assert!(!marker.exists(), "{key}: what the checkout's config named ran during the push");
-        assert_eq!(desk.remote_holds("refs/heads/feature"), None, "{key}: the push sent past a refused key");
+        assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head), "{key}");
     }
 }
 
 #[tokio::test]
-async fn a_squash_in_a_checkout_whose_config_holds_a_key_off_the_allowlist_is_refused_naming_it() {
+async fn a_squash_in_a_checkout_whose_config_holds_a_key_off_the_allowlist_writes_and_runs_nothing() {
     for index in 0..HOSTILE_KEYS {
         let desk = Desk::new();
         let r = desk.repo();
@@ -773,27 +774,26 @@ async fn a_squash_in_a_checkout_whose_config_holds_a_key_off_the_allowlist_is_re
 
         let squashed = r.squash(&at, &branch("main"), "Squashed").await;
 
-        assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains(key)), "{key}: the squash answered {squashed:?}");
         assert!(!marker.exists(), "{key}: what the checkout's config named ran during the squash");
-        assert_eq!(git(&at, &["rev-parse", "refs/heads/feature"]), before, "{key}: the squash wrote past a refused key");
+        let squashed = squashed.unwrap_or_else(|fault| panic!("{key}: the squash answered {fault:?}"));
+        assert_eq!(git(&at, &["rev-parse", "refs/heads/feature"]), squashed.as_str(), "{key}");
+        assert_eq!(tree_of(&at, squashed.as_str()), tree_of(&at, &before), "{key}");
     }
 }
 
 #[tokio::test]
-async fn a_refusal_names_every_key_off_the_allowlist_the_checkout_holds() {
+async fn a_push_from_a_checkout_holding_several_keys_off_the_allowlist_lands() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    commit(&at, "change");
+    let head = commit(&at, "change");
     plant(&at, "credential.helper", "!true");
     plant(&at, "http.proxy", "http://127.0.0.1:9");
 
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
-    assert!(
-        matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("credential.helper") && why.contains("http.proxy")),
-        "the agent was not told every key to remove: {pushed:?}"
-    );
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
 }
 
 #[tokio::test]
