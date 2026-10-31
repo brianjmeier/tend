@@ -409,6 +409,23 @@ async fn turn_events_reach_every_subscriber_and_a_switch_to_another_credential_o
     assert_eq!(events.switches(), vec![(session, to)]);
 }
 
+#[tokio::test]
+async fn a_switch_asked_mid_turn_answers_only_once_it_lands_after_that_turn_ends() {
+    let events = FakeTurnEvents::default();
+    let heard = events.subscribe();
+    let session: SessionId = "s-1".parse().unwrap();
+    let to = Route { credential: Credential::Tag("spare".parse().unwrap()), ..plan(None).route };
+    events.send(session.clone(), TurnEvent::Started);
+
+    let mut switched = events.switch(&session, to.clone());
+    assert_eq!((&mut switched).now_or_never(), None, "the switch answered while its turn still ran");
+    events.send(session.clone(), TurnEvent::Ended);
+
+    assert_eq!(switched.now_or_never(), Some(Ok(())));
+    let seen: Vec<TurnEvent> = heard.take(3).map(|(_, event)| event).collect().await;
+    assert_eq!(seen, [TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(to)]);
+}
+
 #[test]
 fn a_route_keeps_its_credential_by_name_and_reads_back_as_it_was_kept() {
     // D11 and D6 keep routes in the state document, so a record one build kept must read in the next.

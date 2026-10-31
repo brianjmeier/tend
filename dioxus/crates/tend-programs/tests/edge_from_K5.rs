@@ -422,8 +422,9 @@ async fn a_switch_asked_mid_turn_lands_only_after_the_turn_ends() {
     let to = route("sonnet");
     let mut events = turns.subscribe();
     turns.send(session.clone(), TurnEvent::Started);
-    turns.switch(&session, to.clone()).await.unwrap();
+    let switched = turns.switch(&session, to.clone());
     turns.send(session.clone(), TurnEvent::Ended);
+    switched.await.unwrap();
     let seen: Vec<TurnEvent> = events.by_ref().take(3).map(|(_, e)| e).collect().await;
     assert_eq!(seen, vec![TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(to)], "the switch landed mid-turn");
 }

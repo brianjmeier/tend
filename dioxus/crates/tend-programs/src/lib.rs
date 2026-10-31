@@ -380,6 +380,8 @@ pub enum ItemOutcome {
 /// The turn events of every conversation. D5 fills it; a switch lands between turns.
 pub trait TurnEvents: Send + Sync {
     fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>;
+    /// Answers once the switch has landed, after `Switched`, or was refused, so one asked mid-turn
+    /// answers only after that turn ends: whoever reads these events awaits it apart from them.
     fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>>;
     /// Interrupts the running turn, and answers once the stop is sent, never waiting for the turn to
     /// end: the gate stops a turn from inside one of its calls.

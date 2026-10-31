@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use futures::future::{pending, ready};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
@@ -330,17 +330,20 @@ impl Running for FakeRunning {
     }
 }
 
+/// A switch asked mid-turn, and how it is answered once it lands.
+type Held = (Route, oneshot::Sender<()>);
+
 /// Turn events a test sends; every subscriber gets each one sent after it subscribed.
 #[derive(Default)]
 pub struct FakeTurnEvents {
     listeners: Mutex<Vec<mpsc::UnboundedSender<(SessionId, TurnEvent)>>>,
     switches: Mutex<Vec<(SessionId, Route)>>,
     /// Each session whose turn has started and not ended, with the switches asked meanwhile.
-    turns: Mutex<BTreeMap<SessionId, Vec<Route>>>,
+    turns: Mutex<BTreeMap<SessionId, Vec<Held>>>,
 }
 
 impl FakeTurnEvents {
-    /// Sends `event`; an ended turn's held switches land right after it.
+    /// Sends `event`; an ended turn's held switches land right after it, each answered as it lands.
     pub fn send(&self, s: SessionId, event: TurnEvent) {
         let held = match event {
             TurnEvent::Started => {
@@ -351,8 +354,11 @@ impl FakeTurnEvents {
             _ => Vec::new(),
         };
         let mut listeners = lock(&self.listeners);
-        for event in std::iter::once(event).chain(held.into_iter().map(TurnEvent::Switched)) {
-            listeners.retain(|listener| listener.unbounded_send((s.clone(), event.clone())).is_ok());
+        let mut tell = |event: TurnEvent| listeners.retain(|listener| listener.unbounded_send((s.clone(), event.clone())).is_ok());
+        tell(event);
+        for (to, landed) in held {
+            tell(TurnEvent::Switched(to));
+            let _ = landed.send(());
         }
     }
 
@@ -369,17 +375,19 @@ impl TurnEvents for FakeTurnEvents {
         events.boxed()
     }
 
-    /// Lands at once between turns; asked mid-turn, it lands once that turn ends.
+    /// Lands, and answers, at once between turns; asked mid-turn, once that turn ends.
     fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
         lock(&self.switches).push((s.clone(), to.clone()));
         let mut turns = lock(&self.turns);
         if let Some(held) = turns.get_mut(s) {
-            held.push(to);
+            let (landed, answered) = oneshot::channel();
+            held.push((to, landed));
+            answered.map(|_| Ok(())).boxed()
         } else {
             drop(turns);
             self.send(s.clone(), TurnEvent::Switched(to));
+            ready(Ok(())).boxed()
         }
-        ready(Ok(())).boxed()
     }
 
     /// Heard at once as stopped by `by`; the test ends the turn.
