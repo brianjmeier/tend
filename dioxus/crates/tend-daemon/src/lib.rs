@@ -6,13 +6,15 @@
 //! MCP endpoint, D3 runs every tool call, admitted by D19 and judged by D28 (which asks D3's
 //! checker), D4 is the scarf book D19 lists and admits from, D5 holds each conversation, the
 //! helper (D8) is handed to every launch by absolute path, D10's far end serves the links other
-//! machines open to this one, and `catalog` lists every compiled toolset and scarf.
+//! machines open to this one, D26 takes every mail a tool or rule sends and the home mail other
+//! machines forward, and `catalog` lists every compiled toolset and scarf.
 
 mod catalog;
 mod far;
 mod sessions;
 pub mod tracer;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -21,7 +23,8 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_gate::Gate;
-use tend_link::FarEnds;
+use tend_link::{FarEnds, Links};
+use tend_mail::{Mail, Message};
 use tend_programs::Program;
 use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
@@ -159,12 +162,16 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let checker = Arc::new(RuntimeChecker::default());
     let gate = Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone());
     let admit = Admission::new(roster.clone(), book.clone());
+    // shortcut: no machine's link yet, so every session mails as hosted here, until D16 hands R2 the
+    // sender each machine's link goes into.
+    let links: Links = watch::channel(BTreeMap::new()).1;
+    let mail = Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links, w.clone()));
     let ports = Ports {
         admit: Arc::new(admit),
         judge: Arc::new(gate),
         sessions: sessions.clone(),
         repo: parts.repo,
-        verbs: Arc::new(Unwired),
+        verbs: Arc::new(ComposedVerbs { mail: mail.clone() }),
         words: Arc::new(Untold),
     };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
@@ -207,7 +214,7 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let ends = (parts.far)().map_err(ComposeFault::Lanes)?;
     // shortcut: the lanes are the home machine's, until D16 names the machine that starts this daemon.
     let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
-    let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(far::Forwarded { sessions })));
+    let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(far::Forwarded { sessions, mail })));
     Ok(Daemon { serving: tokio::spawn(serving), far, files, credential, _state: state })
 }
 
@@ -259,19 +266,22 @@ impl McpTools for SessionTools {
     }
 }
 
-/// The verbs no module owns yet: hand-offs (D20), starts and ends (D11), asks and their withdrawals
-/// (D27), mail (D26), draws (D21) and monitors (D23).
-struct Unwired;
+/// Each verb handed to the module that owns it: mail to D26, as the caller's hand. The rest wait on
+/// their owners: hand-offs (D20), starts and ends (D11), asks and their withdrawals (D27), draws
+/// (D21) and monitors (D23).
+struct ComposedVerbs {
+    mail: Arc<Mail>,
+}
 
-impl Verbs for Unwired {
-    fn act<'a>(&'a self, _caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
+impl Verbs for ComposedVerbs {
+    fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
         let owner = match verb {
+            Verb::Mail { to, body } => return self.mail.send(caller.who.clone(), to, Message::new(body)).boxed(),
             Verb::HandOff { .. } => "a hand-off waits on D20",
             Verb::Start { .. } => "a start waits on D11",
             Verb::End { .. } => "an end waits on D11",
             Verb::Ask(_) => "an ask waits on D27",
             Verb::Withdraw { .. } => "a withdrawal waits on D27",
-            Verb::Mail { .. } => "a mail waits on D26",
             Verb::Draw { .. } => "a draw waits on D21",
             Verb::Monitor(_) => "a monitor waits on D23",
         };
@@ -345,5 +355,20 @@ mod tests {
         std::fs::remove_file(&install.socket).unwrap();
         let after = compose_once(no_lanes()).await.expect("a stopped daemon still holds the state writer");
         drop(after);
+    }
+
+    #[tokio::test]
+    async fn a_tool_or_rule_mailing_an_address_no_session_holds_hears_d26_refuse_it_as_unknown() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = World::fake();
+        let parts = parts(&fake.world, no_lanes());
+        let sessions = Sessions::new(fake.world.clone(), &Install::under(dir.path()), &parts);
+        let links: Links = watch::channel(BTreeMap::new()).1;
+        let verbs = ComposedVerbs { mail: Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links, fake.world.clone())) };
+        let caller = Caller { who: tend_wire::next::Hand::Session(SessionId::parse("sender").unwrap()), scarf: parts.scarf, garden: parts.garden };
+
+        let mailed = verbs.act(&caller, Verb::Mail { to: SessionId::parse("nobody").unwrap(), body: "the webhook is ready".to_owned() }).await;
+
+        assert!(matches!(&mailed, Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "a mail reached no mail owner: {mailed:?}");
     }
 }

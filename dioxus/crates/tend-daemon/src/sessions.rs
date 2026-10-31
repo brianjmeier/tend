@@ -86,6 +86,11 @@ impl Sessions {
         Arc::new(self.conversations.clone())
     }
 
+    /// This machine's conversations, which mail for its sessions goes into (D26).
+    pub(crate) fn conversations(&self) -> Conversations {
+        self.conversations.clone()
+    }
+
     pub(crate) fn board(&self) -> watch::Receiver<Snapshot> {
         self.board.subscribe()
     }

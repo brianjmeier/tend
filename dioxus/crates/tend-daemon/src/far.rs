@@ -10,6 +10,7 @@ use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::Value;
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
+use tend_mail::{DELIVER, Mail};
 use tend_serve::Snapshot;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
@@ -20,15 +21,18 @@ use crate::sessions::Sessions;
 
 pub(crate) struct Forwarded {
     pub(crate) sessions: Arc<Sessions>,
+    /// D26, which delivers the home mail another machine forwards, once per key.
+    pub(crate) mail: Arc<Mail>,
 }
 
 impl Served for Forwarded {
-    // shortcut: the verbs take no hand yet, so `_by` reaches none of them, until D11's verbs take
-    // the caller and a forwarded call runs as the hand D10 hands in.
-    fn call(&self, _by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
-        let s = self.sessions.clone();
+    // shortcut: the session verbs take no hand yet, so `by` reaches only mail, until D11's verbs
+    // take the caller and a forwarded call runs as the hand D10 hands in.
+    fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+        let (s, mail) = (self.sessions.clone(), self.mail.clone());
         async move {
             match r.procedure.as_str() {
+                DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,

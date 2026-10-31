@@ -19,6 +19,7 @@ tend-admission.workspace = true
 tend-gate.workspace = true
 tend-git.workspace = true
 tend-link.workspace = true
+tend-mail.workspace = true
 tend-programs.workspace = true
 tend-registry.workspace = true
 tend-repo.workspace = true

@@ -6357,6 +6357,7 @@ dependencies = [
  "tend-gate",
  "tend-git",
  "tend-link",
+ "tend-mail",
  "tend-programs",
  "tend-registry",
  "tend-repo",

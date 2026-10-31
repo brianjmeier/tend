@@ -113,3 +113,17 @@ async fn the_other_machine_follows_this_daemons_board_from_a_revision() {
     assert!(frame.revision > Revision(0));
     assert!(frame.body.to_string().contains(id), "the board past revision 0 does not hold {id}: {}", frame.body);
 }
+
+#[tokio::test]
+async fn home_mail_another_machine_forwards_is_delivered_into_the_conversation_of_the_session_here() {
+    let r = reached().await;
+    let spawned = r.link.request(&Hand::Tend, ask("sessions.spawn", spawn("receiver"))).await.unwrap();
+    let id = spawned["id"].as_str().expect("the spawn names its session").to_owned();
+
+    let mail = json!({ "to": id, "words": "Mail from the home machine: the refund webhook is ready", "key": "home-1" });
+    let mailed = r.link.request(&Hand::Tend, ask("mail.deliver", mail)).await.unwrap();
+    let transcript = r.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": id }))).await.unwrap();
+
+    assert!(mailed.get("done").is_some(), "the forwarded mail was not delivered: {mailed}");
+    assert!(transcript.to_string().contains("the refund webhook is ready"), "the mail is not in the receiver's conversation: {transcript}");
+}
