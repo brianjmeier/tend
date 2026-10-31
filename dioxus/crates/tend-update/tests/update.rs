@@ -47,8 +47,8 @@ fn signature(version: &str, floor: &str, file: &str, sha256: &str) -> String {
 struct Daemon(Result<(), String>);
 
 impl Hold for Daemon {
-    fn idle(&self) -> BoxFuture<'_, Result<(), String>> {
-        futures::future::ready(self.0.clone()).boxed()
+    fn idle(&self) -> BoxFuture<'_, Result<Box<dyn Send>, String>> {
+        futures::future::ready(self.0.clone().map(|()| Box::new(()) as Box<dyn Send>)).boxed()
     }
 }
 

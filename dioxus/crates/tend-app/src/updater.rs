@@ -5,9 +5,33 @@
 
 use std::sync::Arc;
 
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use jiff::tz::TimeZone;
+use tend_client::Client;
 use tend_update::{CHECK_EVERY, Hold, Release, Staged, SwapOutcome, UpdateCore, UpdateFault};
+use tend_wire::next::HoldLine;
 use tend_world::{At, Clock, Timers, Version};
+
+/// N3's `Hold` over the daemon's update hold, through the app's client: it waits through the
+/// daemon's waiting lines until it says `Held`, and that open hold is what the swap keeps.
+pub struct DaemonHold(pub Client);
+
+impl Hold for DaemonHold {
+    fn idle(&self) -> BoxFuture<'_, Result<Box<dyn Send>, String>> {
+        async move {
+            let mut hold = self.0.update_hold().await.map_err(|error| error.to_string())?;
+            loop {
+                match hold.next().await.map_err(|error| error.to_string())? {
+                    Some(HoldLine::Held) => return Ok(Box::new(hold) as Box<dyn Send>),
+                    Some(HoldLine::Waiting { .. }) => {}
+                    None => return Err("the daemon ended its hold before holding".into()),
+                }
+            }
+        }
+        .boxed()
+    }
+}
 
 /// What the loop needs from the app: the daemon's hold, where its line goes, the person's time zone
 /// for "trying again at", and the clock it checks by.

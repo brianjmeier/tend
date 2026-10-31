@@ -9,11 +9,13 @@ use futures::channel::oneshot;
 use futures::future::{BoxFuture, Either, select};
 use jiff::tz::{Offset, TimeZone};
 use sha2::{Digest, Sha256};
-use tend_app::updater::{UpdateOutcome, UpdateUi, run_updates};
+use tend_app::updater::{DaemonHold, UpdateOutcome, UpdateUi, run_updates};
+use tend_client::Client;
 use tend_update::{CHECK_EVERY, Hold, UpdateCore, Verify};
 use tend_world::{Bytes, FakeWorld, HttpResponse, Install, Method, Version};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::UnixListener;
+use tokio::net::{UnixListener, UnixStream};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 const FEED: &str = "https://updates.tend.dev/stable.json";
@@ -51,20 +53,76 @@ fn ok(body: impl Into<Bytes>) -> Result<HttpResponse, tend_world::HttpFault> {
 
 /// A daemon on `socket` whose health names `build`.
 fn daemon(socket: &Path, build: &str) -> JoinHandle<()> {
+    daemon_keeping(socket, build).0
+}
+
+/// What the test makes one of the daemon's update holds say, line by line; `END` ends the hold
+/// without holding.
+type Says = mpsc::UnboundedSender<&'static str>;
+type Kept = (mpsc::UnboundedReceiver<&'static str>, oneshot::Sender<()>);
+const END: &str = "end";
+const HELD: &str = r#""held""#;
+
+/// The update holds the daemon keeps, in the order the app asks for them; a hold no test scripted
+/// is refused.
+#[derive(Clone, Default)]
+struct Keeps(Arc<Mutex<VecDeque<Kept>>>);
+
+impl Keeps {
+    /// The next hold: what it says, and a signal that resolves once the app lets it go.
+    fn next(&self) -> (Says, oneshot::Receiver<()>) {
+        let (says, said) = mpsc::unbounded_channel();
+        let (let_go, heard) = oneshot::channel();
+        self.0.lock().unwrap().push_back((said, let_go));
+        (says, heard)
+    }
+}
+
+/// A daemon on `socket` whose health names `build` and whose update holds say what the test sends.
+fn daemon_keeping(socket: &Path, build: &str) -> (JoinHandle<()>, Keeps) {
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket).unwrap();
     let body = format!(r#"{{"protocolVersion":1,"daemonInstanceId":"one","buildId":"{build}","status":"ready"}}"#);
-    tokio::spawn(async move {
+    let keeps = Keeps::default();
+    let kept = keeps.clone();
+    let served = tokio::spawn(async move {
         while let Ok((mut stream, _)) = listener.accept().await {
             let mut head = Vec::new();
             let mut byte = [0u8; 1];
             while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).await.unwrap_or(0) == 1 {
                 head.push(byte[0]);
             }
-            let reply = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            let reply = if !head.starts_with(b"GET /v1/update/hold ") {
+                format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len())
+            } else if let Some(hold) = kept.0.lock().unwrap().pop_front() {
+                tokio::spawn(keep(stream, hold));
+                continue;
+            } else {
+                let refused = r#"{"error":{"message":"another update holds this daemon"}}"#;
+                format!("HTTP/1.1 409 Conflict\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{refused}", refused.len())
+            };
             let _ = stream.write_all(reply.as_bytes()).await;
         }
-    })
+    });
+    (served, keeps)
+}
+
+/// Keeps one hold open, saying each line the test sends, until the test ends it or the app hangs up.
+async fn keep(mut stream: UnixStream, (mut said, let_go): Kept) {
+    stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ntransfer-encoding: chunked\r\n\r\n").await.unwrap();
+    let mut hang_up = [0u8; 1];
+    loop {
+        tokio::select! {
+            line = said.recv() => match line {
+                Some(END) | None => return stream.write_all(b"0\r\n\r\n").await.unwrap(),
+                Some(line) => stream.write_all(format!("{:x}\r\n{line}\n\r\n", line.len() + 1).as_bytes()).await.unwrap(),
+            },
+            _ = stream.read(&mut hang_up) => {
+                let _ = let_go.send(());
+                return;
+            }
+        }
+    }
 }
 
 type Answer = oneshot::Receiver<Result<(), String>>;
@@ -89,13 +147,14 @@ impl Holds {
 }
 
 impl Hold for Holds {
-    fn idle(&self) -> BoxFuture<'_, Result<(), String>> {
+    fn idle(&self) -> BoxFuture<'_, Result<Box<dyn Send>, String>> {
         let next = self.0.lock().unwrap().pop_front();
         async move {
-            match next {
+            let answer = match next {
                 Some(answer) => answer.await.unwrap_or_else(|_| Err("the daemon went away".into())),
                 None => Err("no answer scripted".into()),
-            }
+            };
+            answer.map(|()| Box::new(()) as Box<dyn Send>)
         }
         .boxed()
     }
@@ -297,4 +356,105 @@ async fn with_no_newer_release_it_reads_the_feed_again_every_check_and_says_noth
 
     assert_eq!(outcome, None);
     assert!(b.lines().is_empty());
+}
+
+impl Bench {
+    /// The loop's settings with the daemon's own update hold, taken over the app's client.
+    fn ui_holding(&self) -> UpdateUi {
+        UpdateUi { hold: Box::new(DaemonHold(Client::for_app(&self.install.socket, "app-credential").unwrap())), ..self.ui() }
+    }
+
+    async fn staged(&self) -> bool {
+        self.w.world.files.read(&self.install.data_dir.join("updates/0.2.0/Contents/MacOS/tend")).await.is_ok()
+    }
+
+    /// Runs the loop on the daemon's own hold beside `drive`, as `run_beside` does.
+    async fn run_holding(&self, drive: impl Future<Output = ()>) -> Option<UpdateOutcome> {
+        let core = self.core();
+        match select(Box::pin(run_updates(&core, self.ui_holding())), Box::pin(drive)).await {
+            Either::Left((outcome, _)) => Some(outcome),
+            Either::Right(((), _)) => None,
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_daemons_hold_swaps_only_once_it_says_held_and_lets_the_daemon_go_once_the_build_is_in_place() {
+    let b = bench().await;
+    let (_daemon, keeps) = daemon_keeping(&b.install.socket, "0.1.0");
+    b.feed("app-signed");
+    let (says, let_go) = keeps.next();
+    says.send(r#"{"waiting":{"working":2}}"#).unwrap();
+
+    let core = b.core();
+    let run = run_updates(&core, b.ui_holding());
+    let drive = async {
+        b.until(|b| !b.lines().is_empty()).await;
+        says.send(r#"{"waiting":{"working":1}}"#).unwrap();
+        tokio::task::yield_now().await;
+        let while_working = b.running_app().await;
+        says.send(HELD).unwrap();
+        while_working
+    };
+    let (outcome, while_working) = futures::join!(run, drive);
+
+    assert_eq!(while_working, OLD_APP, "nothing swaps while the daemon still has sessions working");
+    assert_eq!(outcome, UpdateOutcome::Relaunch(NEW));
+    assert_eq!(&b.w.world.files.read(&b.app.join("Contents/MacOS/tend")).await.unwrap()[..], b"#!/bin/sh\necho tend 0.2.0\n");
+    assert_eq!(let_go.await, Ok(()), "the daemon hears the app let its hold go");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hold_the_daemon_ends_before_holding_swaps_nothing_and_keeps_the_staged_build() {
+    let b = bench().await;
+    let (_daemon, keeps) = daemon_keeping(&b.install.socket, "0.1.0");
+    b.feed("app-signed");
+    let (says, _let_go) = keeps.next();
+    says.send(r#"{"waiting":{"working":1}}"#).unwrap();
+    says.send(END).unwrap();
+
+    let outcome = b.run_holding(b.said(2)).await;
+
+    assert_eq!(outcome, None);
+    assert_eq!(b.lines()[1], "Tend 0.2.0 waits: the daemon ended its hold before holding. Trying again at 11:10.");
+    assert_eq!(b.running_app().await, OLD_APP);
+    assert!(b.staged().await, "the staged build stays for the next check");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_daemon_that_refuses_the_hold_swaps_nothing_and_says_why() {
+    let b = bench().await;
+    let _daemon = daemon(&b.install.socket, "0.1.0");
+    b.feed("app-signed");
+
+    let outcome = b.run_holding(b.said(2)).await;
+
+    assert_eq!(outcome, None);
+    let waits = &b.lines()[1];
+    assert!(waits.starts_with("Tend 0.2.0 waits: ") && waits.contains("another update holds this daemon"), "{waits}");
+    assert_eq!(b.running_app().await, OLD_APP);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_swap_that_fails_after_the_hold_lets_the_daemon_go_at_once_and_keeps_the_running_build() {
+    let b = bench().await;
+    let (_daemon, keeps) = daemon_keeping(&b.install.socket, "0.1.0");
+    b.feed("app-signed");
+    let (says, let_go) = keeps.next();
+
+    let outcome = b
+        .run_holding(async {
+            b.until(|b| !b.lines().is_empty()).await;
+            b.w.world.files.remove(&b.install.data_dir.join("updates/0.2.0")).await.unwrap();
+            says.send(HELD).unwrap();
+            b.said(2).await;
+            // The loop still runs, asleep until its next check: the hold must be gone already.
+            let_go.await.unwrap();
+        })
+        .await;
+
+    assert_eq!(outcome, None);
+    let failed = &b.lines()[1];
+    assert!(failed.starts_with("Tend 0.2.0 did not install: "), "{failed}");
+    assert_eq!(b.running_app().await, OLD_APP);
 }

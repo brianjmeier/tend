@@ -66,8 +66,9 @@ impl Verify for MinisignKey {
 
 /// Waits until the daemon has nothing working and holds it so until the swap is done.
 pub trait Hold: Send + Sync {
-    /// Resolves once the daemon is idle, or with why it will not hold.
-    fn idle(&self) -> BoxFuture<'_, Result<(), String>>;
+    /// Resolves once the daemon is idle with the hold itself, which lets the daemon go when
+    /// dropped, or with why it will not hold.
+    fn idle(&self) -> BoxFuture<'_, Result<Box<dyn Send>, String>>;
 }
 
 /// A release on the feed. `version` is what its signature claims, for offering it; `stage` reads
@@ -278,9 +279,10 @@ impl UpdateCore {
     }
 
     pub async fn swap(&self, s: Staged, hold: &dyn Hold) -> SwapOutcome {
-        if let Err(why) = hold.idle().await {
-            return SwapOutcome::Held(why);
-        }
+        let _held = match hold.idle().await {
+            Ok(held) => held,
+            Err(why) => return SwapOutcome::Held(why),
+        };
         let previous = self.install.data_dir.join("updates").join("previous");
         let files = &self.w.files;
         if let Err(error) = files.remove(&previous).await {
