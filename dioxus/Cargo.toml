@@ -72,6 +72,7 @@ push = { path = "tools/push" }
 scarf-pantry = { path = "scarves/pantry" }
 scarf-plan = { path = "scarves/plan" }
 scarf-spec-writer = { path = "scarves/spec-writer" }
+scarf-tunnels = { path = "scarves/tunnels" }
 scarf-upkeep = { path = "scarves/upkeep" }
 tend-client = { path = "crates/tend-client" }
 tend-daemon = { path = "crates/tend-daemon" }

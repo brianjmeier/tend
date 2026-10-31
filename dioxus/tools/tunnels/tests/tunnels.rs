@@ -92,8 +92,31 @@ fn the_list_names_every_tunnel_that_is_up_by_port() {
     let Answer::Done(done) = call(&cx, "tunnels.list", json!({})) else { panic!("the list failed") };
     assert_eq!(
         done.fields()["tunnels"],
-        json!([{ "port": 3000, "pid": 12, "url": "http://localhost:3000" }, { "port": 5173, "pid": 9, "url": "http://localhost:5173" }])
+        json!([
+            { "port": 3000, "pid": 12, "url": "http://localhost:3000", "by": null },
+            { "port": 5173, "pid": 9, "url": "http://localhost:5173", "by": null }
+        ])
     );
+}
+
+#[test]
+fn the_list_names_the_session_that_opened_each_tunnel_until_it_is_closed() {
+    let (garden, cx) = garden();
+    let processes = &garden.world().processes;
+    processes.script_args("tunnel", ["3000"], ends(0, "Tunnel :3000 up (PID 4242)\n", ""));
+    processes.script_args("tunnel", ["stop"], ends(0, "", ""));
+    processes.script_args("tunnel", ["ls"], ends(0, ":3000 PID 4242\n:4000 PID 4343\n", ""));
+    call(&cx, "tunnel", json!({ "port": 3000 }));
+    let listed = |cx: &Cx| match call(cx, "tunnels.list", json!({})) {
+        Answer::Done(done) => done.fields()["tunnels"].clone(),
+        other => panic!("{other:?}"),
+    };
+    let tend_sdk::Hand::Session(opener) = cx.caller().who.clone() else { panic!("a worn scarf is a session") };
+    let up = listed(&cx);
+    assert_eq!(up[0]["by"], opener.as_str());
+    assert_eq!(up[1]["by"], Value::Null, "a tunnel opened outside Tend names nobody");
+    call(&cx, "closeTunnel", json!({ "port": 3000 }));
+    assert_eq!(listed(&cx)[0]["by"], Value::Null, "a closed tunnel's opener is forgotten");
 }
 
 // traces: T10 not "The mailbox file and its ssh drain"

@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{Control, Done};
 use tend_sdk::world::Command;
-use tend_sdk::{Answer, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
+use tend_sdk::{Answer, BoxFuture, Cx, Hand, Refusal, RefusalKind, Schema, SettingDecl, SettingId, StoreFault, Tool, ToolId, Toolset, ToolsetId};
 
 const SCRIPT: SettingId = SettingId::from_static("tunnels.script");
 const HOST: SettingId = SettingId::from_static("tunnels.host");
@@ -106,6 +106,23 @@ pub async fn list(cx: &Cx) -> Result<Vec<Tunnel>, Refusal> {
     Ok(up)
 }
 
+fn opener_key(port: u16) -> String {
+    format!("opener:{port}")
+}
+
+fn kept(fault: StoreFault) -> Refusal {
+    refusal(RefusalKind::Unreachable, format!("the tunnels could not keep who opened what: {fault:?}"))
+}
+
+/// Keeps the session that opened the tunnel on `port`, so it closes when that session ends; one the
+/// person or Tend opens belongs to nobody.
+fn opened_by(cx: &Cx, port: u16) -> Result<(), Refusal> {
+    match &cx.caller().who {
+        Hand::Session(session) => cx.store().put(&opener_key(port), json!(session.as_str())).map_err(kept),
+        _ => cx.store().remove(&opener_key(port)).map_err(kept),
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Which {
     Open,
@@ -128,7 +145,7 @@ impl Tool for TunnelTool {
         let (description, takes_port) = match self.0 {
             Which::Open => ("Forwards the remote machine's port to http://localhost:<port> on the person's Mac.", true),
             Which::Close => ("Stops the tunnel on a port.", true),
-            Which::List => ("Every tunnel that is up, by port.", false),
+            Which::List => ("Every tunnel that is up, by port, with the session that opened it (by), if one did.", false),
         };
         let mut schema = json!({ "type": "object", "additionalProperties": false, "description": description });
         if takes_port {
@@ -142,18 +159,25 @@ impl Tool for TunnelTool {
         Box::pin(async move {
             let done = match self.0 {
                 Which::Open => match port_of(input) {
-                    Ok(port) => open(cx, port).await.map(|url| Done::new("url", url)),
+                    Ok(port) => match open(cx, port).await {
+                        Ok(url) => opened_by(cx, port).map(|()| Done::new("url", url)),
+                        Err(refused) => Err(refused),
+                    },
                     Err(refused) => Err(refused),
                 },
                 Which::Close => match port_of(input) {
-                    Ok(port) => close(cx, port).await.map(|()| Done::new("closed", port)),
+                    Ok(port) => match close(cx, port).await {
+                        Ok(()) => cx.store().remove(&opener_key(port)).map_err(kept).map(|()| Done::new("closed", port)),
+                        Err(refused) => Err(refused),
+                    },
                     Err(refused) => Err(refused),
                 },
                 Which::List => list(cx).await.map(|up| {
-                    Done::new(
-                        "tunnels",
-                        up.iter().map(|t| json!({ "port": t.port, "pid": t.pid, "url": format!("http://localhost:{}", t.port) })).collect::<Vec<_>>(),
-                    )
+                    let listed = up.iter().map(|t| {
+                        let by = cx.store().get(&opener_key(t.port)).unwrap_or(Value::Null);
+                        json!({ "port": t.port, "pid": t.pid, "url": format!("http://localhost:{}", t.port), "by": by })
+                    });
+                    Done::new("tunnels", listed.collect::<Vec<_>>())
                 }),
             };
             done.map_or_else(Answer::Refused, Answer::Done)

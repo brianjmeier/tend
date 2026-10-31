@@ -5611,6 +5611,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "scarf-tunnels"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-sdk",
+ "tool-tunnels",
+]
+
+[[package]]
 name = "scarf-upkeep"
 version = "0.0.0"
 dependencies = [
