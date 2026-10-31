@@ -424,3 +424,38 @@ tests read files outside dioxus/): 49, 37 caught, 12 unviable, none missed.
   root's `person` still spell `credentials/app` themselves.
 - No test can open an agent board in the web root, because the root holds its own
   `Signal<BoardPath>`. Starting a new agent (`Starts`) has no root yet (D20, wave 3).
+
+## Step 2: K7's D11 and P6's fixes landed, D11 not wired into R2 (2026-10-31, on origin/main 30aa98027)
+
+**Landed.** K7 at d0d2313db was already on origin/main 30aa98027, so the rebase changed nothing. The
+four reviewer commits were already on K7's branch, so none was cherry-picked: K6's edges 1dd453a46
+as 768bdaf4e and K12's edges and ledger 3c1eb7b1f and 04e1b7e62 as a3e5c2a55 and cf1b02fc0 (`git
+cherry` shows each one patch-equivalent). K6's ledger 22d83a6d0 is 663f7bf31: the same 62 lines,
+placed after main's "K6 on K3" section. K7's later commits change K6's and K12's edge files only to
+satisfy `leaks` (617d29300, eae46e0d5).
+
+**Not wired.** The R2 card puts D11 in R2 as the roster, owner state and session lookup, the starts
+and ends of `Verbs` and the briefs of `Words`, composed on D1's writer, D6's `Models` and D15's
+`Worktrees`. That wiring is built and parked on the local branch `rust/w2/K7-land-2-r2-d11-wip`
+(2b3630f3f), not on main, because it breaks C9:
+- `tracer`, the one armed scenario, fails at compose. D15's `Root` refuses a path with a dot-folder
+  segment (D15's Must keep), and C9 puts each machine's install in a `tempfile` folder named
+  `.tmpXXXX`, so `<data_dir>/worktrees` cannot be D15's root. No C3 path names a worktree root.
+  Contract request (K1, C3 and C9): `Install` names a worktree root without a dot-folder segment, or
+  C9 makes its install folders without the dot.
+- Listing D11 in `WIRED` arms `tools_follow_a_move` (needs D11, D19 and D2). The scenario calls
+  `sessions.move` to change a session's scarf, and no card gives that move to any module (D11's table
+  has `HandedOff`, not a scarf change). Contract request (K1, C9): name the move's owner in the
+  scenario's `needs`, or drop the step. K7 raised this in its ledger.
+- D5 does not read out a conversation's person lines yet, so the parked `Words` answers D11's brief
+  refusals (`Gone`, `Unknown`) and is otherwise still refused as unwired.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (2089 passed, 0 failed, 12 ignored, all
+named manual lanes), boundaries, leaks, scarf-diff origin/main and edge-tests origin/main pass.
+Traceability passes: D11 and P6 map every bullet, there are no strays, and the workspace has no
+orphans (P6's two Must keeps from 25b2d2802 are now traced). Acceptance (C9) on R2: 11 scenarios
+pass, with `tracer` armed and the others waiting on unwired modules. Mutants (D11 is size L; `cargo
+mutants --in-diff` over K7's code not on main, tend-sessions and tend-git): 165, 113 caught, 49
+unviable, 2 timeouts (the callsign loop's endless search, caught), 1 missed: `callsign.rs:34`
+`fnv1a % PAIRS` as `+`, an equivalent mutant because the index is taken `% PAIRS` again (K7's known
+survivor).
