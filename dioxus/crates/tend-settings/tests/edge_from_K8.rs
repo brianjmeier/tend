@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 use tend_sdk::testing::fixture;
+use tend_sdk::wire::Setting;
 use tend_sdk::{Answer, Control, GardenId, RefusalKind, Scarf, ScarfId, SecretDecl, SettingDecl, SettingId, Toolset};
 use tend_settings::{Scope, Settings};
 use tend_state::{Change, Doc, Key, Revision, Writer};
@@ -337,4 +338,66 @@ async fn a_settings_write_and_another_stores_commit_at_once_both_land() {
     other.unwrap();
     assert_eq!(store.read::<String>(&garden("g-1"), &setting("hours.zone")).unwrap(), "UTC-4");
     assert!(writer.watch().borrow().get::<Value>(&key("sessions/s-2")).unwrap().is_some());
+}
+
+fn listed(list: Vec<Setting>, id: &str) -> Value {
+    list.into_iter().find(|s| s.id.as_str() == id).unwrap_or_else(|| panic!("{id} is not listed")).value
+}
+
+#[tokio::test]
+async fn a_gardens_choice_of_a_setting_with_the_longest_ids_lands_and_reads_back() {
+    let fake = FakeWorld::new();
+    let writer = open(&fake.world).await;
+    let long = setting(&format!("hours.{}", "z".repeat(128)));
+    let (mut toolsets, scarves) = declared();
+    toolsets[0].settings.push(decl(long.as_str(), json!("UTC"), Control::Text));
+    let store = Settings::new(writer.clone(), &toolsets, &scarves).expect("the id is the toolset's own");
+    let far = garden(&"g".repeat(128));
+
+    done(store.write(Scope::Garden(far.clone()), &long, &[], json!("UTC+12")).await);
+
+    assert_eq!(store.read::<String>(&far, &long).unwrap(), "UTC+12");
+    assert_eq!(store.read::<String>(&garden("g-1"), &long).unwrap(), "UTC");
+}
+
+#[tokio::test]
+async fn the_list_at_a_scope_shows_each_write_once_it_answers_done_and_after_a_handover_and_never_a_secrets_text() {
+    let fake = FakeWorld::new();
+    let writer = open(&fake.world).await;
+    let store = settings(&writer);
+    done(store.write(Scope::Home, &setting("hours.zone"), &[], json!("Asia/Tokyo")).await);
+    done(store.write(Scope::Garden(garden("g-1")), &setting("hours.zone"), &[], json!("Europe/Paris")).await);
+    done(store.write(Scope::Home, &setting("hours.token"), &[], json!("t-123")).await);
+
+    assert_eq!(listed(store.list(&Scope::Garden(garden("g-1"))), "hours.zone"), json!("Europe/Paris"));
+    assert_eq!(listed(store.list(&Scope::Home), "hours.zone"), json!("Asia/Tokyo"));
+    drop(store);
+    drop(writer);
+
+    let next = settings(&open(&fake.world).await);
+
+    assert_eq!(listed(next.list(&Scope::Garden(garden("g-1"))), "hours.zone"), json!("Europe/Paris"));
+    assert_eq!(listed(next.list(&Scope::Garden(garden("g-2"))), "hours.zone"), json!("Asia/Tokyo"));
+    assert_eq!(listed(next.list(&Scope::Home), "hours.token"), Value::Null);
+}
+
+#[tokio::test]
+async fn a_choice_that_does_not_read_leaves_every_other_row_of_the_list_as_chosen() {
+    let fake = FakeWorld::new();
+    let writer = open(&fake.world).await;
+    done(settings(&writer).write(Scope::Home, &setting("hours.zone"), &[], json!("UTC+3")).await);
+    writer
+        .commit(|doc| {
+            doc.put(key("settings/home/hours.weekends"), json!({"not": ["a", "choice"]})).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+
+    let list = settings(&writer).list(&Scope::Home);
+
+    let mut ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["fence.builder", "hours.token", "hours.weekends", "hours.zone"]);
+    assert_eq!(listed(list, "hours.zone"), json!("UTC+3"));
 }

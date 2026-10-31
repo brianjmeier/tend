@@ -334,3 +334,34 @@ async fn a_template_write_and_another_stores_commit_at_once_both_land() {
     assert_eq!(templates.list().len(), 6);
     assert!(writer.watch().borrow().get::<Value>(&key("sessions/s-2")).unwrap().is_some());
 }
+
+#[tokio::test]
+async fn naming_a_template_again_repairs_a_gardens_choice_that_does_not_read() {
+    let fake = FakeWorld::new();
+    let writer = open(&fake.world).await;
+    writer
+        .commit(|doc| {
+            doc.put(key("garden-templates/g-2"), json!(["not", "a", "name"])).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+    let templates = Templates::new(writer.clone());
+
+    done(templates.name(&garden("g-2"), &template_id("agent")).await);
+
+    assert_eq!(templates.of_garden(&garden("g-2")), template_id("agent"));
+}
+
+#[tokio::test]
+async fn a_garden_with_the_longest_id_keeps_the_template_it_names_across_a_handover() {
+    let fake = FakeWorld::new();
+    let writer = open(&fake.world).await;
+    let far = garden(&"g".repeat(128));
+    done(Templates::new(writer.clone()).name(&far, &template_id("agent")).await);
+    drop(writer);
+
+    let next = Templates::new(open(&fake.world).await);
+
+    assert_eq!(next.of_garden(&far), template_id("agent"));
+}
