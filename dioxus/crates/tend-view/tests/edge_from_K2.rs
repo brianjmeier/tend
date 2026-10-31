@@ -88,6 +88,7 @@ fn work_state_kind(state: &WorkState) -> &'static str {
         WorkState::Done { .. } => "done",
         WorkState::Waits { .. } => "waits",
         WorkState::Idle => "idle",
+        WorkState::StoppedByDaemon => "stopped-by-daemon",
     }
 }
 
@@ -95,7 +96,7 @@ fn work_state_kind(state: &WorkState) -> &'static str {
 fn the_fixture_holds_an_agent_in_every_work_state() {
     let data = Data::fixture();
     let kinds: BTreeSet<&str> = data.agents.iter().map(|a| work_state_kind(&a.state)).collect();
-    assert_eq!(kinds.len(), 6, "{kinds:?}");
+    assert_eq!(kinds.len(), 7, "{kinds:?}");
 }
 
 #[test]

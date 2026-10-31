@@ -51,7 +51,7 @@ fn home_collects_every_agents_asks_while_an_agent_board_shows_only_its_own() {
     assert_eq!(asks("agent"), Some(Source::Asks(AskScope::ThisAgent)));
 }
 
-const WORK_STATES: [&str; 6] = ["working", "stalled", "waitingOnYou", "done", "waits", "idle"];
+const WORK_STATES: [&str; 7] = ["working", "stalled", "waitingOnYou", "done", "waits", "idle", "stoppedByDaemon"];
 
 fn work_state(state: &WorkState) -> &'static str {
     match state {
@@ -61,6 +61,7 @@ fn work_state(state: &WorkState) -> &'static str {
         WorkState::Done { .. } => "done",
         WorkState::Waits { .. } => "waits",
         WorkState::Idle => "idle",
+        WorkState::StoppedByDaemon => "stoppedByDaemon",
     }
 }
 

@@ -81,6 +81,7 @@ impl Data {
                 agent("calm-otter", "spec-writer", Some("payments"), WorkState::WaitingOnYou { ask: parsed("ask-7"), since: at("2026-01-05T08:02:00Z") }),
                 Agent { gated: false, ..agent("swift-wren", "checker", Some("payments"), WorkState::Done { handed_to: Some(parsed("builder")) }) },
                 agent("still-moth", "builder", Some("onboarding"), WorkState::Waits { for_step: "spec".to_owned() }),
+                agent("brave-lark", "builder", Some("onboarding"), WorkState::StoppedByDaemon),
                 agent("tendy", "home", None, WorkState::Idle),
             ],
             home_tendy: Some(parsed("s-tendy")),

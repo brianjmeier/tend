@@ -14,6 +14,7 @@ pub fn resolve(state: &WorkState) -> Resolved {
         WorkState::Done { handed_to: None } => (Dot::None, Pose::Presenting, "done".to_owned()),
         WorkState::Waits { for_step } => (Dot::None, Pose::Quiet, format!("waits for {for_step}")),
         WorkState::Idle => (Dot::None, Pose::Quiet, "idle".to_owned()),
+        WorkState::StoppedByDaemon => (Dot::None, Pose::Quiet, "interrupted by a restart".to_owned()),
     };
     Resolved { dot, pose, word }
 }
@@ -52,7 +53,7 @@ pub fn roll_up(cells: &[WorkState]) -> Attention {
             WorkState::Working { .. } => attention.working += 1,
             WorkState::Stalled { .. } => attention.stalled += 1,
             WorkState::WaitingOnYou { .. } => attention.waiting += 1,
-            WorkState::Done { .. } | WorkState::Waits { .. } | WorkState::Idle => {}
+            WorkState::Done { .. } | WorkState::Waits { .. } | WorkState::Idle | WorkState::StoppedByDaemon => {}
         }
         attention
     })

@@ -18,6 +18,7 @@ fn work_state_kind(state: &WorkState) -> &'static str {
         WorkState::Done { .. } => "done",
         WorkState::Waits { .. } => "waits",
         WorkState::Idle => "idle",
+        WorkState::StoppedByDaemon => "stopped-by-daemon",
     }
 }
 

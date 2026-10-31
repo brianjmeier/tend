@@ -30,6 +30,7 @@ fn each_state_resolves_to_one_dot_one_pose_and_one_plain_word() {
         (WorkState::Done { handed_to: None }, resolved(Dot::None, Pose::Presenting, "done")),
         (WorkState::Waits { for_step: "spec".to_owned() }, resolved(Dot::None, Pose::Quiet, "waits for spec")),
         (WorkState::Idle, resolved(Dot::None, Pose::Quiet, "idle")),
+        (WorkState::StoppedByDaemon, resolved(Dot::None, Pose::Quiet, "interrupted by a restart")),
     ];
 
     for (state, expected) in table {
@@ -46,7 +47,7 @@ fn a_long_silence_reads_in_hours() {
 
 #[test]
 fn a_garden_rolls_up_its_cells_and_takes_the_strongest_dot() {
-    let calm = roll_up(&[working(), WorkState::Idle]);
+    let calm = roll_up(&[working(), WorkState::Idle, WorkState::StoppedByDaemon]);
     let asking = roll_up(&[working(), waiting()]);
     let stuck = roll_up(&[working(), waiting(), stalled()]);
 

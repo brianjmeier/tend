@@ -29,6 +29,9 @@ pub enum WorkState {
         for_step: String,
     },
     Idle,
+    /// The daemon stopped it, as a restart does, and has not revived it yet: never a rest the
+    /// agent came to, its failure or its work done (KI-8).
+    StoppedByDaemon,
 }
 
 /// A machine link as the person sees it.
