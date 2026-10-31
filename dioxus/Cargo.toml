@@ -78,10 +78,12 @@ tend-git = { path = "adapters/git" }
 tend-helper = { path = "crates/tend-helper" }
 tend-line = { path = "crates/tend-line" }
 tend-link = { path = "crates/tend-link" }
+tend-machines = { path = "crates/tend-machines" }
 tend-mail = { path = "crates/tend-mail" }
 tend-admission = { path = "crates/tend-admission" }
 tend-gate = { path = "crates/tend-gate" }
 tend-models = { path = "crates/tend-models" }
+tend-phone = { path = "crates/tend-phone" }
 tend-programs = { path = "crates/tend-programs" }
 tend-registry = { path = "crates/tend-registry" }
 tend-repo = { path = "crates/tend-repo" }

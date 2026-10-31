@@ -6,8 +6,10 @@
 //! MCP endpoint, D3 runs every tool call, admitted by D19 and judged by D28 (which asks D3's
 //! checker), D4 is the scarf book D19 lists and admits from, D5 holds each conversation, the
 //! helper (D8) is handed to every launch by absolute path, D10's far end serves the links other
-//! machines open to this one, D26 takes every mail a tool or rule sends and the home mail other
-//! machines forward, and `catalog` lists every compiled toolset and scarf.
+//! machines open to this one, D16 keeps the `Links` every reader of another machine gets and serves
+//! this machine's memory floor, D17 serves `gateway.*` and `devices.*`, D26 takes every mail a tool
+//! or rule sends and the home mail other machines forward, and `catalog` lists every compiled toolset
+//! and scarf.
 
 mod catalog;
 mod far;
@@ -23,8 +25,10 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_gate::Gate;
-use tend_link::{FarEnds, Links};
+use tend_link::FarEnds;
+use tend_machines::Machines;
 use tend_mail::{Mail, Message};
+use tend_phone::{DeviceId, Gateway};
 use tend_programs::Program;
 use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
@@ -34,7 +38,8 @@ use tend_sdk::{
 };
 use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
-use tend_wire::r#gen::{permissions, sessions as wire};
+use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem};
+use tend_wire::r#gen::{devices, gateway, memory, permissions, sessions as wire};
 use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId};
 use tend_world::{Files, Install, MachineId, World};
 use tokio::sync::watch;
@@ -162,10 +167,17 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let checker = Arc::new(RuntimeChecker::default());
     let gate = Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone());
     let admit = Admission::new(roster.clone(), book.clone());
-    // shortcut: no machine's link yet, so every session mails as hosted here, until D16 hands R2 the
-    // sender each machine's link goes into.
-    let links: Links = watch::channel(BTreeMap::new()).1;
+    let (links_to, links) = watch::channel(BTreeMap::new());
+    // shortcut: nothing reads this machine's memory yet, so no start waits for memory and
+    // `memory.machines` lists no host, until a card line names the reader that fills it.
+    // shortcut: no machine is added, so every session mails as hosted here, until the person's
+    // machines and their `Pipe`s (P7) reach R2.
+    let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to, watch::channel(None).1));
     let mail = Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links, w.clone()));
+    // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
+    // pairs and lists phones but no phone reaches `door`.
+    let phones = Gateway::new(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app: app.clone() }, install.ports.gateway);
+    let here = parts.machine.clone();
     let ports = Ports {
         admit: Arc::new(admit),
         judge: Arc::new(gate),
@@ -202,6 +214,11 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
     });
+    serve_phones(&mut server, &phones);
+    server.handle::<memory::Machines>(move |_| {
+        let hosts = machines.memory().map(|memory| MemoryMachinesAnswerHostsItem { machine: here.to_string(), local: true, memory });
+        futures::future::ready(Ok(MemoryMachinesAnswer { hosts: hosts.into_iter().collect(), unreachable: Vec::new() }))
+    });
 
     let socket = install.socket.clone();
     let mut serving = async move { server.serve(&socket).await }.boxed();
@@ -216,6 +233,28 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(far::Forwarded { sessions, mail })));
     Ok(Daemon { serving: tokio::spawn(serving), far, files, credential, _state: state })
+}
+
+/// D17's procedures, each answered with the gateway as it is after the press.
+fn serve_phones(server: &mut Server, phones: &Gateway) {
+    let g = phones.clone();
+    server.handle::<devices::Pair>(move |_| futures::future::ready(Ok(g.show_code())));
+    let g = phones.clone();
+    server.handle::<devices::Revoke>(move |input: DevicesRevokeInput| {
+        let g = g.clone();
+        async move {
+            match g.revoke(&DeviceId::new(input.id)).await {
+                Answer::Refused(refusal) => Err(refusal),
+                Answer::Done(_) | Answer::Queued(_) => Ok(g.status()),
+            }
+        }
+    });
+    let g = phones.clone();
+    server.handle::<gateway::Status>(move |_| futures::future::ready(Ok(g.status())));
+    let g = phones.clone();
+    server.handle::<gateway::Configure>(move |input: GatewayConfigureInput| futures::future::ready(Ok(g.configure(input.enabled))));
+    let g = phones.clone();
+    server.handle::<gateway::Rekey>(move |_| futures::future::ready(Ok(g.rekey())));
 }
 
 fn unwired(what: &str) -> Refusal {
@@ -363,7 +402,7 @@ mod tests {
         let fake = World::fake();
         let parts = parts(&fake.world, no_lanes());
         let sessions = Sessions::new(fake.world.clone(), &Install::under(dir.path()), &parts);
-        let links: Links = watch::channel(BTreeMap::new()).1;
+        let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
         let verbs = ComposedVerbs { mail: Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links, fake.world.clone())) };
         let caller = Caller { who: tend_wire::next::Hand::Session(SessionId::parse("sender").unwrap()), scarf: parts.scarf, garden: parts.garden };
 
