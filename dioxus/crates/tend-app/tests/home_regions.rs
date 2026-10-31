@@ -1,0 +1,184 @@
+//! Home's regions and the Garden roster (A8), rendered on the fixture data.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use common::{El, render};
+use dioxus::prelude::*;
+use tend_app::catalog::code_tendies::{CodeTendies, CodeTendiesProps, TendyRow};
+use tend_app::catalog::garden_card::{GardenCard, GardenCardProps, GardenCardView, ShowGardens, ShowRoster, ShowRosterProps};
+use tend_app::catalog::health::{GroupKind, GroupRow, Health, HealthProps, HealthView, LinkRow};
+use tend_app::catalog::standup::ShowStandup;
+use tend_app::options::Options;
+use tend_view::{At, BoardPath, Data, Dot};
+use tend_wire::next::LinkState;
+
+fn at(text: &str) -> At {
+    text.parse().unwrap()
+}
+
+fn payments(data: &Data) -> GardenCardView {
+    GardenCardView::of(&data.gardens[0], data)
+}
+
+fn card(view: GardenCardView) -> El {
+    render(GardenCard, GardenCardProps { card: view }, BoardPath::home())
+}
+
+#[test]
+fn a_garden_card_names_its_garden_and_goal_and_rolls_its_agents_up_in_words() {
+    let page = card(payments(&Data::fixture()));
+
+    let button = &page.tagged("button")[0];
+    assert_eq!(button.words(), "Payments");
+    assert_eq!(page.with("data-goal")[0].words(), "Refunds go out the day they are asked for");
+    assert_eq!(page.with("data-attention")[0].words(), "1 working · 1 stalled · 1 waiting on you");
+    assert_eq!(page.with("data-state-dot")[0].attr("data-state-dot"), Some("stall"));
+}
+
+#[test]
+fn a_garden_cards_roster_groups_faces_by_scarf_in_the_gardens_order() {
+    let view = payments(&Data::fixture());
+
+    let callsigns: Vec<_> = view.roster.iter().map(ToString::to_string).collect();
+    assert_eq!(callsigns, ["s-calm-otter", "s-bold-finch", "s-quiet-heron", "s-swift-wren"]);
+    let page = card(view);
+    assert_eq!(page.with("data-face").len(), 4);
+}
+
+#[test]
+fn a_garden_whose_end_is_met_says_so_and_a_quiet_garden_shows_no_dot_or_count() {
+    let data = Data::fixture();
+    let page = card(GardenCardView::of(&data.gardens[1], &data));
+
+    assert_eq!(page.with("data-end-met")[0].words(), "end met");
+    assert!(page.with("data-state-dot").is_empty());
+    assert!(page.with("data-attention").is_empty());
+}
+
+#[test]
+fn a_garden_card_draws_no_colour_of_its_own_only_its_faces_wear_scarves() {
+    let page = card(payments(&Data::fixture()));
+
+    let styled: Vec<_> = page.all().into_iter().filter(|el| el.attr("style").is_some_and(|style| style.contains("--scarf"))).collect();
+    assert!(styled.iter().all(|el| el.attr("data-face").is_some()));
+    assert!(page.with("data-garden-card")[0].attr("style").is_none());
+}
+
+// traces: A8 keep "A Tendy whose program has no blocking hook shows \"runs ungated\" on its roster row"
+#[test]
+fn a_tendy_whose_program_has_no_blocking_hook_shows_runs_ungated_on_its_roster_row() {
+    let page = render(ShowRoster, ShowRosterProps { garden: "payments".parse().unwrap() }, BoardPath::home());
+
+    let rows = page.with("data-roster-row");
+    let ungated: Vec<_> = rows.iter().filter(|row| !row.with("data-ungated").is_empty()).map(|row| row.attr("data-roster-row").unwrap()).collect();
+    assert_eq!(rows.len(), 4);
+    assert_eq!(ungated, ["s-swift-wren"]);
+    assert_eq!(page.with("data-ungated")[0].words(), "runs ungated");
+}
+
+fn gardens(_: ()) -> Element {
+    rsx! { ShowGardens {} }
+}
+
+#[test]
+fn the_gardens_region_draws_a_card_per_garden_and_a_roster_only_its_gardens_agents() {
+    let page = render(gardens, (), BoardPath::home());
+    let cards: Vec<_> = page.with("data-garden-card").iter().map(|card| card.attr("data-garden-card").unwrap()).collect();
+    assert_eq!(page.with("data-own")[0].attr("data-own"), Some("gardens"));
+    assert_eq!(cards, ["payments", "onboarding"]);
+
+    let roster = render(ShowRoster, ShowRosterProps { garden: "onboarding".parse().unwrap() }, BoardPath::home());
+    let rows: Vec<_> = roster.with("data-roster-row").iter().map(|row| row.attr("data-roster-row").unwrap()).collect();
+    assert_eq!(rows, ["s-still-moth"]);
+}
+
+#[test]
+fn code_tendies_each_name_their_state_in_one_line_read_against_now_with_a_dot_when_needed() {
+    let data = Data::fixture();
+    let now = at("2026-01-05T09:00:00Z");
+    let rows: Vec<_> = data.code_tendies.iter().map(|tendy| TendyRow::of(tendy, now)).collect();
+
+    let page = render(CodeTendies, CodeTendiesProps { rows }, BoardPath::home());
+
+    let lines: Vec<_> = page.with("data-state-line").iter().map(|el| el.words()).collect();
+    assert_eq!(lines, ["3 databases", "devbox unreachable for 20 min", "restarting for 2 min", "stopped for 1 h", "waiting on you"]);
+    let dots: Vec<_> =
+        page.with("data-tendy-row").iter().map(|row| row.with("data-state-dot").first().and_then(|dot| dot.attr("data-state-dot")).unwrap_or("none")).collect();
+    assert_eq!(dots, ["none", "stall", "none", "stall", "you"]);
+}
+
+#[test]
+fn a_code_tendy_row_opens_its_board_by_its_name() {
+    let data = Data::fixture();
+    let row = TendyRow::of(&data.code_tendies[0], at("2026-01-05T09:00:00Z"));
+
+    assert_eq!(row.dot, Dot::None);
+    let page = render(CodeTendies, CodeTendiesProps { rows: vec![row] }, BoardPath::home());
+    assert_eq!(page.tagged("button")[0].words(), "Pantry");
+    assert!(page.tagged("button")[0].attr("onclick").is_some());
+}
+
+fn standup(_: ()) -> Element {
+    rsx! { ShowStandup {} }
+}
+
+#[test]
+fn the_standup_rolls_every_agent_up_and_says_when_nobody_works() {
+    let page = render(standup, (), BoardPath::home());
+    assert_eq!(page.with("data-standup")[0].words(), "1 working · 1 stalled · 1 waiting on you");
+
+    let mut quiet = Data::fixture();
+    quiet.agents.clear();
+    let page = common::render_with(standup, (), quiet, BoardPath::home());
+    assert_eq!(page.with("data-standup")[0].words(), "Nobody is working");
+}
+
+fn group(kind: GroupKind, subject: &str, last: &str, count: u32) -> GroupRow {
+    GroupRow {
+        kind,
+        reason: "bad input".to_owned(),
+        subject: subject.to_owned(),
+        count,
+        first: at("2026-01-05T08:00:00Z"),
+        last: at(last),
+        words: "the last words".to_owned(),
+    }
+}
+
+fn health(groups: Vec<GroupRow>) -> El {
+    let links = vec![
+        LinkRow { machine: "mac".to_owned(), state: LinkState::Connected },
+        LinkRow { machine: "devbox".to_owned(), state: LinkState::Down { since: at("2026-01-05T08:40:00Z") } },
+    ];
+    render(Health, HealthProps { h: HealthView { build: "abc1234".to_owned(), links, groups } }, BoardPath::home())
+}
+
+#[test]
+fn the_health_region_shows_the_build_and_each_link_in_words() {
+    let page = health(Vec::new());
+
+    assert_eq!(page.with("data-build")[0].words(), "Build abc1234");
+    let links: Vec<_> = page.with("data-link").iter().map(|el| el.words()).collect();
+    assert_eq!(links, ["mac: connected", "devbox: down since 2026-01-05T08:40:00Z"]);
+    assert_eq!(page.with("data-groups")[0].words(), "Nothing logged since the daemon started");
+}
+
+#[test]
+fn log_groups_show_newest_first_with_their_count_and_tell_a_refusal_from_a_fault_by_kind() {
+    let page =
+        health(vec![group(GroupKind::Refused, "plan.claim", "2026-01-05T08:10:00Z", 1), group(GroupKind::Fault, "executor", "2026-01-05T08:50:00Z", 50)]);
+
+    let groups = page.with("data-group");
+    assert_eq!(groups.iter().map(|el| el.attr("data-group").unwrap()).collect::<Vec<_>>(), ["fault", "refused"]);
+    assert!(groups[0].words().starts_with("fault: executor, bad input · 50 times, last"));
+    assert!(groups[1].words().contains("once"));
+}
+
+// traces: A8 not "A diagnose command"
+#[test]
+fn the_app_takes_no_diagnose_command_its_health_region_shows_what_diagnose_printed() {
+    let refused = Options::parse(vec!["diagnose".to_owned()], Some("/tmp/tend.sock".to_owned()));
+
+    assert_eq!(refused, Err("unknown argument diagnose".to_owned()));
+}

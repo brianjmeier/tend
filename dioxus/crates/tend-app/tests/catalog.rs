@@ -178,11 +178,11 @@ fn show_own_draws_each_of_the_apps_own_regions_through_that_regions_own_componen
 fn a_board_draws_an_own_region_through_its_own_component_and_an_entry_through_show() {
     let template = templates().into_iter().find(|template| template.id.as_str() == "home").unwrap();
     let heading = View::Heading(Heading { text: "Tendy".to_owned(), level: 2 });
-    let views = vec![("gardens".parse().unwrap(), Shown::Own(Own::Gardens)), ("chat".parse().unwrap(), Shown::View(heading))];
+    let views = vec![("standup".parse().unwrap(), Shown::Own(Own::Standup)), ("chat".parse().unwrap(), Shown::View(heading))];
 
     let dom = rendered(VirtualDom::new_with_props(Board, BoardProps { board: Filled { template, views } }));
 
-    assert_eq!(marks(&dom, "data-own"), ["gardens"]);
+    assert_eq!(marks(&dom, "data-own"), ["standup"]);
     assert_eq!(kinds(&dom), ["heading"]);
 }
 

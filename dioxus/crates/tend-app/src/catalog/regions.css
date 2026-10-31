@@ -1,0 +1,63 @@
+/* K3's region entries, on the kit's tokens. */
+
+[data-garden-card] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  padding: calc(var(--spacing) * 3);
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+[data-garden-card] > header,
+[data-tendy-row],
+[data-roster-row] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-width: 0;
+}
+
+[data-garden-card] [data-state-dot],
+[data-tendy-row] [data-state-dot] {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+[data-state-dot="you"] { background: var(--color-amber); }
+[data-state-dot="stall"] { background: var(--color-red); }
+
+[data-attention],
+[data-state-line],
+[data-end-met],
+[data-ungated],
+[data-standup],
+[data-goal] {
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  margin: 0;
+}
+
+[data-roster],
+[data-code-tendies],
+[data-roster-rows],
+[data-links],
+[data-groups] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-code-tendies],
+[data-roster-rows],
+[data-groups] {
+  flex-direction: column;
+}
+
+[data-group="fault"] > span:first-child { color: var(--color-red); }
