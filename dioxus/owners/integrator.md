@@ -509,3 +509,45 @@ not apply (A6 and A14 are size M).
   `~/Library/LaunchAgents/dev.tend.test.plist` on this Mac, so it was not exercised).
 - `examples/seed.rs` still does not build (`Client::rpc`, `TranscriptRequest`), so `cargo test -p
   tend-app --features desktop` without `--lib --bins --tests` fails on it; this predates the landing.
+
+## Step 2: K12's T3, S2 and S11 landed, all three wired into R2 (2026-10-31, on origin/main 349f9dae1)
+
+**Landed.** K12 at 07eba8573, rebased onto origin/main 349f9dae1. Two conflicts, both mechanical:
+`tools/unblock/src/lib.rs`'s `use tend_sdk::{..}` list (K12 dropped `Hand`, main's C5 7f36f2b62
+added `ToolsetId`; the union keeps `ToolsetId` and drops `Hand`) and `owners/K7.md` (main's two "K7
+on K6" sections and K12's "K7 on K12" section both appended at the end; both kept, main's first).
+The four reviewer commits are second-round reviews on top of 07eba8573, none an ancestor, all
+cherry-picked clean: K7's edges 3131364b8 (`scarves/spec-writer/tests/edge_from_K7.rs`) and ledger
+2e4dffd73, K10's edges c7d9c22eb (`tools/pr/tests/edge_from_K10.rs`) and ledger 1e1ea45bd. The
+branch built against main's C5 changes (typed `words`, `Toolset.id`, `Vec<Skill>`) with no edit.
+
+**Wired (R2).** The R2 card builds the registry from every `tools/*` toolset and `scarves/*`
+scarf, listed in `crates/tend-daemon/src/catalog.rs`:
+- `pr::toolset()` in place of `github::toolset()`, as K12's ledger asks: T3's toolset is T2's with
+  the 18 `pr.*` verbs and the PR rulings added, so listing both declares `github.pulls` and
+  `github.token` twice. It keeps T2's name (`github`), so K1's follow-up for K12 stands: `pr.*`
+  settings sit outside the toolset's namespace until T3 calls T2 through its wrappers.
+- `scarf_plan::scarf()` (S2) and `scarf_spec_writer::scarf()` (S11).
+- The catalog test now checks every `pr::VERBS` tool and the plan, spec-writer and upkeep scarves
+  reach the registry. `xtask/leaks.toml` keeps `pr` for tend-daemon, as it keeps `github` and
+  `ticket`.
+- C9's harness counts T3, S2 and S11 in `WIRED`. No scenario names them, so none is newly armed.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (`--workspace --all-targets`), test (2283
+passed, 0 failed, 12 ignored, all named manual lanes), boundaries, leaks, scarf-diff origin/main and
+edge-tests origin/main pass. `traceability T3 S2 S11` passes: every Must keep and Test bullet maps
+to a named test, no strays. The workspace run has no strays and the same four orphans as the last
+landing, none K12's: P4's random server name, P6's record and worktrees-link Must keeps, and T14's
+cited-quote one. Acceptance (C9) on R2: 11 scenarios pass, `tracer` armed and the rest waiting on
+unwired modules (D6, D7, D11, D14, D15, D20, D21, D23, D24, D26, D27, D29, D30, D32, D34).
+Mutants (T3 is size L; `cargo mutants --in-diff` over the landing's diff in `tools/pr` and
+`tools/github`): 251, 186 caught, 60 unviable, 5 missed. The four in `github::facts_of` (the
+`viewer` and `Dismissed` comparisons that tell Tend's own hand) are caught by pr's tests (rerun
+with `--test-package pr --test-package github`: 5 caught, 1 unviable). One survives: `owed.rs:146`
+`index + 1` as `index * 1`, K12's known equivalent mutant (the review at `index` is `Commented`,
+so the later-verdict filter skips it either way).
+
+**Open.**
+- K1's follow-up for K12: `pr::toolset()` carries T2's name, tool and secret. Until T3 calls T2
+  through its wrappers, R2 must not list `github::toolset()` beside it.
+- tend-app's `--features desktop` lint was not rerun: this landing touches no app crate.
