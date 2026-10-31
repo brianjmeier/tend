@@ -6,7 +6,7 @@ use futures::executor::block_on;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::AnsweredBy;
 use tend_sdk::world::{Clock, CommitId};
-use tend_sdk::{Answer, Answered, AskId, Cx, Event, RefusalKind, Report, ScarfId};
+use tend_sdk::{Answer, Answered, AskId, Asker, Cx, Event, Hand, RefusalKind, Report, ScarfId, TendyId};
 use unblock::{Cleared, Holder, ItemId, Rung, StuckReason, WorkRef, clear, home, step};
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -365,6 +365,31 @@ fn a_quiet_holder_on_an_unmoved_head_asks_once() {
         record.asks[0].context,
         format!("o/r#4101 at {A} is stuck: its worker went quiet without reporting. Nothing on the ladder moved it. Its holder is session-9.")
     );
+}
+
+#[test]
+fn the_lander_tendy_raises_and_withdraws_its_stall_ask_as_its_own() {
+    let (garden, _, quiet) = quiet_garden();
+    let lander = TendyId::parse("lander").unwrap();
+    let cx = garden.wear_as(&scarf("lander"), Hand::Tendy(lander.clone())).unwrap();
+    let ask = asked(&garden, &cx, &item(A), &quiet);
+
+    block_on(step(&cx, &held(B, quiet), StuckReason::Quiet)).unwrap();
+
+    let record = garden.record();
+    assert_eq!(record.asks.last().unwrap().from, Asker::Tendy(lander));
+    assert_eq!(record.withdrawals, vec![(ask, format!("no longer needed: o/r#4101 moved from {A} to {B}"))]);
+}
+
+#[test]
+fn tend_climbing_to_a_stall_ask_is_refused_and_raises_none() {
+    let (garden, _, quiet) = quiet_garden();
+    let cx = garden.wear_as(&scarf("lander"), Hand::Tend).unwrap();
+
+    let refused = block_on(step(&cx, &held(A, quiet), StuckReason::Quiet)).unwrap_err();
+
+    assert!(matches!(refused, Answer::Refused(ref refusal) if refusal.kind == RefusalKind::Denied), "{refused:?}");
+    assert!(garden.record().asks.is_empty());
 }
 
 // traces: T5 test "a running holder is never settled"

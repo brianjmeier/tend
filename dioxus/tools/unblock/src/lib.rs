@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 use tend_sdk::wire::{Question, Wait};
 use tend_sdk::world::CommitId;
 use tend_sdk::{
-    Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Done, GardenId, Hand, Refusal, RefusalKind, Report, RoleName, Schema, SessionId, Tool, ToolId,
-    Toolset, ToolsetId, Work,
+    Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Done, GardenId, Refusal, RefusalKind, Report, RoleName, Schema, SessionId, Tool, ToolId, Toolset,
+    ToolsetId, Work,
 };
 
 /// A holder idle, unreported and unasked for this long has gone quiet.
@@ -384,12 +384,12 @@ fn brief(item: &WorkRef, why: &StuckReason) -> Brief {
 
 /// The ladder's one ask for an item stuck for a reason: what nothing on the ladder moved.
 async fn ask(cx: &Cx, item: &WorkRef, why: &StuckReason, now: At, id: AskId) -> Result<(), Refusal> {
-    let Hand::Session(session) = &cx.caller().who else {
-        return Err(Refusal { kind: RefusalKind::Denied, why: "only a session climbs the ladder to an ask".to_owned() });
+    let Some(from) = Asker::of(&cx.caller().who) else {
+        return Err(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy climbs the ladder to an ask".to_owned() });
     };
     let ask = Ask {
         id,
-        from: Asker::Session(session.clone()),
+        from,
         context: context(item, why),
         questions: vec![Question { question: format!("What should happen to {}?", item.item), options: Vec::new() }],
         wait: Wait::Blocks,

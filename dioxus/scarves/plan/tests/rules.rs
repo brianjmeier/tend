@@ -5,7 +5,7 @@ use plan::{CellRef, Settle};
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
-use tend_sdk::{Cx, Event, Hand, Outcome, ScarfId, SessionId, SettingId, WorkState};
+use tend_sdk::{Asker, Cx, Event, Hand, Outcome, ScarfId, SessionId, SettingId, TendyId, WorkState};
 
 const LINEAR: &str = "https://api.linear.app/graphql";
 
@@ -180,4 +180,37 @@ fn an_ask_whose_project_fits_again_is_withdrawn() {
     let record = garden.record();
     assert_eq!(record.withdrawals.len(), 1);
     assert_eq!(record.withdrawals[0].0, record.asks[0].id);
+}
+
+#[test]
+fn a_code_tendy_wearing_the_plan_scarf_raises_and_withdraws_the_due_date_ask_as_its_own() {
+    let garden = garden(false);
+    let tendy = TendyId::parse("planner").unwrap();
+    let cx = garden.wear_as(&scarf("plan"), Hand::Tendy(tendy.clone())).unwrap();
+    let due = tomorrow(&garden);
+    led(&garden, &due);
+    rows(&garden, 5, 0);
+    tick(&garden, &cx);
+    led(&garden, &due);
+    rows(&garden, 3, 0);
+
+    tick(&garden, &cx);
+
+    let record = garden.record();
+    assert_eq!(record.asks.len(), 1);
+    assert_eq!(record.asks[0].from, Asker::Tendy(tendy));
+    assert_eq!(record.withdrawals.len(), 1);
+    assert_eq!(record.withdrawals[0].0, record.asks[0].id);
+}
+
+#[test]
+fn tend_wearing_the_plan_scarf_raises_no_due_date_ask() {
+    let garden = garden(false);
+    let cx = garden.wear_as(&scarf("plan"), Hand::Tend).unwrap();
+    led(&garden, &tomorrow(&garden));
+    rows(&garden, 5, 0);
+
+    tick(&garden, &cx);
+
+    assert!(garden.record().asks.is_empty());
 }

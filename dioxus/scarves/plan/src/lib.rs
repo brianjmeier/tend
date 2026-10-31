@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{AskOption, Control, Question, TemplateId, Wait};
 use tend_sdk::{
-    Answer, Ask, AskId, At, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SettingDecl, SettingId,
-    ToolId, WorkState,
+    Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SettingDecl,
+    SettingId, ToolId, WorkState,
 };
 use tickets::{Project, RowsQuery, TicketRow};
 
@@ -95,13 +95,13 @@ fn asked_key(project: &str, due: Date) -> String {
     format!("{ASKED}{project}:{due}")
 }
 
-fn due_ask(risk: &AtRisk, session: tend_sdk::SessionId, id: AskId, at: At) -> Ask {
+fn due_ask(risk: &AtRisk, from: Asker, id: AskId, at: At) -> Ask {
     let name = &risk.project.name;
     let listed: Vec<String> = risk.open.iter().take(10).map(|row| format!("{} {}", row.identifier, row.title)).collect();
     let option = |label: &str, consequence: String| AskOption { label: label.to_owned(), consequence, lean: false };
     Ask {
         id,
-        session,
+        from,
         context: format!("{name} is due {} with {} open tickets. Open: {}.", risk.due, risk.open.len(), listed.join("; ")),
         questions: vec![Question {
             question: format!("{name} will not make {} at this pace. How should it be reprioritized or simplified?", risk.due),
@@ -120,8 +120,8 @@ fn due_ask(risk: &AtRisk, session: tend_sdk::SessionId, id: AskId, at: At) -> As
 /// One ask per led project and due date at risk; an ask whose project fits again, or that the
 /// person no longer leads, is withdrawn.
 async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
-    let Hand::Session(session) = cx.caller().who.clone() else {
-        return Err(Refusal { kind: RefusalKind::Denied, why: "only a session raises the due-date asks".to_owned() });
+    let Some(from) = Asker::of(&cx.caller().who) else {
+        return Err(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy raises the due-date asks".to_owned() });
     };
     let team: String = cx.setting(&TEAM)?;
     let projects = tickets::led(cx).await.map_err(refused)?;
@@ -140,7 +140,7 @@ async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
             continue;
         }
         let id = AskId::parse(format!("ask:{}", cx.world().ids.mint())).map_err(|error| invalid(error.to_string()))?;
-        if let Answer::Refused(refusal) = cx.ask(due_ask(risk, session.clone(), id.clone(), at)).await {
+        if let Answer::Refused(refusal) = cx.ask(due_ask(risk, from.clone(), id.clone(), at)).await {
             return Err(refusal);
         }
         let _ = cx.store().put(&key, json!(Asked { ask: id }));
