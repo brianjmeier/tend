@@ -850,3 +850,285 @@ async fn a_push_never_follows_a_url_rewrite_in_the_persons_global_config() {
         assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
     }
 }
+
+// What D3 needs of the runner that hands git only the config it checked (86ec49d68): `Cx::push` and
+// `Cx::squash` land whatever an agent's own git writes for itself (sparse checkout, per-worktree
+// config, branch tracking, a renamed origin, packed refs, a repository format), D3's `branch_of`
+// still finds the worktree through `clones` and `worktrees`, and a planted `commondir` in a
+// repository Tend runs in is refused by name, with nothing sent.
+
+/// The clone the worktree at `at` was added to, as the agent's own git finds it.
+fn clone_of(at: &Path) -> PathBuf {
+    PathBuf::from(git(at, &["rev-parse", "--path-format=absolute", "--git-common-dir"]))
+}
+
+/// Sets `key = value` in the config file at `file` by its path, as an agent with a shell can.
+fn plant_in_file(desk: &Desk, file: &Path, key: &str, value: &str) {
+    git(&desk.base, &["config", "--file", file.to_str().unwrap(), key, value]);
+}
+
+fn refused_naming<T>(answer: &Result<T, RepoFault>, word: &str) -> bool {
+    matches!(answer, Err(RepoFault::Refused(why)) if why.contains(word))
+}
+
+/// A folder of hooks that each leave `marker` behind.
+fn agents_hooks(desk: &Desk, marker: &Path) -> PathBuf {
+    let hooks = desk.base.join("agents-hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    for hook in ["pre-push", "reference-transaction", "post-commit"] {
+        trap(&hooks.join(hook), marker, "exit 0");
+    }
+    hooks
+}
+
+#[tokio::test]
+async fn a_planted_commondir_in_the_clone_refuses_the_push_and_the_squash_by_name_and_sends_nothing() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "one");
+    let head = commit(&at, "two");
+    let clone = clone_of(&at);
+    let (other, theirs) = desk.other_with_feature();
+    std::fs::write(clone.join("commondir"), format!("{}\n", other.join(".git").display())).unwrap();
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await;
+
+    assert!(refused_naming(&pushed, "commondir"), "the push answered {pushed:?}, not Refused naming commondir");
+    assert!(refused_naming(&squashed, "commondir"), "the squash answered {squashed:?}, not Refused naming commondir");
+    assert_eq!(desk.remote_holds("refs/heads/feature"), None);
+    assert_eq!(git(&other, &["rev-parse", "refs/heads/feature"]), theirs, "the squash rewrote the repository commondir names");
+    std::fs::remove_file(clone.join("commondir")).unwrap();
+    assert_eq!(git(&at, &["rev-parse", "refs/heads/feature"]), head, "the squash moved the branch");
+}
+
+// A `config.worktree` in the clone is never read by Tend's git (its common directory holds no
+// `extensions.worktreeConfig`), so D3 takes either answer the card allows: refused by name, or a
+// push that lands where Tend recorded. Never a program it names run, nor a commit sent elsewhere.
+#[tokio::test]
+async fn a_hostile_config_worktree_planted_in_the_clone_runs_nothing_and_sends_nothing_elsewhere() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let clone = clone_of(&at);
+    let decoy = desk.decoy();
+    let marker = desk.base.join("planted-ran");
+    let hooks = agents_hooks(&desk, &marker);
+    let body = format!("[core]\n\thooksPath = {}\n[url \"{}\"]\n\tpushInsteadOf = {}\n", hooks.display(), decoy.display(), desk.remote.display());
+    std::fs::write(clone.join("config.worktree"), body).unwrap();
+    plant(&at, "extensions.worktreeConfig", "true");
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(!marker.exists(), "a hook the clone's config.worktree named ran");
+    assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push followed the clone's config.worktree");
+    assert!(refused_naming(&pushed, "config.worktree") || pushed == Ok(()), "the push answered {pushed:?}");
+    if pushed.is_ok() {
+        assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    }
+}
+
+#[tokio::test]
+async fn a_planted_commondir_in_tends_own_repository_refuses_the_push_by_name_and_sends_nothing() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "change");
+    let decoy = desk.decoy();
+    let tends = PathBuf::from(format!("{}.remote", clone_of(&at).display()));
+    assert!(tends.is_dir(), "no repository of Tend's own at {}", tends.display());
+    std::fs::write(tends.join("commondir"), format!("{}\n", decoy.display())).unwrap();
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(refused_naming(&pushed, "commondir"), "the push answered {pushed:?}, not Refused naming commondir");
+    assert_eq!(desk.remote_holds("refs/heads/feature"), None);
+    assert_eq!(holds(&decoy, "refs/heads/feature"), None);
+}
+
+#[tokio::test]
+async fn a_push_lands_on_the_named_ref_whatever_branch_tracking_the_checkout_config_names() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let decoy = desk.decoy();
+    let decoy_path = decoy.to_str().unwrap();
+    plant(&at, "branch.feature.remote", decoy_path);
+    plant(&at, "branch.feature.merge", "refs/heads/elsewhere");
+    plant(&at, "branch.feature.pushRemote", decoy_path);
+    plant(&at, "remote.pushDefault", decoy_path);
+    plant(&at, "push.default", "upstream");
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert_eq!(desk.remote_holds("refs/heads/elsewhere"), None, "the push followed the tracked merge ref");
+    assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push followed the tracked remote");
+    assert_eq!(holds(&decoy, "refs/heads/elsewhere"), None, "the push followed the tracked remote");
+}
+
+#[tokio::test]
+async fn a_push_a_squash_and_the_listing_from_a_sparse_checkout_land() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (dir, at) = worktree(&r, &desk, "feature").await;
+    git(&at, &["sparse-checkout", "set", "docs"]);
+    let clone = clone_of(&at);
+    let config = clone.join("config");
+    assert_eq!(git(&desk.base, &["config", "--file", config.to_str().unwrap(), "extensions.worktreeConfig"]), "true");
+    let moved = std::fs::read_to_string(clone.join("config.worktree")).unwrap_or_default();
+    commit(&at, "one");
+    let head = commit(&at, "two");
+    let head_tree = tree_of(&at, &head);
+
+    let listed = r.worktrees(&dir).await;
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await;
+
+    assert_eq!(listed, Ok(vec![(at.clone(), branch("feature"))]), "the agent's own git wrote the clone's config.worktree: {moved:?}");
+    assert_eq!(pushed, Ok(()), "the agent's own git wrote the clone's config.worktree: {moved:?}");
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    let squashed = squashed.unwrap_or_else(|fault| panic!("the squash in a sparse checkout answered {fault:?}"));
+    assert_eq!(tree_of(&at, squashed.as_str()), head_tree);
+}
+
+#[tokio::test]
+async fn a_push_lands_and_runs_nothing_whatever_the_agent_writes_to_its_worktrees_own_config() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let decoy = desk.decoy();
+    let marker = desk.base.join("planted-ran");
+    let hooks = agents_hooks(&desk, &marker);
+    let program = trap(&desk.base.join("planted"), &marker, "exit 1");
+    plant(&at, "extensions.worktreeConfig", "true");
+    let rewrite = format!("url.{}.pushInsteadOf", decoy.display());
+    for (key, value) in [
+        ("core.hooksPath", hooks.display().to_string()),
+        (rewrite.as_str(), desk.remote.display().to_string()),
+        ("remote.origin.pushurl", decoy.display().to_string()),
+        ("credential.helper", format!("!{}", program.display())),
+    ] {
+        git(&at, &["config", "--worktree", key, &value]);
+    }
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push followed the worktree's own config");
+    assert!(!marker.exists(), "a program the worktree's own config named ran during the push");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+}
+
+#[tokio::test]
+async fn a_push_lands_after_the_agent_renamed_or_removed_its_origin() {
+    for change in [&["remote", "rename", "origin", "upstream"][..], &["remote", "remove", "origin"][..]] {
+        let desk = Desk::new();
+        let r = desk.repo();
+        let (_, at) = worktree(&r, &desk, "feature").await;
+        let head = commit(&at, "change");
+        git(&at, change);
+
+        let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+        assert_eq!(pushed, Ok(()), "after {change:?}");
+        assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head), "after {change:?}");
+        assert_eq!(r.unpushed(&at).await, Ok(Vec::new()), "after {change:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_push_and_a_squash_find_a_branch_the_agent_packed() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "one");
+    let head = commit(&at, "two");
+    let head_tree = tree_of(&at, &head);
+    git(&at, &["pack-refs", "--all"]);
+    assert!(!clone_of(&at).join("refs/heads/feature").exists(), "the branch is still a loose ref");
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await;
+
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    let squashed = squashed.unwrap_or_else(|fault| panic!("the squash of a packed branch answered {fault:?}"));
+    assert_eq!(git(&at, &["rev-parse", "refs/heads/feature"]), squashed.as_str());
+    assert_eq!(tree_of(&at, squashed.as_str()), head_tree);
+}
+
+#[tokio::test]
+async fn a_repository_format_or_bare_flag_planted_in_the_clones_config_stops_no_push_squash_or_listing() {
+    let cases: [&[(&str, &str)]; 4] = [
+        &[("core.repositoryformatversion", "99")],
+        &[("core.bare", "false")],
+        &[("core.repositoryformatversion", "1"), ("extensions.refstorage", "reftable")],
+        &[("core.repositoryformatversion", "1"), ("extensions.objectformat", "sha256")],
+    ];
+    for planted in cases {
+        let desk = Desk::new();
+        let r = desk.repo();
+        let (dir, at) = worktree(&r, &desk, "feature").await;
+        commit(&at, "one");
+        let head = commit(&at, "two");
+        let head_tree = tree_of(&at, &head);
+        let config = clone_of(&at).join("config");
+        let written = std::fs::read(&config).unwrap();
+        for (key, value) in planted {
+            plant_in_file(&desk, &config, key, value);
+        }
+
+        let listed = r.worktrees(&dir).await;
+        let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+        let squashed = r.squash(&at, &branch("main"), "Squashed").await;
+        std::fs::write(&config, written).unwrap();
+
+        assert_eq!(listed, Ok(vec![(at.clone(), branch("feature"))]), "{planted:?}");
+        assert_eq!(pushed, Ok(()), "{planted:?}");
+        assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head), "{planted:?}");
+        let squashed = squashed.unwrap_or_else(|fault| panic!("{planted:?}: the squash answered {fault:?}"));
+        assert_eq!(tree_of(&at, squashed.as_str()), head_tree, "{planted:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_port_lists_one_clone_and_each_worktree_with_the_branch_tend_recorded() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (dir, first) = worktree(&r, &desk, "first").await;
+    let (_, second) = worktree(&r, &desk, "second").await;
+    commit(&second, "work");
+    git(&second, &["switch", "-q", "-c", "elsewhere"]);
+
+    let clones = r.clones().await;
+    let mut listed = r.worktrees(&dir).await.unwrap();
+    listed.sort();
+
+    assert_eq!(clones, Ok(vec![(desk.remote_name(), dir)]));
+    assert_eq!(listed, vec![(first, branch("first")), (second, branch("second"))]);
+}
+
+#[tokio::test]
+async fn a_worktree_added_after_the_clones_last_worktree_was_removed_is_listed_and_pushes() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (dir, first) = worktree(&r, &desk, "first").await;
+    r.remove_worktree(&first).await.unwrap();
+    assert_eq!(r.worktrees(&dir).await, Ok(Vec::new()));
+    let (_, second) = worktree(&r, &desk, "second").await;
+    let head = commit(&second, "change");
+
+    let listed = r.worktrees(&dir).await;
+    let pushed = r.push(&second, &Push { to: to("refs/heads/second"), lease: None }).await;
+
+    assert_eq!(listed, Ok(vec![(second.clone(), branch("second"))]));
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/second"), Some(head));
+    assert_eq!(r.unpushed(&second).await, Ok(Vec::new()));
+}
