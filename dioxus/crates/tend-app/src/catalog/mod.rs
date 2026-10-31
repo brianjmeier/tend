@@ -27,7 +27,7 @@ pub mod press;
 mod progress;
 mod prose;
 mod row;
-mod setting;
+pub mod setting;
 pub mod settings;
 mod stack;
 pub mod standup;
