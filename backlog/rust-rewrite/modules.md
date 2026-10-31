@@ -401,7 +401,7 @@ flowchart LR
 | A14 | `pages` | App | M | 2 | A4, C2 |
 | A25 | `workflow` | App | M | 2 | A3, A4, A5 |
 | A15 | `plan-grid` | App | M | 2 | A3, A5 |
-| A16 | `updater` | App | M | 2 | N3 |
+| A16 | `updater` | App | M | 2 | N3, C1 |
 | A17 | `take-over` | App | M | 3 | N4, A10, A11 |
 | A18 | `comments` | App | M | 3 | A14, C1 |
 | A19 | `palette` | App | M | 3 | A2, A4, C1 |
@@ -1305,6 +1305,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
 - Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
 - Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
+- Must keep: The gate skips only Tend's own tools, named as P2 names them: each launch draws a random server name from the world (`tend_` and at least 16 hex characters), hands it to `session/new`, and the plugin skips exactly that server's tools; every other tool, any other `tend`-named one included, is gated.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
@@ -1342,6 +1343,8 @@ pub fn repo(w: World) -> impl Repo;
 - Must keep: Git is handed the config the runner checked, never left to read it again: every run passes only the allowlisted entries on the command line with the repository's own config file unread, names the remote by the URL Tend recorded rather than `origin`, and sets the common directory itself for every repository it runs in, and a planted `commondir` is refused and named.
 - Must keep: The common directory Tend hands git is checked like the clone before every run: anything in it beyond its `refs` folder and its `worktrees` link (a planted `config` above all, which git would read) is refused and named, so no file a session writes beside its clone reaches git.
 - Must keep: Every git command that names a remote puts `--` before it, and the recorded remote URL is parsed again when read, so a record that starts with `-` is refused, never passed to git as an option.
+- Must keep: What git is pointed at lives where no session writes: the clone's record and the common directory Tend hands git sit under Tend's own state folder, never beside the clone, and a record is used only when its remote names that very clone (the clone's folder is the digest of the record's remote).
+- Must keep: The common directory's `worktrees` link is used only when it points exactly at its clone's `worktrees` folder; any other target is refused and named.
 - Must not migrate: `--depth 1 --filter=blob:none` clones; a second push path
 
 #### P7 `ssh-iap` · core · M · wave 1
@@ -1609,6 +1612,8 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 - Owner: K11 · reviewed by K8
 - Adapters and fakes: C8's fixture is this module's test of `templates.list`.
 - Ports: (new; gardens-build-plan "Data the daemon lacks") · rows dec-views
+- Must keep: A setting id names its owner: a toolset or scarf declaring an id outside its own namespace (a `fence.` id above all) is refused and named at load, and two declarations of one id are refused, never settled by whichever loaded first, so no declaration takes over a fence or another owner's setting.
+- Must keep: A secret is read only through `secret()` by the toolset that declared it: `value` and every other read refuse a setting whose control is `Secret`, so no other path hands its text out.
 
 #### D15 `worktrees` · core · M · wave 1
 
@@ -1651,6 +1656,7 @@ pub struct Gateway; impl Gateway { pub async fn pair(&self, offer: PairOffer) ->
 - Owner: K9 · reviewed by K4
 - Adapters and fakes: In-process relay fake from N2.
 - Ports: `D/phone/phone-gateway.ts:71`, `sealed-door.ts`, `relay-link.ts` · rows port-pairing, fix-phone-line
+- Must keep: The in-flight cap counts the answers actually running, never request ids: a request reusing an id still in flight is refused, and a finished answer clears only its own flight, so a phone resending one id cannot run more than the cap at once.
 - Must not migrate: Whole-snapshot restarts
 
 #### D19 `admission` · core · M · wave 1
@@ -1808,6 +1814,7 @@ pub trait IsolateApi: Send + Sync { fn call(&self, tool: &ToolId, input: Value) 
 - Owner: K11 · reviewed by K7
 - Adapters and fakes: Fake `Processes` from C3 scripts the Bun child; one integrated lane runs flake Bun on a tiny script.
 - Ports: `D/isolate/isolate-runner.ts:25`, `C:1529-1571`, `D/sessions/saved-code.ts`, `code-run.ts` · rows port-isolate
+- Must keep: The JS realm inside the child is not the boundary; the child is: it runs under the OS sandbox (Seatbelt on macOS, bubblewrap with seccomp on Linux) with no network, no file it can read or write beyond its own program and its two pipes, no child processes, and a memory cap beside its time cap, so code that escapes the realm still reaches nothing but `IsolateApi`, where every call is judged like the session's own.
 - Must not migrate: A runner port with one adapter
 
 #### D33 `workflows` · core · M · wave 3
@@ -1934,6 +1941,8 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 - Must keep: A draft GitHub reports CONFLICTING, neither promoted nor asked to fix, owes only its conflict (d83e05c85, UPK-204).
 - Must keep: A review bot's standalone comment, failure reply or not, never makes a fix owed; only its formal reviews and inline threads count; the bot nudge only posts a comment (report 44).
 - Must keep: The report verb's input offers only the outcomes the caller's current work can file; a mismatched outcome is refused naming the ones it takes, and no brief asks for an outcome its work cannot file (reports 9, 10).
+- Must keep: The land gate counts an approval only at the PR's head, and a change request keeps blocking until its reviewer approves later or a person dismisses it; a new commit never clears one.
+- Must keep: Tend never counts its own hand toward its gates: an approval or a dismissal made through Tend's token (an agent's `pr.review` or `pr.dismiss`) does not satisfy the land gate, so an agent can review and answer, but never vouch for its own landing.
 - Test: An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval (adce76ccc, UPK-214).
 - Test: A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186).
 - Test: Text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192).
@@ -2103,6 +2112,7 @@ pub fn toolset() -> Toolset;   // tools overseer.stalls overseer.press overseer.
 - Used by: S20 `home`
 - Adapters and fakes: Fake garden over many gardens.
 - Ports: `prs/lead.ts:18-85`, `B/lib/lead.ts:30`, `B/lib/lead-watch.ts:108` · rows dec-leads, dec-answer-by
+- Must keep: A cited quote counts only from the check's own calling session or one of its roster ancestors: the verdict tool reads the check's caller from the gate and refuses a citation from any other session.
 - Must not migrate: Leads per station
 
 ### Scarves
@@ -2256,6 +2266,11 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Must keep: An agent's request review passes when its own Safety reviewer finds Brian's typed words in that agent's conversation naming those reviewers for that PR; the answer cites them (`Brian, in words to <callsign>: “…”`); mail, another agent's paraphrase or a goal never count; otherwise it is refused, pointing to an ask (UPK-186).
 - Must keep: A child session's calls are judged with its delegation brief and Brian's words in each ancestor session, up to the one he talks in, read from the session tree; a child Brian never spoke to is not judged as if nobody asked (report 27).
 - Must keep: Brian's standing words reach the reviewer whole: past the inline limit they travel as an attachment (KI-9), never cut oldest first, so compaction or a long conversation never hides a line he gave (devbox report 101).
+- Must keep: A verdict settles only the check it was mailed for, and only from the reviewer session it was mailed to: the gate records which session holds each check, and any other session's verdict is refused, the reviewer scarf's verdict tools included.
+- Must keep: The review-request rule reads the line as T11 reads it (program by its base name, `gh`'s own flags skipped); a line it cannot read plainly (a subshell, `eval`, `bash -c`) counts as a review request and goes to the reviewer.
+- Must keep: What the reviewer is asked keeps the gate's own words apart from the call's: reviewer names and the PR are checked as a GitHub login and a number and quoted as data, and a value that is neither is refused, never written into the question.
+- Must keep: Brian's words travel as a typed field, never as text to parse: an allow the reviewer grants on Brian's own words carries `{ session, quote }` beside its reason, set only where the gate heard him, and every reader (T3's reviewer source above all) reads that field and checks its session is the caller; a reason's text is never searched for a citation.
+- Must keep: What the reviewer reads keeps the call apart from what each session was told: the call's line or input sits in a fenced block no header line can appear inside, and an allow that rests on a person's or an ancestor's word must cite it, checked by code against the conversation, never a plain allow.
 - Must not migrate: The lease check; the lead's word; the 30-minute wait; the price ceiling
 
 #### S18 `safety-reviewer` · scarf · S · wave 2
