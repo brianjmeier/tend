@@ -12,17 +12,20 @@ use futures::future::ready;
 use serde_json::Value;
 use tend_wire::next::{
     Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Setting,
-    SettingId, View, closest,
+    SettingId, View, WorkState, closest,
 };
-use tend_world::{Branch, FakeWorld, Push};
+use tend_world::{Branch, FakeWorld, MachineId, Push};
 
 use super::contract::Bench;
 use super::{FakeRoster, id, lock};
 use crate::tool::refused;
 use crate::{
-    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RuleId, Scarf, ScarfBook, Schema, SettingValue, Settle, Store,
-    StoreFault, Tool, ToolId, Toolset, Verdict, Work, run_tool,
+    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema, SettingValue, Settle,
+    Store, StoreFault, Tool, ToolId, Toolset, Verdict, Work, run_tool,
 };
+
+/// The machine the sessions a garden starts run on.
+const HOST: &str = "mac";
 
 /// A brief as its receiver reads it, and the scarf it went to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,7 +149,8 @@ impl Garden {
         &self.grounds.fake
     }
 
-    /// The roster every `Cx` of the garden reads, empty until a test puts the sessions it needs.
+    /// The roster every `Cx` of the garden reads: the sessions a test puts and those its Tendies
+    /// start, each in its starter's garden under the session that started it, if one did.
     pub fn roster(&self) -> &FakeRoster {
         &self.grounds.roster
     }
@@ -317,6 +321,20 @@ impl Grounds {
             return Answer::Refused(refusal);
         }
         let session: SessionId = self.mint("session");
+        let parent = match &cx.caller().who {
+            Hand::Session(starter) => Some(starter.clone()),
+            _ => None,
+        };
+        self.roster.put(RosterEntry {
+            id: session.clone(),
+            callsign: format!("{session}-callsign"),
+            scarf: scarf.clone(),
+            garden: cx.caller().garden.clone(),
+            host: MachineId::parse(HOST).unwrap_or_else(|error| panic!("{error}")),
+            worktree: None,
+            state: WorkState::Idle,
+            parent,
+        });
         let done = Done::new("started", session.as_str());
         lock(&self.state).record.starts.push(Started { by: cx.caller().who.clone(), session, scarf: scarf.clone(), brief });
         Answer::Done(done)
