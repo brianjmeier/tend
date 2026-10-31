@@ -115,11 +115,11 @@ fn part_row(role: &ConversationItemRole, part: &ConversationPart) -> Option<RowV
                 ConversationPartToolState::Done => ToolState::Done,
                 ConversationPartToolState::Failed => ToolState::Failed,
             };
+            let field = |key: &str| input.as_ref().and_then(|input| input.get(key)).and_then(|value| value.as_str());
             match name.as_str() {
-                "Task" | "Agent" => {
-                    let task = input.as_ref().and_then(|input| input.get("description")).and_then(|task| task.as_str()).unwrap_or("a subagent");
-                    RowView::Subagent { task: task.to_owned(), state }
-                }
+                "agent" => RowView::Subagent { task: field("name").unwrap_or("an agent").to_owned(), state },
+                "Task" | "Agent" => RowView::Subagent { task: field("description").unwrap_or("a subagent").to_owned(), state },
+                "command" => RowView::Tool { name: field("line").unwrap_or("command").to_owned(), state, output: output.clone() },
                 _ => RowView::Tool { name: name.clone(), state, output: output.clone() },
             }
         }
