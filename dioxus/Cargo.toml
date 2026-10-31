@@ -89,6 +89,7 @@ tend-state = { path = "crates/tend-state" }
 tend-supervise = { path = "crates/tend-supervise" }
 tend-terminal = { path = "crates/tend-terminal" }
 tend-turns = { path = "crates/tend-turns" }
+tend-update = { path = "crates/tend-update" }
 tend-view = { path = "crates/tend-view" }
 tend-wire = { path = "crates/tend-wire" }
 tickets = { path = "tools/tickets" }

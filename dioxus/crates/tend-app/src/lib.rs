@@ -4,6 +4,8 @@ pub mod face;
 pub mod fixture;
 pub mod model;
 pub mod options;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod updater;
 pub mod view;
 
 #[cfg(feature = "desktop")]

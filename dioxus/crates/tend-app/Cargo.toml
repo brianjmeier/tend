@@ -25,8 +25,14 @@ tend-world.workspace = true
 tokio = { workspace = true, optional = true }
 tracing.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jiff.workspace = true
+tend-update.workspace = true
+
 [dev-dependencies]
 serde.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [[example]]
