@@ -1,8 +1,10 @@
 //! D34 handover: the blue-green swap between two Rust daemons on one install. The newcomer checks
-//! its own health first; only once it passes does it ask the old daemon to let go, take the state
-//! writer and the socket, and revive every session. A newcomer that fails health touches nothing,
-//! so the old daemon keeps the socket and the writer and serves as before. One writer at a time:
-//! the newcomer waits for the old writer's lock to free before it serves.
+//! its own health first; only once it passes does it reach the old daemon and bind its own
+//! listeners beside the daemon's paths, so a newcomer that fails health, finds no Rust daemon or
+//! cannot bind touches nothing and the old daemon serves as before. Then it moves its listeners over
+//! the paths (callers reach the newcomer from here on), asks the old daemon to let go, takes the
+//! state writer, and revives every session. One writer at a time: the newcomer waits for the old
+//! writer's lock to free.
 //!
 //! The old daemon hears the ask on its handover socket beside the daemon's socket (`Standing`),
 //! which only a Rust daemon listens on, so a newcomer never takes over from the TS daemon.
@@ -66,9 +68,16 @@ pub enum HandoverFault {
     Serve(ServeFault),
 }
 
-/// Where a daemon serving on `socket` hears a newcomer ask it to hand over.
+/// Where a daemon serving on `socket` hears a newcomer ask it to hand over: `<socket>.handover`.
 pub fn handover_socket(socket: &Path) -> PathBuf {
-    socket.with_extension("handover")
+    beside(socket, "handover")
+}
+
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".");
+    name.push(suffix);
+    PathBuf::from(name)
 }
 
 /// The daemon a newcomer takes over from, reached on its handover socket.
@@ -83,14 +92,23 @@ impl OldDaemon {
         OldDaemon { at: handover_socket(socket) }
     }
 
+    /// Reaches the old daemon's handover socket, which only a Rust daemon listens on.
+    async fn reach(&self) -> Result<Reached, HandoverFault> {
+        UnixStream::connect(&self.at).await.map(Reached).map_err(|why| HandoverFault::NoOldDaemon { at: self.at.clone(), why })
+    }
+}
+
+/// The old daemon reached and not yet asked: dropping it asks nothing.
+struct Reached(UnixStream);
+
+impl Reached {
     /// Asks the old daemon to let go and waits until it says it has.
     // shortcut: no patience on the answer, as an old daemon that never answers still serves; bound it once a hung daemon is seen.
-    async fn release(&self) -> Result<(), HandoverFault> {
-        let mut stream = UnixStream::connect(&self.at).await.map_err(|why| HandoverFault::NoOldDaemon { at: self.at.clone(), why })?;
+    async fn release(mut self) -> Result<(), HandoverFault> {
         let not_released = |e: io::Error| HandoverFault::NotReleased(e.to_string());
-        stream.write_all(format!("{ASK}\n").as_bytes()).await.map_err(not_released)?;
+        self.0.write_all(format!("{ASK}\n").as_bytes()).await.map_err(not_released)?;
         let mut answer = String::new();
-        BufReader::new(stream).read_line(&mut answer).await.map_err(not_released)?;
+        BufReader::new(self.0).read_line(&mut answer).await.map_err(not_released)?;
         match answer.trim_end() {
             ANSWER => Ok(()),
             "" => Err(HandoverFault::NotReleased("it hung up without answering".to_owned())),
@@ -143,37 +161,53 @@ impl SocketClaim {
         SocketClaim { socket, server, files }
     }
 
-    /// Binds the server and the handover socket beside each path and moves each over it, so a
-    /// caller never finds the path empty. Take it only while holding the writer: whatever is still
-    /// listening at the paths stops being reached.
+    /// Binds and moves in at once: a first boot's claim. Take it only while holding the writer:
+    /// whatever is still listening at the paths stops being reached.
     ///
     /// # Errors
     /// `Socket` when a path cannot be bound or moved; `Serve` when the server fails as it binds.
     pub async fn take(self) -> Result<(Serving, Standing), HandoverFault> {
+        self.bind().await?.take().await
+    }
+
+    /// Binds the server and the handover listener beside their paths (`<path>.next`), moving
+    /// nothing yet, so a failure here leaves whatever serves the paths serving.
+    async fn bind(self) -> Result<Bound, HandoverFault> {
         let handover = handover_socket(&self.socket);
-        let (side, handover_side) = (beside(&self.socket), beside(&handover));
+        let (side, handover_side) = (beside(&self.socket, "next"), beside(&handover, "next"));
         // A side path left by a newcomer that died mid-take would refuse the bind.
         self.files.remove(&side).await.map_err(HandoverFault::Socket)?;
         self.files.remove(&handover_side).await.map_err(HandoverFault::Socket)?;
         let listener = UnixListener::bind(&handover_side).map_err(HandoverFault::Socket)?;
         let (server, bound) = (self.server, side.clone());
-        let mut serving = async move { server.serve(&bound).await }.boxed();
+        let mut serve = async move { server.serve(&bound).await }.boxed();
         // The first poll binds the socket.
-        match (&mut serving).now_or_never() {
+        match (&mut serve).now_or_never() {
             Some(Err(fault)) => return Err(HandoverFault::Serve(fault)),
             Some(Ok(())) => return Err(HandoverFault::Socket(io::Error::other("the server ended as it started"))),
             None => {}
         }
-        self.files.rename(&side, &self.socket).await.map_err(HandoverFault::Socket)?;
-        self.files.rename(&handover_side, &handover).await.map_err(HandoverFault::Socket)?;
-        Ok((tokio::spawn(serving), Standing { listener }))
+        let moves = [(side, self.socket), (handover_side, handover)];
+        Ok(Bound { moves, files: self.files, serve, standing: Standing { listener } })
     }
 }
 
-fn beside(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".next");
-    PathBuf::from(name)
+/// The newcomer's listeners, bound beside the paths they move over.
+struct Bound {
+    moves: [(PathBuf, PathBuf); 2],
+    files: Arc<dyn Files>,
+    serve: BoxFuture<'static, Result<(), ServeFault>>,
+    standing: Standing,
+}
+
+impl Bound {
+    /// Moves each listener over its path, so a caller never finds the path empty, and serves.
+    async fn take(self) -> Result<(Serving, Standing), HandoverFault> {
+        for (side, path) in &self.moves {
+            self.files.rename(side, path).await.map_err(HandoverFault::Socket)?;
+        }
+        Ok((tokio::spawn(self.serve), self.standing))
+    }
 }
 
 /// A running daemon's handover socket, where the next newcomer asks it to let go.
@@ -226,19 +260,32 @@ pub struct Running {
     pub standing: Standing,
 }
 
-/// Takes over from `from`: the newcomer's health first, and only once it passes is the old daemon
-/// asked to let go; then the writer, the socket, revive and release.
+/// Takes over from `from`: the newcomer's health first; only once it passes, the old daemon reached
+/// and the newcomer's listeners bound, does it move them in and ask the old daemon to let go; then
+/// the writer, revive and release. Callers reach the newcomer from the moment it moves in, so the
+/// socket answers throughout.
 ///
 /// # Errors
-/// `Unhealthy` before anything is touched; `NoOldDaemon` when no Rust daemon answers; otherwise the
-/// claim that failed.
+/// `Unhealthy`, `NoOldDaemon` and a bind fault leave the old daemon serving; after the ask, a
+/// `NotReleased` or `Writer` fault stops the newcomer serving too.
 pub async fn take_over(from: &OldDaemon, writer: WriterClaim, sock: SocketClaim, parts: &dyn Parts) -> Result<Running, HandoverFault> {
     if let Health::Failing { why } = parts.health().await {
         return Err(HandoverFault::Unhealthy { why });
     }
-    from.release().await?;
-    let writer = writer.take().await?;
-    let (serving, standing) = sock.take().await?;
+    let old = from.reach().await?;
+    let (serving, standing) = sock.bind().await?.take().await?;
+    let claimed = async {
+        old.release().await?;
+        writer.take().await
+    };
+    let writer = match claimed.await {
+        Ok(writer) => writer,
+        Err(fault) => {
+            serving.abort();
+            let _stopped = serving.await;
+            return Err(fault);
+        }
+    };
     let revived = parts.revive().await;
     parts.release().await;
     tracing::info!(sessions = revived.sessions, "took over from the running daemon");

@@ -301,7 +301,7 @@ async fn the_newcomer_waits_for_the_old_writer_to_let_go_before_it_serves() {
 }
 
 #[tokio::test]
-async fn a_writer_that_never_lets_go_fails_the_handover_before_the_socket_is_taken() {
+async fn a_writer_that_never_lets_go_fails_the_handover_and_the_newcomer_stops_serving() {
     let at = install();
     let (writer, held) = oneshot::channel();
     let _old = old(&at, Vec::new(), LetsGo::WhenDropped(writer)).await;
@@ -314,8 +314,13 @@ async fn a_writer_that_never_lets_go_fails_the_handover_before_the_socket_is_tak
 
     let refused = taking.await.unwrap();
     assert!(matches!(refused, Err(HandoverFault::Writer(OpenRefusal::Held { .. }))), "{:?}", refused.err());
-    assert_ne!(at.answering().await.as_deref(), Some("new"));
+    assert_eq!(at.answering().await, None);
     assert_eq!(parts.phases(), ["health"]);
+}
+
+#[test]
+fn the_handover_socket_is_the_daemons_socket_name_with_handover_appended() {
+    assert_eq!(handover_socket(&PathBuf::from("/run/tend.sock")), PathBuf::from("/run/tend.sock.handover"));
 }
 
 async fn waiting_on_the_clock(fake: &FakeWorld) {
