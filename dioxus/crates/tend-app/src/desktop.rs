@@ -77,6 +77,7 @@ pub fn App() -> Element {
             code_tendies: Vec::new(),
             asks: Vec::new(),
             drawn: Vec::new(),
+            pages: Vec::new(),
         })
     });
     use_context_provider(|| Signal::new(BoardPath::home()));

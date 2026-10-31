@@ -12,7 +12,7 @@ pub use fill::fill;
 pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
-pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState};
+pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenId, PageId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState};
 
 /// A board ready to render: its template, and a view for each region filled. A region with no
 /// view is empty and takes no space.
@@ -61,6 +61,8 @@ pub struct Data {
     pub code_tendies: Vec<CodeTendy>,
     pub asks: Vec<Ask>,
     pub drawn: Vec<Drawn>,
+    /// Each page a session drew, whose body a page entry naming it shows.
+    pub pages: Vec<DrawnPage>,
 }
 
 /// An agent's session as boards show it: its callsign, its scarf, its garden, and what it is doing.
@@ -79,4 +81,19 @@ pub struct Drawn {
     pub session: SessionId,
     pub region: RegionId,
     pub view: View,
+}
+
+/// A page a session drew, found by its session and id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrawnPage {
+    pub session: SessionId,
+    pub page: PageId,
+    pub body: PageBody,
+}
+
+/// HTML, shown in a sandboxed frame, or markdown, shown as prose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PageBody {
+    Html(String),
+    Markdown(String),
 }

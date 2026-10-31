@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use tend_view::fixture::templates;
-use tend_view::{Data, Subject, Template, WorkState};
+use tend_view::{Data, PageBody, Subject, Template, WorkState};
 use tend_wire::next::{AskScope, Asker, Source, TendyState};
 
 fn template<'a>(all: &'a [Template], id: &str) -> &'a Template {
@@ -113,7 +113,23 @@ fn every_name_in_the_fixture_data_points_at_something_it_holds() {
     }));
     assert!(agents_waiting.chain(tendies_waiting).all(|waits| asks.contains(&waits)), "an agent or code Tendy waits on an ask of its own the data lacks");
     assert!(data.drawn.iter().all(|drawn| sessions.contains(&drawn.session) && drawn_regions.contains(&drawn.region)));
+    assert!(data.pages.iter().all(|page| sessions.contains(&page.session)), "a page was drawn by a session the fixture lacks");
     assert!(data.home_tendy.as_ref().is_some_and(|tendy| sessions.contains(tendy)), "Home's chat region shows no agent the fixture holds");
+}
+
+#[test]
+fn the_fixture_data_holds_an_html_page_and_a_markdown_page() {
+    let data = Data::fixture();
+
+    let kinds: BTreeSet<&str> = data
+        .pages
+        .iter()
+        .map(|page| match page.body {
+            PageBody::Html(_) => "html",
+            PageBody::Markdown(_) => "markdown",
+        })
+        .collect();
+    assert_eq!(kinds, ["html", "markdown"].into_iter().collect());
 }
 
 #[test]

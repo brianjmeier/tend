@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tend_wire::next::{AskOption, Asker, At, Card, Heading, Prose, Question, TendyState, Wait};
 
-use crate::{Agent, Ask, CodeTendy, Data, Drawn, Garden, ScarfInfo, Template, View, WorkState};
+use crate::{Agent, Ask, CodeTendy, Data, Drawn, DrawnPage, Garden, PageBody, ScarfInfo, Template, View, WorkState};
 
 const TEMPLATES: &str = include_str!("../fixtures/templates.json");
 
@@ -46,7 +46,7 @@ fn option(label: &str, consequence: &str, lean: bool) -> AskOption {
 impl Data {
     /// Two gardens, one whose end is met; an agent in each work state; a code Tendy in each of
     /// its states; an agent's ask that blocks, one that carries on with an assumption, and the ask
-    /// the code Tendy waiting on the person raised; one drawn card.
+    /// the code Tendy waiting on the person raised; one drawn card; an HTML page and a markdown page.
     pub fn fixture() -> Data {
         Data {
             gardens: vec![
@@ -146,6 +146,18 @@ impl Data {
                     ],
                 }),
             }],
+            pages: vec![
+                DrawnPage {
+                    session: parsed("s-quiet-heron"),
+                    page: parsed("report"),
+                    body: PageBody::Html("<h1>Why the refund webhook stalled</h1><p>The bank's sandbox stopped answering at 08:42.</p>".to_owned()),
+                },
+                DrawnPage {
+                    session: parsed("s-calm-otter"),
+                    page: parsed("refund-timing"),
+                    body: PageBody::Markdown("# Refund timing\n\nNightly is simpler to check; every request is faster.".to_owned()),
+                },
+            ],
         }
     }
 }
