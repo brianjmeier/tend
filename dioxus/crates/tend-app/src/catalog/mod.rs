@@ -22,7 +22,7 @@ pub mod health;
 mod list;
 mod note;
 mod opens;
-mod page;
+pub mod page;
 pub mod press;
 mod progress;
 mod prose;

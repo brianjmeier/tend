@@ -238,3 +238,19 @@
 [data-toasts] [data-type="error"] {
   background: var(--color-red-wash);
 }
+
+[data-view="page"] > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 32rem;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+}
+
+[data-view="page"][role="note"] {
+  padding: calc(var(--spacing) * 3);
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
