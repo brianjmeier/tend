@@ -5,8 +5,8 @@ use tend_sdk::{Scarf, Toolset};
 
 pub fn toolsets() -> Vec<Toolset> {
     vec![
-        github::toolset(),
         plan::toolset(),
+        pr::toolset(),
         push::toolset(),
         tickets::toolset(),
         tool_databases::toolset(),
@@ -20,7 +20,7 @@ pub fn toolsets() -> Vec<Toolset> {
 }
 
 pub fn scarves() -> Vec<Scarf> {
-    vec![scarf_upkeep::scarf()]
+    vec![scarf_plan::scarf(), scarf_spec_writer::scarf(), scarf_upkeep::scarf()]
 }
 
 #[cfg(test)]
@@ -67,9 +67,14 @@ mod tests {
             "tickets.file",
             "unblock.step",
             "unblock.clear",
-        ] {
+        ]
+        .into_iter()
+        .chain(pr::VERBS)
+        {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }
-        assert!(ScarfBook::scarf(&registry, &ScarfId::parse("upkeep").unwrap()).is_some(), "the upkeep scarf is not in the registry");
+        for scarf in ["plan", "spec-writer", "upkeep"] {
+            assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
+        }
     }
 }

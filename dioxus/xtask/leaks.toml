@@ -16,3 +16,4 @@ lane = "C7's card names the pipe's `Lane`: control, streams and bulk each ride t
 lane = "R2 serves D10's far end on C7's `Lane`s, which P7 hands over at the link socket; `tend-daemon link <lane>` is that far command"
 github = "R2's catalog lists every compiled toolset by its crate, and T2's crate is `github` (tool `github.pulls`)"
 ticket = "R2's catalog lists every compiled toolset by its crate, and T7's crate is `tickets` (tools `tickets.*`)"
+pr = "R2's catalog lists every compiled toolset by its crate, and T3's crate is `pr` (tools `pr.*`, its verbs `pr::VERBS`)"

@@ -10,9 +10,11 @@ workspace = true
 [dependencies]
 clap.workspace = true
 futures.workspace = true
-github.workspace = true
 plan.workspace = true
+pr.workspace = true
 push.workspace = true
+scarf-plan.workspace = true
+scarf-spec-writer.workspace = true
 scarf-upkeep.workspace = true
 serde_json.workspace = true
 tend-admission.workspace = true
