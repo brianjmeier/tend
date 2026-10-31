@@ -62,6 +62,15 @@ pub fn render_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data
     page
 }
 
+/// `component` as a browser launches it: under no context but the ones it provides itself.
+pub fn render_bare(component: fn() -> Element) -> El {
+    let mut dom = VirtualDom::new(component);
+    dom.rebuild_in_place();
+    let mut page = El { tag: "page", attrs: Vec::new(), text: String::new(), children: Vec::new() };
+    walk(&dom, dom.base_scope().root_node(), &mut page);
+    page
+}
+
 fn walk(dom: &VirtualDom, vnode: &VNode, parent: &mut El) {
     vnode.template.roots.iter().for_each(|root| node(dom, vnode, root, parent));
 }

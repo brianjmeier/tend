@@ -60,6 +60,8 @@ pub fn App() -> Element {
     let options = use_context::<Options>();
     let world = use_context::<World>();
     let socket = options.socket.clone();
+    let wall = world.clock.clone();
+    use_context_provider(move || wall);
     use_context_provider(move || ComposerPorts {
         turns: Rc::new(person(&socket)),
         drafts: draft_store(world.files.clone(), drafts_folder(&options)),
