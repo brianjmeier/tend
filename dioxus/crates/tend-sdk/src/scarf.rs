@@ -11,7 +11,8 @@ use tend_wire::next::{ActionId, Answer, Answered, At, Condition, Hand, Refusal, 
 use crate::{BoxFuture, Cx, GatedCall, MonitorId, RuleId, SecretDecl, SettingDecl, SkillName, ToolId};
 
 /// Every `scarves/*` crate exports `pub fn scarf() -> Scarf`. A scarf names no model ladder:
-/// Home's ladders name the scarves they serve.
+/// Home's ladders name the scarves they serve. Nor does it write the briefs its wearer receives:
+/// what its wearer needs for any work, whoever sends it, is in its `skills`.
 #[derive(Clone)]
 pub struct Scarf {
     pub id: ScarfId,
@@ -99,8 +100,9 @@ impl Event {
     }
 }
 
-/// What a start or a hand-off tells the receiving Tendy, as it reads it. A brief names only tools
-/// the receiving scarf picks: a start or hand-off whose brief `names` another is refused.
+/// What a start or a hand-off tells the receiving Tendy: the work, as its sender writes it; the
+/// receiving scarf writes none. A brief names only tools the receiving scarf picks: a start or
+/// hand-off whose brief `names` another is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
     pub text: String,
