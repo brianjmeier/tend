@@ -281,7 +281,8 @@ impl Watcher {
     }
 
     /// A receiver the roster no longer lists takes its mail with it, and the senders of mail it held
-    /// hear so, once; one the daemon revived gets its parked mail, after its revive's words.
+    /// hear so, once; one the daemon revived gets its parked mail, after its revive's words, and the
+    /// senders of mail it then refuses hear why, once.
     async fn moved(&mut self, roster: &Roster) -> Vec<Sticking> {
         let ended: Vec<(SessionId, Owed)> = self.owed.extract_if(.., |s, _| roster.get(s).is_none()).collect();
         for (s, owed) in ended.into_iter().filter(|(_, owed)| owed.hold.is_some()) {
@@ -297,7 +298,10 @@ impl Watcher {
             for delivery in mail {
                 match self.conversations.deliver(&s, delivery).await {
                     Ok(Delivered::Held(wait)) => sticking.extend(self.hold(&s, wait)),
-                    Ok(Delivered::Refused(refusal)) | Err(refusal) => tracing::warn!(to = %s, why = %refusal.why, "mail held for a revive was not delivered"),
+                    Ok(Delivered::Refused(refusal)) | Err(refusal) => {
+                        let senders = self.owed.remove(&s).map(|owed| owed.senders).unwrap_or_default();
+                        self.tell(senders, &s, &format!("Your mail to {s} was not delivered: {}.", refusal.why)).await;
+                    }
                     Ok(Delivered::Started | Delivered::Queued | Delivered::Steered) => {}
                 }
             }
