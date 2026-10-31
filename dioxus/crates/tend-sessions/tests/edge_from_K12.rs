@@ -92,19 +92,19 @@ impl Bench {
 }
 
 fn builder_of(by: Hand) -> SpawnSpec {
-    wearing("builder", by, Some("Fix the review findings on #42, then `push`."))
+    wearing("builder", by, Some("Mend the failing check on #42, then `push`."))
 }
 
-// traces: S8/S9/S10/S11 -> D11, D11 card "keeps the brief each session was started with for C5's
-// `Words`"
+// D11's card: it keeps the brief each session was started with, for C5's `Words` (S8, S9, S10,
+// S11).
 #[tokio::test]
 async fn each_scarfs_session_is_told_the_brief_it_was_started_with_word_for_word_even_after_a_restart() {
     let bench = Bench::new().await;
     let briefs = [
-        ("builder", "Fix the review findings on #42, then `push`.\nKeep it a draft."),
-        ("reviewer", "Review #42 once, at open. Land it, or hold it and say why."),
+        ("builder", "Mend the failing check on #42, then `push`.\nKeep it a draft."),
+        ("reviewer", "Read #42 once, at open. Land it, or hold it and say why."),
         ("scout", "Is the failing check on #42 flaky or real? Hand back your judgment."),
-        ("spec-writer", "Spec THE-7: \"Lanes lib\". Use `tickets.file` only."),
+        ("spec-writer", "Spec THE-7: \"Shelves lib\". Use `cards.file` only."),
     ];
     let mut started = Vec::new();
     for (scarf, text) in briefs {
@@ -118,8 +118,7 @@ async fn each_scarfs_session_is_told_the_brief_it_was_started_with_word_for_word
     }
 }
 
-// traces: D11 card "keeps the brief ... (none when the person starts it)", C5 `Words::told`
-// refusals
+// D11's card: no brief when the person starts a session; C5's `Words::told` refusals.
 #[tokio::test]
 async fn a_session_the_person_started_has_no_brief_an_ended_one_is_gone_and_an_unknown_one_names_the_closest() {
     let bench = Bench::new().await;
@@ -133,14 +132,14 @@ async fn a_session_the_person_started_has_no_brief_an_ended_one_is_gone_and_an_u
     assert_eq!(bench.sessions.brief(&nobody).unwrap_err().kind, RefusalKind::Unknown { closest: vec![typed.as_str().to_owned()] });
 }
 
-// traces: D11 card "the hand that started it alone ends it, any other is refused `Denied`, and
-// one that has ended already is `Gone`" (S9's reviewer, started by a builder)
+// D11's card: the hand that started a session alone ends it, any other is refused `Denied`, and
+// one that has ended already is `Gone` (S9's reviewer, started by a builder).
 #[tokio::test]
 async fn a_builders_reviewer_is_ended_only_by_that_builder_and_a_second_end_is_gone() {
     let bench = Bench::new().await;
     let builder = bench.spawn(builder_of(Hand::Tend)).await;
     let other = bench.spawn(builder_of(Hand::Tend)).await;
-    let reviewer = bench.spawn(wearing("reviewer", Hand::Session(builder.clone()), Some("Review #42."))).await;
+    let reviewer = bench.spawn(wearing("reviewer", Hand::Session(builder.clone()), Some("Read #42."))).await;
 
     for hand in [Hand::Session(other.clone()), Hand::Tend, Hand::Session(reviewer.clone())] {
         let refused = bench.sessions.cancel(&hand, &reviewer, "not yours".into()).await.unwrap_err();
@@ -148,22 +147,22 @@ async fn a_builders_reviewer_is_ended_only_by_that_builder_and_a_second_end_is_g
     }
     assert!(bench.sessions.get(&SessionRef::from(&reviewer)).unwrap().ended.is_none());
 
-    let ended = bench.sessions.cancel(&Hand::Session(builder.clone()), &reviewer, "the PR merged".into()).await.unwrap();
+    let ended = bench.sessions.cancel(&Hand::Session(builder.clone()), &reviewer, "the change merged".into()).await.unwrap();
     assert!(matches!(ended, Ended::Archived { .. }), "{ended:?}");
     let view = bench.sessions.get(&SessionRef::from(&reviewer)).unwrap();
-    assert_eq!(view.ending, Some(EndReason::Cancelled { by: Hand::Session(builder.clone()), why: "the PR merged".into() }));
+    assert_eq!(view.ending, Some(EndReason::Cancelled { by: Hand::Session(builder.clone()), why: "the change merged".into() }));
 
     let again = bench.sessions.cancel(&Hand::Session(builder), &reviewer, "again".into()).await.unwrap_err();
     assert_eq!(again.kind, RefusalKind::Gone);
 }
 
-// traces: D11 card "a Tendy or Tend starts one with no parent", "the record keeps the hand that
-// started the session" (S17 retires the reviewer it started, also after the daemon restarts)
+// D11's card: a Tendy or Tend starts a session with no parent, and the record keeps the hand that
+// started it (S17 retires the reviewer it started, also after the daemon restarts).
 #[tokio::test]
 async fn a_reviewer_a_code_tendy_started_has_no_parent_and_that_tendy_retires_it_after_a_restart() {
     let bench = Bench::new().await;
     let reviewers = Hand::Tendy(TendyId::parse("reviewers").unwrap());
-    let reviewer = bench.spawn(wearing("reviewer", reviewers.clone(), Some("Review #42."))).await;
+    let reviewer = bench.spawn(wearing("reviewer", reviewers.clone(), Some("Read #42."))).await;
     assert_eq!(bench.sessions.watch().borrow().get(&reviewer).unwrap().parent, None);
 
     let bench = bench.restart().await;
@@ -174,9 +173,9 @@ async fn a_reviewer_a_code_tendy_started_has_no_parent_and_that_tendy_retires_it
     assert!(bench.sessions.ended(&SessionRef::from(&reviewer)));
 }
 
-// traces: D11 Test "A delegated child is in its supervisor's tree from the moment the delegate
-// answers ... whatever scarf the child wears; a child that ends without reporting reaches the
-// supervisor as ended without a report, with its last words" (S10's scout under a builder)
+// D11's Test: a delegated child is in its supervisor's tree from the moment the delegate answers,
+// whatever scarf it wears, and one that ends without reporting reaches the supervisor as ended
+// without a report, with its last words (S10's scout under a builder).
 #[tokio::test]
 async fn a_scout_a_builder_delegates_is_in_its_tree_at_once_and_reaches_it_ended_with_its_last_words() {
     let bench = Bench::new().await;
@@ -196,9 +195,9 @@ async fn a_scout_a_builder_delegates_is_in_its_tree_at_once_and_reaches_it_ended
     assert_eq!(view.ending, Some(EndReason::Quit { last_words: Some("the runner vanished".into()) }));
 }
 
-// traces: D11 card "Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding)
-// ... and `SessionLookup` (`ended` answers from its slim ended rows, by id or callsign)" (S8's
-// pushes go from the worktree the lookup names)
+// D11's card: an entry's `worktree` in C5's `Roster` is its record's worktree holding, and
+// `SessionLookup::ended` answers from the slim ended rows, by id or callsign (S8's pushes go from
+// the worktree the lookup names).
 #[tokio::test]
 async fn a_builders_pushes_go_from_the_worktree_its_record_holds_until_it_ends() {
     let bench = Bench::new().await;
@@ -206,7 +205,7 @@ async fn a_builders_pushes_go_from_the_worktree_its_record_holds_until_it_ends()
     let callsign = bench.sessions.get(&SessionRef::from(&builder)).unwrap().callsign;
     assert_eq!(SessionLookup::get(&*bench.sessions, &builder).unwrap().worktree, None);
 
-    let spec = CheckoutSpec { remote: remote(), branch: Branch::parse("fix-42").unwrap() };
+    let spec = CheckoutSpec { remote: remote(), branch: Branch::parse("mend-42").unwrap() };
     let worktree = bench.worktrees.checkout(&builder, spec).await.unwrap();
     bench.sessions.hold(&builder, Holding::Worktree(worktree.clone())).await.unwrap();
 
@@ -221,8 +220,8 @@ async fn a_builders_pushes_go_from_the_worktree_its_record_holds_until_it_ends()
     assert!(bench.sessions.ended(&SessionRef::new(callsign)));
 }
 
-// traces: C5 `Verb::End` refusals as D11 answers them ("an unknown one `Unknown` with the closest
-// live ids")
+// C5's `Verb::End` refusals as D11 answers them: an unknown session is `Unknown`, with the closest
+// live ids.
 #[tokio::test]
 async fn ending_a_session_nobody_started_names_the_closest_live_ones() {
     let bench = Bench::new().await;
