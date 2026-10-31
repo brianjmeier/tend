@@ -1,0 +1,341 @@
+//! Asks (A9): the card, the region, answers that go out at once and roll back, Undo, drafts on a
+//! board, the time left, and the one notifier.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::{El, render, render_in};
+use dioxus::prelude::*;
+use futures::channel::oneshot;
+use futures::executor::LocalPool;
+use futures::task::LocalSpawnExt;
+use tend_app::catalog::ask::{Answer, Answers, AskCard, AskView, Asking, BoardDraft, Change, Field, Route, ShowAsk, ShowAskProps, answer, new_notices, undo};
+use tend_app::catalog::asks_region::{AsksRegion, AsksRegionProps, ShowAsks, ShowAsksProps, in_scope};
+use tend_app::catalog::conversation::composer::Call;
+use tend_app::catalog::time_left::{ShowTimeLeft, ShowTimeLeftProps, share_left};
+use tend_view::{Asker, At, BoardPath, Data};
+use tend_wire::next::{AskEntry, AskId, TimeLeft};
+use tend_world::{Clock, FakeWorld};
+
+fn at(text: &str) -> At {
+    text.parse().unwrap()
+}
+
+fn id(text: &str) -> AskId {
+    text.parse().unwrap()
+}
+
+fn view(n: usize) -> AskView {
+    let data = Data::fixture();
+    AskView::of(&data.asks[n], &data)
+}
+
+fn card(ask: AskView) -> Element {
+    rsx! { AskCard { ask, on_answer: |_| {} } }
+}
+
+fn shown(ask: AskView) -> El {
+    render(card, ask, BoardPath::home())
+}
+
+/// The daemon's ask calls: each answer waits until the test settles it.
+#[derive(Default)]
+struct Daemon {
+    pending: RefCell<Vec<oneshot::Sender<Result<At, String>>>>,
+    answered: RefCell<Vec<Answer>>,
+    undo: RefCell<Option<String>>,
+}
+
+impl Answers for Daemon {
+    fn answer<'a>(&'a self, answer: &'a Answer) -> Call<'a, At> {
+        let (tx, rx) = oneshot::channel();
+        self.pending.borrow_mut().push(tx);
+        self.answered.borrow_mut().push(answer.clone());
+        Box::pin(async move { rx.await.unwrap_or_else(|_| Err("the daemon went away".to_owned())) })
+    }
+
+    fn undo<'a>(&'a self, _ask: &'a AskId) -> Call<'a, ()> {
+        Box::pin(async move { self.undo.borrow().clone().map_or(Ok(()), Err) })
+    }
+}
+
+fn person(ask: &str, session: &str, value: &str) -> Answer {
+    Answer { ask: id(ask), from: Asker::Session(session.parse().unwrap()), values: vec![value.to_owned()] }
+}
+
+/// A region's asks driven through `answer`/`undo` on the fake daemon.
+struct Region {
+    daemon: Rc<Daemon>,
+    asking: Rc<RefCell<Asking>>,
+    pool: LocalPool,
+}
+
+impl Region {
+    fn new() -> Region {
+        let asking = Asking { known: Data::fixture().asks, ..Asking::default() };
+        Region { daemon: Rc::default(), asking: Rc::new(RefCell::new(asking)), pool: LocalPool::new() }
+    }
+
+    fn answer(&mut self, given: Answer) {
+        let (daemon, asking) = (self.daemon.clone(), self.asking.clone());
+        self.pool.spawner().spawn_local(async move { answer(daemon.as_ref(), given, &mut |change| asking.borrow_mut().apply(change)).await }).unwrap();
+        self.pool.run_until_stalled();
+    }
+
+    fn undo(&mut self, ask: AskId) {
+        let (daemon, asking) = (self.daemon.clone(), self.asking.clone());
+        self.pool.spawner().spawn_local(async move { undo(daemon.as_ref(), ask, &mut |change| asking.borrow_mut().apply(change)).await }).unwrap();
+        self.pool.run_until_stalled();
+    }
+
+    fn settle(&mut self, with: Result<At, String>) {
+        let tx = self.daemon.pending.borrow_mut().remove(0);
+        tx.send(with).unwrap();
+        self.pool.run_until_stalled();
+    }
+
+    fn open(&self) -> Vec<String> {
+        self.asking.borrow().open().iter().map(|ask| ask.id.to_string()).collect()
+    }
+}
+
+#[test]
+fn an_ask_card_shows_its_question_each_option_with_its_consequence_and_the_lean() {
+    let page = shown(view(0));
+
+    assert_eq!(page.tagged("legend")[0].words(), "When should refunds go out?");
+    let options: Vec<_> = page.with("aria-pressed").iter().map(|el| el.words()).collect();
+    assert_eq!(options, ["Nightly · Tendy leans this way", "On every request"]);
+    let consequences: Vec<_> = page.with("data-consequence").iter().map(|el| el.words()).collect();
+    assert_eq!(consequences, ["One batch a day, simpler to check", "Faster, more calls to the bank"]);
+    assert_eq!(page.with("data-asker")[0].words(), "calm-otter asks");
+}
+
+#[test]
+fn an_ask_says_whether_its_agent_stops_for_the_answer_or_what_it_assumes() {
+    assert_eq!(shown(view(0)).with("data-wait")[0].words(), "Stopped until you answer");
+    assert_eq!(shown(view(1)).with("data-wait")[0].words(), "Carries on assuming: Whole refunds only for now");
+}
+
+#[test]
+fn the_whole_ask_reads_behind_a_press_and_answer_waits_until_every_question_is_picked() {
+    let page = shown(view(0));
+
+    assert_eq!(page.tagged("summary")[0].words(), "Read the whole ask");
+    assert_eq!(page.tagged("details")[0].words(), "Read the whole ask The refund step can run nightly or on every request.");
+    assert_eq!(page.with("data-send")[0].attr("disabled"), Some("true"));
+}
+
+#[test]
+fn an_ask_whose_asker_is_gone_says_so_and_takes_no_answer() {
+    let mut ask = view(0);
+    (ask.who, ask.gone) = ("s-calm-otter".to_owned(), true);
+
+    let page = shown(ask);
+
+    assert_eq!(page.with("data-asker-gone")[0].words(), "s-calm-otter is gone, so nobody hears an answer");
+    assert!(page.tagged("button").iter().all(|button| button.attr("disabled") == Some("true")));
+}
+
+#[test]
+fn an_asker_the_data_no_longer_holds_is_gone() {
+    let mut data = Data::fixture();
+    data.agents.retain(|agent| agent.callsign != "calm-otter");
+    data.code_tendies.retain(|tendy| tendy.name != "Lander");
+
+    let gone: Vec<_> = data.asks.iter().map(|ask| AskView::of(ask, &data)).map(|view| (view.who, view.gone)).collect();
+    assert_eq!(gone, [("s-calm-otter".to_owned(), true), ("bold-finch".to_owned(), false), ("lander".to_owned(), true)]);
+}
+
+#[test]
+fn a_code_tendy_asks_by_its_name() {
+    let data = Data::fixture();
+
+    let view = AskView::of(&data.asks[2], &data);
+
+    assert_eq!((view.who.as_str(), view.gone), ("Lander", false));
+    assert_eq!(shown(view).with("data-asker")[0].words(), "Lander asks");
+}
+
+#[test]
+fn a_secret_is_a_hidden_field_sent_at_once_and_a_sign_in_is_a_link_that_can_be_pressed_again() {
+    let mut secret = view(0);
+    secret.field = Field::Secret;
+    let page = shown(secret);
+    assert_eq!(page.tagged("input")[0].attr("type"), Some("password"));
+    assert_eq!(page.with("data-send")[0].words(), "Send now");
+
+    let mut sign_in = view(0);
+    sign_in.field = Field::SignIn { url: "https://accounts.example/device".to_owned() };
+    let page = shown(sign_in);
+    assert_eq!(page.with("data-sign-in")[0].attr("href"), Some("https://accounts.example/device"));
+    assert!(page.words().contains("If it did not open, press Sign in again."));
+}
+
+#[test]
+fn an_answer_leaves_the_region_at_once_and_stays_gone_once_the_daemon_takes_it() {
+    let mut region = Region::new();
+
+    region.answer(person("ask-7", "s-calm-otter", "Nightly"));
+    assert_eq!(region.open(), ["ask-8", "ask-9"]);
+
+    region.settle(Ok(at("2026-01-05T09:00:10Z")));
+    assert_eq!(region.open(), ["ask-8", "ask-9"]);
+    assert_eq!(region.daemon.answered.borrow()[0].values, ["Nightly"]);
+}
+
+#[test]
+fn a_refused_answer_brings_its_ask_back_with_why() {
+    let mut region = Region::new();
+
+    region.answer(person("ask-7", "s-calm-otter", "Nightly"));
+    region.settle(Err("calm-otter was replaced by bold-finch".to_owned()));
+
+    assert_eq!(region.open(), ["ask-7", "ask-8", "ask-9"]);
+    assert_eq!(region.asking.borrow().refused.get(&id("ask-7")).unwrap(), "calm-otter was replaced by bold-finch");
+}
+
+#[test]
+fn undo_lasts_until_the_daemons_deadline_and_brings_the_ask_back() {
+    let mut region = Region::new();
+    region.answer(person("ask-7", "s-calm-otter", "Nightly"));
+    region.settle(Ok(at("2026-01-05T09:00:10Z")));
+
+    assert_eq!(region.asking.borrow().undoable(at("2026-01-05T09:00:05Z")), [&id("ask-7")]);
+    assert!(region.asking.borrow().undoable(at("2026-01-05T09:00:10Z")).is_empty());
+
+    region.undo(id("ask-7"));
+    assert_eq!(region.open(), ["ask-7", "ask-8", "ask-9"]);
+}
+
+#[test]
+fn a_refused_undo_keeps_the_answer_and_says_why() {
+    let mut region = Region::new();
+    region.answer(person("ask-7", "s-calm-otter", "Nightly"));
+    region.settle(Ok(at("2026-01-05T09:00:10Z")));
+    *region.daemon.undo.borrow_mut() = Some("the agent already acted on it".to_owned());
+
+    region.undo(id("ask-7"));
+
+    assert_eq!(region.asking.borrow().refused.get(&id("ask-7")).unwrap(), "the agent already acted on it");
+}
+
+// traces: A9 not "KI-26 (UPK-132): swapping the surface to `failed` on a read error"
+#[test]
+fn a_read_error_keeps_the_last_asks_seen_and_only_marks_them_stale() {
+    let mut asking = Asking { known: Data::fixture().asks, ..Asking::default() };
+
+    asking.apply(Change::ReadFailed("the daemon did not answer".to_owned()));
+
+    assert_eq!(asking.open().len(), 3);
+    assert_eq!(asking.stale.as_deref(), Some("the daemon did not answer"));
+    asking.apply(Change::Read(Data::fixture().asks));
+    assert_eq!(asking.stale, None);
+}
+
+// traces: A9 keep "Answers drafted on a board send with its comments in one Send (D31)"
+#[test]
+fn answers_drafted_on_a_board_send_with_its_comments_in_one_send() {
+    let mut draft = BoardDraft::default();
+
+    assert_eq!(draft.add(&Field::Choice, person("ask-7", "s-calm-otter", "Nightly")), Route::Drafted);
+    assert_eq!(draft.add(&Field::Choice, person("ask-8", "s-bold-finch", "Later")), Route::Drafted);
+    assert_eq!(draft.add(&Field::Choice, person("ask-7", "s-calm-otter", "On every request")), Route::Drafted);
+    let sent = draft.send(vec!["the webhook needs a retry".to_owned()]);
+
+    assert_eq!(sent.answers, [person("ask-8", "s-bold-finch", "Later"), person("ask-7", "s-calm-otter", "On every request")]);
+    assert_eq!(sent.comments, ["the webhook needs a retry"]);
+    assert_eq!(draft.send(Vec::new()).answers, []);
+}
+
+// traces: A9 keep "sign-in and secret answers send at once, never drafted"
+#[test]
+fn sign_in_and_secret_answers_send_at_once_never_drafted() {
+    let mut draft = BoardDraft::default();
+    let secret = person("ask-7", "s-calm-otter", "hunter2");
+
+    assert_eq!(draft.add(&Field::Secret, secret.clone()), Route::Now(secret));
+    assert_eq!(
+        draft.add(&Field::SignIn { url: "https://accounts.example".to_owned() }, person("ask-8", "s-bold-finch", "")),
+        Route::Now(person("ask-8", "s-bold-finch", ""))
+    );
+    assert_eq!(draft.send(Vec::new()).answers, []);
+}
+
+// traces: A9 not "KI-20 per-surface notices"
+#[test]
+fn a_new_ask_is_noticed_once_whatever_regions_show_it_and_never_for_the_agent_in_view() {
+    let asks = Data::fixture().asks;
+    let mut noticed = BTreeSet::new();
+    let viewing = Asker::Session("s-bold-finch".parse().unwrap());
+
+    let first: Vec<_> = new_notices(&mut noticed, &asks, Some(&viewing)).iter().map(|ask| ask.id.to_string()).collect();
+    let again = new_notices(&mut noticed, &asks, None);
+
+    assert_eq!(first, ["ask-7", "ask-9"]);
+    assert_eq!(again.iter().map(|ask| ask.id.to_string()).collect::<Vec<_>>(), ["ask-8"]);
+    assert!(new_notices(&mut noticed, &asks, None).is_empty());
+}
+
+#[test]
+fn the_time_left_is_a_share_that_shrinks_to_nothing() {
+    let started = at("2026-01-05T09:00:00Z");
+
+    assert!((share_left(started, 600_000, started) - 1.0).abs() < f64::EPSILON);
+    assert!((share_left(started, 600_000, at("2026-01-05T09:05:00Z")) - 0.5).abs() < f64::EPSILON);
+    assert!(share_left(started, 600_000, at("2026-01-05T10:00:00Z")).abs() < f64::EPSILON);
+    assert!(share_left(started, 0, started).abs() < f64::EPSILON);
+}
+
+#[test]
+fn the_time_left_is_drawn_as_a_bar_on_the_apps_clock_with_no_count_of_seconds() {
+    let world = FakeWorld::new();
+    let clock: Arc<dyn Clock> = world.world.clock.clone();
+    let entry = TimeLeft { started_at: FakeWorld::START, ms: 600_000 };
+    world.clock.advance(Duration::from_secs(150));
+
+    let page = render_in(ShowTimeLeft, ShowTimeLeftProps { entry }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(clock.clone()));
+
+    let meter = &page.with("data-view")[0];
+    assert_eq!(meter.attr("aria-valuenow"), Some("75"));
+    assert_eq!(meter.attr("aria-valuetext"), Some("until 2026-01-05T09:10:00Z"));
+    assert_eq!(meter.words(), "");
+}
+
+#[test]
+fn home_shows_every_askers_asks_and_an_askers_board_only_its_own() {
+    let asking = Asking { known: Data::fixture().asks, ..Asking::default() };
+
+    let ids = |asker: Option<Asker>| in_scope(asker.as_ref(), &asking).iter().map(|ask| ask.id.to_string()).collect::<Vec<_>>();
+    assert_eq!(ids(None), ["ask-7", "ask-8", "ask-9"]);
+    assert_eq!(ids(Some(Asker::Session("s-bold-finch".parse().unwrap()))), ["ask-8"]);
+    assert_eq!(ids(Some(Asker::Tendy("lander".parse().unwrap()))), ["ask-9"]);
+    assert!(ids(Some(Asker::Session("s-still-moth".parse().unwrap()))).is_empty());
+}
+
+#[test]
+fn the_asks_region_draws_a_card_per_open_ask_and_says_when_nothing_waits() {
+    let page = render(ShowAsks, ShowAsksProps { asker: None }, BoardPath::home());
+    assert_eq!(page.with("data-own")[0].attr("data-own"), Some("asks"));
+    assert_eq!(page.with("data-ask").len(), 3);
+
+    let mut quiet = Data::fixture();
+    quiet.asks.clear();
+    let page = common::render_with(AsksRegion, AsksRegionProps { asker: None }, quiet, BoardPath::home());
+    assert_eq!(page.with("data-no-asks")[0].words(), "Nothing waits on you");
+}
+
+#[test]
+fn a_drawn_ask_shows_the_live_ask_and_one_no_longer_held_says_it_was_answered_or_withdrawn() {
+    let entry = AskEntry { from: Asker::Session("s-calm-otter".parse().unwrap()), ask: id("ask-7") };
+    assert_eq!(render(ShowAsk, ShowAskProps { entry }, BoardPath::home()).with("data-ask").len(), 1);
+
+    let gone = AskEntry { from: Asker::Session("s-calm-otter".parse().unwrap()), ask: id("ask-99") };
+    assert_eq!(render(ShowAsk, ShowAskProps { entry: gone }, BoardPath::home()).words(), "This ask was answered or withdrawn");
+}

@@ -1,10 +1,11 @@
 //! A rendered page as the browser would hold it, walked from a `VirtualDom` with the app's root
-//! context: the fixture `Data` and a board path.
+//! context: the fixture `Data`, a board path and a wall clock.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
 use dioxus::prelude::*;
 use tend_view::{BoardPath, Data};
+use tend_world::FakeWorld;
 
 /// An element as the page would hold it: its tag, its attributes, its own text and its children.
 pub struct El {
@@ -42,7 +43,15 @@ pub fn render<P: Clone + 'static>(component: fn(P) -> Element, props: P, path: B
 }
 
 pub fn render_with<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath) -> El {
+    render_in(component, props, data, path, |_| {})
+}
+
+/// `render_with`, the root also given whatever contexts `provide` adds or replaces. The wall clock
+/// is a `FakeWorld`'s unless `provide` gives another.
+pub fn render_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath, provide: impl FnOnce(&VirtualDom)) -> El {
     let mut dom = VirtualDom::new_with_props(component, props);
+    dom.provide_root_context(FakeWorld::new().world.clock);
+    provide(&dom);
     let data = dom.in_scope(ScopeId::ROOT, || Signal::new(data));
     let path = dom.in_scope(ScopeId::ROOT, || Signal::new(path));
     dom.provide_root_context(data);

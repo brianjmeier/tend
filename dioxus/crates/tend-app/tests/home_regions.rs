@@ -5,7 +5,7 @@ mod common;
 
 use common::{El, render};
 use dioxus::prelude::*;
-use tend_app::catalog::code_tendies::{CodeTendies, CodeTendiesProps, TendyRow};
+use tend_app::catalog::code_tendies::{CodeTendies, CodeTendiesProps, ShowCodeTendies, TendyRow};
 use tend_app::catalog::garden_card::{GardenCard, GardenCardProps, GardenCardView, ShowGardens, ShowRoster, ShowRosterProps};
 use tend_app::catalog::health::{GroupKind, GroupRow, Health, HealthProps, HealthView, LinkRow};
 use tend_app::catalog::standup::ShowStandup;
@@ -93,13 +93,13 @@ fn the_gardens_region_draws_a_card_per_garden_and_a_roster_only_its_gardens_agen
     assert_eq!(rows, ["s-still-moth"]);
 }
 
+fn code_tendies(_: ()) -> Element {
+    rsx! { ShowCodeTendies {} }
+}
+
 #[test]
 fn code_tendies_each_name_their_state_in_one_line_read_against_now_with_a_dot_when_needed() {
-    let data = Data::fixture();
-    let now = at("2026-01-05T09:00:00Z");
-    let rows: Vec<_> = data.code_tendies.iter().map(|tendy| TendyRow::of(tendy, now)).collect();
-
-    let page = render(CodeTendies, CodeTendiesProps { rows }, BoardPath::home());
+    let page = render(code_tendies, (), BoardPath::home());
 
     let lines: Vec<_> = page.with("data-state-line").iter().map(|el| el.words()).collect();
     assert_eq!(lines, ["3 databases", "devbox unreachable for 20 min", "restarting for 2 min", "stopped for 1 h", "waiting on you"]);

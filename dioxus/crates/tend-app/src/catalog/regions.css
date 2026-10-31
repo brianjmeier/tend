@@ -61,3 +61,51 @@
 }
 
 [data-group="fault"] > span:first-child { color: var(--color-red); }
+
+[data-ask] {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  padding: calc(var(--spacing) * 3);
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+[data-ask] fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+[data-ask] [aria-pressed="true"] { outline: 2px solid var(--color-accent); }
+[data-consequence],
+[data-wait],
+[data-asker] { color: var(--color-muted); font-size: var(--text-meta); margin: 0; }
+[data-asker-gone],
+[data-refused] { color: var(--color-red); margin: 0; }
+
+[data-view="timeLeft"] {
+  height: 4px;
+  background: var(--color-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+[data-view="timeLeft"] > [data-bar] {
+  display: block;
+  height: 100%;
+  background: var(--color-amber);
+  animation-name: time-left;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes time-left { to { width: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-view="timeLeft"] > [data-bar] { animation: none; }
+}

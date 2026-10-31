@@ -4,8 +4,8 @@
 //! naming its kind, `unknown` for a draw this build cannot read, and every own region's `data-own`
 //! naming the region, so a board and its tests can tell what a region shows.
 
-mod ask;
-mod asks_region;
+pub mod ask;
+pub mod asks_region;
 mod board;
 mod card;
 mod chip;
@@ -31,7 +31,7 @@ mod setting;
 mod stack;
 pub mod standup;
 mod terminal;
-mod time_left;
+pub mod time_left;
 mod unknown;
 
 use dioxus::prelude::*;
