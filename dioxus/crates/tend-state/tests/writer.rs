@@ -285,9 +285,17 @@ fn a_key_takes_only_its_grammar() {
         assert!(tend_state::Key::parse(good).is_ok(), "{good}");
     }
     assert!(tend_state::Key::parse("a b").unwrap_err().to_string().contains("\"a b\""));
-    for bad in ["", "/front", "trail/", "a//b", "a b", "a\nb", "ü", &"k".repeat(257)] {
+    for bad in ["", "/front", "trail/", "a//b", "a b", "a\nb", "ü"] {
         assert!(tend_state::Key::parse(bad).is_err(), "{bad:?}");
     }
+}
+
+#[test]
+fn a_key_holds_a_gardens_choice_of_the_longest_setting_and_not_one_byte_more() {
+    let longest = format!("settings/gardens/{}/{}", "g".repeat(128), "s".repeat(134));
+    assert_eq!(longest.len(), 280);
+    assert!(tend_state::Key::parse(&longest).is_ok());
+    assert!(tend_state::Key::parse(&format!("{longest}s")).is_err());
 }
 
 #[tokio::test]

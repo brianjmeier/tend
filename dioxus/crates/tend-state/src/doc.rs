@@ -21,7 +21,15 @@ impl fmt::Display for Revision {
     }
 }
 
-/// A part's name: `/`-separated segments of ASCII letters, digits and `-_.:@`, at most 256 long.
+/// The most bytes an id holds under C2's grammar, and a setting id, which holds `fence.` more.
+const LONGEST_ID: usize = 128;
+const LONGEST_SETTING_ID: usize = LONGEST_ID + "fence.".len();
+
+/// The longest key a module builds: D13's garden choice, `settings/gardens/<garden>/<setting>`.
+const LONGEST_KEY: usize = "settings/gardens/".len() + LONGEST_ID + "/".len() + LONGEST_SETTING_ID;
+
+/// A part's name: `/`-separated segments of ASCII letters, digits and `-_.:@`, at most
+/// [`LONGEST_KEY`] long.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key(String);
 
@@ -39,7 +47,7 @@ impl std::error::Error for KeyError {}
 impl Key {
     pub fn parse(text: &str) -> Result<Key, KeyError> {
         let segment = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:@".contains(&b));
-        match text.len() <= 256 && text.split('/').all(segment) {
+        match text.len() <= LONGEST_KEY && text.split('/').all(segment) {
             true => Ok(Key(text.to_owned())),
             false => Err(KeyError(text.to_owned())),
         }
