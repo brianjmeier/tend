@@ -12,7 +12,7 @@ use futures::FutureExt;
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Pinned, Setup};
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, TurnEvent, WindowName};
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
-use tend_sdk::{SessionLookup, SessionRef};
+use tend_sdk::{Held, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
 use tend_state::Writer;
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
@@ -345,7 +345,9 @@ async fn a_minted_or_renamed_callsign_never_starts_with_s_dash_so_find_never_rea
     let as_an_id = bench.sessions.rename(&ids[0], ids[1].as_str()).await;
     let shaped = bench.sessions.rename(&ids[0], "s-elsewhere").await;
     let taken = bench.sessions.rename(&ids[0], &bench.view(&ids[2]).callsign).await;
+    let unnamed = [bench.sessions.rename(&ids[0], "").await, bench.sessions.rename(&ids[0], "quiet otter").await];
     let renamed = bench.sessions.rename(&ids[0], "quiet-otter-x").await;
+    assert!(unnamed.iter().all(|answer| matches!(answer, Err(Refused::Invalid(_)))), "{unnamed:?}");
 
     let callsigns: Vec<String> = ids.iter().map(|id| bench.view(id).callsign).collect();
     assert!(callsigns.iter().all(|callsign| !callsign.starts_with("s-")), "{callsigns:?}");
@@ -461,6 +463,63 @@ async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachabl
     assert!(matches!(bench.terminal.attach(&pane).await, Err(PaneFault::Gone(_))));
 }
 
+// A contract pin: callsign.ts mints a session's word pair from its id, and a session ported from it
+// keeps the name people know it by; the pairs it mints for these ids are the contract.
+#[tokio::test]
+async fn a_callsign_is_the_word_pair_callsign_ts_mints_for_the_same_id() {
+    let bench = Bench::new().await;
+    let mut minted = Vec::new();
+    for _ in 0..3 {
+        let id = bench.spawn(coder("work")).await;
+        minted.push((id.to_string(), bench.view(&id).callsign));
+    }
+
+    let as_ts_mints = [("s-id-1", "sleek-fox"), ("s-id-2", "keen-gecko"), ("s-id-3", "clever-gopher")];
+    assert_eq!(minted, as_ts_mints.map(|(id, callsign)| (id.to_owned(), callsign.to_owned())));
+}
+
+#[tokio::test]
+async fn a_sweep_frees_what_it_can_and_the_archive_holds_only_what_stayed() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let spec = || PaneSpec { name: "work".to_owned(), command: Command::new("/bin/agent", "/") };
+    let (first, second) = (bench.terminal.open(spec()).await.unwrap(), bench.terminal.open(spec()).await.unwrap());
+    for pane in [&first, &second] {
+        bench.sessions.hold(&id, Holding::Pane(pane.clone())).await.unwrap();
+        bench.terminal.refuse_close("zellij is not running");
+    }
+    bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
+    bench.terminal.refuse_close("zellij is still not running");
+
+    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+
+    assert_eq!(swept.kept.iter().map(|(_, kept)| kept.holding.clone()).collect::<Vec<_>>(), vec![Holding::Pane(first.clone())]);
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Pane(first)]);
+    assert!(matches!(bench.terminal.attach(&second).await, Err(PaneFault::Gone(_))));
+}
+
+#[tokio::test]
+async fn a_turn_end_moves_a_session_back_home_once_its_rung_frees() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let resets = after(bench.now(), Duration::from_hours(1));
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: Some(resets) }));
+    settle().await;
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+    assert_eq!(bench.view(&id).route, second());
+
+    bench.fake.clock.advance(Duration::from_hours(3));
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+
+    let view = bench.view(&id);
+    assert_eq!((view.route, view.left_from), (first(), None));
+    assert_eq!(bench.turns.switches(), vec![(id.clone(), second()), (id, first())]);
+}
+
 #[tokio::test]
 async fn ending_a_session_has_the_models_forget_it() {
     let bench = Bench::new().await;
@@ -501,6 +560,44 @@ async fn an_orphan_worktree_is_freed_by_the_one_sweep_and_a_live_sessions_is_kep
 
     assert_eq!((swept.kept, swept.unread), (Vec::new(), None));
     assert_eq!(bench.worktrees.held().await.unwrap(), vec![held]);
+}
+
+#[tokio::test]
+async fn a_dirty_worktree_stays_held_by_its_ended_session_and_each_sweep_names_it_once_with_its_reason() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let wt = bench.worktrees.checkout(&id, CheckoutSpec { remote: remote(), branch: Branch::parse("feature").unwrap() }).await.unwrap();
+    bench.sessions.hold(&id, Holding::Worktree(wt.clone())).await.unwrap();
+    bench.repo.touch(&wt.path).unwrap();
+
+    let ended = bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
+    let swept = bench.sessions.sweep(after(bench.now(), 30 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+
+    assert!(matches!(&ended, Ended::Archived { kept } if kept.len() == 1 && kept[0].holding == Holding::Worktree(wt.clone())), "{ended:?}");
+    assert_eq!(
+        swept.kept.iter().map(|(owner, kept)| (owner.clone(), kept.holding.clone())).collect::<Vec<_>>(),
+        vec![(id.clone(), Holding::Worktree(wt.clone()))]
+    );
+    assert!(swept.kept[0].1.why.contains("Dirty"), "{:?}", swept.kept);
+    assert_eq!(swept.removed, Vec::new(), "an archive that still holds a worktree is kept past its window");
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Worktree(wt)]);
+}
+
+#[tokio::test]
+async fn owner_state_names_each_live_sessions_worktree_and_repository_and_nothing_an_ended_one_held() {
+    let bench = Bench::new().await;
+    let (live, ended) = (bench.spawn(coder("work")).await, bench.spawn(coder("done")).await);
+    for (id, branch) in [(&live, "one"), (&ended, "two")] {
+        let wt = bench.worktrees.checkout(id, CheckoutSpec { remote: remote(), branch: Branch::parse(branch).unwrap() }).await.unwrap();
+        bench.sessions.hold(id, Holding::Worktree(wt)).await.unwrap();
+    }
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+
+    let owners = bench.sessions.owner_state();
+
+    let folder = Held::Folder(PathBuf::from(format!("/home/tend/worktrees/{live}")));
+    assert!(owners.holds(&live, &folder) && owners.holds(&live, &Held::Repository(remote().to_string())), "{owners:?}");
+    assert_eq!(owners.held.keys().collect::<Vec<_>>(), vec![&live]);
 }
 
 // traces: D11 not "KI-6 (UPK-117): a session verb run on the wrong machine"

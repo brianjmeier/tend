@@ -503,7 +503,6 @@ impl Sessions {
                 let to = table::next(record.state, EventKind::Ended).ok_or(Refused::Illegal { from: record.state, event: EventKind::Ended })?;
                 record.holdings.retain(|held| !freed.contains(&held));
                 record.state = to;
-                record.version += 1;
                 record.ended = Some(now);
                 record.ending = Some(why);
                 let row = Row {
@@ -552,7 +551,8 @@ impl Sessions {
                         for key in [kept::ended(&id)?, kept::archive(&id)?, kept::brief(&id)?] {
                             doc.remove(&key);
                         }
-                    } else if stayed.len() < record.holdings.len() {
+                    } else {
+                        // Unchanged, the part is not written again.
                         let mut kept = (*record).clone();
                         kept.holdings.retain(|held| stayed.iter().any(|(stays, _)| stays == held));
                         doc.put(kept::archive(&id)?, kept)?;
