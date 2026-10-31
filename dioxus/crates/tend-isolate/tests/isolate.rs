@@ -12,10 +12,13 @@ use futures::{AsyncBufReadExt, AsyncWriteExt, FutureExt};
 use serde_json::{Value, json};
 use tend_isolate::{CALLS, CPU_SECONDS, Confine, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, MEMORY_KIB, QUIET, SOURCE_BYTES, Source, StepId};
 use tend_sdk::testing::{FakeLookup, FakeRoster};
-use tend_sdk::world::{FakeWorld, PipedProgram, Script};
+use tend_sdk::world::{Command, FakeWorld, PipedProgram, Script};
 use tend_sdk::{Answer, BoxFuture, Brief, Done, GardenId, MachineId, RefusalKind, RosterEntry, ScarfId, SessionId, ToolId, WorkState};
 
 const BUN: &str = "/nix/store/bun/bin/bun";
+const BWRAP: &str = "/nix/store/bwrap/bin/bwrap";
+const GLIBC: &str = "/nix/store/glibc/lib";
+const FILTER: &str = "/nix/store/filter/no-fork.bpf";
 
 /// Every call the child made, in order, and the `agent()` answers a test holds back.
 #[derive(Default)]
@@ -69,10 +72,39 @@ fn world() -> World {
     world_on(fake)
 }
 
-/// The isolate on `fake`, with the session `s-mira` on the roster.
+/// The isolate on `fake` under Seatbelt, with the session `s-mira` on the roster.
 fn world_on(fake: FakeWorld) -> World {
-    let isolate = Isolate::new(fake.world.clone(), PathBuf::from(BUN), roster());
+    confined(fake, Confine::Seatbelt)
+}
+
+fn confined(fake: FakeWorld, confine: Confine) -> World {
+    let isolate = Isolate::new(fake.world.clone(), PathBuf::from(BUN), confine, roster());
     World { fake, isolate, api: Arc::new(Recorded::default()) }
+}
+
+fn bwrap(filter: &str) -> Confine {
+    Confine::Bwrap { bwrap: PathBuf::from(BWRAP), closure: vec![PathBuf::from(GLIBC)], seccomp: PathBuf::from(filter) }
+}
+
+/// The command the isolate started under `confine` for a run that answers at once.
+async fn started_under(confine: Confine) -> Command {
+    let fake = FakeWorld::new();
+    fake.processes.script("/bin/sh", Script::Runs);
+    let w = confined(fake, confine);
+    let child = async {
+        let mut child = Child::started(&w).await;
+        child.heard().await;
+        child.say(json!({ "t": "done", "ok": true, "value": 0 })).await;
+    };
+    let (_, ()) = futures::join!(run(&w, "return 0"), child);
+    let [started] = w.fake.processes.ran().try_into().unwrap();
+    started
+}
+
+/// The words between the shell's own and bun: the sandbox the child runs inside.
+fn wrapper(started: &Command) -> &[String] {
+    let bun_at = started.args.iter().rposition(|arg| arg == BUN).expect("bun is run");
+    &started.args[3..bun_at]
 }
 
 fn roster() -> Arc<FakeLookup> {
@@ -148,53 +180,61 @@ async fn the_isolate_starts_the_bun_it_was_given_through_the_worlds_processes_wi
 // traces: D30 keep "it runs under the OS sandbox"
 #[tokio::test]
 async fn the_child_runs_under_the_os_sandbox_with_caps_set_before_it() {
-    let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "done", "ok": true, "value": 0 })).await;
-    };
-    let (_, ()) = futures::join!(run(&w, "return 0"), child);
+    for confine in [Confine::Seatbelt, bwrap(FILTER)] {
+        let started = started_under(confine).await;
 
-    let [started] = w.fake.processes.ran().try_into().unwrap();
-    assert_eq!(started.program, PathBuf::from("/bin/sh"));
-    assert_eq!(started.args.first().map(String::as_str), Some("-c"));
-    let script = &started.args[1];
-    assert!(script.contains(&format!("ulimit -t {CPU_SECONDS}")), "{script}");
-    assert!(script.contains(&format!("ulimit -v {MEMORY_KIB}")), "{script}");
-    assert!(script.contains(r#"exec "$@""#), "{script}");
-
-    let bun_at = started.args.iter().position(|arg| arg == BUN).expect("bun is run");
-    let wrapper = &started.args[3..bun_at];
-    assert!(!wrapper.is_empty(), "the sandbox runs before bun, not bun directly: {:?}", started.args);
-    match Confine::host() {
-        Confine::Seatbelt => {
-            assert_eq!(wrapper.first().map(String::as_str), Some("/usr/bin/sandbox-exec"));
-            assert!(wrapper.iter().any(|arg| arg.contains("(deny default)")), "{wrapper:?}");
-        }
-        Confine::Bwrap => {
-            assert_eq!(wrapper.first().map(String::as_str), Some("bwrap"));
-            assert!(wrapper.iter().any(|arg| arg == "--unshare-all"), "{wrapper:?}");
-        }
+        assert_eq!(started.program, PathBuf::from("/bin/sh"));
+        assert_eq!(started.args.first().map(String::as_str), Some("-c"));
+        let script = &started.args[1];
+        assert!(script.contains(&format!("ulimit -t {CPU_SECONDS}")), "{script}");
+        assert!(script.contains(&format!("ulimit -v {MEMORY_KIB}")), "{script}");
+        assert!(script.contains(r#"exec "$@""#), "{script}");
+        assert!(!wrapper(&started).is_empty(), "the sandbox runs before bun, not bun directly: {:?}", started.args);
     }
 }
 
 // traces: D30 keep "it runs under the OS sandbox"
-#[test]
-fn both_sandboxes_deny_by_default_and_let_only_bun_run() {
-    let bun = "/nix/store/bun/bin/bun";
-    let seatbelt = Confine::Seatbelt.wrap(bun);
+#[tokio::test]
+async fn seatbelt_denies_by_default_and_lets_only_bun_run() {
+    let started = started_under(Confine::Seatbelt).await;
+
+    let seatbelt = wrapper(&started);
     assert_eq!(seatbelt.first().map(String::as_str), Some("/usr/bin/sandbox-exec"));
     let profile = seatbelt.last().expect("a profile");
     assert!(profile.contains("(deny default)"), "{profile}");
-    assert!(profile.contains(&format!("process-exec* (literal {bun:?})")), "{profile}");
-    assert!(!profile.contains("(allow network"), "no network is allowed: {profile}");
+    assert!(profile.contains(&format!("process-exec* (literal {BUN:?})")), "{profile}");
+    assert!(!profile.contains("network"), "no network is allowed: {profile}");
+    assert!(!profile.contains("process-fork"), "no child process is allowed: {profile}");
+    assert!(!profile.contains("file-write"), "no file is written: {profile}");
+}
 
-    let bwrap = Confine::Bwrap.wrap(bun);
-    assert_eq!(bwrap.first().map(String::as_str), Some("bwrap"));
-    assert!(bwrap.iter().any(|arg| arg == "--unshare-all"), "{bwrap:?}");
-    assert!(bwrap.windows(2).any(|w| w == ["--ro-bind", bun]), "bun is the only file, read-only: {bwrap:?}");
-    assert!(bwrap.iter().any(|arg| arg == "--seccomp"), "a seccomp filter blocks new processes: {bwrap:?}");
+// traces: D30 keep "it runs under the OS sandbox"
+#[tokio::test]
+async fn bubblewrap_binds_only_buns_own_closure_read_only_and_hands_its_seccomp_filter_on_fd_3() {
+    let started = started_under(bwrap(FILTER)).await;
+
+    let bwrap = wrapper(&started);
+    assert_eq!(bwrap.first().map(String::as_str), Some(BWRAP));
+    assert!(bwrap.iter().any(|arg| arg == "--unshare-all"), "no network, a fresh process tree: {bwrap:?}");
+    assert!(bwrap.windows(2).any(|pair| pair == ["--cap-drop", "ALL"]), "{bwrap:?}");
+    let bound: Vec<Vec<&str>> = bwrap
+        .windows(3)
+        .filter(|three| three[0].ends_with("bind") || three[0] == "--dev" || three[0] == "--proc" || three[0] == "--tmpfs")
+        .map(|three| three.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(bound, [["--ro-bind", BUN, BUN], ["--ro-bind", GLIBC, GLIBC]], "bun and its closure are the only files, read-only: {bwrap:?}");
+    assert!(!bwrap.iter().any(|arg| arg.starts_with("--share")), "nothing is shared back: {bwrap:?}");
+    assert!(bwrap.windows(2).any(|pair| pair == ["--seccomp", "3"]), "{bwrap:?}");
+    assert!(started.args[1].ends_with(&format!(r#"exec "$@" 3<'{FILTER}'"#)), "the filter is read on fd 3: {}", started.args[1]);
+}
+
+// traces: D30 keep "it runs under the OS sandbox"
+#[tokio::test]
+async fn a_filter_path_that_would_break_out_of_the_shell_stays_one_quoted_word() {
+    let started = started_under(bwrap("/nix/store/x'; touch /tmp/owned; '")).await;
+
+    let script = &started.args[1];
+    assert!(script.ends_with(r#"exec "$@" 3<'/nix/store/x'\''; touch /tmp/owned; '\'''"#), "{script}");
 }
 
 #[tokio::test]
@@ -407,11 +447,11 @@ async fn dropping_a_run_ends_its_child() {
 /// deterministic script: steps in parallel, a phase, a tool call and a pipeline, in a realm that
 /// reaches nothing of Bun's.
 #[tokio::test]
-#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine"]
+#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine, under Seatbelt on macOS"]
 async fn the_real_bun_runs_a_tiny_script_through_the_shim() {
     let world = tend_sdk::world::World::real();
     let bun = world.env.var("TEND_BUN").expect("TEND_BUN names the Bun to run");
-    let isolate = Isolate::new(world, PathBuf::from(bun), roster());
+    let isolate = Isolate::new(world, PathBuf::from(bun), Confine::Seatbelt, roster());
     let api = Arc::new(Recorded::default());
     let script = r#"
         phase("build");
@@ -436,11 +476,11 @@ async fn the_real_bun_runs_a_tiny_script_through_the_shim() {
 /// which is why the realm alone cannot be trusted.
 // traces: D30 keep "it runs under the OS sandbox"
 #[tokio::test]
-#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine"]
+#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine, under Seatbelt on macOS"]
 async fn code_that_escapes_the_realm_reaches_nothing_but_isolate_api() {
     let world = tend_sdk::world::World::real();
     let bun = world.env.var("TEND_BUN").expect("TEND_BUN names the Bun to run");
-    let isolate = Isolate::new(world, PathBuf::from(bun), roster());
+    let isolate = Isolate::new(world, PathBuf::from(bun), Confine::Seatbelt, roster());
     let api = Arc::new(Recorded::default());
     let escape = r#"
         let host;

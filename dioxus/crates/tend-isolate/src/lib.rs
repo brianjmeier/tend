@@ -37,28 +37,51 @@ const SHIM: &str = include_str!("shim.js");
 /// The OS sandbox the child runs inside: no network, no file beyond its own program and its two
 /// pipes, no child processes. Seatbelt on macOS, bubblewrap with seccomp on Linux. The sandbox, not
 /// the JS realm, is the boundary: code that escapes the realm still reaches nothing but
-/// [`IsolateApi`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// [`IsolateApi`]. R2 picks it for the machine, resolving bubblewrap's paths from the flake beside
+/// bun.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Confine {
     Seatbelt,
-    Bwrap,
+    Bwrap {
+        /// The `bwrap` program.
+        bwrap: PathBuf,
+        /// Every path of bun's runtime closure (its libraries), each bound read-only.
+        closure: Vec<PathBuf>,
+        /// The compiled seccomp program that refuses a new process (`fork`, `vfork`, a `clone`
+        /// that is no thread).
+        seccomp: PathBuf,
+    },
 }
 
 impl Confine {
-    /// The sandbox this machine runs the child under.
-    #[must_use]
-    pub fn host() -> Confine {
-        if cfg!(target_os = "macos") { Confine::Seatbelt } else { Confine::Bwrap }
+    /// The shell's redirections after `exec "$@"`: bubblewrap reads its seccomp program on fd 3.
+    fn redirect(&self) -> String {
+        match self {
+            Confine::Seatbelt => String::new(),
+            Confine::Bwrap { seccomp, .. } => format!(" 3<{}", quoted(&seccomp.to_string_lossy())),
+        }
     }
 
     /// The words that, placed before `bun`, run it confined.
-    #[must_use]
-    pub fn wrap(self, bun: &str) -> Vec<String> {
+    fn wrap(&self, bun: &str) -> Vec<String> {
         match self {
             Confine::Seatbelt => vec!["/usr/bin/sandbox-exec".to_owned(), "-p".to_owned(), seatbelt(bun)],
-            Confine::Bwrap => bwrap(bun),
+            Confine::Bwrap { bwrap, closure, .. } => {
+                let mut words = vec![bwrap.to_string_lossy().into_owned()];
+                words.extend(["--unshare-all", "--new-session", "--die-with-parent", "--cap-drop", "ALL"].map(str::to_owned));
+                for path in std::iter::once(bun.to_owned()).chain(closure.iter().map(|path| path.to_string_lossy().into_owned())) {
+                    words.extend(["--ro-bind".to_owned(), path.clone(), path]);
+                }
+                words.extend(["--seccomp", "3"].map(str::to_owned));
+                words
+            }
         }
     }
+}
+
+/// `text` as one single-quoted shell word.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 /// A Seatbelt profile that denies everything, then lets the child only map and run `bun`, read the
@@ -69,17 +92,6 @@ fn seatbelt(bun: &str) -> String {
     format!(
         "(version 1)(deny default)(allow process-exec* (literal {bun:?}))(allow file-map-executable)(allow file-read-data (literal \"/\"))(allow sysctl-read)"
     )
-}
-
-/// The bubblewrap words: a child in fresh namespaces (network unshared, so no network), `bun` bound
-/// read-only as its only file, every capability dropped, dying with Tend. The seccomp filter that
-/// refuses `clone`, `fork` and `execve` is passed by the runtime on fd 10 (`--seccomp 10`); until
-/// C3's `Command` can carry that fd, this branch is unverified (see the hand-back).
-fn bwrap(bun: &str) -> Vec<String> {
-    ["bwrap", "--unshare-all", "--new-session", "--die-with-parent", "--cap-drop", "ALL", "--ro-bind", bun, bun, "--seccomp", "10"]
-        .iter()
-        .map(|word| (*word).to_owned())
-        .collect()
 }
 
 /// The body of an `async function`, in strict JavaScript, at most `SOURCE_BYTES` long.
@@ -164,12 +176,13 @@ fn refused(kind: RefusalKind, why: String) -> Answer {
 pub struct Isolate {
     world: World,
     bun: PathBuf,
+    confine: Confine,
     sessions: Arc<dyn SessionLookup>,
 }
 
 impl Isolate {
-    pub fn new(w: World, bun: PathBuf, sessions: Arc<dyn SessionLookup>) -> Isolate {
-        Isolate { world: w, bun, sessions }
+    pub fn new(w: World, bun: PathBuf, confine: Confine, sessions: Arc<dyn SessionLookup>) -> Isolate {
+        Isolate { world: w, bun, confine, sessions }
     }
 
     /// Runs `src` as the session `s`, every call it makes going through `api`. Dropping the run
@@ -179,9 +192,9 @@ impl Isolate {
             return IsolateAnswer::Refused(Refusal { kind: RefusalKind::Gone, why: format!("the session {s} is not on the roster, so its code does not run") });
         }
         let bun = self.bun.to_string_lossy().into_owned();
-        let script = format!("ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KIB} 2>/dev/null; exec \"$@\"");
+        let script = format!("ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KIB} 2>/dev/null; exec \"$@\"{}", self.confine.redirect());
         let mut argv = vec!["-c".to_owned(), script, "isolate".to_owned()];
-        argv.extend(Confine::host().wrap(&bun));
+        argv.extend(self.confine.wrap(&bun));
         argv.extend([bun, "-e".to_owned(), SHIM.to_owned()]);
         let cmd = Command::new("/bin/sh", "/").args(argv);
         let Piped { group: _child, mut input, output } = match self.world.processes.pipe(cmd).await {
