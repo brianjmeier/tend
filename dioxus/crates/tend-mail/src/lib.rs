@@ -5,7 +5,6 @@
 //! one delivery finds is one `Readiness`, matched once: no retry loop (KI-2). A hold that sticks past
 //! `STUCK` tells each sender waiting on it, once.
 
-use std::cmp::Reverse;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,11 +16,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_link::{Link, Links, Request};
 use tend_programs::{BoxFuture, Hand, SessionId, TurnEvent, TurnEvents};
-use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind};
-use tend_sdk::{Roster, SessionLookup, SessionRef};
+use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, closest};
+use tend_sdk::{SessionLookup, SessionRef};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tend_world::World;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 
 pub use tend_turns::Wait as WaitReason;
 
@@ -45,7 +44,7 @@ impl Message {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GoneReason {
-    /// The roster listed the session and lists it no more.
+    /// The sessions' owner says the session has ended.
     Ended,
     /// Its program ended, so its conversation takes no more words.
     ProgramEnded,
@@ -80,10 +79,6 @@ pub struct Mail {
     conversations: Conversations,
     links: Links,
     w: World,
-    /// Every id the roster has listed, so one it no longer lists reads as ended.
-    /// shortcut: kept in memory since this daemon started, so a session that ended before it reads
-    /// as unknown; upgrade when C5's `SessionLookup` says whether an id ended.
-    seen: Arc<Mutex<BTreeSet<SessionId>>>,
     /// Each key home mail reached this machine with, and its answer once delivered.
     /// shortcut: every key since the daemon started; bound it when home mail is heavy.
     delivered: Mutex<BTreeMap<String, Option<Answer>>>,
@@ -96,10 +91,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
     Answer::Refused(Refusal { kind, why })
-}
-
-fn ids(roster: &Roster) -> impl Iterator<Item = SessionId> + '_ {
-    roster.entries.iter().map(|entry| entry.id.clone())
 }
 
 fn waiting(wait: WaitReason) -> &'static str {
@@ -138,18 +129,15 @@ impl Mail {
     /// `conversations` is this machine's, which mail for its sessions goes into; `links` reach the
     /// machines whose sessions it forwards to.
     pub fn new(sessions: Arc<dyn SessionLookup>, conversations: Conversations, links: Links, w: World) -> Mail {
-        let roster = sessions.watch();
-        let seen = Arc::new(Mutex::new(ids(&roster.borrow()).collect()));
         let (notes, heard) = mpsc::unbounded_channel();
-        let watcher = Watcher { conversations: conversations.clone(), w: w.clone(), seen: seen.clone(), owed: BTreeMap::new(), holds: 0 };
-        tokio::spawn(watcher.run(heard, conversations.subscribe(), roster));
-        Mail { sessions, conversations, links, w, seen, delivered: Mutex::default(), notes }
+        let watcher = Watcher { conversations: conversations.clone(), w: w.clone(), owed: BTreeMap::new(), holds: 0 };
+        tokio::spawn(watcher.run(heard, conversations.subscribe()));
+        Mail { sessions, conversations, links, w, delivered: Mutex::default(), notes }
     }
 
     /// Mails `to`, by id or callsign, wherever it is hosted.
     pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer {
         let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return self.missing(&to) };
-        lock(&self.seen).insert(entry.id.clone());
         let words = format!("Mail from {}:\n\n{}", self.name_of(&from), m.body);
         let link = self.links.borrow().get(&entry.host).cloned();
         match link {
@@ -195,17 +183,14 @@ impl Mail {
         }
     }
 
-    /// An address the roster does not list: ended when it once did, else unknown, with the live
-    /// sessions closest to it.
+    /// An address the roster does not list: ended when the sessions' owner says so, else unknown,
+    /// with the live sessions closest to it.
     fn missing(&self, to: &SessionId) -> Answer {
-        if lock(&self.seen).contains(to) {
+        if self.sessions.ended(&SessionRef::from(to)) {
             return answer(to, Readiness::Gone(GoneReason::Ended));
         }
         let roster = self.sessions.watch().borrow().clone();
-        let shared = |other: &str| to.as_str().chars().zip(other.chars()).take_while(|(a, b)| a == b).count();
-        let mut live: Vec<&str> = roster.entries.iter().map(|entry| entry.id.as_str()).collect();
-        live.sort_by_key(|other| Reverse(shared(other)));
-        let closest = live.into_iter().take(3).map(str::to_owned).collect();
+        let closest = closest(to.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
         refused(RefusalKind::Unknown { closest }, format!("no session is called {to}"))
     }
 
@@ -238,12 +223,10 @@ struct Owed {
     hold: Option<(u64, WaitReason)>,
 }
 
-/// Watches the roster for ids and the turns of sessions owed mail, and tells senders of a hold
-/// that sticks.
+/// Watches the turns of sessions owed mail, and tells senders of a hold that sticks.
 struct Watcher {
     conversations: Conversations,
     w: World,
-    seen: Arc<Mutex<BTreeSet<SessionId>>>,
     owed: BTreeMap<SessionId, Owed>,
     holds: u64,
 }
@@ -251,12 +234,7 @@ struct Watcher {
 type Sticking = BoxFuture<'static, (SessionId, u64)>;
 
 impl Watcher {
-    async fn run(
-        mut self,
-        mut notes: mpsc::UnboundedReceiver<Note>,
-        mut events: BoxStream<'static, (SessionId, TurnEvent)>,
-        mut roster: watch::Receiver<Arc<Roster>>,
-    ) {
+    async fn run(mut self, mut notes: mpsc::UnboundedReceiver<Note>, mut events: BoxStream<'static, (SessionId, TurnEvent)>) {
         let mut sticking = FuturesUnordered::new();
         loop {
             tokio::select! {
@@ -267,7 +245,6 @@ impl Watcher {
                     Some(Note::Held { to, wait }) => sticking.extend(self.hold(&to, wait)),
                 },
                 Some((s, event)) = events.next() => sticking.extend(self.heard(&s, &event)),
-                Ok(()) = roster.changed() => lock(&self.seen).extend(ids(&roster.borrow_and_update())),
                 Some((s, hold)) = sticking.next() => self.stuck(&s, hold).await,
             }
         }

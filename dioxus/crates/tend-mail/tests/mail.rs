@@ -326,6 +326,23 @@ async fn mail_to_an_id_no_live_session_holds_is_refused_the_same_way_every_time(
 }
 
 #[tokio::test]
+async fn mail_to_a_session_that_ended_before_this_daemon_started_is_refused_as_gone_by_id_or_callsign() {
+    let roster = FakeRoster::new(Vec::new());
+    let before = Daemon::new("home", roster.clone(), watch::channel(BTreeMap::new()).1);
+    roster.put(before.entry("s-old-crow", "old-crow", &before.name));
+    roster.remove(&id("s-old-crow"));
+    let d = Daemon::new("home", roster, watch::channel(BTreeMap::new()).1);
+    let sender = d.session("s-bold-finch", "bold-finch").await;
+
+    let by_id = d.send(&sender, &id("s-old-crow"), "the plan is ready").await;
+    let by_callsign = d.send(&sender, &id("old-crow"), "the plan is ready").await;
+
+    assert_eq!(kind(&by_id), Some(&RefusalKind::Gone), "{by_id:?}");
+    assert_eq!(kind(&by_callsign), Some(&RefusalKind::Gone), "{by_callsign:?}");
+    assert_eq!(d.handed("the plan is ready"), 0);
+}
+
+#[tokio::test]
 async fn mail_reaches_a_session_named_by_its_callsign() {
     let d = Daemon::alone("home");
     let sender = d.session("s-bold-finch", "bold-finch").await;
