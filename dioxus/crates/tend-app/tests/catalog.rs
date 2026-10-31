@@ -2,9 +2,11 @@
 
 use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
 use dioxus::prelude::*;
-use tend_app::catalog::{Show, ShowProps};
-use tend_view::{BoardPath, Data};
-use tend_wire::next::{Card, List, Row, Stack, View};
+use tend_app::board::{Board, BoardProps};
+use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
+use tend_view::fixture::templates;
+use tend_view::{BoardPath, Data, Filled, Own, Shown};
+use tend_wire::next::{Card, Heading, List, Row, Stack, View};
 
 const VIEWS: &str = include_str!("../../tend-wire/fixtures/next/view.json");
 
@@ -31,48 +33,82 @@ fn rendered(mut dom: VirtualDom) -> VirtualDom {
     dom
 }
 
+/// The values of every `mark` attribute `dom` rendered, in document order.
+fn marks(dom: &VirtualDom, mark: &str) -> Vec<String> {
+    let mut marks = Vec::new();
+    walk(dom, dom.base_scope().root_node(), mark, &mut marks);
+    marks
+}
+
 fn kinds(dom: &VirtualDom) -> Vec<String> {
-    let mut kinds = Vec::new();
-    walk(dom, dom.base_scope().root_node(), &mut kinds);
-    kinds
+    marks(dom, "data-view")
 }
 
 fn shown(view: View) -> Vec<String> {
     kinds(&rendered(VirtualDom::new_with_props(Show, ShowProps { view })))
 }
 
-fn walk(dom: &VirtualDom, vnode: &VNode, kinds: &mut Vec<String>) {
-    vnode.template.roots.iter().for_each(|root| node(dom, vnode, root, kinds));
+fn walk(dom: &VirtualDom, vnode: &VNode, mark: &str, marks: &mut Vec<String>) {
+    vnode.template.roots.iter().for_each(|root| node(dom, vnode, root, mark, marks));
 }
 
-fn node(dom: &VirtualDom, vnode: &VNode, at: &TemplateNode, kinds: &mut Vec<String>) {
+fn node(dom: &VirtualDom, vnode: &VNode, at: &TemplateNode, mark: &str, marks: &mut Vec<String>) {
     match at {
         TemplateNode::Element { attrs, children, .. } => {
-            kinds.extend(attrs.iter().flat_map(|attr| marked(vnode, attr)));
-            children.iter().for_each(|child| node(dom, vnode, child, kinds));
+            marks.extend(attrs.iter().flat_map(|attr| marked(vnode, attr, mark)));
+            children.iter().for_each(|child| node(dom, vnode, child, mark, marks));
         }
         TemplateNode::Text { .. } => {}
         TemplateNode::Dynamic { id } => match &vnode.dynamic_nodes[*id] {
-            DynamicNode::Component(component) => walk(dom, component.mounted_scope(*id, vnode, dom).unwrap().root_node(), kinds),
-            DynamicNode::Fragment(nodes) => nodes.iter().for_each(|nested| walk(dom, nested, kinds)),
+            DynamicNode::Component(component) => walk(dom, component.mounted_scope(*id, vnode, dom).unwrap().root_node(), mark, marks),
+            DynamicNode::Fragment(nodes) => nodes.iter().for_each(|nested| walk(dom, nested, mark, marks)),
             DynamicNode::Text(_) | DynamicNode::Placeholder(_) => {}
         },
     }
 }
 
-fn marked(vnode: &VNode, attr: &TemplateAttribute) -> Vec<String> {
+fn marked(vnode: &VNode, attr: &TemplateAttribute, mark: &str) -> Vec<String> {
     match attr {
-        TemplateAttribute::Static { name, value, .. } if *name == "data-view" => vec![value.to_string()],
+        TemplateAttribute::Static { name, value, .. } if *name == mark => vec![value.to_string()],
         TemplateAttribute::Static { .. } => Vec::new(),
         TemplateAttribute::Dynamic { id } => vnode.dynamic_attrs[*id]
             .iter()
-            .filter(|attr| attr.name == "data-view")
+            .filter(|attr| attr.name == mark)
             .filter_map(|attr| match &attr.value {
                 AttributeValue::Text(text) => Some(text.clone()),
                 _ => None,
             })
             .collect(),
     }
+}
+
+/// The mark each own region's component carries. The match is exhaustive, so a new region fails
+/// to build here until this test draws it.
+fn own_mark(own: &Own) -> &'static str {
+    match own {
+        Own::Standup => "standup",
+        Own::Gardens => "gardens",
+        Own::CodeTendies => "codeTendies",
+        Own::Asks(_) => "asks",
+        Own::Roster(_) => "roster",
+        Own::Header(_) => "header",
+        Own::Log(_) => "log",
+    }
+}
+
+/// Each own region, resolved to what the fixture data holds.
+fn own_regions() -> Vec<Own> {
+    let data = Data::fixture();
+    vec![
+        Own::Standup,
+        Own::Gardens,
+        Own::CodeTendies,
+        Own::Asks(None),
+        Own::Asks(Some(data.asks[0].from.clone())),
+        Own::Roster(data.gardens[0].id.clone()),
+        Own::Header(data.agents[0].session.clone()),
+        Own::Log(data.code_tendies[0].id.clone()),
+    ]
 }
 
 #[test]
@@ -97,6 +133,29 @@ fn a_draw_this_build_cannot_read_shows_the_unknown_entry_instead_of_nothing() {
     let shown: Vec<Vec<String>> = unreadable.into_iter().map(|value| shown(View::from_value(value))).collect();
 
     assert_eq!(shown, vec![vec!["unknown".to_owned()]; 3]);
+}
+
+#[test]
+fn show_own_draws_each_of_the_apps_own_regions_through_that_regions_own_component() {
+    for own in own_regions() {
+        let mark = own_mark(&own);
+
+        let drawn = marks(&rendered(VirtualDom::new_with_props(ShowOwn, ShowOwnProps { own })), "data-own");
+
+        assert_eq!(drawn.first().map(String::as_str), Some(mark), "{drawn:?}");
+    }
+}
+
+#[test]
+fn a_board_draws_an_own_region_through_its_own_component_and_an_entry_through_show() {
+    let template = templates().into_iter().find(|template| template.id.as_str() == "home").unwrap();
+    let heading = View::Heading(Heading { text: "Tendy".to_owned(), level: 2 });
+    let views = vec![("gardens".parse().unwrap(), Shown::Own(Own::Gardens)), ("chat".parse().unwrap(), Shown::View(heading))];
+
+    let dom = rendered(VirtualDom::new_with_props(Board, BoardProps { board: Filled { template, views } }));
+
+    assert_eq!(marks(&dom, "data-own"), ["gardens"]);
+    assert_eq!(kinds(&dom), ["heading"]);
 }
 
 #[component]

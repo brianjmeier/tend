@@ -5,15 +5,15 @@
 
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
-use tend_view::{BoardPath, Data, Filled, Subject};
+use tend_view::{BoardPath, Data, Filled, Shown, Subject};
 
-use crate::catalog::Show;
+use crate::catalog::{Show, ShowOwn};
 
 /// The board's layout, then the catalog's entries and the face, each reading the kit's tokens.
 const SHEETS: [&str; 4] = [include_str!("board.css"), include_str!("../catalog/catalog.css"), crate::face::SHEETS[0], crate::face::SHEETS[1]];
 const TOP_BAR: &str = include_str!("top_bar.css");
 
-/// `board`'s regions that have a view, in reading order when stacked; a region with nothing to
+/// `board`'s regions that show something, in reading order when stacked; a region with nothing to
 /// show takes no space.
 #[component]
 pub fn Board(board: Filled) -> Element {
@@ -21,7 +21,7 @@ pub fn Board(board: Filled) -> Element {
         .template
         .regions
         .iter()
-        .filter_map(|region| board.views.iter().find(|(id, _)| *id == region.id).map(|(_, view)| (region, view.clone())))
+        .filter_map(|region| board.views.iter().find(|(id, _)| *id == region.id).map(|(_, shown)| (region, shown.clone())))
         .collect();
     regions.sort_by_key(|(region, _)| region.stacked);
     let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
@@ -29,12 +29,15 @@ pub fn Board(board: Filled) -> Element {
         div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
             style { {SHEETS.concat()} }
             div { "data-grid": "",
-                for (region, view) in regions {
+                for (region, shown) in regions {
                     div {
                         key: "{region.id}",
                         "data-region": "{region.id}",
                         style: "--columns: {region.area.columns.0} / {region.area.columns.1}; --rows: {region.area.rows.0} / {region.area.rows.1}",
-                        Show { view }
+                        match shown {
+                            Shown::View(view) => rsx! { Show { view } },
+                            Shown::Own(own) => rsx! { ShowOwn { own } },
+                        }
                     }
                 }
             }

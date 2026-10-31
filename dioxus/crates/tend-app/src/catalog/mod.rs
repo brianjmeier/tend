@@ -1,16 +1,22 @@
-//! The catalog: `Show` draws any `View`, with one arm per entry. Each entry lives in its own file,
-//! owned by the cluster that builds it, and is a stub until then. Every entry's root element carries
-//! `data-view` naming its kind, `unknown` for a draw this build cannot read, so a board and its
-//! tests can tell what a region shows.
+//! The catalog: `Show` draws any `View`, with one arm per entry, and `ShowOwn` each of the app's
+//! own regions, with one arm per region. Each entry and region lives in its own file, owned by the
+//! cluster that builds it, and is a stub until then. Every entry's root element carries `data-view`
+//! naming its kind, `unknown` for a draw this build cannot read, and every own region's `data-own`
+//! naming the region, so a board and its tests can tell what a region shows.
 
 mod ask;
+mod asks_region;
 mod board;
 mod card;
 mod chip;
+mod code_tendies;
+mod code_tendy;
 pub mod conversation;
 mod desk;
 mod face;
+mod garden_card;
 mod grid;
+mod header;
 mod heading;
 mod list;
 mod note;
@@ -22,11 +28,13 @@ mod prose;
 mod row;
 mod setting;
 mod stack;
+mod standup;
 mod terminal;
 mod time_left;
 mod unknown;
 
 use dioxus::prelude::*;
+use tend_view::Own;
 use tend_wire::next::View;
 
 /// Draws `view`. An entry reads the app's live data and the open board's path from the context the
@@ -58,5 +66,20 @@ pub fn Show(view: View) -> Element {
         View::Opens(entry) => rsx! { opens::ShowOpens { entry } },
         View::Page(entry) => rsx! { page::ShowPage { entry } },
         View::Unknown(value) => rsx! { unknown::ShowUnknown { value } },
+    }
+}
+
+/// Draws one of the app's own regions from the root context `Show`'s entries read, for the asker,
+/// garden, session or code Tendy `fill` resolved it to.
+#[component]
+pub fn ShowOwn(own: Own) -> Element {
+    match own {
+        Own::Standup => rsx! { standup::ShowStandup {} },
+        Own::Gardens => rsx! { garden_card::ShowGardens {} },
+        Own::CodeTendies => rsx! { code_tendies::ShowCodeTendies {} },
+        Own::Asks(asker) => rsx! { asks_region::ShowAsks { asker } },
+        Own::Roster(garden) => rsx! { garden_card::ShowRoster { garden } },
+        Own::Header(session) => rsx! { header::ShowHeader { session } },
+        Own::Log(tendy) => rsx! { code_tendy::ShowLog { tendy } },
     }
 }

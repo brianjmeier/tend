@@ -757,18 +757,21 @@ pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> Pat
 
 #### C8 `view-contract` · core · S · wave 0b
 
-The app's internal contract: the subject, the filled board, the resolved face values, the five shipped templates as a fixture, and one stub component file per catalog entry so app agents each own one file.
+The app's internal contract: the subject, the filled board, the resolved face values, the five shipped templates as a fixture, and one stub component file per catalog entry and per own region so app agents each own one file.
 
 ```rust
 pub enum Subject { Home, Garden(GardenId), Agent(SessionId), CodeTendy(TendyId), Settings }
-pub struct Filled { pub template: Template, pub views: Vec<(RegionId, View)> }
+pub struct Filled { pub template: Template, pub views: Vec<(RegionId, Shown)> }
+pub enum Shown { View(View), Own(Own) }   // a region shows a catalog entry (drawn by a station, an agent or fill) or one of the app's own regions
+pub enum Own { Standup, Gardens, CodeTendies, Asks(Option<Asker>), Roster(GardenId), Header(SessionId), Log(TendyId) }   // a region the app draws with its own component from the data, for what fill resolved it to: A8's stand-up, garden cards, code Tendies and roster, A9's asks (one asker's, every asker's when none), A12's header and Code Tendy log
 pub struct Resolved { pub dot: Dot, pub pose: Pose, pub word: String }
 pub struct Data { pub gardens: Vec<Garden>, pub scarves: Vec<ScarfInfo>, pub agents: Vec<Agent>, pub home_tendy: Option<SessionId>, pub code_tendies: Vec<CodeTendy>, pub asks: Vec<Ask>, pub drawn: Vec<Drawn>, pub pages: Vec<DrawnPage> }   // what the app holds from the daemon, as fill reads it; home_tendy is one of `agents`, whose conversation Home's chat region shows (none while Home has no Tendy); A2's owner confirms or changes these fields through the contract lane before building fill
 pub struct Agent { pub session: SessionId, pub callsign: String, pub scarf: ScarfId, pub garden: Option<GardenId>, pub state: WorkState }   pub struct Drawn { pub session: SessionId, pub region: RegionId, pub view: View }
 pub struct DrawnPage { pub session: SessionId, pub page: PageId, pub body: PageBody }   pub enum PageBody { Html(String), Markdown(String) }   // each page a session drew, which D21 serves: the page entry naming its session and id shows its body (A14), HTML in a sandboxed frame, markdown as prose
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;   // signature only; A2 builds it; `now` is the wall time the data's own times (`answer_by`, `since`) are read against
 #[component] pub fn Show(view: View) -> Element;                                         // match with one arm per entry; each arm calls a stub in its own file
-// An entry reads the app's live data from `Signal<Data>` and the open board's path from A2's `Signal<BoardPath>`, which the app root (R1) provides as Dioxus context and the catalog test provides too (`use_context`, so tend-app depends on tend-view):
+#[component] pub fn ShowOwn(own: Own) -> Element;                                        // match with one arm per own region; each arm calls a stub (`ShowGardens`, `ShowAsks { asker }`, …) in the file its owner's card names; its root carries `data-own` naming the region, as an entry's carries `data-view`
+// An entry or own region reads the app's live data from `Signal<Data>` and the open board's path from A2's `Signal<BoardPath>`, which the app root (R1) provides as Dioxus context and the catalog test provides too (`use_context`, so tend-app depends on tend-view):
 // a face finds its session in `Data.agents` (state through A2's `resolve`, callsign, scarf) and its scarf in `Data.scarves` (slot, name); an `Opens` press opens its board on the path
 ```
 
@@ -941,7 +944,7 @@ Home's garden cards, the code Tendies card, the stand-up, "N working", the healt
 `AskCard`, `TimeLeft`, the agent's asks region, Home's asks region, optimistic answers with rollback, Undo, secret fields, Read the whole ask, withdrawn or gone askers, the new-ask notice.
 
 ```rust
-#[component] pub fn AskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element;   #[component] pub fn AsksRegion(scope: AskScope) -> Element;
+#[component] pub fn AskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element;   #[component] pub fn AsksRegion(asker: Option<Asker>) -> Element;   // the asks of the asker fill resolved the region to (C8's `Own::Asks`), every asker's on Home
 ```
 
 - `tend-app/src/catalog/{ask,time_left,asks_region}.rs` · depends on A2, A3, A4, C1 · old app slice 5

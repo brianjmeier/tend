@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use tend_view::fixture::templates;
-use tend_view::{At, BoardPath, Data, Dot, Filled, Pose, Subject, Templates, View, WorkState, fill, resolve, roll_up};
+use tend_view::{At, BoardPath, Data, Dot, Filled, Pose, Shown, Subject, Templates, View, WorkState, fill, resolve, roll_up};
 use tend_wire::next::Asker;
 
 fn at(text: &str) -> At {
@@ -24,7 +24,10 @@ fn board(subject: Subject) -> Filled {
 }
 
 fn region<'a>(filled: &'a Filled, id: &str) -> Option<&'a View> {
-    filled.views.iter().find(|(region, _)| region.as_str() == id).map(|(_, view)| view)
+    filled.views.iter().find(|(region, _)| region.as_str() == id).map(|(_, shown)| match shown {
+        Shown::View(view) => view,
+        Shown::Own(own) => panic!("{id} shows the app's own {own:?}"),
+    })
 }
 
 fn all(view: &View) -> Vec<&View> {

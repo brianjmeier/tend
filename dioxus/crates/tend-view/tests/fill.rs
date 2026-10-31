@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use tend_view::fixture::templates;
-use tend_view::{At, Data, Filled, Subject, Template, Templates, View, fill};
+use tend_view::{At, Data, Filled, Shown, Subject, Template, Templates, View, fill};
 use tend_wire::next::{AskEntry, Asker, Card, Conversation, Desk, Face, Opens, Prose, Row, Stack};
 
 /// Twenty minutes after the fixture's tunnels outage began.
@@ -15,7 +15,10 @@ fn board(subject: Subject) -> Filled {
 }
 
 fn region(filled: &Filled, id: &str) -> Option<View> {
-    filled.views.iter().find(|(region, _)| region.as_str() == id).map(|(_, view)| view.clone())
+    filled.views.iter().find(|(region, _)| region.as_str() == id).map(|(_, shown)| match shown {
+        Shown::View(view) => view.clone(),
+        Shown::Own(own) => panic!("{id} shows the app's own {own:?}"),
+    })
 }
 
 fn filled_regions(filled: &Filled) -> Vec<&str> {
@@ -184,7 +187,10 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
 
     assert_eq!(
         filled.views,
-        [("mine".parse().unwrap(), stack(vec![ask("calm-otter", "ask-7")])), ("band".parse().unwrap(), opens("Settings", Subject::Settings))]
+        [
+            ("mine".parse().unwrap(), Shown::View(stack(vec![ask("calm-otter", "ask-7")]))),
+            ("band".parse().unwrap(), Shown::View(opens("Settings", Subject::Settings)))
+        ]
     );
 }
 

@@ -6,12 +6,12 @@ use std::time::Duration;
 use tend_wire::next::{AskEntry, AskScope, Asker, Card, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
 
 use crate::state::span;
-use crate::{Ask, At, CodeTendy, Data, Filled, Garden, SessionId, Subject, Template, View};
+use crate::{Ask, At, CodeTendy, Data, Filled, Garden, SessionId, Shown, Subject, Template, View};
 
-/// The board `subject` opens: `template`, with a view for each region `data` fills at `now`, the
+/// The board `subject` opens: `template`, with what each region `data` fills shows at `now`, the
 /// wall time its asks' `answer_by` and its outages' `since` are read against.
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled {
-    let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), view(subject, region, data, now)?))).collect();
+    let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), Shown::View(view(subject, region, data, now)?)))).collect();
     Filled { template: template.clone(), views }
 }
 

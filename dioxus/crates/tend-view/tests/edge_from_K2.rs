@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use tend_view::fixture::templates;
-use tend_view::{At, Data, Dot, Filled, Pose, RegionId, Resolved, Subject, Template, View, WorkState, fill};
+use tend_view::{At, Data, Dot, Filled, Pose, RegionId, Resolved, Shown, Subject, Template, View, WorkState, fill};
 use tend_wire::next::Source;
 
 fn props<T: Clone + PartialEq + 'static>() {}
@@ -27,7 +27,7 @@ fn fill_takes_the_subject_its_template_the_data_and_the_wall_time() {
 fn a_filled_board_is_its_template_and_a_view_per_region() {
     let template = templates().remove(0);
     let filled = Filled { template: template.clone(), views: Vec::new() };
-    let views: Vec<(RegionId, View)> = filled.views;
+    let views: Vec<(RegionId, Shown)> = filled.views;
     assert!(views.is_empty());
     assert_eq!(filled.template, template);
 }

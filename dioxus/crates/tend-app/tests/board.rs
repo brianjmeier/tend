@@ -5,7 +5,7 @@ mod common;
 use common::{El, render};
 use tend_app::board::{Board, Route, TopBar};
 use tend_view::fixture::templates;
-use tend_view::{BoardPath, Filled, Subject, Template, View};
+use tend_view::{BoardPath, Filled, Shown, Subject, Template, View};
 use tend_wire::next::{Card, Conversation, Heading};
 
 fn shipped(id: &str) -> Template {
@@ -18,7 +18,7 @@ fn heading(text: &str) -> View {
 
 /// Every region of `template` filled with a heading.
 fn filled(template: Template) -> Filled {
-    let views = template.regions.iter().map(|region| (region.id.clone(), heading(region.id.as_str()))).collect();
+    let views = template.regions.iter().map(|region| (region.id.clone(), Shown::View(heading(region.id.as_str())))).collect();
     Filled { template, views }
 }
 
@@ -98,7 +98,7 @@ fn regions_follow_their_stacked_order_so_a_narrow_board_reads_top_to_bottom_in_i
 #[test]
 fn a_region_with_nothing_to_show_takes_no_space() {
     let template = shipped("agent");
-    let views = vec![("chat".parse().unwrap(), heading("chat"))];
+    let views = vec![("chat".parse().unwrap(), Shown::View(heading("chat")))];
 
     let page = board(Filled { template, views });
 
@@ -108,7 +108,7 @@ fn a_region_with_nothing_to_show_takes_no_space() {
 #[test]
 fn a_view_for_a_region_the_template_does_not_have_is_not_drawn() {
     let template = test_only();
-    let views = vec![("right".parse().unwrap(), heading("right")), ("elsewhere".parse().unwrap(), heading("elsewhere"))];
+    let views = vec![("right".parse().unwrap(), Shown::View(heading("right"))), ("elsewhere".parse().unwrap(), Shown::View(heading("elsewhere")))];
 
     let page = board(Filled { template, views });
 
@@ -119,9 +119,9 @@ fn a_view_for_a_region_the_template_does_not_have_is_not_drawn() {
 fn a_region_shows_its_view_through_the_catalog_with_no_header_naming_its_kind() {
     let template = test_only();
     let views = vec![
-        ("right".parse().unwrap(), View::Conversation(Conversation { session: "s-bold-finch".parse().unwrap() })),
-        ("left".parse().unwrap(), View::Card(Card { items: vec![heading("Refund webhook")] })),
-        ("wide".parse().unwrap(), View::from_value(serde_json::json!({ "kind": "sparkline" }))),
+        ("right".parse().unwrap(), Shown::View(View::Conversation(Conversation { session: "s-bold-finch".parse().unwrap() }))),
+        ("left".parse().unwrap(), Shown::View(View::Card(Card { items: vec![heading("Refund webhook")] }))),
+        ("wide".parse().unwrap(), Shown::View(View::from_value(serde_json::json!({ "kind": "sparkline" })))),
     ];
 
     let page = board(Filled { template, views });
@@ -234,7 +234,7 @@ fn the_asks_count_is_a_press_that_opens_home_and_stands_out_only_while_asks_are_
 fn the_route_draws_the_top_bar_over_the_board_that_is_open() {
     let open = path(&[Subject::Agent("s-bold-finch".parse().unwrap())]);
     let template = shipped("agent");
-    let views = vec![("chat".parse().unwrap(), View::Conversation(Conversation { session: "s-bold-finch".parse().unwrap() }))];
+    let views = vec![("chat".parse().unwrap(), Shown::View(View::Conversation(Conversation { session: "s-bold-finch".parse().unwrap() })))];
     let props = tend_app::board::RouteProps { board: Filled { template, views }, asks: 1, working: 2 };
 
     let page = render(Route, props, open);

@@ -7,7 +7,7 @@ mod common;
 
 use common::{El, render};
 use tend_app::board::{Board, Route, TopBar};
-use tend_view::{BoardPath, Filled, Subject, Template, View};
+use tend_view::{BoardPath, Filled, Shown, Subject, Template, View};
 use tend_wire::next::Heading;
 
 fn subject(text: &str) -> Subject {
@@ -48,7 +48,7 @@ fn phone_template() -> Template {
 }
 
 fn filled(template: Template, regions: &[&str]) -> Filled {
-    let views = regions.iter().map(|id| (id.parse().unwrap(), heading(id))).collect();
+    let views = regions.iter().map(|id| (id.parse().unwrap(), Shown::View(heading(id)))).collect();
     Filled { template, views }
 }
 

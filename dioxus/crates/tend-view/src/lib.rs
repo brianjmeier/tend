@@ -12,14 +12,37 @@ pub use fill::fill;
 pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
-pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenId, PageId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState};
+pub use tend_wire::next::{
+    Ask, Asker, At, CodeTendy, Garden, GardenId, PageId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState,
+};
 
-/// A board ready to render: its template, and a view for each region filled. A region with no
-/// view is empty and takes no space.
+/// A board ready to render: its template, and what each region filled shows. A region that shows
+/// nothing is empty and takes no space.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Filled {
     pub template: Template,
-    pub views: Vec<(RegionId, View)>,
+    pub views: Vec<(RegionId, Shown)>,
+}
+
+/// What a region shows: a catalog entry, which a station, an agent or `fill` drew, or one of the
+/// app's own regions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    View(View),
+    Own(Own),
+}
+
+/// A region the app draws with its own component, from the data, for what `fill` resolved it to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Own {
+    Standup,
+    Gardens,
+    CodeTendies,
+    /// The asks of one asker, or of every asker when none is named (Home's).
+    Asks(Option<Asker>),
+    Roster(GardenId),
+    Header(SessionId),
+    Log(TendyId),
 }
 
 /// A state as a face shows it. `fill` resolves each state once; no component picks its own dot,
