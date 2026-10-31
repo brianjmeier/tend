@@ -1,0 +1,679 @@
+//! Every session from spawn to gone: its record, callsign, scarf and garden, the machine that hosts
+//! it, its state, and what it holds. A session's record owns its worktree, process group, terminal
+//! pane, board fills and given files, and `end` frees them in one pass; what cannot be freed yet
+//! stays held for `sweep`, the one other pass. An ended session leaves the live document at once:
+//! a slim row stays there, its record moves to a part of its own, and `sweep` removes both once
+//! its garden's window has passed. States move only through `TABLE`. Turns reach this crate as
+//! C6's `TurnEvents`, and routes through D6's `Models`.
+
+mod callsign;
+mod kept;
+mod table;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::StreamExt;
+use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
+use tend_programs::{Credential, ProgramName, ResumeToken, Route, TurnEvent, TurnEvents};
+use tend_sdk::{Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
+use tend_state::{CommitFault, Doc, KeyError, Writer};
+use tend_terminal::{PaneFault, Terminal};
+use tend_wire::next::{GardenId, Refusal, RoleName, ScarfId, SessionId, WorkState};
+use tend_worktrees::{Released, Worktree, Worktrees};
+use tend_world::{At, MachineId, World};
+use tokio::sync::watch;
+
+pub use kept::{EndReason, Holding};
+pub use table::{Event, EventKind, SessionState, TABLE, lifecycle};
+
+use kept::{KeptHolding, KeptRoute, Record, Row};
+
+/// What R2 hands the sessions module.
+pub struct Parts {
+    pub world: World,
+    pub writer: Arc<Writer>,
+    /// This machine, which hosts every session this module holds.
+    pub machine: MachineId,
+    pub worktrees: Arc<Worktrees>,
+    pub models: Arc<Models>,
+    pub terminal: Arc<dyn Terminal>,
+    pub turns: Arc<dyn TurnEvents>,
+}
+
+/// A session to start: what it wears, where it works, who started it, what it runs on (as D6's
+/// `resolve_spawn` takes it) and what it is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpawnSpec {
+    pub scarf: ScarfId,
+    pub garden: GardenId,
+    pub parent: Option<SessionId>,
+    pub program: Option<ProgramName>,
+    pub credential: Option<Credential>,
+    pub brief: String,
+}
+
+/// A session as anyone reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionView {
+    pub id: SessionId,
+    pub callsign: String,
+    pub scarf: ScarfId,
+    pub garden: GardenId,
+    pub host: MachineId,
+    pub parent: Option<SessionId>,
+    pub state: SessionState,
+    /// What a transition asked of `Sessions::apply` must name, as read here.
+    pub version: u64,
+    pub stalled_for: Option<Duration>,
+    pub handed_to: Option<RoleName>,
+    pub born: At,
+    pub ended: Option<At>,
+    /// The route it was spawned on.
+    pub home: Route,
+    pub route: Route,
+    /// The route it last moved off, while it runs off home.
+    pub left_from: Option<Route>,
+    pub pinned: Option<Pinned>,
+    pub holdings: Vec<Holding>,
+    pub ending: Option<EndReason>,
+    /// The conversation a later launch continues, as its program last named it.
+    pub resume: Option<ResumeToken>,
+}
+
+/// A change refused: nothing changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// The table has no move for this event from this state.
+    Illegal {
+        from: SessionState,
+        event: EventKind,
+    },
+    /// The session moved since it was read, to where this event would have taken it.
+    Superseded,
+    /// The session moved since it was read, elsewhere.
+    Conflict,
+    NoSession(SessionRef),
+    /// The session has ended: it holds nothing new.
+    Ended(SessionId),
+    /// D6 holds the start, in these words.
+    Held(Refusal),
+    Invalid(String),
+    Unwritten(String),
+}
+
+impl From<CommitFault> for Refused {
+    fn from(fault: CommitFault) -> Refused {
+        Refused::Unwritten(fault.to_string())
+    }
+}
+
+impl From<KeyError> for Refused {
+    fn from(error: KeyError) -> Refused {
+        Refused::Unwritten(error.0)
+    }
+}
+
+impl From<serde_json::Error> for Refused {
+    fn from(error: serde_json::Error) -> Refused {
+        Refused::Unwritten(error.to_string())
+    }
+}
+
+/// A holding that stayed held, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kept {
+    pub holding: Holding,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ended {
+    /// Archived; what it still holds waits for the next sweep.
+    Archived { kept: Vec<Kept> },
+    /// No live session by that id.
+    NotLive,
+    /// What it held is freed, but its archive was not written: it is still live.
+    Unwritten(String),
+}
+
+/// How long an ended session's archive is kept: its garden's window, else Home's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveWindows {
+    pub home: Duration,
+    pub gardens: BTreeMap<GardenId, Duration>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Swept {
+    /// Archives past their window, gone whole.
+    pub removed: Vec<SessionId>,
+    /// What stayed held, by the session that holds it (an orphan worktree by its path's owner).
+    pub kept: Vec<(SessionId, Kept)>,
+    /// Why the worktrees under the root could not be read; none was freed as an orphan.
+    pub unread: Option<String>,
+}
+
+/// What this machine's sessions take up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageLine {
+    pub machine: MachineId,
+    pub live: usize,
+    pub archived: usize,
+    pub worktrees: usize,
+}
+
+pub struct Sessions {
+    w: World,
+    writer: Arc<Writer>,
+    machine: MachineId,
+    worktrees: Arc<Worktrees>,
+    models: Arc<Models>,
+    terminal: Arc<dyn Terminal>,
+    turns: Arc<dyn TurnEvents>,
+    roster: watch::Sender<Arc<Roster>>,
+}
+
+/// Every value under `folder`, one unreadable record dropped with a warning (KI-31).
+fn all<T: serde::de::DeserializeOwned + Send + Sync + 'static>(doc: &Doc, folder: &str) -> Vec<Arc<T>> {
+    doc.keys(folder)
+        .filter_map(|key| match doc.get::<T>(key) {
+            Ok(value) => value,
+            Err(error) => {
+                tracing::warn!(key = key.as_str(), %error, "an unreadable session record was left out");
+                None
+            }
+        })
+        .collect()
+}
+
+/// The live record of `id`, if it lives.
+fn live(doc: &Doc, id: &SessionId) -> Result<Option<Record>, Refused> {
+    Ok(doc.get::<Record>(&kept::live(id)?)?.map(|record| (*record).clone()))
+}
+
+fn work_state(record: &Record) -> WorkState {
+    match record.state {
+        SessionState::Working => WorkState::Working { verb: "working".to_owned() },
+        SessionState::Stalled => WorkState::Stalled { silent_for: record.stalled_for.unwrap_or_default() },
+        SessionState::HandedOff | SessionState::Archived => WorkState::Done { handed_to: record.handed_to.clone() },
+        // shortcut: C2's WorkState has no word for a session the daemon stopped, so it reads as
+        // resting; upgrade once C2 gains one (contract request).
+        SessionState::Resting | SessionState::StoppedByDaemon => WorkState::Idle,
+    }
+}
+
+fn holdings(record: &Record) -> impl Iterator<Item = Holding> + '_ {
+    record.holdings.iter().filter_map(|kept| Holding::try_from(kept).inspect_err(|why| tracing::warn!(%why, "an unreadable holding was left out")).ok())
+}
+
+fn worktree_of(record: &Record) -> Option<Worktree> {
+    holdings(record).find_map(|holding| match holding {
+        Holding::Worktree(wt) => Some(wt),
+        _ => None,
+    })
+}
+
+impl Sessions {
+    /// The sessions the state document holds.
+    pub fn new(parts: Parts) -> Sessions {
+        let Parts { world, writer, machine, worktrees, models, terminal, turns } = parts;
+        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, roster: watch::Sender::new(Arc::default()) };
+        sessions.publish();
+        sessions
+    }
+
+    fn doc(&self) -> Arc<Doc> {
+        self.writer.watch().borrow().clone()
+    }
+
+    fn publish(&self) {
+        let doc = self.doc();
+        let entries = all::<Record>(&doc, kept::LIVE)
+            .iter()
+            .map(|record| RosterEntry {
+                id: record.id.clone(),
+                callsign: record.callsign.clone(),
+                scarf: record.scarf.clone(),
+                garden: record.garden.clone(),
+                host: self.machine.clone(),
+                worktree: worktree_of(record).map(|wt| wt.path),
+                state: work_state(record),
+                parent: record.parent.clone(),
+            })
+            .collect();
+        let roster = Roster { entries };
+        self.roster.send_if_modified(|held| {
+            let changed = **held != roster;
+            if changed {
+                *held = Arc::new(roster);
+            }
+            changed
+        });
+    }
+
+    /// Runs `change` on the document as one commit, written only when it answers `Ok`.
+    async fn write<T>(&self, change: impl FnOnce(&mut Doc) -> Result<T, Refused>) -> Result<T, Refused> {
+        let mut answer = None;
+        let committed = self
+            .writer
+            .commit(|doc| {
+                let changed = change(doc);
+                let write = if changed.is_ok() { tend_state::Change::Write } else { tend_state::Change::Discard };
+                answer = Some(changed);
+                write
+            })
+            .await;
+        self.publish();
+        committed?;
+        answer.unwrap_or_else(|| Err(Refused::Unwritten("the commit never ran".to_owned())))
+    }
+
+    /// Every callsign a live or ended session holds.
+    fn taken(doc: &Doc) -> BTreeSet<String> {
+        let live = all::<Record>(doc, kept::LIVE).into_iter().map(|record| record.callsign.clone());
+        live.chain(all::<Row>(doc, kept::ENDED).into_iter().map(|row| row.callsign.clone())).collect()
+    }
+
+    /// The id `r` names: a session's own id, else the live or ended session it is the callsign of.
+    fn resolve(doc: &Doc, r: &SessionRef) -> Option<SessionId> {
+        let known = |id: &SessionId| {
+            matches!(kept::live(id).map(|key| doc.get::<Record>(&key)), Ok(Ok(Some(_))))
+                || matches!(kept::ended(id).map(|key| doc.get::<Row>(&key)), Ok(Ok(Some(_))))
+        };
+        let by_id = SessionId::parse(r.as_str()).ok().filter(known);
+        by_id.or_else(|| {
+            let live = all::<Record>(doc, kept::LIVE).into_iter().find(|record| record.callsign == r.as_str()).map(|record| record.id.clone());
+            live.or_else(|| all::<Row>(doc, kept::ENDED).into_iter().find(|row| row.callsign == r.as_str()).map(|row| row.id.clone()))
+        })
+    }
+
+    /// Starts a session on the route D6 resolves for it, in its parent's tree from the moment this
+    /// answers.
+    pub async fn spawn(&self, s: SpawnSpec) -> Result<SessionId, Refused> {
+        let route = self.models.resolve_spawn(&s.scarf, s.program.clone(), s.credential.clone()).map_err(Refused::Held)?;
+        let id = SessionId::parse(format!("s-{}", self.w.ids.mint())).map_err(|error| Refused::Unwritten(error.to_string()))?;
+        let born = self.w.clock.wall();
+        self.write(|doc| {
+            if let Some(parent) = &s.parent
+                && live(doc, parent)?.is_none()
+            {
+                return Err(Refused::NoSession(SessionRef::from(parent)));
+            }
+            let callsign = callsign::mint(&id, &Self::taken(doc));
+            doc.put(kept::brief(&id)?, &s.brief)?;
+            let home = KeptRoute::from(&route);
+            let record = Record {
+                id: id.clone(),
+                callsign,
+                scarf: s.scarf,
+                garden: s.garden,
+                parent: s.parent,
+                state: SessionState::Resting,
+                version: 0,
+                stalled_for: None,
+                handed_to: None,
+                born,
+                ended: None,
+                route: home.clone(),
+                home,
+                left_from: None,
+                holdings: Vec::new(),
+                ending: None,
+                resume: None,
+            };
+            doc.put(kept::live(&id)?, record)?;
+            Ok(id.clone())
+        })
+        .await
+    }
+
+    /// The session `r` names, live or ended; an ended one's record is read from its own part.
+    pub fn get(&self, r: &SessionRef) -> Option<SessionView> {
+        let doc = self.doc();
+        let id = Self::resolve(&doc, r)?;
+        let record = [kept::live(&id), kept::archive(&id)].into_iter().find_map(|key| doc.get::<Record>(&key.ok()?).ok().flatten())?;
+        Some(SessionView {
+            id: record.id.clone(),
+            callsign: record.callsign.clone(),
+            scarf: record.scarf.clone(),
+            garden: record.garden.clone(),
+            host: self.machine.clone(),
+            parent: record.parent.clone(),
+            state: record.state,
+            version: record.version,
+            stalled_for: record.stalled_for,
+            handed_to: record.handed_to.clone(),
+            born: record.born,
+            ended: record.ended,
+            home: Route::from(&record.home),
+            route: Route::from(&record.route),
+            left_from: record.left_from.as_ref().map(Route::from),
+            pinned: self.models.pinned(&id),
+            holdings: holdings(&record).collect(),
+            ending: record.ending.clone(),
+            resume: record.resume.clone().map(ResumeToken),
+        })
+    }
+
+    /// The machine that hosts the session `r` names: the one answer a session verb is routed by
+    /// (KI-6).
+    pub fn host_of(&self, r: &SessionRef) -> Option<MachineId> {
+        Self::resolve(&self.doc(), r).map(|_| self.machine.clone())
+    }
+
+    /// Renames a live session, never to an id's shape or another session's callsign.
+    pub async fn rename(&self, id: &SessionId, to: &str) -> Result<(), Refused> {
+        if let Some(why) = callsign::refused(to) {
+            return Err(Refused::Invalid(why.to_owned()));
+        }
+        self.write(|doc| {
+            let mut record = live(doc, id)?.ok_or_else(|| Refused::NoSession(SessionRef::from(id)))?;
+            if record.callsign != to && Self::taken(doc).contains(to) {
+                return Err(Refused::Invalid(format!("another session is called {to}")));
+            }
+            record.callsign = to.to_owned();
+            doc.put(kept::live(id)?, record)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Moves the session by `event` from the state it was in at `read` (its `version`), through
+    /// `TABLE`, in one compare-and-swap; a refusal changes nothing.
+    pub async fn apply(&self, id: &SessionId, read: u64, event: Event) -> Result<SessionState, Refused> {
+        let kind = event.kind();
+        self.write(|doc| {
+            let Some(mut record) = live(doc, id)? else {
+                return match doc.get::<Row>(&kept::ended(id)?)? {
+                    Some(_) => Err(Refused::Illegal { from: SessionState::Archived, event: kind }),
+                    None => Err(Refused::NoSession(SessionRef::from(id))),
+                };
+            };
+            if record.version != read {
+                return Err(if table::lands(kind) == Some(record.state) { Refused::Superseded } else { Refused::Conflict });
+            }
+            let to = table::next(record.state, kind).ok_or(Refused::Illegal { from: record.state, event: kind })?;
+            record.state = to;
+            record.version += 1;
+            record.stalled_for = match &event {
+                Event::Stalled { silent_for } => Some(*silent_for),
+                _ => None,
+            };
+            if let Event::HandedOff { to } = &event {
+                record.handed_to = Some(to.clone());
+            }
+            doc.put(kept::live(id)?, record)?;
+            Ok(to)
+        })
+        .await
+    }
+
+    /// The roster: every live session.
+    pub fn watch(&self) -> watch::Receiver<Arc<Roster>> {
+        self.roster.subscribe()
+    }
+
+    /// What each live session holds, which decides what its calls may touch.
+    pub fn owner_state(&self) -> OwnerState {
+        let doc = self.doc();
+        let held = all::<Record>(&doc, kept::LIVE).into_iter().map(|record| {
+            let held = worktree_of(&record).into_iter().flat_map(|wt| [Held::Folder(wt.path), Held::Repository(wt.remote.to_string())]);
+            (record.id.clone(), held.collect())
+        });
+        OwnerState { held: held.collect() }
+    }
+
+    /// Gives a live session `h` to own until it ends.
+    pub async fn hold(&self, id: &SessionId, h: Holding) -> Result<(), Refused> {
+        self.write(|doc| {
+            let Some(mut record) = live(doc, id)? else {
+                return Err(if doc.get::<Row>(&kept::ended(id)?)?.is_some() { Refused::Ended(id.clone()) } else { Refused::NoSession(SessionRef::from(id)) });
+            };
+            record.holdings.push(KeptHolding::from(&h));
+            doc.put(kept::live(id)?, record)?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Frees one holding, or answers why it stays held: a worktree's unpushed commits go to its
+    /// archive ref before it is removed, and a pane stays while its host cannot be reached.
+    async fn free(&self, holding: &Holding) -> Result<(), String> {
+        match holding {
+            Holding::Worktree(wt) => self.free_worktree(wt).await,
+            Holding::Group(group) => {
+                self.w.processes.kill(group);
+                Ok(())
+            }
+            Holding::Pane(pane) => match self.terminal.close(pane).await {
+                Ok(()) | Err(PaneFault::Gone(_)) => Ok(()),
+                Err(PaneFault::Unavailable(why)) => Err(why),
+            },
+            Holding::Fill(_) => Ok(()),
+            Holding::File(path) => self.w.files.remove(path).await.map_err(|error| error.to_string()),
+        }
+    }
+
+    async fn free_worktree(&self, wt: &Worktree) -> Result<(), String> {
+        let released = match self.worktrees.release(wt).await {
+            Released::HasUnpushed(_) => {
+                self.worktrees.archive(wt).await.map_err(|fault| format!("its unpushed commits could not be archived: {fault:?}"))?;
+                self.worktrees.release(wt).await
+            }
+            released => released,
+        };
+        match released {
+            Released::Removed => Ok(()),
+            Released::HasUnpushed(commits) => Err(format!("{} commits are still unpushed", commits.len())),
+            Released::Kept(fault) => Err(format!("the repository kept it: {fault:?}")),
+        }
+    }
+
+    /// Frees each of `held`, answering those that stay held.
+    async fn free_all(&self, held: &[KeptHolding]) -> Vec<(KeptHolding, String)> {
+        let mut kept = Vec::new();
+        for each in held {
+            let freed = match Holding::try_from(each) {
+                Ok(holding) => self.free(&holding).await,
+                Err(why) => Err(why),
+            };
+            if let Err(why) = freed {
+                kept.push((each.clone(), why));
+            }
+        }
+        kept
+    }
+
+    /// Ends a live session in one pass: frees all it holds, has D6 forget it, and archives it at
+    /// once, writing only its own parts. What could not be freed stays held for the next sweep.
+    pub async fn end(&self, id: &SessionId, why: EndReason) -> Ended {
+        let Ok(Some(before)) = live(&self.doc(), id) else { return Ended::NotLive };
+        let stayed = self.free_all(&before.holdings).await;
+        if let Err(error) = self.models.forget(id).await {
+            tracing::warn!(session = id.as_str(), %error, "the models kept what they hold for an ended session");
+        }
+        // Held before this pass and freed in it; anything held meanwhile stays held.
+        let freed: Vec<&KeptHolding> = before.holdings.iter().filter(|held| !stayed.iter().any(|(kept, _)| kept == *held)).collect();
+        let now = self.w.clock.wall();
+        let archived = self
+            .write(|doc| {
+                let mut record = live(doc, id)?.ok_or_else(|| Refused::NoSession(SessionRef::from(id)))?;
+                let to = table::next(record.state, EventKind::Ended).ok_or(Refused::Illegal { from: record.state, event: EventKind::Ended })?;
+                record.holdings.retain(|held| !freed.contains(&held));
+                record.state = to;
+                record.version += 1;
+                record.ended = Some(now);
+                record.ending = Some(why);
+                let row = Row {
+                    id: id.clone(),
+                    callsign: record.callsign.clone(),
+                    scarf: record.scarf.clone(),
+                    garden: record.garden.clone(),
+                    born: record.born,
+                    ended: now,
+                };
+                doc.remove(&kept::live(id)?);
+                doc.put(kept::ended(id)?, row)?;
+                doc.put(kept::archive(id)?, record)?;
+                Ok(())
+            })
+            .await;
+        match archived {
+            Ok(()) => {
+                Ended::Archived { kept: stayed.into_iter().filter_map(|(held, why)| Some(Kept { holding: Holding::try_from(&held).ok()?, why })).collect() }
+            }
+            Err(Refused::Unwritten(why)) => Ended::Unwritten(why),
+            Err(_) => Ended::NotLive,
+        }
+    }
+
+    /// The one pass after `end`: frees what ended sessions still hold, frees every worktree under
+    /// the root whose owner holds it in no record (KI-24), and removes whole each archive past its
+    /// garden's window that holds nothing.
+    pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept {
+        let mut swept = Swept::default();
+        let doc = self.doc();
+        let mut recorded = BTreeSet::new();
+        for row in all::<Row>(&doc, kept::ENDED) {
+            let Some(record) = kept::archive(&row.id).ok().and_then(|key| doc.get::<Record>(&key).ok().flatten()) else { continue };
+            let stayed = self.free_all(&record.holdings).await;
+            recorded.extend(stayed.iter().filter_map(|(held, _)| match held {
+                KeptHolding::Worktree { path, .. } => Some(path.clone()),
+                _ => None,
+            }));
+            let window = windows.gardens.get(&row.garden).copied().unwrap_or(windows.home);
+            let past = row.ended.checked_add(window).is_ok_and(|until| until <= now);
+            let id = row.id.clone();
+            let written = self
+                .write(|doc| {
+                    if past && stayed.is_empty() {
+                        for key in [kept::ended(&id)?, kept::archive(&id)?, kept::brief(&id)?] {
+                            doc.remove(&key);
+                        }
+                    } else if stayed.len() < record.holdings.len() {
+                        let mut kept = (*record).clone();
+                        kept.holdings.retain(|held| stayed.iter().any(|(stays, _)| stays == held));
+                        doc.put(kept::archive(&id)?, kept)?;
+                    }
+                    Ok(())
+                })
+                .await;
+            match written {
+                Ok(()) if past && stayed.is_empty() => swept.removed.push(id.clone()),
+                Ok(()) => {}
+                Err(refused) => tracing::warn!(session = id.as_str(), ?refused, "a swept archive was not written"),
+            }
+            swept.kept.extend(stayed.into_iter().filter_map(|(held, why)| Some((id.clone(), Kept { holding: Holding::try_from(&held).ok()?, why }))));
+        }
+        recorded.extend(all::<Record>(&doc, kept::LIVE).iter().filter_map(|record| worktree_of(record).map(|wt| wt.path)));
+        match self.worktrees.held().await {
+            Err(fault) => swept.unread = Some(format!("{fault:?}")),
+            Ok(held) => {
+                for orphan in held.into_iter().filter(|wt| !recorded.contains(&wt.path)) {
+                    if let Err(why) = self.free_worktree(&orphan).await {
+                        swept.kept.push((orphan.owner.clone(), Kept { holding: Holding::Worktree(orphan), why }));
+                    }
+                }
+            }
+        }
+        swept
+    }
+
+    /// How many sessions this machine holds live and archived, and the worktrees they hold.
+    pub fn storage(&self) -> StorageLine {
+        let doc = self.doc();
+        let live = all::<Record>(&doc, kept::LIVE);
+        StorageLine {
+            machine: self.machine.clone(),
+            live: live.len(),
+            archived: doc.keys(kept::ENDED).count(),
+            worktrees: live.iter().filter(|record| worktree_of(record).is_some()).count(),
+        }
+    }
+
+    /// Follows every conversation's turns for as long as they are told: its state moves with them,
+    /// D6 is asked where it runs next at each turn's end and each refusal, a move is handed back
+    /// through `TurnEvents::switch`, and the route and conversation it lands on are recorded.
+    pub async fn follow(&self) {
+        let mut events = self.turns.subscribe();
+        while let Some((id, event)) = events.next().await {
+            self.heard(&id, event).await;
+        }
+    }
+
+    async fn heard(&self, id: &SessionId, event: TurnEvent) {
+        let moved = match &event {
+            TurnEvent::Started => Some(Event::TurnStarted),
+            TurnEvent::Ended => Some(Event::TurnEnded),
+            TurnEvent::Stalled { silent_for } => Some(Event::Stalled { silent_for: *silent_for }),
+            TurnEvent::Working => Some(Event::Spoke),
+            _ => None,
+        };
+        let Ok(Some(record)) = live(&self.doc(), id) else { return };
+        if let Some(moved) = moved
+            && let Err(Refused::Unwritten(why)) = self.apply(id, record.version, moved).await
+        {
+            tracing::warn!(session = id.as_str(), %why, "a session's state was not written");
+        }
+        let route = Route::from(&record.route);
+        match event {
+            TurnEvent::Ended => self.route(&record, route, RoutingEvent::Idle).await,
+            TurnEvent::ModelRefused(refusal) => {
+                if let Err(error) = self.models.mark(&Account::of(&route), &refusal, self.w.clock.wall()).await {
+                    tracing::warn!(session = id.as_str(), %error, "a refusal was not marked");
+                }
+                self.route(&record, route, RoutingEvent::Refused(refusal)).await;
+            }
+            TurnEvent::Switched(to) => {
+                let to = KeptRoute::from(&to);
+                self.landed(id, |record| {
+                    if record.route != to {
+                        record.left_from = (to != record.home).then(|| record.route.clone());
+                        record.route = to;
+                    }
+                })
+                .await;
+            }
+            TurnEvent::Resumable(token) => self.landed(id, |record| record.resume = Some(token.0)).await,
+            _ => {}
+        }
+    }
+
+    /// Asks D6 where the session runs next, and hands a move back to its conversation.
+    async fn route(&self, record: &Record, route: Route, event: RoutingEvent) {
+        let Decision::Move { to, why } = self.models.decide(&record.id, &record.scarf, &Standing { route: route.clone() }, &event) else { return };
+        if let Err(error) = self.models.moved(&record.id, &route, &to, &why).await {
+            tracing::warn!(session = record.id.as_str(), %error, "a move was not kept");
+        }
+        if let Err(refusal) = self.turns.switch(&record.id, to).await {
+            tracing::warn!(session = record.id.as_str(), why = refusal.why, "a move was refused");
+        }
+    }
+
+    /// Writes what the conversation reported into the session's record.
+    async fn landed(&self, id: &SessionId, change: impl FnOnce(&mut Record)) {
+        let written = self
+            .write(|doc| {
+                let mut record = live(doc, id)?.ok_or_else(|| Refused::NoSession(SessionRef::from(id)))?;
+                change(&mut record);
+                doc.put(kept::live(id)?, record)?;
+                Ok(())
+            })
+            .await;
+        if let Err(refused) = written {
+            tracing::warn!(session = id.as_str(), ?refused, "what a conversation reported was not recorded");
+        }
+    }
+}
+
+impl SessionLookup for Sessions {
+    fn find(&self, r: &SessionRef) -> Option<RosterEntry> {
+        self.roster.borrow().find(r).cloned()
+    }
+
+    fn watch(&self) -> watch::Receiver<Arc<Roster>> {
+        self.roster.subscribe()
+    }
+}

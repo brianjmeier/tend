@@ -84,6 +84,7 @@ tend-repo = { path = "crates/tend-repo" }
 tend-runtime = { path = "crates/tend-runtime" }
 tend-sdk = { path = "crates/tend-sdk" }
 tend-serve = { path = "crates/tend-serve" }
+tend-sessions = { path = "crates/tend-sessions" }
 tend-ssh-iap = { path = "adapters/ssh-iap" }
 tend-state = { path = "crates/tend-state" }
 tend-supervise = { path = "crates/tend-supervise" }
@@ -92,6 +93,7 @@ tend-turns = { path = "crates/tend-turns" }
 tend-update = { path = "crates/tend-update" }
 tend-view = { path = "crates/tend-view" }
 tend-wire = { path = "crates/tend-wire" }
+tend-worktrees = { path = "crates/tend-worktrees" }
 tickets = { path = "tools/tickets" }
 unblock = { path = "tools/unblock" }
 # A member that needs the real machine names `features = ["real"]`; only roots, adapter tests and a core

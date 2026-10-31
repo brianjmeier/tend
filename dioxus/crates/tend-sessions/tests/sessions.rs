@@ -1,0 +1,579 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! D11 on D1 over in-memory files, D15 on `FakeRepo`, D6 with no catalog, C6's `FakeTurnEvents`
+//! and `FakeTerminal`, fake processes and a manual clock.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::FutureExt;
+use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Pinned, Setup};
+use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, TurnEvent, WindowName};
+use tend_repo::{Branch, FakeRepo, RefName, Remote};
+use tend_sdk::{SessionLookup, SessionRef};
+use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
+use tend_state::Writer;
+use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
+use tend_wire::next::{GardenId, Hand, RegionId, RoleName, ScarfId, SessionId, WorkState};
+use tend_worktrees::{CheckoutSpec, Root, Worktrees};
+use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
+
+const DAY: Duration = Duration::from_hours(24);
+const STATE: &str = "/data/state";
+
+fn scarf(name: &str) -> ScarfId {
+    ScarfId::parse(name).unwrap()
+}
+
+fn garden(name: &str) -> GardenId {
+    GardenId::parse(name).unwrap()
+}
+
+fn tag(name: &str) -> Credential {
+    Credential::Tag(CredentialName::parse(name).unwrap())
+}
+
+fn rung(credential: &str, model: &str) -> Route {
+    Route { program: ProgramName::parse("pi").unwrap(), credential: tag(credential), model: Some(ModelId::parse(model).unwrap()), effort: None }
+}
+
+fn first() -> Route {
+    rung("first", "anthropic/sonnet")
+}
+
+fn second() -> Route {
+    rung("second", "deepseek/flash")
+}
+
+fn remote() -> Remote {
+    Remote::parse("ssh://git.example/hours.git").unwrap()
+}
+
+fn after(at: At, by: Duration) -> At {
+    at.checked_add(by).unwrap()
+}
+
+/// A coder of the `home` garden, on the ladder that serves coders.
+fn coder(brief: &str) -> SpawnSpec {
+    SpawnSpec { scarf: scarf("coder"), garden: garden("home"), parent: None, program: None, credential: None, brief: brief.to_owned() }
+}
+
+/// A reviewer, which no ladder serves, so it names what it runs on.
+fn reviewer(parent: &SessionId) -> SpawnSpec {
+    SpawnSpec {
+        scarf: scarf("reviewer"),
+        garden: garden("home"),
+        parent: Some(parent.clone()),
+        program: Some(ProgramName::parse("claude-code").unwrap()),
+        credential: Some(Credential::Own),
+        brief: "check it".to_owned(),
+    }
+}
+
+struct NoCatalog;
+
+impl Catalogs for NoCatalog {
+    fn read(&self) -> BoxFuture<'_, Result<Catalog, String>> {
+        async { Ok(Catalog::default()) }.boxed()
+    }
+}
+
+/// The in-memory files, counting each `write_atomic`'s bytes.
+struct Counting {
+    files: Arc<MemFiles>,
+    written: Mutex<usize>,
+}
+
+impl Counting {
+    fn take(&self) -> usize {
+        std::mem::take(&mut *self.written.lock().unwrap())
+    }
+}
+
+impl Files for Counting {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
+        self.files.read(p)
+    }
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        *self.written.lock().unwrap() += b.len();
+        self.files.write_atomic(p, b)
+    }
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.files.write_private(p, b)
+    }
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.create_dir_all(p)
+    }
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        Files::symlink(&*self.files, original, link)
+    }
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
+        self.files.list(p)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.rename(from, to)
+    }
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.remove(p)
+    }
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.files.is_symlink(p)
+    }
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        self.files.canonicalize(p)
+    }
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
+        self.files.lock(p, holder)
+    }
+}
+
+struct Bench {
+    fake: FakeWorld,
+    world: World,
+    counting: Arc<Counting>,
+    repo: FakeRepo,
+    worktrees: Arc<Worktrees>,
+    terminal: FakeTerminal,
+    turns: Arc<FakeTurnEvents>,
+    models: Arc<Models>,
+    sessions: Arc<Sessions>,
+    follower: tokio::task::JoinHandle<()>,
+}
+
+impl Bench {
+    async fn new() -> Bench {
+        let fake = FakeWorld::new();
+        let counting = Arc::new(Counting { files: fake.files.clone(), written: Mutex::new(0) });
+        let world = World { files: counting.clone(), ..fake.world.clone() };
+        let repo = FakeRepo::default();
+        repo.serve(&remote());
+        let worktrees = Arc::new(Worktrees::new(Arc::new(repo.clone()), Root::parse(Path::new("/home/tend/worktrees")).unwrap()));
+        let main = Ladder {
+            name: LadderName::parse("main").unwrap(),
+            rungs: vec![first(), second()],
+            rules: LadderRules { return_on_reset: true },
+            on_refusal: None,
+            serves: vec![scarf("coder")],
+        };
+        let credentials = [first(), second()].iter().map(|on| CredentialSetup { account: Account::of(on), resets: Vec::new() }).collect();
+        let setup = Setup { credentials, ladders: vec![main], fences: BTreeMap::new() };
+        let models = Arc::new(Models::open(world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
+        let (terminal, turns) = (FakeTerminal::default(), Arc::new(FakeTurnEvents::default()));
+        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns).await;
+        Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
+    }
+
+    async fn sessions(
+        world: &World,
+        worktrees: &Arc<Worktrees>,
+        models: &Arc<Models>,
+        terminal: &FakeTerminal,
+        turns: &Arc<FakeTurnEvents>,
+    ) -> (Arc<Sessions>, tokio::task::JoinHandle<()>) {
+        let (writer, _) = Writer::open(Path::new(STATE), world).await.unwrap();
+        let sessions = Arc::new(Sessions::new(Parts {
+            world: world.clone(),
+            writer: Arc::new(writer),
+            machine: MachineId::parse("mac").unwrap(),
+            worktrees: worktrees.clone(),
+            models: models.clone(),
+            terminal: Arc::new(terminal.clone()),
+            turns: turns.clone(),
+        }));
+        let following = sessions.clone();
+        let follower = tokio::spawn(async move { following.follow().await });
+        settle().await;
+        (sessions, follower)
+    }
+
+    /// The daemon again on the same files, as after a restart.
+    async fn restart(self) -> Bench {
+        let Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower } = self;
+        follower.abort();
+        let _ = follower.await;
+        drop(sessions);
+        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns).await;
+        Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
+    }
+
+    async fn spawn(&self, spec: SpawnSpec) -> SessionId {
+        self.sessions.spawn(spec).await.unwrap()
+    }
+
+    fn view(&self, id: &SessionId) -> tend_sessions::SessionView {
+        self.sessions.get(&SessionRef::from(id)).unwrap()
+    }
+
+    async fn apply(&self, id: &SessionId, event: Event) -> Result<SessionState, Refused> {
+        self.sessions.apply(id, self.view(id).version, event).await
+    }
+
+    fn now(&self) -> At {
+        self.fake.clock.wall()
+    }
+}
+
+/// Lets the session module's follower take in what the fakes sent.
+async fn settle() {
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+}
+
+// traces: D11 keep "The run records `home`, `left_from` and `pinned {ladder, by, at}`"
+#[tokio::test]
+async fn the_run_records_its_home_the_route_it_left_and_the_pin_d6_keeps() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("build it")).await;
+    bench.models.pin(&id, &scarf("coder"), &LadderName::parse("main").unwrap(), Hand::Person).await.unwrap();
+
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }));
+    settle().await;
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+
+    let view = bench.view(&id);
+    assert_eq!((view.home, view.route, view.left_from), (first(), second(), Some(first())));
+    assert_eq!(view.pinned, Some(Pinned { ladder: LadderName::parse("main").unwrap(), by: Hand::Person, at: bench.now() }));
+    assert_eq!(bench.turns.switches(), vec![(id, second())]);
+}
+
+/// A live session in `state`, reached through the table.
+async fn in_state(bench: &Bench, state: SessionState) -> SessionId {
+    let id = bench.spawn(coder("work")).await;
+    let path: &[Event] = match state {
+        SessionState::Resting | SessionState::Archived => &[],
+        SessionState::Working => &[Event::TurnStarted],
+        SessionState::Stalled => &[Event::TurnStarted, Event::Stalled { silent_for: Duration::from_mins(3) }],
+        SessionState::HandedOff => &[],
+        SessionState::StoppedByDaemon => &[Event::DaemonStopped],
+    };
+    for event in path {
+        bench.apply(&id, event.clone()).await.unwrap();
+    }
+    if state == SessionState::HandedOff {
+        bench.apply(&id, Event::HandedOff { to: RoleName::parse("reviewer").unwrap() }).await.unwrap();
+    }
+    if state == SessionState::Archived {
+        assert!(matches!(bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await, Ended::Archived { .. }));
+    }
+    assert_eq!(bench.view(&id).state, state);
+    id
+}
+
+fn every_event() -> Vec<Event> {
+    vec![
+        Event::TurnStarted,
+        Event::TurnEnded,
+        Event::Stalled { silent_for: Duration::from_mins(1) },
+        Event::Spoke,
+        Event::HandedOff { to: RoleName::parse("reviewer").unwrap() },
+        Event::DaemonStopped,
+        Event::Revived,
+    ]
+}
+
+// traces: D11 keep "Session states move only through one transition table"
+// traces: D11 test "Every pair of state and event not in the table is refused as an illegal transition and changes nothing"
+#[tokio::test]
+async fn every_state_and_event_pair_outside_the_table_is_refused_as_illegal_and_changes_nothing() {
+    let bench = Bench::new().await;
+    let states =
+        [SessionState::Resting, SessionState::Working, SessionState::Stalled, SessionState::HandedOff, SessionState::StoppedByDaemon, SessionState::Archived];
+    let mut refused = 0;
+    for state in states {
+        for event in every_event() {
+            if TABLE.iter().any(|(from, kind, _)| *from == state && *kind == event.kind()) {
+                continue;
+            }
+            let id = in_state(&bench, state).await;
+            let before = bench.view(&id);
+
+            let answer = bench.apply(&id, event.clone()).await;
+
+            assert_eq!(answer, Err(Refused::Illegal { from: state, event: event.kind() }), "{state:?} {event:?}");
+            assert_eq!(bench.view(&id), before, "{state:?} {event:?} changed the session");
+            refused += 1;
+        }
+    }
+    assert!(refused > 20, "only {refused} pairs were outside the table");
+}
+
+// traces: D11 keep "It is applied with a compare-and-swap on the state read, and a refusal is a typed no-op: illegal transition, superseded, or conflict."
+// traces: D11 test "two racing transitions from one state leave exactly one applied and the other answered as a conflict"
+#[tokio::test]
+async fn two_racing_transitions_from_one_state_leave_one_applied_and_the_other_a_conflict() {
+    let bench = Bench::new().await;
+    let id = in_state(&bench, SessionState::Working).await;
+    let read = bench.view(&id).version;
+
+    let (ended, stalled) =
+        tokio::join!(bench.sessions.apply(&id, read, Event::TurnEnded), bench.sessions.apply(&id, read, Event::Stalled { silent_for: Duration::from_mins(2) }));
+    let after = bench.view(&id);
+    let again = bench.sessions.apply(&id, read, Event::TurnEnded).await;
+
+    assert_eq!((ended, stalled), (Ok(SessionState::Resting), Err(Refused::Conflict)));
+    assert_eq!((after.state, after.version), (SessionState::Resting, read + 1));
+    assert_eq!(again, Err(Refused::Superseded), "the same move asked again from the old read is superseded");
+    assert_eq!(bench.view(&id), after);
+}
+
+// traces: D11 keep "The lifecycle diagram in the docs is drawn from the table by a snapshot test"
+#[test]
+fn the_lifecycle_diagram_in_the_docs_is_drawn_from_the_table() {
+    let docs = include_str!("../lifecycle.md");
+
+    assert!(docs.contains(&lifecycle()), "lifecycle.md is stale; paste in tend_sessions::lifecycle():\n{}", lifecycle());
+    for (from, event, to) in TABLE {
+        assert!(lifecycle().contains(&format!("{from:?} --> {to:?}: {event:?}")));
+    }
+}
+
+// traces: D11 keep "A minted or renamed callsign never starts with `s-`"
+#[tokio::test]
+async fn a_minted_or_renamed_callsign_never_starts_with_s_dash_so_find_never_reads_one_as_an_id() {
+    let bench = Bench::new().await;
+    let mut ids = Vec::new();
+    for _ in 0..200 {
+        ids.push(bench.spawn(coder("work")).await);
+    }
+    let named = bench.view(&ids[0]).callsign;
+
+    let as_an_id = bench.sessions.rename(&ids[0], ids[1].as_str()).await;
+    let shaped = bench.sessions.rename(&ids[0], "s-elsewhere").await;
+    let taken = bench.sessions.rename(&ids[0], &bench.view(&ids[2]).callsign).await;
+    let renamed = bench.sessions.rename(&ids[0], "quiet-otter-x").await;
+
+    let callsigns: Vec<String> = ids.iter().map(|id| bench.view(id).callsign).collect();
+    assert!(callsigns.iter().all(|callsign| !callsign.starts_with("s-")), "{callsigns:?}");
+    assert_eq!(callsigns.iter().collect::<std::collections::BTreeSet<_>>().len(), ids.len(), "two sessions share a callsign");
+    assert!(matches!(as_an_id, Err(Refused::Invalid(_))) && matches!(shaped, Err(Refused::Invalid(_))) && matches!(taken, Err(Refused::Invalid(_))));
+    assert_ne!(named, "quiet-otter-x");
+    assert_eq!(renamed, Ok(()));
+    assert_eq!(bench.sessions.find(&SessionRef::new("quiet-otter-x")).map(|entry| entry.id), Some(ids[0].clone()));
+    assert_eq!(bench.sessions.find(&SessionRef::from(&ids[1])).map(|entry| entry.id), Some(ids[1].clone()));
+}
+
+// traces: D11 keep "An ended session leaves the live document at once"
+#[tokio::test]
+async fn an_ended_session_leaves_the_roster_at_once_and_its_record_is_read_when_opened() {
+    let bench = Bench::new().await;
+    let (kept, ended) = (bench.spawn(coder("stay")).await, bench.spawn(coder("go")).await);
+    let callsign = bench.view(&ended).callsign;
+
+    let answer = bench.sessions.end(&ended, EndReason::Reported("all done".to_owned())).await;
+
+    assert_eq!(answer, Ended::Archived { kept: Vec::new() });
+    let roster = bench.sessions.watch().borrow().clone();
+    assert_eq!(roster.entries.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>(), vec![kept]);
+    let opened = bench.sessions.get(&SessionRef::new(callsign)).unwrap();
+    assert_eq!((opened.id, opened.state, opened.ending), (ended.clone(), SessionState::Archived, Some(EndReason::Reported("all done".to_owned()))));
+    assert_eq!(opened.ended, Some(bench.now()));
+    assert_eq!(bench.sessions.end(&ended, EndReason::Reported("again".to_owned())).await, Ended::NotLive);
+}
+
+// traces: D11 keep "Ending or sweeping a session writes its own part and row, never the others' (R-359)"
+// traces: D11 test "With 1,000 ended sessions each holding 10 KB of history, ending one more hands `Files::write_atomic` under 20 KB"
+#[tokio::test]
+async fn ending_one_more_beside_a_thousand_ended_sessions_hands_the_files_under_20_kb() {
+    let bench = Bench::new().await;
+    let history = "h".repeat(10 * 1024);
+    for _ in 0..1_000 {
+        let id = bench.spawn(coder(&history)).await;
+        bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
+    }
+    let last = bench.spawn(coder(&history)).await;
+    bench.counting.take();
+
+    let answer = bench.sessions.end(&last, EndReason::Reported("done".to_owned())).await;
+
+    let written = bench.counting.take();
+    assert_eq!(answer, Ended::Archived { kept: Vec::new() });
+    assert!(written < 20 * 1024, "ending one session wrote {written} bytes");
+    assert_eq!(bench.sessions.storage().archived, 1_001);
+}
+
+// traces: D11 test "A delegated child is in its supervisor's tree from the moment the delegate answers"
+#[tokio::test]
+async fn a_delegated_child_is_in_its_supervisors_tree_from_the_spawn_and_reaches_it_ended_with_its_last_words() {
+    let bench = Bench::new().await;
+    let supervisor = bench.spawn(coder("supervise")).await;
+
+    let quits = bench.spawn(reviewer(&supervisor)).await;
+    let cancelled = bench.spawn(reviewer(&supervisor)).await;
+    let tree: Vec<SessionId> = bench.sessions.watch().borrow().tree(&supervisor).iter().map(|entry| entry.id.clone()).collect();
+    bench.turns.send(quits.clone(), TurnEvent::Started);
+    settle().await;
+    let seen = bench.sessions.get(&SessionRef::from(&quits)).map(|view| (view.scarf, view.state));
+    bench.sessions.end(&cancelled, EndReason::Cancelled { by: Hand::Session(supervisor.clone()) }).await;
+    bench.sessions.end(&quits, EndReason::Quit { last_words: Some("I could not find the file".to_owned()) }).await;
+
+    assert_eq!(tree, vec![quits.clone(), cancelled.clone()]);
+    assert_eq!(seen, Some((scarf("reviewer"), SessionState::Working)));
+    let report = |id: &SessionId| bench.sessions.get(&SessionRef::from(id)).map(|view| (view.parent, view.ending));
+    assert_eq!(report(&cancelled), Some((Some(supervisor.clone()), Some(EndReason::Cancelled { by: Hand::Session(supervisor.clone()) }))));
+    assert_eq!(report(&quits), Some((Some(supervisor), Some(EndReason::Quit { last_words: Some("I could not find the file".to_owned()) }))));
+    let orphan = bench.sessions.spawn(reviewer(&cancelled)).await;
+    assert!(matches!(orphan, Err(Refused::NoSession(_))), "a child of an ended session: {orphan:?}");
+}
+
+// traces: D11 not "CS-08 leaked processes"
+#[tokio::test]
+async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachable_waits_for_the_sweep() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let wt = bench.worktrees.checkout(&id, CheckoutSpec { remote: remote(), branch: Branch::parse("feature").unwrap() }).await.unwrap();
+    let made = bench.repo.commit(&wt.path).unwrap();
+    bench.fake.processes.script("/bin/agent", Script::Runs);
+    let group = bench.world.processes.group(Command::new("/bin/agent", "/")).await.unwrap();
+    let pane = bench.terminal.open(PaneSpec { name: "work".to_owned(), command: Command::new("/bin/agent", "/") }).await.unwrap();
+    let given = PathBuf::from("/data/given/report.md");
+    bench.fake.files.write_atomic(&given, Bytes::from("report")).await.unwrap();
+    for holding in [
+        Holding::Worktree(wt.clone()),
+        Holding::Group(group.id()),
+        Holding::Pane(pane.clone()),
+        Holding::Fill(RegionId::parse("status").unwrap()),
+        Holding::File(given.clone()),
+    ] {
+        bench.sessions.hold(&id, holding).await.unwrap();
+    }
+    bench.terminal.refuse_close("zellij is not running");
+
+    let ended = bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
+
+    assert!(matches!(&ended, Ended::Archived { kept } if kept.len() == 1 && kept[0].holding == Holding::Pane(pane.clone())), "{ended:?}");
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Pane(pane.clone())]);
+    let archived = RefName::parse(&format!("refs/tend/archive/{id}/feature")).unwrap();
+    assert_eq!(bench.repo.tip(&remote(), &archived), Some(made));
+    assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
+    assert!(!bench.fake.processes.live().contains(&group.id()));
+    assert!(bench.fake.files.read(&given).await.is_err());
+    assert_eq!(bench.sessions.hold(&id, Holding::Fill(RegionId::parse("late").unwrap())).await, Err(Refused::Ended(id.clone())));
+
+    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+
+    assert_eq!(swept.kept, Vec::new());
+    assert_eq!(bench.view(&id).holdings, Vec::new());
+    assert!(matches!(bench.terminal.attach(&pane).await, Err(PaneFault::Gone(_))));
+}
+
+#[tokio::test]
+async fn ending_a_session_has_the_models_forget_it() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    bench.models.pin(&id, &scarf("coder"), &LadderName::parse("main").unwrap(), Hand::Person).await.unwrap();
+
+    bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
+
+    assert_eq!(bench.models.pinned(&id), None);
+}
+
+// traces: D11 not "KI-8: \"stopped by the daemon\" reported as the agent's failure"
+#[tokio::test]
+async fn a_session_the_daemon_stopped_has_its_own_state_and_is_never_ended_or_failed() {
+    let bench = Bench::new().await;
+    let id = in_state(&bench, SessionState::Working).await;
+
+    let stopped = bench.apply(&id, Event::DaemonStopped).await;
+    let entry = bench.sessions.find(&SessionRef::from(&id)).unwrap();
+    let revived = bench.apply(&id, Event::Revived).await;
+
+    assert_eq!((stopped, revived), (Ok(SessionState::StoppedByDaemon), Ok(SessionState::Resting)));
+    assert_eq!(entry.state, WorkState::Idle, "a stop the daemon made reads as resting, never stalled or done");
+    assert_eq!((bench.view(&id).ending, bench.view(&id).ended), (None, None));
+}
+
+// traces: D11 not "KI-24: four reclamation paths and per-station sweeps after the fact"
+#[tokio::test]
+async fn an_orphan_worktree_is_freed_by_the_one_sweep_and_a_live_sessions_is_kept() {
+    let bench = Bench::new().await;
+    let live = bench.spawn(coder("work")).await;
+    let held = bench.worktrees.checkout(&live, CheckoutSpec { remote: remote(), branch: Branch::parse("held").unwrap() }).await.unwrap();
+    bench.sessions.hold(&live, Holding::Worktree(held.clone())).await.unwrap();
+    let orphan = SessionId::parse("s-crashed").unwrap();
+    bench.worktrees.checkout(&orphan, CheckoutSpec { remote: remote(), branch: Branch::parse("lost").unwrap() }).await.unwrap();
+
+    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+
+    assert_eq!((swept.kept, swept.unread), (Vec::new(), None));
+    assert_eq!(bench.worktrees.held().await.unwrap(), vec![held]);
+}
+
+// traces: D11 not "KI-6 (UPK-117): a session verb run on the wrong machine"
+#[tokio::test]
+async fn host_of_names_this_machine_for_its_sessions_live_or_ended_and_none_for_another() {
+    let bench = Bench::new().await;
+    let (live, ended) = (bench.spawn(coder("work")).await, bench.spawn(coder("done")).await);
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+    let mac = MachineId::parse("mac").unwrap();
+
+    assert_eq!(bench.sessions.host_of(&SessionRef::from(&live)), Some(mac.clone()));
+    assert_eq!(bench.sessions.host_of(&SessionRef::new(bench.view(&live).callsign)), Some(mac.clone()));
+    assert_eq!(bench.sessions.host_of(&SessionRef::from(&ended)), Some(mac));
+    assert_eq!(bench.sessions.host_of(&SessionRef::new("s-on-the-devbox")), None);
+}
+
+#[tokio::test]
+async fn a_sessions_state_follows_its_turns_and_its_record_keeps_the_conversation_to_resume() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let mut seen = Vec::new();
+
+    for event in [TurnEvent::Started, TurnEvent::Stalled { silent_for: Duration::from_mins(4) }, TurnEvent::Working, TurnEvent::Ended] {
+        bench.turns.send(id.clone(), event);
+        settle().await;
+        seen.push(bench.sessions.find(&SessionRef::from(&id)).unwrap().state);
+    }
+    bench.turns.send(id.clone(), TurnEvent::Resumable(ResumeToken("conversation-7".to_owned())));
+    settle().await;
+
+    let working = WorkState::Working { verb: "working".to_owned() };
+    assert_eq!(seen, vec![working.clone(), WorkState::Stalled { silent_for: Duration::from_mins(4) }, working, WorkState::Idle]);
+    assert_eq!(bench.view(&id).resume, Some(ResumeToken("conversation-7".to_owned())));
+}
+
+#[tokio::test]
+async fn an_archive_is_kept_for_its_gardens_window_then_removed_whole() {
+    let bench = Bench::new().await;
+    let quick = bench.spawn(SpawnSpec { garden: garden("quick"), ..coder("work") }).await;
+    let home = bench.spawn(coder("work")).await;
+    for id in [&quick, &home] {
+        bench.sessions.end(id, EndReason::Reported("done".to_owned())).await;
+    }
+    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::from([(garden("quick"), DAY)]) };
+
+    let early = bench.sessions.sweep(after(bench.now(), 2 * DAY), &windows).await;
+    let late = bench.sessions.sweep(after(bench.now(), 8 * DAY), &windows).await;
+
+    assert_eq!((early.removed, late.removed), (vec![quick.clone()], vec![home.clone()]));
+    assert_eq!((bench.sessions.get(&SessionRef::from(&quick)), bench.sessions.get(&SessionRef::from(&home))), (None, None));
+    assert_eq!(bench.sessions.storage().archived, 0);
+}
+
+#[tokio::test]
+async fn a_restart_reads_back_every_live_session_and_archive() {
+    let bench = Bench::new().await;
+    let live = in_state(&bench, SessionState::Working).await;
+    let ended = bench.spawn(coder("done")).await;
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+    let before = (bench.view(&live), bench.view(&ended));
+
+    let bench = bench.restart().await;
+
+    assert_eq!((bench.view(&live), bench.view(&ended)), before);
+    assert_eq!(bench.sessions.watch().borrow().entries.iter().map(|entry| entry.id.clone()).collect::<Vec<_>>(), vec![live]);
+}
+
+#[tokio::test]
+async fn a_spawn_d6_holds_is_refused_in_d6s_words_and_starts_nothing() {
+    let bench = Bench::new().await;
+
+    let refused = bench.sessions.spawn(SpawnSpec { scarf: scarf("stranger"), ..coder("work") }).await;
+
+    assert!(matches!(&refused, Err(Refused::Held(refusal)) if refusal.why.contains("stranger")), "{refused:?}");
+    assert_eq!(bench.sessions.storage().live, 0);
+}

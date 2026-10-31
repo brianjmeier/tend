@@ -1,0 +1,27 @@
+[package]
+name = "tend-sessions"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tend-models.workspace = true
+tend-programs.workspace = true
+tend-repo.workspace = true
+tend-sdk.workspace = true
+tend-state.workspace = true
+tend-terminal.workspace = true
+tend-wire.workspace = true
+tend-world.workspace = true
+tend-worktrees.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
