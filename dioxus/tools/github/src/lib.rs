@@ -83,7 +83,8 @@ pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Answer>
 pub async fn pull(client: &Client, owner: &str, repo: &str, number: u64) -> Result<Option<PrFacts>, Fault> {
     let data = client.graphql(facts::DETAIL_QUERY, json!({ "owner": owner, "name": repo, "number": number })).await?;
     let pull = data.get("repository").and_then(|repo| repo.get("pullRequest")).cloned().unwrap_or_default();
-    facts::facts_of(pull).map_err(|error| Fault::Decode { why: error.to_string() })
+    let viewer = data.get("viewer").and_then(|viewer| viewer.get("login")).and_then(Value::as_str);
+    facts::facts_of(pull, viewer).map_err(|error| Fault::Decode { why: error.to_string() })
 }
 
 fn refusal(kind: RefusalKind, why: String) -> Refusal {

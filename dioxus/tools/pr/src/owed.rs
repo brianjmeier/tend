@@ -53,8 +53,8 @@ pub enum Gate {
 impl Gate {
     pub fn words(self) -> &'static str {
         match self {
-            Gate::Approval => "it has no approval from anyone but its author",
-            Gate::ChangesRequested => "changes are requested at its head",
+            Gate::Approval => "it has no approval of its head from anyone but its author and Tend",
+            Gate::ChangesRequested => "changes are requested and no later approval or person's dismissal cleared them",
             Gate::Ci => "its CI is not green",
             Gate::Conflict => "it conflicts with its base",
             Gate::Draft => "it is a draft",
@@ -99,6 +99,18 @@ fn at_head(pr: &PrFacts, review: &Review) -> bool {
 /// An approval standing from someone other than the PR's author, never a bot's.
 pub(crate) fn approved(pr: &PrFacts, rulings: &Rulings) -> bool {
     opinions(pr, rulings).iter().any(|review| review.state == ReviewState::Approved && !review.by.bot)
+}
+
+/// An approval of the PR's head from someone other than its author, never a bot's or Tend's own.
+fn approved_at_head(pr: &PrFacts, rulings: &Rulings) -> bool {
+    opinions(pr, rulings).iter().any(|review| review.state == ReviewState::Approved && !review.by.bot && !review.by_tend && at_head(pr, review))
+}
+
+/// A change request stands, whatever head it was made on, until its reviewer approves later or a
+/// person dismisses it; Tend's own dismissal never clears one.
+fn change_request_stands(pr: &PrFacts, rulings: &Rulings) -> bool {
+    let request = Some(ReviewState::ChangesRequested);
+    opinions(pr, rulings).iter().any(|review| Some(review.state) == request || review.tend_dismissed == request)
 }
 
 fn change_requests<'a>(pr: &'a PrFacts, rulings: &Rulings) -> Vec<&'a Review> {
@@ -152,14 +164,14 @@ pub fn owes(pr: &PrFacts, standing: &Standing, rulings: &Rulings) -> Owed {
 }
 
 /// What `pr` does not meet yet to land, and to leave draft. A stacked PR stays a draft; an ADR is
-/// readied and merged only by the person.
+/// readied and merged only by the person. Tend's own approvals and dismissals never count.
 pub fn gates(pr: &PrFacts, rulings: &Rulings) -> GateReport {
     let stacked = pr.base_ref != rulings.trunk;
     let adr = pr.labels.iter().any(|label| label == ADR_LABEL);
     let green = pr.ci == Some(Ci::Green);
     let land = [
-        (!approved(pr, rulings), Gate::Approval),
-        (!change_requests(pr, rulings).is_empty(), Gate::ChangesRequested),
+        (!approved_at_head(pr, rulings), Gate::Approval),
+        (change_request_stands(pr, rulings), Gate::ChangesRequested),
         (!green, Gate::Ci),
         (pr.mergeable == Mergeable::Conflicting, Gate::Conflict),
         (pr.draft, Gate::Draft),

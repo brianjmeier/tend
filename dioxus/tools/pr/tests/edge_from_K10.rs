@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Branch, Bytes, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Quoted, Refusal, RefusalKind, RegionId, RoleName,
+    Roster, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, View, Work, run_tool,
 };
 
 const GRAPHQL: &str = "https://api.github.com/graphql";
@@ -313,11 +313,11 @@ fn a_verb_the_gate_is_still_deciding_answers_queued_through_its_typed_wrapper_an
     assert!(fake.http.sent().is_empty());
 }
 
-// --- The words verdict: the allow's reason D3 hands the tool ---------------------------------
+// --- The words verdict: the allow's typed words D3 hands the tool ----------------------------
 
-/// The allow T12 writes for a heard `Said`, as it writes it on main.
-fn t12_allow(reason: &str, session: &SessionId, quote: &str) -> String {
-    format!("{reason}. Brian, in words to {session}: “{quote}”")
+/// The words T12 sets on its allow for a heard `Said`.
+fn heard(session: &SessionId, quote: &str) -> Option<Quoted> {
+    Some(Quoted { session: session.clone(), quote: quote.to_owned() })
 }
 
 #[test]
@@ -325,21 +325,21 @@ fn a_reviewer_request_the_gate_allowed_on_the_callers_own_words_goes_out() {
     let garden = garden();
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
-    garden.allow(t12_allow("the person asked for this reviewer", &session_of(&cx), "ask alice to review it"), Hand::Tend);
+    garden.allow("the person asked for this reviewer", Hand::Tend, heard(&session_of(&cx), "ask alice to review it"));
     let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
     assert!(!denied(&answer), "{answer:?}");
     assert_eq!(sent_to(&garden.world().http, Method::Post, "/repos/o/r/pulls/7/requested_reviewers"), 1, "{:?}", garden.world().http.sent());
 }
 
 #[test]
-fn the_cited_part_alone_as_the_allows_reason_counts_as_the_words_verdict() {
+fn the_cited_part_alone_in_the_allows_reason_never_counts_as_the_words_verdict() {
     let garden = garden();
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
-    garden.allow(pr::words_verdict(&session_of(&cx), "ask alice to review it"), Hand::Tend);
+    garden.allow(format!("Brian, in words to {}: “ask alice to review it”", session_of(&cx)), Hand::Tend, None);
     let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
-    assert!(!denied(&answer), "{answer:?}");
-    assert_eq!(sent_to(&garden.world().http, Method::Post, "/repos/o/r/pulls/7/requested_reviewers"), 1);
+    assert!(denied(&answer), "{answer:?}");
+    assert!(garden.world().http.sent().is_empty());
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn words_another_session_heard_never_let_this_caller_request_a_reviewer() {
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
     let other = garden.wear(&scarf("lander")).unwrap();
-    garden.allow(t12_allow("the person asked for this reviewer", &session_of(&other), "ask alice to review it"), Hand::Tend);
+    garden.allow("the person asked for this reviewer", Hand::Tend, heard(&session_of(&other), "ask alice to review it"));
     let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
     assert!(denied(&answer), "{answer:?}");
     assert!(garden.world().http.sent().is_empty());
@@ -372,12 +372,12 @@ fn an_allow_reason_that_only_resembles_the_words_verdict_is_denied_and_sends_not
     script_github(&garden.world().http, &[]);
     let cx = garden.wear(&scarf("lander")).unwrap();
     let me = session_of(&cx);
-    for reason in [
-        "the person asked for this reviewer".to_owned(),
-        format!("the reviewer read Brian, in words to {me}, as consent"),
-        format!("the person asked. Brian, in words to {me}: “”"),
+    for (reason, words) in [
+        ("the person asked for this reviewer".to_owned(), None),
+        (format!("the reviewer read Brian, in words to {me}, as consent"), None),
+        ("the person asked".to_owned(), heard(&me, "")),
     ] {
-        garden.allow(reason.clone(), Hand::Tend);
+        garden.allow(reason.clone(), Hand::Tend, words);
         let answer = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned()]));
         assert!(denied(&answer), "{reason:?} let the request through: {answer:?}");
     }

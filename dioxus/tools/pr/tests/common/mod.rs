@@ -10,6 +10,8 @@ use tend_sdk::{Answer, Cx, Done, Hand, Refusal, SettingId};
 pub const GRAPHQL: &str = "https://api.github.com/graphql";
 pub const REST: &str = "https://api.github.com/repos/o/r";
 pub const HEAD: &str = "head0000000000000000000000000000000000001";
+/// The login of the account behind `github.token`, as GitHub's `viewer` names it.
+pub const TEND: &str = "tend-agent";
 
 pub fn refused(answer: Answer) -> Refusal {
     let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
@@ -57,7 +59,7 @@ pub fn bot(login: &str) -> Author {
 }
 
 pub fn review(id: &str, by: Author, state: ReviewState) -> Review {
-    Review { id: id.to_owned(), by, state, head: Some(HEAD.to_owned()), body: String::new() }
+    Review { id: id.to_owned(), by, state, head: Some(HEAD.to_owned()), body: String::new(), by_tend: false, tend_dismissed: None }
 }
 
 pub fn comment(id: &str, by: Author) -> Comment {
@@ -112,11 +114,18 @@ pub fn detail(f: &PrFacts) -> HttpResponse {
         "isDraft": f.draft, "mergeable": f.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": ci } }] },
         "reviewRequests": { "nodes": [] },
-        "reviews": { "nodes": f.reviews.iter().map(|r| json!({ "id": r.id, "author": author_json(&r.by), "state": r.state, "body": r.body, "commit": { "oid": r.head } })).collect::<Vec<_>>() },
+        "reviews": { "nodes": f.reviews.iter().map(|r| json!({ "id": r.id, "author": author_json(&r.by), "state": r.state, "body": r.body, "commit": { "oid": r.head }, "viewerDidAuthor": r.by_tend })).collect::<Vec<_>>() },
+        "timelineItems": { "nodes": f.reviews.iter().filter(|r| r.state == ReviewState::Dismissed).map(|r| json!({
+            "actor": { "login": if r.tend_dismissed.is_some() { TEND } else { f.author.login.as_str() } },
+            "previousReviewState": r.tend_dismissed.unwrap_or(ReviewState::ChangesRequested),
+            "review": { "id": r.id },
+        })).collect::<Vec<_>>() },
         "comments": { "nodes": f.comments.iter().map(|c| json!({ "id": c.id, "author": author_json(&c.by), "body": c.body })).collect::<Vec<_>>() },
         "reviewThreads": { "nodes": f.threads.iter().map(|t| json!({ "id": t.id, "isResolved": t.resolved, "comments": { "nodes": [{ "author": author_json(&t.opened_by) }] } })).collect::<Vec<_>>() },
     });
-    ok(json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2030-01-01T00:00:00Z" }, "repository": { "pullRequest": pull } } }))
+    ok(
+        json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2030-01-01T00:00:00Z" }, "viewer": { "login": TEND }, "repository": { "pullRequest": pull } } }),
+    )
 }
 
 pub fn ok(body: Value) -> HttpResponse {

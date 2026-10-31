@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use common::{GRAPHQL, REST, agent, answer, body, done, facts, garden, graphql_ok, ok, person, person_author, pr_ref, refused, review, shows, thread, writes};
 use futures::executor::block_on;
 use github::{Ci, ReviewState};
-use pr::{BODY_AT_MOST, Edit, FindQuery, MergeHow, PrRef, Standing, Verdict, reviewer_source, words_verdict};
+use pr::{BODY_AT_MOST, Edit, FindQuery, MergeHow, PrRef, Standing, Verdict};
 use serde_json::{Value, json};
 use tend_sdk::world::{HttpResponse, Method};
-use tend_sdk::{Allowed, Hand, RefusalKind, SessionId, SettingId};
+use tend_sdk::{Hand, Quoted, RefusalKind, SessionId, SettingId};
 
 fn approved() -> github::PrFacts {
     let mut f = facts();
@@ -147,6 +147,38 @@ fn the_rulings_the_person_chooses_are_the_ones_the_gates_read() {
 }
 
 #[test]
+fn a_merge_on_tends_own_approval_and_its_own_dismissal_of_a_change_request_is_refused_and_sends_nothing() {
+    let garden = garden();
+    let world = garden.world();
+    let mut f = facts();
+    f.reviews.push(github::Review { by_tend: true, ..review("R1", person_author(common::TEND), ReviewState::Approved) });
+    f.reviews.push(github::Review { tend_dismissed: Some(ReviewState::ChangesRequested), ..review("R2", person_author("kim"), ReviewState::Dismissed) });
+    f.reviews.push(review("R3", person_author("lee"), ReviewState::Dismissed));
+    f.reviews.push(review("R4", person_author("max"), ReviewState::Dismissed));
+    shows(world, &f);
+    let gates = done(block_on(pr::gated(&agent(&garden), &pr_ref())));
+    shows(world, &f);
+
+    let refusal = refused(block_on(pr::merge(&agent(&garden), &pr_ref(), MergeHow::Squash)));
+
+    assert_eq!(gates.fields()["gates"]["land"], json!(["approval", "changesRequested"]));
+    assert!(refusal.why.contains("no approval") && refusal.why.contains("changes are requested"), "{}", refusal.why);
+    assert!(writes(world).is_empty());
+}
+
+#[test]
+fn a_change_request_a_person_dismissed_on_github_no_longer_blocks_the_land() {
+    let garden = garden();
+    let mut f = approved();
+    f.reviews.push(review("R2", person_author("kim"), ReviewState::Dismissed));
+    shows(garden.world(), &f);
+
+    let gates = done(block_on(pr::gated(&agent(&garden), &pr_ref())));
+
+    assert_eq!(gates.fields()["gates"]["land"], json!([]));
+}
+
+#[test]
 fn a_verbs_github_read_is_charged_to_the_one_budget_githubs_read_rests_on() {
     let garden = garden();
     let cx = agent(&garden);
@@ -260,27 +292,14 @@ fn a_reviewer_request_the_gate_allowed_on_the_callers_own_words_requests_and_rec
     let world = garden.world();
     let cx = agent(&garden);
     let Hand::Session(me) = cx.caller().who.clone() else { panic!() };
-    let words = words_verdict(&me, "all packs are to be reviewed by tarun");
-    garden.allow(words.clone(), safety());
+    let words = Quoted { session: me.clone(), quote: "all packs are to be reviewed by tarun".to_owned() };
+    garden.allow("Brian named tarun in his own words", safety(), Some(words));
     answer(world, Method::Post, &format!("{REST}/pulls/7/requested_reviewers"), ok(json!({})));
 
     let requested = done(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
 
-    assert_eq!(requested.fields()["source"], words.as_str());
+    assert_eq!(requested.fields()["source"], format!("Brian, in words to {me}: “all packs are to be reviewed by tarun”"));
     assert_eq!(body(&writes(world)[0])["reviewers"], json!(["tarun"]));
-}
-
-#[test]
-fn the_allow_t12_writes_after_its_reviewers_reason_counts_as_the_words_verdict() {
-    let me: SessionId = "session-1".parse().unwrap();
-    let words = words_verdict(&me, "ask tarun");
-    let checked = format!("Brian asked for it. {words}");
-
-    let allowed = Allowed { reason: checked, by: safety() };
-
-    let source = reviewer_source(&Hand::Session(me), Some(&allowed), &common::rulings(), 7, &["tarun".to_owned()]).unwrap();
-
-    assert_eq!(source, words);
 }
 
 /// The Safety gate's Tendy, which allows a reviewer request on the person's words.
@@ -293,7 +312,7 @@ fn a_reviewer_request_the_person_let_run_once_requests_as_their_allow() {
     let garden = garden();
     let world = garden.world();
     let cx = agent(&garden);
-    garden.allow("allowed once", Hand::Person);
+    garden.allow("allowed once", Hand::Person, None);
     answer(world, Method::Post, &format!("{REST}/pulls/7/requested_reviewers"), ok(json!({})));
 
     let requested = done(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
@@ -305,21 +324,22 @@ fn a_reviewer_request_the_person_let_run_once_requests_as_their_allow() {
 // traces: T3 test "a lookalike reason is refused with the ask route (UPK-186)"
 #[test]
 fn a_lookalike_allow_or_none_is_refused_with_the_ask_route_and_sends_nothing() {
+    let me: SessionId = "session-1".parse().unwrap();
     let other: SessionId = "session-99".parse().unwrap();
+    let quoted = |session: &SessionId, quote: &str| Some(Quoted { session: session.clone(), quote: quote.to_owned() });
     let lookalikes = [
-        Some("the person said: request tarun".to_owned()),
-        Some(words_verdict(&other, "ask tarun")),
-        Some("The person, in words to session-1: “ask tarun”".to_owned()),
-        Some("Brian, in words to session-1: “”".to_owned()),
-        Some("He agreed.Brian, in words to session-1: “ask tarun”".to_owned()),
+        Some(("the person said: request tarun", None)),
+        Some(("Brian asked for it. Brian, in words to session-1: “ask tarun”", None)),
+        Some(("Brian asked for it", quoted(&other, "ask tarun"))),
+        Some(("Brian asked for it", quoted(&me, ""))),
         None,
     ];
     for checked in lookalikes {
         let garden = garden();
         let cx = agent(&garden);
-        assert_eq!(cx.caller().who, Hand::Session("session-1".parse().unwrap()));
-        if let Some(reason) = &checked {
-            garden.allow(reason.clone(), safety());
+        assert_eq!(cx.caller().who, Hand::Session(me.clone()));
+        if let Some((reason, words)) = checked.clone() {
+            garden.allow(reason, safety(), words);
         }
 
         let refusal = refused(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));

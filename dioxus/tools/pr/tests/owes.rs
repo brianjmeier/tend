@@ -184,3 +184,60 @@ fn a_commented_review_owes_only_at_the_head_and_until_its_reviewer_gives_a_verdi
 
     assert_eq!(owed, vec!["comment-review:R3"]);
 }
+
+const OLDER: &str = "older0000000000000000000000000000000000001";
+
+fn at_older(review: github::Review) -> github::Review {
+    github::Review { head: Some(OLDER.to_owned()), ..review }
+}
+
+fn by_tend(review: github::Review) -> github::Review {
+    github::Review { by_tend: true, ..review }
+}
+
+fn dismissed_by_tend(review: github::Review) -> github::Review {
+    github::Review { tend_dismissed: Some(review.state), state: ReviewState::Dismissed, ..review }
+}
+
+// traces: T3 keep "The land gate counts an approval only at the PR's head"
+#[test]
+fn an_approval_of_an_older_head_does_not_let_the_pr_land() {
+    let mut f = facts();
+    f.reviews.push(at_older(review("R1", person_author("ana"), ReviewState::Approved)));
+
+    assert_eq!(gates(&f, &rulings()).land, vec![Gate::Approval]);
+}
+
+// traces: T3 keep "a change request keeps blocking until its reviewer approves later or a person dismisses it; a new commit never clears one"
+#[test]
+fn a_change_request_on_an_older_head_blocks_until_its_reviewer_approves_or_a_person_dismisses_it() {
+    let mut f = approved();
+    f.reviews.push(at_older(review("R2", person_author("kim"), ReviewState::ChangesRequested)));
+    assert_eq!(gates(&f, &rulings()).land, vec![Gate::ChangesRequested]);
+
+    let mut approved_later = f.clone();
+    approved_later.reviews.push(review("R3", person_author("kim"), ReviewState::Approved));
+    assert!(gates(&approved_later, &rulings()).land.is_empty());
+
+    let mut dismissed = approved();
+    dismissed.reviews.push(at_older(review("R2", person_author("kim"), ReviewState::Dismissed)));
+    assert!(gates(&dismissed, &rulings()).land.is_empty());
+}
+
+// traces: T3 keep "Tend never counts its own hand toward its gates"
+#[test]
+fn an_approval_through_tends_own_token_does_not_let_the_pr_land() {
+    let mut f = facts();
+    f.reviews.push(by_tend(review("R1", person_author("tend-agent"), ReviewState::Approved)));
+
+    assert_eq!(gates(&f, &rulings()).land, vec![Gate::Approval]);
+}
+
+// traces: T3 keep "an approval or a dismissal made through Tend's token (an agent's `pr.review` or `pr.dismiss`) does not satisfy the land gate, so an agent can review and answer, but never vouch for its own landing"
+#[test]
+fn a_change_request_tends_own_token_dismissed_still_blocks_the_land() {
+    let mut f = approved();
+    f.reviews.push(dismissed_by_tend(review("R2", person_author("kim"), ReviewState::ChangesRequested)));
+
+    assert_eq!(gates(&f, &rulings()).land, vec![Gate::ChangesRequested]);
+}

@@ -22,13 +22,15 @@ query($owner: String!, $name: String!, $after: String) {
 pub(crate) const DETAIL_QUERY: &str = "
 query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
+  viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       id number title url author { __typename login } labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
-      reviews(last: 100) { nodes { id author { __typename login } state body commit { oid } } }
+      reviews(last: 100) { nodes { id author { __typename login } state body commit { oid } viewerDidAuthor } }
+      timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { nodes { ... on ReviewDismissedEvent { actor { login } previousReviewState review { id } } } }
       comments(last: 100) { nodes { id author { __typename login } body } }
       reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { author { __typename login } } } } }
     }
@@ -78,6 +80,12 @@ pub struct Review {
     /// The commit it reviewed, when GitHub still has it.
     pub head: Option<String>,
     pub body: String,
+    /// Made through Tend's own token (`github.token`'s account).
+    #[serde(default)]
+    pub by_tend: bool,
+    /// What the review was when Tend's own token dismissed it.
+    #[serde(default)]
+    pub tend_dismissed: Option<ReviewState>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +202,21 @@ struct RawReview {
     state: ReviewState,
     body: String,
     commit: Option<Oid>,
+    #[serde(default, rename = "viewerDidAuthor")]
+    by_viewer: bool,
+}
+
+#[derive(Deserialize)]
+struct ReviewId {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Dismissal {
+    actor: Option<Login>,
+    previous_review_state: ReviewState,
+    review: Option<ReviewId>,
 }
 
 #[derive(Deserialize)]
@@ -238,6 +261,8 @@ struct RawPull {
     commits: Nodes<CommitNode>,
     review_requests: Nodes<Requested>,
     reviews: Nodes<RawReview>,
+    #[serde(default)]
+    timeline_items: Option<Nodes<Dismissal>>,
     comments: Nodes<RawComment>,
     review_threads: Nodes<RawThread>,
 }
@@ -251,11 +276,21 @@ fn ci_of(commits: Nodes<CommitNode>) -> Option<Ci> {
     }
 }
 
-/// The PR in a detail answer's `repository.pullRequest`; `Ok(None)` when GitHub has no open PR by
-/// that number any more.
-pub(crate) fn facts_of(pull: Value) -> Result<Option<PrFacts>, serde_json::Error> {
+/// The PR in a detail answer's `repository.pullRequest`, its reviews and dismissals by `viewer`
+/// (the token's own login) marked Tend's; `Ok(None)` when GitHub has no open PR by that number any
+/// more.
+pub(crate) fn facts_of(pull: Value, viewer: Option<&str>) -> Result<Option<PrFacts>, serde_json::Error> {
     let Some(raw) = serde_json::from_value::<Option<RawPull>>(pull)? else { return Ok(None) };
     let opener = |thread: &mut RawThread| thread.comments.nodes.pop().and_then(|opener| opener.author);
+    let dismissals = raw.timeline_items.map(|items| items.nodes).unwrap_or_default();
+    let tend_dismissed = |id: &str| {
+        dismissals
+            .iter()
+            .rev()
+            .find(|event| event.review.as_ref().is_some_and(|review| review.id == id))
+            .filter(|event| viewer.is_some() && event.actor.as_ref().and_then(|actor| actor.login.as_deref()) == viewer)
+            .map(|event| event.previous_review_state)
+    };
     Ok(Some(PrFacts {
         id: raw.id,
         number: raw.number,
@@ -278,11 +313,13 @@ pub(crate) fn facts_of(pull: Value) -> Result<Option<PrFacts>, serde_json::Error
             .nodes
             .into_iter()
             .map(|review| Review {
+                tend_dismissed: (review.state == ReviewState::Dismissed).then(|| tend_dismissed(&review.id)).flatten(),
                 id: review.id,
                 by: review.author.into(),
                 state: review.state,
                 head: review.commit.map(|commit| commit.oid),
                 body: review.body,
+                by_tend: review.by_viewer,
             })
             .collect(),
         comments: raw.comments.nodes.into_iter().map(|comment| Comment { id: comment.id, by: comment.author.into(), body: comment.body }).collect(),

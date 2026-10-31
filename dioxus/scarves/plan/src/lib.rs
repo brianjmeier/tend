@@ -98,7 +98,7 @@ fn asked_key(project: &str, due: Date) -> String {
 fn due_ask(risk: &AtRisk, from: Asker, id: AskId, at: At) -> Ask {
     let name = &risk.project.name;
     let listed: Vec<String> = risk.open.iter().take(10).map(|row| format!("{} {}", row.identifier, row.title)).collect();
-    let option = |label: &str, consequence: String| AskOption { label: label.to_owned(), consequence, lean: false };
+    let option = |label: &str, consequence: String| AskOption { label: label.to_owned(), consequence, lean: false, whole: None };
     Ask {
         id,
         from,

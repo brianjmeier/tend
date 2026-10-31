@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Allowed, Answer, Cx, Hand, Refusal, RefusalKind, SessionId, Tool, ToolId, Toolset};
+use tend_sdk::{Allowed, Answer, Cx, Hand, Quoted, Refusal, RefusalKind, Tool, ToolId, Toolset};
 
 pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes};
 pub use report::{FixOutcome, ReviewOutcome};
@@ -201,22 +201,10 @@ pub async fn gated(cx: &Cx, pr: &PrRef) -> Answer {
     call(cx, "pr.gates", json!({ "pr": pr })).await
 }
 
-const WORDS: &str = "Brian, in words to ";
-
-/// How the gate's allow cites the person's own typed words in `session`: T12's form for a heard
-/// `Said`, written after its reviewer's reason. `reviewer_source` reads it back.
-pub fn words_verdict(session: &SessionId, quote: &str) -> String {
-    format!("{WORDS}{session}: “{quote}”")
-}
-
 /// Whose choice a reviewer request is: the person's own press or allow once (`checked` by the
 /// person), their reviewer rule naming every login, or their words in the caller's own session, as
-/// the gate's allow cites them in `words_verdict`'s form.
-///
-/// # Errors
-///
-/// `Denied` with the ask route when none of these names the reviewers.
-pub fn reviewer_source(who: &Hand, checked: Option<&Allowed>, rulings: &Rulings, pr: u64, reviewers: &[String]) -> Result<String, Refusal> {
+/// the gate's allow carries them typed; a reason's text never counts.
+fn reviewer_source(who: &Hand, checked: Option<&Allowed>, rulings: &Rulings, pr: u64, reviewers: &[String]) -> Result<String, Refusal> {
     if *who == Hand::Person {
         return Ok("the person's own press".to_owned());
     }
@@ -226,22 +214,15 @@ pub fn reviewer_source(who: &Hand, checked: Option<&Allowed>, rulings: &Rulings,
     if !reviewers.is_empty() && reviewers.iter().all(|login| rulings.reviewers.contains(login)) {
         return Ok("the person's reviewer rule".to_owned());
     }
-    if let (Hand::Session(me), Some(allowed)) = (who, checked)
-        && let Some(words) = words_in(&allowed.reason, me)
+    if let (Hand::Session(me), Some(Quoted { session, quote })) = (who, checked.and_then(|allowed| allowed.words.as_ref()))
+        && session == me
+        && !quote.is_empty()
     {
-        return Ok(words.to_owned());
+        return Ok(format!("Brian, in words to {session}: “{quote}”"));
     }
     let why = format!(
         "the person chooses reviewers. Ask them \"Request review from {} on #{pr}?\" with an ask; their answer, or their own words in your conversation, counts as their choice",
         reviewers.join(", ")
     );
     Err(Refusal { kind: RefusalKind::Denied, why })
-}
-
-/// The words verdict that ends `reason`, whole or after a sentence, citing `me`'s session.
-fn words_in<'a>(reason: &'a str, me: &SessionId) -> Option<&'a str> {
-    let (at, _) = reason.match_indices(WORDS).find(|(at, _)| *at == 0 || reason[..*at].ends_with(". "))?;
-    let words = &reason[at..];
-    let (session, quote) = words[WORDS.len()..].split_once(": “")?;
-    (session == me.as_str() && quote.len() > "”".len() && quote.ends_with('”')).then_some(words)
 }
