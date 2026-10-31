@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
-use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, MachineId, Quoted, RefusalKind, RosterEntry, SessionId, ToolId, Verdict, WorkState};
+use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, MachineId, Quoted, RefusalKind, RosterEntry, Said, SessionId, ToolId, Verdict, WorkState};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -80,6 +80,11 @@ impl Safety {
 
     fn mails(&self) -> Vec<(SessionId, String)> {
         self.garden.record().mails.into_iter().map(|mail| (mail.to, mail.body)).collect()
+    }
+
+    /// The person types `line` in the session `cx` acts in.
+    fn say(&self, cx: &Cx, line: &str) {
+        self.garden.words().say(&session(cx), Said { line: line.to_owned(), answered: None, at: FakeWorld::START });
     }
 }
 
@@ -178,6 +183,7 @@ fn a_session_named_by_a_printed_label_is_refused_and_every_answer_cites_the_id()
     assert_eq!(refusal.kind, RefusalKind::Invalid);
     assert!(safety.garden.record().hand_offs.is_empty());
 
+    safety.say(&safety.theirs, "merge 42 when green");
     call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
     call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge 42 when green" }));
     let Answer::Done(done) = call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" })) else {
@@ -191,6 +197,7 @@ fn brians_word_heard_is_mailed_to_the_asker_and_the_allow_stands() {
     let safety = Safety::new();
     safety.held("check-1");
     let about = session(&safety.theirs);
+    safety.say(&safety.theirs, "Merge 42 when green, then tell me");
     call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
     assert!(matches!(
         call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge  42\nwhen green" })),
@@ -212,6 +219,67 @@ fn brians_word_heard_is_mailed_to_the_asker_and_the_allow_stands() {
         vec![Verdict::Allow { reason: "Brian asked".to_owned(), by: by(&safety.mine), words }],
         "the allow cites Brian's words by the session's id, typed beside the reviewer's reason"
     );
+}
+
+#[test]
+fn words_quoted_that_the_person_never_typed_there_turn_the_allow_into_a_refusal_naming_the_session() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    safety.say(&safety.theirs, "leave PR 42 alone");
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    assert!(matches!(call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge 42 now" })), Answer::Done(_)));
+    let [(to, mail)] = safety.mails().try_into().unwrap_or_else(|mails| panic!("{mails:?}"));
+    assert_eq!(to, session(&safety.mine));
+    assert!(mail.contains("not the person's own words") && mail.contains("Refuse check-1"), "{mail}");
+    call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" }));
+    assert_eq!(
+        safety.verdicts(),
+        vec![Verdict::Refuse {
+            reason: format!("The Safety reviewer of {about} quoted words that are not the person's own words there. Ask Brian in this session."),
+            by: by(&safety.mine)
+        }]
+    );
+}
+
+#[test]
+fn an_allow_citing_the_persons_typed_words_carries_them_typed_beside_its_reason_and_words_never_typed_are_refused() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let worker = session(&safety.worker);
+    safety.say(&safety.worker, "please request ana and bo on 42");
+    let cite = |quote: &str, session: &str| {
+        call(
+            &safety.mine,
+            "safety.verdict",
+            json!({ "check": "check-1", "allow": true, "reason": "Brian named them", "cites": { "session": session, "quote": quote } }),
+        )
+    };
+    assert_eq!(refused(cite("request carol on 42", worker.as_str())).kind, RefusalKind::Invalid, "words the person never typed");
+    assert_eq!(refused(cite("request ana and bo", "Ivy Fox")).kind, RefusalKind::Invalid, "a label, not a session id");
+    assert_eq!(refused(cite("ana", worker.as_str())).kind, RefusalKind::Invalid, "one word is no quote");
+    let on_a_refusal = json!({ "check": "check-1", "allow": false, "reason": "no", "cites": { "session": worker.as_str(), "quote": "request ana" } });
+    assert_eq!(refused(call(&safety.mine, "safety.verdict", on_a_refusal)).kind, RefusalKind::Invalid, "only an allow cites");
+    assert!(safety.verdicts().is_empty());
+    assert!(matches!(cite("Request  ana and bo", worker.as_str()), Answer::Done(_)));
+    let words = Some(Quoted { session: worker, quote: "Request ana and bo".to_owned() });
+    assert_eq!(
+        safety.verdicts(),
+        vec![Verdict::Allow { reason: "Brian named them".to_owned(), by: by(&safety.mine), words }],
+        "the reason stays the reviewer's own; the words travel typed"
+    );
+}
+
+#[test]
+fn two_words_the_person_typed_are_enough_to_cite() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let worker = session(&safety.worker);
+    safety.say(&safety.worker, "request ana on 42");
+    let cited = json!({ "check": "check-1", "allow": true, "reason": "named", "cites": { "session": worker.as_str(), "quote": "request ana" } });
+    assert!(matches!(call(&safety.mine, "safety.verdict", cited), Answer::Done(_)));
+    let words = Some(Quoted { session: worker, quote: "request ana".to_owned() });
+    assert_eq!(safety.verdicts(), vec![Verdict::Allow { reason: "named".to_owned(), by: by(&safety.mine), words }]);
 }
 
 #[test]

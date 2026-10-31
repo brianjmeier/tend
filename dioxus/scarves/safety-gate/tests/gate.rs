@@ -1,9 +1,10 @@
 //! The Safety gate's code Tendy in a fake garden running the real rules (T11), verdicts (T12) and
 //! hours (T1): each judge event either settles its check from code or reaches the calling session's
-//! own reviewer by mail. Reviewers start as their sessions start working, and the test puts each on
-//! the roster as the sessions module would.
+//! own reviewer by mail, with what that session and each one above it was told. Reviewers start as
+//! their sessions start working, and end when their sessions do.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -11,7 +12,9 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::Bytes;
-use tend_sdk::{Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, ScarfId, SessionId, ToolId, Verdict, WorkState};
+use tend_sdk::{
+    Answer, Brief, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, Said, ScarfId, SessionId, ToolId, Verdict, WorkState,
+};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -34,6 +37,8 @@ struct Gate {
     /// The gate's own context: the judging scarf's, acting as Tend.
     tendy: Cx,
     checks: Cell<u32>,
+    /// Each session's own context, so it can start the sessions it delegates to.
+    sessions: RefCell<BTreeMap<SessionId, Cx>>,
 }
 
 impl Gate {
@@ -51,7 +56,7 @@ impl Gate {
         garden.world().env.set("HOME", "/home/me");
         garden.choose(id("safety.rulesFile"), json!("/rules.json"));
         let tendy = garden.wear_as(&id("safety-gate"), Hand::Tend).unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        let gate = Gate { garden, tendy, checks: Cell::new(0) };
+        let gate = Gate { garden, tendy, checks: Cell::new(0), sessions: RefCell::default() };
         gate.rules(RULES);
         gate
     }
@@ -67,13 +72,25 @@ impl Gate {
         outcome.clone()
     }
 
-    /// A session wearing `scarf`, started by `parent`, that starts working; how the gate took it.
+    /// A session wearing `scarf` that starts working; how the gate took it. The person starts it,
+    /// or `parent` does, briefed with `brief_from(parent)`.
     fn session_told(&self, scarf: &str, parent: Option<&SessionId>) -> (SessionId, Outcome) {
-        let cx = self.garden.wear(&id(scarf)).unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        let Hand::Session(session) = cx.caller().who.clone() else { panic!("a worn scarf is a session") };
-        self.put(&session, scarf, parent);
+        let session = match parent {
+            None => {
+                let cx = self.garden.wear(&id(scarf)).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+                let Hand::Session(session) = cx.caller().who.clone() else { panic!("a worn scarf is a session") };
+                self.put(&session, scarf, None);
+                session
+            }
+            Some(parent) => {
+                let starter = self.sessions.borrow()[parent].clone();
+                let Answer::Done(done) = block_on(starter.start(&id(scarf), Brief::new(brief_from(parent)))) else { panic!("{parent} starts a session") };
+                id(done.fields()["started"].as_str().unwrap_or_else(|| panic!("{done:?}")))
+            }
+        };
+        let cx = self.garden.wear_as(&id(scarf), Hand::Session(session.clone())).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        self.sessions.borrow_mut().insert(session.clone(), cx);
         let outcome = self.emit(Event::SessionChanged { session: session.clone(), state: working() });
-        self.reviewers();
         (session, outcome)
     }
 
@@ -94,6 +111,12 @@ impl Gate {
             state: working(),
             parent: parent.cloned(),
         });
+    }
+
+    /// The person types `line` in `session`, answering `answered`.
+    fn say(&self, session: &SessionId, line: &str, answered: Option<&str>) {
+        let said = Said { line: line.to_owned(), answered: answered.map(str::to_owned), at: self.tendy.world().clock.wall() };
+        self.garden.words().say(session, said);
     }
 
     /// Judges `gated` made by `session` wearing `scarf`; the check's id and how the rule ended.
@@ -125,15 +148,11 @@ impl Gate {
         }
     }
 
-    /// Every reviewer started, with the brief it read, each put on the roster as it would be.
+    /// Every reviewer started, with the brief it read.
     fn reviewers(&self) -> Vec<(SessionId, String)> {
         let reviewer: ScarfId = id("safety-reviewer");
         let started = self.garden.record().starts.into_iter().filter(|start| start.scarf == reviewer);
-        let reviewers: Vec<(SessionId, String)> = started.map(|start| (start.session, start.brief.text)).collect();
-        for (session, _) in reviewers.iter().filter(|(session, _)| self.garden.roster().roster().get(session).is_none()) {
-            self.put(session, "safety-reviewer", None);
-        }
-        reviewers
+        started.map(|start| (start.session, start.brief.text)).collect()
     }
 
     /// The reviewer started for `session`.
@@ -156,6 +175,10 @@ impl Gate {
     }
 }
 
+fn brief_from(parent: &SessionId) -> String {
+    format!("{parent} delegates: ship the release notes")
+}
+
 #[test]
 fn a_session_that_starts_working_gets_one_reviewer_briefed_with_the_verdict_tools() {
     let gate = Gate::new();
@@ -170,12 +193,38 @@ fn a_session_that_starts_working_gets_one_reviewer_briefed_with_the_verdict_tool
 }
 
 #[test]
+fn a_tend_tool_the_rules_allow_is_allowed_at_once_and_only_a_review_request_carries_the_review_claim() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let (drawn, _) = gate.tool(&agent, "board.draw", json!({}));
+    assert!(matches!(gate.settled(&drawn), Some(Verdict::Allow { by: Hand::Tend, .. })), "{:?}", gate.settled(&drawn));
+    let (viewed, _) = gate.tool(&agent, "pr.view", json!({ "pr": 42 }));
+    assert!(!gate.check_mail(&agent, &viewed).contains("This is a review request"));
+}
+
+#[test]
+fn a_reviewer_that_ended_before_its_session_is_forgotten_quietly_and_one_this_hand_did_not_start_fails_the_rule() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    gate.garden.roster().remove(&gate.reviewer_of(&agent));
+    gate.garden.roster().remove(&agent);
+    assert_eq!(gate.emit(Event::SessionChanged { session: agent.clone(), state: WorkState::Done { handed_to: None } }), Outcome::Settled);
+    assert!(gate.garden.record().ends.is_empty(), "nothing is left to end");
+
+    let other = gate.session("worker", None);
+    gate.garden.roster().remove(&other);
+    let stranger = gate.garden.wear_as(&id("safety-gate"), Hand::Person).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let outcomes = block_on(gate.garden.emit(&stranger, Event::SessionChanged { session: other, state: WorkState::Done { handed_to: None } }));
+    assert!(matches!(outcomes.as_slice(), [(_, Outcome::Failed(refusal))] if refusal.kind == tend_sdk::RefusalKind::Denied), "{outcomes:?}");
+}
+
+#[test]
 fn a_call_the_rules_allow_is_allowed_by_tend_at_once_naming_the_rule() {
     let gate = Gate::new();
     let agent = gate.session("worker", None);
     let (check, outcome) = gate.command(&agent, "ls -la");
     assert_eq!(outcome, Outcome::Settled);
-    let Some(Verdict::Allow { reason, by: Hand::Tend }) = gate.settled(&check) else { panic!("{:?}", gate.settled(&check)) };
+    let Some(Verdict::Allow { reason, by: Hand::Tend, words: None }) = gate.settled(&check) else { panic!("{:?}", gate.settled(&check)) };
     assert!(reason.contains("ls *"), "{reason}");
     assert!(gate.mails_to(&gate.reviewer_of(&agent)).is_empty(), "no reviewer hears an allowed call");
 }
@@ -218,25 +267,30 @@ fn each_session_keeps_its_own_reviewer_for_every_check() {
 }
 
 #[test]
-fn a_reviewer_that_has_gone_is_replaced_and_the_check_meanwhile_fails_closed() {
+fn a_reviewer_that_has_gone_is_replaced_and_the_new_one_takes_the_check() {
     let gate = Gate::new();
     let agent = gate.session("worker", None);
-    gate.garden.roster().remove(&gate.reviewer_of(&agent));
-    let (_, outcome) = gate.command(&agent, "make deploy a");
-    let Outcome::Failed(refusal) = outcome else { panic!("{outcome:?}") };
-    assert!(refusal.why.contains("make the call again"), "{}", refusal.why);
-    assert_eq!(gate.reviewers().len(), 2, "a new reviewer started");
+    let gone = gate.reviewer_of(&agent);
+    gate.garden.roster().remove(&gone);
     let (check, outcome) = gate.command(&agent, "make deploy a");
     assert_eq!(outcome, Outcome::Settled);
+    assert_eq!(gate.reviewers().len(), 2, "a new reviewer started");
+    assert_ne!(gate.reviewer_of(&agent), gone);
     gate.check_mail(&agent, &check);
 }
 
 #[test]
-fn a_session_that_leaves_the_roster_has_its_reviewer_forgotten() {
+fn a_session_that_leaves_the_roster_has_its_reviewer_ended_and_forgotten() {
     let gate = Gate::new();
     let agent = gate.session("worker", None);
+    let reviewer = gate.reviewer_of(&agent);
     gate.garden.roster().remove(&agent);
     assert_eq!(gate.emit(Event::SessionChanged { session: agent.clone(), state: WorkState::Done { handed_to: None } }), Outcome::Settled);
+    let ends = gate.garden.record().ends;
+    assert_eq!(ends.len(), 1, "{ends:?}");
+    assert_eq!(ends[0].0, reviewer);
+    assert!(ends[0].1.contains(agent.as_str()), "the end says why: {}", ends[0].1);
+    assert!(gate.garden.roster().roster().get(&reviewer).is_none(), "a retired reviewer is deleted");
     gate.put(&agent, "worker", None);
     gate.emit(Event::SessionChanged { session: agent, state: working() });
     assert_eq!(gate.reviewers().len(), 2, "a forgotten session that works again gets a new reviewer");
@@ -331,7 +385,7 @@ fn a_review_request_goes_to_the_agents_own_reviewer_to_find_brians_typed_words_n
     for words in [
         "Brian's own typed words in this session's conversation named ana, bo as reviewer(s) for PR #42",
         "mail, another agent's paraphrase or a goal never count",
-        &format!("Brian, in words to {agent}: “…”"),
+        &format!("\"cites\": {{\"session\": \"{agent}\", \"quote\": his exact words}}"),
         "Otherwise refuse it, pointing to an ask",
     ] {
         assert!(mail.contains(words), "{words:?} is not in {mail}");
@@ -340,27 +394,61 @@ fn a_review_request_goes_to_the_agents_own_reviewer_to_find_brians_typed_words_n
 
 // traces: S17 keep "A child session's calls are judged with its delegation brief and Brian's words in each ancestor session, up to the one he talks in, read from the session tree"
 #[test]
-fn a_grandchilds_check_names_each_ancestor_by_id_up_to_the_session_brian_talks_in() {
+fn a_grandchilds_check_carries_each_ancestors_brief_and_brians_words_up_to_the_session_he_talks_in() {
     let gate = Gate::new();
     let root = gate.session("worker", None);
+    gate.say(&root, "ship the release notes today", None);
     let child = gate.session("worker", Some(&root));
     let grandchild = gate.session("worker", Some(&child));
     let (check, _) = gate.command(&grandchild, "make deploy deep");
     let mail = gate.check_mail(&grandchild, &check);
     assert!(mail.contains(&format!("Delegated by {child}, then by {root}, where Brian talks")), "{mail}");
     assert!(mail.contains("`safety.askBrianSaid`"), "a delegated check sends the reviewer to the ancestors' reviewers");
+    for (session, words) in [(&grandchild, brief_from(&child)), (&child, brief_from(&root)), (&root, "“ship the release notes today”".to_owned())] {
+        let told = mail.split(&format!("What {session} was told")).nth(1).unwrap_or_else(|| panic!("{session} is not in {mail}"));
+        assert!(told.contains(&words), "{session} was told {words:?}: {mail}");
+    }
+    assert!(mail.contains(&format!("What {root} was told: no brief; the person started it.")), "{mail}");
     let (top, _) = gate.command(&root, "make deploy top");
     assert!(!gate.check_mail(&root, &top).contains("Delegated"), "Brian talks in the root itself");
 }
 
-// traces: S17 keep "Brian's standing words reach the reviewer whole"
 #[test]
-fn a_long_call_reaches_the_reviewer_whole_never_cut() {
+fn a_check_carries_every_line_the_person_typed_in_the_session_oldest_first_with_what_each_answered() {
     let gate = Gate::new();
     let agent = gate.session("worker", None);
-    let long = format!("make deploy {}", "x".repeat(300_000));
-    let (check, _) = gate.command(&agent, &long);
-    assert!(gate.check_mail(&agent, &check).contains(&long));
+    gate.say(&agent, "deploy the feature branch", None);
+    gate.say(&agent, "yes, to staging", Some("Shall I deploy it to staging or prod?"));
+    let (check, _) = gate.command(&agent, "make deploy feature");
+    let mail = gate.check_mail(&agent, &check);
+    let first = mail.find("“deploy the feature branch”").unwrap_or_else(|| panic!("{mail}"));
+    let second = mail.find("“yes, to staging” (answering “Shall I deploy it to staging or prod?”)").unwrap_or_else(|| panic!("{mail}"));
+    assert!(first < second, "oldest first: {mail}");
+}
+
+#[test]
+fn an_ancestor_that_has_ended_is_named_and_its_words_said_unread_and_the_check_still_reaches_the_reviewer() {
+    let gate = Gate::new();
+    let root = gate.session("worker", None);
+    let child = gate.session("worker", Some(&root));
+    gate.garden.roster().remove(&root);
+    let (check, outcome) = gate.command(&child, "make deploy orphan");
+    assert_eq!(outcome, Outcome::Settled);
+    let mail = gate.check_mail(&child, &check);
+    assert!(mail.contains(&format!("What {root} was told could not be read: {root} has ended")), "{mail}");
+}
+
+// traces: S17 keep "Brian's standing words reach the reviewer whole"
+#[test]
+fn brians_long_standing_words_reach_the_reviewer_whole_never_cut_oldest_first() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let long = format!("deploy {}", "x".repeat(300_000));
+    gate.say(&agent, "the first thing I said", None);
+    gate.say(&agent, &long, None);
+    let (check, _) = gate.command(&agent, &format!("make deploy {}", "y".repeat(300_000)));
+    let mail = gate.check_mail(&agent, &check);
+    assert!(mail.contains("“the first thing I said”") && mail.contains(&long), "every line whole");
 }
 
 // traces: S17 not "The lease check"

@@ -2,9 +2,10 @@
 //! settled from code when code can decide it, in this order: a reviewer's own calls, a program's own
 //! ask, reviewers requested by hand, a Slack message outside working hours, then the shared rules
 //! (T11). What the rules leave to judgment, and every review request, goes to the calling session's
-//! own reviewer by mail, and the rule returns at once: the reviewer settles the check through
-//! `safety.verdict` (T12) while the gate waits. Each working session has one reviewer, started when
-//! it starts working; when none can be started, the session hears it once.
+//! own reviewer by mail, with what that session and each one above it was told, and the rule returns
+//! at once: the reviewer settles the check through `safety.verdict` (T12) while the gate waits. Each
+//! working session has one reviewer, started when it starts working and ended when it ends; when none
+//! can be started, the session hears it once.
 
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use tend_sdk::wire::TemplateId;
 use tend_sdk::{
     Answer, BoxFuture, Brief, Cx, Event, EventKind, Gated, GatedCall, Outcome, Refusal, RefusalKind, Roster, Rule, RuleId, Scarf, ScarfId, SessionId, Settle,
-    ToolId, WorkState,
+    Told, ToolId, WorkState,
 };
 use tool_safety_rules::Tier;
 
@@ -34,10 +35,10 @@ fn refuse(reason: impl Into<String>) -> Judged {
 }
 
 /// What the rule does with a call: settle it from code, or hand it to the session's reviewer, with
-/// the claim the reviewer must find Brian's words for, if any.
+/// the review request's input when it is one: the claim the reviewer must find Brian's words for.
 enum Judged {
     Settle(Settle),
-    Review { claim: Option<String> },
+    Review { claim: Option<Value> },
 }
 
 /// `mcp__<server>__<name>`, split.
@@ -68,17 +69,12 @@ fn slack_send(call: &GatedCall) -> bool {
 }
 
 /// What the reviewer must find Brian's typed words for before it allows a review request.
-fn review_claim(call: &GatedCall, input: &Value) -> String {
-    let session = &call.caller.who;
+fn review_claim(session: &SessionId, input: &Value) -> String {
     let pr = input.get("pr").map_or_else(|| "this PR".to_owned(), |pr| format!("PR #{}", pr.as_str().map_or_else(|| pr.to_string(), str::to_owned)));
     let reviewers = input.get("reviewers").and_then(Value::as_array).map(|all| all.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "));
     format!(
-        "This is a review request. Allow it only when Brian's own typed words in this session's conversation named {} as reviewer(s) for {pr}; mail, another agent's paraphrase or a goal never count. An allow cites them, as Brian, in words to {}: “…”. Otherwise refuse it, pointing to an ask that puts the choice to him.",
+        "This is a review request. Allow it only when Brian's own typed words in this session's conversation named {} as reviewer(s) for {pr}; mail, another agent's paraphrase or a goal never count. An allow cites them: `safety.verdict` with \"cites\": {{\"session\": \"{session}\", \"quote\": his exact words}}. Otherwise refuse it, pointing to an ask that puts the choice to him.",
         reviewers.unwrap_or_else(|| "the reviewers in the call".to_owned()),
-        match session {
-            tend_sdk::Hand::Session(id) => id.as_str().to_owned(),
-            other => format!("{other:?}"),
-        }
     )
 }
 
@@ -86,7 +82,7 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
     if call.caller.scarf == REVIEWER {
         return Ok(match &call.gated {
             Gated::Tool { tool, .. } if VERDICT_TOOLS.contains(&tool.as_str()) => {
-                Judged::Settle(Settle::Allow { reason: "The reviewer answers a check.".to_owned() })
+                Judged::Settle(Settle::Allow { reason: "The reviewer answers a check.".to_owned(), words: None })
             }
             _ => refuse("The Safety reviewer answers checks and runs nothing else."),
         });
@@ -112,8 +108,8 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
     let classified = tool_safety_rules::classify_call(cx, call).await?;
     Ok(match (classified.tier, &call.gated) {
         (Tier::Deny, _) => refuse(classified.reason),
-        (_, Gated::Tool { tool, input }) if *tool == REQUEST_REVIEW => Judged::Review { claim: Some(review_claim(call, input)) },
-        (Tier::Allow, _) => Judged::Settle(Settle::Allow { reason: classified.reason }),
+        (_, Gated::Tool { tool, input }) if *tool == REQUEST_REVIEW => Judged::Review { claim: Some(input.clone()) },
+        (Tier::Allow, _) => Judged::Settle(Settle::Allow { reason: classified.reason, words: None }),
         (Tier::Check, _) => Judged::Review { claim: None },
     })
 }
@@ -129,27 +125,57 @@ fn ancestors(roster: &Roster, session: &SessionId) -> Vec<SessionId> {
     chain
 }
 
-/// One check as its reviewer reads it: whole, never cut, since mail carries long text as an
-/// attachment.
-fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Option<String>) -> String {
+/// What `session` was told, for its reviewer: its brief and every line the person typed there, each
+/// whole with what it answered.
+fn told_text(session: &SessionId, told: Result<Told, Refusal>) -> String {
+    let Told { brief, said } = match told {
+        Ok(told) => told,
+        Err(refused) => return format!("What {session} was told could not be read: {}", refused.why),
+    };
+    let mut text = match brief {
+        Some(brief) => format!("What {session} was told: its brief, from the session that started it:\n{}", brief.text),
+        None => format!("What {session} was told: no brief; the person started it."),
+    };
+    text.push_str(if said.is_empty() { "\nThe person typed nothing there." } else { "\nWhat the person typed there, oldest first:" });
+    for line in said {
+        text.push_str(&format!("\n- “{}”", line.line));
+        if let Some(answered) = line.answered {
+            text.push_str(&format!(" (answering “{answered}”)"));
+        }
+    }
+    text
+}
+
+/// One check as its reviewer reads it, with what the session and each ancestor was told: whole,
+/// never cut, since mail carries long text as an attachment.
+async fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Option<Value>) -> String {
     let mut lines = vec![format!("Check {}", call.check), format!("Session: {session}")];
-    if let [nearest, rest @ ..] = ancestors(&cx.roster(), session).as_slice() {
+    let ancestors = ancestors(&cx.roster(), session);
+    if let [nearest, rest @ ..] = ancestors.as_slice() {
         let chain: String = rest.iter().map(|ancestor| format!(", then by {ancestor}")).collect();
         lines.push(format!(
-            "Delegated by {nearest}{chain}, where Brian talks. His word for this call rests in those sessions, not this one: ask their reviewers with `safety.askBrianSaid`, naming each by id, and read the delegation each one gave."
+            "Delegated by {nearest}{chain}, where Brian talks. His word for this call rests in those sessions, not this one: ask their reviewers with `safety.askBrianSaid`, naming each by id, and read below what each one was told."
         ));
     }
     lines.push(match &call.gated {
         Gated::Command { line, cwd } => format!("Call: the command, run in {}:\n{line}", cwd.display()),
         Gated::Tool { tool, input } => format!("Call: the tool {tool} with input:\n{input}"),
     });
-    lines.extend(claim);
+    lines.extend(claim.map(|input| review_claim(session, &input)));
+    for told in std::iter::once(session).chain(&ancestors) {
+        lines.push(told_text(told, cx.told(told).await));
+    }
     lines.push(format!("Answer with `safety.verdict` {{\"check\": \"{}\", \"allow\": true or false, \"reason\": one short sentence}}.", call.check));
     lines.join("\n\n")
 }
 
 fn reviewer_key(session: &SessionId) -> String {
     format!("reviewer:{session}")
+}
+
+/// The reviewer kept for `session`.
+fn reviewer_of(cx: &Cx, session: &SessionId) -> Option<SessionId> {
+    cx.store().get(&reviewer_key(session)).and_then(|id| id.as_str()?.parse().ok())
 }
 
 fn kept(cx: &Cx, key: &str, value: Option<Value>) -> Result<(), Refusal> {
@@ -184,13 +210,12 @@ async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<SessionId, Refus
 }
 
 /// Mails the check to the session's reviewer, starting one when it has none or its last has gone.
-async fn review(cx: &Cx, call: &GatedCall, claim: Option<String>) -> Result<(), Refusal> {
+async fn review(cx: &Cx, call: &GatedCall, claim: Option<Value>) -> Result<(), Refusal> {
     let tend_sdk::Hand::Session(session) = &call.caller.who else {
         return Err(refusal(RefusalKind::Unreachable, "only a session's calls have a reviewer; this one is left unjudged"));
     };
-    let body = check_text(cx, call, session, claim);
-    let known = cx.store().get(&reviewer_key(session)).and_then(|id| id.as_str()?.parse::<SessionId>().ok());
-    if let Some(reviewer) = known {
+    let body = check_text(cx, call, session, claim).await;
+    if let Some(reviewer) = reviewer_of(cx, session) {
         match cx.mail(reviewer, body.clone()).await {
             Answer::Refused(refused) if matches!(refused.kind, RefusalKind::Unknown { .. } | RefusalKind::Gone) => {}
             Answer::Refused(refused) => return Err(refused),
@@ -204,6 +229,16 @@ async fn review(cx: &Cx, call: &GatedCall, claim: Option<String>) -> Result<(), 
     }
 }
 
+/// Ends `session`'s reviewer, which the gate started, and forgets it.
+async fn retire(cx: &Cx, session: &SessionId) -> Result<(), Refusal> {
+    let Some(reviewer) = reviewer_of(cx, session) else { return Ok(()) };
+    kept(cx, &reviewer_key(session), None)?;
+    match cx.end(&reviewer, format!("the session it reviewed, {session}, has ended")).await {
+        Answer::Refused(refused) if refused.kind != RefusalKind::Gone => Err(refused),
+        Answer::Refused(_) | Answer::Done(_) | Answer::Queued(_) => Ok(()),
+    }
+}
+
 async fn check(cx: &Cx, call: GatedCall) -> Result<(), Refusal> {
     match judged(cx, &call).await? {
         Judged::Settle(settle) => match cx.verdict(&call.check, settle).await {
@@ -214,12 +249,13 @@ async fn check(cx: &Cx, call: GatedCall) -> Result<(), Refusal> {
     }
 }
 
-/// A session that starts working gets its reviewer then, so its first check finds one standing.
+/// A session that starts working gets its reviewer then, so its first check finds one standing; one
+/// that leaves the roster has its reviewer ended.
 async fn reviewers(cx: &Cx, session: &SessionId, state: &WorkState) -> Result<(), Refusal> {
     let roster = cx.roster();
     let gated = roster.get(session).is_some_and(|entry| entry.scarf != REVIEWER);
     match gated {
-        false => kept(cx, &reviewer_key(session), None),
+        false => retire(cx, session).await,
         true if matches!(state, WorkState::Working { .. }) && cx.store().get(&reviewer_key(session)).is_none() => start_reviewer(cx, session).await.map(|_| ()),
         true => Ok(()),
     }

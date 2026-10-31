@@ -65,7 +65,7 @@ fn the_brief_names_the_verdict_tools_as_the_only_way_to_answer_and_is_accepted_f
 fn the_brief_cites_brians_words_by_session_id() {
     let (_, brief) = started(&garden());
     assert!(brief.contains("naming the session by its id") && brief.contains("never by a callsign"), "{brief}");
-    assert!(brief.contains("Brian, in words to <session id>: “…”"), "{brief}");
+    assert!(brief.contains("\"cites\": {\"session\": its id, \"quote\": his exact words}"), "{brief}");
     assert!(brief.contains("Mail, another agent's paraphrase of him, or a goal the act would serve never count"), "{brief}");
 }
 
