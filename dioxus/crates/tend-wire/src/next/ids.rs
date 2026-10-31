@@ -2,8 +2,9 @@
 //! spelled in the source, so an id Tend holds always passes the one grammar every id shares (KI-2):
 //! 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`, starting with a letter or digit. A
 //! `ModelId` alone joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`),
-//! and a `SkillName` alone takes no capital letter and no `:`, since a launch writes the skill under
-//! it as one path segment.
+//! a `SkillName` alone takes no capital letter and no `:`, since a launch writes the skill under it
+//! as one path segment, and a `SettingId` alone holds six characters more, so `fence.` and any scarf
+//! id name one, as each scarf's fence is named (F9).
 
 use std::fmt;
 
@@ -24,19 +25,27 @@ impl fmt::Display for IdError {
 
 impl std::error::Error for IdError {}
 
+/// The most bytes an id holds.
+const LONGEST: usize = 128;
+
 /// Whether `text` passes the id grammar.
 pub const fn passes(text: &str) -> bool {
-    passes_parts(text, false)
+    passes_parts(text, false, LONGEST)
 }
 
 /// Whether `text` is ids joined by `/`, 128 bytes at most in all: a model as its program names it.
 const fn passes_joined(text: &str) -> bool {
-    passes_parts(text, true)
+    passes_parts(text, true, LONGEST)
 }
 
-const fn passes_parts(text: &str, joined: bool) -> bool {
+/// Whether `text` passes the id grammar with room for `fence.` before the longest scarf id.
+const fn passes_setting(text: &str) -> bool {
+    passes_parts(text, false, LONGEST + "fence.".len())
+}
+
+const fn passes_parts(text: &str, joined: bool, longest: usize) -> bool {
     let bytes = text.as_bytes();
-    let mut passing = !bytes.is_empty() && bytes.len() <= 128;
+    let mut passing = !bytes.is_empty() && bytes.len() <= longest;
     let mut starts_part = true;
     let mut at = 0;
     while passing && at < bytes.len() {
@@ -153,10 +162,14 @@ crate::ids! {
     BoardId,
     /// A page a session draws.
     PageId,
-    /// A setting, with one write procedure per id.
-    SettingId,
     /// An action a press invokes (`actions.invoke`).
     ActionId,
+}
+
+crate::ids! {
+    @grammar passes_setting, "1 to 134 letters, digits, '.', '_', ':' or '-', starting with a letter or digit";
+    /// A setting, with one write procedure per id.
+    SettingId,
 }
 
 crate::ids! {

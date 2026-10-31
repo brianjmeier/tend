@@ -10,8 +10,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
     Answer, Answered, Ask, AskOption, Asker, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState,
-    MachineFault, MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName,
-    Template, TendyId, Until, View, WorkState, closest,
+    MachineFault, MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfId, ScarfInfo, SessionId, Setting,
+    SettingId, SkillName, Template, TendyId, Until, View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -325,6 +325,19 @@ fn a_model_id_joins_ids_by_a_slash_as_pi_and_opencode_name_models_and_no_other_i
     assert!(ModelId::parse("anthropic/").unwrap_err().to_string().contains("'/'"), "the refusal does not name the slash it takes");
     assert!(SessionId::parse("anthropic/claude-sonnet").is_err(), "a session id took a slash");
     assert!(std::panic::catch_unwind(|| ModelId::from_static("anthropic/")).is_err(), "a model id ending in a slash was built");
+}
+
+#[test]
+fn a_setting_id_has_room_for_fence_before_the_longest_scarf_id_and_none_past_it() {
+    let fence = format!("fence.{}", ScarfId::parse("x".repeat(128)).unwrap());
+    let over = "x".repeat(fence.len() + 1);
+
+    assert_eq!(SettingId::parse(fence.as_str()).unwrap().as_str(), fence);
+    assert_eq!(serde_json::from_value::<SettingId>(json!(fence)).unwrap().as_str(), fence);
+    assert!(SettingId::parse(over.as_str()).is_err(), "a setting id took {} characters", over.len());
+    assert!(serde_json::from_value::<SettingId>(json!(over)).is_err(), "a setting id decoded with {} characters", over.len());
+    assert!(std::panic::catch_unwind(|| SettingId::from_static(over.clone().leak())).is_err(), "a setting id was built with {} characters", over.len());
+    assert!(ScarfId::parse("x".repeat(129)).is_err(), "a scarf id took a setting id's room");
 }
 
 #[test]
