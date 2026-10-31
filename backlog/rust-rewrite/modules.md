@@ -795,6 +795,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: `mail_to_a_session_that_is_not_there` (group A; D26, D11, D7): a removed id and a truncated id are each mailed 50 times; the removed one is refused `Gone`, the truncated one `Unknown` with the closest live sessions, and each is one log group with a count of 50. Unarmed until D26 lands.
 - Test: `tracer` (the tracer bullet; D2, D3, D5, D8, R2): a session the person spawns over the wire takes their words, its program's rows come back through `sessions.transcript`, and one tool call made as that session, on the socket and credential its launch hands the helper, is admitted, judged, run and answered.
 - Test: `revive_and_move_through_delivery` (group C; D32, D5, D11): a waiting conversation moved to an agent mid-turn is queued behind that turn: nothing reaches its program while the turn runs, and once it ends the move's words go once, as the next prompt; a session revived without its launch inputs gets them written or is parked with its reason. Unarmed until D32 lands.
+- Manual lane checklist: Until Brian records Codex: through the real D5 with Codex's recorded events, a tool-list change mid-turn lets the turn finish, then relaunches the session once on the same conversation, and its next turn lists the new tools (P3, KI spike 7).
 - Must not migrate: A scenario ported from the Bun suite; a scenario `#[ignore]`d instead of waiting on its module; a scenario that reaches past the wire into a module
 
 ### App track
@@ -1263,7 +1264,6 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: The gate judges exactly what accepting a Codex ask grants: a command is judged with the folder Codex will run it in (its own `cwd`, resolved through the file system with symlinks followed, and kept inside the conversation's working folder as it resolves the same way; the hook is sent the resolved folder), and an ask carrying anything the gate does not judge (a `grantRoot`, a policy amendment, an unknown field) is declined, never accepted on the part the gate saw.
 - Must keep: A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
-- Test: Through the real D5 with Codex's recorded events: a tool-list change mid-turn lets the turn finish, then relaunches the session once on the same conversation, and its next turn lists the new tools.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P4 `opencode` · core · M · wave 1
@@ -1315,7 +1315,8 @@ pub fn repo(w: World) -> impl Repo;
 - Must keep: Which worktree belongs to which owner, and where it lives, is kept in Tend's own state, never read back from files inside a repository; `unpushed` compares only against the remote-tracking refs of the remotes Tend recorded, after a fetch.
 - Must keep: A clone's folder is named by a collision-resistant digest of its repository, and an existing clone is reused only when its recorded origin is that repository; otherwise it is refused and named.
 - Must keep: The runner names every repository it touches itself: a worktree command sets its git directory, common directory and work tree to the paths Tend recorded, and reads the branch from Tend's record, so no file under a worktree (its `.git` pointer, `commondir`, `HEAD`) chooses what git acts on.
-- Must keep: A clone's own config is untrusted, since every worktree made from it can write it: before each git command the runner checks that config holds only keys on a short allowlist (core basics, the remote Tend recorded, branch tracking), refuses and names any other key (a credential helper, proxy, `insteadOf`, filter or diff driver, hook path), and passes the person's credentials only through a helper Tend names on the command line. It ignores the system's attributes file, and before any command that reaches a remote it checks the URL git will use is the one Tend recorded, refusing otherwise.
+- Must keep: A clone's own config is untrusted, since every worktree made from it can write it: before each git command the runner checks that config holds only keys on a short allowlist (core basics, the remote Tend recorded, branch tracking), ignores every other key (a credential helper, proxy, `insteadOf`, filter or diff driver, hook path), so nothing written to a clone's config stops a push or reaches git, and passes the person's credentials only through a helper Tend names on the command line. It ignores the system's attributes file, and before any command that reaches a remote it checks the URL git will use is the one Tend recorded, refusing otherwise.
+- Must keep: Git is handed the config the runner checked, never left to read it again: every run passes only the allowlisted entries on the command line with the repository's own config file unread, names the remote by the URL Tend recorded rather than `origin`, and sets the common directory itself for every repository it runs in; a repository holding a planted `commondir` or `config.worktree` is refused and named.
 - Must not migrate: `--depth 1 --filter=blob:none` clones; a second push path
 
 #### P7 `ssh-iap` · core · M · wave 1
@@ -1324,7 +1325,7 @@ The ssh-over-IAP adapter of `Pipe`: one ssh connection per lane, bulk on its own
 
 ```rust
 pub fn pipe(w: World, cfg: SshConfig) -> impl Pipe;
-pub fn ends(at: &Path) -> std::io::Result<FarEnds>;   // in the daemon on the machine reached: each lane's connection, handed over at `at` by the command `SshConfig.remote` runs, as a channel with its lane; R2 hands them to D10's serve
+pub fn ends(w: World, at: &Path, proves: impl Fn(&[u8]) -> bool + Send + Sync + 'static) -> std::io::Result<FarEnds>;   // in the daemon on the machine reached: each lane's connection, handed over at `at` once it proves the link's credential by the command `SshConfig.remote` runs, as a channel with its lane; R2 hands them to D10's serve
 ```
 
 - `adapters/ssh-iap` · depends on C7
@@ -2024,7 +2025,7 @@ pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>) -> Clas
 - Used by: S17 `safety-gate`
 - Adapters and fakes: Table tests over today's rule fixtures.
 - Ports: `stations/safety/rules.ts:76-165` · rows dec-safety
-- Must keep: Deny tiers match each link of a command as the shell will run it: quotes and backslash escapes removed, leading `(`, `{`, `env`, `command` and `builtin` stripped; a rule vouches for a link only when the parser reads it with no doubt left (a redirect is harmless only as `N>&M` with M digits or `-`, a `{cwd}` path only when it resolves inside the working folder with no `..` and no further arguments outside it, and a chain holding a `cd` is never vouched for). Anything the parser is not sure of goes to the checker, never to allow.
+- Must keep: Classifies exactly as the TS Safety's `stations/safety/rules.ts` does on main, ported and not redesigned: the same segments, harmless redirections, unsafe-character check, specificity and strictness order and project narrowing, and every case of its `rules.test.ts` passes here. No rule reads past more than it does; whatever a rule cannot decide is `check`, which the model checker judges. Its two plain parser bugs are fixed, each with the case that showed it: a redirection is harmless only as a whole word (`2>&1x` is not), and `$"…"` leaves the line unread as `$'…'` already does.
 
 #### T12 `verdicts` · tool · S · wave 1
 
