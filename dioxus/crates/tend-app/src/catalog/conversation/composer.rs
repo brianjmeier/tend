@@ -142,9 +142,8 @@ impl Composing {
                 if self.stop == Some(Stop::Asked) {
                     self.stop = Some(Stop::Answered);
                 }
-                if self.text.is_empty() {
-                    self.text = withdrawn.join("\n\n");
-                }
+                let typed = std::mem::take(&mut self.text);
+                self.text = std::iter::once(typed).chain(withdrawn).filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n\n");
             }
             Change::OutlivedGrace if self.stop == Some(Stop::Answered) => self.stop = Some(Stop::OutlivedGrace),
             Change::OutlivedGrace => {}
