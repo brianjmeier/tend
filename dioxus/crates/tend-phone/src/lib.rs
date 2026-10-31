@@ -106,8 +106,8 @@ fn letters(code: &str) -> String {
     code.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).collect()
 }
 
-fn refused(kind: RefusalKind, why: &str) -> Answer {
-    Answer::Refused(Refusal { kind, why: why.to_owned() })
+fn refused(kind: RefusalKind, why: &str) -> Refusal {
+    Refusal { kind, why: why.to_owned() }
 }
 
 /// The phone gateway. Cloned, it is the same gateway.
@@ -126,24 +126,29 @@ impl Gateway {
 
     /// Pairs the phone that offers the code shown now; five wrong offers burn it.
     pub async fn pair(&self, offer: PairOffer) -> Answer {
+        self.paired(offer).map_or_else(Answer::Refused, |(_, done)| Answer::Done(done))
+    }
+
+    /// `pair`, handing back the phone it paired too.
+    fn paired(&self, offer: PairOffer) -> Result<(DeviceId, Done), Refusal> {
         let name = offer.name.trim();
         if name.is_empty() {
-            return refused(RefusalKind::Invalid, "A phone pairs with a name.");
+            return Err(refused(RefusalKind::Invalid, "A phone pairs with a name."));
         }
         {
             let mut pairing = lock(&self.0.pairing);
             let now = self.0.w.clock.now();
             let Some(live) = pairing.live.as_ref().filter(|live| live.until > now) else {
                 pairing.live = None;
-                return refused(RefusalKind::Gone, "Tend shows no pairing code now; show one on the Mac.");
+                return Err(refused(RefusalKind::Gone, "Tend shows no pairing code now; show one on the Mac."));
             };
             if letters(&offer.code) != letters(&live.code) {
                 pairing.wrong += 1;
                 if pairing.wrong < PAIRING_CODE_TRIES {
-                    return refused(RefusalKind::Denied, "That is not the code Tend shows.");
+                    return Err(refused(RefusalKind::Denied, "That is not the code Tend shows."));
                 }
                 pairing.live = None;
-                return refused(RefusalKind::Denied, "Too many wrong codes; show a new one on the Mac.");
+                return Err(refused(RefusalKind::Denied, "Too many wrong codes; show a new one on the Mac."));
             }
             pairing.live = None;
         }
@@ -156,7 +161,8 @@ impl Gateway {
         let id = DeviceId(self.0.w.ids.mint().to_string());
         let device = Device { id: id.clone(), name: name.to_owned(), credential: credential.clone(), paired_at: self.0.w.clock.wall(), last_seen_at: None };
         self.0.gate.send_modify(|gate| gate.devices.push(device));
-        Answer::Done(Done::new("deviceId", id.0).with("credential", credential))
+        let done = Done::new("deviceId", id.as_str()).with("credential", credential);
+        Ok((id, done))
     }
 
     /// Forgets a phone; every line it holds open is signed out with `SIGNED_OUT`.
@@ -170,7 +176,7 @@ impl Gateway {
         });
         match gone {
             true => Answer::Done(Done::new("revoked", d.as_str())),
-            false => refused(RefusalKind::Unknown { closest }, &format!("No phone {} is paired.", d.as_str())),
+            false => Answer::Refused(refused(RefusalKind::Unknown { closest }, &format!("No phone {} is paired.", d.as_str()))),
         }
     }
 

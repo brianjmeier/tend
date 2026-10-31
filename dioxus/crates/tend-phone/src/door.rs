@@ -15,7 +15,6 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tend_line::seal::{Plain, Sealer, decode_plain, encode_chunk, encode_control};
 use tend_line::{Frame, SEAL_BROKEN, SEAL_REFUSED, SILENT, Socket};
-use tend_wire::next::Answer;
 use tend_world::Bytes;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
@@ -53,7 +52,6 @@ struct Request {
 
 enum Answering {
     Local(u16, Value),
-    Pair(Bytes),
     /// To the daemon, as the person's app when `as_app`, else with no credential.
     Daemon(Request, bool),
 }
@@ -199,14 +197,6 @@ async fn answer(gateway: Gateway, out: mpsc::Sender<Vec<u8>>, id: u32, answering
     match answering {
         Answering::Local(status, answer) => local(&out, id, status, &answer).await,
         Answering::Daemon(request, as_app) => forward(&gateway.0, &out, id, request, as_app).await,
-        Answering::Pair(offered) => match offer_of(&offered) {
-            None => local(&out, id, 400, &error("A pairing offer takes a code and a name.", "invalid")).await,
-            Some(offer) => match gateway.pair(offer).await {
-                Answer::Done(done) => local(&out, id, 200, &Value::Object(done.fields().clone())).await,
-                Answer::Refused(refusal) => local(&out, id, 403, &error(&refusal.why, "denied")).await,
-                Answer::Queued(condition) => local(&out, id, 503, &error(&condition.waits_for, "busy")).await,
-            },
-        },
     }
 }
 
@@ -314,20 +304,32 @@ impl Gateway {
         let path = request.path.split('?').next().unwrap_or_default().to_owned();
         let answering = match (request.method.as_str(), path.as_str(), bearer) {
             _ if busy => Answering::Local(503, error("Tend at home is answering all it takes from this phone; try again.", "busy")),
-            ("POST", "/v1/pair", _) => Answering::Pair(request.body),
+            ("POST", "/v1/pair", _) => match offer_of(&request.body).map(|offer| self.paired(offer)) {
+                None => Answering::Local(400, error("A pairing offer takes a code and a name.", "invalid")),
+                Some(Ok((device, done))) => {
+                    self.hold(held, device);
+                    Answering::Local(200, Value::Object(done.fields().clone()))
+                }
+                Some(Err(refusal)) => Answering::Local(403, error(&refusal.why, "denied")),
+            },
             ("GET", "/v1/health", _) => Answering::Daemon(request, false),
             (_, _, None) => Answering::Local(401, error("This phone is not paired with Tend.", "unpaired")),
             (_, _, Some(bearer)) => {
                 let device = self.0.gate.borrow().holder(&bearer).map(|device| device.id.clone());
                 let Some(device) = device else { return Heard::SignOut };
                 self.seen(&device);
-                if held.as_ref().is_none_or(|held| held.id != device) {
-                    *held = Some(Held::new(&self.0, device));
-                }
+                self.hold(held, device);
                 Answering::Daemon(request, true)
             }
         };
         Heard::Answer(id, answering)
+    }
+
+    /// Counts `device` connected on this door, the one phone it holds from now on.
+    fn hold(&self, held: &mut Option<Held>, device: DeviceId) {
+        if held.as_ref().is_none_or(|held| held.id != device) {
+            *held = Some(Held::new(&self.0, device));
+        }
     }
 
     fn seen(&self, device: &DeviceId) {
