@@ -12,9 +12,9 @@ use serde_json::Value;
 use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec,
-    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId,
-    Verb, Verdict, View, Work, run_tool,
+    Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment,
+    MonitorSpec, Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault,
+    Told, ToolId, Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -89,7 +89,7 @@ impl Inner {
             at: self.world.clock.wall(),
         };
         let allowed = match self.ports.judge.judge(gated).await {
-            Judgment::Verdict(Verdict::Allow { reason, .. }) => reason,
+            Judgment::Verdict(Verdict::Allow { reason, by }) => Allowed { reason, by },
             Judgment::Verdict(Verdict::Refuse { reason, .. }) => return refused(RefusalKind::Denied, reason),
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
             Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why }),

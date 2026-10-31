@@ -20,8 +20,8 @@ use super::contract::Bench;
 use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
-    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema, SettingValue, Settle,
-    Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
+    Allowed, BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema, SettingValue,
+    Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -126,8 +126,8 @@ struct State {
     waiting: BTreeSet<CheckId>,
     /// The asks no answer or withdrawal has settled, with the hand that raised each.
     open_asks: BTreeMap<AskId, Hand>,
-    /// Why the gate allows every call, once the test says.
-    allowed: Option<String>,
+    /// The allow every call runs under, once the test says.
+    allowed: Option<Allowed>,
     record: Record,
 }
 
@@ -249,10 +249,10 @@ impl Garden {
         lock(&self.grounds.state).record.clone()
     }
 
-    /// Every later call runs as if the gate allowed it for `reason`, which its tool reads with
-    /// `Cx::checked`. The garden has no gate, so until a test says, its calls run under none.
-    pub fn allow(&self, reason: impl Into<String>) {
-        lock(&self.grounds.state).allowed = Some(reason.into());
+    /// Every later call runs as if `by` allowed it at the gate for `reason`, which its tool reads
+    /// with `Cx::checked`. The garden has no gate, so until a test says, its calls run under none.
+    pub fn allow(&self, reason: impl Into<String>, by: Hand) {
+        lock(&self.grounds.state).allowed = Some(Allowed { reason: reason.into(), by });
     }
 }
 
@@ -367,7 +367,7 @@ impl Host for Grounds {
                     let store = self.store(&format!("toolset:{set}"));
                     let allowed = lock(&self.state).allowed.clone();
                     let (run, _open) = match allowed {
-                        Some(reason) => cx.for_call(store, reason),
+                        Some(allowed) => cx.for_call(store, allowed),
                         None => cx.for_run(store),
                     };
                     run_tool(found.as_ref(), &run, input).await

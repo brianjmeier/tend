@@ -15,7 +15,7 @@ use futures::channel::oneshot;
 use futures::future::{Either, join, pending, ready, select};
 use serde_json::json;
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Answer, Condition, Cx, EventKind, Hand, Judgment, Outcome, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict};
+use tend_sdk::{Allowed, Answer, Condition, Cx, EventKind, Hand, Judgment, Outcome, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict};
 
 fn count() -> ToolId {
     id("count")
@@ -92,13 +92,20 @@ fn an_allowed_call_runs_its_tool_as_the_caller_owner_state_names_now() {
 }
 
 #[test]
-fn an_allowed_call_runs_its_tool_under_the_reason_the_gate_allowed_it_for() {
-    let tool = fixture::tool("checked", |cx, _| ready(done("checked", json!(cx.checked()))).boxed());
-    let bed = bed(vec![tool], vec![scarf("worker", &["checked"], vec![])], FakeJudge::answering(allow()));
+fn an_allowed_call_runs_its_tool_under_the_gates_allow_its_reason_and_the_hand_that_gave_it() {
+    let seen: Arc<Mutex<Option<Allowed>>> = Arc::default();
+    let keeps = seen.clone();
+    let tool = fixture::tool("checked", move |cx, _| {
+        *keeps.lock().unwrap() = cx.checked().cloned();
+        ready(done("checked", json!(true))).boxed()
+    });
+    let reviewer = Hand::Session(id("s-reviewer"));
+    let verdict = Verdict::Allow { reason: "it only reads".to_owned(), by: reviewer.clone() };
+    let bed = bed(vec![tool], vec![scarf("worker", &["checked"], vec![])], FakeJudge::answering(verdict));
 
-    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("checked"), json!({})));
+    run(bed.runtime.call(caller("s-1", "worker"), &id("checked"), json!({})));
 
-    assert_eq!(answer, done("checked", json!("it only reads")));
+    assert_eq!(*seen.lock().unwrap(), Some(Allowed { reason: "it only reads".to_owned(), by: reviewer }));
 }
 
 #[test]

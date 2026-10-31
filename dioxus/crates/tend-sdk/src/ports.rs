@@ -216,6 +216,14 @@ impl Settle {
     }
 }
 
+/// The allow a call the gate judged runs under: why, and whose hand gave it, the person's when they
+/// let a refused call run once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Allowed {
+    pub reason: String,
+    pub by: Hand,
+}
+
 /// The gate's answer: a verdict, or, once its wait is over with none, that it is still deciding. A
 /// pending call did not run and is not refused; its verdict comes later. Only the gate answers
 /// pending: a checker answers, and a reviewer settles, a verdict.

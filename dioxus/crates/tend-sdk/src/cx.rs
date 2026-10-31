@@ -10,7 +10,7 @@ use tend_wire::next::{Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, Refusa
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{BoxFuture, Brief, MonitorSpec, Roster, Settle, Told, ToolId, Work};
+use crate::{Allowed, BoxFuture, Brief, MonitorSpec, Roster, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +86,7 @@ pub struct Cx {
     world: World,
     store: Arc<dyn Store>,
     open: Arc<AtomicBool>,
-    checked: Option<String>,
+    checked: Option<Allowed>,
 }
 
 /// Keeps one run's context and store open; dropping it ends the run for both.
@@ -148,21 +148,21 @@ impl Cx {
         self.run(store, None)
     }
 
-    /// `for_run` for a call the gate allowed for `reason`, which its tool reads with `checked`.
-    pub fn for_call(&self, store: Arc<dyn Store>, reason: String) -> (Cx, Open) {
-        self.run(store, Some(reason))
+    /// `for_run` for a call the gate let through on `allowed`, which its tool reads with `checked`.
+    pub fn for_call(&self, store: Arc<dyn Store>, allowed: Allowed) -> (Cx, Open) {
+        self.run(store, Some(allowed))
     }
 
-    fn run(&self, store: Arc<dyn Store>, checked: Option<String>) -> (Cx, Open) {
+    fn run(&self, store: Arc<dyn Store>, checked: Option<Allowed>) -> (Cx, Open) {
         let open = Arc::new(AtomicBool::new(true));
         let store = Arc::new(RunStore { store, open: open.clone() });
         (Cx { store, open: open.clone(), checked, ..self.clone() }, Open(open))
     }
 
-    /// Why the gate allowed the call this context runs, as its checker said it; none outside a call
-    /// the gate judged.
-    pub fn checked(&self) -> Option<&str> {
-        self.checked.as_deref()
+    /// The gate's allow of the call this context runs: why, as its checker or the person said it,
+    /// and whose hand gave it; none outside a call the gate judged.
+    pub fn checked(&self) -> Option<&Allowed> {
+        self.checked.as_ref()
     }
 
     /// What `verb` answers, or `Gone` once the run this context was handed to has ended.

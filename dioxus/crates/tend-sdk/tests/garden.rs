@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::FutureExt;
@@ -10,9 +10,9 @@ use tend_sdk::testing::{Drawn, FakeWorld, Garden, HandedOff, Mailed, Rendered, S
 use tend_sdk::wire::{AnsweredBy, AskOption, Asker, Heading, Question, Setting, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
-    Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
-    Outcome, Push, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Told, Tool, ToolId,
-    Toolset, Verdict, View, When, Work, WorkState,
+    Allowed, Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId,
+    MonitorSpec, Outcome, Push, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Told,
+    Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -548,17 +548,21 @@ async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_ch
 
 #[tokio::test]
 async fn a_call_runs_under_the_allow_the_test_chooses_and_under_none_before_it_chooses_one() {
-    let checked = fixture::tool("gate.checked", |cx, _| futures::future::ready(Answer::Done(Done::new("checked", cx.checked()))).boxed());
+    let seen: Arc<Mutex<Vec<Option<Allowed>>>> = Arc::default();
+    let keeps = seen.clone();
+    let checked = fixture::tool("gate.checked", move |cx, _| {
+        keeps.lock().unwrap().push(cx.checked().cloned());
+        futures::future::ready(Answer::Done(Done::new("checked", true))).boxed()
+    });
     let garden = Garden::new(vec![fixture::toolset(vec![checked])], vec![fixture::scarf("asker", &["gate.checked"], Vec::new())]);
     let asker = garden.wear(&scarf("asker")).unwrap();
-    let words = "The person, in words to quiet-heron: “ask tarun”";
+    let once = "The person let this refused call run once.";
 
-    let before = asker.call(&tool("gate.checked"), json!({})).await;
-    garden.allow(words);
-    let after = asker.call(&tool("gate.checked"), json!({})).await;
+    asker.call(&tool("gate.checked"), json!({})).await;
+    garden.allow(once, Hand::Person);
+    asker.call(&tool("gate.checked"), json!({})).await;
 
-    assert_eq!(before, Answer::Done(Done::new("checked", Value::Null)));
-    assert_eq!(after, Answer::Done(Done::new("checked", words)));
+    assert_eq!(*seen.lock().unwrap(), vec![None, Some(Allowed { reason: once.to_owned(), by: Hand::Person })]);
     assert_eq!(asker.checked(), None, "a session's own context ran under an allow");
 }
 
