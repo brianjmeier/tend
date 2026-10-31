@@ -9,7 +9,7 @@ use dioxus::prelude::*;
 use tend_client::{Client, ClientError};
 use tend_supervise::{SuperviseFault, Supervisor};
 use tend_wire::stream::BuildId;
-use tend_world::Files;
+use tend_world::{Files, Install};
 
 /// Why the app has no daemon to show.
 #[derive(Debug)]
@@ -39,15 +39,14 @@ impl fmt::Display for Unreached {
 impl std::error::Error for Unreached {}
 
 /// The person's client to a daemon of `build`: `sup` brings one up, the client sends the
-/// credential that daemon keeps for the app beside its socket, and the board stream's `hello` must
-/// name `build`. One attempt; the shell calls it at launch and again when its stream ends.
+/// credential that daemon keeps for the app at `install`'s `app_credential`, and the board
+/// stream's `hello` must name `build`. One attempt; the shell calls it at launch and again when its stream ends.
 ///
 /// # Errors
 /// What [`Unreached`] names.
-pub async fn connect(sup: &Supervisor, files: &dyn Files, build: BuildId) -> Result<Client, Unreached> {
+pub async fn connect(sup: &Supervisor, install: &Install, files: &dyn Files, build: BuildId) -> Result<Client, Unreached> {
     let socket = sup.ensure().await.map_err(Unreached::Down)?;
-    // shortcut: the path repeats R2's `app_credential`, until C3's `Install` names it for both roots.
-    let credential = files.read(&socket.with_file_name("credentials").join("app")).await.map_err(Unreached::Credential)?;
+    let credential = files.read(&install.app_credential()).await.map_err(Unreached::Credential)?;
     let credential = String::from_utf8_lossy(&credential);
     let client = Client::for_app(&socket, credential.trim()).map_err(|error| Unreached::Credential(io::Error::other(error)))?;
     let mut stream = client.board().await.map_err(|error| Unreached::Stream(Some(error)))?;

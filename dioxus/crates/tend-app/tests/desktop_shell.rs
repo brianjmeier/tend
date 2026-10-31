@@ -149,10 +149,9 @@ impl Setup {
         Supervisor::new(self.install.clone(), daemon, self.fw.world.clone())
     }
 
-    /// The daemon's credential for the app, where it keeps it beside its socket.
+    /// The daemon's credential for the app, where the install names it.
     async fn keep_credential(&self, credential: &str) {
-        let at = self.install.socket.with_file_name("credentials").join("app");
-        self.fw.files.write_private(&at, Bytes::from(credential.to_owned())).await.unwrap();
+        self.fw.files.write_private(&self.install.app_credential(), Bytes::from(credential.to_owned())).await.unwrap();
     }
 
     /// D2's server of `build`, holding `CREDENTIAL` as the app's, with a board at revision 1.
@@ -168,7 +167,7 @@ impl Setup {
     }
 
     async fn connect(&self) -> Result<tend_client::Client, Unreached> {
-        connect(&self.supervisor(), self.fw.files.as_ref(), BuildId::parse(BUILD).unwrap()).await
+        connect(&self.supervisor(), &self.install, self.fw.files.as_ref(), BuildId::parse(BUILD).unwrap()).await
     }
 }
 
@@ -275,7 +274,7 @@ async fn a_daemon_launchd_will_not_start_shows_n1s_words() {
     s.fw.processes.script("/bin/launchctl", Script::Ends(refusal));
 
     let sup = s.supervisor();
-    let mut connecting = pin!(connect(&sup, s.fw.files.as_ref(), BuildId::parse(BUILD).unwrap()));
+    let mut connecting = pin!(connect(&sup, &s.install, s.fw.files.as_ref(), BuildId::parse(BUILD).unwrap()));
     let refused = loop {
         if let Poll::Ready(answer) = futures::poll!(connecting.as_mut()) {
             break answer.err().unwrap();
