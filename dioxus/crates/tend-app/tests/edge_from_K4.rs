@@ -129,3 +129,258 @@ fn the_board_stacks_into_one_column_under_640_px() {
     let sheets: String = page.tagged("style").iter().map(|el| el.text.as_str()).collect();
     assert!(sheets.contains("@container") && sheets.contains("640px"), "the board ships the container query a phone relies on");
 }
+
+/// K4's edge into A6 `desktop-shell` (N1 -> A6): what N1 `supervise` needs from the one caller of
+/// its `Supervisor`. Written from the A6 and N1 cards and both ledgers (`connect(sup, install, files,
+/// build) -> Result<Client, Unreached>`) before reading A6.
+///
+/// The daemon is D2's real `Server` on a real Unix socket; launchd is the fake `Processes`. Time moves
+/// only by the fake clock.
+#[cfg(not(target_arch = "wasm32"))]
+mod desktop_shell {
+    use std::future::Future;
+    use std::path::{Path, PathBuf};
+    use std::pin::pin;
+    use std::sync::Arc;
+    use std::task::Poll;
+
+    use serde_json::json;
+    use tend_app::desktop::daemon::{Unreached, connect};
+    use tend_serve::{BuildId, Server, Snapshot, Speakers};
+    use tend_supervise::{Daemon, Health, POLL, STARTUP, Supervisor};
+    use tend_wire::next::SessionId;
+    use tend_world::{Bytes, Exit, FakeWorld, Files, Install, Output, Script};
+    use tokio::sync::watch;
+    use tokio::task::JoinHandle;
+
+    const BUILD: &str = "b-2026.10.29";
+    const OTHER: &str = "b-2026.10.01";
+    const LAUNCHCTL: &str = "/bin/launchctl";
+    const CREDENTIAL: &str = "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1";
+
+    struct NoSessions;
+
+    impl Speakers for NoSessions {
+        fn speaker(&self, _credential: &str) -> Option<SessionId> {
+            None
+        }
+    }
+
+    struct Setup {
+        fw: FakeWorld,
+        install: Install,
+        sup: Supervisor,
+        _dir: tempfile::TempDir,
+    }
+
+    fn launchctl_answers(fw: &FakeWorld, code: i32, stderr: &str) {
+        fw.processes.script(LAUNCHCTL, Script::Ends(Output { exit: Exit::Code(code), stdout: Bytes::new(), stderr: Bytes::from(stderr.as_bytes().to_vec()) }));
+    }
+
+    fn setup() -> Setup {
+        let dir = tempfile::tempdir().unwrap();
+        let install = Install::under(dir.path());
+        let daemon = Daemon {
+            program: PathBuf::from("/Applications/Tend.app/Contents/MacOS/tend-daemon"),
+            args: vec!["serve".to_owned()],
+            build: BUILD.to_owned(),
+            agents: dir.path().join("LaunchAgents"),
+            domain: "gui/501".to_owned(),
+        };
+        let fw = FakeWorld::new();
+        launchctl_answers(&fw, 0, "");
+        let sup = Supervisor::new(install.clone(), daemon, fw.world.clone());
+        Setup { fw, install, sup, _dir: dir }
+    }
+
+    fn build(text: &str) -> BuildId {
+        text.parse().unwrap()
+    }
+
+    /// D2's daemon on a socket, taking `CREDENTIAL` from the app, until it drops (its socket file stays).
+    struct Serving {
+        task: JoinHandle<()>,
+        _board: watch::Sender<Snapshot>,
+    }
+
+    impl Drop for Serving {
+        fn drop(&mut self) {
+            self.task.abort();
+        }
+    }
+
+    impl Serving {
+        /// The daemon dies and its listener is gone; the socket file stays behind.
+        async fn stop(mut self) {
+            self.task.abort();
+            let _ = (&mut self.task).await;
+        }
+    }
+
+    /// Waits until the daemon on `socket` takes connections.
+    async fn listening(socket: &Path) {
+        while tokio::net::UnixStream::connect(socket).await.is_err() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    fn serve(socket: &Path, build_id: &str) -> Serving {
+        let mut server = Server::new(build(build_id), CREDENTIAL.to_owned(), Arc::new(NoSessions));
+        let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
+        server.stream(watching);
+        let socket = socket.to_path_buf();
+        let task = tokio::spawn(async move {
+            let _ = server.serve(&socket).await;
+        });
+        Serving { task, _board: board }
+    }
+
+    async fn write_credential(files: Arc<dyn Files>, at: PathBuf) {
+        files.create_dir_all(at.parent().unwrap()).await.unwrap();
+        files.write_private(&at, Bytes::from(CREDENTIAL.as_bytes().to_vec())).await.unwrap();
+    }
+
+    fn kickstarted(fw: &FakeWorld) -> bool {
+        fw.processes.ran().iter().any(|cmd| cmd.program == Path::new(LAUNCHCTL) && cmd.args.iter().any(|arg| arg == "kickstart"))
+    }
+
+    fn launchd_asked(fw: &FakeWorld) -> bool {
+        fw.processes.ran().iter().any(|cmd| cmd.program == Path::new(LAUNCHCTL))
+    }
+
+    fn words<T>(reached: &Result<T, Unreached>) -> String {
+        reached.as_ref().map_or_else(ToString::to_string, |_| "a client".to_owned())
+    }
+
+    /// Polls `fut` to completion, letting real socket work run between polls and moving the fake
+    /// clock by `POLL` at a time, never further than twice `STARTUP`. `tick` runs between polls.
+    async fn drive<T>(fw: &FakeWorld, fut: impl Future<Output = T>, mut tick: impl FnMut()) -> T {
+        let mut fut = pin!(fut);
+        let ticks = 2 * STARTUP.as_millis() / POLL.as_millis();
+        for _ in 0..ticks {
+            for _ in 0..256 {
+                if let Poll::Ready(value) = futures::poll!(fut.as_mut()) {
+                    return value;
+                }
+                tick();
+                tokio::task::yield_now().await;
+            }
+            fw.clock.advance(POLL);
+        }
+        panic!("connect was still waiting at twice STARTUP");
+    }
+
+    #[test]
+    fn connect_can_run_on_the_apps_tasks() {
+        fn send<T: Send>(_: &T) {}
+        let s = setup();
+        let files = s.fw.world.files.clone();
+        let connecting = connect(&s.sup, &s.install, files.as_ref(), build(BUILD));
+        send(&connecting);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_daemon_of_the_apps_build_is_joined_through_ensure_and_its_client_reaches_it() {
+        let s = setup();
+        let _daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
+        let health = s.sup.health();
+
+        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+
+        let client = reached.unwrap_or_else(|why| panic!("connect refused a daemon of the app's build: {why}"));
+        let mut board = client.board().await.expect("the client connect answers carries the app's credential");
+        board.next().await.unwrap();
+        assert_eq!(board.build_id(), Some(BUILD));
+        assert_eq!(*health.borrow(), Health::Ready, "connect asks N1, so N1's health reads the daemon it joined");
+        assert!(!launchd_asked(&s.fw), "joining a running daemon of the app's build never touches launchd");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_credential_is_read_after_ensure_starts_the_daemon_that_writes_it() {
+        // At a first launch the credential is not there until the daemon N1 starts writes it.
+        let s = setup();
+        let mut started: Option<Serving> = None;
+        let fw = &s.fw;
+
+        let reached = drive(fw, connect(&s.sup, &s.install, fw.world.files.as_ref(), build(BUILD)), || {
+            if started.is_none() && kickstarted(fw) {
+                futures::executor::block_on(write_credential(fw.world.files.clone(), s.install.app_credential()));
+                started = Some(serve(&s.install.socket, BUILD));
+            }
+        })
+        .await;
+
+        assert!(reached.is_ok(), "connect read the credential before N1 had started the daemon: {}", words(&reached));
+        assert_eq!(*s.sup.health().borrow(), Health::Ready);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_daemon_n1_cannot_bring_up_reads_as_n1s_fault_in_n1s_words() {
+        let s = setup();
+        launchctl_answers(&s.fw, 5, "Bootstrap failed: 5: Input/output error");
+        write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
+
+        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+
+        let line = words(&reached);
+        let Err(Unreached::Down(fault)) = reached else {
+            panic!("a daemon launchd will not start must read as N1's Down, got {line}");
+        };
+        assert_eq!(*s.sup.health().borrow(), Health::Down(fault.clone()), "A6 shows the fault N1's health holds, not one of its own");
+        assert!(line.contains(&fault.to_string()), "the line A6 shows carries N1's words: {line}");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hello_naming_another_build_than_the_apps_is_skew() {
+        // N1 joined the daemon by its health; the stream's hello is what A6 compares with the app's
+        // own build. Here they differ, as after a swap behind ensure's back.
+        let s = setup();
+        let _daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
+
+        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(OTHER)), || {}).await;
+
+        assert!(matches!(reached, Err(Unreached::Skew { .. })), "got {}", words(&reached));
+        assert!(!kickstarted(&s.fw), "skew is A6's warning; the daemon N1 joined is not replaced behind the person's back");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn connect_again_after_the_daemon_died_has_n1_start_it_again() {
+        // A6 re-ensures when its stream ends; the dead daemon's socket file stays behind.
+        let s = setup();
+        write_credential(s.fw.world.files.clone(), s.install.app_credential()).await;
+        let first = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+        assert!(reached.is_ok(), "{}", words(&reached));
+        first.stop().await;
+
+        let mut restarted: Option<Serving> = None;
+        let fw = &s.fw;
+        let again = drive(fw, connect(&s.sup, &s.install, fw.world.files.as_ref(), build(BUILD)), || {
+            if restarted.is_none() && kickstarted(fw) {
+                let _ = std::fs::remove_file(&s.install.socket);
+                restarted = Some(serve(&s.install.socket, BUILD));
+            }
+        })
+        .await;
+
+        assert!(again.is_ok(), "{}", words(&again));
+        assert!(kickstarted(&s.fw));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn no_credential_once_the_daemon_is_up_reads_as_credential_not_as_n1s_fault() {
+        let s = setup();
+        let _daemon = serve(&s.install.socket, BUILD);
+        listening(&s.install.socket).await;
+
+        let reached = drive(&s.fw, connect(&s.sup, &s.install, s.fw.world.files.as_ref(), build(BUILD)), || {}).await;
+
+        assert!(matches!(reached, Err(Unreached::Credential { .. })), "got {}", words(&reached));
+        assert_eq!(*s.sup.health().borrow(), Health::Ready, "the daemon is up; only the app's credential is missing");
+    }
+}
