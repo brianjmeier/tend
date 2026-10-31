@@ -251,6 +251,13 @@ pub trait Files: Send + Sync {
     /// As `write_atomic`, readable only by the person: the file readable and writable by its owner
     /// alone, inside a folder only its owner can open.
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>;
+    /// Makes the folder `p` and each missing folder above it. A folder already there is not an
+    /// error; anything else there is.
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;
+    /// Makes `link` a symlink to `original`, creating missing folders above it. `original` need not
+    /// exist, and a relative one is read from `link`'s folder. Anything already at `link` is refused
+    /// `AlreadyExists`.
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>>;
     /// The entries directly inside a folder, sorted.
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>>;
     fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>>;

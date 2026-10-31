@@ -492,16 +492,19 @@ fn reach(entries: &BTreeMap<PathBuf, Entry>, p: &Path, whole: bool) -> io::Resul
 }
 
 impl MemFiles {
-    /// Makes `link` a symlink to `original`, which the port never does, creating the folders above
-    /// it. `original` need not exist, and a relative one is read from `link`'s folder.
+    /// `Files::symlink`, answered at once, so a test sets a symlink up without awaiting one.
     pub fn symlink(&self, original: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
         self.put(link.as_ref(), Entry::Link(original.as_ref().to_path_buf()))
     }
 
-    /// Puts `entry` at `p` in place of a file or symlink there, creating the folders above it.
+    /// Puts `entry` at `p`, creating the folders above it. A file takes the place of a file or
+    /// symlink there; a folder or symlink goes only where nothing is, and a folder already there is
+    /// the folder asked for.
     // shortcut: a `..` after a folder that is not there yet stays in the path, so the entry lands in
     // a folder named `..` inside that one, where the system's lands beside it; upgrade when a caller
     // writes through a `..`.
+    // shortcut: a folder asked for at a symlink to a folder is refused, where the system's finds it
+    // made; upgrade when a caller asks for a folder at a symlink's own path.
     fn put(&self, p: &Path, entry: Entry) -> io::Result<()> {
         let mut entries = lock(&self.entries);
         let at = reach(&entries, p, false)?;
@@ -514,11 +517,15 @@ impl MemFiles {
                 }
             }
         }
-        if let Some(Entry::Folder) = entries.get(&at) {
-            return Err(other(p, "is a folder"));
+        match (entries.get(&at), &entry) {
+            (Some(Entry::Folder), Entry::Folder) => Ok(()),
+            (Some(_), Entry::Folder | Entry::Link(_)) => Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} is there already", p.display()))),
+            (Some(Entry::Folder), Entry::File(_)) => Err(other(p, "is a folder")),
+            _ => {
+                entries.insert(at, entry);
+                Ok(())
+            }
         }
-        entries.insert(at, entry);
-        Ok(())
     }
 
     fn take(&self, p: &Path, holder: &str) -> Result<Lock, LockFault> {
@@ -571,6 +578,14 @@ impl Files for MemFiles {
 
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         futures::future::ready(self.put(p, Entry::File(b))).boxed()
+    }
+
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(self.put(p, Entry::Folder)).boxed()
+    }
+
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(MemFiles::symlink(self, original, link)).boxed()
     }
 
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {

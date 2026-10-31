@@ -110,6 +110,14 @@ impl Files for Disk {
         self.inner.write_private(p, b)
     }
 
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.inner.create_dir_all(p)
+    }
+
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        Files::symlink(&*self.inner, original, link)
+    }
+
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         self.inner.list(p)
     }

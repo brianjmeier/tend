@@ -72,6 +72,14 @@ impl Files for Counting {
         })
     }
 
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.real.create_dir_all(p)
+    }
+
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.real.symlink(original, link)
+    }
+
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         self.real.list(p)
     }

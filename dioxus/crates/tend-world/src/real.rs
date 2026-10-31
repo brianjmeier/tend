@@ -342,6 +342,21 @@ impl Files for RealFiles {
         self.write(p, b, Access::Owner).boxed()
     }
 
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        tokio::fs::create_dir_all(p.to_path_buf()).boxed()
+    }
+
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        let (original, link) = (original.to_path_buf(), link.to_path_buf());
+        async move {
+            if let Some(folder) = link.parent() {
+                tokio::fs::create_dir_all(folder).await?;
+            }
+            tokio::fs::symlink(original, link).await
+        }
+        .boxed()
+    }
+
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         let p = p.to_path_buf();
         async move {

@@ -53,7 +53,7 @@ async fn the_fake_world_keeps_the_contract() {
     };
     futures::join!(contract::processes(&*fake.world.processes, Path::new("/work"), programs), cat(&fake.processes));
 
-    contract::files(&*fake.world.files, Path::new("/root"), |original, link| fake.files.symlink(original, link)).await;
+    contract::files(&*fake.world.files, Path::new("/root")).await;
 
     fake.http.respond(Method::Get, "http://fake/ping", ok("pong"));
     fake.http.respond(Method::Post, "http://fake/echo", ok("hi"));
@@ -164,6 +164,12 @@ impl Files for Bent {
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         self.files.write_private(p, b)
     }
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.create_dir_all(p)
+    }
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        Files::symlink(&self.files, original, link)
+    }
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         self.files.list(p)
     }
@@ -198,7 +204,7 @@ impl Files for Bent {
 
 async fn files_bent(bend: Bend) {
     let bent = Bent { files: MemFiles::default(), bend };
-    contract::files(&bent, Path::new("/root"), |original, link| bent.files.symlink(original, link)).await;
+    contract::files(&bent, Path::new("/root")).await;
 }
 
 #[tokio::test]
@@ -252,7 +258,7 @@ async fn the_real_world_keeps_the_contract() {
     };
     contract::processes(&*world.processes, dir.path(), programs).await;
 
-    contract::files(&*world.files, &dir.path().join("files"), |original, link| std::os::unix::fs::symlink(original, link)).await;
+    contract::files(&*world.files, &dir.path().join("files")).await;
 
     contract::http(&*world.http, &serve().await, "http://127.0.0.1:9").await;
 }

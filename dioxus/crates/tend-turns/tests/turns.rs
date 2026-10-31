@@ -812,6 +812,12 @@ impl Files for Counting {
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         self.files.write_private(p, b)
     }
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.create_dir_all(p)
+    }
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        Files::symlink(&*self.files, original, link)
+    }
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         if self.unlistable {
             return ready(Err(io::Error::from(io::ErrorKind::PermissionDenied))).boxed();

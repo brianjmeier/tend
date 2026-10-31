@@ -105,9 +105,8 @@ pub async fn processes(p: &dyn Processes, cwd: &Path, programs: Programs<'_>) {
     assert!(matches!(p.pipe(Command::new(programs.missing, cwd)).await, Err(SpawnFault::NotFound(_))), "a missing program started with pipes");
 }
 
-/// Files, inside `root` (an empty folder the suite may fill). `symlink(original, link)` makes `link`
-/// a symlink to `original` as `std::os::unix::fs::symlink` does, which the port itself never does.
-pub async fn files(files: &dyn Files, root: &Path, symlink: impl Fn(&Path, &Path) -> io::Result<()>) {
+/// Files, inside `root` (an empty folder the suite may fill).
+pub async fn files(files: &dyn Files, root: &Path) {
     let note = root.join("a/b/note.txt");
     files.write_atomic(&note, Bytes::from_static(b"one")).await.expect("write into missing folders");
     files.write_atomic(&note, Bytes::from_static(b"two")).await.expect("overwrite");
@@ -129,7 +128,14 @@ pub async fn files(files: &dyn Files, root: &Path, symlink: impl Fn(&Path, &Path
     files.write_private(&secret, Bytes::from_static(b"one")).await.expect("write privately into a missing folder");
     files.write_private(&secret, Bytes::from_static(b"two")).await.expect("overwrite privately");
     assert_eq!(files.read(&secret).await.unwrap(), Bytes::from_static(b"two"));
-    assert_eq!(files.list(&root.join("own")).await.unwrap(), vec![secret], "a private write left its draft behind");
+    assert_eq!(files.list(&root.join("own")).await.unwrap(), vec![secret.clone()], "a private write left its draft behind");
+
+    let empty = root.join("made/empty");
+    files.create_dir_all(&empty).await.expect("make a folder and the missing folders above it");
+    files.create_dir_all(&empty).await.expect("making a folder already there is not an error");
+    assert!(files.list(&empty).await.unwrap().is_empty(), "a made folder was not empty");
+    assert!(files.create_dir_all(&secret).await.is_err(), "a folder was made where a file is");
+    assert!(files.write_atomic(&empty, Bytes::from_static(b"over")).await.is_err(), "a file was written over a folder");
 
     // The second holder's name is shorter than the first's, so one written over the last without
     // clearing it shows.
@@ -144,8 +150,12 @@ pub async fn files(files: &dyn Files, root: &Path, symlink: impl Fn(&Path, &Path
 
     let (kept, link) = (root.join("kept"), root.join("link"));
     files.write_atomic(&kept.join("note.txt"), Bytes::from_static(b"kept")).await.unwrap();
-    symlink(Path::new("kept"), &link).expect("make a symlink");
+    files.symlink(Path::new("kept"), &link).await.expect("make a symlink");
     assert!(files.is_symlink(&link).await.unwrap(), "a symlink did not read as one");
+    for taken in [&link, &kept.join("note.txt")] {
+        let made = files.symlink(Path::new("kept"), taken).await.map_err(|e| e.kind());
+        assert_eq!(made, Err(io::ErrorKind::AlreadyExists), "a symlink was made over {}", taken.display());
+    }
     let through = link.join("through.txt");
     files.write_atomic(&through, Bytes::from_static(b"through")).await.expect("write through a symlinked folder");
     assert_eq!(files.read(&kept.join("through.txt")).await.unwrap(), Bytes::from_static(b"through"), "a write through a symlink did not land where it points");
@@ -157,15 +167,15 @@ pub async fn files(files: &dyn Files, root: &Path, symlink: impl Fn(&Path, &Path
     assert!(!files.is_symlink(&link).await.unwrap(), "a removed symlink still read as one");
     assert_eq!(files.list(&kept).await.unwrap(), vec![kept.join("note.txt"), kept.join("through.txt")], "removing a symlink removed what it points to");
 
-    let looped = root.join("loop");
-    symlink(Path::new("loop"), &looped).expect("make a symlink");
+    let looped = root.join("loops/loop");
+    files.symlink(Path::new("loop"), &looped).await.expect("make a symlink in a missing folder");
     assert!(files.is_symlink(&looped.join("below")).await.is_err(), "a probe through a loop of symlinks answered none");
 
     // `up` points into `deep/in`, so `..` after it is `deep`, where taking it first would be `root`.
     // Answers compare as text: a path equals itself with a `.` in it, which no answer of the system's holds.
     let resolved = files.canonicalize(root).await.expect("resolve the folder the suite fills");
     files.write_atomic(&root.join("deep/in/note.txt"), Bytes::from_static(b"deep")).await.unwrap();
-    symlink(Path::new("./deep/in"), &root.join("up")).expect("make a symlink");
+    files.symlink(Path::new("./deep/in"), &root.join("up")).await.expect("make a symlink");
     let text = async |p: &str| files.canonicalize(&root.join(p)).await.unwrap_or_default().into_os_string();
     assert_eq!(text("up/note.txt").await, resolved.join("deep/in/note.txt").into_os_string(), "a path through a symlink did not resolve as the system's does");
     assert_eq!(text("up/..").await, resolved.join("deep").into_os_string(), "a `..` after a symlink was not taken from where it points");
