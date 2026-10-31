@@ -21,6 +21,7 @@ struct Kept {
 
 pub struct Templates {
     writer: Arc<Writer>,
+    shipped: Vec<Template>,
 }
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
@@ -37,8 +38,8 @@ fn named_key(garden: &GardenId) -> Option<Key> {
 
 /// The shipped templates, each replaced by its written version, then the other written ones. A
 /// written one that cannot be read is dropped with a warning (KI-31).
-fn listed(doc: &Doc) -> Vec<Template> {
-    let mut all = tend_view::fixture::templates();
+fn listed(shipped: &[Template], doc: &Doc) -> Vec<Template> {
+    let mut all = shipped.to_vec();
     for key in doc.keys("templates") {
         let template = match doc.get::<Kept>(key) {
             Ok(Some(kept)) => kept.template.clone(),
@@ -74,12 +75,12 @@ fn malformed(t: &Template) -> Option<String> {
 
 impl Templates {
     pub fn new(writer: Arc<Writer>) -> Templates {
-        Templates { writer }
+        Templates { writer, shipped: tend_view::fixture::templates() }
     }
 
     /// What `templates.list` answers.
     pub fn list(&self) -> Vec<Template> {
-        listed(&self.writer.watch().borrow())
+        listed(&self.shipped, &self.writer.watch().borrow())
     }
 
     /// Keeps `t` as written by `by`, in place of the template with its id. A locked template refuses
@@ -89,25 +90,21 @@ impl Templates {
         let Some(key) = kept_key(&t.id) else {
             return refused(RefusalKind::Invalid, format!("{} cannot be kept under that id", t.id));
         };
+        if self.shipped.iter().any(|shipped| shipped.id == t.id && shipped.locked) {
+            return refused(RefusalKind::Denied, format!("the template {} is locked", t.id));
+        }
+        if let Some(why) = malformed(&t) {
+            return refused(RefusalKind::Invalid, why);
+        }
         let id = t.id.clone();
         let mut answer = Answer::Done(Done::new("template", id.as_str()));
         let committed = self
             .writer
-            .commit(|doc| {
-                if listed(doc).iter().any(|known| known.id == id && known.locked) {
-                    answer = refused(RefusalKind::Denied, format!("the template {id} is locked"));
-                    return Change::Discard;
-                }
-                if let Some(why) = malformed(&t) {
-                    answer = refused(RefusalKind::Invalid, why);
-                    return Change::Discard;
-                }
-                match doc.put(key, Kept { template: t, by }) {
-                    Ok(()) => Change::Write,
-                    Err(error) => {
-                        answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
-                        Change::Discard
-                    }
+            .commit(|doc| match doc.put(key, Kept { template: t, by }) {
+                Ok(()) => Change::Write,
+                Err(error) => {
+                    answer = refused(RefusalKind::Invalid, format!("{id} could not be kept: {error}"));
+                    Change::Discard
                 }
             })
             .await;
@@ -127,7 +124,7 @@ impl Templates {
         let committed = self
             .writer
             .commit(|doc| {
-                let all = listed(doc);
+                let all = listed(&self.shipped, doc);
                 if all.iter().any(|known| &known.id == template) {
                     return match doc.put(key, template) {
                         Ok(()) => Change::Write,
