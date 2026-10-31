@@ -36,11 +36,6 @@ pub fn place(view: &WorkflowView) -> BTreeMap<SessionId, (usize, usize)> {
     view.phases.iter().enumerate().flat_map(|(column, phase)| phase.nodes.iter().enumerate().map(move |(row, node)| (node.clone(), (column, row)))).collect()
 }
 
-/// The board a press on `node` opens: that Tendy's own.
-pub fn board_of(node: &SessionId) -> Subject {
-    Subject::Agent(node.clone())
-}
-
 /// One cell of the edge drawing; a node's centre sits in the middle of its cell.
 const CELL: usize = 100;
 
@@ -81,7 +76,7 @@ pub fn Workflow(view: WorkflowView) -> Element {
                             "data-node": "{session}",
                             onclick: {
                                 let session = session.clone();
-                                move |_| path.write().open(board_of(&session))
+                                move |_| path.write().open(Subject::Agent(session.clone()))
                             },
                             Show { view: View::Face(Face { session: session.clone() }) }
                         }

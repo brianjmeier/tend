@@ -16,7 +16,7 @@ use serde_json::json;
 use tend_app::board::{Board, BoardProps};
 use tend_app::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
 use tend_app::catalog::conversation::rows::{Rows, RowsProps, rows_of};
-use tend_app::catalog::workflow::{Edge, Phase, Workflow, WorkflowProps, WorkflowView, board_of};
+use tend_app::catalog::workflow::{Edge, Phase, Workflow, WorkflowProps, WorkflowView};
 use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
 use tend_view::fixture::templates;
 use tend_view::{Asker, At, BoardPath, Data, Filled, Own, SessionId, Shown, Subject, Templates, View, WorkState, fill, resolve, roll_up};
@@ -107,9 +107,11 @@ fn garden_cards_group_their_faces_in_the_gardens_scarf_order_each_face_worded_by
 
     let page = own(Own::Gardens);
 
-    let expected: Vec<String> =
-        ["s-calm-otter", "s-bold-finch", "s-quiet-heron", "s-swift-wren", "s-still-moth"].iter().map(|id| face_label(&data, &session(id))).collect();
-    assert_eq!(faces(&page), expected, "spec writer, builders, checker in Payments, then Onboarding's builder");
+    let expected: Vec<String> = ["s-calm-otter", "s-bold-finch", "s-quiet-heron", "s-swift-wren", "s-still-moth", "s-brave-lark"]
+        .iter()
+        .map(|id| face_label(&data, &session(id)))
+        .collect();
+    assert_eq!(faces(&page), expected, "spec writer, builders, checker in Payments, then Onboarding's builders");
 }
 
 #[test]
@@ -313,7 +315,7 @@ fn rows(transcript: &[ConversationTranscriptRow]) -> El {
 
 #[test]
 fn a_mail_row_names_its_sending_session_by_the_callsign_the_roster_holds_or_its_id() {
-    let words = rows(&[mail("s-bold-finch", "Ready for review"), mail("s-long-gone", "Still here?")]).words();
+    let words = rows(&[mail("s-bold-finch", "Ready when you are"), mail("s-long-gone", "Still here?")]).words();
 
     assert!(words.contains("Message from bold-finch"), "{words:?}");
     assert!(words.contains("Message from s-long-gone"), "{words:?}");
@@ -377,9 +379,6 @@ fn a_workflow_node_is_a5s_face_that_opens_its_agents_board_and_edges_read_by_cal
     let page = render(Workflow, WorkflowProps { view }, BoardPath::home());
 
     assert_eq!(faces(&page), [face_label(&data, &otter), face_label(&data, &finch), face_label(&data, &heron)]);
-    for node in [&otter, &finch, &heron] {
-        assert_eq!(board_of(node), Subject::Agent(node.clone()), "a node opens its own agent's board");
-    }
     assert!(page.words().contains("calm-otter → bold-finch: hands the spec"), "{:?}", page.words());
     assert_eq!(page.tagged("line").len(), 1, "an edge to a node the view does not place draws no line");
     let pressable = page.tagged("button").iter().filter(|button| !button.with("data-face").is_empty()).count();

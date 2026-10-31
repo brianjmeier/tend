@@ -4,8 +4,8 @@
 mod common;
 
 use common::{El, render};
-use tend_app::catalog::workflow::{Edge, Phase, Workflow, WorkflowProps, WorkflowView, board_of, place};
-use tend_view::{BoardPath, SessionId, Subject};
+use tend_app::catalog::workflow::{Edge, Phase, Workflow, WorkflowProps, WorkflowView, place};
+use tend_view::{BoardPath, SessionId};
 
 fn s(id: &str) -> SessionId {
     id.parse().unwrap()
@@ -54,12 +54,7 @@ fn a_node_wears_its_scarfs_ring_and_its_live_state() {
 }
 
 #[test]
-fn a_press_on_a_node_opens_that_tendys_board() {
-    let mut path = BoardPath::home();
-
-    path.open(board_of(&s("s-bold-finch")));
-
-    assert_eq!(path.subjects().last(), Some(&Subject::Agent(s("s-bold-finch"))));
+fn every_node_is_a_press() {
     assert!(shown(refunds()).with("data-node").iter().all(|node| node.tag == "button" && node.attr("onclick").is_some()));
 }
 

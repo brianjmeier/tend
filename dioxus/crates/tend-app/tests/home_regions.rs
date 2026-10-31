@@ -90,7 +90,7 @@ fn the_gardens_region_draws_a_card_per_garden_and_a_roster_only_its_gardens_agen
 
     let roster = render(ShowRoster, ShowRosterProps { garden: "onboarding".parse().unwrap() }, BoardPath::home());
     let rows: Vec<_> = roster.with("data-roster-row").iter().map(|row| row.attr("data-roster-row").unwrap()).collect();
-    assert_eq!(rows, ["s-still-moth"]);
+    assert_eq!(rows, ["s-still-moth", "s-brave-lark"]);
 }
 
 fn code_tendies(_: ()) -> Element {
