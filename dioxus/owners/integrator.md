@@ -648,3 +648,39 @@ boundaries, leaks, scarf-diff origin/main, edge-tests origin/main and `traceabil
 
 **Open.** If C2 raises an id limit, `LONGEST_KEY` must follow by hand; K8's
 `a_gardens_choice_of_a_setting_with_the_longest_ids_lands_and_reads_back` (with K11) catches it.
+
+## Step 2: K11's D13, D14 and D30 landed (2026-10-31, on origin/main a3b295467)
+
+**Landed.** K11 at 8454255d4 (`rust/w2/K11`; `rust/w2/K11-rebased` holds the older 9f800bb79),
+rebased onto origin/main a3b295467, which carries D1's key cap fix. One conflict: `owners/K3.md`,
+where main's "K3 on K9" and K11's "K3 on K11" both append at the end (both kept, main's first).
+Reviewer commits: K8's `rust/w2/K11-edge-K8-r2` (efd2d455b edges, f4e9538d5 ledger) were already on
+K11 as 1d64d8d44 and 0dfd291e9 (patch-equivalent), so not picked again. K3's
+`rust/w2/K11-edge-K3-s2` (44dc25970 edges, d986990cf ledger) were cherry-picked cleanly. K8's
+`a_gardens_choice_of_a_setting_with_the_longest_ids_lands_and_reads_back` passes on D1's fix.
+
+**K8's four non-blocking notes.** All four were already done in K11's e3cd37c7e: (a) D13 and D14
+warn once per unreadable record at load, `garden-templates` included, and reads drop it silently;
+(b) `Templates::list` clones the `Arc<Doc>` before decoding; (c) `name` checks the shipped ids and
+the one `templates/<id>` record, listing only for a refusal's closest names; (d) `signins_needed`
+reads one `Arc<Doc>`. Added the missing test for (a)'s behaviour in D14:
+`each_record_that_does_not_read_is_warned_of_once_however_often_it_is_read` (red on the code before
+e3cd37c7e: five warnings, none for the garden's choice). (b), (c) and (d) change no observable
+behaviour. D13's load-time warning has no test: `Doc::put` stores only JSON and a part's bytes are
+hash-checked on open, so a choice that fails to read as `Value` cannot be built through the
+interface; the warning guards a case nothing reaches today.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (2523 passed, 0 failed, 14 ignored, all
+named manual lanes), boundaries, leaks, scarf-diff origin/main, edge-tests origin/main and
+`traceability D13 D14 D30` pass. Mutants do not apply (none of the three is size L).
+
+**Not wired.** D13, D14 and D30 are not listed into R2 by this landing; the runtime still reads
+every setting's default (`tend-runtime/src/host.rs`), which keeps S17 waiting.
+
+**Open (from the reviews and K11's ledger).**
+- K3: a scarf's secret has no reader (`toolset: None`) yet shows in `signins_needed`; `Declared`
+  could be one enum (Choice, Fence, Secret { by }); `fence_of` is `None` for no scarf now that C2
+  holds 134 bytes, so C2 could offer an infallible `SettingId::fence`.
+- K3's contract request: D13's card lacks `list(&self, at: &Scope) -> Vec<Setting>` and
+  `secret(&self, by: &ToolsetId, id: &SettingId)`; D30's card lacks `confine: Confine`.
+- The Linux bubblewrap path of D30 has never been run.
