@@ -459,3 +459,53 @@ mutants --in-diff` over K7's code not on main, tend-sessions and tend-git): 165,
 unviable, 2 timeouts (the callsign loop's endless search, caught), 1 missed: `callsign.rs:34`
 `fnv1a % PAIRS` as `+`, an equivalent mutant because the index is taken `% PAIRS` again (K7's known
 survivor).
+
+## Step 2: K2's A6 and A14 landed, A6 wired into R1 (2026-10-31, on origin/main e88069a88)
+
+**Landed.** K2 at 5b2e1a327, already on origin/main e88069a88, so the rebase changed nothing. The
+four reviewer commits are second-round reviews of 5b2e1a327, none an ancestor, all cherry-picked
+clean: K4's edges ba8403c8b (four tests in `edge_from_K4.rs`) and ledger 6dfcd5d0d, K9's edges
+15c687a01 (`edge_from_K9.rs` reshaped to the five-variant `Unreached`) and ledger a4afc72ca.
+
+**Wired (R1).** A6's card puts the supervision crate and the build-skew warning in the app, R1's
+line puts the desktop client through N1, and K2's ledger states the steps; this commit does them:
+- `main.rs` resolves N1's `Daemon` (K4's agreement: `tend-daemon` beside the app's own executable,
+  `--under <folder>`, the build, `~/Library/LaunchAgents`, `gui/<uid>` from rustix), builds a
+  multi-thread runtime, `claim`s the install (a later launch knocks and exits 0), takes
+  `desktop_config` (dropping `with_menu(None)`, so ⌘Q and ⌘W are Dioxus's), enters the runtime and
+  launches with a `Shell { install, supervisor, build, arrivals }` context.
+- The desktop root mounts `come_forward` once, and one `hold_daemon` future: `connect`, the board
+  from the stream it checked (`latest()` then `next()`), and when that ends a pause of one second
+  on the world's timers and `connect` again, never two at once. While it has no daemon the root
+  draws `DaemonLine`. The composer's `Turns` is the client the root holds, refused in words while
+  it holds none. Drafts are in `<data_dir>/drafts`. `person()` and `drafts_folder` are gone.
+- shortcuts: the app takes `--under <folder>` (or `TEND_APP_UNDER`), as R2 does, until D32's boot
+  resolves the Rust app's `Install`; `BUILD` is spelled as R2 spells its own
+  (`tend-daemon-<crate version>`, 0.0.0 in both) until a release stamps one build into both.
+- Run once with real processes: `tend-daemon --under /private/tmp/tk2l`, then `tend-app --under
+  /private/tmp/tk2l --self-check 8`: N1 found the daemon of the app's build (no launchctl call),
+  `connect` passed (`"unreached":null`, the self-check now reports the daemon line), `app.lock`,
+  `app.sock` and `drafts` were made in the install. It exited 1 as it must with no session; a
+  session could not be spawned (the curl POST was refused by the shell's guard), so no turn ran.
+- A14: nothing. `ShowPage` reads `Data.pages`; the desktop root's `Data` is still empty until A2's
+  fill follows the board (the existing shortcut).
+- R2: nothing; A6 and A14 are app modules.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (`--all-targets`, and tend-app `--features
+desktop` over lib, bins and tests), test (2136 passed, 0 failed, 12 ignored, all named manual lanes;
+tend-app `--features desktop` lib, bins and tests: 302 passed), boundaries, leaks, scarf-diff
+origin/main and edge-tests origin/main pass. `traceability A6 A14` passes with no orphans and no
+strays. The workspace run lists four orphans, none K2's: P4's random server name, P6's record and
+worktrees-link Must keeps, and T14's cited-quote one, all from e88069a88's security lines. Acceptance
+(C9) on R2: 11 scenarios pass, `tracer` armed and the rest waiting on unwired modules. Mutants do
+not apply (A6 and A14 are size M).
+
+**Open.**
+- K4's note stands: `connect`'s first stream read has no deadline, so a daemon that accepts the
+  stream and goes quiet holds the root's one connect. Bounding it is A6's (a deadline inside
+  `connect` on the world's timers), or R1's around it; neither is built.
+- The manual lane is not run: Dock reopen, ⌘Q vs ⌘W, a second launch focusing the first, traffic
+  lights at each zoom, an external link, and N1 bootstrapping the LaunchAgent (it would write
+  `~/Library/LaunchAgents/dev.tend.test.plist` on this Mac, so it was not exercised).
+- `examples/seed.rs` still does not build (`Client::rpc`, `TranscriptRequest`), so `cargo test -p
+  tend-app --features desktop` without `--lib --bins --tests` fails on it; this predates the landing.
