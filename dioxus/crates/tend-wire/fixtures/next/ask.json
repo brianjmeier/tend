@@ -7,8 +7,8 @@
       {
         "question": "Which source wins when both name a ticket?",
         "options": [
-          { "label": "Linear", "consequence": "GitHub issues become links only", "lean": true },
-          { "label": "GitHub", "consequence": "Linear stops being read", "lean": false }
+          { "label": "Linear", "consequence": "GitHub issues become links only", "lean": true, "whole": null },
+          { "label": "GitHub", "consequence": "Linear stops being read", "lean": false, "whole": null }
         ]
       }
     ],
@@ -21,7 +21,20 @@
     "from": { "session": "bold-finch" },
     "context": "The test suite has no fixture for 401.",
     "questions": [
-      { "question": "Record one?", "options": [ { "label": "Record it", "consequence": "a real-lane run", "lean": false } ] }
+      {
+        "question": "Record one?",
+        "options": [
+          {
+            "label": "Record it from a real-lane…",
+            "consequence": "a real-lane run on this machine's…",
+            "lean": false,
+            "whole": {
+              "label": "Record it from a real-lane run against the sandbox",
+              "consequence": "a real-lane run on this machine's subscription, about ten minutes, and the fixture lands with its test"
+            }
+          }
+        ]
+      }
     ],
     "wait": { "assumption": "I carry on without it" },
     "raisedAt": "2026-10-28T10:05:00Z",
@@ -35,8 +48,8 @@
       {
         "question": "What should happen to #418?",
         "options": [
-          { "label": "Retry it", "consequence": "the checks run once more", "lean": true },
-          { "label": "Give it back", "consequence": "its author fixes it", "lean": false }
+          { "label": "Retry it", "consequence": "the checks run once more", "lean": true, "whole": null },
+          { "label": "Give it back", "consequence": "its author fixes it", "lean": false, "whole": null }
         ]
       }
     ],

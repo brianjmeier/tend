@@ -298,8 +298,8 @@ fn ask(id: &str, by: &Cx) -> Ask {
     let from = Asker::of(&by.caller().who).expect("only a session or a code Tendy asks");
     let now = by.world().clock.wall();
     let options = vec![
-        AskOption { label: "Yes".to_owned(), consequence: "Work stops until tomorrow.".to_owned(), lean: true },
-        AskOption { label: "No".to_owned(), consequence: "Work goes on tonight.".to_owned(), lean: false },
+        AskOption { label: "Yes".to_owned(), consequence: "Work stops until tomorrow.".to_owned(), lean: true, whole: None },
+        AskOption { label: "No".to_owned(), consequence: "Work goes on tonight.".to_owned(), lean: false, whole: None },
     ];
     Ask {
         id: id.parse().unwrap(),

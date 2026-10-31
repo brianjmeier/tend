@@ -5,7 +5,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 use std::time::Duration;
 
-use tend_wire::next::{AskOption, Asker, At, Card, Heading, Prose, Question, TendyState, Wait};
+use tend_wire::next::{AskOption, Asker, At, Card, Heading, Prose, Question, TendyState, Wait, Whole};
 
 use crate::{Agent, Ask, CodeTendy, Data, Drawn, DrawnPage, Garden, PageBody, ScarfInfo, Template, View, WorkState};
 
@@ -40,14 +40,14 @@ fn tendy(id: &str, name: &str, scarf: &str, state: TendyState) -> CodeTendy {
 }
 
 fn option(label: &str, consequence: &str, lean: bool) -> AskOption {
-    AskOption { label: label.to_owned(), consequence: consequence.to_owned(), lean }
+    AskOption { label: label.to_owned(), consequence: consequence.to_owned(), lean, whole: None }
 }
 
 impl Data {
     /// Two gardens, one whose end is met; an agent in each work state, one of them on a program
     /// with no blocking hook; a code Tendy in each of its states; an agent's ask that blocks, one
-    /// that carries on with an assumption, and the ask the code Tendy waiting on the person raised;
-    /// one drawn card; an HTML page and a markdown page.
+    /// that carries on with an assumption and holds an option its caps clipped, and the ask the
+    /// code Tendy waiting on the person raised; one drawn card; an HTML page and a markdown page.
     pub fn fixture() -> Data {
         Data {
             gardens: vec![
@@ -119,7 +119,16 @@ impl Data {
                     context: "The bank's sandbox has no partial refunds.".to_owned(),
                     questions: vec![Question {
                         question: "Build partial refunds now?".to_owned(),
-                        options: vec![option("Yes", "Built blind against the docs", false), option("Later", "Whole refunds only for now", true)],
+                        options: vec![
+                            AskOption {
+                                whole: Some(Whole {
+                                    label: "Yes".to_owned(),
+                                    consequence: "Built blind against the docs, so nothing checks a partial refund before it ships".to_owned(),
+                                }),
+                                ..option("Yes", "Built blind against the docs…", false)
+                            },
+                            option("Later", "Whole refunds only for now", true),
+                        ],
                     }],
                     wait: Wait::Assumption("Whole refunds only for now".to_owned()),
                     raised_at: at("2026-01-05T08:20:00Z"),

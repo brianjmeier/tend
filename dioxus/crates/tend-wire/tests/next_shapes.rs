@@ -9,9 +9,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Answer, Answered, Ask, Asker, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState, MachineFault,
-    MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, TendyId,
-    Until, View, WorkState, closest,
+    Answer, Answered, Ask, AskOption, Asker, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState,
+    MachineFault, MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName,
+    Template, TendyId, Until, View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -347,4 +347,17 @@ fn a_question_may_carry_one_lean_but_never_two() {
     let question = |options: Vec<Value>| json!({ "question": "which?", "options": options });
     assert!(serde_json::from_value::<tend_wire::next::Question>(question(vec![option("a", true), option("b", false)])).is_ok());
     assert!(serde_json::from_value::<tend_wire::next::Question>(question(vec![option("a", true), option("b", true)])).is_err());
+}
+
+#[test]
+fn an_option_written_without_its_whole_text_reads_as_unclipped_and_a_whole_text_holds_only_a_label_and_a_consequence() {
+    let written: AskOption = serde_json::from_value(json!({ "label": "Retry it", "consequence": "the checks run once more", "lean": true })).unwrap();
+    let clipped = |whole: Value| json!({ "label": "Retry it…", "consequence": "the checks…", "lean": true, "whole": whole });
+
+    assert_eq!(written.whole, None, "an asker writes an option without its whole text");
+    assert!(serde_json::from_value::<AskOption>(clipped(json!({ "label": "Retry it", "consequence": "the checks run once more" }))).is_ok());
+    assert!(
+        serde_json::from_value::<AskOption>(clipped(json!({ "label": "Retry it", "consequence": "the checks run once more", "lean": true }))).is_err(),
+        "a whole text with a lean of its own decoded"
+    );
 }

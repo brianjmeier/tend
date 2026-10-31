@@ -51,6 +51,17 @@ pub struct AskOption {
     pub label: String,
     pub consequence: String,
     pub lean: bool,
+    /// The label and consequence as the asker wrote them, when a display cap clipped either: the
+    /// ask's constructor (D27) clips them and keeps them here, so the whole ask shows them (A9).
+    pub whole: Option<Whole>,
+}
+
+/// An option's label and consequence in full.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Whole {
+    pub label: String,
+    pub consequence: String,
 }
 
 /// Whether the agent stops for the answer or carries on with an assumption.
