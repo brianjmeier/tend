@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use tend_app::desktop::daemon::{Unreached, connect};
-use tend_client::{BoardStream, Client};
+use tend_client::{BoardStream, Client, ClientError};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
 use tend_supervise::{Daemon, Supervisor};
 use tend_wire::r#gen::host;
@@ -159,18 +159,6 @@ async fn a_daemon_swapped_for_another_build_after_the_supervisors_look_is_skew_n
 }
 
 #[tokio::test]
-async fn a_credential_the_daemon_does_not_hold_is_not_a_client() {
-    let s = setup();
-    write_credential(&s, NEXT_APP).await;
-    let (_board, watching) = watch::channel(board(1));
-    let _d2 = serve(daemon(BUILD, APP, watching), &s.install.socket).await;
-
-    let unreached = connected(&s, BUILD).await.err().expect("D2 refuses the board stream to a stranger's bearer");
-
-    assert!(matches!(unreached, Unreached::Stream(_)), "a refused stream, not skew or a client that fails every call: {unreached:?}");
-}
-
-#[tokio::test]
 async fn no_credential_where_the_install_names_it_is_not_a_client() {
     let s = setup();
     let (_board, watching) = watch::channel(board(1));
@@ -225,4 +213,82 @@ async fn the_board_stream_connect_reads_its_hello_from_is_the_one_d2_serves_the_
         tokio::task::yield_now().await;
     }
     panic!("D2 still holds {} board subscriptions after the checked stream dropped, {holding} before connect", board_tx.receiver_count());
+}
+
+/// A daemon that dies between accepting the board stream and naming its build: it answers the
+/// stream `200` and ends it with no line.
+fn ends_before_its_hello(socket: &Path) -> JoinHandle<()> {
+    let listener = UnixListener::bind(socket).unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut near, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match near.read(&mut buf).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => head.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = near.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n").await;
+            });
+        }
+    })
+}
+
+#[tokio::test]
+async fn the_stream_connect_hands_back_already_holds_the_board_d2_served_first() {
+    let s = setup();
+    write_credential(&s, APP).await;
+    let (_board, watching) = watch::channel(board(7));
+    let _d2 = serve(daemon(BUILD, APP, watching), &s.install.socket).await;
+
+    let (_client, checked) = connected(&s, BUILD).await.unwrap();
+
+    assert_eq!(checked.latest().map(|board| board.revision), Some(7), "the shell draws the first board without waiting for a change");
+    assert_eq!(checked.build_id().map(ToString::to_string).as_deref(), Some(BUILD), "the stream is the one whose hello was checked");
+}
+
+#[tokio::test]
+async fn a_stream_that_ends_before_d2_names_its_build_is_no_hello_not_skew() {
+    let s = setup();
+    write_credential(&s, APP).await;
+    let (_board, watching) = watch::channel(board(1));
+    let healthy = s.dir.path().join("healthy.sock");
+    let silent = s.dir.path().join("silent.sock");
+    let _d2 = serve(daemon(BUILD, APP, watching), &healthy).await;
+    let _silent = ends_before_its_hello(&silent);
+    let _swap = swapped(&s.install.socket, healthy, silent);
+
+    let unreached = connected(&s, BUILD).await.err().expect("a stream that names no build is not a client");
+
+    assert!(matches!(unreached, Unreached::NoHello), "{unreached:?}");
+}
+
+#[tokio::test]
+async fn a_refused_stream_carries_d2s_own_words() {
+    let s = setup();
+    write_credential(&s, NEXT_APP).await;
+    let (_board, watching) = watch::channel(board(1));
+    let _d2 = serve(daemon(BUILD, APP, watching), &s.install.socket).await;
+
+    let unreached = connected(&s, BUILD).await.err().expect("D2 refuses the board stream to a stranger's bearer");
+
+    match &unreached {
+        Unreached::Stream(ClientError::Refused { code, .. }) => assert_eq!(code.as_deref(), Some("denied")),
+        other => panic!("expected D2's refusal, got {other:?}"),
+    }
+    assert!(unreached.to_string().contains("answers only the person's app"), "the line the shell shows names why D2 refused: {unreached}");
+}
+
+#[tokio::test]
+async fn a_credential_file_that_is_not_text_is_credential_never_a_bearer_d2_refuses() {
+    let s = setup();
+    s.fw.files.write_private(&s.install.app_credential(), Bytes::from_static(b"a0a0\xffa0a0")).await.unwrap();
+    let (_board, watching) = watch::channel(board(1));
+    let _d2 = serve(daemon(BUILD, APP, watching), &s.install.socket).await;
+
+    let unreached = connected(&s, BUILD).await.err().expect("an unreadable key is not a client");
+
+    assert!(matches!(unreached, Unreached::Credential(_)), "the key file is named, not a refused stream: {unreached:?}");
 }
