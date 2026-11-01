@@ -1,26 +1,19 @@
-//! The isolate as workflows and saved code run it: the child is played by hand through the world's
-//! fake processes, and every call it makes comes back through a recording `IsolateApi`.
+//! The isolate as workflows and saved code run it: real scripts run in the embedded engine, and
+//! every call they make comes back through a recording `IsolateApi`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use futures::io::BufReader;
-use futures::{AsyncBufReadExt, AsyncWriteExt, FutureExt};
+use futures::{FutureExt, poll};
 use serde_json::{Value, json};
-use tend_isolate::{CALLS, CPU_SECONDS, Confine, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, MEMORY_KIB, QUIET, SOURCE_BYTES, Source, StepId};
+use tend_isolate::{BUSY, CALLS, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, SENT_BYTES, SOURCE_BYTES, Source, StepId};
 use tend_sdk::testing::{FakeLookup, FakeRoster};
-use tend_sdk::world::{Command, FakeWorld, PipedProgram, Script};
+use tend_sdk::world::{At, Clock, FakeWorld, Instant, ManualClock};
 use tend_sdk::{Answer, BoxFuture, Brief, Done, GardenId, MachineId, RefusalKind, RosterEntry, ScarfId, SessionId, ToolId, WorkState};
 
-const BUN: &str = "/nix/store/bun/bin/bun";
-const BWRAP: &str = "/nix/store/bwrap/bin/bwrap";
-const GLIBC: &str = "/nix/store/glibc/lib";
-const FILTER: &str = "/nix/store/filter/no-fork.bpf";
-
-/// Every call the child made, in order, and the `agent()` answers a test holds back.
+/// Every call the code made, in order, and the `agent()` answer a test holds back.
 #[derive(Default)]
 struct Recorded {
     calls: Mutex<Vec<String>>,
@@ -66,45 +59,11 @@ struct World {
     api: Arc<Recorded>,
 }
 
+/// The isolate on a fake world, with the session `s-mira` on the roster.
 fn world() -> World {
     let fake = FakeWorld::new();
-    fake.processes.script("/bin/sh", Script::Runs);
-    world_on(fake)
-}
-
-/// The isolate on `fake` under Seatbelt, with the session `s-mira` on the roster.
-fn world_on(fake: FakeWorld) -> World {
-    confined(fake, Confine::Seatbelt)
-}
-
-fn confined(fake: FakeWorld, confine: Confine) -> World {
-    let isolate = Isolate::new(fake.world.clone(), PathBuf::from(BUN), confine, roster());
+    let isolate = Isolate::new(fake.world.clone(), roster());
     World { fake, isolate, api: Arc::new(Recorded::default()) }
-}
-
-fn bwrap(filter: &str) -> Confine {
-    Confine::Bwrap { bwrap: PathBuf::from(BWRAP), closure: vec![PathBuf::from(GLIBC)], seccomp: PathBuf::from(filter) }
-}
-
-/// The command the isolate started under `confine` for a run that answers at once.
-async fn started_under(confine: Confine) -> Command {
-    let fake = FakeWorld::new();
-    fake.processes.script("/bin/sh", Script::Runs);
-    let w = confined(fake, confine);
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "done", "ok": true, "value": 0 })).await;
-    };
-    let (_, ()) = futures::join!(run(&w, "return 0"), child);
-    let [started] = w.fake.processes.ran().try_into().unwrap();
-    started
-}
-
-/// The words between the shell's own and bun: the sandbox the child runs inside.
-fn wrapper(started: &Command) -> &[String] {
-    let bun_at = started.args.iter().rposition(|arg| arg == BUN).expect("bun is run");
-    &started.args[3..bun_at]
 }
 
 fn roster() -> Arc<FakeLookup> {
@@ -121,34 +80,6 @@ fn roster() -> Arc<FakeLookup> {
     Arc::new(FakeLookup::new(FakeRoster::new(vec![entry])))
 }
 
-/// The child as a test plays it: what Tend sent it, line by line, and what it says back.
-struct Child {
-    sent: BufReader<Box<dyn futures::AsyncRead + Send + Unpin>>,
-    program: PipedProgram,
-}
-
-impl Child {
-    async fn started(w: &World) -> Child {
-        let program = w.fake.processes.piped().await;
-        let PipedProgram { group, sent, says } = program;
-        Child { sent: BufReader::new(sent), program: PipedProgram { group, sent: Box::new(futures::io::empty()), says } }
-    }
-
-    async fn heard(&mut self) -> Value {
-        let mut line = String::new();
-        self.sent.read_line(&mut line).await.unwrap();
-        serde_json::from_str(&line).unwrap()
-    }
-
-    async fn say(&mut self, said: Value) {
-        self.say_raw(format!("{said}\n").as_bytes()).await;
-    }
-
-    async fn say_raw(&mut self, bytes: &[u8]) {
-        self.program.says.write_all(bytes).await.unwrap();
-    }
-}
-
 fn source(text: &str) -> Source {
     Source::new(text).unwrap()
 }
@@ -157,139 +88,47 @@ async fn run(w: &World, text: &str) -> IsolateAnswer {
     w.isolate.run(&session(), source(text), w.api.clone()).await
 }
 
-// traces: D30 not "A runner port with one adapter"
-#[tokio::test]
-async fn the_isolate_starts_the_bun_it_was_given_through_the_worlds_processes_with_nothing_inherited() {
-    let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        assert_eq!(child.heard().await, json!({ "source": "return 1" }));
-        child.say(json!({ "t": "done", "ok": true, "value": 1 })).await;
-    };
-
-    let (answer, ()) = futures::join!(run(&w, "return 1"), child);
-
-    assert_eq!(answer, IsolateAnswer::Returned(json!(1)));
-    let [started] = w.fake.processes.ran().try_into().unwrap();
-    assert_eq!(started.cwd, PathBuf::from("/"));
-    assert!(started.env.is_empty(), "the child inherits no environment");
-    assert!(started.args.iter().any(|arg| arg == BUN), "{:?}", started.args);
-    assert!(w.fake.processes.live().is_empty(), "the child is ended once it answered");
-}
-
-// traces: D30 keep "it runs under the OS sandbox"
-#[tokio::test]
-async fn the_child_runs_under_the_os_sandbox_with_caps_set_before_it() {
-    for confine in [Confine::Seatbelt, bwrap(FILTER)] {
-        let started = started_under(confine).await;
-
-        assert_eq!(started.program, PathBuf::from("/bin/sh"));
-        assert_eq!(started.args.first().map(String::as_str), Some("-c"));
-        let script = &started.args[1];
-        assert!(script.contains(&format!("ulimit -t {CPU_SECONDS}")), "{script}");
-        assert!(script.contains(&format!("ulimit -v {MEMORY_KIB}")), "{script}");
-        assert!(script.contains(r#"exec "$@""#), "{script}");
-        assert!(!wrapper(&started).is_empty(), "the sandbox runs before bun, not bun directly: {:?}", started.args);
+fn cut(answer: &IsolateAnswer) -> &str {
+    match answer {
+        IsolateAnswer::Cut(why) => why,
+        other => panic!("the run was not cut: {other:?}"),
     }
 }
 
-// traces: D30 keep "it runs under the OS sandbox"
+// traces: D30 not "A runner port with one adapter"
 #[tokio::test]
-async fn seatbelt_denies_by_default_and_lets_only_bun_run() {
-    let started = started_under(Confine::Seatbelt).await;
-
-    let seatbelt = wrapper(&started);
-    assert_eq!(seatbelt.first().map(String::as_str), Some("/usr/bin/sandbox-exec"));
-    let profile = seatbelt.last().expect("a profile");
-    assert!(profile.contains("(deny default)"), "{profile}");
-    assert!(profile.contains(&format!("process-exec* (literal {BUN:?})")), "{profile}");
-    assert!(!profile.contains("network"), "no network is allowed: {profile}");
-    assert!(!profile.contains("process-fork"), "no child process is allowed: {profile}");
-    assert!(!profile.contains("file-write"), "no file is written: {profile}");
-}
-
-// traces: D30 keep "it runs under the OS sandbox"
-#[tokio::test]
-async fn bubblewrap_binds_only_buns_own_closure_read_only_and_hands_its_seccomp_filter_on_fd_3() {
-    let started = started_under(bwrap(FILTER)).await;
-
-    let bwrap = wrapper(&started);
-    assert_eq!(bwrap.first().map(String::as_str), Some(BWRAP));
-    assert!(bwrap.iter().any(|arg| arg == "--unshare-all"), "no network, a fresh process tree: {bwrap:?}");
-    assert!(bwrap.windows(2).any(|pair| pair == ["--cap-drop", "ALL"]), "{bwrap:?}");
-    let bound: Vec<Vec<&str>> = bwrap
-        .windows(3)
-        .filter(|three| three[0].ends_with("bind") || three[0] == "--dev" || three[0] == "--proc" || three[0] == "--tmpfs")
-        .map(|three| three.iter().map(String::as_str).collect())
-        .collect();
-    assert_eq!(bound, [["--ro-bind", BUN, BUN], ["--ro-bind", GLIBC, GLIBC]], "bun and its closure are the only files, read-only: {bwrap:?}");
-    assert!(!bwrap.iter().any(|arg| arg.starts_with("--share")), "nothing is shared back: {bwrap:?}");
-    assert!(bwrap.windows(2).any(|pair| pair == ["--seccomp", "3"]), "{bwrap:?}");
-    assert!(started.args[1].ends_with(&format!(r#"exec "$@" 3<'{FILTER}'"#)), "the filter is read on fd 3: {}", started.args[1]);
-}
-
-// traces: D30 keep "it runs under the OS sandbox"
-#[tokio::test]
-async fn a_filter_path_that_would_break_out_of_the_shell_stays_one_quoted_word() {
-    let started = started_under(bwrap("/nix/store/x'; touch /tmp/owned; '")).await;
-
-    let script = &started.args[1];
-    assert!(script.ends_with(r#"exec "$@" 3<'/nix/store/x'\''; touch /tmp/owned; '\'''"#), "{script}");
-}
-
-#[tokio::test]
-async fn a_tool_call_goes_through_isolate_api_and_its_answer_back_to_the_child() {
+async fn a_tiny_workflow_runs_its_steps_phases_tool_calls_and_pipeline_through_isolate_api() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "call", "id": 1, "tool": "hours.now", "input": { "zone": "UTC" } })).await;
-        assert_eq!(child.heard().await, json!({ "id": 1, "answer": { "done": { "tool": "hours.now" } } }));
-        child.say(json!({ "t": "done", "ok": true, "value": "nine" })).await;
-    };
+    let script = r#"
+        phase("build");
+        const [a, b] = await parallel(() => agent({ scarf: "builder", brief: "write it" }), () => agent({ scarf: "reviewer", brief: "read it" }));
+        const t = await call("hours.now", { zone: "UTC" });
+        const sum = await pipeline(() => a.step + b.step, (n) => n * 10);
+        return { sum, tool: t.tool };
+    "#;
 
-    let (answer, ()) = futures::join!(run(&w, "return await call('hours.now', { zone: 'UTC' })"), child);
+    let answer = run(&w, script).await;
 
-    assert_eq!(answer, IsolateAnswer::Returned(json!("nine")));
-    assert_eq!(w.api.calls(), [r#"call hours.now {"zone":"UTC"}"#]);
+    assert_eq!(answer, IsolateAnswer::Returned(json!({ "sum": 30, "tool": "hours.now" })));
+    assert_eq!(w.api.calls(), ["phase build", "agent 1 builder write it", "agent 2 reviewer read it", r#"call hours.now {"zone":"UTC"}"#]);
 }
 
 #[tokio::test]
-async fn agent_steps_are_numbered_in_the_order_the_child_makes_them_and_phases_are_reported() {
+async fn code_that_throws_or_does_not_parse_ends_with_its_message() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "phase", "name": "build" })).await;
-        child.say(json!({ "t": "agent", "id": 1, "scarf": "builder", "brief": "write it" })).await;
-        child.say(json!({ "t": "agent", "id": 2, "scarf": "reviewer", "brief": "read it" })).await;
-        let mut replies = vec![child.heard().await, child.heard().await];
-        replies.sort_by_key(|reply| reply["id"].as_u64());
-        assert_eq!(replies, [json!({ "id": 1, "answer": { "done": { "step": 1 } } }), json!({ "id": 2, "answer": { "done": { "step": 2 } } })]);
-        child.say(json!({ "t": "done", "ok": true, "value": null })).await;
-    };
 
-    let (answer, ()) = futures::join!(run(&w, "phase('build'); await parallel(...)"), child);
-
-    assert_eq!(answer, IsolateAnswer::Returned(Value::Null));
-    assert_eq!(w.api.calls(), ["phase build", "agent 1 builder write it", "agent 2 reviewer read it"]);
+    assert_eq!(run(&w, "throw new Error('no')").await, IsolateAnswer::Threw("no".to_owned()));
+    assert!(matches!(run(&w, "return (").await, IsolateAnswer::Threw(_)));
+    assert!(matches!(run(&w, "return 1n").await, IsolateAnswer::Threw(ref why) if why.starts_with("the answer is not JSON")));
 }
 
 #[tokio::test]
-async fn a_call_naming_no_tool_id_is_answered_invalid_and_the_run_goes_on() {
+async fn a_call_naming_no_tool_id_is_refused_invalid_and_the_run_goes_on() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "call", "id": 1, "tool": "Not A Tool", "input": {} })).await;
-        let reply = child.heard().await;
-        assert_eq!(reply["answer"]["refused"]["kind"], json!("invalid"), "{reply}");
-        child.say(json!({ "t": "done", "ok": false, "message": "no such tool" })).await;
-    };
 
-    let (answer, ()) = futures::join!(run(&w, "await call('Not A Tool')"), child);
+    let answer = run(&w, "try { await call('Not A Tool') } catch (e) { return 'refused: ' + e.message }").await;
 
-    assert_eq!(answer, IsolateAnswer::Threw("no such tool".to_owned()));
+    assert!(matches!(&answer, IsolateAnswer::Returned(Value::String(said)) if said.starts_with("refused: ")), "{answer:?}");
     assert!(w.api.calls().is_empty());
 }
 
@@ -297,19 +136,10 @@ async fn a_call_naming_no_tool_id_is_answered_invalid_and_the_run_goes_on() {
 async fn code_of_a_session_not_on_the_roster_never_starts() {
     let w = world();
 
-    let answer = w.isolate.run(&"s-gone".parse().unwrap(), source("return 1"), w.api.clone()).await;
+    let answer = w.isolate.run(&"s-gone".parse().unwrap(), source("phase('ran')"), w.api.clone()).await;
 
     assert!(matches!(answer, IsolateAnswer::Refused(ref refusal) if refusal.kind == RefusalKind::Gone), "{answer:?}");
-    assert!(w.fake.processes.ran().is_empty());
-}
-
-#[tokio::test]
-async fn a_bun_that_cannot_start_refuses_the_run_unreachable() {
-    let w = world_on(FakeWorld::new());
-
-    let answer = run(&w, "return 1").await;
-
-    assert!(matches!(answer, IsolateAnswer::Refused(ref refusal) if refusal.kind == RefusalKind::Unreachable), "{answer:?}");
+    assert!(w.api.calls().is_empty());
 }
 
 #[test]
@@ -322,183 +152,261 @@ fn a_source_longer_than_the_size_limit_is_refused_invalid() {
 }
 
 #[tokio::test]
-async fn a_run_that_makes_more_calls_than_the_limit_is_cut_and_its_child_ended() {
+async fn a_run_that_makes_more_calls_than_the_limit_is_cut() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        for id in 1..=CALLS + 1 {
-            child.say(json!({ "t": "call", "id": id, "tool": "hours.now", "input": {} })).await;
-        }
-        child
-    };
 
-    let (answer, _child) = futures::join!(run(&w, "for (;;) call('hours.now')"), child);
+    let answer = run(&w, &format!("for (let i = 0; i <= {CALLS}; i++) await call('hours.now')")).await;
 
-    assert!(matches!(&answer, IsolateAnswer::Cut(why) if why.contains(&CALLS.to_string())), "{answer:?}");
-    assert!(w.fake.processes.live().is_empty());
+    assert!(cut(&answer).contains(&CALLS.to_string()), "{answer:?}");
+    assert_eq!(w.api.calls().len(), CALLS);
 }
 
 #[tokio::test]
-async fn a_line_longer_than_the_limit_is_cut() {
+async fn a_run_that_calls_without_end_and_never_waits_is_cut() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say_raw(&vec![b'x'; LINE_BYTES + 1]).await;
-    };
 
-    let (answer, ()) = futures::join!(run(&w, "return 'x'.repeat(1e6)"), child);
+    let answer = run(&w, "for (;;) call('hours.now')").await;
 
-    assert!(matches!(answer, IsolateAnswer::Cut(_)), "{answer:?}");
+    assert!(cut(&answer).contains(&CALLS.to_string()), "{answer:?}");
+    assert!(w.api.calls().is_empty(), "nothing it sent was called");
 }
 
-/// Waits until the run has armed a sleep, then moves the clock by `by`.
-async fn advance_once_asleep(fake: &FakeWorld, by: Duration) {
-    while fake.clock.sleeping() == 0 {
-        tokio::task::yield_now().await;
+#[tokio::test]
+async fn a_message_longer_than_the_limit_is_cut() {
+    let w = world();
+
+    let answer = run(&w, &format!("await call('hours.now', {{ text: 'x'.repeat({LINE_BYTES}) }})")).await;
+
+    cut(&answer);
+    assert!(w.api.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_that_holds_more_than_the_memory_limit_is_cut() {
+    let w = world();
+
+    let answer = run(&w, "const held = []; for (;;) held.push('x'.repeat(1 << 20) + held.length)").await;
+
+    assert!(cut(&answer).contains("MiB"), "{answer:?}");
+}
+
+/// A clock that moves a second each time it is read, so code that never yields sees time pass.
+struct Ticking(ManualClock);
+
+impl Clock for Ticking {
+    fn now(&self) -> Instant {
+        self.0.advance(Duration::from_secs(1));
+        self.0.now()
     }
-    fake.clock.advance(by);
+
+    fn wall(&self) -> At {
+        self.0.wall()
+    }
 }
 
 #[tokio::test]
-async fn a_child_silent_past_the_quiet_limit_is_cut_and_ended() {
-    let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        advance_once_asleep(&w.fake, QUIET).await;
-        child
-    };
+async fn code_that_runs_past_the_time_limit_without_yielding_is_cut_even_if_it_catches() {
+    let fake = FakeWorld::new();
+    let world = tend_sdk::World { clock: Arc::new(Ticking(fake.clock.clone())), ..fake.world.clone() };
+    let w = World { isolate: Isolate::new(world, roster()), fake, api: Arc::new(Recorded::default()) };
 
-    let (answer, _child) = futures::join!(run(&w, "await new Promise(() => {})"), child);
+    let answer = run(&w, "for (;;) { try { for (;;) {} } catch {} }").await;
 
-    assert!(matches!(answer, IsolateAnswer::Cut(_)), "{answer:?}");
-    assert!(w.fake.processes.live().is_empty());
+    assert!(cut(&answer).contains(&BUSY.as_secs().to_string()), "{answer:?}");
 }
 
 #[tokio::test]
-async fn a_step_waiting_on_its_agent_stops_the_quiet_clock() {
+async fn time_a_step_waits_on_its_agent_does_not_count_against_the_code() {
     let w = world();
     let (answer_step, held) = oneshot::channel();
     *w.api.held.lock().unwrap() = Some(held);
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "agent", "id": 1, "scarf": "builder", "brief": "write it" })).await;
-        while w.api.calls().is_empty() {
-            tokio::task::yield_now().await;
-        }
-        w.fake.clock.advance(QUIET * 12);
-        answer_step.send(Answer::Done(Done::new("step", 1))).unwrap();
-        assert_eq!(child.heard().await["id"], json!(1));
-        child.say(json!({ "t": "done", "ok": true, "value": "built" })).await;
-    };
+    let mut running = Box::pin(run(&w, "return await agent({ scarf: 'builder', brief: 'write it' })"));
+    until_called(&mut running, &w.api).await;
 
-    let (answer, ()) = futures::join!(run(&w, "return await agent({ scarf: 'builder', brief: 'write it' })"), child);
+    w.fake.clock.advance(BUSY * 12);
+    answer_step.send(Answer::Done(Done::new("step", 1))).unwrap();
 
-    assert_eq!(answer, IsolateAnswer::Returned(json!("built")));
+    assert_eq!(running.await, IsolateAnswer::Returned(json!({ "step": 1 })));
 }
 
 #[tokio::test]
-async fn a_child_that_ends_before_it_answers_has_crashed() {
+async fn code_that_waits_on_nothing_that_can_answer_is_cut() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        drop(child);
-    };
 
-    let (answer, ()) = futures::join!(run(&w, "return 1"), child);
+    let answer = run(&w, "await new Promise(() => {})").await;
 
-    assert!(matches!(answer, IsolateAnswer::Crashed(_)), "{answer:?}");
+    cut(&answer);
 }
 
 #[tokio::test]
-async fn a_child_saying_what_tend_cannot_read_has_crashed() {
+async fn a_message_too_long_is_never_kept_and_cuts_the_run_though_the_code_catches() {
     let w = world();
-    let child = async {
-        let mut child = Child::started(&w).await;
-        child.heard().await;
-        child.say(json!({ "t": "shout" })).await;
-    };
 
-    let (answer, ()) = futures::join!(run(&w, "return 1"), child);
+    let answer = run(&w, &format!("for (;;) {{ try {{ phase('x'.repeat({})) }} catch {{}} }}", LINE_BYTES + 1)).await;
 
-    assert!(matches!(answer, IsolateAnswer::Crashed(_)), "{answer:?}");
+    assert!(cut(&answer).contains("KiB"), "{answer:?}");
+    assert!(w.api.calls().is_empty());
 }
 
 #[tokio::test]
-async fn dropping_a_run_ends_its_child() {
+async fn a_run_that_sends_more_than_the_byte_limit_before_it_waits_is_cut() {
     let w = world();
-    let mut running = Box::pin(run(&w, "await new Promise(() => {})"));
-    let started = futures::select! {
-        _ = running.as_mut().fuse() => panic!("the run answered on its own"),
-        child = Child::started(&w).fuse() => child,
-    };
-    assert_eq!(w.fake.processes.live(), [started.program.group]);
+    let count = SENT_BYTES / (LINE_BYTES / 2) + 1;
+
+    let answer =
+        run(&w, &format!("for (let i = 0; i < {count}; i++) call('hours.now', {{ text: 'x'.repeat({}) }}); await new Promise(() => {{}})", LINE_BYTES / 2))
+            .await;
+
+    assert!(count < CALLS);
+    assert!(cut(&answer).contains("sent more than"), "{answer:?}");
+    assert!(w.api.calls().is_empty());
+}
+
+#[tokio::test]
+async fn recursion_without_end_throws_a_range_error_instead_of_overflowing_its_thread() {
+    let w = world();
+
+    let answer = run(&w, "const f = (n) => f(n + 1) + 1; return f(0)").await;
+
+    assert!(matches!(&answer, IsolateAnswer::Threw(why) if why.contains("stack")), "{answer:?}");
+}
+
+/// Code that never yields holds its own thread, not the daemon's: another run finishes beside it
+/// on one worker, and dropping it ends its engine, whose clock it then lets go.
+#[tokio::test]
+async fn a_run_whose_code_never_yields_holds_no_worker_and_ends_when_dropped() {
+    let fake = FakeWorld::new();
+    let clock = Arc::new(fake.clock.clone());
+    let world = tend_sdk::World { clock: clock.clone(), ..fake.world.clone() };
+    let w = World { isolate: Isolate::new(world, roster()), fake, api: Arc::new(Recorded::default()) };
+    let held = Arc::strong_count(&clock);
+    let mut spinning = Box::pin(run(&w, "phase('spin'); for (;;) {}"));
+    assert!(poll!(spinning.as_mut()).is_pending());
+
+    assert_eq!(run(&w, "return 1").await, IsolateAnswer::Returned(json!(1)));
+    drop(spinning);
+
+    while Arc::strong_count(&clock) > held {
+        std::thread::yield_now();
+    }
+}
+
+/// Polls `running` until the code's first call reached the api.
+async fn until_called(running: &mut std::pin::Pin<Box<impl std::future::Future<Output = IsolateAnswer>>>, api: &Recorded) {
+    while api.calls().is_empty() {
+        assert!(poll!(running.as_mut()).is_pending());
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn dropping_a_run_while_a_step_waits_drops_its_engine() {
+    let w = world();
+    let (_answer_step, held) = oneshot::channel();
+    *w.api.held.lock().unwrap() = Some(held);
+    let mut running = Box::pin(run(&w, "return await agent({ scarf: 'builder', brief: 'write it' })"));
+    until_called(&mut running, &w.api).await;
+    assert_eq!(w.api.calls(), ["agent 1 builder write it"]);
 
     drop(running);
 
-    assert!(w.fake.processes.live().is_empty());
+    assert_eq!(run(&w, "return 2").await, IsolateAnswer::Returned(json!(2)), "the next run starts fresh");
 }
 
-/// The real Bun at `TEND_BUN` (the flake's, or `mise which bun`) runs the shim on a tiny
-/// deterministic script: steps in parallel, a phase, a tool call and a pipeline, in a realm that
-/// reaches nothing of Bun's.
+/// Code that reaches for the host finds nothing: no process, module loader, Bun, network, console,
+/// timers or clock, and the global behind `Function` is the same bare global. All it holds beyond
+/// the language's own intrinsics is nothing, so it acts only through calls `IsolateApi` sees.
+// traces: D30 keep "The engine is the boundary"
 #[tokio::test]
-#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine, under Seatbelt on macOS"]
-async fn the_real_bun_runs_a_tiny_script_through_the_shim() {
-    let world = tend_sdk::world::World::real();
-    let bun = world.env.var("TEND_BUN").expect("TEND_BUN names the Bun to run");
-    let isolate = Isolate::new(world, PathBuf::from(bun), Confine::Seatbelt, roster());
-    let api = Arc::new(Recorded::default());
+async fn code_that_reaches_for_the_host_finds_nothing_and_acts_only_through_isolate_api() {
+    let w = world();
     let script = r#"
-        phase("build");
-        const [a, b] = await parallel(() => agent({ scarf: "builder", brief: "one" }), () => agent({ scarf: "reviewer", brief: "two" }));
-        const t = await call("hours.now", { zone: "UTC" });
-        const sum = await pipeline(() => a.step + b.step, (n) => n * 10);
-        return { sum, tool: t.tool, reaches: typeof process + " " + typeof require + " " + typeof Bun };
+        const names = ["process", "require", "Bun", "Deno", "fetch", "XMLHttpRequest", "WebSocket", "console", "setTimeout", "setInterval", "Date", "performance", "os", "std", "scriptArgs", "print", "WebAssembly", "importScripts"];
+        const reached = names.filter((name) => typeof globalThis[name] !== "undefined");
+        const outer = globalThis.constructor.constructor("return this")();
+        const viaFunction = Function("return this")();
+        let imported;
+        try { await import("fs"); imported = "loaded" } catch (e) { imported = "refused" }
+        const globals = Object.getOwnPropertyNames(outer).sort();
+        await call("hours.now", {});
+        return { reached, same: outer === globalThis && viaFunction === globalThis, imported, globals };
     "#;
 
-    let answer = isolate.run(&session(), source(script), api.clone()).await;
+    let answer = run(&w, script).await;
 
-    assert_eq!(answer, IsolateAnswer::Returned(json!({ "sum": 30, "tool": "hours.now", "reaches": "undefined undefined undefined" })));
-    assert_eq!(api.calls(), ["phase build", "agent 1 builder one", "agent 2 reviewer two", r#"call hours.now {"zone":"UTC"}"#]);
-    let threw = isolate.run(&session(), source("throw new Error('no')"), api).await;
-    assert_eq!(threw, IsolateAnswer::Threw("no".to_owned()));
-}
-
-/// The sandbox is the boundary, not the realm. This script escapes the `node:vm` realm — a
-/// host-thrown error carries the host realm's constructors, through which it reaches the real
-/// `process` and `require` — and yet, run under the OS sandbox, still reads no file, spawns no
-/// child and opens no socket. Run without the sandbox the same escape reads and spawns freely,
-/// which is why the realm alone cannot be trusted.
-// traces: D30 keep "it runs under the OS sandbox"
-#[tokio::test]
-#[ignore = "manual lane: runs the Bun at TEND_BUN on the real machine, under Seatbelt on macOS"]
-async fn code_that_escapes_the_realm_reaches_nothing_but_isolate_api() {
-    let world = tend_sdk::world::World::real();
-    let bun = world.env.var("TEND_BUN").expect("TEND_BUN names the Bun to run");
-    let isolate = Isolate::new(world, PathBuf::from(bun), Confine::Seatbelt, roster());
-    let api = Arc::new(Recorded::default());
-    let escape = r#"
-        let host;
-        try { await import("node:fs") } catch (e) { host = e.constructor.constructor("return globalThis")(); }
-        const grab = (f) => { try { f(); return "reached" } catch (e) { return "blocked:" + (e.code || "x") } };
-        return {
-            escaped: typeof host.process === "object" && typeof host.process.pid === "number",
-            read: grab(() => host.require("fs").readFileSync("/etc/hosts")),
-            spawn: grab(() => host.require("child_process").execSync("echo hi")),
-            net: await (async () => { try { await host.fetch("http://127.0.0.1:9/"); return "reached" } catch (e) { return "blocked:" + (e.code || ("" + e).slice(0, 24)) } })(),
-        };
-    "#;
-
-    let answer = isolate.run(&session(), source(escape), api).await;
-
-    let IsolateAnswer::Returned(value) = answer else { panic!("the escape script returned, got {answer:?}") };
-    assert_eq!(value["escaped"], json!(true), "the script does escape the realm to the host process");
-    assert!(value["read"].as_str().unwrap().starts_with("blocked"), "no file is read: {}", value["read"]);
-    assert!(value["spawn"].as_str().unwrap().starts_with("blocked"), "no child is spawned: {}", value["spawn"]);
-    assert!(value["net"].as_str().unwrap().starts_with("blocked"), "no socket is opened: {}", value["net"]);
+    let IsolateAnswer::Returned(value) = answer else { panic!("the script returned, got {answer:?}") };
+    assert_eq!(value["reached"], json!([]), "no host binding is in reach");
+    assert_eq!(value["same"], json!(true), "the global behind Function is the run's own");
+    assert_eq!(value["imported"], json!("refused"), "there is no module loader");
+    let globals: Vec<&str> = value["globals"].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect();
+    let standard = [
+        "AggregateError",
+        "Array",
+        "ArrayBuffer",
+        "AsyncDisposableStack",
+        "Atomics",
+        "BigInt",
+        "BigInt64Array",
+        "BigUint64Array",
+        "Boolean",
+        "DataView",
+        "DisposableStack",
+        "Error",
+        "EvalError",
+        "FinalizationRegistry",
+        "Float16Array",
+        "Float32Array",
+        "Float64Array",
+        "Function",
+        "Infinity",
+        "Int16Array",
+        "Int32Array",
+        "Int8Array",
+        "InternalError",
+        "Iterator",
+        "JSON",
+        "Map",
+        "Math",
+        "NaN",
+        "Number",
+        "Object",
+        "Promise",
+        "Proxy",
+        "RangeError",
+        "queueMicrotask",
+        "ReferenceError",
+        "Reflect",
+        "RegExp",
+        "Set",
+        "SharedArrayBuffer",
+        "String",
+        "SuppressedError",
+        "Symbol",
+        "SyntaxError",
+        "TypeError",
+        "URIError",
+        "Uint16Array",
+        "Uint32Array",
+        "Uint8Array",
+        "Uint8ClampedArray",
+        "WeakMap",
+        "WeakRef",
+        "WeakSet",
+        "decodeURI",
+        "decodeURIComponent",
+        "encodeURI",
+        "encodeURIComponent",
+        "escape",
+        "eval",
+        "globalThis",
+        "isFinite",
+        "isNaN",
+        "parseFloat",
+        "parseInt",
+        "undefined",
+        "unescape",
+    ];
+    let unknown: Vec<&&str> = globals.iter().filter(|name| !standard.contains(name)).collect();
+    assert!(unknown.is_empty(), "every global is the language's own: {unknown:?}");
+    assert_eq!(w.api.calls(), [r#"call hours.now {}"#], "the only act is a call IsolateApi saw");
 }

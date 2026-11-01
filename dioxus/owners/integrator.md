@@ -684,3 +684,27 @@ every setting's default (`tend-runtime/src/host.rs`), which keeps S17 waiting.
 - K3's contract request: D13's card lacks `list(&self, at: &Scope) -> Vec<Setting>` and
   `secret(&self, by: &ToolsetId, id: &SettingId)`; D30's card lacks `confine: Confine`.
 - The Linux bubblewrap path of D30 has never been run.
+
+## Step 2: D30 runs agent code in QuickJS embedded in the daemon (2026-10-31)
+
+Brian's ruling (2026-10-31): Safety is the boundary that judges actions; the isolate only gives
+saved code nothing but `IsolateApi`. So D30 drops the Bun child, its pipe transport, `Confine`
+(Seatbelt and bubblewrap) and the `bun` parameter; `Isolate::new(w, sessions)`. Each run gets a
+fresh `rquickjs` 0.14 runtime and context with the language's intrinsics only (no `Date` or
+`performance`, which read the host clock) on a thread of its own (8 MiB stack, 4 MiB for the code),
+so busy code holds no daemon worker. Limits: source 256 KiB, 128 calls, a message 64 KiB and 1 MiB
+sent before the code waits (refused before it is kept), 256 MiB of engine memory, and 300 s of the
+code's own running time, read from the `World` clock by the interrupt handler; code waiting on
+nothing that can answer is cut at once. Dropping a run cuts its code and ends its thread. The
+boundary test reads every global and finds only the language's own.
+
+**Gates.** fmt, clippy, `cargo test --workspace`, `cargo xtask` boundaries, leaks,
+`scarf-diff origin/main`, `edge-tests origin/main` and `traceability D30` pass; `traceability
+D33` lists D33's four bullets as orphans because D33 is not on main yet (it is being built in
+another worktree and calls the new `Isolate::new`).
+
+**Closed.** K3's request for `confine: Confine` on D30's card, and the never-run Linux bubblewrap
+path: both are gone with the sandbox.
+
+**Open.** F10, D33's adapters line and D33's first Test bullet still say "Bun child"; D33's owner
+rewords them along with their traces.

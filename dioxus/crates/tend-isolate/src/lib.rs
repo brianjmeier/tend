@@ -1,98 +1,47 @@
-//! The isolate: an agent's code runs in a Bun child as its session, under size, call and time
-//! limits. Every call the child makes, a tool call or a workflow's `agent()`, comes back through
-//! `IsolateApi`, which the caller binds to the session's own admit, gate and call, so the code is
-//! judged like the session's own calls. The child's shim (`shim.js`, F10) is the only Tend JS.
+//! The isolate: an agent's code runs in QuickJS embedded in the daemon, as its session, under size,
+//! call, memory and time limits. The engine has no host bindings: no console, timers, clock, module
+//! loader, file, process or network. Every call the code makes, a tool call or a workflow's
+//! `agent()`, comes back through `IsolateApi`, which the caller binds to the session's own admit,
+//! gate and call, so the code is judged like the session's own calls. The shim (`shim.js`, F10) is
+//! the only Tend JS.
 
-use std::path::PathBuf;
-use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::thread;
 use std::time::Duration;
 
-use futures::future::{self, BoxFuture};
-use futures::io::BufReader;
-use futures::stream::{self, FuturesUnordered, Stream};
-use futures::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, FutureExt, StreamExt};
+use futures::channel::oneshot;
+use futures::future::BoxFuture;
+use futures::stream::FuturesUnordered;
+use futures::{FutureExt, StreamExt};
+use rquickjs::context::intrinsic::{Eval, Json, MapSet, Promise, Proxy, RegExp, RegExpCompiler, TypedArrays, WeakRef};
+use rquickjs::{CatchResultExt, Context, Ctx, Function, Persistent, Runtime};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::world::{Command, Piped};
+use tend_sdk::world::{Clock, Instant};
 use tend_sdk::{Answer, Brief, Refusal, RefusalKind, ScarfId, SessionId, SessionLookup, ToolId, World};
 
 /// The most a source may hold.
 pub const SOURCE_BYTES: usize = 256 * 1024;
-/// The longest line the child may say.
+/// The longest message the code may send Tend.
 pub const LINE_BYTES: usize = 64 * 1024;
+/// The most the messages the code sends before it waits may hold together.
+pub const SENT_BYTES: usize = 1024 * 1024;
 /// The most calls, tool calls and `agent()` steps together, one run may make.
 pub const CALLS: usize = 128;
-/// How long the child may stay silent while no call of its waits on an answer.
-pub const QUIET: Duration = Duration::from_secs(300);
-/// The processor time the kernel lets the child use, so a busy child ends even with no daemon.
-pub const CPU_SECONDS: u32 = 300;
-/// The address space, in KiB, the child may hold, set before it is handed to the sandbox. On Linux
-/// the kernel enforces it; macOS keeps no address-space rlimit for the child, so there Seatbelt's
-/// isolation is the boundary and this cap is best-effort.
-pub const MEMORY_KIB: u32 = 1024 * 1024;
+/// How long the code itself may run, by the world's clock; time its calls wait on does not count.
+pub const BUSY: Duration = Duration::from_secs(300);
+/// The memory the run's engine may hold.
+pub const MEMORY_BYTES: usize = 256 * 1024 * 1024;
+/// The stack of the thread a run's engine runs on.
+const THREAD_STACK_BYTES: usize = 8 * 1024 * 1024;
+/// The stack the code may use, well inside its thread's, so deep recursion throws a `RangeError`.
+const CODE_STACK_BYTES: usize = 4 * 1024 * 1024;
 
 const SHIM: &str = include_str!("shim.js");
 
-/// The OS sandbox the child runs inside: no network, no file beyond its own program and its two
-/// pipes, no child processes. Seatbelt on macOS, bubblewrap with seccomp on Linux. The sandbox, not
-/// the JS realm, is the boundary: code that escapes the realm still reaches nothing but
-/// [`IsolateApi`]. R2 picks it for the machine, resolving bubblewrap's paths from the flake beside
-/// bun.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Confine {
-    Seatbelt,
-    Bwrap {
-        /// The `bwrap` program.
-        bwrap: PathBuf,
-        /// Every path of bun's runtime closure (its libraries), each bound read-only.
-        closure: Vec<PathBuf>,
-        /// The compiled seccomp program that refuses a new process (`fork`, `vfork`, a `clone`
-        /// that is no thread).
-        seccomp: PathBuf,
-    },
-}
-
-impl Confine {
-    /// The shell's redirections after `exec "$@"`: bubblewrap reads its seccomp program on fd 3.
-    fn redirect(&self) -> String {
-        match self {
-            Confine::Seatbelt => String::new(),
-            Confine::Bwrap { seccomp, .. } => format!(" 3<{}", quoted(&seccomp.to_string_lossy())),
-        }
-    }
-
-    /// The words that, placed before `bun`, run it confined.
-    fn wrap(&self, bun: &str) -> Vec<String> {
-        match self {
-            Confine::Seatbelt => vec!["/usr/bin/sandbox-exec".to_owned(), "-p".to_owned(), seatbelt(bun)],
-            Confine::Bwrap { bwrap, closure, .. } => {
-                let mut words = vec![bwrap.to_string_lossy().into_owned()];
-                words.extend(["--unshare-all", "--new-session", "--die-with-parent", "--cap-drop", "ALL"].map(str::to_owned));
-                for path in std::iter::once(bun.to_owned()).chain(closure.iter().map(|path| path.to_string_lossy().into_owned())) {
-                    words.extend(["--ro-bind".to_owned(), path.clone(), path]);
-                }
-                words.extend(["--seccomp", "3"].map(str::to_owned));
-                words
-            }
-        }
-    }
-}
-
-/// `text` as one single-quoted shell word.
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
-}
-
-/// A Seatbelt profile that denies everything, then lets the child only map and run `bun`, read the
-/// filesystem root's own node, and read the kernel's values. No other file, no network, no process
-/// but `bun`: a run that escapes the realm and reaches the host's `process` still gets `EPERM` on
-/// every file, spawn and socket.
-fn seatbelt(bun: &str) -> String {
-    format!(
-        "(version 1)(deny default)(allow process-exec* (literal {bun:?}))(allow file-map-executable)(allow file-read-data (literal \"/\"))(allow sysctl-read)"
-    )
-}
+/// The language's own intrinsics and nothing more: no `Date` or `performance`, which read the
+/// host's clock.
+type Intrinsics = (Eval, RegExpCompiler, RegExp, Json, Proxy, MapSet, TypedArrays, Promise, WeakRef);
 
 /// The body of an `async function`, in strict JavaScript, at most `SOURCE_BYTES` long.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,11 +63,11 @@ impl Source {
     }
 }
 
-/// An `agent()` call's place in its run: the first the child makes is step 1.
+/// An `agent()` call's place in its run: the first the code makes is step 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StepId(pub u32);
 
-/// How the child reaches Tend; it reports through this and nothing else.
+/// How the code reaches Tend; it reports through this and nothing else.
 pub trait IsolateApi: Send + Sync {
     fn call(&self, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
     fn agent(&self, step: StepId, scarf: ScarfId, brief: Brief) -> BoxFuture<'_, Answer>;
@@ -134,13 +83,13 @@ pub enum IsolateAnswer {
     Threw(String),
     /// The run passed a limit and was stopped.
     Cut(String),
-    /// The child ended, or said what Tend cannot read, before it answered.
+    /// The engine failed, or the code said what Tend cannot read, before it answered.
     Crashed(String),
     /// The run never started.
     Refused(Refusal),
 }
 
-/// What the child says, one line each.
+/// What the code says, one message each.
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "camelCase")]
 enum Said {
@@ -150,23 +99,206 @@ enum Said {
     Done { ok: bool, value: Option<Value>, message: Option<String> },
 }
 
-struct TooLong;
+/// What a run's engine and Tend share: the messages the code sent that Tend has not read, the time
+/// the code has left (spent only while it runs) and why the run was cut. The engine's interrupt
+/// handler asks it, so code that never yields still ends.
+struct Watch {
+    clock: Arc<dyn Clock>,
+    sent: Mutex<Vec<String>>,
+    /// The time left, and since when the code has been running.
+    time: Mutex<(Duration, Option<Instant>)>,
+    cut: Mutex<Option<String>>,
+}
 
-/// The lines `output` says, each without its newline, until it closes; a line longer than
-/// `LINE_BYTES` is `TooLong`, read no further than that.
-fn lines(output: impl AsyncRead + Unpin) -> impl Stream<Item = Result<Vec<u8>, TooLong>> {
-    stream::unfold(Some(BufReader::new(output)), |reader| async move {
-        let mut reader = reader?;
-        let mut line = Vec::new();
-        match (&mut reader).take(LINE_BYTES as u64 + 1).read_until(b'\n', &mut line).await {
-            Ok(_) if line.last() == Some(&b'\n') => {
-                line.pop();
-                Some((Ok(line), Some(reader)))
-            }
-            Ok(_) if line.len() > LINE_BYTES => Some((Err(TooLong), None)),
-            _ => None,
+impl Watch {
+    /// Keeps `line` for Tend unless it passes a limit, which cuts the run instead; nothing more is
+    /// kept once the run is cut.
+    fn send(&self, line: String) {
+        if lock(&self.cut).is_some() {
+            return;
         }
-    })
+        let mut sent = lock(&self.sent);
+        let bytes = sent.iter().map(String::len).sum::<usize>() + line.len();
+        match () {
+            () if line.len() > LINE_BYTES => self.cut(format!("the run sent a message longer than {} KiB", LINE_BYTES / 1024)),
+            () if sent.len() >= CALLS => self.cut(format!("the run sent more than {CALLS} messages before it waited")),
+            () if bytes > SENT_BYTES => self.cut(format!("the run sent more than {} KiB before it waited", SENT_BYTES / 1024)),
+            () => sent.push(line),
+        }
+    }
+
+    fn cut(&self, why: String) {
+        lock(&self.cut).get_or_insert(why);
+    }
+
+    fn start(&self) {
+        lock(&self.time).1 = Some(self.clock.now());
+    }
+
+    fn stop(&self) {
+        let mut time = lock(&self.time);
+        if let Some(since) = time.1.take() {
+            time.0 = time.0.saturating_sub(self.clock.now().since(since));
+        }
+    }
+
+    fn interrupt(&self) -> bool {
+        let (left, since) = *lock(&self.time);
+        if since.is_some_and(|since| self.clock.now().since(since) >= left) {
+            self.cut(format!("the run's code ran longer than {} s", BUSY.as_secs()));
+        }
+        lock(&self.cut).is_some()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What the code sent before it waited, or how the run ended.
+type Slice = Result<Vec<String>, IsolateAnswer>;
+
+/// One run's engine, on a thread of its own so code that runs long holds no worker of the daemon:
+/// Tend hands it each answer and awaits what the code sent. Dropping it cuts the code and ends the
+/// thread.
+struct Engine {
+    answers: mpsc::Sender<(String, oneshot::Sender<Slice>)>,
+    watch: Arc<Watch>,
+}
+
+impl Engine {
+    /// Starts a fresh engine running `src` and awaits what it sent before it waited.
+    async fn start(clock: Arc<dyn Clock>, src: String) -> Result<(Engine, Vec<String>), IsolateAnswer> {
+        let watch = Arc::new(Watch { clock, sent: Mutex::default(), time: Mutex::new((BUSY, None)), cut: Mutex::default() });
+        let (answers, asked) = mpsc::channel();
+        let (first, started) = oneshot::channel();
+        let serving = watch.clone();
+        thread::Builder::new()
+            .name("tend-isolate".to_owned())
+            .stack_size(THREAD_STACK_BYTES)
+            .spawn(move || serve(&serving, &src, first, &asked))
+            .map_err(|error| IsolateAnswer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("the run's thread could not start: {error}") }))?;
+        let engine = Engine { answers, watch };
+        let sent = ended(started.await)?;
+        Ok((engine, sent))
+    }
+
+    /// Hands the code `reply` and awaits what it sent before it waited again.
+    async fn answer(&self, reply: String) -> Slice {
+        let (back, slice) = oneshot::channel();
+        match self.answers.send((reply, back)) {
+            Ok(()) => ended(slice.await),
+            Err(_) => Err(engine_gone()),
+        }
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.watch.cut("the run was dropped".to_owned());
+    }
+}
+
+fn ended(slice: Result<Slice, oneshot::Canceled>) -> Slice {
+    slice.unwrap_or_else(|_| Err(engine_gone()))
+}
+
+fn engine_gone() -> IsolateAnswer {
+    IsolateAnswer::Crashed("the run's engine ended before it answered".to_owned())
+}
+
+/// The engine's thread: a fresh runtime and context run `src`, then each answer, until the run ends
+/// or Tend drops it.
+fn serve(watch: &Arc<Watch>, src: &str, first: oneshot::Sender<Slice>, asked: &mpsc::Receiver<(String, oneshot::Sender<Slice>)>) {
+    let js = match Js::new(watch.clone()) {
+        Ok(js) => js,
+        Err(error) => {
+            let _ = first.send(Err(IsolateAnswer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("QuickJS could not start: {error}") })));
+            return;
+        }
+    };
+    let sending = watch.clone();
+    let started = js.slice(|ctx| {
+        let send = Function::new(ctx.clone(), move |line: String| sending.send(line))?;
+        let shim: Function = ctx.eval(SHIM)?;
+        let settle: Function = shim.call((send, src))?;
+        Ok(Persistent::save(&ctx, settle))
+    });
+    let settle = match started {
+        Ok(settle) => settle,
+        Err(end) => {
+            let _ = first.send(Err(end));
+            return;
+        }
+    };
+    let mut back = first;
+    loop {
+        if back.send(Ok(js.take_sent())).is_err() {
+            return;
+        }
+        let Ok((reply, next)) = asked.recv() else { return };
+        back = next;
+        if let Err(end) = js.slice(|ctx| settle.clone().restore(&ctx)?.call::<_, ()>((reply,))) {
+            let _ = back.send(Err(end));
+            return;
+        }
+    }
+}
+
+/// A run's QuickJS runtime and context, which live and die on the engine's thread.
+struct Js {
+    context: Context,
+    runtime: Runtime,
+    watch: Arc<Watch>,
+}
+
+impl Js {
+    fn new(watch: Arc<Watch>) -> rquickjs::Result<Js> {
+        let runtime = Runtime::new()?;
+        runtime.set_memory_limit(MEMORY_BYTES);
+        runtime.set_max_stack_size(CODE_STACK_BYTES);
+        let asked = watch.clone();
+        runtime.set_interrupt_handler(Some(Box::new(move || asked.interrupt())));
+        let context = Context::custom::<Intrinsics>(&runtime)?;
+        Ok(Js { context, runtime, watch })
+    }
+
+    /// Runs `f`, then every job it queued, on the code's time.
+    fn slice<R>(&self, f: impl FnOnce(Ctx<'_>) -> rquickjs::Result<R>) -> Result<R, IsolateAnswer> {
+        self.watch.start();
+        let ran = self.context.with(|ctx| f(ctx.clone()).catch(&ctx).map_err(|caught| caught.to_string()));
+        let ran = ran.and_then(|value| self.jobs().map(|()| value));
+        self.watch.stop();
+        if let Some(why) = lock(&self.watch.cut).take() {
+            return Err(IsolateAnswer::Cut(why));
+        }
+        ran.map_err(|why| cut_or(why, IsolateAnswer::Crashed))
+    }
+
+    fn jobs(&self) -> Result<(), String> {
+        loop {
+            match self.runtime.execute_pending_job() {
+                Ok(true) => {}
+                Ok(false) => return Ok(()),
+                Err(job) => {
+                    return Err(job.0.with(|ctx| ctx.catch().into_exception().map_or_else(|| "a job of the run failed".to_owned(), |error| error.to_string())));
+                }
+            }
+        }
+    }
+
+    fn take_sent(&self) -> Vec<String> {
+        std::mem::take(&mut lock(&self.watch.sent))
+    }
+}
+
+/// The run's end for an error `why`: cut when it is QuickJS passing the memory limit, which code
+/// may catch and rethrow, else `otherwise`.
+fn cut_or(why: String, otherwise: fn(String) -> IsolateAnswer) -> IsolateAnswer {
+    match why.contains("out of memory") {
+        true => IsolateAnswer::Cut(format!("the run held more than {} MiB", MEMORY_BYTES / (1024 * 1024))),
+        false => otherwise(why),
+    }
 }
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
@@ -175,82 +307,56 @@ fn refused(kind: RefusalKind, why: String) -> Answer {
 
 pub struct Isolate {
     world: World,
-    bun: PathBuf,
-    confine: Confine,
     sessions: Arc<dyn SessionLookup>,
 }
 
 impl Isolate {
-    pub fn new(w: World, bun: PathBuf, confine: Confine, sessions: Arc<dyn SessionLookup>) -> Isolate {
-        Isolate { world: w, bun, confine, sessions }
+    /// Each run gets a fresh QuickJS runtime on a thread of its own, keeping time by `w`'s clock.
+    pub fn new(w: World, sessions: Arc<dyn SessionLookup>) -> Isolate {
+        Isolate { world: w, sessions }
     }
 
     /// Runs `src` as the session `s`, every call it makes going through `api`. Dropping the run
-    /// ends the child, as every way the run ends does.
+    /// cuts its code and ends its engine, as every way the run ends does.
     pub async fn run(&self, s: &SessionId, src: Source, api: Arc<dyn IsolateApi>) -> IsolateAnswer {
         if self.sessions.get(s).is_none() {
             return IsolateAnswer::Refused(Refusal { kind: RefusalKind::Gone, why: format!("the session {s} is not on the roster, so its code does not run") });
         }
-        let bun = self.bun.to_string_lossy().into_owned();
-        let script = format!("ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KIB} 2>/dev/null; exec \"$@\"{}", self.confine.redirect());
-        let mut argv = vec!["-c".to_owned(), script, "isolate".to_owned()];
-        argv.extend(self.confine.wrap(&bun));
-        argv.extend([bun, "-e".to_owned(), SHIM.to_owned()]);
-        let cmd = Command::new("/bin/sh", "/").args(argv);
-        let Piped { group: _child, mut input, output } = match self.world.processes.pipe(cmd).await {
-            Ok(piped) => piped,
-            Err(fault) => return IsolateAnswer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("Bun could not start: {fault:?}") }),
+        let (engine, mut sent) = match Engine::start(self.world.clock.clone(), src.0).await {
+            Ok(started) => started,
+            Err(end) => return end,
         };
-        let start = format!("{}\n", json!({ "source": src.0 }));
-        if input.write_all(start.as_bytes()).await.is_err() {
-            return IsolateAnswer::Crashed("the run's channel closed before it started".to_owned());
-        }
-        let mut lines = pin!(lines(output));
         let mut calls = FuturesUnordered::new();
         let (mut made, mut steps) = (0, 0);
-        let mut heard = self.world.clock.now();
         loop {
-            let quiet = match calls.is_empty() {
-                true => self.world.timers.sleep_until(heard + QUIET),
-                false => future::pending().boxed(),
-            };
-            tokio::select! {
-                line = lines.next() => {
-                    heard = self.world.clock.now();
-                    let said = match line {
-                        None => return IsolateAnswer::Crashed("the run stopped before it answered".to_owned()),
-                        Some(Err(TooLong)) => return IsolateAnswer::Cut(format!("the run said a line longer than {} KiB", LINE_BYTES / 1024)),
-                        Some(Ok(line)) => serde_json::from_slice::<Said>(&line),
-                    };
-                    let (id, answer): (u64, BoxFuture<'static, Answer>) = match said {
-                        Err(_) => return IsolateAnswer::Crashed("the run said something Tend cannot read".to_owned()),
-                        Ok(Said::Done { ok: true, value, .. }) => return IsolateAnswer::Returned(value.unwrap_or(Value::Null)),
-                        Ok(Said::Done { ok: false, message, .. }) => return IsolateAnswer::Threw(message.unwrap_or_default()),
-                        Ok(Said::Phase { name }) => {
-                            api.phase(&name);
-                            continue;
-                        }
-                        Ok(Said::Call { id, tool, input }) => (id, call(api.clone(), tool, input)),
-                        Ok(Said::Agent { id, scarf, brief }) => {
-                            steps += 1;
-                            (id, agent(api.clone(), StepId(steps), scarf, brief))
-                        }
-                    };
-                    made += 1;
-                    if made > CALLS {
-                        return IsolateAnswer::Cut(format!("the run made more than {CALLS} calls"));
+            for line in sent {
+                let (id, answer): (u64, BoxFuture<'static, Answer>) = match serde_json::from_str::<Said>(&line) {
+                    Err(_) => return IsolateAnswer::Crashed("the run said something Tend cannot read".to_owned()),
+                    Ok(Said::Done { ok: true, value, .. }) => return IsolateAnswer::Returned(value.unwrap_or(Value::Null)),
+                    Ok(Said::Done { ok: false, message, .. }) => return cut_or(message.unwrap_or_default(), IsolateAnswer::Threw),
+                    Ok(Said::Phase { name }) => {
+                        api.phase(&name);
+                        continue;
                     }
-                    calls.push(answer.map(move |answer| (id, answer)));
-                }
-                Some((id, answer)) = calls.next(), if !calls.is_empty() => {
-                    heard = self.world.clock.now();
-                    let reply = format!("{}\n", json!({ "id": id, "answer": answer }));
-                    if input.write_all(reply.as_bytes()).await.is_err() {
-                        return IsolateAnswer::Crashed("the run's channel closed before it answered".to_owned());
+                    Ok(Said::Call { id, tool, input }) => (id, call(api.clone(), tool, input)),
+                    Ok(Said::Agent { id, scarf, brief }) => {
+                        steps += 1;
+                        (id, agent(api.clone(), StepId(steps), scarf, brief))
                     }
+                };
+                made += 1;
+                if made > CALLS {
+                    return IsolateAnswer::Cut(format!("the run made more than {CALLS} calls"));
                 }
-                () = quiet => return IsolateAnswer::Cut(format!("the run said nothing for {} s while no call of its waited", QUIET.as_secs())),
+                calls.push(answer.map(move |answer| (id, answer)));
             }
+            let Some((id, answer)) = calls.next().await else {
+                return IsolateAnswer::Cut("the run waits on nothing that can answer it".to_owned());
+            };
+            sent = match engine.answer(json!({ "id": id, "answer": answer }).to_string()).await {
+                Ok(sent) => sent,
+                Err(end) => return end,
+            };
         }
     }
 }
