@@ -6,8 +6,9 @@
 //! Built on the real D11 over D1 in memory, D15 on `FakeRepo`, D6 with one ladder, C6's fakes.
 
 use std::collections::BTreeMap;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use tend_gardens::{ERRANDS, Gardens, NewGarden, Resolved};
@@ -21,7 +22,7 @@ use tend_state::Writer;
 use tend_terminal::FakeTerminal;
 use tend_wire::next::{Answer, GardenId, Hand, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
 use tend_worktrees::{Root, Worktrees};
-use tend_world::{BoxFuture, FakeWorld, MachineId};
+use tend_world::{BoxFuture, Bytes, FakeWorld, FileKind, Files, Lock, LockFault, MachineId, MemFiles};
 
 const SCARVES: [&str; 3] = ["coder", "mender", "steward"];
 
@@ -67,8 +68,73 @@ impl Catalogs for NoCatalog {
     }
 }
 
+/// In-memory files that refuse every write whose bytes hold `refusing`, as a disk refusing one
+/// commit and taking the next would.
+struct Disk {
+    inner: Arc<MemFiles>,
+    refusing: Mutex<Option<Vec<u8>>>,
+}
+
+impl Disk {
+    fn refuses(&self, b: &[u8]) -> bool {
+        let refusing = self.refusing.lock().unwrap();
+        refusing.as_ref().is_some_and(|marker| b.windows(marker.len()).any(|w| w == marker.as_slice()))
+    }
+
+    fn refused<'a>() -> BoxFuture<'a, io::Result<()>> {
+        futures::future::ready(Err(io::Error::new(io::ErrorKind::StorageFull, "the disk refused it"))).boxed()
+    }
+}
+
+impl Files for Disk {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
+        self.inner.read(p)
+    }
+
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        if self.refuses(&b) { Disk::refused() } else { self.inner.write_atomic(p, b) }
+    }
+
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        if self.refuses(&b) { Disk::refused() } else { self.inner.write_private(p, b) }
+    }
+
+    fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.inner.create_dir_all(p)
+    }
+
+    fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>> {
+        Files::symlink(&*self.inner, original, link)
+    }
+
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
+        self.inner.list(p)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.inner.rename(from, to)
+    }
+
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.inner.remove(p)
+    }
+
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.inner.kind(p)
+    }
+
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        self.inner.canonicalize(p)
+    }
+
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
+        self.inner.lock(p, holder)
+    }
+}
+
 struct Bench {
     _fake: FakeWorld,
+    disk: Arc<Disk>,
     sessions: Arc<Sessions>,
     gardens: Gardens,
 }
@@ -76,7 +142,9 @@ struct Bench {
 impl Bench {
     async fn new() -> Bench {
         let fake = FakeWorld::new();
-        let world = fake.world.clone();
+        let disk = Arc::new(Disk { inner: fake.files.clone(), refusing: Mutex::default() });
+        let mut world = fake.world.clone();
+        world.files = disk.clone();
         let worktrees = Arc::new(Worktrees::new(Arc::new(FakeRepo::default()), Root::parse(Path::new("/home/tend/worktrees")).unwrap()));
         let ladder = Ladder {
             name: LadderName::parse("main").unwrap(),
@@ -101,7 +169,7 @@ impl Bench {
         }));
         let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
         let gardens = Gardens::open(writer, sessions.clone(), book, vec![scarf("steward")]).await.unwrap();
-        Bench { _fake: fake, sessions, gardens }
+        Bench { _fake: fake, disk, sessions, gardens }
     }
 
     /// `billing`, picking the coder and the mender, its `mender` role held in the mender scarf.
@@ -267,4 +335,35 @@ async fn binding_a_session_that_ended_is_refused_gone_and_one_nobody_has_is_unkn
 
     assert_eq!(refused(&ended), RefusalKind::Gone);
     assert!(matches!(refused(&nobody), RefusalKind::Unknown { .. }), "{nobody:?}");
+}
+
+#[tokio::test]
+async fn a_garden_whose_session_d11_could_not_end_stands_beside_it_and_is_not_answered_as_ended() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let s = bench.started(Hand::Person, "one").await;
+    *bench.disk.refusing.lock().unwrap() = Some(b"billing shipped".to_vec());
+
+    let answer = bench.gardens.end(&billing, EndReason::Reported("billing shipped".to_owned())).await;
+
+    assert_eq!(bench.live(), vec![s.clone()], "D11 kept it live: its archive was not written");
+    let standing: Vec<GardenId> = bench.gardens.list().into_iter().map(|g| g.id).collect();
+    assert!(standing.contains(&billing), "{s} is live in billing, yet billing is gone: {answer:?}");
+    assert!(!matches!(answer, Answer::Done(_)), "{answer:?}");
+}
+
+#[tokio::test]
+async fn two_hand_offs_at_once_to_a_holder_the_daemon_stopped_both_reach_it_and_neither_is_refused() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let holder = bench.gardens.resolve(&billing, &role("mender"), &Brief::new("mend it")).await.unwrap().holder().clone();
+    bench.stop(&holder).await;
+
+    let (mender, first, second) = (role("mender"), Brief::new("first"), Brief::new("second"));
+    let (one, two) = futures::join!(bench.gardens.resolve(&billing, &mender, &first), bench.gardens.resolve(&billing, &mender, &second));
+
+    for resolved in [one, two] {
+        assert_eq!(resolved.map(|r| r.holder().clone()), Ok(holder.clone()));
+    }
+    assert_eq!(bench.state(&holder), SessionState::Resting);
 }

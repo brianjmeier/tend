@@ -225,3 +225,29 @@ async fn a_fill_and_its_holding_outlive_a_restart() {
     let view = sessions.get(&SessionRef::from(&s)).unwrap();
     assert!(view.holdings.contains(&Holding::Fill(card())), "{:?}", view.holdings);
 }
+
+#[tokio::test]
+async fn two_fills_of_one_region_at_once_leave_it_held_once() {
+    let bench = Bench::new().await;
+    let s = bench.agent().await;
+
+    let region = card();
+    let (one, two) = futures::join!(bench.boards.fill(&s, &region, note("one")), bench.boards.fill(&s, &region, note("two")));
+
+    assert!(matches!((&one, &two), (Answer::Done(_), Answer::Done(_))), "{one:?} {two:?}");
+    assert_eq!(bench.fills(&s), 1);
+}
+
+#[tokio::test]
+async fn a_fill_writes_no_part_another_session_left() {
+    let bench = Bench::new().await;
+    let a = bench.agent().await;
+    let b = bench.agent().await;
+    bench.boards.fill(&a, &card(), note("alpha's plan")).await;
+    bench.sessions.end(&a, EndReason::Reported("drawn".to_owned())).await;
+    let left_by_a = bench.keys_naming(&a);
+
+    bench.boards.fill(&b, &card(), note("beta's plan")).await;
+
+    assert_eq!(bench.keys_naming(&a), left_by_a, "the fill by {b} changed what {a} left");
+}
