@@ -129,7 +129,7 @@ impl Bench {
 
     fn fills(&self, s: &SessionId) -> usize {
         let view = self.sessions.get(&SessionRef::from(s)).unwrap();
-        view.holdings.iter().filter(|h| matches!(h, Holding::Fill(region) if *region == card())).count()
+        view.holdings.iter().filter(|h| matches!(h, Holding::Fill(region, _) if *region == card())).count()
     }
 
     /// The views `s`'s own board shows, region by region.
@@ -223,7 +223,7 @@ async fn a_fill_and_its_holding_outlive_a_restart() {
 
     assert_eq!(Bench::drawn(&boards, &s), vec![(card(), prose("kept across"))]);
     let view = sessions.get(&SessionRef::from(&s)).unwrap();
-    assert!(view.holdings.contains(&Holding::Fill(card())), "{:?}", view.holdings);
+    assert!(view.holdings.contains(&Holding::Fill(card(), note("kept across"))), "{:?}", view.holdings);
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 //! Boards as agents fill them: a session fills a region its board's template leaves to it with a
-//! view or a page, whole (there are no shape ops), and the region is held in the session's record
+//! view or a page, whole (there are no shape ops), and the fill is held in the session's record
 //! (D11), so ending the session frees it. A board reads back as its fills and its pages' text, and
 //! as an image through the page renderer, never an empty one. Who is looking at a board, and the one
 //! filter each board keeps, are here too.
@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::future::BoxFuture;
 use serde::Serialize;
-use tend_sdk::{ScarfBook, SessionLookup, SessionRef};
+use tend_sdk::{ScarfBook, SessionRef};
 use tend_sessions::{Holding, Refused, SessionState, Sessions};
 use tend_state::{Change, Doc, Key};
 use tend_templates::Templates;
@@ -19,7 +19,6 @@ pub use tend_wire::next::{Fill, Filter};
 /// Which board: the subject it is opened on.
 pub type BoardRef = Subject;
 
-const FILLS: &str = "boards";
 const FILTERS: &str = "filters";
 
 /// A board as it is filled now.
@@ -90,10 +89,6 @@ fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
     Answer::Refused(Refusal { kind, why: why.into() })
 }
 
-fn fill_key(s: &SessionId, region: &RegionId) -> Option<Key> {
-    Key::parse(&format!("{FILLS}/{s}/{region}")).ok()
-}
-
 fn filter_key(b: &BoardRef) -> Option<Key> {
     let board = match b {
         Subject::Home => "home".to_owned(),
@@ -129,19 +124,16 @@ impl Boards {
         self.writer.watch().borrow().clone()
     }
 
-    /// Puts `value` under `key` after `also`, in one commit.
-    async fn keep(&self, key: Key, value: &impl Serialize, also: impl FnOnce(&mut Doc)) -> Result<(), String> {
+    /// Puts `value` under `key`, in one commit.
+    async fn keep(&self, key: Key, value: &impl Serialize) -> Result<(), String> {
         let mut failed = None;
         let committed = self
             .writer
-            .commit(|doc| {
-                also(doc);
-                match doc.put(key, value) {
-                    Ok(()) => Change::Write,
-                    Err(error) => {
-                        failed = Some(error.to_string());
-                        Change::Discard
-                    }
+            .commit(|doc| match doc.put(key, value) {
+                Ok(()) => Change::Write,
+                Err(error) => {
+                    failed = Some(error.to_string());
+                    Change::Discard
                 }
             })
             .await;
@@ -173,21 +165,7 @@ impl Boards {
             Fill::Page { body, .. } if is_blank(body) => return refused(RefusalKind::Invalid, "the page has nothing in it, so it would render empty"),
             _ => {}
         }
-        let Some(key) = fill_key(s, region) else {
-            return refused(RefusalKind::Invalid, format!("{region} cannot be kept for {s}"));
-        };
-        let live = self.sessions.watch().borrow().clone();
-        let is_live = |key: &Key| key.as_str().split('/').nth(1).is_some_and(|owner| live.entries.iter().any(|entry| entry.id.as_str() == owner));
-        let kept = self.keep(key, &f, |doc| {
-            // What ended sessions filled goes with the next fill, since D11's record keeps only the region.
-            let stale: Vec<Key> = doc.keys(FILLS).filter(|key| !is_live(key)).cloned().collect();
-            stale.iter().for_each(|key| doc.remove(key));
-        });
-        if let Err(why) = kept.await {
-            return refused(RefusalKind::Unreachable, why);
-        }
-        let held = self.sessions.get(&SessionRef::from(s)).is_some_and(|view| view.holdings.contains(&Holding::Fill(region.clone())));
-        if !held && let Err(why) = self.sessions.hold(s, Holding::Fill(region.clone())).await {
+        if let Err(why) = self.sessions.hold(s, Holding::Fill(region.clone(), f)).await {
             let kind = if matches!(why, Refused::Ended(_)) { RefusalKind::Gone } else { RefusalKind::Unreachable };
             return refused(kind, format!("{s} could not hold {region}: {why:?}"));
         }
@@ -200,12 +178,10 @@ impl Boards {
         let Some(view) = self.sessions.get(&SessionRef::from(s)).filter(|view| view.state != SessionState::Archived) else {
             return BoardView::default();
         };
-        let doc = self.doc();
         let mut board = BoardView::default();
         for holding in view.holdings {
-            let Holding::Fill(region) = holding else { continue };
-            let Some(fill) = fill_key(s, &region).and_then(|key| doc.get::<Fill>(&key).ok().flatten()) else { continue };
-            let shown = match (*fill).clone() {
+            let Holding::Fill(region, fill) = holding else { continue };
+            let shown = match fill {
                 Fill::View(view) => view,
                 Fill::Page { page, body } => {
                     board.pages.push(DrawnPage { session: s.clone(), page: page.clone(), body });
@@ -255,7 +231,7 @@ impl Boards {
     /// Keeps `f` as `b`'s one filter, in place of the one before.
     pub async fn save_filter(&self, b: &BoardRef, f: Filter) -> Answer {
         let Some(key) = filter_key(b) else { return refused(RefusalKind::Invalid, "that board cannot keep a filter") };
-        match self.keep(key, &f, |_| {}).await {
+        match self.keep(key, &f).await {
             Err(why) => refused(RefusalKind::Unreachable, why),
             Ok(()) => Answer::Done(Done::new("filter", f.text)),
         }

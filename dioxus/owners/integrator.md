@@ -955,3 +955,17 @@ Test first: `a_fill_held_again_replaces_its_regions_fill_and_end_drops_every_fil
 one-field variant). No card line: D11's card already names `Fill(RegionId, Fill)`. Gates (whole
 workspace): fmt, clippy, test (2942 passed, 0 failed, 12 ignored), boundaries, leaks, scarf-diff
 and edge-tests origin/main, traceability D11. All pass.
+
+## Step 3 follow-up, item 2: K11 landed (D20, D21, D33)
+
+`rust/w3/K11-final` (9b9cabb42) cherry-picked in order onto item 1 (linear, no merges); one
+conflict, K7's ledger, both sides kept. K2's and K7's edge and ledger commits come with it. On
+item 1's `Holding::Fill(RegionId, Fill)`, D21 takes the plan K11's ledger set out: `fill` is one
+`hold(s, Holding::Fill(region, f))` after its checks, `read` reads the fills from the record's
+holdings, and the `boards/<session>/<region>` part, its sweep and the `held` pre-read are gone
+(`keep` lost its `also`). K7's two fill edges (`ending_a_session_frees_its_fills_...` and
+`a_fill_writes_no_part_another_session_left`) now pass; their `Holding::Fill` patterns and K11's
+`a_fill_takes_its_region_whole...` assert take the second field.
+Gates (whole workspace): fmt, clippy, test (2997 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability D11 D20 D21 D33. All pass. Still open from K11's
+ledger: R2 registers neither `boards.saveFilter`/`boards.filter` nor D20/D21/D33 yet.

@@ -152,7 +152,7 @@ async fn a_fill_takes_its_region_whole_so_a_second_fill_replaces_the_first() {
     assert_eq!(board.drawn.len(), 1);
     assert_eq!(board.drawn[0].view, View::Prose(Prose { markdown: "second draft".to_owned() }));
     let holdings = bench.sessions.get(&SessionRef::from(&s)).unwrap().holdings;
-    assert_eq!(holdings, [Holding::Fill(region("card"))], "the region is held once, in the session's record");
+    assert_eq!(holdings, [Holding::Fill(region("card"), note("second draft"))], "the region is held once, in the session's record");
 }
 
 #[tokio::test]
