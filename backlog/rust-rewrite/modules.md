@@ -1848,7 +1848,7 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 - Adapters and fakes: Fake isolate scripts from D30; `tend_sdk::testing::Garden` for `Cx::start`; D1 on temp dirs for the journal; the view of a fixture script matches its `meta` before it runs and its run after. One integrated lane runs a real tiny deterministic script on flake Bun.
 - Ports: None: rebuilt, nothing ported from today's workflows; Claude Code's workflow script shape is the reference · rows rebuild-workflows
 - Must keep: A step's journal key is a content key: a hash of the previous step's key, its brief, its scarf, its model choice, its answer schema and the versions. An edited script replays exactly up to its first changed step and runs the rest live.
-- Test: A run whose Bun child dies after two of four steps is resumed by re-running the script: the two journalled steps answer from the journal and start no Tendy, the other two start once each.
+- Test: A run that dies after two of four steps is resumed by re-running the script: the two journalled steps answer from the journal and start no Tendy, the other two start once each.
 - Test: `WorkflowView.nodes` is exactly the `agent()` calls `IsolateApi` reported, in order, each with its Tendy and state; a step deleted from the script is gone from the view and never spawns on a re-run (devbox report 15).
 - Test: Editing the third of five steps of a finished run and resuming it answers the first two from the journal, starts the third, fourth and fifth live, and starts no Tendy for the first two.
 - Must not migrate: A workflow shape kept apart from its code, so a deleted step keeps spawning (devbox report 15)
@@ -2181,6 +2181,7 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Owner: K12 · reviewed by K7, K13
 - Adapters and fakes: Fake garden running the real tools over recorded GitHub fixtures; the rulings tested as a set.
 - Ports: `prs/lanes.ts`, `prs/rules.ts`, `prs/reviewer-rule.ts:29` · rows fix-pr-review (settings), dec-prs (Lander)
+- Must keep: Only a trusted PR reaches an agent: one from the repository itself, never a fork, by an author GitHub names OWNER, MEMBER or COLLABORATOR; any other PR is left on the board unplaced.
 - Must not migrate: Leases; revise requests; the lead; KI-3 empty presses
 
 #### S8 `builder` · scarf · S · wave 3
@@ -2290,8 +2291,6 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Must keep: What the reviewer is asked keeps the gate's own words apart from the call's: reviewer names and the PR are checked as a GitHub login and a number and quoted as data, and a value that is neither is refused, never written into the question.
 - Must keep: Brian's words travel as a typed field, never as text to parse: an allow the reviewer grants on Brian's own words carries `{ session, quote }` beside its reason, set only where the gate heard him, and every reader (T3's reviewer source above all) reads that field and checks its session is the caller; a reason's text is never searched for a citation.
 - Must keep: What the reviewer reads keeps the call apart from what each session was told: the call's line or input sits in a fenced block no header line can appear inside, and an allow that rests on a person's or an ancestor's word must cite it, checked by code against the conversation, never a plain allow.
-- Must keep: The review-request rule fails closed: `gh`'s flags are dropped wherever they sit before its subcommand is matched; any line naming `requested_reviewers` or `requestReviews`, whatever its program, is a review request; and a line is unread (so a review request) when any word, not only the first, runs other code: `eval`, `exec`, `source`, `.`, a wrapper that runs the words after it (`env`, `command`, `builtin`, `xargs`, `sudo`, `doas`, `nohup`, `timeout`, `nice`, `time`, `stdbuf`, `watch`, `caffeinate`, `script`, `find -exec`), an interpreter (`python`, `node`, `perl`, `ruby`, a shell) given code, `gh alias`, or a request body read from a file or stdin (`--input`, `-F @file`). Every match runs on the same quote-stripped words the program was found in. An allow on a review request or an unread line stands only with a citation from the calling session that code has checked.
-- Must keep: What each session was told reaches the reviewer as data with its author named, never as text an agent could shape: briefs, a person's lines and the questions they answer are each JSON-encoded with who wrote them (the person, or the agent that wrote the brief or the question), so no brief or question can pass for the person's words.
 - Must not migrate: The lease check; the lead's word; the 30-minute wait; the price ceiling
 
 #### S18 `safety-reviewer` · scarf · S · wave 2
@@ -2526,7 +2525,7 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 
 **F9. Fences stay, as Home config.** Each scarf has a fence in Home's settings, never in scarf code: the programs it may run, the credential kinds allowed per program, and the providers it must never reach. Core ships no fence values; they are the person's setup. A ladder serves a scarf only inside that scarf's fence. The check runs when a ladder or fence is written, at boot, after every migration rung and at spawn; `decide` walks only rungs the fence allows, and a pin to a ladder the fence refuses is refused naming the fence. A crossing shows on the scarf's Tendy and in Settings › Models, naming the scarf, the ladder, the refused rung, why, and the fix; a spawn refused on a credential its serving ladder supplied answers with that same sentence (22c6bf747, UPK-233).
 
-**F10. The isolate is the agent-program boundary.** The Bun child that runs saved code and workflows (D30, D33) counts as an agent program, so Tend's `agent`, `parallel`, `pipeline` and `phase` shim inside it is allowed under "No Tend-authored JS". No other Tend JS is.
+**F10. The isolate is the agent-program boundary.** The QuickJS engine that runs saved code and workflows (D30, D33) counts as an agent program, so Tend's `agent`, `parallel`, `pipeline` and `phase` shim inside it is allowed under "No Tend-authored JS". No other Tend JS is.
 
 ## Contradictions resolved here
 
