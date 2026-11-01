@@ -198,6 +198,15 @@ fn the_garden_as_a_scarf_book_finds_each_scarf_and_each_tools_input_and_none_it_
 }
 
 #[test]
+fn the_garden_as_a_scarf_book_lists_every_scarf_it_holds_in_id_order() {
+    let book = Garden::new(Vec::new(), ["scout", "helper", "planner"].map(|scarf| fixture::scarf(scarf, &[], Vec::new())).into());
+
+    let listed: Vec<&str> = book.scarves().into_iter().map(|scarf| scarf.as_str()).collect();
+
+    assert_eq!(listed, ["helper", "planner", "scout"]);
+}
+
+#[test]
 fn a_scarf_in_the_book_carries_each_skill_with_the_body_a_launch_writes() {
     let notes = Skill { name: SkillName::from_static("notes"), body: "---\nname: notes\n---\nKeep notes as you go.".to_owned() };
     let book = Garden::new(Vec::new(), vec![Scarf { skills: vec![notes.clone()], ..fixture::scarf("helper", &[], Vec::new()) }]);

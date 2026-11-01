@@ -248,6 +248,12 @@ impl ScarfBook for Book {
         self.0.iter().find(|scarf| &scarf.id == s)
     }
 
+    fn scarves(&self) -> Vec<&ScarfId> {
+        let mut ids: Vec<&ScarfId> = self.0.iter().map(|scarf| &scarf.id).collect();
+        ids.sort();
+        ids
+    }
+
     fn input(&self, t: &ToolId) -> Option<Schema> {
         self.1.iter().find(|tool| &tool.id() == t).map(|tool| tool.input())
     }

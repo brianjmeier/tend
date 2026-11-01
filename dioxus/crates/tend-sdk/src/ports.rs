@@ -151,6 +151,8 @@ pub trait Words: Send + Sync {
 /// `tools/list` shows.
 pub trait ScarfBook: Send + Sync {
     fn scarf(&self, s: &ScarfId) -> Option<&Scarf>;
+    /// Every scarf the book holds, in id order, so a refusal of one it lacks names the closest.
+    fn scarves(&self) -> Vec<&ScarfId>;
     fn input(&self, tool: &ToolId) -> Option<Schema>;
 }
 

@@ -68,6 +68,10 @@ impl ScarfBook for Registry {
         Registry::scarf(self, s)
     }
 
+    fn scarves(&self) -> Vec<&ScarfId> {
+        self.scarves.keys().collect()
+    }
+
     fn input(&self, tool: &ToolId) -> Option<Schema> {
         self.inputs.get(tool).cloned()
     }

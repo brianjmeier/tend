@@ -268,6 +268,10 @@ impl ScarfBook for Garden {
         self.grounds.scarves.get(s)
     }
 
+    fn scarves(&self) -> Vec<&ScarfId> {
+        self.grounds.scarves.keys().collect()
+    }
+
     fn input(&self, tool: &ToolId) -> Option<Schema> {
         self.grounds.tools.get(tool).map(|(_, found)| found.input())
     }

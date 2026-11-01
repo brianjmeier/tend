@@ -45,6 +45,16 @@ fn the_registry_is_the_scarf_book_admission_reads() {
 }
 
 #[test]
+fn the_registry_lists_every_scarf_it_compiled_in_id_order() {
+    let registry = Registry::new(Vec::new(), ["scout", "helper", "planner"].map(|scarf| fixture::scarf(scarf, &[], Vec::new())).into()).unwrap();
+    let book: &dyn ScarfBook = &registry;
+
+    let listed: Vec<&str> = book.scarves().into_iter().map(|scarf| scarf.as_str()).collect();
+
+    assert_eq!(listed, ["helper", "planner", "scout"]);
+}
+
+#[test]
 fn a_scarf_that_picks_a_tool_no_toolset_has_is_a_clash() {
     let built = Registry::new(vec![tools(&["plan.read"])], vec![fixture::scarf("planner", &["plan.read", "plan.wirte"], Vec::new())]);
 
