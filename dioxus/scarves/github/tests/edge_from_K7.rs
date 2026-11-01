@@ -9,10 +9,9 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
-use tend_sdk::{Cx, Event, GardenId, Hand, Outcome, RoleName, RuleId, ScarfId, SettingId, TendyId};
+use tend_sdk::{Cx, Event, Hand, Outcome, RuleId, ScarfId, SettingId, TendyId};
 
 const GITHUB: ScarfId = ScarfId::from_static("github");
-const LANDER: RoleName = RoleName::from_static("lander");
 const GRAPHQL: &str = "https://api.github.com/graphql";
 
 fn setting(name: &str) -> SettingId {
@@ -54,7 +53,7 @@ fn detail(n: u64) -> HttpResponse {
         "viewer": { "login": "tend-agent" },
         "repository": { "pullRequest": {
             "number": n, "title": format!("PR {n}"), "url": format!("https://github.com/o/r/pull/{n}"),
-            "author": { "__typename": "User", "login": "brian" },
+            "author": { "__typename": "User", "login": "brian" }, "authorAssociation": "MEMBER", "isCrossRepository": false,
             "headRefOid": head(n), "headRefName": format!("brian/pr-{n}"), "baseRefName": "main", "baseRefOid": head(0),
             "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null,
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
@@ -117,10 +116,10 @@ fn edge_github_a_tick_with_nothing_placed_settles_and_reads_nothing() {
 
 #[test]
 fn edge_github_places_each_pr_once_by_the_tendys_own_hand_across_d24s_restart() {
-    let garden = Garden::new(vec![pr::toolset()], vec![scarf_github::scarf(), fixture::scarf("lander", &[], Vec::new())]);
+    let garden = Garden::new(vec![pr::toolset()], vec![scarf_github::scarf(), fixture::scarf("lander", &["pr.placed"], Vec::new())]);
     garden.choose(setting("github.token"), json!("t0ken"));
+    garden.choose(setting("pr.repositories"), json!(["o/r"]));
     garden.choose(setting("github.places"), json!({ "o/r": "garden" }));
-    let lander = garden.bind(GardenId::from_static("garden"), LANDER, ScarfId::from_static("lander"));
     github_lists(&garden, &[1, 2]);
 
     let first = tick(&garden, &tendy(&garden));
@@ -134,8 +133,12 @@ fn edge_github_places_each_pr_once_by_the_tendys_own_hand_across_d24s_restart() 
         Vec::<String>::new(),
         "a progress note GitHub never answered is that PR's trouble, never a crash D24 restarts for"
     );
-    let placed: Vec<(Hand, RoleName, String)> = garden.record().hand_offs.into_iter().map(|handed| (handed.by, handed.to, handed.work.title)).collect();
-    assert_eq!(placed.len(), 2, "PRs 1 and 2 are each placed once, whatever the restart: {placed:?}; the Lander reached is {lander}");
-    assert!(placed.iter().all(|(by, to, _)| *by == Hand::Tendy(TendyId::from_static("github")) && *to == LANDER), "{placed:?}");
-    assert!(placed.iter().any(|(_, _, title)| title.contains("o/r#1")) && placed.iter().any(|(_, _, title)| title.contains("o/r#2")), "{placed:?}");
+    let lander = garden.wear(&ScarfId::from_static("lander")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(block_on(pr::placed(&lander, "o/r")), Ok(vec![1, 2]), "the garden's Lander reads PRs 1 and 2 as placed with it");
+    let notes: Vec<String> = garden.world().http.sent().into_iter().filter(|sent| sent.url.ends_with("/comments")).map(|sent| sent.url).collect();
+    assert_eq!(
+        notes,
+        vec!["https://api.github.com/repos/o/r/issues/1/comments", "https://api.github.com/repos/o/r/issues/2/comments"],
+        "PRs 1 and 2 are each placed once, whatever the restart"
+    );
 }
