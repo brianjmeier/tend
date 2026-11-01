@@ -26,7 +26,7 @@ description: How a fix round on a PR goes.
 ---
 Start with `git status`. Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
 
-Rebase or force-push only for a conflict, a stack promotion or a rebase GitHub refused, never because the branch is behind its base. A round with nothing to change files `nothing` and leaves the head exactly as it is.
+Rebase or force-push only for a conflict, a stack promotion, a restack the Lander mails you or a rebase GitHub refused, never because the branch is behind its base. A round with nothing to change files `nothing` and leaves the head exactly as it is.
 
 On a PR with the adr label, every push waits for the person, a rebase-only pass included: commit locally, file `ready`, and push only after they say `Push it.`
 
