@@ -11,7 +11,7 @@ use tend_registry::Registry;
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
-use tend_sdk::wire::{ActionId, Answered, AnsweredBy, AskId, GardenId, RefusalKind, ScarfId, TendyId, TendyState};
+use tend_sdk::wire::{ActionId, Answered, AnsweredBy, AskId, CodeTendy, GardenId, RefusalKind, ScarfId, TendyId, TendyState};
 use tend_sdk::world::Clock;
 use tend_sdk::{Answer, Condition, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RosterEntry, Rule, Scarf, SessionId, Verdict, WorkState, World};
 use tend_tendies::{Cursor, LogKind, Parts, Tendies};
@@ -144,7 +144,10 @@ async fn a_tendy_starts_only_for_a_code_only_scarf_this_registry_holds_on_this_m
     let elsewhere = bench.tendies.start(&ScarfId::parse("pantry").unwrap(), &MachineId::parse("devbox").unwrap()).await;
 
     assert!(matches!(&agent, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("coder")), "{agent:?}");
-    assert!(matches!(&unknown, Err(Refusal { kind: RefusalKind::Unknown { .. }, why }) if why.contains("pantri")), "{unknown:?}");
+    assert!(
+        matches!(&unknown, Err(Refusal { kind: RefusalKind::Unknown { closest }, why }) if why.contains("pantri") && *closest == ["pantry"]),
+        "{unknown:?}"
+    );
     assert!(matches!(&elsewhere, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("devbox")), "{elsewhere:?}");
 }
 
@@ -333,6 +336,39 @@ async fn an_ask_the_tendy_raised_waits_on_you_until_the_persons_answer_wakes_its
     assert_eq!(waiting, TendyState::WaitingOnYou { ask, since });
     assert_eq!(heard.all(), vec![(Hand::Tendy(t.clone()), Event::Answered(answered))]);
     assert_eq!(bench.state(&t), TendyState::Working { word: "working".to_owned() });
+}
+
+#[tokio::test]
+async fn an_ask_the_tendy_withdrew_no_longer_holds_it_waiting_and_wakes_no_rule() {
+    let heard = Heard::default();
+    let bench = Bench::new(vec![code("lander", vec![heard.rule("landed", &[EventKind::Answered], settles)])]).await;
+    let t = bench.start("lander").await;
+    let ask = AskId::parse("ask-1").unwrap();
+    bench.tendies.asked(&t, ask.clone());
+
+    bench.tendies.withdrawn(&t, &ask);
+
+    assert_eq!(bench.state(&t), TendyState::Working { word: "working".to_owned() });
+    assert_eq!(heard.all(), Vec::new());
+}
+
+#[tokio::test]
+async fn the_listing_holds_every_tendy_this_daemon_started_named_for_its_scarf_with_its_state() {
+    let bench = Bench::new(vec![code("lander", Vec::new()), code("pantry", Vec::new())]).await;
+    let lander = bench.start("lander").await;
+    let pantry = bench.start("pantry").await;
+    let ask = AskId::parse("ask-1").unwrap();
+    let since = bench.w.clock.wall();
+    bench.tendies.asked(&pantry, ask.clone());
+
+    let mut listed = bench.tendies.list();
+    listed.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let tendy = |id: TendyId, scarf: &str, state| CodeTendy { id, name: scarf.to_owned(), scarf: ScarfId::parse(scarf).unwrap(), state };
+    assert_eq!(
+        listed,
+        vec![tendy(lander, "lander", TendyState::Working { word: "working".to_owned() }), tendy(pantry, "pantry", TendyState::WaitingOnYou { ask, since })]
+    );
 }
 
 #[tokio::test]

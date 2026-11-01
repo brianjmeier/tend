@@ -6,14 +6,14 @@
 //! run that crashes gets one restart, with the same id and its scarf's store, and a second crash
 //! stops the Tendy for good.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::{join_all, pending};
 use tend_runtime::Runtime;
-use tend_sdk::wire::{ActionId, Answered, AskId, At, GardenId, ScarfId, TendyId, TendyState, closest};
+use tend_sdk::wire::{ActionId, Answered, AskId, At, CodeTendy, GardenId, ScarfId, TendyId, TendyState, closest};
 use tend_sdk::world::Instant;
 use tend_sdk::{
     Answer, Caller, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Roster, RuleId, ScarfBook, SessionId, Value, WorkState, World,
@@ -57,9 +57,12 @@ struct Tendy {
     restarted: bool,
     restarting: Option<At>,
     stopped: Option<At>,
-    waiting: Option<(AskId, At)>,
+    /// Each open ask and when it was raised.
+    asks: BTreeMap<AskId, At>,
     /// The last failure's why, when failures began, and how many runs have failed since.
     outage: Option<(String, At, u32)>,
+    /// The rules whose last run failed: the outage lasts until each has run again without failing.
+    failing: BTreeSet<RuleId>,
     // shortcut: the log keeps every row for the Tendy's life (settled runs write none); cap it once a Tendy fails for weeks.
     log: Vec<LogRow>,
 }
@@ -67,6 +70,18 @@ struct Tendy {
 impl Tendy {
     fn note(&mut self, at: At, kind: LogKind, words: String) {
         self.log.push(LogRow { at, kind, words });
+    }
+
+    /// Stopped, else Restarting, else waiting on its oldest open ask, else Outage, else Working.
+    fn state(&self) -> TendyState {
+        let oldest = self.asks.iter().min_by_key(|(_, since)| **since);
+        match (&self.stopped, &self.restarting, oldest, &self.outage) {
+            (Some(since), ..) => TendyState::Stopped { since: *since },
+            (None, Some(since), ..) => TendyState::Restarting { since: *since },
+            (None, None, Some((ask, since)), _) => TendyState::WaitingOnYou { ask: ask.clone(), since: *since },
+            (None, None, None, Some((cause, since, failed))) => TendyState::Outage { cause: cause.clone(), since: *since, failed: *failed },
+            (None, None, None, None) => TendyState::Working { word: "working".to_owned() },
+        }
     }
 }
 
@@ -112,34 +127,48 @@ impl Tendies {
     }
 
     /// Starts a Tendy wearing the code-only `scarf` on this machine, and answers once its rules
-    /// have heard `Started`.
+    /// have heard `Started`; while one already runs wearing `scarf`, answers that one, as D3 keeps
+    /// one store per scarf.
     ///
     /// # Errors
-    /// `Invalid` for another machine (its own daemon starts it) or a scarf agents wear; `Unknown`
-    /// for a scarf the registry lacks.
+    /// `Invalid` for another machine (its own daemon starts it) or a scarf agents wear; `Unknown`,
+    /// with the closest, for a scarf the registry lacks.
     pub async fn start(&self, scarf: &ScarfId, on: &MachineId) -> Result<TendyId, Refusal> {
         let refused = |kind: RefusalKind, why: String| Err(Refusal { kind, why });
         if *on != self.machine {
             return refused(RefusalKind::Invalid, format!("this daemon runs Tendies on {}, not on {on}", self.machine));
         }
         match self.book.scarf(scarf) {
-            None => return refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf {scarf} is compiled in")),
+            None => {
+                let startable = self.book.scarves().into_iter().filter(|id| self.book.scarf(id).is_some_and(|worn| worn.code_only));
+                let closest = closest(scarf.as_str(), startable.map(ScarfId::as_str));
+                return refused(RefusalKind::Unknown { closest }, format!("no scarf {scarf} is compiled in"));
+            }
             Some(worn) if !worn.code_only => return refused(RefusalKind::Invalid, format!("{scarf} is worn by agents: start it as a session")),
             Some(_) => {}
         }
-        let id = TendyId::parse(format!("t-{}", self.w.ids.mint().as_str())).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
-        let tendy = Tendy {
-            scarf: scarf.clone(),
-            next_tick: self.w.clock.now() + self.every,
-            restarted: false,
-            restarting: None,
-            stopped: None,
-            waiting: None,
-            outage: None,
-            log: Vec::new(),
+        let id = {
+            let mut tendies = self.lock();
+            if let Some((running, _)) = tendies.iter().find(|(_, tendy)| tendy.scarf == *scarf && tendy.stopped.is_none()) {
+                return Ok(running.clone());
+            }
+            let id =
+                TendyId::parse(format!("t-{}", self.w.ids.mint().as_str())).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
+            let started = LogRow { at: self.w.clock.wall(), kind: LogKind::Did, words: format!("started, wearing {scarf}") };
+            let tendy = Tendy {
+                scarf: scarf.clone(),
+                next_tick: self.w.clock.now() + self.every,
+                restarted: false,
+                restarting: None,
+                stopped: None,
+                asks: BTreeMap::new(),
+                outage: None,
+                failing: BTreeSet::new(),
+                log: vec![started],
+            };
+            tendies.insert(id.clone(), tendy);
+            id
         };
-        self.lock().insert(id.clone(), tendy);
-        self.note(&id, LogKind::Did, format!("started, wearing {scarf}"));
         self.started.notify_one();
         self.deliver(&id, Event::Started).await;
         Ok(id)
@@ -147,15 +176,16 @@ impl Tendies {
 
     /// The Tendy's state, none for a Tendy this daemon never started.
     pub fn state(&self, t: &TendyId) -> Option<TendyState> {
-        let tendies = self.lock();
-        let tendy = tendies.get(t)?;
-        Some(match (&tendy.stopped, &tendy.restarting, &tendy.waiting, &tendy.outage) {
-            (Some(since), ..) => TendyState::Stopped { since: *since },
-            (None, Some(since), ..) => TendyState::Restarting { since: *since },
-            (None, None, Some((ask, since)), _) => TendyState::WaitingOnYou { ask: ask.clone(), since: *since },
-            (None, None, None, Some((cause, since, failed))) => TendyState::Outage { cause: cause.clone(), since: *since, failed: *failed },
-            (None, None, None, None) => TendyState::Working { word: "working".to_owned() },
-        })
+        self.lock().get(t).map(Tendy::state)
+    }
+
+    /// Every Tendy this daemon started, stopped ones too, each named for the scarf it wears.
+    pub fn list(&self) -> Vec<CodeTendy> {
+        self.lock()
+            .iter()
+            // shortcut: named by the scarf's id, as no scarf declares a display name yet; take the scarf's own once C5's `Scarf` carries one.
+            .map(|(id, tendy)| CodeTendy { id: id.clone(), name: tendy.scarf.to_string(), scarf: tendy.scarf.clone(), state: tendy.state() })
+            .collect()
     }
 
     /// The Tendy's log rows past the first `from`, oldest first.
@@ -197,23 +227,33 @@ impl Tendies {
         answer
     }
 
-    /// The Tendy raised `ask` (R2 tells it, as D27 raises a Tendy's ask): it waits on the person.
+    /// The Tendy raised `ask` (R2 tells it, as D27 raises a Tendy's ask): it waits on the person
+    /// until each ask it raised is answered or withdrawn.
     pub fn asked(&self, t: &TendyId, ask: AskId) {
         let at = self.w.clock.wall();
         if let Some(tendy) = self.lock().get_mut(t) {
             tendy.note(at, LogKind::Did, format!("asks you ({ask})"));
-            tendy.waiting = Some((ask, at));
+            tendy.asks.insert(ask, at);
+        }
+    }
+
+    /// The Tendy withdrew `ask` (R2 tells it on D27's `Done`): it no longer waits on it.
+    pub fn withdrawn(&self, t: &TendyId, ask: &AskId) {
+        let at = self.w.clock.wall();
+        if let Some(tendy) = self.lock().get_mut(t)
+            && tendy.asks.remove(ask).is_some()
+        {
+            tendy.note(at, LogKind::Did, format!("withdrew {ask}"));
         }
     }
 
     /// The person answered one of the Tendy's asks (R2 wires it from D27): its rules hear it.
     pub async fn answered(&self, t: &TendyId, a: Answered) {
-        if let Some(tendy) = self.lock().get_mut(t)
-            && tendy.waiting.as_ref().is_some_and(|(ask, _)| *ask == a.ask)
-        {
-            tendy.waiting = None;
+        let at = self.w.clock.wall();
+        if let Some(tendy) = self.lock().get_mut(t) {
+            tendy.asks.remove(&a.ask);
+            tendy.note(at, LogKind::Did, format!("you answered {}", a.ask));
         }
-        self.note(t, LogKind::Did, format!("you answered {}", a.ask));
         self.deliver(t, Event::Answered(a)).await;
     }
 
@@ -235,8 +275,9 @@ impl Tendies {
         outcomes
     }
 
-    /// Writes each failure into the Tendy's log and its outage; a run that ends without failing
-    /// ends the outage. Answers the words of a run that crashed, if one did.
+    /// Writes each failure into the Tendy's log and its outage; the outage ends once every rule
+    /// that failed has run again without failing. Answers the words of a run that crashed, if one
+    /// did.
     fn heard(&self, t: &TendyId, kind: EventKind, outcomes: &[(RuleId, Outcome)]) -> Option<String> {
         let now = self.w.clock.wall();
         let mut tendies = self.lock();
@@ -252,11 +293,14 @@ impl Tendies {
                     tendy.note(now, LogKind::Warning, format!("{rule} failed on {kind:?}: {}", refusal.why));
                     let (since, failed) = tendy.outage.take().map_or((now, 0), |(_, since, failed)| (since, failed));
                     tendy.outage = Some((refusal.why.clone(), since, failed.saturating_add(1)));
+                    tendy.failing.insert(rule.clone());
                 }
-                Outcome::Settled | Outcome::Parked(_) => {}
+                Outcome::Settled | Outcome::Parked(_) => {
+                    tendy.failing.remove(rule);
+                }
             }
         }
-        if !outcomes.is_empty() && outcomes.iter().all(|(_, outcome)| matches!(outcome, Outcome::Settled | Outcome::Parked(_))) {
+        if tendy.failing.is_empty() {
             tendy.outage = None;
         }
         crash
