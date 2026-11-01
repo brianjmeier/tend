@@ -125,7 +125,7 @@ fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, Stri
 }
 
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's
-/// data folder, and the variables git and the ssh it runs read for config, keys and the agent.
+/// data folder and what Tend knows of them in a folder of its own there, and the variables git and the ssh it runs read for config, keys and the agent.
 fn git(world: &World, install: &Install) -> Result<Git, String> {
     let path = world.env.var("PATH").ok_or("the daemon has no PATH to find git on")?;
     let program =
@@ -133,5 +133,5 @@ fn git(world: &World, install: &Install) -> Result<Git, String> {
     let env = ["HOME", "PATH", "SSH_AUTH_SOCK"].into_iter().filter_map(|name| world.env.var(name).map(|value| (name.to_owned(), value))).collect();
     // shortcut: no credential helper, so an https remote that asks for credentials is unreachable;
     // name the person's helper here once R2 knows which one they use.
-    Ok(Git { program, clones: install.data_dir.join("clones"), env, credential_helper: None })
+    Ok(Git { program, clones: install.data_dir.join("clones"), state: install.data_dir.join("git"), env, credential_helper: None })
 }

@@ -51,7 +51,7 @@ impl Desk {
     fn repo_with(&self, extra: &[(&str, &str)]) -> impl Repo {
         let mut env: Vec<(String, String)> = PERSON.iter().chain(extra).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         env.push(("HOME".to_owned(), self.base.display().to_string()));
-        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env, credential_helper: None })
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), state: self.base.join("git"), env, credential_helper: None })
     }
 
     fn remote_name(&self) -> Remote {
@@ -349,7 +349,7 @@ impl Desk {
             ("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned()),
             ("HOME".to_owned(), self.base.display().to_string()),
         ];
-        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env, credential_helper: None })
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), state: self.base.join("git"), env, credential_helper: None })
     }
 }
 
@@ -595,7 +595,7 @@ impl Desk {
     fn repo_env(&self, env: &[(&str, &str)]) -> impl Repo {
         let mut env: Vec<(String, String)> = env.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         env.push(("HOME".to_owned(), self.base.display().to_string()));
-        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env, credential_helper: None })
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), state: self.base.join("git"), env, credential_helper: None })
     }
 
     /// A second clone of the remote whose `feature` holds a commit of its own, answered with it.

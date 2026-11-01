@@ -44,7 +44,23 @@ impl GitBench {
     fn adapter_with(&self, extra: &[(&str, &str)]) -> impl Repo + use<> {
         let mut env = self.env();
         env.extend(extra.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        tend_git::repo(self.world.clone(), Git { program: PathBuf::from(GIT), clones: self.dir.path().join("clones"), env, credential_helper: None })
+        let (clones, state) = (self.dir.path().join("clones"), self.state());
+        tend_git::repo(self.world.clone(), Git { program: PathBuf::from(GIT), clones, state, env, credential_helper: None })
+    }
+
+    /// Tend's own folder for what it knows of the clones, apart from them.
+    fn state(&self) -> PathBuf {
+        self.dir.path().join("state")
+    }
+
+    /// Where Tend keeps `clone`'s record.
+    fn record(&self, clone: &Path) -> PathBuf {
+        self.state().join(format!("{}.json", clone.file_name().unwrap().to_string_lossy()))
+    }
+
+    /// The common directory Tend hands git for `repository` (a clone, or Tend's own repository).
+    fn common(&self, repository: &Path) -> PathBuf {
+        self.state().join(format!("{}.common", repository.file_name().unwrap().to_string_lossy()))
     }
 
     /// The git directory git made for the worktree at `at`, as git itself finds it.
@@ -375,7 +391,7 @@ async fn ran_on_a_fake_world(credential_helper: Option<String>, config: &str) ->
     fake.processes.script(GIT, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from(listed), stderr: Bytes::new() }));
     let config_list = Output { exit: Exit::Code(0), stdout: Bytes::from(config.to_owned()), stderr: Bytes::new() };
     fake.processes.script_args(GIT, ["config", "--file", "-", "--null", "--list"], Script::Ends(config_list));
-    let git = Git { program: PathBuf::from(GIT), clones: PathBuf::from("/tend/clones"), env: Vec::new(), credential_helper };
+    let git = Git { program: PathBuf::from(GIT), clones: PathBuf::from("/tend/clones"), state: PathBuf::from("/tend/git"), env: Vec::new(), credential_helper };
     let repo = tend_git::repo(fake.world.clone(), git);
     let at = PathBuf::from("/tend/worktrees/s-1");
     let clone = repo.ensure(&Remote::parse(FAKE_REMOTE).unwrap()).await.unwrap();
@@ -451,10 +467,10 @@ async fn a_clone_makes_its_common_directories_on_the_worlds_files_and_runs_nothi
     let (fake, ran, clone, _) = ran_on_a_fake_world(None, "").await;
 
     assert!(ran.iter().all(|command| command.program == Path::new(GIT)), "{:?}", ran.iter().map(|command| &command.program).collect::<Vec<_>>());
-    let common = PathBuf::from(format!("{}.common", clone.display()));
-    assert!(fake.files.is_symlink(&common.join("worktrees")).await.unwrap());
-    assert_eq!(fake.files.list(&common.join("refs")).await.unwrap(), Vec::<PathBuf>::new());
-    assert_eq!(fake.files.list(&PathBuf::from(format!("{}.remote.common/refs", clone.display()))).await.unwrap(), Vec::<PathBuf>::new());
+    let common = |suffix: &str| PathBuf::from(format!("/tend/git/{}{suffix}", clone.file_name().unwrap().to_string_lossy()));
+    assert!(fake.files.is_symlink(&common(".common").join("worktrees")).await.unwrap());
+    assert_eq!(fake.files.list(&common(".common").join("refs")).await.unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(fake.files.list(&common(".remote.common").join("refs")).await.unwrap(), Vec::<PathBuf>::new());
 }
 
 // A contract pin: with the repository's config unread, a command that names `origin` and one that
@@ -564,7 +580,7 @@ async fn a_clone_recorded_as_another_repositorys_is_refused_naming_its_folder() 
     let ours = repo.ensure(&bench.remote()).await.unwrap();
     let theirs = repo.ensure(&Remote::parse(&other.display().to_string()).unwrap()).await.unwrap();
     // What two repositories whose names collide would leave: our folder recorded as theirs.
-    std::fs::copy(theirs.0.with_extension("json"), ours.0.with_extension("json")).unwrap();
+    std::fs::copy(bench.record(&theirs.0), bench.record(&ours.0)).unwrap();
 
     let reused = repo.ensure(&bench.remote()).await;
 
@@ -771,10 +787,8 @@ async fn a_config_or_any_other_file_planted_in_a_common_directory_is_refused_nam
     let before = bench.commit(&at).await;
     let (planted, decoy) = (bench.tripwire("planted").display().to_string(), bench.bare("decoy.git").await);
     let config = format!("[credential]\n\thelper = !{planted}\n[url \"{}\"]\n\tpushInsteadOf = {}\n", decoy.display(), bench.served().display());
-    let common = |repository: &Path| PathBuf::from(format!("{}.common", repository.display()));
-    let (clone_common, remote_common) = (common(&clone.0), common(&clone.0.with_extension("remote")));
+    let (clone_common, remote_common) = (bench.common(&clone.0), bench.common(&clone.0.with_extension("remote")));
 
-    // As a session can, by the path beside the clone its worktree's `.git` leads to.
     for (folder, name) in [(&clone_common, "config"), (&remote_common, "config"), (&clone_common, "packed-refs"), (&remote_common, "worktrees")] {
         let planted = folder.join(name);
         std::fs::write(&planted, &config).unwrap();
@@ -807,8 +821,7 @@ async fn a_folder_in_place_of_the_worktrees_link_or_a_link_beside_tends_own_repo
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
-    let common = |repository: &Path| PathBuf::from(format!("{}.common", repository.display()));
-    let (clone_link, remote_link) = (common(&clone.0).join("worktrees"), common(&clone.0.with_extension("remote")).join("worktrees"));
+    let (clone_link, remote_link) = (bench.common(&clone.0).join("worktrees"), bench.common(&clone.0.with_extension("remote")).join("worktrees"));
     let target = std::fs::read_link(&clone_link).unwrap();
     let named = |answer: &Result<(), RepoFault>, planted: &Path| matches!(answer, Err(RepoFault::Refused(why)) if why.contains(&planted.display().to_string()));
 
@@ -831,7 +844,7 @@ async fn a_file_in_place_of_a_common_directory_is_refused_naming_it_and_runs_not
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
     let planted = bench.tripwire("planted").display().to_string();
-    let common = PathBuf::from(format!("{}.common", clone.0.display()));
+    let common = bench.common(&clone.0);
     std::fs::remove_dir_all(&common).unwrap();
     std::fs::write(&common, format!("[core]\n\tfsmonitor = {planted}\n")).unwrap();
 
@@ -842,14 +855,13 @@ async fn a_file_in_place_of_a_common_directory_is_refused_naming_it_and_runs_not
 }
 
 // A clone that is gone holds nothing planted: its worktree's commands answer `Missing`, as D15's
-// release reads it, never a refusal.
+// release reads it, never a refusal, though Tend still keeps its record and common directory.
 #[tokio::test]
-async fn a_clone_gone_from_under_tend_with_its_common_directory_answers_missing() {
+async fn a_clone_gone_from_under_tend_answers_missing() {
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
     std::fs::remove_dir_all(&clone.0).unwrap();
-    std::fs::remove_dir_all(format!("{}.common", clone.0.display())).unwrap();
 
     let removed = repo.remove_worktree(&at).await;
 
@@ -862,7 +874,7 @@ async fn a_record_that_cannot_be_read_is_refused_naming_it_never_read_as_no_reco
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
-    let record = clone.0.with_extension("json");
+    let record = bench.record(&clone.0);
     std::fs::remove_file(&record).unwrap();
     std::fs::create_dir(&record).unwrap();
 
@@ -894,9 +906,8 @@ async fn a_record_naming_a_remote_that_starts_with_a_dash_is_refused_naming_it_a
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
     bench.commit(&at).await;
     let planted = format!("--upload-pack={}", bench.tripwire("planted").display());
-    let record = clone.0.with_extension("json");
+    let record = bench.record(&clone.0);
     let kept = std::fs::read_to_string(&record).unwrap();
-    // As a session can, by the path beside the clone.
     std::fs::write(&record, kept.replace(&bench.served().display().to_string(), &planted)).unwrap();
 
     let answers = [
@@ -911,4 +922,98 @@ async fn a_record_naming_a_remote_that_starts_with_a_dash_is_refused_naming_it_a
     }
     assert!(!bench.tripped("planted"), "the planted program ran");
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+}
+
+// traces: P6 keep "What git is pointed at lives where no session writes"
+#[tokio::test]
+async fn a_record_and_common_directories_a_session_plants_beside_its_clone_are_never_read() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let made = bench.commit(&at).await;
+    let (planted, decoy) = (bench.tripwire("planted").display().to_string(), bench.bare("decoy.git").await);
+    let config = format!("[credential]\n\thelper = !{planted}\n[url \"{}\"]\n\tpushInsteadOf = {}\n", decoy.display(), bench.served().display());
+    // As a session can, by the path its worktree's `.git` leads to: beside the clone.
+    for repository in [clone.0.clone(), clone.0.with_extension("remote")] {
+        let beside = PathBuf::from(format!("{}.common", repository.display()));
+        std::fs::create_dir_all(beside.join("refs")).unwrap();
+        std::fs::write(beside.join("config"), &config).unwrap();
+    }
+    std::fs::write(clone.0.with_extension("json"), format!("{{\"origin\":\"{}\",\"worktrees\":[]}}", decoy.display())).unwrap();
+
+    let ensured = repo.ensure(&bench.remote()).await;
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+    let unpushed = repo.unpushed(&at).await;
+    let listed = repo.clones().await;
+
+    assert_eq!(ensured, Ok(clone.clone()));
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(unpushed, Ok(Vec::new()));
+    assert_eq!(listed, Ok(vec![(bench.remote(), clone)]));
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
+    assert!(!bench.tripped("planted"), "a program the planted config names ran");
+    assert_eq!(bench.git(&decoy, &["for-each-ref", "--format=%(refname)"]).await, "refs/heads/main", "something reached the decoy");
+}
+
+// traces: P6 keep "a record is used only when its remote names that very clone"
+#[tokio::test]
+async fn a_record_whose_remote_does_not_name_its_clone_is_refused_naming_it_and_nothing_reaches_that_remote() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    bench.commit(&at).await;
+    let other = bench.bare("other.git").await.display().to_string();
+    let record = bench.record(&clone.0);
+    let kept = std::fs::read_to_string(&record).unwrap();
+    std::fs::write(&record, kept.replace(&bench.served().display().to_string(), &other)).unwrap();
+
+    let answers = [
+        repo.push(&at, &to("refs/heads/feature")).await,
+        repo.unpushed(&at).await.map(|_| ()),
+        repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
+        repo.clones().await.map(|_| ()),
+        repo.ensure(&bench.remote()).await.map(|_| ()),
+    ];
+
+    let named = |why: &str| why.contains(&record.display().to_string()) && why.contains(&other);
+    for answer in answers {
+        assert!(matches!(&answer, Err(RepoFault::Refused(why)) if named(why)), "{answer:?}");
+    }
+    assert_eq!(bench.holds(Path::new(&other), "refs/heads/feature").await, None);
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+}
+
+// traces: P6 keep "The common directory's `worktrees` link is used only when it points exactly at its clone's `worktrees` folder"
+#[tokio::test]
+async fn a_worktrees_link_pointing_anywhere_but_its_clones_worktrees_folder_is_refused_naming_it() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let before = bench.commit(&at).await;
+    let other = bench.bare("other.git").await;
+    let theirs = repo.ensure(&Remote::parse(&other.display().to_string()).unwrap()).await.unwrap();
+    let elsewhere = bench.path("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let link = bench.common(&clone.0).join("worktrees");
+
+    for target in [theirs.0.join("worktrees"), elsewhere, clone.0.clone()] {
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        let answers = [
+            repo.push(&at, &to("refs/heads/feature")).await,
+            repo.unpushed(&at).await.map(|_| ()),
+            repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
+            repo.add_worktree(&clone, &Branch::parse("second").unwrap(), &bench.path("s-2")).await,
+        ];
+
+        let led = std::fs::canonicalize(&target).unwrap().display().to_string();
+        let named = |why: &str| why.contains(&link.display().to_string()) && why.contains(&led);
+        for answer in answers {
+            assert!(matches!(&answer, Err(RepoFault::Refused(why)) if named(why)), "{}: {answer:?}", target.display());
+        }
+    }
+    assert_eq!(bench.holds(&clone.0, "refs/heads/feature").await, Some(before.to_string()));
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+    assert!(!bench.path("s-2").exists(), "a worktree was added through a link Tend did not make");
 }

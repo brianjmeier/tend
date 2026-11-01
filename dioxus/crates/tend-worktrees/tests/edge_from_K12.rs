@@ -171,7 +171,8 @@ impl Bench {
         let root = self.path("tendies");
         std::fs::create_dir_all(&clones).expect("a clones folder");
         std::fs::create_dir_all(&root).expect("a root folder");
-        let git: Arc<dyn Repo> = Arc::new(repo(World::real(), Git { program: PathBuf::from(GIT), clones, env: self.env(), credential_helper: None }));
+        let git: Arc<dyn Repo> =
+            Arc::new(repo(World::real(), Git { program: PathBuf::from(GIT), clones, state: self.path("state"), env: self.env(), credential_helper: None }));
         let worktrees = Worktrees::new(git.clone(), Root::parse(&root).expect("a root"));
         (git, worktrees)
     }

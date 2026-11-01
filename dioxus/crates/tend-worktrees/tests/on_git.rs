@@ -26,7 +26,13 @@ impl Bench {
         let world = World::real();
         // Named without a leading dot: the root under it must have no dot-folder segment.
         let dir = tempfile::Builder::new().prefix("tend-worktrees-").tempdir().unwrap();
-        let git = Git { program: PathBuf::from(GIT), clones: dir.path().join("clones"), env: env(dir.path()), credential_helper: None };
+        let git = Git {
+            program: PathBuf::from(GIT),
+            clones: dir.path().join("clones"),
+            state: dir.path().join("git"),
+            env: env(dir.path()),
+            credential_helper: None,
+        };
         let repo: Arc<dyn Repo> = Arc::new(tend_git::repo(world.clone(), git));
         let worktrees = Worktrees::new(repo.clone(), Root::parse(&dir.path().join("worktrees")).unwrap());
         let bench = Bench { world, dir, repo, worktrees };

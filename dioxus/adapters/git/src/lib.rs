@@ -3,12 +3,13 @@
 //! beside it (`<clone>.remote`) reaches the remote: it fetches branches to `refs/remotes/origin/*`
 //! and Tend's refs to `refs/remotes/origin-tend/*`, so a commit any ref of the remote holds,
 //! archive refs included, never reads as unpushed, and the clone borrows what it fetched. No
-//! worktree shares its config, so nothing an agent's `git config` writes reaches the remote. Beside
-//! each clone, outside every repository, its record (`<clone>.json`) keeps the remote it clones and
-//! each worktree Tend added to it: what is held and where is read from there, never back from the
-//! repository. Every git command goes through one runner, which names the repository itself and
-//! hands git, on the command line, only the entries of that repository's config it checked: git's
-//! common directory is Tend's own folder beside the repository (`<repository>.common`), which holds
+//! worktree shares its config, so nothing an agent's `git config` writes reaches the remote. In
+//! Tend's own folder (`Git::state`), where no session writes, each clone's record
+//! (`<clone name>.json`) keeps the remote it clones and each worktree Tend added to it: what is held
+//! and where is read from there, never back from the repository, and only while the remote recorded
+//! names that clone. Every git command goes through one runner, which names the repository itself
+//! and hands git, on the command line, only the entries of that repository's config it checked:
+//! git's common directory is Tend's own folder there too (`<repository name>.common`), which holds
 //! no config, so the repository's own config file is never read. The only `git push` in Tend runs
 //! from Tend's own repository, to the URL Tend recorded, and the only squash is here.
 
@@ -22,7 +23,8 @@ use sha2::{Digest, Sha256};
 use tend_repo::{BoxFuture, Branch, CommitId, Push, Remote, Repo, RepoDir, RepoFault};
 use tend_world::{Bytes, Command, Exit, World};
 
-/// How this machine runs git: the program, the folder the clones live in, the whole environment
+/// How this machine runs git: the program, the folder the clones live in, Tend's own folder for
+/// what it knows of them (apart from the clones, where no session writes), the whole environment
 /// git gets (the child inherits nothing): `HOME` for ssh's keys, `SSH_AUTH_SOCK` for an agent, and
 /// whatever else the remotes need; and the one credential helper git asks for the person's
 /// credentials, as `credential.helper` takes it, or none. No config file of the person's is read.
@@ -30,6 +32,7 @@ use tend_world::{Bytes, Command, Exit, World};
 pub struct Git {
     pub program: PathBuf,
     pub clones: PathBuf,
+    pub state: PathBuf,
     pub env: Vec<(String, String)>,
     pub credential_helper: Option<String>,
 }
@@ -122,21 +125,8 @@ fn clone_name(r: &Remote) -> String {
     format!("{}-{:x}", if readable.is_empty() { "repo" } else { &readable }, Sha256::digest(r.as_str()))
 }
 
-fn record_of(clone: &Path) -> PathBuf {
-    clone.with_extension("json")
-}
-
 fn remote_of(clone: &Path) -> PathBuf {
     clone.with_extension("remote")
-}
-
-/// The common directory git is handed for `repository`: an empty `refs` and, for a clone, its
-/// `worktrees` linked in, so git finds the worktrees there while its refs and objects stay the
-/// repository's own and no config is read.
-fn common_of(repository: &Path) -> PathBuf {
-    let mut common = repository.as_os_str().to_owned();
-    common.push(".common");
-    PathBuf::from(common)
 }
 
 /// Files that would have git read refs or config from somewhere Tend did not name.
@@ -165,6 +155,25 @@ fn allowed(key: &str, value: &str, origin: &str) -> bool {
 }
 
 impl GitRepo {
+    /// What Tend keeps for `repository` (a clone, or Tend's own repository beside it) in its own
+    /// folder: `<name><suffix>`.
+    fn kept(&self, repository: &Path, suffix: &str) -> PathBuf {
+        let mut name = repository.file_name().unwrap_or_default().to_owned();
+        name.push(suffix);
+        self.git.state.join(name)
+    }
+
+    fn record_of(&self, clone: &Path) -> PathBuf {
+        self.kept(clone, ".json")
+    }
+
+    /// The common directory git is handed for `repository`: an empty `refs` and, for a clone, its
+    /// `worktrees` linked in, so git finds the worktrees there while its refs and objects stay the
+    /// repository's own and no config is read.
+    fn common_of(&self, repository: &Path) -> PathBuf {
+        self.kept(repository, ".common")
+    }
+
     async fn run(&self, at: At<'_>, args: &[&str]) -> Result<Ran, RepoFault> {
         self.run_with(at, &[], args).await
     }
@@ -221,7 +230,7 @@ impl GitRepo {
         let mut command = self
             .git(&entries, args)
             .env("GIT_DIR", arg(&dir))
-            .env("GIT_COMMON_DIR", arg(&common_of(&dir)))
+            .env("GIT_COMMON_DIR", arg(&self.common_of(&dir)))
             .env("GIT_OBJECT_DIRECTORY", arg(&dir.join("objects")));
         match at {
             At::Borrowing(_) => command = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", arg(&clone.join("objects"))),
@@ -256,23 +265,22 @@ impl GitRepo {
                 _ => return Err(RepoFault::Refused(format!("{} holds a {planted}, which Tend never writes and runs no git with", repository.display()))),
             }
         }
-        let common = common_of(repository);
+        let common = self.common_of(repository);
         let common = match self.w.files.list(&common).await {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
             listed => listed.map_err(|error| RepoFault::Refused(format!("{} cannot be listed: {error}", common.display())))?,
         };
         for entry in common {
             let linked = self.w.files.is_symlink(&entry).await.map_err(refused)?;
-            let kept = match entry.file_name().and_then(|name| name.to_str()) {
-                Some("refs") => !linked,
-                Some("worktrees") => linked && repository == clone,
-                _ => false,
-            };
-            if !kept {
-                return Err(RepoFault::Refused(format!(
-                    "{} is not Tend's: the common directory git is handed holds only its refs folder and worktrees link",
-                    entry.display()
-                )));
+            match entry.file_name().and_then(|name| name.to_str()) {
+                Some("refs") if !linked => {}
+                Some("worktrees") if linked && repository == clone => self.leads_home(clone, &entry).await?,
+                _ => {
+                    return Err(RepoFault::Refused(format!(
+                        "{} is not Tend's: the common directory git is handed holds only its refs folder and worktrees link",
+                        entry.display()
+                    )));
+                }
             }
         }
         let config = match self.w.files.read(&repository.join("config")).await {
@@ -294,6 +302,21 @@ impl GitRepo {
             None => (entry, "", entry.to_owned()),
         });
         Ok(entries.filter(|(key, value, _)| allowed(key, value, &origin)).map(|(.., entry)| entry).collect())
+    }
+
+    /// The `worktrees` link at `link` leads to `clone`'s own `worktrees` folder and nowhere else.
+    async fn leads_home(&self, clone: &Path, link: &Path) -> Result<(), RepoFault> {
+        let home = match self.w.files.canonicalize(clone).await {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(RepoFault::Missing(clone.to_path_buf())),
+            found => found.map_err(refused)?.join("worktrees"),
+        };
+        match self.w.files.canonicalize(link).await {
+            Ok(target) if target == home => Ok(()),
+            led => {
+                let to = led.map_or_else(|error| format!("nowhere ({error})"), |target| target.display().to_string());
+                Err(RepoFault::Refused(format!("{} leads to {to}, not to {}", link.display(), home.display())))
+            }
+        }
     }
 
     /// Runs `args`, which reach the remote, once git would reach `origin` at that same address to
@@ -329,33 +352,35 @@ impl GitRepo {
         Ok(ran.ok.then_some(ran.stdout))
     }
 
-    /// The record kept beside `clone`, its origin parsed again, as anyone could have written it.
+    /// `clone`'s record, its origin parsed again, and used only when that origin's clone is `clone`.
     async fn record(&self, clone: &Path) -> Result<Option<Record>, RepoFault> {
-        let file = record_of(clone);
+        let file = self.record_of(clone);
         let unread = |error: &dyn std::fmt::Display| RepoFault::Refused(format!("the record at {} does not read: {error}", file.display()));
         let record: Record = match self.w.files.read(&file).await {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             read => serde_json::from_slice(&read.map_err(|error| unread(&error))?).map_err(|error| unread(&error))?,
         };
         match Remote::parse(&record.origin) {
-            Ok(_) => Ok(Some(record)),
+            Ok(origin) if clone.file_name() == Some(clone_name(&origin).as_ref()) => Ok(Some(record)),
+            Ok(_) => Err(RepoFault::Refused(format!("the record at {} names {}, whose clone is not {}", file.display(), record.origin, clone.display()))),
             Err(error) => Err(RepoFault::Refused(format!("the record at {} names no repository Tend runs git on: {error}", file.display()))),
         }
     }
 
     async fn save(&self, clone: &Path, record: &Record) -> Result<(), RepoFault> {
         let bytes = serde_json::to_vec(record).map_err(refused)?;
-        self.w.files.write_atomic(&record_of(clone), Bytes::from(bytes)).await.map_err(refused)
+        self.w.files.write_atomic(&self.record_of(clone), Bytes::from(bytes)).await.map_err(refused)
     }
 
     /// Every clone with its record.
     async fn recorded(&self) -> Result<Vec<(PathBuf, Record)>, RepoFault> {
-        let entries = match self.w.files.list(&self.git.clones).await {
+        let entries = match self.w.files.list(&self.git.state).await {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
             listed => listed.map_err(refused)?,
         };
         let mut clones = Vec::new();
-        for clone in entries.iter().filter(|entry| entry.extension().is_some_and(|ext| ext == "json")).map(|entry| entry.with_extension("")) {
+        let names = entries.iter().filter(|entry| entry.extension().is_some_and(|ext| ext == "json")).filter_map(|entry| entry.file_stem());
+        for clone in names.map(|name| self.git.clones.join(name)) {
             if let Some(record) = self.record(&clone).await? {
                 clones.push((clone, record));
             }
@@ -389,15 +414,11 @@ impl GitRepo {
         let dir = self.git.clones.join(clone_name(r));
         {
             let _held = self.records.lock().await;
-            match self.record(&dir).await? {
-                Some(record) if record.origin != r.as_str() => {
-                    return Err(RepoFault::Refused(format!("the clone at {} is recorded as {}'s, not {r}'s", dir.display(), record.origin)));
-                }
-                Some(_) => {}
-                None => self.save(&dir, &Record { origin: r.as_str().to_owned(), worktrees: Vec::new() }).await?,
+            if self.record(&dir).await?.is_none() {
+                self.save(&dir, &Record { origin: r.as_str().to_owned(), worktrees: Vec::new() }).await?;
             }
         }
-        let (remote, common, worktrees) = (remote_of(&dir), common_of(&dir), dir.join("worktrees"));
+        let (remote, common, worktrees) = (remote_of(&dir), self.common_of(&dir), dir.join("worktrees"));
         // The link is made last, so a clone half-made is made again.
         if !self.w.files.is_symlink(&common.join("worktrees")).await.map_err(refused)? {
             self.make(self.git(&[], &["init", "--quiet", "--bare", &arg(&dir)])).await?;
@@ -409,7 +430,7 @@ impl GitRepo {
             self.make(self.git(&[], &["config", "--file", &config, "--", "remote.origin.url", r.as_str()])).await?;
             self.make(self.git(&[], &["config", "--file", &config, "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"])).await?;
             self.make(self.git(&[], &["config", "--file", &config, "--add", "remote.origin.fetch", "+refs/tend/*:refs/remotes/origin-tend/*"])).await?;
-            for folder in [common.join("refs"), common_of(&remote).join("refs"), worktrees.clone()] {
+            for folder in [common.join("refs"), self.common_of(&remote).join("refs"), worktrees.clone()] {
                 self.w.files.create_dir_all(&folder).await.map_err(refused)?;
             }
             self.w.files.symlink(&worktrees, &common.join("worktrees")).await.map_err(refused)?;
