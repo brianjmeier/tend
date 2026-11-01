@@ -21,6 +21,15 @@ use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{Answer, Ask, AskId, AskOption, Asker, GardenId, Hand, Question, Refusal, RefusalKind, ScarfId, TendyId, Wait, WorkState};
 use tokio::sync::{mpsc, watch};
 
+/// Raises `ask` as the hand its `from` names, as R2 hands on its caller.
+fn raised(asks: &Asks, ask: Ask) -> AskId {
+    let by = match &ask.from {
+        Asker::Session(s) => Hand::Session(s.clone()),
+        Asker::Tendy(t) => Hand::Tendy(t.clone()),
+    };
+    asks.raise(&by, ask).unwrap()
+}
+
 fn id(text: &str) -> SessionId {
     SessionId::parse(text).unwrap()
 }
@@ -110,15 +119,18 @@ impl Daemon {
     fn raise(&self, ask: &str, from: &SessionId) -> AskId {
         let now = self.fake.clock.wall();
         let option = |label: &str| AskOption { label: label.to_owned(), consequence: "none".to_owned(), lean: false, whole: None };
-        self.asks.raise(Ask {
-            id: ask_id(ask),
-            from: Asker::Session(from.clone()),
-            context: "choosing where the cache lives".to_owned(),
-            questions: vec![Question { question: "Where does the cache live?".to_owned(), options: vec![option("Memory"), option("Disk")] }],
-            wait: Wait::Blocks,
-            raised_at: now,
-            answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
-        })
+        raised(
+            &self.asks,
+            Ask {
+                id: ask_id(ask),
+                from: Asker::Session(from.clone()),
+                context: "choosing where the cache lives".to_owned(),
+                questions: vec![Question { question: "Where does the cache live?".to_owned(), options: vec![option("Memory"), option("Disk")] }],
+                wait: Wait::Blocks,
+                raised_at: now,
+                answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
+            },
+        )
     }
 
     async fn answer(&self, ask: &AskId, value: &str, by: Hand) -> Answer {

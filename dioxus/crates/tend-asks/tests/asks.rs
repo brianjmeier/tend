@@ -24,6 +24,15 @@ use tend_wire::next::{
 };
 use tokio::sync::{mpsc, watch};
 
+/// Raises `ask` as the hand its `from` names, as R2 hands on its caller.
+fn raised(asks: &Asks, ask: Ask) -> AskId {
+    let by = match &ask.from {
+        Asker::Session(s) => Hand::Session(s.clone()),
+        Asker::Tendy(t) => Hand::Tendy(t.clone()),
+    };
+    asks.raise(&by, ask).unwrap()
+}
+
 fn id(text: &str) -> SessionId {
     SessionId::parse(text).unwrap()
 }
@@ -169,7 +178,7 @@ fn why(answer: &Answer) -> &str {
 async fn the_persons_answer_reaches_the_asking_session_once_undo_has_passed_stamped_by_the_person() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
 
     let answer = d.answer("ask-1", "Files", Hand::Person).await;
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
@@ -188,7 +197,7 @@ async fn an_answer_a_tendy_gives_for_the_person_is_stamped_by_that_tendy() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
     let home = d.session("s-home").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
 
     let answer = d.answer("ask-1", "Files", Hand::Session(home)).await;
     d.pass(UNDO).await;
@@ -203,7 +212,7 @@ async fn an_answer_a_tendy_gives_for_the_person_is_stamped_by_that_tendy() {
 async fn an_ask_answered_says_how_long_undo_lasts() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
     let now = d.fake.clock.wall();
 
     let answer = d.answer("ask-1", "Files", Hand::Person).await;
@@ -220,7 +229,7 @@ async fn an_ask_answered_says_how_long_undo_lasts() {
 async fn an_answer_undone_in_time_never_reaches_the_asker_and_the_ask_is_open_again() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
     d.answer("ask-1", "Files", Hand::Person).await;
 
     d.pass(UNDO / 2).await;
@@ -240,7 +249,7 @@ async fn an_answer_undone_in_time_never_reaches_the_asker_and_the_ask_is_open_ag
 async fn an_answer_undone_and_given_again_waits_out_its_own_undo() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
     d.answer("ask-1", "Files", Hand::Person).await;
 
     d.pass(UNDO / 2).await;
@@ -258,7 +267,7 @@ async fn an_answer_undone_and_given_again_waits_out_its_own_undo() {
 async fn undo_is_over_the_moment_its_time_is_up() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
     d.answer("ask-1", "Files", Hand::Person).await;
 
     d.fake.clock.advance(UNDO);
@@ -274,7 +283,7 @@ async fn undo_is_over_the_moment_its_time_is_up() {
 async fn an_answered_ask_stays_answered_whoever_presses_after_it() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
     d.answer("ask-1", "Files", Hand::Person).await;
 
     let again = d.answer("ask-1", "Postgres", Hand::Person).await;
@@ -297,8 +306,8 @@ async fn only_the_raiser_withdraws_its_ask_an_agent_its_own_and_a_code_tendy_its
     let asker = d.session("s-asker").await;
     let other = d.session("s-other").await;
     let tendy = TendyId::parse("pantry").unwrap();
-    d.asks.raise(d.ask("ask-agent", Asker::Session(asker.clone())));
-    d.asks.raise(d.ask("ask-rule", Asker::Tendy(tendy.clone())));
+    raised(&d.asks, d.ask("ask-agent", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-rule", Asker::Tendy(tendy.clone())));
 
     let by_other = d.asks.withdraw(&ask_id("ask-agent"), "done".to_owned(), &Hand::Session(other));
     let by_person = d.asks.withdraw(&ask_id("ask-agent"), "done".to_owned(), &Hand::Person);
@@ -321,7 +330,7 @@ async fn a_withdrawn_ask_leaves_the_open_asks_settled_by_its_asker_with_why_and_
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
     d.session("s-other").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
     let before = d.program.deliveries().len();
 
     let withdrawn = d.asks.withdraw(&ask_id("ask-1"), "the tests chose for me".to_owned(), &Hand::Session(asker));
@@ -339,7 +348,7 @@ async fn a_withdrawn_ask_leaves_the_open_asks_settled_by_its_asker_with_why_and_
 async fn a_withdrawal_says_why() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
 
     let withdrawn = d.asks.withdraw(&ask_id("ask-1"), "  ".to_owned(), &Hand::Session(asker));
 
@@ -358,9 +367,9 @@ async fn an_ask_whose_option_label_and_consequence_run_past_their_caps_is_raised
     let mut ask = d.ask("ask-1", Asker::Session(asker));
     ask.questions[0].options.push(option(&label, &consequence));
 
-    let raised = d.asks.raise(ask);
+    let clipped = raised(&d.asks, ask);
 
-    assert_eq!(raised, ask_id("ask-1"), "a capped field never refuses the ask");
+    assert_eq!(clipped, ask_id("ask-1"), "a capped field never refuses the ask");
     let shown = d.asks.here().remove(0).questions.remove(0).options.remove(2);
     assert_eq!(shown.label.chars().count(), LABEL_CAP);
     assert_eq!(shown.consequence.chars().count(), CONSEQUENCE_CAP);
@@ -369,7 +378,7 @@ async fn an_ask_whose_option_label_and_consequence_run_past_their_caps_is_raised
     assert_eq!((whole.label, whole.consequence), (label.clone(), consequence));
     let mut ask = d.ask("ask-2", Asker::Session(id("s-asker")));
     ask.questions[0].options = vec![option(&label, "short")];
-    d.asks.raise(ask);
+    raised(&d.asks, ask);
     let one_cut = d.asks.here().remove(1).questions.remove(0).options.remove(0);
     assert_eq!(one_cut.whole.map(|whole| whole.consequence), Some("short".to_owned()), "one cut field keeps both whole");
     let short = d.asks.here().remove(0).questions.remove(0).options.remove(0);
@@ -381,7 +390,7 @@ async fn an_ask_whose_option_label_and_consequence_run_past_their_caps_is_raised
 async fn an_answer_to_an_ask_whose_asker_has_ended_is_refused_naming_it_and_the_ask_is_open_no_more() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
 
     d.roster.remove(&asker);
     let answer = d.answer("ask-1", "Files", Hand::Person).await;
@@ -395,7 +404,7 @@ async fn an_answer_to_an_ask_whose_asker_has_ended_is_refused_naming_it_and_the_
 async fn an_answer_with_a_value_short_is_refused() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
 
     let none = d.asks.answer(&ask_id("ask-1"), AnswerBody { values: Vec::new() }, Hand::Person).await;
     let blank = d.answer("ask-1", " ", Hand::Person).await;
@@ -409,7 +418,7 @@ async fn an_answer_with_a_value_short_is_refused() {
 async fn an_asker_answers_its_own_ask_by_withdrawing_it_and_tend_answers_none() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
 
     let own = d.answer("ask-1", "Files", Hand::Session(asker)).await;
     let tend = d.answer("ask-1", "Files", Hand::Tend).await;
@@ -422,7 +431,7 @@ async fn an_asker_answers_its_own_ask_by_withdrawing_it_and_tend_answers_none() 
 async fn an_ask_nobody_raised_is_unknown_naming_the_closest_open_ones() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    d.asks.raise(d.ask("ask-refunds", Asker::Session(asker)));
+    raised(&d.asks, d.ask("ask-refunds", Asker::Session(asker)));
 
     let answer = d.answer("ask-refund", "Files", Hand::Person).await;
 
@@ -434,7 +443,7 @@ async fn an_ask_nobody_raised_is_unknown_naming_the_closest_open_ones() {
 async fn a_code_tendys_ask_is_answered_to_its_rules() {
     let mut d = Daemon::new("home");
     let tendy = TendyId::parse("pantry").unwrap();
-    d.asks.raise(d.ask("ask-1", Asker::Tendy(tendy.clone())));
+    raised(&d.asks, d.ask("ask-1", Asker::Tendy(tendy.clone())));
 
     d.answer("ask-1", "Files", Hand::Person).await;
     assert!(d.tendies.try_recv().is_err(), "nothing goes while Undo lasts");
@@ -447,19 +456,34 @@ async fn a_code_tendys_ask_is_answered_to_its_rules() {
 }
 
 #[tokio::test]
-async fn an_ask_past_its_answer_by_is_still_open_and_answerable_and_raising_it_again_keeps_one() {
+async fn an_ask_past_its_answer_by_is_still_open_and_answerable() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
-    let ask = d.ask("ask-1", Asker::Session(asker));
-    d.asks.raise(ask.clone());
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
 
     d.pass(Duration::from_secs(3600 * 3)).await;
-    d.asks.raise(ask);
-    assert_eq!(d.open_here(), vec![ask_id("ask-1")], "answer_by informs only, and an ask is raised once");
+    assert_eq!(d.open_here(), vec![ask_id("ask-1")], "answer_by informs only");
     assert_eq!(d.program.deliveries().len(), 0, "nobody is told its time passed");
 
     let answer = d.answer("ask-1", "Files", Hand::Person).await;
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
+}
+
+// traces: D27 keep "An ask's asker is the caller, never what the ask says"
+#[tokio::test]
+async fn an_ask_is_its_callers_whatever_it_names_and_an_id_already_held_is_never_taken_over() {
+    let d = Daemon::new("home");
+    let (asker, other) = (d.session("s-asker").await, d.session("s-other").await);
+
+    let raised = d.asks.raise(&Hand::Session(asker.clone()), d.ask("ask-1", Asker::Session(other.clone())));
+    let taken_over = d.asks.raise(&Hand::Session(other.clone()), d.ask("ask-1", Asker::Session(other.clone())));
+    let by_person = d.asks.raise(&Hand::Person, d.ask("ask-2", Asker::Session(asker.clone())));
+
+    assert_eq!(raised, Ok(ask_id("ask-1")));
+    assert!(matches!(taken_over, Err(Refusal { kind: RefusalKind::Denied, .. })), "{taken_over:?}");
+    assert!(matches!(by_person, Err(Refusal { kind: RefusalKind::Denied, .. })), "{by_person:?}");
+    let open = d.asks.here();
+    assert_eq!(open.iter().map(|ask| (ask.id.clone(), ask.from.clone())).collect::<Vec<_>>(), vec![(ask_id("ask-1"), Asker::Session(asker))]);
 }
 
 /// The far daemon as R2 serves it: `asks.open` reads its own asks.
@@ -503,10 +527,10 @@ async fn open_asks_come_from_every_machine_and_a_down_machine_shows_its_fault_be
     let devbox = Daemon::new("devbox");
     let laptop = Daemon::new("laptop");
     let far_asker = devbox.session("s-far").await;
-    devbox.asks.raise(devbox.ask("ask-far", Asker::Session(far_asker)));
+    raised(&devbox.asks, devbox.ask("ask-far", Asker::Session(far_asker)));
     let home = linked(&[&devbox, &laptop], Some(("laptop", LinkFault::SignedOut))).await;
     let near = home.session("s-near").await;
-    home.asks.raise(home.ask("ask-near", Asker::Session(near)));
+    raised(&home.asks, home.ask("ask-near", Asker::Session(near)));
 
     let open = home.asks.open().await;
 

@@ -1786,6 +1786,7 @@ pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn 
 - Ports: `C:473-602`, `D/sessions/session-asks.ts:42`, `sign-in-asks.ts:37`, `open-asks.ts`, `packages/protocol/src/open-asks-wire.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, dec-answer-by, dec-undo
 - Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
 - Must keep: An ask field with a display cap (an option's label, its consequence) is clipped at a character boundary by its constructor, the full text kept in the option's `whole` (C2); a capped field never refuses the ask (reports 100, 101).
+- Must keep: An ask's asker is the caller, never what the ask says: `raise` takes the caller's hand and sets the asker from it, and the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held.
 - Test: An ask whose option label and consequence run past their caps is raised, shows clipped text, and keeps the full text (reports 100, 101).
 - Must not migrate: KI-26: a press that silently does nothing when the asker is gone; asks left open after the condition that raised them cleared (UPK-194)
 

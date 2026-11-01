@@ -193,7 +193,7 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         judge: Arc::new(gate),
         sessions: sessions.clone(),
         repo: parts.repo,
-        verbs: Arc::new(ComposedVerbs { mail: mail.clone(), asks: asks.clone(), monitors }),
+        verbs: Arc::new(ComposedVerbs { mail: mail.clone(), asks: asks.clone(), monitors, w: w.clone() }),
         words: Arc::new(Untold),
     };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
@@ -348,9 +348,22 @@ struct ComposedVerbs {
     mail: Arc<Mail>,
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
+    w: World,
 }
 
 impl ComposedVerbs {
+    /// Raises `ask` as the caller's own under an id minted here, whatever id and asker it names.
+    fn ask(&self, caller: &Caller, mut ask: tend_sdk::Ask) -> Answer {
+        ask.id = match tend_sdk::AskId::parse(format!("ask-{}", self.w.ids.mint())) {
+            Ok(id) => id,
+            Err(error) => return Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("no ask id could be minted: {error}") }),
+        };
+        match self.asks.raise(&caller.who, ask) {
+            Ok(id) => Answer::Queued(Condition { waits_for: format!("the person to answer {id}") }),
+            Err(refusal) => Answer::Refused(refusal),
+        }
+    }
+
     async fn monitor(&self, caller: &Caller, m: MonitorSpec) -> Answer {
         let owner = match &caller.who {
             Hand::Session(owner) => owner,
@@ -382,10 +395,7 @@ impl Verbs for ComposedVerbs {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
         let owner = match verb {
             Verb::Mail { to, body } => return self.mail.send(caller.who.clone(), to, Message::new(body)).boxed(),
-            Verb::Ask(ask) => {
-                self.asks.raise(ask);
-                return futures::future::ready(Answer::Queued(Condition { waits_for: "the person to answer".to_owned() })).boxed();
-            }
+            Verb::Ask(ask) => return futures::future::ready(self.ask(caller, ask)).boxed(),
             Verb::Withdraw { ask, why } => return futures::future::ready(self.asks.withdraw(&ask, why, &caller.who)).boxed(),
             Verb::Monitor(m) => return self.monitor(caller, m).boxed(),
             Verb::Unmonitor { monitor } => return futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
@@ -493,8 +503,8 @@ mod tests {
             let w = fake.world.clone();
             let mail = Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(sessions.clone(), sessions.conversations(), links, mpsc::unbounded_channel().0, w.clone()));
-            let monitors = Arc::new(Monitors::new(sessions.clone(), Arc::new(LateTools::default()), mail.clone(), w));
-            Composed { _dir: dir, fake, parts, sessions, verbs: ComposedVerbs { mail, asks, monitors } }
+            let monitors = Arc::new(Monitors::new(sessions.clone(), Arc::new(LateTools::default()), mail.clone(), w.clone()));
+            Composed { _dir: dir, fake, parts, sessions, verbs: ComposedVerbs { mail, asks, monitors, w } }
         }
 
         fn caller(&self, who: Hand) -> Caller {
@@ -571,15 +581,37 @@ mod tests {
         let (mine, other) = (r2.caller(Hand::Session(asker.clone())), r2.caller(Hand::Session(SessionId::parse("bystander").unwrap())));
 
         let raised = r2.verbs.act(&mine, Verb::Ask(ask.clone())).await;
-        let open: Vec<_> = r2.verbs.asks.here().into_iter().map(|open| open.id).collect();
-        let theirs = r2.verbs.act(&other, Verb::Withdraw { ask: ask.id.clone(), why: "not needed".to_owned() }).await;
-        let withdrawn = r2.verbs.act(&mine, Verb::Withdraw { ask: ask.id.clone(), why: "the person said nightly in chat".to_owned() }).await;
+        let open: Vec<_> = r2.verbs.asks.here().into_iter().map(|open| (open.id, open.from)).collect();
+        let id = open[0].0.clone();
+        let theirs = r2.verbs.act(&other, Verb::Withdraw { ask: id.clone(), why: "not needed".to_owned() }).await;
+        let withdrawn = r2.verbs.act(&mine, Verb::Withdraw { ask: id.clone(), why: "the person said nightly in chat".to_owned() }).await;
 
-        assert!(matches!(raised, Answer::Queued(_)), "an ask raised does not wait on the person: {raised:?}");
-        assert_eq!(open, vec![ask.id.clone()], "D27 does not hold the raised ask");
+        assert!(
+            matches!(&raised, Answer::Queued(waits) if waits.waits_for.contains(id.as_str())),
+            "an ask raised does not wait on the person, naming its id: {raised:?}"
+        );
+        assert_eq!(open, vec![(id.clone(), tend_sdk::Asker::Session(asker.clone()))], "D27 does not hold the raised ask as its caller's");
         assert_eq!(refused_as(&theirs), Some(&RefusalKind::Denied), "another hand withdrew the ask: {theirs:?}");
         assert!(matches!(withdrawn, Answer::Done(_)), "its asker could not withdraw it: {withdrawn:?}");
         assert!(r2.verbs.asks.here().is_empty(), "a withdrawn ask is still open");
+    }
+
+    // traces: D27 keep "the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held"
+    #[tokio::test]
+    async fn an_ask_r2_raises_is_its_callers_under_an_id_the_daemon_mints_whatever_the_ask_names() {
+        let r2 = Composed::new();
+        let (asker, other) = (r2.spawn("asker").await, r2.spawn("other").await);
+        let (mine, theirs) = (r2.caller(Hand::Session(asker.clone())), r2.caller(Hand::Session(other.clone())));
+        r2.verbs.act(&mine, Verb::Ask(r2.ask("ask-refunds", &asker))).await;
+        let held = r2.verbs.asks.here()[0].id.clone();
+
+        r2.verbs.act(&theirs, Verb::Ask(tend_sdk::Ask { id: held.clone(), ..r2.ask("ask-refunds", &asker) })).await;
+
+        let open: Vec<_> = r2.verbs.asks.here().into_iter().map(|open| (open.id, open.from)).collect();
+        assert_ne!(held.as_str(), "ask-refunds", "the id the ask named was kept");
+        assert_eq!(open.len(), 2, "{open:?}");
+        assert_eq!(open.iter().find(|(id, _)| *id == held).map(|(_, from)| from.clone()), Some(tend_sdk::Asker::Session(asker)), "the held id was taken over");
+        assert!(open.iter().any(|(id, from)| *id != held && *from == tend_sdk::Asker::Session(other.clone())), "the other's ask is not its own: {open:?}");
     }
 
     #[tokio::test]

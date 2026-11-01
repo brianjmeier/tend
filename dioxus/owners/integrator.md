@@ -969,3 +969,18 @@ holdings, and the `boards/<session>/<region>` part, its sweep and the `held` pre
 Gates (whole workspace): fmt, clippy, test (2997 passed, 0 failed, 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability D11 D20 D21 D33. All pass. Still open from K11's
 ledger: R2 registers neither `boards.saveFilter`/`boards.filter` nor D20/D21/D33 yet.
+
+## Step 3 follow-up, item 3: an ask is its caller's (D27 asks, R2's `Verb::Ask`)
+
+The brief named the asks crate D23; on the cards `crates/tend-asks` is D27 (D23 is monitors), so
+the line went on D27's card. `Asks::raise(by, ask)` sets `from` from the caller's hand (the person,
+Tend or a machine is refused `Denied`) and refuses `Denied` an id already raised, which stays as it
+was; an ask raised again is no longer one ask kept, it is refused. R2 mints `ask-<id>` from the
+world's ids in place of whatever id the ask names, and answers `Queued` with the minted id in
+`waits_for`, since `Answer::Queued` carries only words: the caller needs the id to withdraw.
+For the main session: if a typed field is wanted for it, C2's `Condition` would carry it. Tests:
+`an_ask_is_its_callers_whatever_it_names_and_an_id_already_held_is_never_taken_over` (D27) and
+`an_ask_r2_raises_is_its_callers_under_an_id_the_daemon_mints_whatever_the_ask_names` (R2); the
+tests that raised an ask now raise it as the hand its `from` names. Gates (whole workspace): fmt,
+clippy, test (2999 passed, 0 failed, 12 ignored), boundaries, leaks, scarf-diff and edge-tests
+origin/main, traceability D27. All pass.

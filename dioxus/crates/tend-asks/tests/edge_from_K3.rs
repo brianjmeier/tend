@@ -23,6 +23,16 @@ use tend_wire::next::{
 };
 use tokio::sync::{mpsc, watch};
 
+/// Raises `ask` as the hand its `from` names, as R2 hands on its caller; an id raised again is
+/// refused and the first stays.
+fn raised(asks: &Asks, ask: Ask) {
+    let by = match &ask.from {
+        Asker::Session(s) => Hand::Session(s.clone()),
+        Asker::Tendy(t) => Hand::Tendy(t.clone()),
+    };
+    let _ = asks.raise(&by, ask);
+}
+
 struct NoSwitch;
 
 impl Launcher for NoSwitch {
@@ -114,7 +124,7 @@ impl Home {
     }
 
     fn raise(&self, ask: &str, from: Asker) {
-        self.asks.raise(self.ask(ask, from, vec![option("Postgres", "one more table"), option("Files", "no migration")]));
+        raised(&self.asks, self.ask(ask, from, vec![option("Postgres", "one more table"), option("Files", "no migration")]));
     }
 
     async fn press(&self, ask: &str, value: &str) -> Answer {
@@ -189,7 +199,7 @@ async fn undo_before_undo_until_brings_the_same_ask_back_whole_and_nothing_reach
     let home = Home::new();
     let asker = home.session("s-asker").await;
     let long = "x".repeat(LABEL_CAP + 20);
-    home.asks.raise(home.ask("ask-1", asker, vec![option(&long, "no migration"), option("Postgres", "one more table")]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![option(&long, "no migration"), option("Postgres", "one more table")]));
     let before = home.open_ask("ask-1").await;
     home.press("ask-1", "Postgres").await;
 
@@ -297,7 +307,7 @@ async fn a_multibyte_label_and_consequence_past_their_caps_are_clipped_within_th
     let asker = home.session("s-asker").await;
     let label = "é".repeat(LABEL_CAP * 2);
     let consequence = "ü".repeat(CONSEQUENCE_CAP + 1);
-    home.asks.raise(home.ask("ask-1", asker, vec![option(&label, &consequence), option("Files", "no migration")]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![option(&label, &consequence), option("Files", "no migration")]));
 
     let shown = home.open_ask("ask-1").await;
     let clipped = &shown.questions[0].options[0];
@@ -316,7 +326,7 @@ async fn an_option_cut_in_its_label_only_keeps_the_consequence_whole_too_and_one
     let asker = home.session("s-asker").await;
     let long = "a".repeat(LABEL_CAP + 1);
     let exact = "b".repeat(LABEL_CAP);
-    home.asks.raise(home.ask("ask-1", asker, vec![option(&long, "no migration"), option(&exact, "one more table")]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![option(&long, "no migration"), option(&exact, "one more table")]));
 
     let shown = home.open_ask("ask-1").await;
     let options = &shown.questions[0].options;
@@ -359,7 +369,7 @@ async fn a_whole_the_asker_wrote_never_reaches_a9_only_the_one_d27_keeps_for_a_c
         ..option(label, "no migration")
     };
     let long = "c".repeat(LABEL_CAP + 1);
-    home.asks.raise(home.ask("ask-1", asker, vec![planted("Files"), planted(&long)]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![planted("Files"), planted(&long)]));
 
     let shown = home.open_ask("ask-1").await;
     let options = &shown.questions[0].options;

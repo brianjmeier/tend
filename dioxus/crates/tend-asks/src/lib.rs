@@ -124,11 +124,21 @@ impl Asks {
         Asks { inner: Arc::new(Inner { sessions, conversations, links, tendies, w, asks: Mutex::default() }) }
     }
 
-    /// Raises `a`, its options' long fields clipped; an ask raised again stays as it was raised.
-    pub fn raise(&self, a: Ask) -> AskId {
+    /// Raises `a` as `by`'s own, whatever its `from` says, its options' long fields clipped. Refused
+    /// `Denied` for a hand that asks nothing and for an id already raised, which stays as it was.
+    ///
+    /// # Errors
+    /// The refusal, with nothing raised.
+    pub fn raise(&self, by: &Hand, mut a: Ask) -> Result<AskId, Refusal> {
+        let denied = |why: String| Refusal { kind: RefusalKind::Denied, why };
+        a.from = Asker::of(by).ok_or_else(|| denied("only a session or a code Tendy asks the person".to_owned()))?;
+        let mut asks = lock(&self.inner.asks);
+        if asks.contains_key(&a.id) {
+            return Err(denied(format!("{} is already raised", a.id)));
+        }
         let id = a.id.clone();
-        lock(&self.inner.asks).entry(id.clone()).or_insert_with(|| Kept { ask: capped(a), state: State::Open, round: 0 });
-        id
+        asks.insert(id.clone(), Kept { ask: capped(a), state: State::Open, round: 0 });
+        Ok(id)
     }
 
     /// Answers the ask as `by`: the person, or a Tendy for them. It goes to its asker once `UNDO`
