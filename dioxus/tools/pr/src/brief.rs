@@ -15,7 +15,7 @@ pub const REVIEWER: RoleName = RoleName::from_static("reviewer");
 /// The role a read-only judgment goes to.
 pub const SCOUT: RoleName = RoleName::from_static("scout");
 
-const REBASE_RULE: &str = "Rebase or force-push only for a conflict, a stack promotion or a rebase GitHub refused, never because the branch is behind its base. With nothing to change, file `nothing` with `pr.report_fix` and leave the head exactly as it is: no rebase, squash or push.";
+const REBASE_RULE: &str = "Rebase or force-push only for a conflict, a stack promotion, a restack the Lander mails you or a rebase GitHub refused, never because the branch is behind its base. With nothing to change, file `nothing` with `pr.report_fix` and leave the head exactly as it is: no rebase, squash or push.";
 const ADR_HELD: &str = "It carries the adr label, so every push waits for the person: commit locally and do not push. File `ready` with `pr.report_fix`, saying what the commit changes; push with `push` only after the person tells you `Push it.`";
 const FIX_REPORT: &str = "File where the fix stands with `pr.report_fix`: `pushed`, `ready`, `blocked`, `question`, `nothing` or `failed`, and why.";
 const HANDS_BACK: &str = "Change nothing: no commit, push, comment, review or merge. Hand your answer back with `pr.report_judgment`: `answered` with the answer in `why`, `question` when only the person can decide, `failed` when you could not finish.";
@@ -60,6 +60,7 @@ fn rebase_only(at: &PrRef, pr: &PrFacts) -> Brief {
     lines([
         format!("Fix {}: a rebase-only pass on a draft.", named(at, pr)),
         format!("GitHub reports it conflicts with {}: fetch it, rebase onto it, resolve the conflicts, and run the tests the rebase touched.", pr.base_ref),
+        REBASE_RULE.to_owned(),
         push,
         "Do not address review threads or CI, and do not mark it ready: it stays a draft.".to_owned(),
         FIX_REPORT.to_owned(),
