@@ -1021,3 +1021,12 @@ plugin the launch wrote: this server's tool passes, `tend_files_give`, another t
 upper-case token and `webfetch` are held). P4's open orphan from step 3 is traced.
 Gates (whole workspace): fmt, clippy, test (3002 passed, 0 failed, 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability P4. All pass.
+
+## Step 3 follow-up, item 6: a fork's branch never joins a stack (S6 restack)
+
+`restack` builds `by_branch` and the stacked pairs only from PRs `pr::trusted` accepts, so a fork
+whose head branch is named like a member's base is neither below nor above anything. Test first:
+`a_forks_branch_never_joins_a_stack_so_no_builder_is_told_to_restack_onto_it` (PR 1 of the stack is
+a fork; when it moves no Builder is told, while PR 2 moving still tells PR 3's). No card line.
+Gates (whole workspace): fmt, clippy, test (3003 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability S6 T3. All pass.

@@ -136,12 +136,13 @@ fn depth(pr: &PrFacts, below: &BTreeMap<&str, &PrFacts>) -> usize {
 }
 
 /// Tells the Builder fixing each placed stacked PR when the PR below it moved, lowest first, once
-/// per head. A Builder that is gone drops its fix, so the next tick hands it afresh; the rest of
-/// the pass goes on.
+/// per head, among trusted PRs only, so a fork's branch name never joins a stack. A Builder that is
+/// gone drops its fix, so the next tick hands it afresh; the rest of the pass goes on.
 async fn restack(cx: &Cx, repo: &str, prs: &[PrFacts], placed: &[u64]) {
-    let by_branch: BTreeMap<&str, &PrFacts> = prs.iter().map(|pr| (pr.head_ref.as_str(), pr)).collect();
+    let trusted: Vec<&PrFacts> = prs.iter().filter(|pr| pr::trusted(pr)).collect();
+    let by_branch: BTreeMap<&str, &PrFacts> = trusted.iter().map(|pr| (pr.head_ref.as_str(), *pr)).collect();
     let mut stacked: Vec<(&PrFacts, &PrFacts)> =
-        prs.iter().filter(|pr| placed.contains(&pr.number)).filter_map(|pr| Some((pr, *by_branch.get(pr.base_ref.as_str())?))).collect();
+        trusted.iter().filter(|pr| placed.contains(&pr.number)).filter_map(|pr| Some((*pr, *by_branch.get(pr.base_ref.as_str())?))).collect();
     stacked.sort_by_key(|(upper, _)| depth(upper, &by_branch));
     for (upper, lower) in stacked {
         let at = PrRef { repo: repo.to_owned(), number: upper.number };

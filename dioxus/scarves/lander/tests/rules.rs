@@ -342,3 +342,20 @@ fn a_placed_pr_from_a_fork_or_by_a_contributor_reaches_no_agent_and_never_lands(
     );
     assert_eq!(merges(&garden), 0, "a fork's PR is never landed by the Lander");
 }
+
+#[test]
+fn a_forks_branch_never_joins_a_stack_so_no_builder_is_told_to_restack_onto_it() {
+    let (garden, _) = stacked();
+    let forked = |version| {
+        let [a, b, c] = stack(version);
+        [a.map(|pr| Pr { fork: true, ..pr }), b, c]
+    };
+    github_shows(&garden, &forked(1));
+    tick(&garden);
+
+    github_shows(&garden, &forked(2));
+    tick(&garden);
+
+    let mails: Vec<String> = garden.record().mails.iter().map(|mail| mail.body.clone()).collect();
+    assert_eq!(mails, vec![format!("PR o/r#2 moved to {}: rebase o/r#3 onto it.", head(2, 2))], "a fork's PR 1 moved, and no Builder was told");
+}
