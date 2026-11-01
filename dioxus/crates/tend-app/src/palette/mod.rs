@@ -1,0 +1,394 @@
+//! ⌘K: one search over the gardens, agents, code Tendies and asks the app already streams, the
+//! app's verbs with their keys, and a verb that files a report. Enter opens the board a result
+//! names. A filter (its words and the kinds it keeps) is saved per board by the daemon (D21), the one
+//! filter every board uses; no page keeps its own.
+
+use std::rc::Rc;
+
+use dioxus::prelude::*;
+use tend_view::{Asker, BoardPath, Data, Subject, resolve};
+
+use crate::catalog::conversation::composer::Call;
+
+const SHEET: &str = include_str!("palette.css");
+
+/// What a result is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Kind {
+    Garden,
+    Agent,
+    CodeTendy,
+    Ask,
+    Verb,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 5] = [Kind::Garden, Kind::Agent, Kind::CodeTendy, Kind::Ask, Kind::Verb];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Garden => "Gardens",
+            Kind::Agent => "Agents",
+            Kind::CodeTendy => "Code Tendies",
+            Kind::Ask => "Asks",
+            Kind::Verb => "Verbs",
+        }
+    }
+}
+
+/// What choosing a result does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Does {
+    Open(Subject),
+    Run(Command),
+    /// Files the words typed as a report.
+    Report,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub kind: Kind,
+    pub label: String,
+    pub detail: String,
+    pub does: Does,
+    /// The keys that do the same, for a verb that has them.
+    pub keys: Option<&'static str>,
+}
+
+/// Every result ⌘K can find, in the order the data holds them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PaletteIndex {
+    entries: Vec<Entry>,
+}
+
+/// The words a search keeps, every one somewhere in a result's label or detail, and the kinds it
+/// keeps (every kind when none).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Filter {
+    pub words: String,
+    pub kinds: Vec<Kind>,
+}
+
+/// The index of `data`: gardens, agents, code Tendies, asks (each opening its asker's board), then
+/// the verbs.
+pub fn index(data: &Data) -> PaletteIndex {
+    let open = |kind, label: &str, detail: String, subject| Entry { kind, label: label.to_owned(), detail, does: Does::Open(subject), keys: None };
+    let gardens = data.gardens.iter().map(|garden| open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())));
+    let agents = data.agents.iter().map(|agent| {
+        let scarf = data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone());
+        open(Kind::Agent, &agent.callsign, format!("{scarf} · {}", resolve(&agent.state).word), Subject::Agent(agent.session.clone()))
+    });
+    let tendies = data.code_tendies.iter().map(|tendy| open(Kind::CodeTendy, &tendy.name, "Code Tendy".to_owned(), Subject::CodeTendy(tendy.id.clone())));
+    let asks = data.asks.iter().map(|ask| {
+        let (who, board) = match &ask.from {
+            Asker::Session(session) => (
+                data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone()),
+                Subject::Agent(session.clone()),
+            ),
+            Asker::Tendy(tendy) => (
+                data.code_tendies.iter().find(|code| code.id == *tendy).map_or_else(|| tendy.to_string(), |code| code.name.clone()),
+                Subject::CodeTendy(tendy.clone()),
+            ),
+        };
+        open(Kind::Ask, &ask.context, format!("Ask from {who}"), board)
+    });
+    let verbs = VERBS.iter().map(|(label, does)| Entry {
+        kind: Kind::Verb,
+        label: (*label).to_owned(),
+        detail: String::new(),
+        keys: match does {
+            Does::Run(command) => keymap().iter().find(|binding| binding.command == *command).map(|binding| binding.chord),
+            Does::Open(_) | Does::Report => None,
+        },
+        does: does.clone(),
+    });
+    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(verbs).collect() }
+}
+
+const VERBS: [(&str, Does); 6] = [
+    ("Open Home", Does::Open(Subject::Home)),
+    ("Open Settings", Does::Run(Command::Settings)),
+    ("Split right", Does::Run(Command::SplitRight)),
+    ("Split down", Does::Run(Command::SplitDown)),
+    ("Close", Does::Run(Command::Close)),
+    ("Report a problem", Does::Report),
+];
+
+impl PaletteIndex {
+    /// The results `filter` keeps: those whose label starts with its first word first, then the
+    /// rest, each group in index order. Case and accents are ignored. Report a problem matches any
+    /// words, since they are the report.
+    pub fn search(&self, filter: &Filter) -> Vec<&Entry> {
+        let words: Vec<String> = fold(&filter.words).split_whitespace().map(str::to_owned).collect();
+        let (mut first, rest): (Vec<&Entry>, Vec<&Entry>) = self
+            .entries
+            .iter()
+            .filter(|entry| filter.kinds.is_empty() || filter.kinds.contains(&entry.kind))
+            .filter(|entry| {
+                let text = fold(&format!("{} {}", entry.label, entry.detail));
+                entry.does == Does::Report || words.iter().all(|word| text.contains(word.as_str()))
+            })
+            .partition(|entry| words.first().is_some_and(|word| fold(&entry.label).starts_with(word.as_str())));
+        first.extend(rest);
+        first
+    }
+}
+
+fn fold(text: &str) -> String {
+    text.chars().filter_map(|c| unaccent(c.to_lowercase().next().unwrap_or(c))).collect()
+}
+
+/// The letter under its accent, for the Latin letters names use; `@` and `#` drop.
+fn unaccent(c: char) -> Option<char> {
+    let plain = match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        '@' | '#' => return None,
+        other => other,
+    };
+    Some(plain)
+}
+
+/// What a key does across the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    Palette,
+    Settings,
+    /// Closes the focused pane, and its tab with its last pane.
+    Close,
+    SplitRight,
+    SplitDown,
+    NextTab,
+    PreviousTab,
+    /// Back to the board the open one was opened from.
+    Rise,
+}
+
+/// A key with ⌘ (Ctrl off a Mac), and Shift when `shift`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Binding {
+    pub chord: &'static str,
+    pub key: &'static str,
+    pub shift: bool,
+    pub command: Command,
+}
+
+const KEYMAP: [Binding; 8] = [
+    Binding { chord: "⌘K", key: "k", shift: false, command: Command::Palette },
+    Binding { chord: "⌘,", key: ",", shift: false, command: Command::Settings },
+    Binding { chord: "⌘W", key: "w", shift: false, command: Command::Close },
+    Binding { chord: "⌘\\", key: "\\", shift: false, command: Command::SplitRight },
+    Binding { chord: "⌘⇧\\", key: "\\", shift: true, command: Command::SplitDown },
+    Binding { chord: "⌘⇧]", key: "]", shift: true, command: Command::NextTab },
+    Binding { chord: "⌘⇧[", key: "[", shift: true, command: Command::PreviousTab },
+    Binding { chord: "⌘[", key: "[", shift: false, command: Command::Rise },
+];
+
+/// The app's keys.
+pub fn keymap() -> &'static [Binding] {
+    &KEYMAP
+}
+
+/// What a key pressed with ⌘ (or Ctrl) and maybe Shift does. Shifted brackets and the backslash
+/// arrive as `}`, `{` and `|` on most layouts, and count as their unshifted keys.
+pub fn command_of(key: &str, shift: bool) -> Option<Command> {
+    let key = match key {
+        "}" => "]",
+        "{" => "[",
+        "|" => "\\",
+        other => other,
+    };
+    keymap().iter().find(|binding| binding.shift == shift && binding.key.eq_ignore_ascii_case(key)).map(|binding| binding.command)
+}
+
+/// The daemon's filter store (D21's `save_filter`), keyed by board.
+pub trait FilterStore {
+    fn save<'a>(&'a self, board: &'a Subject, filter: &'a Filter) -> Call<'a, ()>;
+}
+
+/// Files a report in the person's words (`reports.file`).
+pub trait Reports {
+    fn file<'a>(&'a self, words: &'a str) -> Call<'a, ()>;
+}
+
+/// The filters the daemon holds, one per board.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SavedFilters(pub Vec<(Subject, Filter)>);
+
+impl SavedFilters {
+    pub fn of(&self, board: &Subject) -> Filter {
+        self.0.iter().find(|(held, _)| held == board).map(|(_, filter)| filter.clone()).unwrap_or_default()
+    }
+
+    pub fn set(&mut self, board: Subject, filter: Filter) {
+        self.0.retain(|(held, _)| *held != board);
+        self.0.push((board, filter));
+    }
+}
+
+/// The ports the palette files and saves through.
+#[derive(Clone)]
+pub struct PalettePorts {
+    pub filters: Rc<dyn FilterStore>,
+    pub reports: Rc<dyn Reports>,
+}
+
+/// ⌘K over `index`, starting from the open board's saved filter. Enter (or a press) does the result
+/// highlighted; Esc and choosing close it. Reads the open board from `Signal<BoardPath>`, the saved
+/// filters from `Signal<SavedFilters>` and the daemon's calls from `PalettePorts`, the last two given
+/// by the root.
+#[component]
+pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: EventHandler<Command>) -> Element {
+    let mut path = use_context::<Signal<BoardPath>>();
+    // shortcut: as the asks region, a palette without the root's saved filters or ports starts empty
+    // and offers no save or report.
+    let saved = try_use_context::<Signal<SavedFilters>>();
+    let ports = try_use_context::<PalettePorts>();
+    let board = path.peek().subjects().last().cloned().unwrap_or(Subject::Home);
+    let mut filter = use_signal(|| saved.map(|saved| saved.peek().of(&board)).unwrap_or_default());
+    let mut highlighted = use_signal(|| 0_usize);
+    let mut refused = use_signal(|| None::<String>);
+
+    let results: Vec<Entry> = index.search(&filter.read()).into_iter().cloned().collect();
+    let at = highlighted().min(results.len().saturating_sub(1));
+    let count = results.len();
+    let keyed = results.clone();
+    let choose = {
+        let ports = ports.clone();
+        move |entry: Entry| match entry.does {
+            Does::Open(subject) => {
+                path.write().open(subject);
+                on_close.call(());
+            }
+            Does::Run(command) => {
+                on_close.call(());
+                on_command.call(command);
+            }
+            Does::Report => {
+                let Some(ports) = ports.clone() else { return };
+                let words = filter.peek().words.trim().to_owned();
+                if words.is_empty() {
+                    refused.set(Some("Type what went wrong, then choose Report a problem.".to_owned()));
+                    return;
+                }
+                spawn(async move {
+                    match ports.reports.file(&words).await {
+                        Ok(()) => on_close.call(()),
+                        Err(why) => refused.set(Some(why)),
+                    }
+                });
+            }
+        }
+    };
+    let save = {
+        let (ports, board) = (ports.clone(), board.clone());
+        move |_| {
+            let (Some(ports), Some(mut saved)) = (ports.clone(), saved) else { return };
+            let (board, kept) = (board.clone(), filter.peek().clone());
+            let before = saved.peek().of(&board);
+            saved.write().set(board.clone(), kept.clone());
+            spawn(async move {
+                if let Err(why) = ports.filters.save(&board, &kept).await {
+                    saved.write().set(board, before);
+                    refused.set(Some(why));
+                }
+            });
+        }
+    };
+
+    rsx! {
+        style { {SHEET} }
+        div { role: "dialog", aria_modal: "true", aria_label: "Search", "data-palette": "",
+            onkeydown: {
+                let (results, choose) = (keyed, choose.clone());
+                move |event: KeyboardEvent| match event.key() {
+                    Key::Escape => {
+                        event.stop_propagation();
+                        on_close.call(());
+                    }
+                    Key::ArrowDown => highlighted.set((at + 1).min(count.saturating_sub(1))),
+                    Key::ArrowUp => highlighted.set(at.saturating_sub(1)),
+                    Key::Enter => {
+                        if let Some(entry) = results.get(at).cloned() {
+                            choose.clone()(entry);
+                        }
+                    }
+                    _ => {}
+                }
+            },
+            input {
+                role: "combobox",
+                aria_expanded: "true",
+                aria_controls: "palette-results",
+                aria_activedescendant: if count > 0 { "palette-{at}" } else { "" },
+                aria_label: "Search gardens, agents, code Tendies, asks and verbs",
+                autofocus: true,
+                value: "{filter.read().words}",
+                oninput: move |event| {
+                    filter.write().words = event.value();
+                    highlighted.set(0);
+                },
+            }
+            div { "data-kinds": "", role: "group", aria_label: "Kinds",
+                for kind in Kind::ALL {
+                    button {
+                        r#type: "button",
+                        "data-kind": kind.word(),
+                        aria_pressed: filter.read().kinds.contains(&kind),
+                        onclick: move |_| {
+                            let mut held = filter.write();
+                            match held.kinds.iter().position(|kept| *kept == kind) {
+                                Some(found) => {
+                                    held.kinds.remove(found);
+                                }
+                                None => held.kinds.push(kind),
+                            }
+                        },
+                        "{kind.word()}"
+                    }
+                }
+                if ports.is_some() && saved.is_some() {
+                    button { r#type: "button", "data-save-filter": "", onclick: save, "★ Save for this board" }
+                }
+            }
+            if let Some(why) = refused() {
+                p { role: "alert", "{why}" }
+            }
+            ul { id: "palette-results", role: "listbox", aria_label: "Results",
+                if results.is_empty() {
+                    li { "data-no-results": "", "Nothing matches" }
+                }
+                for (n, entry) in results.into_iter().enumerate() {
+                    li {
+                        key: "{n}",
+                        id: "palette-{n}",
+                        role: "option",
+                        aria_selected: n == at,
+                        "data-result": entry.kind.word(),
+                        onclick: {
+                            let (choose, entry) = (choose.clone(), entry.clone());
+                            move |_| choose.clone()(entry.clone())
+                        },
+                        if entry.does == Does::Report && !filter.read().words.trim().is_empty() {
+                            span { "data-label": "", "{entry.label}: “{filter.read().words.trim()}”" }
+                        } else {
+                            span { "data-label": "", "{entry.label}" }
+                        }
+                        if !entry.detail.is_empty() {
+                            span { "data-detail": "", "{entry.detail}" }
+                        }
+                        if let Some(keys) = entry.keys {
+                            kbd { "{keys}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
