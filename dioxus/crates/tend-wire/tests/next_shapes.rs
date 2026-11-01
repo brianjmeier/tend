@@ -12,9 +12,9 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::{self, Visit};
 use tend_wire::next::{
     Answer, Answered, Ask, AskOption, Asker, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState,
-    ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord,
-    ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Template, TendyId, Until, View, WorkState,
-    closest,
+    ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, ProgramName, Prose, Refusal,
+    RefusalKind, RefusalRecord, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Template, TendyId,
+    Until, View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -77,12 +77,26 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<SettingsList>();
     added.visit::<MachinesLinks>();
     added.visit::<SessionsStorage>();
+    added.visit::<MemoryConfigure>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
 
-    assert_eq!(added.0, [("settings.list", true), ("machines.links", true), ("sessions.storage", true)]);
+    assert_eq!(added.0, [("settings.list", true), ("machines.links", true), ("sessions.storage", true), ("memory.configure", true)]);
     let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();
     assert!(added.0.iter().all(|(name, _)| !taken.contains(name)), "a procedure the Gardens model adds takes a generated one's name");
+}
+
+#[test]
+fn a_memory_floor_names_its_bytes_or_null_for_a_quarter_of_the_machine_and_one_naming_neither_is_refused() {
+    let set = MemoryFloor { machine: "devbox".to_owned(), floor_bytes: Some(4_000_000_000) };
+    let quarter = MemoryFloor { machine: "devbox".to_owned(), floor_bytes: None };
+
+    assert_eq!(serde_json::to_value(&set).unwrap(), json!({ "machine": "devbox", "floorBytes": 4_000_000_000_u64 }));
+    assert_eq!(serde_json::to_value(&quarter).unwrap(), json!({ "machine": "devbox", "floorBytes": null }));
+    assert_eq!(serde_json::from_value::<MemoryFloor>(json!({ "machine": "devbox", "floorBytes": null })).unwrap(), quarter);
+    for unnamed in [json!({ "machine": "devbox" }), json!({ "machine": "devbox", "floorBytes": -1 }), json!({ "machine": "devbox", "floorBytes": 1.5 })] {
+        assert!(serde_json::from_value::<MemoryFloor>(unnamed.clone()).is_err(), "{unnamed} decoded");
+    }
 }
 
 #[test]

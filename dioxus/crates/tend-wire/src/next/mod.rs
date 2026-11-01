@@ -21,7 +21,7 @@ pub use ids::{
 };
 pub use jiff::tz::TimeZone;
 pub use landing::{Landing, LandingReason, ModelChoice, Until};
-pub use procedures::{ListedSetting, MachineLink, MachinesLinks, SessionsStorage, SettingsList, StorageLine};
+pub use procedures::{ListedSetting, MachineLink, MachinesLinks, MemoryConfigure, MemoryFloor, SessionsStorage, SettingsList, StorageLine};
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{

@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{LinkState, Setting};
+use super::{Done, LinkState, Setting};
 use crate::Procedure;
 use crate::r#gen::types::NoInput;
 
@@ -33,6 +33,17 @@ pub struct StorageLine {
     pub live: u32,
     pub archived: u32,
     pub worktrees: u32,
+}
+
+/// A machine's memory floor: the bytes it keeps free before an agent or a database waits to start,
+/// or null for a quarter of its memory. `floorBytes` is required, null and all, so a write that
+/// names no floor never resets one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MemoryFloor {
+    pub machine: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub floor_bytes: Option<u64>,
 }
 
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
@@ -64,4 +75,15 @@ impl Procedure for SessionsStorage {
     const NAME: &'static str = "sessions.storage";
     type Input = NoInput;
     type Output = Vec<StorageLine>;
+}
+
+/// `memory.configure`: sets a machine's memory floor, on the keys the TS daemon's handler of that
+/// name takes, answering what it set.
+pub struct MemoryConfigure;
+
+impl crate::sealed::Sealed for MemoryConfigure {}
+impl Procedure for MemoryConfigure {
+    const NAME: &'static str = "memory.configure";
+    type Input = MemoryFloor;
+    type Output = Done;
 }
