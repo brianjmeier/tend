@@ -159,7 +159,7 @@ impl tend_sdk::Host for Runtime {
     fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()
     }
-    fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
+    fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief, _: Option<&'a str>) -> BoxFuture<'a, Answer> {
         self.started.fetch_add(1, Ordering::SeqCst);
         ready(Answer::Done(Done::new("started", "session-77"))).boxed()
     }

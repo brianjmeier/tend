@@ -463,7 +463,7 @@ fn a_start_reaches_verbs_with_the_caller_admission_found_not_the_calls_copy() {
     let asked = edge.verbs.asked();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].0, now);
-    assert_eq!(asked[0].1, Verb::Start { scarf: id("builder"), brief: Brief::new("Build it, then `push`.") });
+    assert_eq!(asked[0].1, Verb::Start { scarf: id("builder"), brief: Brief::new("Build it, then `push`."), once: None });
 }
 
 // T2 → D3: a named step answers what its work answers.

@@ -62,6 +62,8 @@ pub struct Started {
     pub session: SessionId,
     pub scarf: ScarfId,
     pub brief: Brief,
+    /// The starter's key it was started under (`Cx::start_once`), if any.
+    pub once: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,8 +306,8 @@ impl Grounds {
     }
 
     /// Keeps the brief as `to` reads it, and refuses it when it names a tool `to` does not pick.
-    fn brief(&self, to: &ScarfId, brief: &Brief) -> Result<(), Refusal> {
-        lock(&self.state).record.briefs.push(Rendered { to: to.clone(), text: brief.text.clone() });
+    fn brief(&self, state: &mut State, to: &ScarfId, brief: &Brief) -> Result<(), Refusal> {
+        state.record.briefs.push(Rendered { to: to.clone(), text: brief.text.clone() });
         let picks = self.scarves.get(to).map(|scarf| scarf.tools.as_slice()).unwrap_or_default();
         let foreign: Vec<String> = self.tools.keys().filter(|tool| brief.names(tool) && !picks.contains(tool)).map(|tool| format!("`{tool}`")).collect();
         match foreign.is_empty() {
@@ -315,27 +317,43 @@ impl Grounds {
     }
 
     fn hand_off_now(&self, cx: &Cx, garden: GardenId, to: RoleName, work: Work) -> Answer {
-        let Some((scarf, reached)) = lock(&self.state).roles.get(&garden).and_then(|bound| bound.get(&to)).cloned() else {
+        let mut state = lock(&self.state);
+        let Some((scarf, reached)) = state.roles.get(&garden).and_then(|bound| bound.get(&to)).cloned() else {
             return Answer::Queued(Condition { waits_for: format!("someone to hold the {to} role in {garden}") });
         };
-        if let Err(refusal) = self.brief(&scarf, &work.brief) {
+        if let Err(refusal) = self.brief(&mut state, &scarf, &work.brief) {
             return Answer::Refused(refusal);
         }
         let done = Done::new("handedTo", to.as_str()).with("reached", reached.as_str());
-        lock(&self.state).record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), garden, to, work });
+        state.record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), garden, to, work });
         Answer::Done(done)
     }
 
-    fn start_now(&self, cx: &Cx, scarf: &ScarfId, brief: Brief) -> Answer {
+    /// Starts `scarf` on `brief`, in one hold of the garden's state, so a start made again under a
+    /// key its starter started a session under finds that session, answers it and starts none.
+    fn start_now(&self, cx: &Cx, scarf: &ScarfId, brief: Brief, once: Option<&str>) -> Answer {
+        let by = &cx.caller().who;
+        let mut state = lock(&self.state);
+        if let Some(key) = once
+            && let Some(first) = state.record.starts.iter().find(|start| &start.by == by && start.once.as_deref() == Some(key))
+        {
+            return match &first.scarf == scarf && first.brief == brief {
+                true => Answer::Done(Done::new("started", first.session.as_str())),
+                false => refused(
+                    RefusalKind::Invalid,
+                    format!("{key} already started {} wearing {}; another scarf or brief takes another key", first.session, first.scarf),
+                ),
+            };
+        }
         let briefed = match self.scarves.contains_key(scarf) {
-            true => self.brief(scarf, &brief),
+            true => self.brief(&mut state, scarf, &brief),
             false => Err(self.unknown_scarf(scarf)),
         };
         if let Err(refusal) = briefed {
             return Answer::Refused(refusal);
         }
         let session: SessionId = self.mint("session");
-        let parent = match &cx.caller().who {
+        let parent = match by {
             Hand::Session(starter) => Some(starter.clone()),
             _ => None,
         };
@@ -351,7 +369,7 @@ impl Grounds {
         });
         self.words.brief(&session, brief.clone());
         let done = Done::new("started", session.as_str());
-        lock(&self.state).record.starts.push(Started { by: cx.caller().who.clone(), session, scarf: scarf.clone(), brief });
+        state.record.starts.push(Started { by: by.clone(), session, scarf: scarf.clone(), brief, once: once.map(str::to_owned) });
         Answer::Done(done)
     }
 }
@@ -385,8 +403,8 @@ impl Host for Grounds {
         ready(self.hand_off_now(cx, garden, to, work)).boxed()
     }
 
-    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
-        ready(self.start_now(cx, scarf, brief)).boxed()
+    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer> {
+        ready(self.start_now(cx, scarf, brief, once)).boxed()
     }
 
     /// Ends a session the caller started, which the roster then lists no more.

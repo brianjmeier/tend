@@ -230,6 +230,64 @@ async fn a_starter_ends_a_session_it_started_saying_why_and_no_other_hand_ends_i
 }
 
 #[tokio::test]
+async fn a_start_made_again_under_its_key_answers_the_session_it_started_and_starts_none_even_once_that_session_ended() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let helper = scarf("helper");
+    let start = || planner.start_once("run-1/hour", &helper, Brief::new("Say the hour."));
+
+    let first = start().await;
+    let again = start().await;
+    let session = garden.record().starts[0].session.clone();
+    planner.end(&session, "The hour was said.".to_owned()).await;
+    let once_ended = start().await;
+
+    assert_eq!(first, Answer::Done(Done::new("started", session.as_str())));
+    assert_eq!([again, once_ended], [first.clone(), first], "a start made again under its key answered otherwise than its first");
+    assert_eq!(garden.record().starts.len(), 1, "a start made again under its key started another session");
+    assert_eq!(garden.record().briefs.len(), 1, "a start made again under its key sent its brief again");
+}
+
+#[tokio::test]
+async fn a_key_is_its_starters_own_so_another_hand_starting_under_it_starts_a_session_of_its_own() {
+    let garden = two_scarves();
+    let (planner, other) = (garden.wear(&scarf("planner")).unwrap(), garden.wear(&scarf("planner")).unwrap());
+    let helper = scarf("helper");
+
+    let mine = planner.start_once("run-1/hour", &helper, Brief::new("Say the hour.")).await;
+    let theirs = other.start_once("run-1/hour", &helper, Brief::new("Say the hour.")).await;
+
+    let started = garden.record().starts;
+    assert_eq!((&started[0].by, &started[1].by), (&planner.caller().who, &other.caller().who));
+    assert_eq!([mine, theirs], [0, 1].map(|n| Answer::Done(Done::new("started", started[n].session.as_str()))));
+}
+
+#[tokio::test]
+async fn a_start_under_a_key_its_starter_used_for_another_scarf_or_brief_is_refused_and_starts_none() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    planner.start_once("run-1/hour", &scarf("helper"), Brief::new("Say the hour.")).await;
+
+    let other_brief = planner.start_once("run-1/hour", &scarf("helper"), Brief::new("Say the minute.")).await;
+    let other_scarf = planner.start_once("run-1/hour", &scarf("planner"), Brief::new("Say the hour.")).await;
+
+    assert_eq!([kind(&other_brief), kind(&other_scarf)], [Some(&RefusalKind::Invalid); 2], "{other_brief:?} {other_scarf:?}");
+    assert_eq!(garden.record().starts.len(), 1);
+}
+
+#[tokio::test]
+async fn a_start_under_a_key_that_started_nothing_leaves_the_key_to_the_next_start() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    let refused = planner.start_once("run-1/hour", &scarf("helpr"), Brief::new("Say the hour.")).await;
+    let started = planner.start_once("run-1/hour", &scarf("helper"), Brief::new("Say the hour.")).await;
+
+    assert!(matches!(kind(&refused), Some(RefusalKind::Unknown { .. })), "{refused:?}");
+    assert_eq!(started, Answer::Done(Done::new("started", garden.record().starts[0].session.as_str())));
+}
+
+#[tokio::test]
 async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
     let garden = two_scarves();
     let planner = garden.wear(&scarf("planner")).unwrap();

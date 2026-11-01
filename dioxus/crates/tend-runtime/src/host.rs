@@ -221,12 +221,12 @@ impl Host for RunHost {
         self.hand_on(cx, format!("handing work to {to} in {garden}"), Verb::HandOff { garden, to, work })
     }
 
-    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
+    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer> {
         let foreign = self.inner.foreign_tools(scarf, &brief);
         if !foreign.is_empty() {
             return ready(refused(RefusalKind::Invalid, format!("the brief names {}, which {scarf} does not pick", foreign.join(", ")))).boxed();
         }
-        self.hand_on(cx, format!("starting {scarf}"), Verb::Start { scarf: scarf.clone(), brief })
+        self.hand_on(cx, format!("starting {scarf}"), Verb::Start { scarf: scarf.clone(), brief, once: once.map(str::to_owned) })
     }
 
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer> {

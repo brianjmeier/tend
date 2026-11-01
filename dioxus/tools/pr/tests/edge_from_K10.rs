@@ -234,7 +234,7 @@ impl tend_sdk::Host for Deciding {
     fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
         ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
     }
-    fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
+    fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief, _: Option<&'a str>) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn ask<'a>(&'a self, _: &'a Cx, _: Ask) -> BoxFuture<'a, Answer> {
@@ -591,7 +591,7 @@ impl tend_sdk::Host for SideBySide {
     fn told<'a>(&'a self, _: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
         ready(Err(Refusal { kind: RefusalKind::Denied, why: "not in this host".to_owned() })).boxed()
     }
-    fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief) -> BoxFuture<'a, Answer> {
+    fn start<'a>(&'a self, _: &'a Cx, _: &'a ScarfId, _: Brief, _: Option<&'a str>) -> BoxFuture<'a, Answer> {
         not_here()
     }
     fn ask<'a>(&'a self, _: &'a Cx, _: Ask) -> BoxFuture<'a, Answer> {

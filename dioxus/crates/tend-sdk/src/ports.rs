@@ -276,11 +276,12 @@ pub trait McpTools: Send + Sync {
     fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
 }
 
-/// A verb the runtime hands on to the module that owns it.
+/// A verb the runtime hands on to the module that owns it. A start's `once` is the caller's key
+/// for it (`Cx::start_once`), which the spawn's commit keeps with the session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verb {
     HandOff { garden: GardenId, to: RoleName, work: Work },
-    Start { scarf: ScarfId, brief: Brief },
+    Start { scarf: ScarfId, brief: Brief, once: Option<String> },
     End { session: SessionId, why: String },
     Ask(Ask),
     Withdraw { ask: AskId, why: String },

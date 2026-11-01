@@ -55,7 +55,8 @@ pub struct SettingValue {
 pub trait Host: Send + Sync {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer>;
     fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
-    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer>;
+    /// Starts `scarf` on `brief`, under the caller's key `once` when given (`Cx::start_once`).
+    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer>;
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer>;
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer>;
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer>;
@@ -193,7 +194,16 @@ impl Cx {
     }
 
     pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer {
-        self.act(|host| host.start(self, scarf, brief)).await
+        self.act(|host| host.start(self, scarf, brief, None)).await
+    }
+
+    /// `start`, once under this caller's `key`: made again under a key this caller started a
+    /// session under, it answers that session, live or ended, and starts none, so a caller that may
+    /// have started already (a run resumed after its daemon died) starts again under the same key
+    /// and never doubles a Tendy. Another scarf or brief under the key is refused `Invalid`; a start
+    /// that started nothing leaves its key free.
+    pub async fn start_once(&self, key: &str, scarf: &ScarfId, brief: Brief) -> Answer {
+        self.act(|host| host.start(self, scarf, brief, Some(key))).await
     }
 
     /// Ends `session`, saying why: only the hand that started it ends it, and any other is refused

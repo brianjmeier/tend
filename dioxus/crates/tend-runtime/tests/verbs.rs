@@ -204,6 +204,7 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_added_and_remo
             let answers = [
                 cx.hand_off(id("shop"), id("reviewer"), work()).await,
                 cx.start(&id("scribe"), Brief::new("Write it down.")).await,
+                cx.start_once("run-1/notes", &id("scribe"), Brief::new("Write it down.")).await,
                 cx.end(&id("s-3"), "It wrote it down.".to_owned()).await,
                 cx.ask(ask(cx)).await,
                 cx.withdraw(&id("ask-1"), "The hour passed.".to_owned()).await,
@@ -221,10 +222,11 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_added_and_remo
 
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("acts"), json!({})));
 
-    assert_eq!(answer, done("answers", json!(9)), "a verb's answer did not come back as the verbs gave it");
+    assert_eq!(answer, done("answers", json!(10)), "a verb's answer did not come back as the verbs gave it");
     let verbs = [
         Verb::HandOff { garden: id("shop"), to: id("reviewer"), work: work() },
-        Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down.") },
+        Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down."), once: None },
+        Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down."), once: Some("run-1/notes".to_owned()) },
         Verb::End { session: id("s-3"), why: "It wrote it down.".to_owned() },
         Verb::Ask(ask(&bed.runtime.cx(caller("s-1", "builder")))),
         Verb::Withdraw { ask: id("ask-1"), why: "The hour passed.".to_owned() },
