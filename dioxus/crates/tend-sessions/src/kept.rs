@@ -26,7 +26,17 @@ pub enum Holding {
     /// A board region the session filled.
     Fill(RegionId),
     /// A file given to the person.
-    File(PathBuf),
+    File(GivenFile),
+}
+
+/// A file a session gave the person: Tend's own copy at `path`, which `end` removes, under the
+/// name it was given by and its size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GivenFile {
+    pub path: PathBuf,
+    pub name: String,
+    pub bytes: u64,
 }
 
 /// Why a session ended.
@@ -118,7 +128,7 @@ pub(crate) enum KeptHolding {
     Group(String),
     Pane(PaneId),
     Fill(RegionId),
-    File(PathBuf),
+    File(GivenFile),
 }
 
 impl From<&Holding> for KeptHolding {
@@ -130,7 +140,7 @@ impl From<&Holding> for KeptHolding {
             Holding::Group(group) => KeptHolding::Group(group.to_string()),
             Holding::Pane(pane) => KeptHolding::Pane(pane.clone()),
             Holding::Fill(region) => KeptHolding::Fill(region.clone()),
-            Holding::File(path) => KeptHolding::File(path.clone()),
+            Holding::File(given) => KeptHolding::File(given.clone()),
         }
     }
 }
@@ -148,7 +158,7 @@ impl TryFrom<&KeptHolding> for Holding {
             KeptHolding::Group(text) => Holding::Group(GroupId::parse(text).map_err(|error| error.to_string())?),
             KeptHolding::Pane(pane) => Holding::Pane(pane.clone()),
             KeptHolding::Fill(region) => Holding::Fill(region.clone()),
-            KeptHolding::File(path) => Holding::File(path.clone()),
+            KeptHolding::File(given) => Holding::File(given.clone()),
         })
     }
 }

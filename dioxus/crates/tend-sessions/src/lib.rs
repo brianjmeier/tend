@@ -27,7 +27,7 @@ use tend_worktrees::{Released, Worktree, Worktrees};
 use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
 
-pub use kept::{EndReason, Holding};
+pub use kept::{EndReason, GivenFile, Holding};
 pub use table::{Event, EventKind, SessionState, TABLE, lifecycle};
 
 use kept::{KeptHolding, Record, Row};
@@ -468,7 +468,7 @@ impl Sessions {
                 Err(PaneFault::Unavailable(why)) => Err(why),
             },
             Holding::Fill(_) => Ok(()),
-            Holding::File(path) => self.w.files.remove(path).await.map_err(|error| error.to_string()),
+            Holding::File(given) => self.w.files.remove(&given.path).await.map_err(|error| error.to_string()),
         }
     }
 

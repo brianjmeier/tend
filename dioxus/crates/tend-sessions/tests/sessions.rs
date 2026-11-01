@@ -13,7 +13,7 @@ use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderNam
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, TurnEvent, WindowName};
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
 use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
-use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
+use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
 use tend_state::{Change, Doc, Key, Writer};
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
 use tend_wire::next::{GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SessionId, WorkState};
@@ -449,8 +449,8 @@ async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachabl
     bench.fake.processes.script("/bin/agent", Script::Runs);
     let group = bench.world.processes.group(Command::new("/bin/agent", "/")).await.unwrap();
     let pane = bench.terminal.open(PaneSpec { name: "work".to_owned(), command: Command::new("/bin/agent", "/") }).await.unwrap();
-    let given = PathBuf::from("/data/given/report.md");
-    bench.fake.files.write_atomic(&given, Bytes::from("report")).await.unwrap();
+    let given = GivenFile { path: PathBuf::from("/data/given/id-1"), name: "report.md".to_owned(), bytes: 6 };
+    bench.fake.files.write_atomic(&given.path, Bytes::from("report")).await.unwrap();
     for holding in [
         Holding::Worktree(wt.clone()),
         Holding::Group(group.id()),
@@ -470,7 +470,7 @@ async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachabl
     assert_eq!(bench.repo.tip(&remote(), &archived), Some(made));
     assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
     assert!(!bench.fake.processes.live().contains(&group.id()));
-    assert!(bench.fake.files.read(&given).await.is_err());
+    assert!(bench.fake.files.read(&given.path).await.is_err());
     assert_eq!(bench.sessions.hold(&id, Holding::Fill(RegionId::parse("late").unwrap())).await, Err(Refused::Ended(id.clone())));
 
     let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
