@@ -12,7 +12,7 @@ use tend_wire::next::{Answer, Ask, AskId, At, CheckId, GardenId, Hand, Refusal, 
 use tend_world::MachineId;
 use tokio::sync::watch;
 
-use crate::{BoxFuture, Brief, Caller, MonitorSpec, Scarf, Schema, ToolId, Work};
+use crate::{BoxFuture, Brief, Caller, MonitorId, MonitorSpec, Scarf, Schema, ToolId, Work};
 
 /// One session as the roster knows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -287,10 +287,15 @@ pub enum Verb {
     Mail { to: SessionId, body: String },
     Draw { region: RegionId, view: View },
     Monitor(MonitorSpec),
+    Unmonitor { monitor: MonitorId },
 }
 
-/// The verbs other modules own: hand-offs, starts, ends, asks, withdrawals, mail, draws and
-/// monitors. The runtime hands each on with its caller as owner state has it (KI-4).
+/// The verbs other modules own: hand-offs, starts, ends, asks, withdrawals, mail, draws, and
+/// monitors added and removed. The runtime hands each on with its caller as owner state has it
+/// (KI-4).
 pub trait Verbs: Send + Sync {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer>;
+
+    /// The monitors `caller` added that still run, as the module that runs them has them now.
+    fn monitors(&self, caller: &Caller) -> Vec<(MonitorId, MonitorSpec)>;
 }

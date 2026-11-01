@@ -85,6 +85,7 @@ pub struct Record {
     pub starts: Vec<Started>,
     /// Each session its starter ended, with why.
     pub ends: Vec<(SessionId, String)>,
+    /// Each monitor added, those removed since among them.
     pub monitors: Vec<(MonitorId, MonitorSpec)>,
     pub pushes: Vec<(Hand, Push)>,
     pub squashes: Vec<Squashed>,
@@ -126,6 +127,8 @@ struct State {
     waiting: BTreeSet<CheckId>,
     /// The asks no answer or withdrawal has settled, with the hand that raised each.
     open_asks: BTreeMap<AskId, Hand>,
+    /// The monitors no removal has ended, with the hand that added each.
+    monitored: BTreeMap<MonitorId, Hand>,
     /// The allow every call runs under, once the test says.
     allowed: Option<Allowed>,
     record: Record,
@@ -451,11 +454,34 @@ impl Host for Grounds {
         ready(Answer::Done(done)).boxed()
     }
 
-    fn monitor<'a>(&'a self, _cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {
+    fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {
         let monitor: MonitorId = self.mint("monitor");
         let done = Done::new("monitor", monitor.as_str());
-        lock(&self.state).record.monitors.push((monitor, m));
+        let mut state = lock(&self.state);
+        state.monitored.insert(monitor.clone(), cx.caller().who.clone());
+        state.record.monitors.push((monitor, m));
         ready(Answer::Done(done)).boxed()
+    }
+
+    fn unmonitor<'a>(&'a self, cx: &'a Cx, monitor: &'a MonitorId) -> BoxFuture<'a, Answer> {
+        let mut state = lock(&self.state);
+        let who = &cx.caller().who;
+        let answer = match state.monitored.get(monitor) == Some(who) {
+            true => {
+                state.monitored.remove(monitor);
+                Answer::Done(Done::new("removed", monitor.as_str()))
+            }
+            false => {
+                let own = state.monitored.iter().filter(|(_, by)| *by == who).map(|(id, _)| id.as_str());
+                refused(RefusalKind::Unknown { closest: closest(monitor.as_str(), own) }, format!("no monitor of yours is called {monitor}"))
+            }
+        };
+        ready(answer).boxed()
+    }
+
+    fn monitors(&self, cx: &Cx) -> Vec<(MonitorId, MonitorSpec)> {
+        let state = lock(&self.state);
+        state.record.monitors.iter().filter(|(monitor, _)| state.monitored.get(monitor) == Some(&cx.caller().who)).cloned().collect()
     }
 
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer> {

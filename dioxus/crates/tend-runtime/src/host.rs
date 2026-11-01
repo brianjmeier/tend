@@ -13,8 +13,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment,
-    MonitorSpec, Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault,
-    Told, ToolId, Verb, Verdict, View, Work, run_tool,
+    MonitorId, MonitorSpec, Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store,
+    StoreFault, Told, ToolId, Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -250,6 +250,14 @@ impl Host for RunHost {
 
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, "adding a monitor".to_owned(), Verb::Monitor(m))
+    }
+
+    fn unmonitor<'a>(&'a self, cx: &'a Cx, monitor: &'a MonitorId) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("removing {monitor}"), Verb::Unmonitor { monitor: monitor.clone() })
+    }
+
+    fn monitors(&self, cx: &Cx) -> Vec<(MonitorId, MonitorSpec)> {
+        self.inner.ports.verbs.monitors(cx.caller())
     }
 
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer> {

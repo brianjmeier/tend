@@ -198,7 +198,7 @@ fn work() -> Work {
 }
 
 #[test]
-fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_go_to_the_verbs_as_the_caller_owner_state_names() {
+fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_added_and_removed_go_to_the_verbs_as_the_caller_owner_state_names() {
     let acts = fixture::tool("acts", |cx, _| {
         async move {
             let answers = [
@@ -210,6 +210,7 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_go_to_the_verb
                 cx.mail(id("s-2"), "The notes are in.".to_owned()).await,
                 cx.draw(id("summary"), heading()).await,
                 cx.monitor(monitor()).await,
+                cx.unmonitor(&id("monitor-1")).await,
             ];
             done("answers", json!(answers.iter().filter(|answer| matches!(answer, Answer::Done(_))).count()))
         }
@@ -220,7 +221,7 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_go_to_the_verb
 
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("acts"), json!({})));
 
-    assert_eq!(answer, done("answers", json!(8)), "a verb's answer did not come back as the verbs gave it");
+    assert_eq!(answer, done("answers", json!(9)), "a verb's answer did not come back as the verbs gave it");
     let verbs = [
         Verb::HandOff { garden: id("shop"), to: id("reviewer"), work: work() },
         Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down.") },
@@ -230,8 +231,18 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_go_to_the_verb
         Verb::Mail { to: id("s-2"), body: "The notes are in.".to_owned() },
         Verb::Draw { region: id("summary"), view: heading() },
         Verb::Monitor(monitor()),
+        Verb::Unmonitor { monitor: id("monitor-1") },
     ];
     assert_eq!(bed.verbs.asked(), verbs.map(|verb| (caller("s-1", "builder"), verb)).to_vec());
+}
+
+#[test]
+fn the_monitors_a_context_lists_are_the_ones_the_verbs_keep_for_its_hand() {
+    let bed = bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow()));
+    bed.verbs.lists(Hand::Session(id("s-1")), vec![(id("monitor-1"), monitor())]);
+
+    assert_eq!(bed.runtime.cx(caller("s-1", "worker")).monitors(), vec![(id("monitor-1"), monitor())]);
+    assert!(bed.runtime.cx(caller("s-2", "worker")).monitors().is_empty());
 }
 
 #[test]

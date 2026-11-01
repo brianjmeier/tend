@@ -13,8 +13,8 @@ use tokio::sync::watch;
 
 use super::lock;
 use crate::{
-    Admit, Admitted, BoxFuture, Brief, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, Roster, RosterEntry, Said, SessionLookup, SessionRef, Told,
-    ToolId, ToolListing, Verb, Verbs, Verdict, Words,
+    Admit, Admitted, BoxFuture, Brief, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, MonitorId, MonitorSpec, Roster, RosterEntry, Said,
+    SessionLookup, SessionRef, Told, ToolId, ToolListing, Verb, Verbs, Verdict, Words,
 };
 
 /// The roster a test writes: every watcher sees each change.
@@ -339,19 +339,26 @@ impl McpTools for FakeMcpTools {
     }
 }
 
-/// Answers every verb with one answer, keeping each verb with the caller it was for.
+/// Answers every verb with one answer, keeping each verb with the caller it was for, and lists each
+/// hand the monitors its test gave it.
 pub struct FakeVerbs {
     answer: Answer,
     asked: Mutex<Vec<(Caller, Verb)>>,
+    monitors: Mutex<HashMap<Hand, Vec<(MonitorId, MonitorSpec)>>>,
 }
 
 impl FakeVerbs {
     pub fn answering(answer: Answer) -> FakeVerbs {
-        FakeVerbs { answer, asked: Mutex::default() }
+        FakeVerbs { answer, asked: Mutex::default(), monitors: Mutex::default() }
     }
 
     pub fn asked(&self) -> Vec<(Caller, Verb)> {
         lock(&self.asked).clone()
+    }
+
+    /// Every later read of `who`'s monitors lists `monitors`.
+    pub fn lists(&self, who: Hand, monitors: Vec<(MonitorId, MonitorSpec)>) {
+        lock(&self.monitors).insert(who, monitors);
     }
 }
 
@@ -359,5 +366,9 @@ impl Verbs for FakeVerbs {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
         lock(&self.asked).push((caller.clone(), verb));
         ready(self.answer.clone()).boxed()
+    }
+
+    fn monitors(&self, caller: &Caller) -> Vec<(MonitorId, MonitorSpec)> {
+        lock(&self.monitors).get(&caller.who).cloned().unwrap_or_default()
     }
 }

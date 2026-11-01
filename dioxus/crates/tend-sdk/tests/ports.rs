@@ -7,9 +7,9 @@ use futures::FutureExt;
 use serde_json::json;
 use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWords, FakeWorld, Garden, McpCall, fixture};
 use tend_sdk::{
-    Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Judgment, Listed, MachineId, McpTools, MonitorSpec, OwnerState,
-    Refusal, RefusalKind, RosterEntry, Said, Scarf, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Skill, SkillName, Then, Told, ToolListing, Verb,
-    Verbs, Verdict, When, Words, Work, WorkState,
+    Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Judgment, Listed, MachineId, McpTools, MonitorId, MonitorSpec,
+    OwnerState, Refusal, RefusalKind, RosterEntry, Said, Scarf, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Skill, SkillName, Then, Told,
+    ToolListing, Verb, Verbs, Verdict, When, Words, Work, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -341,6 +341,18 @@ async fn the_verbs_answer_every_verb_as_told_and_keep_each_with_the_caller_it_wa
 
     assert_eq!(answered, [done.clone(), done]);
     assert_eq!(verbs.asked(), vec![(caller("s-1"), hand_off), (caller("s-2"), monitor)]);
+}
+
+#[test]
+fn the_verbs_list_each_hand_the_monitors_given_it_and_another_hand_none() {
+    let verbs = FakeVerbs::answering(Answer::Done(Done::new("acted", true)));
+    let monitor: MonitorId = "monitor-1".parse().unwrap();
+    let spec = MonitorSpec { when: When::Every(Duration::from_secs(60)), then: Then::Wake { to: session("quiet-heron"), body: "Look again.".to_owned() } };
+
+    verbs.lists(Hand::Session(session("s-1")), vec![(monitor.clone(), spec.clone())]);
+
+    assert_eq!(verbs.monitors(&caller("s-1")), vec![(monitor, spec)]);
+    assert!(verbs.monitors(&caller("s-2")).is_empty());
 }
 
 #[test]

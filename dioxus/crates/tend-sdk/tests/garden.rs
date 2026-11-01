@@ -11,8 +11,8 @@ use tend_sdk::wire::{AnsweredBy, AskOption, Asker, Heading, Question, Setting, W
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Allowed, Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId,
-    MonitorSpec, Outcome, Push, Quoted, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then,
-    Told, Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
+    MonitorId, MonitorSpec, Outcome, Push, Quoted, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId,
+    Settle, Then, Told, Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -430,6 +430,40 @@ async fn any_tendy_may_add_a_monitor_and_it_is_recorded() {
     assert_eq!(monitors.len(), 1);
     assert_eq!(monitors[0].1, spec);
     assert_eq!(answer, Answer::Done(Done::new("monitor", monitors[0].0.as_str())));
+}
+
+/// A monitor that wakes quiet-heron every `n` minutes.
+fn every_minutes(n: u64) -> MonitorSpec {
+    MonitorSpec {
+        when: When::Every(Duration::from_secs(n * 60)),
+        then: Then::Wake { to: "quiet-heron".parse().unwrap(), body: format!("{n} minutes passed.") },
+    }
+}
+
+/// The monitor an add answered.
+fn added(answer: Answer) -> MonitorId {
+    let Answer::Done(done) = answer else { panic!("no monitor was added: {answer:?}") };
+    done.fields()["monitor"].as_str().unwrap().parse().unwrap()
+}
+
+#[tokio::test]
+async fn a_tendy_lists_the_monitors_it_added_and_removes_its_own_but_never_another_tendys() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let helper = garden.wear(&scarf("helper")).unwrap();
+    let ten = added(planner.monitor(every_minutes(10)).await);
+    let hour = added(planner.monitor(every_minutes(60)).await);
+    let theirs = added(helper.monitor(every_minutes(5)).await);
+
+    let removed = planner.unmonitor(&ten).await;
+    let again = planner.unmonitor(&ten).await;
+    let another_tendys = planner.unmonitor(&theirs).await;
+
+    assert_eq!(removed, Answer::Done(Done::new("removed", ten.as_str())));
+    assert_eq!(kind(&again), Some(&RefusalKind::Unknown { closest: vec![hour.to_string()] }));
+    assert_eq!(kind(&another_tendys), Some(&RefusalKind::Unknown { closest: vec![hour.to_string()] }));
+    assert_eq!(planner.monitors(), vec![(hour, every_minutes(60))]);
+    assert_eq!(helper.monitors(), vec![(theirs, every_minutes(5))]);
 }
 
 /// The resting session `id` of `garden`, wearing `builder` on `mac`.

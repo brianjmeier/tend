@@ -34,7 +34,8 @@ use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{
-    Answer, Caller, Checker, GatedCall, McpTools, Roster, Scarf, SessionId, SessionLookup, Told, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict, Words,
+    Answer, Caller, Checker, GatedCall, McpTools, MonitorId, MonitorSpec, Roster, Scarf, SessionId, SessionLookup, Told, ToolId, ToolListing, Toolset, Verb,
+    Verbs, Verdict, Words,
 };
 use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
@@ -307,7 +308,7 @@ impl McpTools for SessionTools {
 
 /// Each verb handed to the module that owns it: mail to D26, as the caller's hand. The rest wait on
 /// their owners: hand-offs (D20), starts and ends (D11), asks and their withdrawals (D27), draws
-/// (D21) and monitors (D23).
+/// (D21) and monitors added and removed (D23).
 struct ComposedVerbs {
     mail: Arc<Mail>,
 }
@@ -323,8 +324,14 @@ impl Verbs for ComposedVerbs {
             Verb::Withdraw { .. } => "a withdrawal waits on D27",
             Verb::Draw { .. } => "a draw waits on D21",
             Verb::Monitor(_) => "a monitor waits on D23",
+            Verb::Unmonitor { .. } => "a monitor's removal waits on D23",
         };
         futures::future::ready(Answer::Refused(unwired(owner))).boxed()
+    }
+
+    /// None: every monitor waits on D23, so none runs yet.
+    fn monitors(&self, _caller: &Caller) -> Vec<(MonitorId, MonitorSpec)> {
+        Vec::new()
     }
 }
 

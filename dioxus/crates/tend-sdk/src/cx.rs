@@ -10,7 +10,7 @@ use tend_wire::next::{Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, Refusa
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{Allowed, BoxFuture, Brief, MonitorSpec, Roster, Settle, Told, ToolId, Work};
+use crate::{Allowed, BoxFuture, Brief, MonitorId, MonitorSpec, Roster, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +62,9 @@ pub trait Host: Send + Sync {
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer>;
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
+    fn unmonitor<'a>(&'a self, cx: &'a Cx, monitor: &'a MonitorId) -> BoxFuture<'a, Answer>;
+    /// The monitors the hand `cx` acts as added that still run.
+    fn monitors(&self, cx: &Cx) -> Vec<(MonitorId, MonitorSpec)>;
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer>;
     fn squash<'a>(&'a self, cx: &'a Cx, base: Branch, message: String) -> BoxFuture<'a, Answer>;
     /// Settles `check` with `s`, by the hand `cx` acts as (`Settle::by`).
@@ -255,6 +258,18 @@ impl Cx {
 
     pub async fn monitor(&self, m: MonitorSpec) -> Answer {
         self.act(|host| host.monitor(self, m)).await
+    }
+
+    /// Removes one of this caller's own monitors, which never fires again. An id that names none of
+    /// them, another Tendy's among them, is refused `Unknown`, naming the closest of them.
+    pub async fn unmonitor(&self, monitor: &MonitorId) -> Answer {
+        self.act(|host| host.unmonitor(self, monitor)).await
+    }
+
+    /// The monitors this caller added that still run, each with its id, whatever scarf it wears or
+    /// garden it stands in.
+    pub fn monitors(&self) -> Vec<(MonitorId, MonitorSpec)> {
+        self.host.monitors(self)
     }
 
     pub fn world(&self) -> &World {
