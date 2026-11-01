@@ -326,6 +326,21 @@ async fn a_home_that_turned_phone_access_off_is_never_read_as_another_build() {
     assert!(!matches!(checked, Err(Outdated::Skew { .. })), "{checked:?}");
 }
 
+/// The TS phone stands on the outdated screen only for a build skew; a phone the home signed out
+/// goes back to pairing, and a line that is down waits on the retry ladder. So the home's sign-out
+/// must come back from the version check as the line's fault, never as an `Outdated`.
+#[tokio::test]
+async fn a_phone_the_home_signed_out_reads_its_sign_out_never_an_outdated_build() {
+    let home = home().await;
+    let paired = home.paired().await;
+    home.gateway.revoke(&DeviceId::new(paired.device.clone())).await;
+    paired.line.state().wait_for(|state| *state == LinkState::SignedOut).await.unwrap();
+
+    let checked = mobile_launch(paired.line, BuildId::from_static(BUILD)).check_version().await;
+
+    assert!(!matches!(checked, Err(Outdated::Unread(_))), "{checked:?}");
+}
+
 #[test]
 fn the_skew_words_name_both_builds() {
     let words = Outdated::Skew { phone: BuildId::from_static(OTHER), home: BuildId::from_static(BUILD) }.to_string();
