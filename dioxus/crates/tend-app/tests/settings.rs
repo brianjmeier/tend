@@ -13,7 +13,7 @@ use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::setting::{Change, Setting, SettingProps, SettingView, SettingWrites, Writing, json as parse_json, write};
 use tend_app::catalog::settings::accounts::{AccountWrites, Accounts, AccountsProps, declare, reset_words, with_reset};
 use tend_app::catalog::settings::agents::by_owner;
-use tend_app::catalog::settings::models::{Crossing, FenceView, LadderView, Models, ModelsProps, ModelsView};
+use tend_app::catalog::settings::models::{FenceView, LadderView, Models, ModelsProps, ModelsView};
 use tend_app::catalog::settings::{SettingsSection, SettingsSectionProps};
 use tend_view::{BoardPath, Data};
 use tend_wire::r#gen::types::{AccountRow, AccountsListAnswer, AccountsScheduleInput, CredentialAvailability};
@@ -26,6 +26,10 @@ fn setting(id: &str, label: &str, value: Value, control: Control) -> SettingEntr
 fn chosen(entry: SettingEntry) -> SettingView {
     SettingView { setting: entry, chosen: true }
 }
+
+/// A crossing as D6 words it, remedy and all.
+const CROSSING: &str =
+    "The ladder Daily crosses the fence of the scarf builder: pi is not a program the fence allows. Take the scarf off the ladder or change the rung.";
 
 fn theme() -> SettingEntry {
     setting("appearance.theme", "Theme", json!("system"), Control::Select { options: vec!["system".into(), "light".into(), "dark".into()] })
@@ -168,16 +172,7 @@ fn models() -> ModelsView {
             LadderView { name: "Spare".into(), rungs: vec!["Pi · deepseek".into()], serves: Vec::new() },
         ],
         fences: vec![
-            FenceView {
-                scarf: "builder".parse().unwrap(),
-                fence: chosen(fence),
-                crossings: vec![Crossing {
-                    ladder: "Daily".into(),
-                    rung: "Pi · deepseek".into(),
-                    why: "Pi is not a program the fence allows".into(),
-                    remedy: "Add pi to the fence's programs, or take the rung off Daily".into(),
-                }],
-            },
+            FenceView { scarf: "builder".parse().unwrap(), fence: chosen(fence), crossings: vec![CROSSING.into()] },
             FenceView {
                 scarf: "checker".parse().unwrap(),
                 fence: SettingView { setting: setting("fence.checker", "Checker's fence", Value::Null, Control::Json), chosen: false },
@@ -207,10 +202,7 @@ fn settings_models_edits_each_scarfs_fence_beside_the_ladders_and_names_each_cro
     let fences: Vec<&str> = page.with("data-fence").into_iter().flat_map(|fence| fence.with("data-setting")).filter_map(|el| el.attr("data-setting")).collect();
     assert_eq!(fences, ["fence.builder", "fence.checker"]);
     let crossings: Vec<String> = page.with("data-crossing").into_iter().map(El::words).collect();
-    assert_eq!(
-        crossings,
-        ["Daily crosses Builder's fence at Pi · deepseek: Pi is not a program the fence allows. Add pi to the fence's programs, or take the rung off Daily"]
-    );
+    assert_eq!(crossings, [CROSSING]);
 }
 
 fn hosts() -> AccountsListAnswer {

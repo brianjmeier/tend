@@ -1,7 +1,7 @@
 //! Settings › Models: Home's ladders, each listing the scarves it serves, and beside them each
 //! scarf's fence (F9), edited through the one settings write, with any crossing of a ladder over a
-//! fence in words: the scarf, the ladder, the rung it refuses, why, and what clears it. A scarf
-//! never names a ladder; only a ladder names the scarves it serves.
+//! fence in the one sentence D6 words it in, its remedy among the words. A scarf never names a
+//! ladder; only a ladder names the scarves it serves.
 
 use dioxus::prelude::*;
 use tend_view::{Data, ScarfId};
@@ -16,22 +16,13 @@ pub struct LadderView {
     pub serves: Vec<ScarfId>,
 }
 
-/// A ladder rung a scarf's fence refuses.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Crossing {
-    pub ladder: String,
-    pub rung: String,
-    pub why: String,
-    /// What the person changes to clear it, in the daemon's words.
-    pub remedy: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FenceView {
     pub scarf: ScarfId,
     /// The scarf's fence, `fence.<scarf>` in Home's settings.
     pub fence: SettingView,
-    pub crossings: Vec<Crossing>,
+    /// Each ladder crossing this fence, as D6's `Crossing::words` says it, remedy and all.
+    pub crossings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,11 +41,6 @@ pub fn serves(ladder: &LadderView, data: &Data) -> String {
         [] => "Serves no scarf".to_owned(),
         scarves => format!("Serves {}", scarves.iter().map(|scarf| name_of(scarf, data)).collect::<Vec<_>>().join(", ")),
     }
-}
-
-/// A crossing as one sentence naming the scarf, the ladder, the refused rung, why, and the remedy.
-pub fn crossing(scarf: &str, c: &Crossing) -> String {
-    format!("{} crosses {scarf}'s fence at {}: {}. {}", c.ladder, c.rung, c.why, c.remedy)
 }
 
 #[component]
@@ -81,8 +67,8 @@ pub fn Models(view: ModelsView) -> Element {
                     li { key: "{scarf}", "data-fence": "{scarf}",
                         h3 { "{name_of(&scarf, &data)}" }
                         Setting { s: fence }
-                        for c in crossings.iter() {
-                            p { key: "{c.ladder}.{c.rung}", role: "alert", "data-crossing": "", "{crossing(&name_of(&scarf, &data), c)}" }
+                        for words in crossings {
+                            p { key: "{words}", role: "alert", "data-crossing": "", "{words}" }
                         }
                     }
                 }

@@ -10,13 +10,9 @@ use tend_wire::next::{Control, Setting as SettingEntry, SettingId};
 
 use super::conversation::composer::Call;
 
-/// A setting as Settings shows it: the field, and whether its value is chosen (for a secret,
-/// given) or the default it inherits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingView {
-    pub setting: SettingEntry,
-    pub chosen: bool,
-}
+/// A setting as Settings shows it, as `settings.list` answers it: the field, and whether its value
+/// is chosen (for a secret, given) or the default it inherits.
+pub use tend_wire::next::ListedSetting as SettingView;
 
 /// The daemon's one settings write: `value` at `path` inside setting `id`, null clearing the choice.
 pub trait SettingWrites {
