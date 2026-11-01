@@ -71,11 +71,16 @@ github = { path = "tools/github" }
 plan = { path = "tools/plan" }
 pr = { path = "tools/pr" }
 push = { path = "tools/push" }
+scarf-builder = { path = "scarves/builder" }
+scarf-github = { path = "scarves/github" }
 scarf-home = { path = "scarves/home" }
+scarf-lander = { path = "scarves/lander" }
 scarf-pantry = { path = "scarves/pantry" }
 scarf-plan = { path = "scarves/plan" }
+scarf-reviewer = { path = "scarves/reviewer" }
 scarf-safety-gate = { path = "scarves/safety-gate" }
 scarf-safety-reviewer = { path = "scarves/safety-reviewer" }
+scarf-scout = { path = "scarves/scout" }
 scarf-spec-writer = { path = "scarves/spec-writer" }
 scarf-tunnels = { path = "scarves/tunnels" }
 scarf-upkeep = { path = "scarves/upkeep" }

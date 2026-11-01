@@ -1,0 +1,47 @@
+//! The Builder: an agent that fixes what a PR owes in its own worktree and files where the fix
+//! stands. Its fixing skill says how a fix round goes whoever sends the work; the work's own brief
+//! is its sender's (T3's `pr::brief::fix`, which the Lander sends).
+
+use tend_sdk::wire::{Skill, SkillName, TemplateId};
+use tend_sdk::{Scarf, ScarfId, ToolId};
+
+const TOOLS: [ToolId; 13] = [
+    ToolId::from_static("pr.view"),
+    ToolId::from_static("pr.diff"),
+    ToolId::from_static("pr.logs"),
+    ToolId::from_static("pr.owes"),
+    ToolId::from_static("pr.reply"),
+    ToolId::from_static("pr.progress"),
+    ToolId::from_static("pr.report_fix"),
+    ToolId::from_static("database"),
+    ToolId::from_static("releaseDatabase"),
+    ToolId::from_static("tunnel"),
+    ToolId::from_static("closeTunnel"),
+    ToolId::from_static("tunnels.list"),
+    ToolId::from_static("push"),
+];
+
+const FIXING: &str = "---
+name: fixing
+description: How a fix round on a PR goes.
+---
+Start with `git status`. Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck the scope you touched.
+
+Rebase or force-push only for a conflict, a stack promotion or a rebase GitHub refused, never because the branch is behind its base. A round with nothing to change files `nothing` and leaves the head exactly as it is.
+
+On a PR with the adr label, every push waits for the person, a rebase-only pass included: commit locally, file `ready`, and push only after they say `Push it.`
+
+A conflicting draft that owes only its conflict gets a rebase-only pass: rebase, resolve, run what the rebase touched, push. It stays a draft, and its review threads and CI wait.";
+
+pub fn scarf() -> Scarf {
+    Scarf {
+        id: ScarfId::from_static("builder"),
+        code_only: false,
+        tools: TOOLS.to_vec(),
+        rules: Vec::new(),
+        skills: vec![Skill { name: SkillName::from_static("fixing"), body: FIXING.to_owned() }],
+        settings: Vec::new(),
+        secrets: Vec::new(),
+        template: TemplateId::from_static("agent"),
+    }
+}
