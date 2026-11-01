@@ -2,7 +2,8 @@
 //! garden, one item at a time: a PR whose read fails or stalls past T2's 45 s is skipped for that
 //! tick with a log line, and the rest go on. Then it places the trusted PRs it read in their repository's
 //! garden (T3's `pr.place`), where that garden's Lander takes them up, and notes each PR new there
-//! on GitHub.
+//! on GitHub. A tick that could not read or place a repository at all fails, naming each, so Home
+//! shows the outage.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,7 +12,9 @@ use github::{Item, PullsQuery};
 use pr::PrRef;
 use serde_json::json;
 use tend_sdk::wire::{Control, TemplateId};
-use tend_sdk::{Answer, BoxFuture, Cx, Event, EventKind, GardenId, Outcome, Rule, RuleId, Scarf, ScarfId, SettingDecl, SettingId, ToolId};
+use tend_sdk::{
+    Answer, BoxFuture, Cx, Event, EventKind, GardenId, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SettingDecl, SettingId, ToolId,
+};
 
 const PLACES: SettingId = SettingId::from_static("github.places");
 
@@ -25,17 +28,12 @@ fn why(answer: &Answer) -> String {
 
 /// Reads `repo`'s open PRs and places the trusted ones in `garden`. A PR whose read failed keeps
 /// its place but is never placed new; one from a fork or by an author GitHub does not name an
-/// owner, member or collaborator is left unplaced; a failed note troubles its PR alone.
-async fn place(cx: &Cx, repo: &str, garden: &GardenId) {
-    let Some((owner, name)) = repo.split_once('/') else {
-        tracing::warn!("github: {repo} in {PLACES} is not owner/name; it was not read");
-        return;
-    };
+/// owner, member or collaborator is left unplaced; a failed note troubles its PR alone. A
+/// repository that could not be read or placed at all answers why.
+async fn place(cx: &Cx, repo: &str, garden: &GardenId) -> Result<(), String> {
+    let (owner, name) = repo.split_once('/').ok_or_else(|| format!("{repo} in {PLACES} is not owner/name"))?;
     let query = PullsQuery { owner: owner.to_owned(), repo: name.to_owned() };
-    let items = match cx.step(&format!("read {repo}"), github::pulls(cx, query)).await {
-        Ok(items) => items,
-        Err(answer) => return tracing::warn!("github: {repo} was not read this tick: {}", why(&answer)),
-    };
+    let items = cx.step(&format!("read {repo}"), github::pulls(cx, query)).await.map_err(|answer| format!("{repo} was not read: {}", why(&answer)))?;
     let (mut read, mut skipped) = (Vec::new(), Vec::new());
     for item in items {
         match item {
@@ -47,16 +45,17 @@ async fn place(cx: &Cx, repo: &str, garden: &GardenId) {
         }
     }
     let numbers: Vec<u64> = read.iter().filter(|pr| pr::trusted(pr)).map(|pr| pr.number).collect();
-    let new = match cx.step(&format!("place {repo}"), pr::place(cx, repo, garden, &numbers, &skipped)).await {
-        Ok(new) => new,
-        Err(answer) => return tracing::warn!("github: {repo} was not placed in {garden}: {}", why(&answer)),
-    };
+    let new = cx
+        .step(&format!("place {repo}"), pr::place(cx, repo, garden, &numbers, &skipped))
+        .await
+        .map_err(|answer| format!("{repo} was not placed in {garden}: {}", why(&answer)))?;
     for pr in read.iter().filter(|pr| new.contains(&pr.number)) {
         let note = pr::progress(cx, &PrRef { repo: repo.to_owned(), number: pr.number }, &format!("Placed in {garden}.")).await;
         if !matches!(note, Answer::Done(_)) {
             tracing::warn!("github: {repo}#{}: the placement note was not written: {}", pr.number, why(&note));
         }
     }
+    Ok(())
 }
 
 struct Tick;
@@ -76,10 +75,13 @@ impl Rule for Tick {
                 Ok(places) => places,
                 Err(refusal) => return Outcome::Failed(refusal),
             };
+            let mut unread = Vec::new();
             for (repo, garden) in &places {
-                place(cx, repo, garden).await;
+                if let Err(why) = place(cx, repo, garden).await {
+                    unread.push(why);
+                }
             }
-            Outcome::Settled
+            if unread.is_empty() { Outcome::Settled } else { Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: unread.join("; ") }) }
         })
     }
 }
