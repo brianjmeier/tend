@@ -25,7 +25,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      id number title url author { __typename login } labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
+      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
@@ -70,6 +70,18 @@ pub(crate) const MOST_PAGES: usize = 20;
 pub struct Author {
     pub login: String,
     pub bot: bool,
+}
+
+/// How GitHub names a PR author's tie to its repository; every name but these three reads `Other`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Association {
+    Owner,
+    Member,
+    Collaborator,
+    #[default]
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +159,12 @@ pub struct PrFacts {
     pub title: String,
     pub url: String,
     pub author: Author,
+    /// How GitHub names the author's tie to the repository.
+    #[serde(default)]
+    pub association: Association,
+    /// The head lives on a fork, not on the repository itself.
+    #[serde(default)]
+    pub fork: bool,
     #[serde(default)]
     pub labels: Vec<String>,
     pub head: String,
@@ -334,6 +352,10 @@ struct RawPull {
     url: String,
     author: Option<RawAuthor>,
     #[serde(default)]
+    author_association: Association,
+    #[serde(default)]
+    is_cross_repository: bool,
+    #[serde(default)]
     labels: Option<Nodes<Label>>,
     head_ref_oid: String,
     head_ref_name: String,
@@ -375,6 +397,8 @@ pub(crate) fn facts_of(pull: Value, tend: Option<String>) -> Result<Option<PrFac
         title: raw.title,
         url: raw.url,
         author: raw.author.into(),
+        association: raw.author_association,
+        fork: raw.is_cross_repository,
         labels: raw.labels.map(|labels| labels.nodes.into_iter().map(|label| label.name).collect()).unwrap_or_default(),
         head: raw.head_ref_oid,
         head_ref: raw.head_ref_name,

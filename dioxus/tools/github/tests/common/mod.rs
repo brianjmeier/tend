@@ -61,7 +61,7 @@ pub fn list_page(prs: &[(u64, u32)]) -> HttpResponse {
 pub fn pull(n: u64, version: u32) -> Value {
     json!({
         "number": n, "title": format!("PR {n}"), "url": format!("https://github.com/o/r/pull/{n}"),
-        "author": { "__typename": "User", "login": "brian" },
+        "author": { "__typename": "User", "login": "brian" }, "authorAssociation": "MEMBER", "isCrossRepository": false,
         "headRefOid": head(n, version), "headRefName": format!("brian/pr-{n}"), "baseRefName": "main", "baseRefOid": head(0, 1),
         "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },

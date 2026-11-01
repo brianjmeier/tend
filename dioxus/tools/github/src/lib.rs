@@ -16,7 +16,7 @@ use tend_sdk::world::Instant;
 use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset, ToolsetId};
 
 pub use client::{Client, Fault, client};
-pub use facts::{Author, Ci, Comment, Dismissal, Mergeable, PrFacts, Review, ReviewState, Thread};
+pub use facts::{Association, Author, Ci, Comment, Dismissal, Mergeable, PrFacts, Review, ReviewState, Thread};
 
 /// A PR's detail is read again once it is this old, even when its list fields did not change.
 pub const DETAIL_MAX_AGE: Duration = Duration::from_secs(10 * 60);
