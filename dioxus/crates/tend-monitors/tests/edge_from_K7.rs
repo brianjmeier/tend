@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::FutureExt;
+use serde_json::{Value, json};
 use tend_mail::Mail;
 use tend_monitors::Monitors;
 use tend_programs::{
@@ -17,9 +18,9 @@ use tend_programs::{
 };
 use tend_sdk::testing::{FakeLookup, FakeMcpTools, FakeRoster};
 use tend_sdk::world::{FakeWorld, MachineId};
-use tend_sdk::{MonitorSpec, RosterEntry, SessionLookup, Then, ToolListing, When};
+use tend_sdk::{McpTools, MonitorSpec, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
 use tend_turns::{Conversations, Launcher, Turns};
-use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId, WorkState};
+use tend_wire::next::{Answer, Done, GardenId, Refusal, RefusalKind, ScarfId, WorkState};
 use tokio::sync::watch;
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -78,15 +79,40 @@ struct Daemon {
     monitors: Monitors,
 }
 
+/// The checks' tools while D11 ends the caller: the gate is still deciding a first check (up to
+/// 45 s) when the session is ended, so the roster loses it before the check answers.
+struct EndsTheCallerMidCheck(FakeRoster);
+
+impl McpTools for EndsTheCallerMidCheck {
+    fn list(&self, _caller: &SessionId) -> ToolListing {
+        ToolListing::default()
+    }
+
+    fn call(&self, caller: &SessionId, _tool: &ToolId, _input: Value) -> BoxFuture<'_, Answer> {
+        if self.0.roster().get(caller).is_some() {
+            self.0.remove(caller);
+        }
+        async {
+            settle().await;
+            Answer::Done(Done::new("head", json!({ "sha": "abc" })))
+        }
+        .boxed()
+    }
+}
+
 impl Daemon {
     fn new() -> Daemon {
+        Daemon::with_tools(|_| Arc::new(FakeMcpTools::new(ToolListing::default())))
+    }
+
+    fn with_tools(tools: impl FnOnce(FakeRoster) -> Arc<dyn McpTools>) -> Daemon {
         let fake = FakeWorld::new();
         let world = fake.world.clone();
         let roster = FakeRoster::new(Vec::new());
+        let tools = tools(roster.clone());
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
         let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
-        let tools = Arc::new(FakeMcpTools::new(ToolListing::default()));
         let monitors = Monitors::new(sessions, tools, mail, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
         Daemon { fake, program, roster, conversations, turns: Mutex::default(), monitors }
@@ -220,4 +246,23 @@ async fn a_delegated_child_adds_a_monitor_that_wakes_the_session_that_started_it
     assert_eq!(d.monitors.list(&child).len(), 1);
     assert!(d.monitors.list(&parent).is_empty());
     assert_eq!(d.handed("child-says-look"), 1);
+}
+
+#[tokio::test]
+async fn a_session_d11_ends_while_its_first_check_is_still_running_is_refused_gone_and_holds_no_monitor() {
+    let d = Daemon::with_tools(|roster| Arc::new(EndsTheCallerMidCheck(roster)));
+    let owner = d.spawn("s-owner", None).await;
+    let woken = d.spawn("s-woken", None).await;
+    let spec = MonitorSpec {
+        when: When::Check { every: EVERY, tool: ToolId::parse("tracker.head").unwrap(), input: json!({}) },
+        then: Then::Wake { to: woken, body: "from-a-gone-owner".to_owned() },
+    };
+
+    let added = d.monitors.add(&owner, spec).await;
+    settle().await;
+    d.pass(EVERY * 3).await;
+
+    let listed = d.monitors.list(&owner);
+    assert!(listed.is_empty(), "added {added:?}, still listed for an owner D11 ended: {listed:?}");
+    assert_eq!(kind(&added), Some(&RefusalKind::Gone));
 }
