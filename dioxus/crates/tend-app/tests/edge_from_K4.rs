@@ -625,3 +625,165 @@ mod take_over {
         assert!(!sent, "once N4's stream is gone the person's keys must not read as delivered");
     }
 }
+
+/// K4's edge into A24 `windows` (A24 -> A23): the phone mounts one `Window`, shows one pane at a
+/// time with its tabs as the switcher, opens a deep link into the focused pane, and gets its tabs
+/// back at launch. Written from the A24 and A23 cards and K2's ledger before reading A24.
+mod windows {
+    use std::path::Path;
+
+    use dioxus::dioxus_core::ScopeId;
+    use dioxus::prelude::*;
+    use tend_app::windows::{Layout, Opening, Split, Tab, Window, WindowId, WindowLayout, WindowProps, save_layout, saved_layout};
+    use tend_view::fixture::templates;
+    use tend_view::{BoardPath, Data, Subject, Templates};
+    use tend_world::{Bytes, FakeWorld, Install};
+
+    use super::common::{El, render_in};
+    use super::{agent, garden};
+
+    fn phone(layout: &Layout) -> WindowId {
+        layout.windows[0].id
+    }
+
+    fn path(subjects: &[Subject]) -> BoardPath {
+        let mut path = BoardPath::home();
+        subjects.iter().cloned().for_each(|s| path.open(s));
+        path
+    }
+
+    /// The phone's one window, drawn from the root `Signal<Layout>` as R1 provides it. The root
+    /// board path is `root`, so a test can tell which of the two the window reads.
+    fn draw(layout: Layout, root: BoardPath) -> El {
+        let id = phone(&layout);
+        render_in(Window, WindowProps { id }, Data::fixture(), root, move |dom| {
+            dom.provide_root_context(Templates::new(templates()).unwrap());
+            let layout = dom.in_scope(ScopeId::ROOT, || Signal::new(layout));
+            dom.provide_root_context(layout);
+        })
+    }
+
+    fn open_crumb(pane: &El) -> String {
+        let open: Vec<&El> = pane.with("data-crumb").into_iter().filter(|el| el.attr("aria-current") == Some("page")).collect();
+        assert_eq!(open.len(), 1, "a pane has one open board");
+        open[0].words()
+    }
+
+    fn focused_pane(page: &El) -> &El {
+        let focused: Vec<&El> = page.with("data-pane").into_iter().filter(|el| el.attr("data-focused") == Some("true")).collect();
+        assert_eq!(focused.len(), 1, "one pane of the shown tab has the focus");
+        focused[0]
+    }
+
+    fn subjects_of(layout: &Layout, id: WindowId) -> Option<Vec<Subject>> {
+        layout.focused(id).map(|path| path.subjects().to_vec())
+    }
+
+    #[test]
+    fn a_deep_link_opens_its_boards_in_the_phones_focused_pane() {
+        let mut layout = Layout::default();
+        let id = phone(&layout);
+        layout.open(id, garden("payments"), Opening::Here);
+        layout.open(id, agent("s-bold-finch"), Opening::Here);
+        assert_eq!(subjects_of(&layout, id), Some(vec![Subject::Home, garden("payments"), agent("s-bold-finch")]));
+        assert_eq!(layout.windows.len(), 1);
+        assert_eq!(layout.windows[0].tabs.len(), 1, "a deep link opened here adds no tab");
+    }
+
+    #[test]
+    fn a_deep_link_to_a_board_on_the_focused_path_rises_to_it() {
+        let mut layout = Layout::default();
+        let id = phone(&layout);
+        layout.open(id, garden("payments"), Opening::Here);
+        layout.open(id, agent("s-bold-finch"), Opening::Here);
+        layout.open(id, garden("payments"), Opening::Here);
+        assert_eq!(subjects_of(&layout, id), Some(vec![Subject::Home, garden("payments")]));
+    }
+
+    #[test]
+    fn a_deep_link_opened_as_a_tab_is_the_shown_tab_and_keeps_the_one_it_left() {
+        let mut layout = Layout::default();
+        let id = phone(&layout);
+        layout.open(id, garden("payments"), Opening::Tab);
+        let window = &layout.windows[0];
+        assert_eq!(window.tabs.len(), 2);
+        assert_eq!(window.active, 1, "the tab the link opened is the one shown");
+        assert_eq!(window.tabs[0].focused().map(|p| p.subjects().to_vec()), Some(vec![Subject::Home]));
+        assert_eq!(subjects_of(&layout, id).and_then(|s| s.last().cloned()), Some(garden("payments")));
+    }
+
+    #[test]
+    fn the_phones_window_draws_the_deep_linked_board_in_its_focused_pane() {
+        let mut layout = Layout::default();
+        let id = phone(&layout);
+        layout.open(id, garden("payments"), Opening::Here);
+        let page = draw(layout, BoardPath::home());
+        assert_eq!(open_crumb(focused_pane(&page)), "Payments", "the pane draws the layout's path, the one a deep link writes");
+    }
+
+    #[test]
+    fn a_window_draws_its_layout_never_the_root_board_path() {
+        // A23 writes a deep link into the layout: under a `Window` the root path is no pane's.
+        let page = draw(Layout::default(), path(&[garden("payments")]));
+        assert_eq!(open_crumb(focused_pane(&page)), "Home");
+    }
+
+    #[test]
+    fn the_tab_strip_is_the_phones_switcher_naming_each_tab_by_its_board() {
+        let layout =
+            Layout { windows: vec![WindowLayout { id: WindowId(7), tabs: vec![Tab::of(path(&[garden("payments")])), Tab::of(BoardPath::home())], active: 1 }] };
+        let page = draw(layout, BoardPath::home());
+        let tabs: Vec<&El> = page.all().into_iter().filter(|el| el.attr("role") == Some("tab")).collect();
+        assert_eq!(tabs.len(), 2);
+        assert!(tabs[0].words().contains("Payments"), "a tab is named by its focused pane's board, got {:?}", tabs[0].words());
+        let selected: Vec<Option<&str>> = tabs.iter().map(|el| el.attr("aria-selected")).collect();
+        assert_eq!(selected, [Some("false"), Some("true")]);
+        assert!(page.all().iter().any(|el| el.attr("role") == Some("tablist")));
+    }
+
+    #[test]
+    fn under_640_px_a_split_shows_only_its_focused_pane() {
+        let split = Split::Row(vec![(Split::Pane(BoardPath::home()), 0.5), (Split::Pane(path(&[garden("payments")])), 0.5)]);
+        let layout = Layout { windows: vec![WindowLayout { id: WindowId(1), tabs: vec![Tab { split, focus: vec![1] }], active: 0 }] };
+        let page = draw(layout, BoardPath::home());
+        assert_eq!(page.with("data-pane").len(), 2, "both panes are in the DOM; the width decides what shows");
+        assert_eq!(open_crumb(focused_pane(&page)), "Payments");
+        let sheets: String = page.tagged("style").iter().map(|el| el.text.as_str()).collect();
+        assert!(sheets.contains("640px") && sheets.contains("data-focused"), "the window ships the narrow rule a phone relies on");
+    }
+
+    #[test]
+    fn closing_the_phones_last_tab_leaves_the_window_it_mounted_on_home() {
+        let mut layout = Layout::default();
+        let id = phone(&layout);
+        layout.open(id, garden("payments"), Opening::Here);
+        layout.close_tab(id, 0);
+        assert_eq!(subjects_of(&layout, id), Some(vec![Subject::Home]), "the phone mounts one Window by its id; that id must still name a window");
+    }
+
+    fn files() -> (FakeWorld, Install) {
+        (FakeWorld::new(), Install::under(Path::new("/phone/data")))
+    }
+
+    #[tokio::test]
+    async fn the_phones_tabs_and_paths_come_back_at_launch() {
+        let (fw, install) = files();
+        let mut layout = Layout::default();
+        let id = phone(&layout);
+        layout.open(id, garden("payments"), Opening::Here);
+        layout.open(id, agent("s-bold-finch"), Opening::Here);
+        layout.open(id, garden("billing"), Opening::Tab);
+        save_layout(&install, fw.world.files.as_ref(), &layout).await.unwrap();
+        assert_eq!(saved_layout(&install, fw.world.files.as_ref()).await, layout);
+    }
+
+    #[tokio::test]
+    async fn a_first_launch_or_an_unreadable_layout_is_one_window_on_home() {
+        let (fw, install) = files();
+        assert_eq!(saved_layout(&install, fw.world.files.as_ref()).await, Layout::default());
+        fw.world.files.write_atomic(&install.data_dir.join("layout.json"), Bytes::from(b"{not a layout".to_vec())).await.unwrap();
+        let layout = saved_layout(&install, fw.world.files.as_ref()).await;
+        assert_eq!(layout, Layout::default());
+        assert_eq!(subjects_of(&layout, phone(&layout)), Some(vec![Subject::Home]));
+    }
+}
