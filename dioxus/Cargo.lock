@@ -5828,6 +5828,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "scarf-github"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "github",
+ "pr",
+ "serde_json",
+ "tend-sdk",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "scarf-home"
 version = "0.0.0"
 dependencies = [
