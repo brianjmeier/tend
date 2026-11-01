@@ -449,3 +449,21 @@ async fn a_session_working_when_the_last_newcomer_stopped_mid_revive_still_retur
     assert_eq!(next.state(&resting), SessionState::Resting);
     assert_eq!(next.prompts(&resting), Vec::<String>::new());
 }
+
+#[tokio::test]
+async fn a_session_working_whose_program_could_not_come_back_at_the_last_boot_returns_to_work_once_it_can() {
+    let machine = Arc::new(Machine::new().await);
+    let old = machine.old_daemon().await;
+    let working = old.working().await;
+    old.let_go();
+
+    let refusing = machine.newcomer(Relaunching { refused: BTreeSet::from([working.clone()]), hang: false });
+    refusing.revive().await;
+    refusing.stop().await;
+
+    let next = machine.newcomer(Relaunching::default());
+    next.revive().await;
+
+    assert_eq!(next.state(&working), SessionState::Working);
+    assert_eq!(next.prompts(&working).len(), 1);
+}
