@@ -8,7 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tend_line::{Line, Request};
+use tend_line::{Line, LineFault, Request};
 use tend_view::{BoardPath, Subject};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Files};
@@ -30,6 +30,9 @@ pub enum Outdated {
     Skew { phone: BuildId, home: BuildId },
     /// The home did not say which build it runs.
     Unread(String),
+    /// The line never answered: a sign-out sends the phone back to pairing, a line that is down
+    /// waits on the retry ladder; neither is a build skew.
+    Line(LineFault),
 }
 
 impl fmt::Display for Outdated {
@@ -44,6 +47,7 @@ impl fmt::Display for Outdated {
                 write!(f, "This app runs Tend {}; the Tend it reached runs {}. {remedy}", phone.as_str(), home.as_str())
             }
             Self::Unread(why) => write!(f, "Tend at home did not say which build it runs: {why}"),
+            Self::Line(fault) => write!(f, "{fault}"),
         }
     }
 }
@@ -67,13 +71,13 @@ impl LaunchConfig {
     /// app's.
     ///
     /// # Errors
-    /// What [`Outdated`] names.
+    /// What [`Outdated`] names; only `Skew` and `Unread` are the outdated screen.
     pub async fn check_version(&self) -> Result<(), Outdated> {
         let health = Request { method: "GET".to_owned(), path: "/v1/health".to_owned(), headers: Vec::new(), body: None };
-        let mut answer = self.line.request(health).await.map_err(|fault| Outdated::Unread(fault.to_string()))?;
+        let mut answer = self.line.request(health).await.map_err(Outdated::Line)?;
         let mut body = Vec::new();
         while let Some(chunk) = answer.body.next().await {
-            body.extend_from_slice(&chunk.map_err(|fault| Outdated::Unread(fault.to_string()))?);
+            body.extend_from_slice(&chunk.map_err(Outdated::Line)?);
         }
         let read: serde_json::Value = serde_json::from_slice(&body).map_err(|error| Outdated::Unread(error.to_string()))?;
         let named =
@@ -87,8 +91,8 @@ impl LaunchConfig {
 /// the one before it from Home, so the crumbs read Home › garden › agent; `tend://open` is Home and
 /// `tend://open/settings` Settings. `None` for any other link.
 pub fn opened(link: &str) -> Option<BoardPath> {
-    let rest = link.strip_prefix("tend://open")?;
-    let mut words = rest.strip_prefix('/').unwrap_or(rest).split('/').filter(|word| !word.is_empty());
+    let rest = if link == "tend://open" { "" } else { link.strip_prefix("tend://open/")? };
+    let mut words = rest.split('/').filter(|word| !word.is_empty());
     let mut path = BoardPath::home();
     while let Some(kind) = words.next() {
         let subject = match kind {

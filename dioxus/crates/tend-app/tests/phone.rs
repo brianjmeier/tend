@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 
 use home::home;
 use tend_app::mobile::{Outdated, mobile_launch, opened, same_version, save};
+use tend_line::LineFault;
+use tend_phone::{DeviceId, SIGNED_OUT};
 use tend_view::{BoardPath, Subject};
+use tend_wire::next::LinkState;
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, FakeWorld};
 
@@ -45,6 +48,18 @@ async fn the_phone_reads_the_homes_build_over_its_line_and_refuses_another() {
     assert_eq!(mobile_launch(other.line, build("0.2.0")).check_version().await, Err(Outdated::Skew { phone: build("0.2.0"), home: build("0.3.0") }));
 }
 
+#[tokio::test]
+async fn a_phone_the_home_signed_out_hands_back_the_lines_sign_out_never_a_build_skew() {
+    let h = home("0.3.0").await;
+    let paired = h.scanned(Ok(h.invitation().text())).await.unwrap();
+    h.gateway.revoke(&DeviceId::new(paired.device.clone())).await;
+    paired.line.state().wait_for(|state| *state == LinkState::SignedOut).await.unwrap();
+
+    let checked = mobile_launch(paired.line, build("0.3.0")).check_version().await;
+
+    assert_eq!(checked, Err(Outdated::Line(LineFault::Refused(SIGNED_OUT.to_owned()))));
+}
+
 fn garden(id: &str) -> Subject {
     Subject::Garden(id.parse().unwrap())
 }
@@ -70,7 +85,14 @@ fn a_deep_link_opens_its_board_path_from_home_one_board_at_a_time() {
 
 #[test]
 fn a_link_that_names_no_board_opens_nothing() {
-    for link in ["https://tend.test/open/garden/refunds", "tend://open/garden", "tend://open/shelf/cups", "tend://opened/settings"] {
+    for link in [
+        "https://tend.test/open/garden/refunds",
+        "tend://open/garden",
+        "tend://open/shelf/cups",
+        "tend://opened/settings",
+        "tend://opensettings",
+        "tend://opengarden/refunds",
+    ] {
         assert_eq!(opened(link), None, "{link}");
     }
 }

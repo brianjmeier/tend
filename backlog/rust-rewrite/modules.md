@@ -1157,10 +1157,10 @@ Machines (link state, reload, restart, sync, sign in again), memory floor, updat
 
 #### A22 `pairing` · core · M · wave 3
 
-Pairing on Dioxus: QR display, scanner, relay, device keys and rekey, the "Pair another phone" dialog.
+Pairing on Dioxus: QR display, scanner, relay, the device credential and rekey, the "Pair another phone" dialog.
 
 ```rust
-pub async fn pair(line: &Line, scan: Arc<dyn Scanner>) -> Result<Paired, PairRefusal>;
+pub async fn pair(w: &World, dial: Arc<dyn Dial>, scan: Arc<dyn Scanner>, name: &str) -> Result<Paired, PairRefusal>;   // the scan names the doors and fingerprint the line opens to; Paired holds that Line and the device credential the home minted
 ```
 
 - `tend-app/src/pairing/` · depends on N2, A4 · old app slice 16
@@ -1174,6 +1174,7 @@ The phone runtime: dx iOS and Android builds under `dev.tend`, deep links that o
 
 ```rust
 pub fn mobile_launch(line: Line, build: BuildId) -> LaunchConfig;
+pub fn opened(link: &str) -> Option<BoardPath>;   // a deep link's board path, from Home with no board twice; None for a link it cannot read in full
 ```
 
 - `tend-app/src/mobile/` · depends on N2, A4 · old app slice 16

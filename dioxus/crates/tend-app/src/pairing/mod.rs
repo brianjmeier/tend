@@ -11,7 +11,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use dioxus::prelude::*;
 use futures::future::BoxFuture;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tend_line::{Deadlines, Dial, Heartbeat, Line, LineConfig, LineFault, Request};
 use tend_wire::r#gen::types::GatewayStatus;
 use tend_world::{Bytes, World};
@@ -20,7 +20,7 @@ pub use camera::{CameraScanner, Viewfinder, read_frame, use_camera_scanner};
 
 /// What the QR carries: the doors to the home, nearest first, the home's seal fingerprint, and the
 /// one-use code the home showed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Invitation {
     pub doors: Vec<String>,

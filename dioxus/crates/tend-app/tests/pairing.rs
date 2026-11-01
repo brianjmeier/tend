@@ -108,6 +108,17 @@ fn the_invitation_names_every_door_nearest_first_and_reads_back_whole() {
 }
 
 #[test]
+fn the_qr_text_is_tagged_as_a_tend_pairing_and_a_text_tagged_otherwise_or_not_at_all_reads_as_none() {
+    let invitation = Invitation::of(&status(true, true, &[DOOR])).unwrap();
+    let text: serde_json::Value = serde_json::from_str(&invitation.text()).unwrap();
+
+    assert_eq!(text, json!({ "tend": "pair", "doors": [DOOR], "fingerprint": "seal-fp", "code": "ABCD-EFGH" }));
+    for other in [json!({ "tend": "other", "doors": [DOOR], "fingerprint": "f", "code": "c" }), json!({ "doors": [DOOR], "fingerprint": "f", "code": "c" })] {
+        assert_eq!(Invitation::read(&other.to_string()), None, "{other}");
+    }
+}
+
+#[test]
 fn a_home_with_access_off_no_code_or_no_door_offers_no_invitation() {
     assert_eq!(Invitation::of(&status(false, true, &[DOOR])), None);
     assert_eq!(Invitation::of(&status(true, false, &[DOOR])), None);
