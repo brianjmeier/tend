@@ -463,3 +463,174 @@ fn the_regions_sheets_container_queries_name_only_containers_that_exist() {
 
     assert!(named.is_empty(), "queries a container no sheet declares: {named:?}");
 }
+
+/// Step 3: what A3's `Show` and A4's `Board` need from K3's Settings (A20 settings-agents, A21
+/// settings-machines): each section region drawn through `SettingsSection` where the board puts it
+/// and never blank, a drawn `Setting` entry shown through `Show` as A20's field, a secret's value
+/// never on the page, every control named for the shared accessibility suite and disabled while no
+/// daemon verb is bound (KI-28), and a machine's link in its own word, read against the root clock.
+mod settings {
+    use super::*;
+    use tend_app::catalog::settings::machines::{MachineView, Machines, MachinesProps};
+    use tend_view::SettingsSection;
+    use tend_wire::next::LinkState;
+
+    const SECTIONS: [(&str, SettingsSection); 8] = [
+        ("agents", SettingsSection::Agents),
+        ("models", SettingsSection::Models),
+        ("accounts", SettingsSection::Accounts),
+        ("secrets", SettingsSection::Secrets),
+        ("appearance", SettingsSection::Appearance),
+        ("machines", SettingsSection::Machines),
+        ("updates", SettingsSection::Updates),
+        ("storage", SettingsSection::Storage),
+    ];
+
+    const CONTROLS: [&str; 4] = ["input", "select", "textarea", "button"];
+
+    fn settings_board() -> El {
+        let board = Filled {
+            template: template("settings"),
+            views: SECTIONS.iter().map(|(id, section)| (id.parse().unwrap(), Shown::Own(Own::Section(*section)))).collect(),
+        };
+        render(Board, BoardProps { board }, BoardPath::home())
+    }
+
+    fn controls(page: &El) -> Vec<&El> {
+        page.all().into_iter().filter(|el| CONTROLS.contains(&el.tag)).collect()
+    }
+
+    fn setting(value: serde_json::Value) -> View {
+        View::Setting(serde_json::from_value(value).unwrap())
+    }
+
+    /// Whether `el` has a name a screen reader reads: its own `aria-label` or `aria-labelledby`, a
+    /// `label` around it or naming its id, or, for a button, its words.
+    fn named(page: &El, el: &El) -> bool {
+        let labelled = el.attr("aria-label").is_some_and(|label| !label.trim().is_empty()) || el.attr("aria-labelledby").is_some();
+        let for_id = el.attr("id").is_some_and(|id| page.tagged("label").iter().any(|label| label.attr("for") == Some(id)));
+        let wrapped = page.tagged("label").iter().any(|label| label.all().iter().any(|inner| std::ptr::eq(*inner, el)));
+        let worded = el.tag == "button" && !el.words().is_empty();
+        labelled || for_id || wrapped || worded
+    }
+
+    fn memory() -> tend_wire::r#gen::types::MemoryFacts {
+        serde_json::from_value(json!({
+            "totalBytes": 16_000_000_000_u64,
+            "availableBytes": 9_000_000_000_u64,
+            "floorBytes": 4_000_000_000_u64,
+            "floor": "derived",
+            "waiting": 0,
+            "reservedBytes": 0
+        }))
+        .unwrap()
+    }
+
+    fn machine(link: LinkState) -> MachineView {
+        MachineView { name: "devbox".to_owned(), link, memory: None }
+    }
+
+    fn machines(m: Vec<MachineView>) -> El {
+        render(Machines, MachinesProps { m }, BoardPath::home())
+    }
+
+    fn minutes_ago(minutes: i64) -> At {
+        now().checked_sub(jiff::SignedDuration::from_mins(minutes)).unwrap()
+    }
+
+    #[test]
+    fn the_settings_board_draws_each_section_region_through_settings_section() {
+        let page = settings_board();
+
+        for (id, _) in SECTIONS {
+            let marks: Vec<&str> = region(&page, id).with("data-own").iter().filter_map(|el| el.attr("data-own")).collect();
+            assert_eq!(marks.first().copied(), Some("section"), "the {id} region draws its section first: {marks:?}");
+        }
+    }
+
+    #[test]
+    fn a_settings_section_never_draws_blank_without_its_reads() {
+        for (id, section) in SECTIONS {
+            let page = own(Own::Section(section));
+
+            assert!(!page.words().is_empty(), "the {id} section says something without its reads bound");
+        }
+    }
+
+    #[test]
+    fn no_control_on_the_settings_board_can_be_pressed_without_a_daemon_verb_bound() {
+        let page = settings_board();
+
+        let live: Vec<String> =
+            controls(&page).iter().filter(|el| el.attr("disabled") != Some("true")).map(|el| format!("{} {}", el.tag, el.words())).collect();
+
+        assert!(live.is_empty(), "controls with no verb behind them: {live:?}");
+    }
+
+    #[test]
+    fn a_setting_a_draw_puts_on_a_board_shows_through_show_as_a_field_disabled_without_its_write() {
+        let page = show(setting(json!({ "id": "agents.sound", "path": [], "label": "Sound", "value": true, "control": "toggle" })));
+
+        assert_eq!(page.with("data-view").first().and_then(|el| el.attr("data-view")), Some("setting"));
+        assert!(page.words().contains("Sound"), "the field carries its label: {}", page.words());
+        let fields = controls(&page);
+        assert!(!fields.is_empty(), "a toggle setting draws a control");
+        assert!(fields.iter().all(|el| el.attr("disabled") == Some("true")), "no write port bound, so every control is disabled");
+    }
+
+    #[test]
+    fn a_secret_setting_shown_through_show_never_puts_its_value_on_the_page() {
+        let page = show(setting(json!({ "id": "calendar.token", "path": [], "label": "Calendar token", "value": "sk-live-4242", "control": "secret" })));
+
+        let leaked = page.all().iter().any(|el| el.text.contains("sk-live-4242") || el.attrs.iter().any(|(_, value)| value.contains("sk-live-4242")));
+
+        assert!(!leaked, "a secret's words never reach the page");
+    }
+
+    #[test]
+    fn every_control_a_setting_draws_has_a_name_the_accessibility_suite_reads() {
+        for control in [json!("toggle"), json!("text"), json!("secret"), json!("json"), json!({ "select": { "options": ["light", "dark"] } })] {
+            let page = show(setting(json!({ "id": "appearance.theme", "path": [], "label": "Theme", "value": null, "control": control })));
+
+            let nameless: Vec<&str> = controls(&page).into_iter().filter(|el| !named(&page, el)).map(|el| el.tag).collect();
+
+            assert!(nameless.is_empty(), "{control} draws controls with no accessible name: {nameless:?}");
+        }
+    }
+
+    #[test]
+    fn each_link_state_has_its_own_word_and_none_is_reconnecting() {
+        let states = [
+            LinkState::Connected,
+            LinkState::Slow,
+            LinkState::DevboxBusy,
+            LinkState::SignedOut,
+            LinkState::Updating,
+            LinkState::Down { since: minutes_ago(20) },
+        ];
+
+        let words: Vec<String> = states.into_iter().map(|link| machines(vec![machine(link)]).words()).collect();
+
+        let distinct: BTreeSet<&String> = words.iter().collect();
+        assert_eq!(distinct.len(), words.len(), "one word per link state: {words:?}");
+        assert!(words.iter().all(|line| !line.contains("Reconnecting")), "never Reconnecting: {words:?}");
+    }
+
+    #[test]
+    fn a_machine_down_reads_how_long_against_the_root_clock() {
+        let page = machines(vec![machine(LinkState::Down { since: minutes_ago(20) })]);
+
+        assert!(page.words().contains("20 min"), "down for 20 minutes by the root clock: {}", page.words());
+    }
+
+    #[test]
+    fn a_machines_floor_cannot_be_written_without_its_daemon_verb_bound() {
+        let page = machines(vec![MachineView { name: "devbox".to_owned(), link: LinkState::Connected, memory: Some(memory()) }]);
+
+        let fields = controls(&page);
+        assert!(!fields.is_empty(), "a machine with memory facts draws its floor's field");
+        assert!(fields.iter().all(|el| el.attr("disabled") == Some("true")), "no memory.configure port bound, so the floor is read-only");
+        let nameless: Vec<&str> = fields.into_iter().filter(|el| !named(&page, el)).map(|el| el.tag).collect();
+        assert!(nameless.is_empty(), "the floor's controls are named: {nameless:?}");
+    }
+}
