@@ -7143,6 +7143,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-tendies"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-registry",
+ "tend-repo",
+ "tend-runtime",
+ "tend-sdk",
+ "tokio",
+]
+
+[[package]]
 name = "tend-terminal"
 version = "0.0.0"
 dependencies = [

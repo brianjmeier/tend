@@ -107,6 +107,7 @@ tend-ssh-iap = { path = "adapters/ssh-iap" }
 tend-state = { path = "crates/tend-state" }
 tend-supervise = { path = "crates/tend-supervise" }
 tend-templates = { path = "crates/tend-templates" }
+tend-tendies = { path = "crates/tend-tendies" }
 tend-terminal = { path = "crates/tend-terminal" }
 tend-turns = { path = "crates/tend-turns" }
 tend-update = { path = "crates/tend-update" }

@@ -1,0 +1,351 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! D24 over the real D3 runtime and D4 registry, fixture scarves, `tend_sdk::testing`'s fake ports
+//! and roster, and a manual clock.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::FutureExt;
+use serde_json::json;
+use tend_registry::Registry;
+use tend_repo::FakeRepo;
+use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
+use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
+use tend_sdk::wire::{ActionId, Answered, AnsweredBy, AskId, GardenId, RefusalKind, ScarfId, TendyId, TendyState};
+use tend_sdk::world::Clock;
+use tend_sdk::{Answer, Condition, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RosterEntry, Rule, Scarf, SessionId, Verdict, WorkState, World};
+use tend_tendies::{Cursor, LogKind, Parts, Tendies};
+
+const EVERY: Duration = Duration::from_secs(60);
+
+fn mac() -> MachineId {
+    MachineId::parse("mac").unwrap()
+}
+
+/// A code-only scarf running `rules`.
+fn code(name: &str, rules: Vec<Arc<dyn Rule>>) -> Scarf {
+    Scarf { code_only: true, ..fixture::scarf(name, &[], rules) }
+}
+
+/// Every event a rule saw, with the hand it ran as.
+#[derive(Clone, Default)]
+struct Heard(Arc<Mutex<Vec<(Hand, Event)>>>);
+
+impl Heard {
+    /// A rule waking on `kinds` that notes what it heard and then ends as `ends` says.
+    fn rule(&self, name: &str, kinds: &[EventKind], ends: fn(&Event) -> Outcome) -> Arc<dyn Rule> {
+        let heard = self.clone();
+        fixture::rule(name, kinds, move |cx, event| {
+            heard.0.lock().unwrap().push((cx.caller().who.clone(), event.clone()));
+            let outcome = ends(&event);
+            async move { outcome }.boxed()
+        })
+    }
+
+    fn kinds(&self) -> Vec<EventKind> {
+        self.0.lock().unwrap().iter().map(|(_, event)| event.kind()).collect()
+    }
+
+    fn all(&self) -> Vec<(Hand, Event)> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+fn settles(_: &Event) -> Outcome {
+    Outcome::Settled
+}
+
+struct Bench {
+    w: FakeWorld,
+    roster: FakeRoster,
+    tendies: Arc<Tendies>,
+    runner: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        self.runner.abort();
+    }
+}
+
+impl Bench {
+    async fn new(scarves: Vec<Scarf>) -> Bench {
+        let w = World::fake();
+        let roster = FakeRoster::new(Vec::new());
+        let ports = Ports {
+            admit: Arc::new(FakeAdmit::default()),
+            judge: Arc::new(FakeJudge::answering(Verdict::Allow { reason: "fits".to_owned(), by: Hand::Tend, words: None })),
+            sessions: Arc::new(FakeLookup::new(roster.clone())),
+            words: Arc::new(FakeWords::new(roster.clone())),
+            repo: Arc::new(FakeRepo::default()),
+            verbs: Arc::new(FakeVerbs::answering(Answer::Done(Done::new("done", true)))),
+        };
+        let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
+        let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
+        let parts =
+            Parts { world: w.world.clone(), runtime, book, roster: roster.watch(), machine: mac(), home: GardenId::parse("home").unwrap(), every: EVERY };
+        let tendies = Arc::new(Tendies::new(parts));
+        let running = tendies.clone();
+        let runner = tokio::spawn(async move { running.run().await });
+        settle().await;
+        Bench { w, roster, tendies, runner }
+    }
+
+    async fn start(&self, scarf: &str) -> TendyId {
+        self.tendies.start(&ScarfId::parse(scarf).unwrap(), &mac()).await.unwrap()
+    }
+
+    async fn advance(&self, by: Duration) {
+        self.w.clock.advance(by);
+        settle().await;
+    }
+
+    fn state(&self, t: &TendyId) -> TendyState {
+        self.tendies.state(t).unwrap()
+    }
+}
+
+async fn settle() {
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn session(name: &str, state: WorkState) -> RosterEntry {
+    RosterEntry {
+        id: SessionId::parse(name).unwrap(),
+        callsign: format!("{name}-sign"),
+        scarf: ScarfId::parse("coder").unwrap(),
+        garden: GardenId::parse("home").unwrap(),
+        host: mac(),
+        worktree: None,
+        state,
+        parent: None,
+    }
+}
+
+#[tokio::test]
+async fn a_code_tendy_runs_its_scarfs_rules_as_its_own_hand_from_started_on() {
+    let heard = Heard::default();
+    let bench = Bench::new(vec![code("pantry", vec![heard.rule("reclaim", &[EventKind::Started], settles)])]).await;
+
+    let t = bench.start("pantry").await;
+
+    assert_eq!(heard.all(), vec![(Hand::Tendy(t.clone()), Event::Started)]);
+    assert_eq!(bench.state(&t), TendyState::Working { word: "working".to_owned() });
+}
+
+#[tokio::test]
+async fn a_tendy_starts_only_for_a_code_only_scarf_this_registry_holds_on_this_machine() {
+    let bench = Bench::new(vec![fixture::scarf("coder", &[], Vec::new()), code("pantry", Vec::new())]).await;
+
+    let agent = bench.tendies.start(&ScarfId::parse("coder").unwrap(), &mac()).await;
+    let unknown = bench.tendies.start(&ScarfId::parse("pantri").unwrap(), &mac()).await;
+    let elsewhere = bench.tendies.start(&ScarfId::parse("pantry").unwrap(), &MachineId::parse("devbox").unwrap()).await;
+
+    assert!(matches!(&agent, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("coder")), "{agent:?}");
+    assert!(matches!(&unknown, Err(Refusal { kind: RefusalKind::Unknown { .. }, why }) if why.contains("pantri")), "{unknown:?}");
+    assert!(matches!(&elsewhere, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("devbox")), "{elsewhere:?}");
+}
+
+#[tokio::test]
+async fn a_tendy_ticks_once_per_cadence_with_the_wall_time_and_never_before() {
+    let heard = Heard::default();
+    let bench = Bench::new(vec![code("tunnels", vec![heard.rule("close", &[EventKind::Tick], settles)])]).await;
+    let t = bench.start("tunnels").await;
+
+    bench.advance(EVERY - Duration::from_secs(1)).await;
+    let early = heard.kinds();
+    bench.advance(Duration::from_secs(1)).await;
+    let first = bench.w.clock.wall();
+    bench.advance(EVERY).await;
+
+    assert_eq!(early, Vec::new());
+    let ticks: Vec<(Hand, Event)> = heard.all();
+    let at = |n: usize| match &ticks[n].1 {
+        Event::Tick { at } => *at,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(ticks.len(), 2, "{ticks:?}");
+    assert_eq!((ticks[0].0.clone(), at(0)), (Hand::Tendy(t), first));
+    assert_eq!(at(1), bench.w.clock.wall());
+}
+
+#[tokio::test]
+async fn a_session_changing_on_the_roster_wakes_the_tendy_and_one_that_left_is_done() {
+    let heard = Heard::default();
+    let bench = Bench::new(vec![code("pantry", vec![heard.rule("release", &[EventKind::SessionChanged], settles)])]).await;
+    bench.roster.put(session("s-before", WorkState::Idle));
+    settle().await;
+    bench.start("pantry").await;
+
+    bench.roster.put(session("s-new", WorkState::Working { verb: "working".to_owned() }));
+    settle().await;
+    bench.roster.remove(&SessionId::parse("s-before").unwrap());
+    settle().await;
+
+    let changed: Vec<Event> = heard.all().into_iter().map(|(_, event)| event).collect();
+    assert_eq!(
+        changed,
+        vec![
+            Event::SessionChanged { session: SessionId::parse("s-new").unwrap(), state: WorkState::Working { verb: "working".to_owned() } },
+            Event::SessionChanged { session: SessionId::parse("s-before").unwrap(), state: WorkState::Done { handed_to: None } },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_run_is_a_warning_row_and_an_outage_counting_failures_never_a_restart() {
+    let heard = Heard::default();
+    let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the pool did not answer".to_owned() });
+    let bench = Bench::new(vec![code("pantry", vec![heard.rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
+    let t = bench.start("pantry").await;
+    let since = bench.w.clock.wall();
+
+    bench.advance(EVERY).await;
+
+    assert_eq!(heard.kinds(), vec![EventKind::Started, EventKind::Tick], "a failure restarted the Tendy");
+    assert_eq!(bench.state(&t), TendyState::Outage { cause: "the pool did not answer".to_owned(), since, failed: 2 });
+    let rows = bench.tendies.log(&t, Cursor(0));
+    let warnings: Vec<&str> = rows.iter().filter(|row| row.kind == LogKind::Warning).map(|row| row.words.as_str()).collect();
+    assert_eq!(warnings.len(), 2, "{rows:?}");
+    assert!(warnings.iter().all(|words| words.contains("reclaim") && words.contains("the pool did not answer")), "{warnings:?}");
+}
+
+#[tokio::test]
+async fn a_run_that_settles_after_an_outage_brings_the_tendy_back_to_working() {
+    let fails_on_start = |event: &Event| match event {
+        Event::Started => Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "offline".to_owned() }),
+        _ => Outcome::Parked(Condition { waits_for: "the pool".to_owned() }),
+    };
+    let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails_on_start)])]).await;
+    let t = bench.start("pantry").await;
+
+    bench.advance(EVERY).await;
+
+    assert_eq!(bench.state(&t), TendyState::Working { word: "working".to_owned() });
+}
+
+/// A rule that keeps a count of its starts in its scarf's store, and panics on every tick.
+fn crashes_on_tick() -> Arc<dyn Rule> {
+    fixture::rule("ledger", &[EventKind::Started, EventKind::Tick], |cx, event| {
+        async move {
+            match event {
+                Event::Started => {
+                    cx.store().update("starts", &mut |starts| *starts = Some(json!(starts.as_ref().and_then(|n| n.as_u64()).unwrap_or(0) + 1))).unwrap();
+                    Outcome::Settled
+                }
+                _ => panic!("the ledger is gone"),
+            }
+        }
+        .boxed()
+    })
+}
+
+// traces: D24 not "Restart forever with backoff"
+#[tokio::test]
+async fn a_crash_gets_one_restart_keeping_its_id_and_store_and_a_second_stops_it_for_good() {
+    let heard = Heard::default();
+    let bench = Bench::new(vec![code("ledger", vec![crashes_on_tick(), heard.rule("count", &[EventKind::Started, EventKind::Tick], settles)])]).await;
+    let t = bench.start("ledger").await;
+
+    bench.advance(EVERY).await;
+    let after_one = (bench.state(&t), heard.all());
+    bench.advance(EVERY).await;
+    let stopped_at = bench.w.clock.wall();
+    bench.advance(10 * EVERY).await;
+
+    let started_as = |all: &[(Hand, Event)]| all.iter().filter(|(_, event)| *event == Event::Started).map(|(who, _)| who.clone()).collect::<Vec<_>>();
+    assert_eq!(after_one.0, TendyState::Working { word: "working".to_owned() });
+    assert_eq!(started_as(&after_one.1), vec![Hand::Tendy(t.clone()), Hand::Tendy(t.clone())], "the restart was not the same Tendy");
+    assert_eq!(bench.state(&t), TendyState::Stopped { since: stopped_at });
+    assert_eq!(started_as(&heard.all()).len(), 2, "a stopped Tendy was started again");
+    assert_eq!(heard.kinds().iter().filter(|kind| **kind == EventKind::Tick).count(), 2, "a stopped Tendy kept ticking");
+    let rows = bench.tendies.log(&t, Cursor(0));
+    let faults: Vec<&str> = rows.iter().filter(|row| row.kind == LogKind::Fault).map(|row| row.words.as_str()).collect();
+    assert_eq!(faults.len(), 2, "{rows:?}");
+    assert!(faults.iter().all(|words| words.contains("the ledger is gone")), "{faults:?}");
+    let pressed = bench.tendies.press(&t, &ActionId::parse("reclaim").unwrap()).await;
+    assert!(matches!(&pressed, Answer::Refused(refusal) if refusal.kind == RefusalKind::Gone), "{pressed:?}");
+}
+
+#[tokio::test]
+async fn the_restarted_tendy_reads_the_store_its_first_run_wrote() {
+    let starts = Arc::new(Mutex::new(Vec::new()));
+    let seen = starts.clone();
+    let reads = fixture::rule("reads", &[EventKind::Started], move |cx, _| {
+        seen.lock().unwrap().push(cx.store().get("starts"));
+        async { Outcome::Settled }.boxed()
+    });
+    let bench = Bench::new(vec![code("ledger", vec![crashes_on_tick(), reads])]).await;
+    bench.start("ledger").await;
+
+    bench.advance(EVERY).await;
+
+    let seen = starts.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2);
+    assert!(seen[1].is_some(), "the restart began on an empty store: {seen:?}");
+}
+
+#[tokio::test]
+async fn an_ask_the_tendy_raised_waits_on_you_until_the_persons_answer_wakes_its_rules() {
+    let heard = Heard::default();
+    let bench = Bench::new(vec![code("lander", vec![heard.rule("landed", &[EventKind::Answered], settles)])]).await;
+    let t = bench.start("lander").await;
+    let ask = AskId::parse("ask-1").unwrap();
+    let since = bench.w.clock.wall();
+
+    bench.tendies.asked(&t, ask.clone());
+    let waiting = bench.state(&t);
+    bench.w.clock.advance(EVERY / 2);
+    let answered =
+        Answered { ask: ask.clone(), by: AnsweredBy::Person, at: bench.w.clock.wall(), values: vec!["land it".to_owned()], undo_until: bench.w.clock.wall() };
+    bench.tendies.answered(&t, answered.clone()).await;
+
+    assert_eq!(waiting, TendyState::WaitingOnYou { ask, since });
+    assert_eq!(heard.all(), vec![(Hand::Tendy(t.clone()), Event::Answered(answered))]);
+    assert_eq!(bench.state(&t), TendyState::Working { word: "working".to_owned() });
+}
+
+#[tokio::test]
+async fn a_press_wakes_the_tendys_rules_as_the_persons_and_answers_how_they_ended() {
+    let heard = Heard::default();
+    let parks = |_: &Event| Outcome::Parked(Condition { waits_for: "the pool".to_owned() });
+    let bench = Bench::new(vec![
+        code("pantry", vec![heard.rule("release", &[EventKind::Pressed], settles)]),
+        code("tunnels", vec![Heard::default().rule("close", &[EventKind::Pressed], parks)]),
+        code("quiet", Vec::new()),
+    ])
+    .await;
+    let (pantry, tunnels, quiet) = (bench.start("pantry").await, bench.start("tunnels").await, bench.start("quiet").await);
+    let release = ActionId::parse("release-all").unwrap();
+
+    let pressed = bench.tendies.press(&pantry, &release).await;
+    let parked = bench.tendies.press(&tunnels, &release).await;
+    let unanswered = bench.tendies.press(&quiet, &release).await;
+    let unknown = bench.tendies.press(&TendyId::parse(format!("{pantry}x")).unwrap(), &release).await;
+
+    assert!(matches!(pressed, Answer::Done(_)), "{pressed:?}");
+    assert_eq!(heard.all(), vec![(Hand::Tendy(pantry.clone()), Event::Pressed { action: release, input: serde_json::Value::Null, by: Hand::Person })]);
+    assert_eq!(parked, Answer::Queued(Condition { waits_for: "the pool".to_owned() }));
+    assert!(matches!(&unanswered, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{unanswered:?}");
+    assert!(
+        matches!(&unknown, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest.contains(&pantry.to_string())),
+        "{unknown:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_log_reads_on_from_a_cursor() {
+    let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "offline".to_owned() });
+    let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
+    let t = bench.start("pantry").await;
+    let before = bench.tendies.log(&t, Cursor(0));
+
+    bench.advance(EVERY).await;
+
+    let after = bench.tendies.log(&t, Cursor(before.len()));
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0].at, bench.w.clock.wall());
+    assert_eq!(bench.tendies.log(&t, Cursor(0)).len(), before.len() + 1);
+}
