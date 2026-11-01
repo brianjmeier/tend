@@ -2,6 +2,8 @@ pub mod board;
 pub mod catalog;
 pub mod face;
 pub mod fixture;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mobile;
 pub mod model;
 pub mod options;
 pub mod palette;

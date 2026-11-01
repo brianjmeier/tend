@@ -32,6 +32,7 @@ base64.workspace = true
 jiff.workspace = true
 qrcode.workspace = true
 rustix.workspace = true
+semver.workspace = true
 tend-client.workspace = true
 tend-line.workspace = true
 tend-supervise.workspace = true
