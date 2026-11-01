@@ -67,3 +67,8 @@ fn the_runtime_passes_the_stores_contract() {
 fn the_runtime_passes_the_briefs_contract() {
     run(contract::briefs(runtime));
 }
+
+#[test]
+fn the_runtime_passes_the_rules_contract() {
+    run(contract::rules(runtime));
+}

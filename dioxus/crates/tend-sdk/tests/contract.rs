@@ -31,11 +31,17 @@ async fn the_garden_passes_the_briefs_contract() {
     contract::briefs(Garden::new).await;
 }
 
-/// How a garden is bent to break one promise.
+#[tokio::test]
+async fn the_garden_passes_the_rules_contract() {
+    contract::rules(Garden::new).await;
+}
+
+/// How a garden is bent to break a promise.
 #[derive(Clone, Copy, PartialEq)]
 enum Bend {
-    /// Runs each rule on the session's own context instead of one that ends with the run.
-    RunsOnTheSession,
+    /// Runs one event's rules one after another, each on the session's own context instead of one
+    /// that ends with its run.
+    RunsInTurnOnTheSession,
     /// Reports a run that parked as failed.
     FailsParks,
     /// Checks a brief against every tool the garden has, not what its receiver picks.
@@ -122,7 +128,7 @@ impl Bench for Bent {
 
     fn emit<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>> {
         async move {
-            if self.bend == Bend::RunsOnTheSession {
+            if self.bend == Bend::RunsInTurnOnTheSession {
                 let worn = self.scarves.iter().filter(|scarf| scarf.id == cx.caller().scarf).flat_map(|scarf| scarf.rules.iter());
                 let mut ran = Vec::new();
                 for rule in worn.filter(|rule| rule.wakes_on().contains(&event.kind())) {
@@ -149,7 +155,12 @@ async fn broken(scenario: impl Future<Output = ()>) -> String {
 
 #[tokio::test]
 async fn the_contract_fails_a_garden_whose_rules_run_on_the_sessions_own_context() {
-    assert!(broken(contract::stores(bent(Bend::RunsOnTheSession))).await.contains("a run's store took a write after its run ended"));
+    assert!(broken(contract::stores(bent(Bend::RunsInTurnOnTheSession))).await.contains("a run's store took a write after its run ended"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_garden_that_runs_one_events_rules_one_after_another() {
+    assert!(broken(contract::rules(bent(Bend::RunsInTurnOnTheSession))).await.contains("rules that wake on one event ran one after another"));
 }
 
 #[tokio::test]

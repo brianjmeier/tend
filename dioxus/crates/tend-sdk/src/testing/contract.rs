@@ -19,8 +19,8 @@ use crate::{BoxFuture, Brief, Cx, Event, EventKind, Outcome, RuleId, Scarf, Stor
 pub trait Bench {
     /// A new session wearing `scarf`, and the `Cx` it acts in.
     fn wear(&self, scarf: &ScarfId) -> Result<Cx, Refusal>;
-    /// Runs, in order, every rule of the wearer's scarf that wakes on `event`, and answers how each
-    /// run ended.
+    /// Runs every rule of the wearer's scarf that wakes on `event`, side by side, each in its own
+    /// run, and answers how each run ended, in the order the scarf declares its rules.
     fn emit<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>;
 }
 
@@ -104,6 +104,37 @@ pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
     let push = Push { to: RefName::parse("refs/heads/tend-contract").unwrap_or_else(|error| panic!("{error}")), lease: None };
     let after = [left.push(push).await, left.start(&id("visitor"), Brief::new("carry on")).await];
     assert!(after.iter().all(|answer| kind(answer) == Some(&RefusalKind::Gone)), "a run's context acted after its run ended: {after:?}");
+}
+
+/// Rules: every rule that wakes on one event runs side by side with the others, each in its own run,
+/// so none waits for another to end, and each outcome is answered in the order the scarf declares
+/// its rules.
+pub async fn rules<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
+    let said: Arc<Mutex<Vec<String>>> = Arc::default();
+    let waits_a_turn = |name: &'static str| {
+        let said = said.clone();
+        fixture::rule(name, &[EventKind::Started], move |cx, _| {
+            let said = said.clone();
+            async move {
+                lock(&said).push(format!("{name} began"));
+                cx.step("waiting a turn", tokio::task::yield_now()).await;
+                lock(&said).push(format!("{name} ended"));
+                Outcome::Settled
+            }
+            .boxed()
+        })
+    };
+    let garden = make(Vec::new(), vec![fixture::scarf("pair", &[], vec![waits_a_turn("first"), waits_a_turn("second")])]);
+
+    let ran = garden.emit(&wear(&garden, "pair"), Event::Started).await;
+
+    assert_eq!(
+        ran,
+        vec![(id("first"), Outcome::Settled), (id("second"), Outcome::Settled)],
+        "the outcomes were not answered in the order the scarf declares its rules"
+    );
+    let said = lock(&said).clone();
+    assert!(said.iter().take(2).all(|line| line.ends_with("began")), "rules that wake on one event ran one after another: {said:?}");
 }
 
 /// Briefs: a start whose brief names a tool the receiving scarf does not pick is refused, and one that

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
-use futures::future::ready;
+use futures::future::{join_all, ready};
 use serde_json::Value;
 use tend_wire::next::{
     Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Setting,
@@ -186,8 +186,10 @@ impl Garden {
         Ok(Cx::new(self.grounds.clone(), caller, grounds.fake.world.clone(), grounds.store(&scarf_scope(scarf))))
     }
 
-    /// Runs, in order, every rule of the wearer's scarf that wakes on `event`, and answers how each
-    /// run ended. A judge event's check waits for a verdict from then on, and an answered ask
+    /// Runs every rule of the wearer's scarf that wakes on `event` side by side, each in its own
+    /// run, as D3 does, and answers how each ended, in the order the scarf declares its rules. The
+    /// last declared starts first, so a rule counting on another's work from the same event sees
+    /// none of it. A judge event's check waits for a verdict from then on, and an answered ask
     /// stays answered.
     pub async fn emit(&self, cx: &Cx, event: Event) -> Vec<(RuleId, Outcome)> {
         match &event {
@@ -200,12 +202,16 @@ impl Garden {
             _ => {}
         }
         let scarf = &cx.caller().scarf;
-        let rules = self.grounds.scarves.get(scarf).map(|worn| worn.rules.clone()).unwrap_or_default();
-        let mut outcomes = Vec::new();
-        for rule in rules.iter().filter(|rule| rule.wakes_on().contains(&event.kind())) {
-            let (run, _open) = cx.for_run(self.grounds.store(&scarf_scope(scarf)));
-            outcomes.push((rule.id(), rule.run(&run, event.clone()).await));
-        }
+        let rules = self.grounds.scarves.get(scarf).map(|worn| worn.rules.as_slice()).unwrap_or_default();
+        let runs = rules.iter().rev().filter(|rule| rule.wakes_on().contains(&event.kind())).map(|rule| {
+            let event = event.clone();
+            async move {
+                let (run, _open) = cx.for_run(self.grounds.store(&scarf_scope(scarf)));
+                (rule.id(), rule.run(&run, event).await)
+            }
+        });
+        let mut outcomes = join_all(runs).await;
+        outcomes.reverse();
         outcomes
     }
 

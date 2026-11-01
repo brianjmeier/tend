@@ -842,7 +842,7 @@ fn settle(_: &Cx, _: Event) -> BoxFuture<'_, Outcome> {
 }
 
 #[tokio::test]
-async fn an_event_runs_only_the_rules_that_wake_on_it_in_order() {
+async fn an_event_runs_only_the_rules_that_wake_on_it_answering_each_in_the_order_the_scarf_declares_it() {
     let rules = vec![
         fixture::rule("first", &[EventKind::Started, EventKind::Tick], settle),
         fixture::rule("mail-only", &[EventKind::Mail], settle),
@@ -856,4 +856,27 @@ async fn an_event_runs_only_the_rules_that_wake_on_it_in_order() {
     let names: Vec<&str> = ran.iter().map(|(rule, _)| rule.as_str()).collect();
     assert_eq!(names, ["first", "second"]);
     assert!(ran.iter().all(|(_, outcome)| *outcome == Outcome::Settled));
+}
+
+#[tokio::test]
+async fn a_rule_counting_on_what_another_rule_does_on_the_same_event_sees_none_of_it_until_the_next_event() {
+    let write = fixture::rule("write", &[EventKind::Started], |cx, _| {
+        cx.store().put("seen", json!(true)).unwrap();
+        futures::future::ready(Outcome::Settled).boxed()
+    });
+    let read = fixture::rule("read", &[EventKind::Started], |cx, _| {
+        let outcome = match cx.store().get("seen") {
+            Some(_) => Outcome::Settled,
+            None => Outcome::Failed(Refusal { kind: RefusalKind::Invalid, why: "nothing is seen yet".to_owned() }),
+        };
+        futures::future::ready(outcome).boxed()
+    });
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], vec![write, read])]);
+    let keeper = garden.wear(&scarf("keeper")).unwrap();
+
+    let first = garden.emit(&keeper, Event::Started).await;
+    let next = garden.emit(&keeper, Event::Started).await;
+
+    assert!(matches!(first.as_slice(), [(_, Outcome::Settled), (_, Outcome::Failed(_))]), "the reader saw what the writer did on the same event: {first:?}");
+    assert!(next.iter().all(|(_, outcome)| *outcome == Outcome::Settled), "the reader missed what the writer did on the event before: {next:?}");
 }
