@@ -270,6 +270,34 @@ async fn a_crash_gets_one_restart_keeping_its_id_and_store_and_a_second_stops_it
 }
 
 #[tokio::test]
+async fn a_rule_that_hands_on_a_tools_panic_refusal_fails_and_is_never_restarted() {
+    let heard = Heard::default();
+    let hands_on = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "tool `pool` panicked: the pool is gone".to_owned() });
+    let bench = Bench::new(vec![code("pantry", vec![heard.rule("reclaim", &[EventKind::Started, EventKind::Tick], hands_on)])]).await;
+    let t = bench.start("pantry").await;
+
+    bench.advance(EVERY).await;
+    bench.advance(EVERY).await;
+
+    assert_eq!(heard.kinds(), vec![EventKind::Started, EventKind::Tick, EventKind::Tick], "a failure was counted as a crash");
+    assert!(matches!(bench.state(&t), TendyState::Outage { failed: 3, .. }), "{:?}", bench.state(&t));
+    assert!(bench.tendies.log(&t, Cursor(0)).iter().all(|row| row.kind != LogKind::Fault));
+}
+
+#[tokio::test]
+async fn a_press_whose_rule_crashes_is_refused_naming_the_crash_and_spends_the_one_restart() {
+    let heard = Heard::default();
+    let crashes = fixture::rule("release", &[EventKind::Pressed], |_, _| async { panic!("the pool is gone") }.boxed());
+    let bench = Bench::new(vec![code("pantry", vec![crashes, heard.rule("count", &[EventKind::Started], settles)])]).await;
+    let t = bench.start("pantry").await;
+
+    let pressed = bench.tendies.press(&t, &ActionId::parse("release-all").unwrap()).await;
+
+    assert!(matches!(&pressed, Answer::Refused(refusal) if refusal.why.contains("the pool is gone")), "{pressed:?}");
+    assert_eq!(heard.kinds(), vec![EventKind::Started, EventKind::Started], "the crash did not restart the Tendy");
+}
+
+#[tokio::test]
 async fn the_restarted_tendy_reads_the_store_its_first_run_wrote() {
     let starts = Arc::new(Mutex::new(Vec::new()));
     let seen = starts.clone();

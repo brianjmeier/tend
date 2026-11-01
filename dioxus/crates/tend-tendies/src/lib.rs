@@ -70,12 +70,6 @@ impl Tendy {
     }
 }
 
-// shortcut: D3 ends a panicking rule run as a refusal like any other, so a crash is told by its
-// words; upgrade once C5's `Outcome` tells a crash apart (contract request).
-fn crashed(refusal: &Refusal) -> bool {
-    refusal.kind == RefusalKind::Unreachable && refusal.why.contains(" panicked: ")
-}
-
 fn states(roster: &Roster) -> BTreeMap<SessionId, WorkState> {
     roster.entries.iter().map(|entry| (entry.id.clone(), entry.state.clone())).collect()
 }
@@ -195,6 +189,7 @@ impl Tendies {
         for (_, outcome) in outcomes {
             match outcome {
                 Outcome::Failed(refusal) => return Answer::Refused(refusal),
+                Outcome::Crashed(why) => return Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why }),
                 Outcome::Parked(condition) => answer = Answer::Queued(condition),
                 Outcome::Settled => {}
             }
@@ -252,7 +247,7 @@ impl Tendies {
         let mut crash = None;
         for (rule, outcome) in outcomes {
             match outcome {
-                Outcome::Failed(refusal) if crashed(refusal) => crash = Some(format!("{rule} crashed on {kind:?}: {}", refusal.why)),
+                Outcome::Crashed(why) => crash = Some(format!("{rule} crashed on {kind:?}: {why}")),
                 Outcome::Failed(refusal) => {
                     tendy.note(now, LogKind::Warning, format!("{rule} failed on {kind:?}: {}", refusal.why));
                     let (since, failed) = tendy.outage.take().map_or((now, 0), |(_, since, failed)| (since, failed));
@@ -261,7 +256,7 @@ impl Tendies {
                 Outcome::Settled | Outcome::Parked(_) => {}
             }
         }
-        if !outcomes.is_empty() && !outcomes.iter().any(|(_, outcome)| matches!(outcome, Outcome::Failed(_))) {
+        if !outcomes.is_empty() && outcomes.iter().all(|(_, outcome)| matches!(outcome, Outcome::Settled | Outcome::Parked(_))) {
             tendy.outage = None;
         }
         crash
