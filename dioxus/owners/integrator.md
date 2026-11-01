@@ -914,3 +914,34 @@ does not apply.
 - A22's and A23's cards carry no Must keep or Test bullets, so traceability checks nothing for them.
 - `PairPhone`'s "why" misses a status with access on, a code and lines but no fingerprint (K2's note
   on K4).
+
+## Step 3: K12's PR work landed, its five scarves listed in R2 (2026-11-01, on origin/main 8408000d2)
+
+**Rebased.** K12 at 62b3c36e7 onto origin/main 8408000d2 with no conflict; the rebase linearizes
+the merge of `rust/w3/K12-edge-K13` (4270f7655). Reviewer commits: K7's edges 678be7c5a and ledger
+80912340d are ancestors as they were; K13's edges 319c81e01 and ledger 692bb8fd2 are a69530bae and
+badaab32d (`git cherry` shows each patch-equivalent). None was cherry-picked again. K12's head on
+the branch is 278986754.
+
+**Wired (R2).** `catalog::scarves()` lists `scarf_builder` (S8), `scarf_github` (S3),
+`scarf_lander` (S6), `scarf_reviewer` (S9) and `scarf_scout` (S10), as R2's card says ("the
+registry from every `tools/*` toolset and `scarves/*` scarf"); tend-daemon depends on the five
+crates, and the catalog test asserts each scarf is in the registry with no clash. `pr::toolset()`
+was already listed in place of `github::toolset()`. None of the five wakes on `Judge`, so the
+judge scarf R2 names is unchanged. C9's `WIRED` gains S3, S6, S8, S9 and S10; no scenario needs
+them yet. R1's card names none of K12's modules.
+
+**Gates (whole workspace).** fmt; clippy -D warnings (`--workspace --all-targets`, and tend-app
+`--features desktop` over lib, bins and tests); test (2941 passed, 0 failed, 12 ignored, all named
+manual lanes); boundaries, leaks, scarf-diff origin/main and edge-tests origin/main. All pass.
+`traceability T2 T3 T5 T6 T7 T13 S2 S3 S6 S8 S9 S10 S11` passes with no orphans. The workspace run
+has no strays and one orphan, not K12's: P4's random server name. Acceptance (C9) on R2: 11
+scenarios pass; `tracer` is armed and the rest wait on unwired modules. Mutants: T3 (pr) is size
+L: `cargo mutants --in-diff` over pr, tested by pr and the five step-3 scarves, finds 69 mutants,
+56 caught, 13 unviable, none missed. C9's diff (a const list) has no mutants.
+
+**Open.**
+- A code Tendy wearing `github` or `lander` still has to be started in a garden, and S3 hands to
+  role `lander`, which D20's hand-off (unwired) resolves; no card says which root starts them.
+- K12's lines for the main session: T3's card lists 16 tools where `VERBS` is 21, and S8's Must
+  keep should name the Lander's restack as a fourth reason to rebase.
