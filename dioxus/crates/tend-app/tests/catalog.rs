@@ -6,12 +6,18 @@ use std::sync::Arc;
 
 use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
 use dioxus::prelude::*;
+use futures::stream::LocalBoxStream;
+use serde_json::Value;
 use tend_app::board::{Board, BoardProps};
+use tend_app::catalog::ask::{Answer, Answers};
 use tend_app::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
+use tend_app::catalog::desk::{DeskFiles, Entry};
+use tend_app::catalog::header::{SessionVerbs, Verb};
+use tend_app::catalog::press::Actions;
 use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
 use tend_view::fixture::templates;
-use tend_view::{BoardPath, Data, Filled, Own, SessionId, SettingsSection, Shown};
-use tend_wire::next::{Card, Heading, List, Row, Stack, View};
+use tend_view::{At, BoardPath, Data, Filled, Own, SessionId, SettingsSection, Shown};
+use tend_wire::next::{ActionId, AskId, Card, Heading, List, Row, Stack, View};
 use tend_world::{Clock, FakeWorld};
 
 const VIEWS: &str = include_str!("../../tend-wire/fixtures/next/view.json");
@@ -37,20 +43,60 @@ fn with_nested(view: View) -> Vec<View> {
     std::iter::once(view).chain(nested.into_iter().flat_map(with_nested)).collect()
 }
 
-/// A daemon that refuses every turn: an entry's own tests drive the turns it takes.
+/// A daemon that refuses every call: an entry's own tests drive the calls it makes.
 struct Refusing;
+
+fn refused<'a, T>() -> Call<'a, T> {
+    Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+}
 
 impl Turns for Refusing {
     fn prompt<'a>(&'a self, _session: &'a SessionId, _words: &'a str) -> Call<'a, ()> {
-        Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+        refused()
     }
 
     fn steer<'a>(&'a self, _session: &'a SessionId, _words: &'a str) -> Call<'a, ()> {
-        Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+        refused()
     }
 
     fn stop<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<String>> {
-        Box::pin(async { Err("the catalog test runs no daemon".to_owned()) })
+        refused()
+    }
+}
+
+impl Answers for Refusing {
+    fn answer<'a>(&'a self, _answer: &'a Answer) -> Call<'a, At> {
+        refused()
+    }
+
+    fn undo<'a>(&'a self, _ask: &'a AskId) -> Call<'a, ()> {
+        refused()
+    }
+}
+
+impl Actions for Refusing {
+    fn invoke<'a>(&'a self, _action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
+        refused()
+    }
+}
+
+impl SessionVerbs for Refusing {
+    fn press<'a>(&'a self, _session: &'a SessionId, _verb: &'a Verb) -> Call<'a, ()> {
+        refused()
+    }
+}
+
+impl DeskFiles for Refusing {
+    fn list<'a>(&'a self, _session: &'a SessionId, _folder: &'a str) -> Call<'a, Vec<Entry>> {
+        refused()
+    }
+
+    fn read<'a>(&'a self, _session: &'a SessionId, _path: &'a str) -> Call<'a, String> {
+        refused()
+    }
+
+    fn reveals(&self, _session: &SessionId) -> LocalBoxStream<'static, String> {
+        Box::pin(futures::stream::empty())
     }
 }
 
@@ -68,6 +114,10 @@ fn rendered(mut dom: VirtualDom) -> VirtualDom {
     dom.provide_root_context(path);
     dom.provide_root_context(ports);
     dom.provide_root_context(world.clock);
+    dom.provide_root_context(Rc::new(Refusing) as Rc<dyn Answers>);
+    dom.provide_root_context(Rc::new(Refusing) as Rc<dyn Actions>);
+    dom.provide_root_context(Rc::new(Refusing) as Rc<dyn SessionVerbs>);
+    dom.provide_root_context(Rc::new(Refusing) as Rc<dyn DeskFiles>);
     dom.rebuild_in_place();
     dom
 }
@@ -202,12 +252,14 @@ fn a_board_draws_an_own_region_through_its_own_component_and_an_entry_through_sh
 #[component]
 fn ReadsTheRootContexts() -> Element {
     let _read = (use_context::<Signal<Data>>(), use_context::<Signal<BoardPath>>(), use_context::<ComposerPorts>(), use_context::<Arc<dyn Clock>>());
+    let _verbs =
+        (use_context::<Rc<dyn Answers>>(), use_context::<Rc<dyn Actions>>(), use_context::<Rc<dyn SessionVerbs>>(), use_context::<Rc<dyn DeskFiles>>());
     rsx! {
         div { "data-view": "reader" }
     }
 }
 
 #[test]
-fn an_entry_reads_the_apps_data_the_open_board_path_the_composers_ports_and_the_wall_clock_from_the_root_context() {
+fn an_entry_reads_the_apps_data_the_open_board_path_the_composers_ports_the_wall_clock_and_the_daemons_verbs_from_the_root_context() {
     assert_eq!(kinds(&rendered(VirtualDom::new(ReadsTheRootContexts))), ["reader"]);
 }
