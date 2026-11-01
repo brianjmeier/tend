@@ -475,3 +475,153 @@ mod desktop_shell {
         assert!(!launchd_asked(&s.fw), "a refused credential never restarts the daemon");
     }
 }
+
+/// K4's edge into A17 `take-over`: the N4 adapter (R1's) fills A17's `Attaches` port from
+/// `tend_attach::attach`. What N4's side needs from the port, from A17's card and K3's ledger alone:
+/// input reaches the adapter in the order made, leaving the terminal ends the input (the adapter's
+/// `detach`) while the screen still runs, the daemon closing the screen ends the take over, and a
+/// fault reaches the person in N4's words as they are.
+mod take_over {
+    use std::cell::RefCell;
+
+    use futures::channel::{mpsc, oneshot};
+    use futures::executor::block_on;
+    use futures::{FutureExt, StreamExt};
+    use tend_app::catalog::conversation::composer::Call;
+    use tend_app::catalog::terminal::{Attached, Attaches, Input, Keys, Taking, take_over};
+    use tend_view::SessionId;
+
+    fn session() -> SessionId {
+        "s-bold-finch".parse().unwrap()
+    }
+
+    /// The N4 adapter as A17 sees it: whatever `attach` answered, once.
+    struct Adapter {
+        answer: RefCell<Option<Result<Attached, String>>>,
+    }
+
+    impl Attaches for Adapter {
+        fn attach<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Attached> {
+            let answer = self.answer.borrow_mut().take().unwrap();
+            Box::pin(async move { answer })
+        }
+    }
+
+    /// The daemon's side of an attachment: a screen it holds open until the test closes it, and the
+    /// input the adapter would drain into N4's `Keys::send`/`resize`.
+    struct Daemon {
+        screen: mpsc::UnboundedSender<Vec<u8>>,
+        input: mpsc::UnboundedReceiver<Input>,
+    }
+
+    fn attached() -> (Adapter, Daemon) {
+        let (screen, printed) = mpsc::unbounded();
+        let (sent, input) = mpsc::unbounded();
+        let adapter = Adapter { answer: RefCell::new(Some(Ok(Attached { screen: printed.boxed_local(), input: sent }))) };
+        (adapter, Daemon { screen, input })
+    }
+
+    /// Where a take over stood, without the `Keys` an attached one carries.
+    #[derive(Debug, PartialEq)]
+    enum Stood {
+        Attaching,
+        Attached,
+        Ended,
+        Refused(String),
+    }
+
+    /// Runs a take over beside `daemon`, which gets the only `Keys` the person holds once attached.
+    fn run(adapter: &Adapter, daemon: impl AsyncFnOnce(Keys)) -> (Vec<Stood>, Vec<Vec<u8>>) {
+        let (hand, keys) = oneshot::channel();
+        let mut stood = Vec::new();
+        let mut shown = Vec::new();
+        let session = session();
+        let taking = async {
+            let mut hand = Some(hand);
+            let mut set = |now| {
+                stood.push(match now {
+                    Taking::Attaching => Stood::Attaching,
+                    Taking::Attached(keys) => {
+                        hand.take().unwrap().send(keys).unwrap();
+                        Stood::Attached
+                    }
+                    Taking::Ended => Stood::Ended,
+                    Taking::Refused(why) => Stood::Refused(why),
+                });
+            };
+            take_over(adapter, &session, &mut set, async |bytes| shown.push(bytes)).await;
+        };
+        let side = async move {
+            if let Ok(keys) = keys.await {
+                daemon(keys).await;
+            }
+        };
+        block_on(futures::future::join(taking, side));
+        (stood, shown)
+    }
+
+    #[test]
+    fn keys_and_resizes_reach_the_attach_adapter_in_the_order_the_person_made_them() {
+        let (adapter, Daemon { screen, input }) = attached();
+        let mut got = Vec::new();
+        run(&adapter, async |keys| {
+            assert!(keys.send(Input::Resize { cols: 80, rows: 24 }));
+            assert!(keys.send(Input::Keys(b"ls".to_vec())));
+            assert!(keys.send(Input::Resize { cols: 120, rows: 40 }));
+            assert!(keys.send(Input::Keys(b"\r".to_vec())));
+            drop(keys);
+            got = input.collect::<Vec<_>>().await;
+            drop(screen);
+        });
+        assert_eq!(
+            got,
+            vec![Input::Resize { cols: 80, rows: 24 }, Input::Keys(b"ls".to_vec()), Input::Resize { cols: 120, rows: 40 }, Input::Keys(b"\r".to_vec()),]
+        );
+    }
+
+    #[test]
+    fn leaving_the_terminal_ends_the_input_while_the_daemon_still_holds_the_screen_open() {
+        let (adapter, Daemon { screen, mut input }) = attached();
+        let mut detached = false;
+        run(&adapter, async |keys| {
+            drop(keys);
+            detached = input.next().now_or_never() == Some(None);
+            drop(screen);
+        });
+        assert!(detached, "the last Keys dropped must end the input, so the adapter calls N4's detach");
+    }
+
+    #[test]
+    fn what_the_daemon_prints_is_shown_in_order_and_its_close_ends_the_take_over() {
+        let (adapter, Daemon { screen, input }) = attached();
+        let (stood, shown) = run(&adapter, async |_keys| {
+            screen.unbounded_send(b"$ ".to_vec()).unwrap();
+            screen.unbounded_send(b"ls\r\n".to_vec()).unwrap();
+            drop(screen);
+            drop(input);
+        });
+        assert_eq!(shown, vec![b"$ ".to_vec(), b"ls\r\n".to_vec()]);
+        assert_eq!(stood, vec![Stood::Attached, Stood::Ended]);
+    }
+
+    #[test]
+    fn an_attach_fault_reaches_the_person_in_the_adapters_words_as_they_are() {
+        let words = "the daemon refused the attachment: not the app's credential";
+        let adapter = Adapter { answer: RefCell::new(Some(Err(words.to_owned()))) };
+        let (stood, shown) = run(&adapter, async |_keys| {});
+        assert_eq!(stood, vec![Stood::Refused(words.to_owned())]);
+        assert!(shown.is_empty());
+    }
+
+    #[test]
+    fn keys_sent_after_the_adapter_lets_go_do_not_read_as_delivered() {
+        let (adapter, Daemon { screen, input }) = attached();
+        let mut sent = true;
+        run(&adapter, async |keys| {
+            drop(input);
+            sent = keys.send(Input::Keys(b"x".to_vec()));
+            drop(screen);
+        });
+        assert!(!sent, "once N4's stream is gone the person's keys must not read as delivered");
+    }
+}
