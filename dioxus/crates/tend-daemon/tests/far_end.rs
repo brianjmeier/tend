@@ -102,6 +102,15 @@ async fn a_procedure_this_machine_does_not_run_for_another_is_refused_naming_it(
 }
 
 #[tokio::test]
+async fn another_machines_home_reads_the_open_asks_here_through_d27() {
+    let r = reached().await;
+
+    let open = r.link.request(&Hand::Tend, ask(tend_asks::OPEN, Value::Null)).await;
+
+    assert_eq!(open, Ok(json!([])), "the open asks here did not reach the other machine as D27's asks");
+}
+
+#[tokio::test]
 async fn the_other_machine_follows_this_daemons_board_from_a_revision() {
     let r = reached().await;
     let mut board = r.link.stream(Revision(0));

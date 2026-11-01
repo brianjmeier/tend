@@ -22,6 +22,7 @@ pub const WIRED: &[ModuleId] = &[
     ModuleId("D16"),
     ModuleId("D17"),
     ModuleId("D19"),
+    ModuleId("D23"),
     ModuleId("D28"),
     ModuleId("R2"),
     ModuleId("S2"),

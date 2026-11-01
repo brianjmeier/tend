@@ -1,5 +1,6 @@
 //! The far end of every link to this machine (D10's `Served`): a session verb another machine
-//! forwards here runs here, on the sessions this daemon holds, and the board streams from a revision.
+//! forwards here runs here, on the sessions this daemon holds, the open asks here are read, and the
+//! board streams from a revision.
 //! The procedures are the ones the server registers for the person's app; a refusal crosses in its
 //! own words.
 
@@ -9,6 +10,7 @@ use std::sync::Arc;
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::Value;
+use tend_asks::{Asks, OPEN};
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{DELIVER, Mail};
 use tend_serve::Snapshot;
@@ -23,16 +25,19 @@ pub(crate) struct Forwarded {
     pub(crate) sessions: Arc<Sessions>,
     /// D26, which delivers the home mail another machine forwards, once per key.
     pub(crate) mail: Arc<Mail>,
+    /// D27, whose open asks here another machine's Home collects.
+    pub(crate) asks: Arc<Asks>,
 }
 
 impl Served for Forwarded {
     // shortcut: the session verbs take no hand yet, so `by` reaches only mail, until D11's verbs
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
-        let (s, mail) = (self.sessions.clone(), self.mail.clone());
+        let (s, mail, asks) = (self.sessions.clone(), self.mail.clone(), self.asks.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
+                OPEN => serde_json::to_value(asks.here()).map_err(|error| format!("{OPEN} answered what it cannot write: {error}")),
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
