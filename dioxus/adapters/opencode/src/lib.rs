@@ -3,7 +3,7 @@
 //! never writes. Tend's config is layered over it through `OPENCODE_CONFIG_CONTENT`: its guidance
 //! among the instructions, its skills, and a small plugin by absolute path that holds every call but
 //! Tend's own on the helper's hook, rejecting on a refusal, a failure or its own timer (spike 7). The
-//! helper is the session's one MCP server (`tend`).
+//! helper is the session's one MCP server, named `tend_<token>` afresh each launch.
 
 mod input;
 mod launch;
@@ -17,7 +17,7 @@ use serde_json::Value;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, Running, Skill, World};
 use tend_world::{Bytes, Command};
 
-use crate::launch::{CONFIG_VARIABLE, TOOLS_AT, Written};
+use crate::launch::{CONFIG_VARIABLE, Written};
 use crate::live::{Live, Opening};
 
 /// The program on the daemon's `PATH`, as the person installed it.
@@ -53,14 +53,15 @@ impl OpenCode {
         Ok(path)
     }
 
-    /// Clears the conversation's folder and writes the plugin, the guidance and the skills into it.
-    async fn prepare(&self, plan: &LaunchPlan) -> Result<Written, LaunchRefusal> {
+    /// Clears the conversation's folder and writes the plugin, the guidance and the skills into it,
+    /// for Tend's server named `server`.
+    async fn prepare(&self, plan: &LaunchPlan, server: &str) -> Result<Written, LaunchRefusal> {
         let hook = launch::hook_of(plan)?;
         let cleared = self.world.files.remove(&plan.folder).await;
         cleared.map_err(|error| LaunchRefusal::Missing(format!("the conversation's folder {} could not be cleared: {error}", plan.folder.display())))?;
         let folder = launch::folder(plan);
-        let plugin = self.write(folder.join("tend.ts"), launch::plugin(hook)).await?;
-        let guidance = self.write(folder.join("tend.md"), plan.guidance.render(TOOLS_AT)).await?;
+        let plugin = self.write(folder.join("tend.ts"), launch::plugin(hook, server)).await?;
+        let guidance = self.write(folder.join("tend.md"), plan.guidance.render(&launch::tools_at(server))).await?;
         let skills = folder.join("skills");
         for Skill { name, body } in &plan.skills {
             self.write(skills.join(name.as_str()).join("SKILL.md"), body.clone()).await?;
@@ -86,7 +87,8 @@ impl Program for OpenCode {
             if let Some(Resume::Fork(_)) = &plan.resume {
                 return Err(LaunchRefusal::Invalid("OpenCode does not fork a conversation here".to_owned()));
             }
-            let written = self.prepare(&plan).await?;
+            let server = launch::server(self.world.random.as_ref());
+            let written = self.prepare(&plan, &server).await?;
             let config = self.config(&plan, &written)?;
             let piped = self.world.processes.pipe(self.command(&plan, &config)).await;
             let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("OpenCode would not start: {fault:?}")))?;
@@ -96,13 +98,13 @@ impl Program for OpenCode {
             };
             let opening = Opening {
                 launched: ProgramEvent::Launched(Launched {
-                    guidance: plan.guidance.render(TOOLS_AT),
-                    tools_at: TOOLS_AT.to_owned(),
+                    guidance: plan.guidance.render(&launch::tools_at(&server)),
+                    tools_at: launch::tools_at(&server),
                     mcp: plan.mcp.clone(),
                     hook: plan.hook.clone(),
                 }),
                 cwd: plan.cwd.display().to_string(),
-                mcp_servers: launch::mcp_servers(&plan.mcp),
+                mcp_servers: launch::mcp_servers(&plan.mcp, &server),
                 resume,
             };
             Ok(Box::new(Live::open(opening, piped).await?) as Box<dyn Running>)

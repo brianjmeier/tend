@@ -1008,3 +1008,16 @@ expected `Unknown`. Test first:
 `a_monitor_is_removed_only_by_its_owner_or_the_person_and_anyone_else_is_told_whose_it_is`.
 Gates (whole workspace): fmt, clippy, test (3001 passed, 0 failed, 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability D23. All pass.
+
+## Step 3 follow-up, item 5: P4 names Tend's server per launch, as P2 does
+
+Each OpenCode launch draws `tend_` and 16 hex characters from the world's random (P2's
+`launch::server`, copied: the two adapters share no crate below `tend-programs`), hands it to
+`session/new` as the MCP server's name, writes the plugin to skip exactly `<server>_` tools, and
+tells the session its tools are at `` `<server>_<tool>` ``. `translate` reads a tool as Tend's only
+by that shape, as P2's `is_tends` does. Test first:
+`each_launch_draws_tends_server_name_and_the_plugin_skips_only_that_servers_tools` (Bun drives the
+plugin the launch wrote: this server's tool passes, `tend_files_give`, another token, an empty or
+upper-case token and `webfetch` are held). P4's open orphan from step 3 is traced.
+Gates (whole workspace): fmt, clippy, test (3002 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability P4. All pass.

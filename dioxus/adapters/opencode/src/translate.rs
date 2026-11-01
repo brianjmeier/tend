@@ -6,9 +6,17 @@
 use serde_json::{Map, Value};
 use tend_programs::{ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, ResumeToken};
 
-/// The name Tend's MCP server has in OpenCode, so its tools are `tend_<tool>`.
-pub(crate) const SERVER: &str = "tend";
-pub(crate) const TOOL_PREFIX: &str = "tend_";
+/// Tend's MCP server is named `tend_` and a token of this many bytes in hex, drawn per launch, so
+/// its tools are `tend_<token>_<tool>`.
+pub(crate) const SERVER_PREFIX: &str = "tend_";
+pub(crate) const TOKEN_BYTES: usize = 8;
+
+/// Whether `tool` is one of Tend's: its server's name is `tend_` and a token as a launch draws it.
+fn is_tends(tool: &str) -> bool {
+    let Some(named) = tool.strip_prefix(SERVER_PREFIX) else { return false };
+    let (token, rest) = named.split_at_checked(TOKEN_BYTES * 2).unwrap_or_default();
+    rest.starts_with('_') && token.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 /// How the plugin's refusal starts, so a blocked command reads as blocked.
 pub(crate) const GATE_SAYS: &str = "Tend's gate";
@@ -66,7 +74,7 @@ fn opened(update: &Map<String, Value>) -> Option<ProgramEvent> {
     let item = ItemRef(text(update, "toolCallId")?.to_owned());
     let title = text(update, "title").unwrap_or("tool");
     let input = update.get("rawInput").cloned().unwrap_or(Value::Null);
-    let kind = if title.starts_with(TOOL_PREFIX) {
+    let kind = if is_tends(title) {
         ItemKind::Tool { tool: title.to_owned() }
     } else {
         let line = input.get("command").and_then(Value::as_str).map_or_else(|| format!("{title} {input}"), str::to_owned);

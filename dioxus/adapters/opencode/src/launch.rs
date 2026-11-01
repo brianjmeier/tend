@@ -2,18 +2,33 @@
 //! the person's own through `OPENCODE_CONFIG_CONTENT`, and the small plugin that config names by
 //! absolute path, which holds every call but Tend's own on the helper's hook.
 
+use std::fmt::Write;
 use std::path::{Component, PathBuf};
 
 use serde_json::{Value, json};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
+use tend_world::Random;
 
-use crate::translate::{GATE_SAYS, SERVER, TOOL_PREFIX};
+use crate::translate::{GATE_SAYS, SERVER_PREFIX, TOKEN_BYTES};
 
 /// The program as the helper's `hook` job knows it.
 pub(crate) const DOOR: &str = "opencode";
 
-/// Where OpenCode's MCP client puts Tend's tools.
-pub(crate) const TOOLS_AT: &str = "`tend_<tool>`";
+/// Tend's server's name for one launch: `tend_` and a token drawn for it, so no file written before
+/// the launch can name it.
+pub(crate) fn server(random: &dyn Random) -> String {
+    let mut token = [0; TOKEN_BYTES];
+    random.fill(&mut token);
+    token.iter().fold(SERVER_PREFIX.to_owned(), |mut name, byte| {
+        let _ = write!(name, "{byte:02x}");
+        name
+    })
+}
+
+/// Where OpenCode's MCP client puts the tools of the server named `server`.
+pub(crate) fn tools_at(server: &str) -> String {
+    format!("`{server}_<tool>`")
+}
 
 /// How long the plugin waits on the hook before it rejects the call; the helper's own patience
 /// (140 s) runs out first. OpenCode waits on a plugin for ever.
@@ -104,11 +119,11 @@ pub(crate) fn env(plan: &LaunchPlan, config: &Value) -> Vec<(String, String)> {
     hook.chain([(CONFIG_VARIABLE.to_owned(), config.to_string())]).collect()
 }
 
-/// The helper as ACP's one MCP server for the session, its environment sent over OpenCode's
-/// standard input, never an argument.
-pub(crate) fn mcp_servers(mcp: &McpServer) -> Value {
+/// The helper as ACP's one MCP server for the session, named `server`, its environment sent over
+/// OpenCode's standard input, never an argument.
+pub(crate) fn mcp_servers(mcp: &McpServer, server: &str) -> Value {
     let env: Vec<Value> = mcp.env.iter().map(|(name, value)| json!({ "name": name, "value": value })).collect();
-    json!([{ "name": SERVER, "command": mcp.command, "args": mcp.args, "env": env }])
+    json!([{ "name": server, "command": mcp.command, "args": mcp.args, "env": env }])
 }
 
 const PLUGIN: &str = r#"// Tend's plugin for this OpenCode, written by Tend for one launch. It holds every tool call but
@@ -165,14 +180,14 @@ function deniedIn(said: string): string | undefined {
 }
 "#;
 
-/// The plugin's source for this helper's hook. It names no secret: the hook inherits OpenCode's
-/// environment.
-pub(crate) fn plugin(hook: &Hook) -> String {
+/// The plugin's source for this helper's hook, skipping the tools of the server named `server`. It
+/// names no secret: the hook inherits OpenCode's environment.
+pub(crate) fn plugin(hook: &Hook, server: &str) -> String {
     let mut hook_args = hook.args.clone();
     hook_args.push(DOOR.to_owned());
     [
         ("__HOOK__", json!({ "command": hook.command, "args": hook_args })),
-        ("__OWN_TOOLS__", json!(TOOL_PREFIX)),
+        ("__OWN_TOOLS__", json!(format!("{server}_"))),
         ("__GATE_SAYS__", json!(GATE_SAYS)),
         ("__PATIENCE_MS__", json!(PATIENCE_MS)),
     ]

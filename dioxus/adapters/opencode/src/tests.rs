@@ -15,6 +15,9 @@ use crate::launch::{self, CONFIG_VARIABLE, PATIENCE_MS, Written};
 
 const SECRET: &str = "a-session-credential";
 
+/// Tend's server's name as one launch draws it.
+const SERVER: &str = "tend_0123456789abcdef";
+
 fn credential() -> BTreeMap<String, String> {
     BTreeMap::from([("TEND_SESSION_TOKEN".to_owned(), SECRET.to_owned())])
 }
@@ -65,9 +68,14 @@ struct Drove {
 }
 
 fn drive(hook: &Hook, tool: &str, args: Value) -> Drove {
+    drive_source(&launch::plugin(hook, SERVER), tool, args)
+}
+
+/// `source` loaded as OpenCode loads a plugin, with one tool call sent through it.
+fn drive_source(source: &str, tool: &str, args: Value) -> Drove {
     let folder = tempfile::tempdir().unwrap();
     let plugin = folder.path().join("tend.ts");
-    std::fs::write(&plugin, launch::plugin(hook)).unwrap();
+    std::fs::write(&plugin, source).unwrap();
     let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/drive-plugin.ts");
     let ran = Command::new("bun")
         .arg(driver)
@@ -118,7 +126,7 @@ fn the_plugin_lets_a_command_run_when_the_gate_allows_it_asking_with_the_door_op
 // is a program these tests cannot run. The pin is the wait its hook is given and what ends it.
 #[test]
 fn the_plugin_rejects_on_its_own_timer_after_the_helpers_own_patience() {
-    let source = launch::plugin(plan().hook.as_ref().unwrap());
+    let source = launch::plugin(plan().hook.as_ref().unwrap(), SERVER);
     const { assert!(PATIENCE_MS > 140_000, "the helper must give up first and say why") };
     assert!(source.contains(&format!("const PATIENCE_MS = {PATIENCE_MS}")));
     let timer = &source[source.find("setTimeout").unwrap()..];
@@ -129,7 +137,7 @@ fn the_plugin_rejects_on_its_own_timer_after_the_helpers_own_patience() {
 #[test]
 fn the_plugin_passes_over_tends_own_tools_and_holds_every_other() {
     let refuses_all = helper_hook("/bin/sh", &["-c", "cat >/dev/null; exit 2"]);
-    assert_eq!(drive(&refuses_all, "tend_files_give", json!({ "path": "a" })).verdict, Value::Null);
+    assert_eq!(drive(&refuses_all, &format!("{SERVER}_files_give"), json!({ "path": "a" })).verdict, Value::Null);
     rejected_because(&drive(&refuses_all, "other_files_give", json!({})));
     rejected_because(&drive(&refuses_all, "webfetch", json!({ "url": "https://example.com" })));
 }
@@ -140,12 +148,12 @@ fn tends_tools_reach_opencode_only_as_the_helpers_stdio_server_whose_credential_
     let drove = drive(&helper_hook("/bin/sh", &["-c", "exit 0"]), "bash", json!({}));
     assert_eq!(drove.plugins, json!(["TendGate"]));
     assert_eq!(drove.hooks, json!(["tool.execute.before"]), "the plugin carries no tools or other hooks");
-    let servers = launch::mcp_servers(&plan().mcp);
+    let servers = launch::mcp_servers(&plan().mcp, SERVER);
     assert_eq!(servers.as_array().unwrap().len(), 1);
-    assert_eq!((servers[0]["name"].clone(), servers[0]["command"].clone()), (json!("tend"), json!("/Applications/Tend.app/helper")));
+    assert_eq!((servers[0]["name"].clone(), servers[0]["command"].clone()), (json!(SERVER), json!("/Applications/Tend.app/helper")));
     assert_eq!(servers[0]["env"], json!([{ "name": "TEND_SESSION_TOKEN", "value": SECRET }]), "sent over OpenCode's standard input");
     assert!(layered().get("mcp").is_none());
-    assert!(!launch::plugin(plan().hook.as_ref().unwrap()).contains(SECRET), "the plugin is a file on disk");
+    assert!(!launch::plugin(plan().hook.as_ref().unwrap(), SERVER).contains(SECRET), "the plugin is a file on disk");
     assert!(!layered().to_string().contains(SECRET) && !launch::args().iter().any(|arg| arg.contains(SECRET)));
 }
 
@@ -153,20 +161,20 @@ fn tends_tools_reach_opencode_only_as_the_helpers_stdio_server_whose_credential_
 #[tokio::test]
 async fn every_guidance_item_reaches_opencodes_instructions_naming_where_the_tools_are() {
     let fake = World::fake();
-    let written = crate::program(fake.world.clone()).prepare(&plan()).await.unwrap();
+    let written = crate::program(fake.world.clone()).prepare(&plan(), SERVER).await.unwrap();
     assert_eq!(launch::config(&plan(), &written, None).unwrap()["instructions"], json!(["/conversation/opencode/tend.md"]));
     let said = String::from_utf8(fake.world.files.read(&written.guidance).await.unwrap().to_vec()).unwrap();
     for item in Guidance::tend().items {
         assert!(said.contains(&item), "{item}");
     }
-    assert!(said.contains("tend_"));
+    assert!(said.contains(&format!("{SERVER}_")));
 }
 
 // traces: P4 not "any write into the program's own setup (scripts/link-carried-setup.sh)"
 #[tokio::test]
 async fn a_launch_writes_only_into_the_conversations_folder_and_layers_its_config_over_the_persons_own() {
     let fake = World::fake();
-    let written = crate::program(fake.world.clone()).prepare(&plan()).await.unwrap();
+    let written = crate::program(fake.world.clone()).prepare(&plan(), SERVER).await.unwrap();
     assert_eq!(fake.world.files.list(Path::new("/")).await.unwrap(), [PathBuf::from("/conversation")], "nothing is written outside the conversation's folder");
     let skill = fake.world.files.read(&written.skills.clone().unwrap().join("review/SKILL.md")).await.unwrap();
     assert_eq!(skill.as_ref(), plan().skills[0].body.as_bytes());
@@ -206,7 +214,7 @@ async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outsid
         assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
     let fake = World::fake();
-    let written = crate::program(fake.world.clone()).prepare(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let written = crate::program(fake.world.clone()).prepare(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }, SERVER).await.unwrap();
     let skills = Path::new("/conversation/opencode/skills");
     assert_eq!(written.skills.as_deref(), Some(skills));
     assert_eq!(fake.world.files.list(skills).await.unwrap(), [skills.join("a.b_c-2"), skills.join("review")]);
@@ -218,7 +226,7 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
     let fake = World::fake();
     let stale = Path::new("/conversation/opencode/skills/stale/SKILL.md");
     fake.world.files.write_atomic(stale, tend_world::Bytes::from("left by an earlier launch")).await.unwrap();
-    crate::program(fake.world.clone()).prepare(&plan()).await.unwrap();
+    crate::program(fake.world.clone()).prepare(&plan(), SERVER).await.unwrap();
     assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
     assert!(fake.world.files.read(Path::new("/conversation/opencode/tend.ts")).await.is_ok());
 
@@ -288,15 +296,22 @@ impl Played {
     }
 }
 
-fn launched() -> Launched {
-    Launched { guidance: plan().guidance.render(launch::TOOLS_AT), tools_at: launch::TOOLS_AT.to_owned(), mcp: plan().mcp, hook: plan().hook }
+fn launched(server: &str) -> Launched {
+    let tools_at = launch::tools_at(server);
+    Launched { guidance: plan().guidance.render(&tools_at), tools_at, mcp: plan().mcp, hook: plan().hook }
+}
+
+/// The name a played launch gave Tend's server, as `session/new` carried it.
+fn server_of(asked: &[Value]) -> String {
+    asked[1]["params"]["mcpServers"][0]["name"].as_str().unwrap().to_owned()
 }
 
 #[tokio::test]
 async fn a_launch_opens_a_session_with_the_helper_as_its_server_and_names_it() {
     let (mut p, asked) = played().await;
     assert_eq!((asked[0]["method"].clone(), asked[1]["method"].clone()), (json!("initialize"), json!("session/new")));
-    assert_eq!((asked[1]["params"]["mcpServers"].clone(), asked[1]["params"]["cwd"].clone()), (launch::mcp_servers(&plan().mcp), json!("/work")));
+    let server = server_of(&asked);
+    assert_eq!((asked[1]["params"]["mcpServers"].clone(), asked[1]["params"]["cwd"].clone()), (launch::mcp_servers(&plan().mcp, &server), json!("/work")));
     let started = p.fake.processes.ran().pop().unwrap();
     assert_eq!((started.program.to_str(), started.args.clone(), started.cwd.to_str()), (Some("opencode"), vec!["acp".to_owned()], Some("/work")));
     assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
@@ -310,7 +325,7 @@ async fn a_launch_opens_a_session_with_the_helper_as_its_server_and_names_it() {
         "layered over the daemon's own"
     );
     let events: Vec<ProgramEvent> = p.running.events().take(2).collect().await;
-    assert_eq!(events, [ProgramEvent::Launched(launched()), ProgramEvent::Resumable(ResumeToken("session-1".to_owned()))]);
+    assert_eq!(events, [ProgramEvent::Launched(launched(&server)), ProgramEvent::Resumable(ResumeToken("session-1".to_owned()))]);
 }
 
 #[tokio::test]
@@ -364,4 +379,41 @@ async fn an_opencode_whose_output_ends_has_exited_and_takes_nothing_more() {
     assert_eq!(events[2], ProgramEvent::Exited { code: Some(3) });
     assert_eq!(p.running.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
     assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
+}
+
+// OpenCode, which runs the plugin, is a program these tests cannot run; Bun drives the plugin
+// exactly as the launch wrote it.
+// traces: P4 keep "The gate skips only Tend's own tools, named as P2 names them: each launch draws a random server name from the world (tend_ and at least 16 hex characters), hands it to session/new, and the plugin skips exactly that server's tools; every other tool, any other tend-named one included, is gated."
+#[tokio::test]
+async fn each_launch_draws_tends_server_name_and_the_plugin_skips_only_that_servers_tools() {
+    let fake = World::fake();
+    assert_ne!(launch::server(fake.world.random.as_ref()), launch::server(fake.world.random.as_ref()), "each launch draws its own name");
+    let (mut p, asked) = played().await;
+    let server = server_of(&asked);
+    let token = server.strip_prefix("tend_").unwrap_or_else(|| panic!("{server} is not tend_ and a token"));
+    assert!(token.len() >= 16 && token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{server}");
+    let Some(ProgramEvent::Launched(told)) = p.running.events().next().await else { panic!("the launch did not say what it launched") };
+    assert!(told.tools_at.contains(&format!("{server}_")), "the session is told its tools' names: {}", told.tools_at);
+
+    let written = p.fake.world.files.read(Path::new("/conversation/opencode/tend.ts")).await.unwrap();
+    assert_eq!(written.as_ref(), launch::plugin(plan().hook.as_ref().unwrap(), &server).as_bytes(), "the plugin skips this launch's server");
+    let source = launch::plugin(&helper_hook("/bin/sh", &["-c", "cat >/dev/null; exit 2"]), &server);
+    assert_eq!(drive_source(&source, &format!("{server}_files_give"), json!({})).verdict, Value::Null, "Tend's own tool is judged by D3, not again");
+    for look_alike in ["tend_files_give", "tend_0123456789abcdef_files_give", "tend__files_give", &format!("{}_files_give", server.to_uppercase()), "webfetch"]
+    {
+        assert_ne!(look_alike, format!("{server}_files_give"));
+        rejected_because(&drive_source(&source, look_alike, json!({})));
+    }
+    assert!(matches!(
+        crate::translate::translate(&tool_call("tend_files_give")).pop(),
+        Some(ProgramEvent::ItemOpened { kind: tend_programs::ItemKind::Command { .. }, .. })
+    ));
+    assert!(matches!(
+        crate::translate::translate(&tool_call(&format!("{server}_files_give"))).pop(),
+        Some(ProgramEvent::ItemOpened { kind: tend_programs::ItemKind::Tool { .. }, .. })
+    ));
+}
+
+fn tool_call(title: &str) -> String {
+    json!({ "jsonrpc": "2.0", "method": "session/update", "params": { "update": { "sessionUpdate": "tool_call", "toolCallId": "call-1", "title": title, "rawInput": {} } } }).to_string()
 }
