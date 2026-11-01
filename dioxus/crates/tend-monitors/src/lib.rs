@@ -23,8 +23,6 @@ type Table = Mutex<BTreeMap<MonitorId, Live>>;
 pub struct Monitors {
     parts: Arc<Parts>,
     live: Arc<Table>,
-    /// Ends the monitors of owners the roster no longer lists.
-    owners: AbortHandle,
 }
 
 struct Parts {
@@ -47,12 +45,6 @@ impl Drop for Live {
     }
 }
 
-impl Drop for Monitors {
-    fn drop(&mut self) {
-        self.owners.abort();
-    }
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -72,15 +64,15 @@ impl Monitors {
     pub fn new(sessions: Arc<dyn SessionLookup>, tools: Arc<dyn McpTools>, mail: Arc<Mail>, w: World) -> Monitors {
         let live: Arc<Table> = Arc::default();
         let (table, mut roster) = (Arc::downgrade(&live), sessions.watch());
-        let owners = tokio::spawn(async move {
+        // Ends the monitors of owners the roster no longer lists, until these monitors are gone.
+        tokio::spawn(async move {
             while roster.changed().await.is_ok() {
                 let now = roster.borrow_and_update().clone();
                 let Some(table) = table.upgrade() else { return };
                 lock(&table).retain(|_, monitor| now.get(&monitor.owner).is_some());
             }
-        })
-        .abort_handle();
-        Monitors { parts: Arc::new(Parts { sessions, tools, mail, w }), live, owners }
+        });
+        Monitors { parts: Arc::new(Parts { sessions, tools, mail, w }), live }
     }
 
     /// Adds `m` for `owner`. Refused when the roster does not list `owner` or the session it wakes,

@@ -182,6 +182,10 @@ async fn a_check_monitor_wakes_another_tendy_through_mail_when_its_answer_change
 
     d.pass(EVERY).await;
     assert_eq!(d.handed("the item moved; read it over"), 1, "an answer that stays changed wakes no one again");
+
+    d.reads("tracker.head", json!("ghi"));
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved; read it over"), 2, "each change wakes it again");
 }
 
 // traces: D23 keep "`to` is checked at add against whom the owner may mail"
