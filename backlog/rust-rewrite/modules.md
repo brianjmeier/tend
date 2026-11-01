@@ -1161,7 +1161,7 @@ pub async fn pair(line: &Line, scan: Arc<dyn Scanner>) -> Result<Paired, PairRef
 
 - `tend-app/src/pairing/` · depends on N2, A4 · old app slice 16
 - Owner: K4 · reviewed by K2, K9
-- Adapters and fakes: Fake scanner; fake relay from N2.
+- Adapters and fakes: Fake scanner; fake relay from N2. The real scanner reads the phone's camera through the app's own webview (`getUserMedia`) and each frame with `quircs`: no native camera code.
 - Ports: `native/tend-shell/src/mobile.rs:169`, `docs/mobile-connections.md` · rows port-pairing, fix-phone-line
 
 #### A23 `phone` · core · M · wave 3
