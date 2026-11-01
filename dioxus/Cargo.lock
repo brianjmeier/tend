@@ -5128,6 +5128,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6594,6 +6600,7 @@ dependencies = [
 name = "tend-app"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "comrak",
  "dioxus",
  "dioxus-primitives",
@@ -6601,12 +6608,15 @@ dependencies = [
  "futures",
  "jiff",
  "merman",
+ "qrcode",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tend-client",
+ "tend-line",
+ "tend-phone",
  "tend-serve",
  "tend-supervise",
  "tend-update",
