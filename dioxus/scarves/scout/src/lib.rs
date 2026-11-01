@@ -1,18 +1,19 @@
 //! The Scout: an agent that answers one read-only question about a PR (flaky or real, what its
-//! approvals ask for next, whether a stray comment asks for work) and hands its answer back. It
-//! reads and files follow-up tickets, and writes nothing else. Its briefs are its sender's (T3's
-//! `pr::brief::judge`).
+//! approvals ask for next, whether a stray comment asks for work) and files its answer with
+//! `pr.report_judgment`. It reads and files follow-up tickets, and writes nothing else. Its briefs
+//! are its sender's (T3's `pr::brief::judge`).
 
 use tend_sdk::wire::TemplateId;
 use tend_sdk::{Scarf, ScarfId, ToolId};
 
-const TOOLS: [ToolId; 7] = [
+const TOOLS: [ToolId; 8] = [
     ToolId::from_static("pr.find"),
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
     ToolId::from_static("pr.owes"),
     ToolId::from_static("pr.gates"),
+    ToolId::from_static("pr.report_judgment"),
     ToolId::from_static("tickets.file"),
 ];
 

@@ -14,6 +14,8 @@ fn facts() -> PrFacts {
         title: "PR 7".to_owned(),
         url: "https://github.com/o/r/pull/7".to_owned(),
         author: Author { login: "brian".to_owned(), bot: false },
+        association: github::Association::Member,
+        fork: false,
         labels: Vec::new(),
         head: "head0000000000000000000000000000000000007".to_owned(),
         head_ref: "brian/pr-7".to_owned(),
@@ -59,7 +61,7 @@ fn hand_to_scout(brief: Brief) -> Answer {
 #[test]
 fn every_judgment_brief_names_only_read_verbs_and_tickets_file_and_asks_for_a_hand_back() {
     for brief in judgments() {
-        assert!(brief.text.contains("Hand your answer back as your last message"), "{}", brief.text);
+        assert!(brief.text.contains("Hand your answer back with `pr.report_judgment`"), "{}", brief.text);
         assert!(brief.text.contains("Change nothing"), "{}", brief.text);
         assert!(matches!(hand_to_scout(brief), Answer::Done(_)));
     }
@@ -76,10 +78,10 @@ fn a_judgment_brief_naming_a_write_is_refused_before_the_scout_starts() {
 }
 
 #[test]
-fn the_scout_picks_read_verbs_and_tickets_file_alone() {
+fn the_scout_picks_read_verbs_its_judgment_report_and_tickets_file_alone() {
     let picked: Vec<String> = scarf_scout::scarf().tools.iter().map(ToString::to_string).collect();
 
-    assert_eq!(picked, vec!["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "tickets.file"]);
+    assert_eq!(picked, vec!["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_judgment", "tickets.file"]);
 }
 
 // traces: S10 not "Cheap-model calls with no session"
