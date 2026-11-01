@@ -1,34 +1,21 @@
 //! Where pins go: each beside the element it points at, pushed clear of every other pin and every
 //! box it is given (the elements pinned and the marks drawn), so none covers another.
 
-/// A point on the page, in CSS pixels from its top-left.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Point {
-    pub x: f32,
-    pub y: f32,
+use tend_view::{Point, Rect};
+
+/// Whether boxes `a` and `b` share any area.
+pub fn overlaps(a: &Rect, b: &Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-/// A box on the page, in CSS pixels from its top-left.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Rect {
-    pub x: f32,
-    pub y: f32,
-    pub w: f32,
-    pub h: f32,
+/// Whether `at` lies in `on`, its edges included.
+pub fn contains(on: &Rect, at: Point) -> bool {
+    at.x >= on.x && at.x <= on.x + on.w && at.y >= on.y && at.y <= on.y + on.h
 }
 
-impl Rect {
-    pub fn overlaps(&self, other: &Rect) -> bool {
-        self.x < other.x + other.w && other.x < self.x + self.w && self.y < other.y + other.h && other.y < self.y + self.h
-    }
-
-    pub fn contains(&self, at: Point) -> bool {
-        at.x >= self.x && at.x <= self.x + self.w && at.y >= self.y && at.y <= self.y + self.h
-    }
-
-    pub fn centre(&self) -> Point {
-        Point { x: self.x + self.w / 2.0, y: self.y + self.h / 2.0 }
-    }
+/// The middle of `on`.
+pub fn centre(on: &Rect) -> Point {
+    Point { x: on.x + on.w / 2.0, y: on.y + on.h / 2.0 }
 }
 
 /// A pin's side, in CSS pixels; a pin is a square.
@@ -71,7 +58,7 @@ fn covered(at: Point, placed: &[Placed], bounds: &[Rect]) -> Option<f32> {
         .iter()
         .map(|other| square(other.at))
         .chain(bounds.iter().copied())
-        .filter(|other| pin.overlaps(other))
+        .filter(|other| overlaps(&pin, other))
         .map(|other| other.x + other.w)
         .reduce(f32::max)
 }

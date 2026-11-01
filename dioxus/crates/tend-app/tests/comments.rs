@@ -12,13 +12,13 @@ use dioxus::prelude::*;
 use futures::executor::block_on;
 use tend_app::catalog::ask::Answer;
 use tend_app::catalog::comments::outbox::{Draft, Kept, Letter, Outbox, send};
-use tend_app::catalog::comments::place::{PIN, Pin, Point, Rect, place};
-use tend_app::catalog::comments::smart::{Mark, recognize};
-use tend_app::catalog::comments::{Anchor, Change, Commenting, Comments, CommentsProps, Reply, Thread};
+use tend_app::catalog::comments::place::{PIN, Pin, centre, overlaps, place};
+use tend_app::catalog::comments::smart::recognize;
+use tend_app::catalog::comments::{Anchor, Change, Commenting, Comments, CommentsProps};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::{Show, ShowProps};
-use tend_view::{Asker, BoardPath, Data, PageId, RegionId, SessionId};
-use tend_wire::next::{AskId, Hand, View};
+use tend_view::{Asker, BoardPath, Data, Hand, Mark, PageId, Point, Rect, RegionId, Reply, SessionId, Thread, ThreadId};
+use tend_wire::next::{AskId, View};
 
 fn session(text: &str) -> SessionId {
     text.parse().unwrap()
@@ -26,6 +26,10 @@ fn session(text: &str) -> SessionId {
 
 fn page() -> PageId {
     "report".parse().unwrap()
+}
+
+fn id(text: &str) -> ThreadId {
+    text.parse().unwrap()
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -36,9 +40,10 @@ fn anchor(element: &str, text: &str, bounds: Rect) -> Anchor {
     Anchor { session: session("s-bold-finch"), page: page(), element: element.to_owned(), text: text.to_owned(), bounds }
 }
 
-fn thread(id: &str, element: &str) -> Thread {
+fn thread(thread: &str, element: &str) -> Thread {
     Thread {
-        id: id.to_owned(),
+        id: id(thread),
+        session: session("s-bold-finch"),
         page: page(),
         element: element.to_owned(),
         quote: "Refund webhook".to_owned(),
@@ -80,11 +85,11 @@ impl Outbox for Daemon {
         })
     }
 
-    fn reply<'a>(&'a self, _thread: &'a str, _body: &'a str) -> Call<'a, ()> {
+    fn reply<'a>(&'a self, _thread: &'a ThreadId, _body: &'a str) -> Call<'a, ()> {
         Box::pin(async { Ok(()) })
     }
 
-    fn resolve<'a>(&'a self, _thread: &'a str) -> Call<'a, ()> {
+    fn resolve<'a>(&'a self, _thread: &'a ThreadId) -> Call<'a, ()> {
         Box::pin(async { Ok(()) })
     }
 }
@@ -171,9 +176,9 @@ fn pins_never_cover_each_other_or_what_they_point_at() {
 
     let squares: Vec<Rect> = placed.iter().map(|pin| rect(pin.at.x, pin.at.y, PIN, PIN)).collect();
     for (at, square) in squares.iter().enumerate() {
-        assert!(!square.overlaps(&element) && !square.overlaps(&mark), "pin {at} covers what it points at: {square:?}");
+        assert!(!overlaps(square, &element) && !overlaps(square, &mark), "pin {at} covers what it points at: {square:?}");
         for other in &squares[at + 1..] {
-            assert!(!square.overlaps(other), "{square:?} covers {other:?}");
+            assert!(!overlaps(square, other), "{square:?} covers {other:?}");
         }
     }
 }
@@ -189,7 +194,8 @@ fn a_stroke_that_closes_on_itself_rings_what_it_circles() {
 
     let Mark::Ring(ring) = recognize(&stroke(&around)) else { panic!("a closed stroke is a ring") };
 
-    assert!((ring.centre().x - 100.0).abs() < 2.0 && (ring.centre().y - 50.0).abs() < 2.0, "{ring:?}");
+    let middle = centre(&ring);
+    assert!((middle.x - 100.0).abs() < 2.0 && (middle.y - 50.0).abs() < 2.0, "{ring:?}");
 }
 
 #[test]
@@ -221,10 +227,10 @@ fn resolving_a_thread_takes_it_and_its_mark_off_the_page_at_once_and_a_refusal_b
     let threads = vec![thread("c-1", "#plan")];
     let mut commenting = Commenting::default();
 
-    commenting.apply(Change::Resolving("c-1".to_owned()));
+    commenting.apply(Change::Resolving(id("c-1")));
     assert!(commenting.open(&threads).is_empty());
 
-    commenting.apply(Change::ResolveRefused { thread: "c-1".to_owned(), why: "The daemon is not reachable".to_owned() });
+    commenting.apply(Change::ResolveRefused { thread: id("c-1"), why: "The daemon is not reachable".to_owned() });
     assert_eq!(commenting.open(&threads).len(), 1);
     assert_eq!(commenting.refused, ["The daemon is not reachable"]);
 }
@@ -232,7 +238,7 @@ fn resolving_a_thread_takes_it_and_its_mark_off_the_page_at_once_and_a_refusal_b
 #[test]
 fn a_thread_reopened_after_its_resolve_landed_shows_again() {
     let mut commenting = Commenting::default();
-    commenting.apply(Change::Resolving("c-1".to_owned()));
+    commenting.apply(Change::Resolving(id("c-1")));
     commenting.apply(Change::Read(vec![Thread { resolved: true, ..thread("c-1", "#plan") }]));
 
     assert_eq!(commenting.open(&[thread("c-1", "#plan")]).len(), 1);
@@ -244,14 +250,14 @@ fn a_reply_shows_at_once_until_the_daemon_holds_it_and_a_refused_one_is_taken_ba
     let reply = Reply { from: Hand::Person, body: "Because the queue drops".to_owned() };
     let mut commenting = Commenting::default();
 
-    commenting.apply(Change::Replying { thread: "c-1".to_owned(), body: reply.body.clone() });
+    commenting.apply(Change::Replying { thread: id("c-1"), body: reply.body.clone() });
     assert_eq!(commenting.open(&threads)[0].replies, vec![reply.clone()]);
     let landed = vec![Thread { replies: vec![reply.clone()], ..thread("c-1", "#plan") }];
     commenting.apply(Change::Read(landed.clone()));
     assert_eq!(commenting.open(&landed)[0].replies, vec![reply.clone()], "shown once, from the daemon");
 
-    commenting.apply(Change::Replying { thread: "c-1".to_owned(), body: "and twice".to_owned() });
-    commenting.apply(Change::ReplyRefused { thread: "c-1".to_owned(), body: "and twice".to_owned(), why: "refused".to_owned() });
+    commenting.apply(Change::Replying { thread: id("c-1"), body: "and twice".to_owned() });
+    commenting.apply(Change::ReplyRefused { thread: id("c-1"), body: "and twice".to_owned(), why: "refused".to_owned() });
     assert_eq!(commenting.open(&landed)[0].replies, vec![reply]);
 }
 
@@ -281,10 +287,31 @@ fn every_draft_on_the_board_waits_for_one_send_whichever_page_it_is_on() {
 
 fn layer(anchors: Vec<Anchor>, threads: Vec<Thread>) -> El {
     let region: RegionId = "chat".parse().unwrap();
-    render_in(Comments, CommentsProps { region, anchors }, Data::fixture(), BoardPath::home(), move |dom| {
-        let threads = dom.in_scope(ScopeId::ROOT, || Signal::new(threads));
-        dom.provide_root_context(threads);
-    })
+    render_in(Comments, CommentsProps { region, anchors }, Data { threads, ..Data::fixture() }, BoardPath::home(), |_| {})
+}
+
+#[test]
+fn the_threads_shown_are_the_ones_the_app_data_holds_for_this_sessions_page() {
+    let cause = Anchor { session: session("s-quiet-heron"), ..anchor("#cause", "The sandbox timed out", rect(16.0, 40.0, 300.0, 24.0)) };
+    let region: RegionId = "chat".parse().unwrap();
+
+    let shown = render_in(Comments, CommentsProps { region, anchors: vec![cause] }, Data::fixture(), BoardPath::home(), |_| {});
+
+    let listed = shown.with("data-thread");
+    assert_eq!(listed.len(), 1, "the fixture's open thread; its resolved one shows no entry");
+    assert!(listed[0].words().contains("Has it answered since?"), "{}", listed[0].words());
+    assert_eq!(shown.with("data-reply")[0].words(), "quiet-heron: Not yet; I try it again every ten minutes.");
+    assert_eq!(shown.with("data-mark").len(), 1, "the open thread's arrow, not the resolved one's ring");
+}
+
+#[test]
+fn a_thread_on_another_sessions_page_of_the_same_id_has_no_pin_and_no_entry_here() {
+    let theirs = Thread { session: session("s-calm-otter"), ..thread("c-1", "#plan") };
+
+    let shown = layer(vec![anchor("#plan", "Refund webhook", rect(16.0, 40.0, 300.0, 24.0))], vec![theirs]);
+
+    assert!(shown.with("data-pin").is_empty());
+    assert!(shown.with("data-thread").is_empty(), "the thread is on s-calm-otter's page, not on s-bold-finch's");
 }
 
 #[test]
@@ -369,9 +396,8 @@ fn without_the_daemon_a_thread_offers_no_reply_or_resolve() {
 fn with_the_daemon_each_thread_can_be_replied_to_and_resolved() {
     let region: RegionId = "chat".parse().unwrap();
     let anchors = vec![anchor("#plan", "Refund webhook", rect(16.0, 40.0, 300.0, 24.0))];
-    let shown = render_in(Comments, CommentsProps { region, anchors }, Data::fixture(), BoardPath::home(), |dom| {
-        let threads = dom.in_scope(ScopeId::ROOT, || Signal::new(vec![thread("c-1", "#plan")]));
-        dom.provide_root_context(threads);
+    let data = Data { threads: vec![thread("c-1", "#plan")], ..Data::fixture() };
+    let shown = render_in(Comments, CommentsProps { region, anchors }, data, BoardPath::home(), |dom| {
         dom.provide_root_context(Rc::new(Daemon::default()) as Rc<dyn Outbox>);
     });
 

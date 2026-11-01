@@ -3,36 +3,25 @@
 //! itself a ring around what it circles; anything else stays the path drawn. Ported from
 //! `renderer/boards/pen.ts` (`recognizeSmartStroke`), without the shapes it drew on a canvas.
 
-use super::place::{Point, Rect};
+use tend_view::{Mark, Point, Rect};
 
-/// A mark, in CSS pixels from the top-left of the element its comment is on, so it moves with it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Mark {
-    Arrow { from: Point, to: Point },
-    Line { from: Point, to: Point },
-    Ring(Rect),
-    Path(Vec<Point>),
+/// The box `mark` covers.
+pub fn bounds(mark: &Mark) -> Rect {
+    match mark {
+        Mark::Arrow { from, to } | Mark::Line { from, to } => bounding(&[*from, *to]),
+        Mark::Ring(ring) => *ring,
+        Mark::Path(points) => bounding(points),
+    }
 }
 
-impl Mark {
-    /// The box the mark covers.
-    pub fn bounds(&self) -> Rect {
-        match self {
-            Mark::Arrow { from, to } | Mark::Line { from, to } => bounding(&[*from, *to]),
-            Mark::Ring(ring) => *ring,
-            Mark::Path(points) => bounding(points),
-        }
-    }
-
-    /// The mark moved by `by`.
-    pub fn moved(&self, by: Point) -> Mark {
-        let shift = |at: &Point| Point { x: at.x + by.x, y: at.y + by.y };
-        match self {
-            Mark::Arrow { from, to } => Mark::Arrow { from: shift(from), to: shift(to) },
-            Mark::Line { from, to } => Mark::Line { from: shift(from), to: shift(to) },
-            Mark::Ring(ring) => Mark::Ring(Rect { x: ring.x + by.x, y: ring.y + by.y, ..*ring }),
-            Mark::Path(points) => Mark::Path(points.iter().map(shift).collect()),
-        }
+/// `mark` moved by `by`.
+pub fn moved(mark: &Mark, by: Point) -> Mark {
+    let shift = |at: &Point| Point { x: at.x + by.x, y: at.y + by.y };
+    match mark {
+        Mark::Arrow { from, to } => Mark::Arrow { from: shift(from), to: shift(to) },
+        Mark::Line { from, to } => Mark::Line { from: shift(from), to: shift(to) },
+        Mark::Ring(ring) => Mark::Ring(Rect { x: ring.x + by.x, y: ring.y + by.y, ..*ring }),
+        Mark::Path(points) => Mark::Path(points.iter().map(shift).collect()),
     }
 }
 

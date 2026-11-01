@@ -7,10 +7,9 @@
 use dioxus::prelude::*;
 use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
 use serde::Deserialize;
-use tend_view::{Data, PageBody, PageId, RegionId};
+use tend_view::{Data, PageBody, PageId, Rect, RegionId};
 use tend_wire::next::Prose;
 
-use super::comments::place::Rect;
 use super::comments::{Anchor, Comments};
 use super::prose::ShowProse;
 

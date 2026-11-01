@@ -3,9 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use tend_view::{Asker, PageId, SessionId};
+use tend_view::{Asker, Mark, PageId, SessionId, ThreadId};
 
-use super::smart::Mark;
 use crate::catalog::ask::Answer;
 use crate::catalog::conversation::composer::Call;
 
@@ -32,8 +31,8 @@ pub enum Letter {
 /// The daemon's comment calls (D31); each answers with why when it refuses.
 pub trait Outbox {
     fn deliver<'a>(&'a self, letter: &'a Letter) -> Call<'a, ()>;
-    fn reply<'a>(&'a self, thread: &'a str, body: &'a str) -> Call<'a, ()>;
-    fn resolve<'a>(&'a self, thread: &'a str) -> Call<'a, ()>;
+    fn reply<'a>(&'a self, thread: &'a ThreadId, body: &'a str) -> Call<'a, ()>;
+    fn resolve<'a>(&'a self, thread: &'a ThreadId) -> Call<'a, ()>;
 }
 
 /// What a Send kept: the drafts whose recipient refused, and why.

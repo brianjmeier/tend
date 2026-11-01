@@ -12,12 +12,11 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
-use tend_view::{Data, PageId, RegionId, SessionId};
-use tend_wire::next::Hand;
+use tend_view::{Data, Hand, Mark, PageId, Point, Rect, RegionId, Reply, SessionId, Thread, ThreadId};
 
 use self::outbox::{Draft, Kept, Outbox};
-use self::place::{GAP, Pin, Point, Rect, place};
-use self::smart::{Mark, recognize};
+use self::place::{GAP, Pin, centre, contains, place};
+use self::smart::{bounds, moved, recognize};
 use crate::catalog::ask::{BoardDraft, Field};
 
 /// An element of a page that comments can be on, where the page last measured it.
@@ -30,25 +29,6 @@ pub struct Anchor {
     pub element: String,
     pub text: String,
     pub bounds: Rect,
-}
-
-/// A comment the daemon holds, with its replies.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Thread {
-    pub id: String,
-    pub page: PageId,
-    pub element: String,
-    pub quote: String,
-    pub body: String,
-    pub replies: Vec<Reply>,
-    pub resolved: bool,
-    pub mark: Option<Mark>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Reply {
-    pub from: Hand,
-    pub body: String,
 }
 
 /// What happened to a board's comments, applied by [`Commenting::apply`].
@@ -68,17 +48,17 @@ pub enum Change {
     Sending,
     /// What the Send kept.
     Sent(Kept),
-    Resolving(String),
+    Resolving(ThreadId),
     ResolveRefused {
-        thread: String,
+        thread: ThreadId,
         why: String,
     },
     Replying {
-        thread: String,
+        thread: ThreadId,
         body: String,
     },
     ReplyRefused {
-        thread: String,
+        thread: ThreadId,
         body: String,
         why: String,
     },
@@ -91,8 +71,8 @@ pub enum Change {
 pub struct Commenting {
     pub drafts: Vec<Draft>,
     started: u64,
-    resolving: BTreeSet<String>,
-    replying: Vec<(String, String)>,
+    resolving: BTreeSet<ThreadId>,
+    replying: Vec<(ThreadId, String)>,
     pub refused: Vec<String>,
 }
 
@@ -100,7 +80,7 @@ impl Commenting {
     pub fn apply(&mut self, change: Change) {
         match change {
             Change::Read(threads) => {
-                let open = |id: &str| threads.iter().find(|thread| thread.id == id && !thread.resolved);
+                let open = |id: &ThreadId| threads.iter().find(|thread| thread.id == *id && !thread.resolved);
                 self.resolving.retain(|id| open(id).is_some());
                 self.replying
                     .retain(|(id, body)| open(id).is_some_and(|thread| !thread.replies.iter().any(|reply| reply.from == Hand::Person && reply.body == *body)));
@@ -153,44 +133,44 @@ impl Commenting {
 #[derive(Debug, Clone, PartialEq)]
 struct Shown {
     key: String,
+    session: SessionId,
     page: PageId,
     element: String,
     mark: Option<Mark>,
 }
 
 /// The comments on the pages in `region` whose elements `anchors` measured: pins and marks over
-/// the page, the threads and drafts in a list beside it. Reads the threads from the root's
-/// `Signal<Vec<Thread>>`, the daemon's calls from `Rc<dyn Outbox>`, the board's drafted answers
-/// from `Signal<BoardDraft>`, which Send carries first, and the board's `Signal<Commenting>`.
+/// the page, the threads and drafts in a list beside it. Reads the threads from `Data`, the
+/// daemon's calls from `Rc<dyn Outbox>`, the board's drafted answers from `Signal<BoardDraft>`,
+/// which Send carries first, and the board's `Signal<Commenting>`.
 #[component]
 pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
     let data = use_context::<Signal<Data>>();
-    // shortcut: until C8's `Data` carries the threads D31 serves, they come from their own root
-    // context, and a board without it shows only the person's drafts.
-    let threads = try_use_context::<Signal<Vec<Thread>>>();
     // shortcut: as A9's asks region, a board without the daemon's calls offers no Send, Reply or Resolve.
     let outbox = try_use_context::<Rc<dyn Outbox>>();
     let answers = try_use_context::<Signal<BoardDraft>>();
     let mut commenting = use_hook(|| try_consume_context::<Signal<Commenting>>().unwrap_or_else(|| Signal::new(Commenting::default())));
     let mut active = use_signal(|| false);
     let mut stroke = use_signal(Vec::<Point>::new);
-    use_effect(move || {
-        if let Some(threads) = threads {
-            commenting.write().apply(Change::Read(threads.read().clone()));
-        }
-    });
+    use_effect(move || commenting.write().apply(Change::Read(data.read().threads.clone())));
 
-    let on_page = |page: &PageId| anchors.iter().any(|anchor| anchor.page == *page);
-    let anchor_of = |page: &PageId, element: &str| anchors.iter().find(|anchor| anchor.page == *page && anchor.element == element);
-    let held = threads.map(|threads| threads.read().clone()).unwrap_or_default();
-    let open: Vec<Thread> = commenting.read().open(&held).into_iter().filter(|thread| on_page(&thread.page)).collect();
+    let on_page = |session: &SessionId, page: &PageId| anchors.iter().any(|anchor| anchor.session == *session && anchor.page == *page);
+    let anchor_of = |item: &Shown| anchors.iter().find(|anchor| anchor.session == item.session && anchor.page == item.page && anchor.element == item.element);
+    let open: Vec<Thread> = commenting.read().open(&data.read().threads).into_iter().filter(|thread| on_page(&thread.session, &thread.page)).collect();
     let waiting = commenting.read().drafts.len();
-    let drafts: Vec<Draft> = commenting.read().drafts.iter().filter(|draft| on_page(&draft.page)).cloned().collect();
+    let drafts: Vec<Draft> = commenting.read().drafts.iter().filter(|draft| on_page(&draft.to, &draft.page)).cloned().collect();
     let shown: Vec<Shown> = open
         .iter()
-        .map(|thread| Shown { key: thread.id.clone(), page: thread.page.clone(), element: thread.element.clone(), mark: thread.mark.clone() })
+        .map(|thread| Shown {
+            key: thread.id.to_string(),
+            session: thread.session.clone(),
+            page: thread.page.clone(),
+            element: thread.element.clone(),
+            mark: thread.mark.clone(),
+        })
         .chain(drafts.iter().map(|draft| Shown {
             key: format!("draft-{}", draft.id),
+            session: draft.to.clone(),
             page: draft.page.clone(),
             element: draft.element.clone(),
             mark: draft.mark.clone(),
@@ -200,19 +180,19 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
     let mut avoid = Vec::new();
     let mut marks = Vec::new();
     for item in &shown {
-        let Some(anchor) = anchor_of(&item.page, &item.element) else { continue };
+        let Some(anchor) = anchor_of(item) else { continue };
         let on = anchor.bounds;
         pins.push(Pin { thread: item.key.clone(), at: Point { x: on.x + on.w + GAP, y: on.y } });
         avoid.push(on);
         if let Some(mark) = &item.mark {
-            let mark = mark.moved(Point { x: on.x, y: on.y });
-            avoid.push(mark.bounds());
+            let mark = moved(mark, Point { x: on.x, y: on.y });
+            avoid.push(bounds(&mark));
             marks.push(mark);
         }
     }
     let placed = place(&pins, &avoid);
     let number = |key: &str| shown.iter().position(|item| item.key == key).map_or(0, |at| at + 1);
-    let gone: BTreeSet<String> = shown.iter().filter(|item| anchor_of(&item.page, &item.element).is_none()).map(|item| item.key.clone()).collect();
+    let gone: BTreeSet<String> = shown.iter().filter(|item| anchor_of(item).is_none()).map(|item| item.key.clone()).collect();
     let open_count = open.len();
     let refused = commenting.read().refused.clone();
     let measured = anchors.clone();
@@ -259,8 +239,8 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
                         return;
                     }
                     let mark = recognize(&points);
-                    if let Some(on) = measured.iter().find(|anchor| anchor.bounds.contains(mark.bounds().centre())).cloned() {
-                        let mark = mark.moved(Point { x: -on.bounds.x, y: -on.bounds.y });
+                    if let Some(on) = measured.iter().find(|anchor| contains(&anchor.bounds, centre(&bounds(&mark)))).cloned() {
+                        let mark = moved(&mark, Point { x: -on.bounds.x, y: -on.bounds.y });
                         commenting.write().apply(Change::Started { on, mark: Some(mark) });
                     }
                 },
@@ -315,8 +295,8 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
                 for thread in open {
                     ThreadItem {
                         key: "{thread.id}",
-                        number: number(&thread.id),
-                        gone: gone.contains(&thread.id),
+                        number: number(&thread.id.to_string()),
+                        gone: gone.contains(&thread.id.to_string()),
                         names: names(&thread, &data.read()),
                         thread: thread.clone(),
                         outbox: outbox.clone().map(Port),
@@ -438,9 +418,12 @@ fn drawn(mark: &Mark) -> Element {
         Mark::Line { from, to } => rsx! {
             line { "data-mark": "line", x1: "{from.x}", y1: "{from.y}", x2: "{to.x}", y2: "{to.y}" }
         },
-        Mark::Ring(ring) => rsx! {
-            ellipse { "data-mark": "ring", cx: "{ring.centre().x}", cy: "{ring.centre().y}", rx: "{ring.w / 2.0}", ry: "{ring.h / 2.0}" }
-        },
+        Mark::Ring(ring) => {
+            let middle = centre(ring);
+            rsx! {
+                ellipse { "data-mark": "ring", cx: "{middle.x}", cy: "{middle.y}", rx: "{ring.w / 2.0}", ry: "{ring.h / 2.0}" }
+            }
+        }
         Mark::Path(points) => {
             let path: Vec<String> = points.iter().map(|at| format!("{},{}", at.x, at.y)).collect();
             rsx! {
