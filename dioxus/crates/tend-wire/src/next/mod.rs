@@ -17,7 +17,7 @@ pub use ask::{Answered, AnsweredBy, Ask, AskOption, Asker, Question, Wait, Whole
 pub use garden::{CodeTendy, Garden, ScarfInfo, Skill, TendyState};
 pub use ids::{
     ActionId, AskId, BoardId, CheckId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId, SkillName,
-    TemplateId, TendyId,
+    TemplateId, TendyId, ThreadId,
 };
 pub use jiff::tz::TimeZone;
 pub use landing::{Landing, LandingReason, ModelChoice, Until};

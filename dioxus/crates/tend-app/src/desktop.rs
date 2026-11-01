@@ -125,6 +125,7 @@ mod poc {
                 asks: Vec::new(),
                 drawn: Vec::new(),
                 pages: Vec::new(),
+                threads: Vec::new(),
             })
         });
         use_context_provider(|| Signal::new(BoardPath::home()));

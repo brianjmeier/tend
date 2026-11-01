@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use tend_view::fixture::templates;
-use tend_view::{Data, PageBody, Subject, Template, WorkState};
+use tend_view::{Data, Hand, PageBody, Subject, Template, Thread, WorkState};
 use tend_wire::next::{AskScope, Asker, Source, TendyState};
 
 fn template<'a>(all: &'a [Template], id: &str) -> &'a Template {
@@ -116,6 +116,16 @@ fn every_name_in_the_fixture_data_points_at_something_it_holds() {
     assert!(data.drawn.iter().all(|drawn| sessions.contains(&drawn.session) && drawn_regions.contains(&drawn.region)));
     assert!(data.pages.iter().all(|page| sessions.contains(&page.session)), "a page was drawn by a session the fixture lacks");
     assert!(data.home_tendy.as_ref().is_some_and(|tendy| sessions.contains(tendy)), "Home's chat region shows no agent the fixture holds");
+    let on_an_html_element = |thread: &Thread| {
+        let page = data.pages.iter().find(|page| page.session == thread.session && page.page == thread.page).map(|page| &page.body);
+        matches!((page, thread.element.strip_prefix('#')), (Some(PageBody::Html(html)), Some(id)) if html.contains(&format!("id=\"{id}\"")))
+    };
+    assert!(data.threads.iter().all(on_an_html_element), "a thread is on an element no HTML page of the fixture holds");
+    let mut repliers = data.threads.iter().flat_map(|thread| &thread.replies).filter_map(|reply| match &reply.from {
+        Hand::Session(session) => Some(session),
+        Hand::Person | Hand::Tendy(_) | Hand::Tend | Hand::Machine(_) => None,
+    });
+    assert!(repliers.all(|session| sessions.contains(session)), "a session the fixture lacks replied on a thread");
 }
 
 #[test]
@@ -131,6 +141,15 @@ fn the_fixture_data_holds_an_html_page_and_a_markdown_page() {
         })
         .collect();
     assert_eq!(kinds, ["html", "markdown"].into_iter().collect());
+}
+
+#[test]
+fn the_fixture_data_holds_a_marked_thread_that_is_open_and_one_that_is_resolved() {
+    let data = Data::fixture();
+
+    let marked: BTreeSet<bool> = data.threads.iter().filter(|thread| thread.mark.is_some()).map(|thread| thread.resolved).collect();
+
+    assert_eq!(marked, [false, true].into_iter().collect());
 }
 
 #[test]

@@ -162,6 +162,8 @@ crate::ids! {
     BoardId,
     /// A page a session draws.
     PageId,
+    /// A comment thread on an element of a page.
+    ThreadId,
     /// An action a press invokes (`actions.invoke`).
     ActionId,
 }

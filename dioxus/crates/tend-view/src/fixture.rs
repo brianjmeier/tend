@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use tend_wire::next::{AskOption, Asker, At, Card, Heading, Prose, Question, TendyState, Wait, Whole};
 
-use crate::{Agent, Ask, CodeTendy, Data, Drawn, DrawnPage, Garden, PageBody, ScarfInfo, Template, View, WorkState};
+use crate::{Agent, Ask, CodeTendy, Data, Drawn, DrawnPage, Garden, Hand, Mark, PageBody, Point, Rect, Reply, ScarfInfo, Template, Thread, View, WorkState};
 
 const TEMPLATES: &str = include_str!("../fixtures/templates.json");
 
@@ -43,11 +43,26 @@ fn option(label: &str, consequence: &str, lean: bool) -> AskOption {
     AskOption { label: label.to_owned(), consequence: consequence.to_owned(), lean, whole: None }
 }
 
+fn thread(id: &str, body: &str, mark: Mark) -> Thread {
+    Thread {
+        id: parsed(id),
+        session: parsed("s-quiet-heron"),
+        page: parsed("report"),
+        element: "#cause".to_owned(),
+        quote: "The bank's sandbox stopped answering at 08:42.".to_owned(),
+        body: body.to_owned(),
+        replies: Vec::new(),
+        resolved: false,
+        mark: Some(mark),
+    }
+}
+
 impl Data {
     /// Two gardens, one whose end is met; an agent in each work state, one of them on a program
     /// with no blocking hook; a code Tendy in each of its states; an agent's ask that blocks, one
     /// that carries on with an assumption and holds an option its caps clipped, and the ask the
-    /// code Tendy waiting on the person raised; one drawn card; an HTML page and a markdown page.
+    /// code Tendy waiting on the person raised; one drawn card; an HTML page and a markdown page;
+    /// and on the HTML page's element, an open thread with a reply and a resolved one, each marked.
     pub fn fixture() -> Data {
         Data {
             gardens: vec![
@@ -161,13 +176,22 @@ impl Data {
                 DrawnPage {
                     session: parsed("s-quiet-heron"),
                     page: parsed("report"),
-                    body: PageBody::Html("<h1>Why the refund webhook stalled</h1><p>The bank's sandbox stopped answering at 08:42.</p>".to_owned()),
+                    body: PageBody::Html(
+                        "<h1>Why the refund webhook stalled</h1><p id=\"cause\">The bank's sandbox stopped answering at 08:42.</p>".to_owned(),
+                    ),
                 },
                 DrawnPage {
                     session: parsed("s-calm-otter"),
                     page: parsed("refund-timing"),
                     body: PageBody::Markdown("# Refund timing\n\nNightly is simpler to check; every request is faster.".to_owned()),
                 },
+            ],
+            threads: vec![
+                Thread {
+                    replies: vec![Reply { from: Hand::Session(parsed("s-quiet-heron")), body: "Not yet; I try it again every ten minutes.".to_owned() }],
+                    ..thread("thread-1", "Has it answered since?", Mark::Arrow { from: Point { x: -48.0, y: 10.0 }, to: Point { x: -6.0, y: 10.0 } })
+                },
+                Thread { resolved: true, ..thread("thread-2", "Say which sandbox.", Mark::Ring(Rect { x: -4.0, y: -4.0, w: 340.0, h: 28.0 })) },
             ],
         }
     }
