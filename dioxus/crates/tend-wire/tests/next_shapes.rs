@@ -8,10 +8,13 @@ use jiff::tz::{self, TimeZone};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tend_wire::Procedure;
+use tend_wire::r#gen::{self, Visit};
 use tend_wire::next::{
     Answer, Answered, Ask, AskOption, Asker, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, HoldLine, Landing, LandingReason, LinkState,
-    MachineFault, MachineReason, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfId, ScarfInfo, SessionId, Setting,
-    SettingId, SkillName, Template, TendyId, Until, View, WorkState, closest,
+    ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord,
+    ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Template, TendyId, Until, View, WorkState,
+    closest,
 };
 
 fn at(text: &str) -> At {
@@ -50,8 +53,36 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
         round_trips::<ScarfInfo>("scarf-info.json"),
         round_trips::<CodeTendy>("code-tendy.json"),
         round_trips::<HoldLine>("hold-line.json"),
+        round_trips::<ListedSetting>("listed-setting.json"),
+        round_trips::<MachineLink>("machine-link.json"),
+        round_trips::<StorageLine>("storage-line.json"),
     ];
     assert!(counts.iter().all(|count| *count > 0));
+}
+
+/// Each procedure visited, by name, with whether its input refused a field it does not name.
+struct Refusing(Vec<(&'static str, bool)>);
+
+impl Visit for Refusing {
+    fn visit<P: Procedure>(&mut self) {
+        let refused = serde_json::from_str::<P::Input>(r#"{"zzStray": 1}"#).is_err_and(|error| error.to_string().contains("unknown field `zzStray`"));
+        self.0.push((P::NAME, refused));
+    }
+}
+
+// traces: C1 not "KI-28"
+#[test]
+fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_shares_no_name_with_a_generated_one() {
+    let mut added = Refusing(Vec::new());
+    added.visit::<SettingsList>();
+    added.visit::<MachinesLinks>();
+    added.visit::<SessionsStorage>();
+    let mut generated = Refusing(Vec::new());
+    r#gen::each(&mut generated);
+
+    assert_eq!(added.0, [("settings.list", true), ("machines.links", true), ("sessions.storage", true)]);
+    let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();
+    assert!(added.0.iter().all(|(name, _)| !taken.contains(name)), "a procedure the Gardens model adds takes a generated one's name");
 }
 
 #[test]

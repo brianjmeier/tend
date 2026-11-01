@@ -1,0 +1,4 @@
+[
+  { "machine": "mac", "live": 3, "archived": 40, "worktrees": 2 },
+  { "machine": "devbox", "live": 0, "archived": 0, "worktrees": 0 }
+]

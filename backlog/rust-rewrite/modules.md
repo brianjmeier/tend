@@ -506,7 +506,7 @@ pub enum McpPosted { Answer(String), Accepted, Refused(String) }
 
 #### C2 `wire-shapes` · core · M · wave 0a
 
-The new shapes the Gardens model adds to the wire, before any daemon serves them: templates, the catalog `View`, `WorkState`, gardens, scarves, addresses, answers, refusals (a forwarded call's machine fault among them), asks with `answer_by` and `lean`, refusal records, link states, the landing record, code Tendy states, the update hold's lines.
+The new shapes the Gardens model adds to the wire, before any daemon serves them: templates, the catalog `View`, `WorkState`, gardens, scarves, addresses, answers, refusals (a forwarded call's machine fault among them), asks with `answer_by` and `lean`, refusal records, link states, the landing record, code Tendy states, the update hold's lines, and the procedures the Gardens model adds that answer them.
 
 ```rust
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
@@ -535,6 +535,9 @@ pub enum HoldLine { Waiting { working: u32 }, Held }   // the update hold's line
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }
 pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it answers", "until you sign in"
 pub struct Skill { pub name: SkillName, pub body: String }   // a skill a scarf ships (C5's `Scarf.skills`) and a launch carries (C6's `LaunchPlan.skills`): its body, the whole SKILL.md, is written into the conversation's own folder under its name, so only inside that folder
+// the procedures the Gardens model adds (`next::procedures`, each marker its name in Pascal case): hand-written, each input refusing a field it does not name (KI-28), each named apart from every generated procedure, so one daemon serves both
+pub struct ListedSetting { pub setting: Setting, pub chosen: bool }   // `settings.list` (no input) answers Home's settings, every one declared, secrets and fences among them, each with whether the person chose its value (for a secret, gave it), so a field reads "default" from `chosen`, never by comparing values; a secret's value is always null
+pub struct MachineLink { pub machine: String, pub link: LinkState }   pub struct StorageLine { pub machine: String, pub live: u32, pub archived: u32, pub worktrees: u32 }   // `machines.links` (no input) answers each machine this daemon links to; `sessions.storage` (no input) the storage line (D11's) of each machine it reaches, its own among them; a machine named as C3's MachineId spells it
 tend_wire::ids! { ToolId }   // every id, SessionId to ToolId: built by `parse`, or by the const `from_static` for one spelled in the source (one outside the grammar fails to compile); one grammar (KI-2), except that a `ModelId` joins such ids by `/`, as Pi and OpenCode name a model (`anthropic/claude-sonnet`), a `SkillName` (a `Skill`'s name) takes no capital letter and no `:`, since a launch writes the skill under it as one path segment, and a `SettingId` holds six characters more than any other id, so `fence.` and any scarf id name one, as D13 names each scarf's fence (F9)
 ```
 

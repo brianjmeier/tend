@@ -7,6 +7,7 @@ pub mod ask;
 pub mod garden;
 pub mod ids;
 pub mod landing;
+pub mod procedures;
 pub mod state;
 pub mod template;
 pub mod view;
@@ -20,6 +21,7 @@ pub use ids::{
 };
 pub use jiff::tz::TimeZone;
 pub use landing::{Landing, LandingReason, ModelChoice, Until};
+pub use procedures::{ListedSetting, MachineLink, MachinesLinks, SessionsStorage, SettingsList, StorageLine};
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{
