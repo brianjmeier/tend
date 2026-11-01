@@ -5852,6 +5852,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "scarf-lander"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "github",
+ "pr",
+ "push",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+ "tool-hours",
+ "tracing",
+ "unblock",
+]
+
+[[package]]
 name = "scarf-pantry"
 version = "0.0.0"
 dependencies = [
