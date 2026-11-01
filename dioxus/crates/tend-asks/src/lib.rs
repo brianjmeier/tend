@@ -99,15 +99,13 @@ fn clip(text: &str, cap: usize) -> (String, bool) {
 }
 
 /// The ask as it shows: each option's label and consequence within their caps, the whole text
-/// kept beside any it cut.
+/// kept beside any it cut and no other.
 fn capped(mut ask: Ask) -> Ask {
     for option in ask.questions.iter_mut().flat_map(|question| question.options.iter_mut()) {
         let AskOption { label, consequence, whole, .. } = option;
         let ((shown_label, cut_label), (shown_consequence, cut_consequence)) = (clip(label, LABEL_CAP), clip(consequence, CONSEQUENCE_CAP));
-        if cut_label || cut_consequence {
-            *whole = whole.take().or_else(|| Some(Whole { label: label.clone(), consequence: consequence.clone() }));
-            (*label, *consequence) = (shown_label, shown_consequence);
-        }
+        let (label, consequence) = (std::mem::replace(label, shown_label), std::mem::replace(consequence, shown_consequence));
+        *whole = (cut_label || cut_consequence).then_some(Whole { label, consequence });
     }
     ask
 }
