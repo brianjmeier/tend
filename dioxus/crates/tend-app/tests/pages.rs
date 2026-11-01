@@ -30,7 +30,11 @@ fn an_html_page_is_drawn_in_a_frame_that_runs_no_script() {
     let shown = html("<h1>Refund webhook</h1><p>2 of 6 steps shipped</p>");
 
     let frame = shown.tagged("iframe")[0];
-    assert_eq!(frame.attr("sandbox"), Some(""), "an empty sandbox: no scripts, forms, popups or same origin");
+    assert_eq!(
+        frame.attr("sandbox"),
+        Some("allow-same-origin"),
+        "no scripts, forms, popups or top navigation; the app's origin only so the app can measure its elements for comments"
+    );
     assert!(framed(&shown).contains("<h1>Refund webhook</h1><p>2 of 6 steps shipped</p>"));
 }
 

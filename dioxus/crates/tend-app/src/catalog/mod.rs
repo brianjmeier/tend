@@ -11,6 +11,7 @@ mod card;
 mod chip;
 pub mod code_tendies;
 pub mod code_tendy;
+pub mod comments;
 pub mod conversation;
 pub mod desk;
 mod face;

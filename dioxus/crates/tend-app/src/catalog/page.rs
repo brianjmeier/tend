@@ -1,13 +1,17 @@
 //! A page an agent filled a region with: its HTML in a frame sandboxed to run no script, submit no
 //! form, open nothing and fetch nothing, each `<pre class="mermaid">` in it drawn by merman in
 //! place; or its markdown drawn as prose. The frame fills the region with no pan or zoom; the
-//! page's own ids and `data-board-*` attributes stay on its elements for comments to anchor to.
+//! page's own ids and `data-board-*` attributes stay on its elements, and the frame is the app's own
+//! origin while running no script of its own, so the app measures them for the comments on the page.
 
 use dioxus::prelude::*;
 use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
-use tend_view::{Data, PageBody, PageId};
+use serde::Deserialize;
+use tend_view::{Data, PageBody, PageId, RegionId};
 use tend_wire::next::Prose;
 
+use super::comments::place::Rect;
+use super::comments::{Anchor, Comments};
 use super::prose::ShowProse;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +36,7 @@ pub fn Page(page: PageView) -> Element {
             );
             rsx! {
                 div { "data-view": "page",
-                    iframe { "sandbox": "", title: "{page.page}", srcdoc: document }
+                    iframe { "sandbox": "allow-same-origin", title: "{page.page}", srcdoc: document }
                 }
             }
         }
@@ -50,12 +54,81 @@ pub fn Page(page: PageView) -> Element {
 pub fn ShowPage(entry: tend_wire::next::Page) -> Element {
     let data = use_context::<Signal<Data>>();
     let drawn = data.read().pages.iter().find(|drawn| drawn.session == entry.session && drawn.page == entry.page).map(|drawn| drawn.body.clone());
+    let region = try_use_context::<RegionId>();
+    let anchors = use_anchors(entry.clone());
     match drawn {
-        Some(body) => rsx! { Page { page: PageView { page: entry.page, body } } },
+        Some(body) => rsx! {
+            div { "data-page-of": "{entry.session}",
+                Page { page: PageView { page: entry.page, body: body.clone() } }
+                if let (Some(region), PageBody::Html(_)) = (region, body) {
+                    Comments { region, anchors: anchors() }
+                }
+            }
+        },
         None => rsx! {
             div { "data-view": "page", role: "note", "The page {entry.page} is not here yet." }
         },
     }
+}
+
+/// An element comments can sit on, as the app's own script measured it in the frame.
+#[derive(Debug, Deserialize)]
+struct Measured {
+    element: String,
+    text: String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+/// Sends the frame's elements with an id or a `data-board-*` attribute, on each load, resize and
+/// scroll. It runs in the app, not the page: the frame is the app's origin but runs no script.
+const MEASURE: &str = r#"
+const frame = document.querySelector('[data-page-of="SESSION"] iframe[title="PAGE"]');
+const measure = () => {
+  const page = frame && frame.contentDocument;
+  if (!page) return;
+  const anchors = [];
+  for (const el of page.querySelectorAll('[id], [data-board-session], [data-board-link], [data-board-station]')) {
+    const board = [...el.attributes].find((attr) => attr.name.startsWith('data-board-'));
+    const element = el.id ? '#' + CSS.escape(el.id) : '[' + board.name + '="' + CSS.escape(board.value) + '"]';
+    const at = el.getBoundingClientRect();
+    anchors.push({ element, text: (el.textContent || '').trim().slice(0, 120), x: at.x, y: at.y, w: at.width, h: at.height });
+  }
+  dioxus.send(anchors);
+};
+if (frame) {
+  frame.addEventListener('load', () => {
+    measure();
+    frame.contentDocument.addEventListener('scroll', measure, { passive: true, capture: true });
+  });
+  new ResizeObserver(measure).observe(frame);
+  measure();
+}
+"#;
+
+/// The anchors of the page `entry` names, as the frame last measured them; none until it has.
+fn use_anchors(entry: tend_wire::next::Page) -> Signal<Vec<Anchor>> {
+    let mut anchors = use_signal(Vec::new);
+    use_future(move || {
+        let entry = entry.clone();
+        async move {
+            // The script is the constant above; ids pass the id grammar, so neither leaves its quotes.
+            let mut measuring = document::eval(&MEASURE.replace("SESSION", &entry.session.to_string()).replace("PAGE", &entry.page.to_string()));
+            while let Ok(measured) = measuring.recv::<Vec<Measured>>().await {
+                let anchored = measured.into_iter().map(|m| Anchor {
+                    session: entry.session.clone(),
+                    page: entry.page.clone(),
+                    bounds: Rect { x: m.x, y: m.y, w: m.w, h: m.h },
+                    element: m.element,
+                    text: m.text,
+                });
+                anchors.set(anchored.collect());
+            }
+        }
+    });
+    anchors
 }
 
 /// `html` with each `<pre class="mermaid">` merman can read turned into a `div` holding its

@@ -5,8 +5,9 @@
 
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
-use tend_view::{BoardPath, Data, Filled, Shown, Subject};
+use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
 
+use crate::catalog::comments::Commenting;
 use crate::catalog::{Show, ShowOwn};
 
 /// The board's layout, then the catalog's entries and the face, each reading the kit's tokens.
@@ -18,6 +19,7 @@ const TOP_BAR: &str = include_str!("top_bar.css");
 /// show takes no space.
 #[component]
 pub fn Board(board: Filled) -> Element {
+    use_context_provider(|| Signal::new(Commenting::default()));
     let mut regions: Vec<_> = board
         .template
         .regions
@@ -35,14 +37,22 @@ pub fn Board(board: Filled) -> Element {
                         key: "{region.id}",
                         "data-region": "{region.id}",
                         style: "--columns: {region.area.columns.0} / {region.area.columns.1}; --rows: {region.area.rows.0} / {region.area.rows.1}",
-                        match shown {
-                            Shown::View(view) => rsx! { Show { view } },
-                            Shown::Own(own) => rsx! { ShowOwn { own } },
-                        }
+                        Region { id: region.id.clone(), shown }
                     }
                 }
             }
         }
+    }
+}
+
+/// What one region shows, under its id as context, so an entry knows the region it is in (the
+/// comments on a page name it).
+#[component]
+fn Region(id: RegionId, shown: Shown) -> Element {
+    use_context_provider(|| id);
+    match shown {
+        Shown::View(view) => rsx! { Show { view } },
+        Shown::Own(own) => rsx! { ShowOwn { own } },
     }
 }
 
@@ -93,7 +103,7 @@ pub fn Route(board: Filled, asks: u32, working: u32) -> Element {
                     }
                 },
                 TopBar { path: path(), asks, working }
-                Board { board }
+                Board { key: "{path.read().subjects().last():?}", board }
             }
         }
     }
