@@ -24,10 +24,15 @@ pub fn toolsets() -> Vec<Toolset> {
 /// its shared rules file and fails every gated call closed.
 pub fn scarves() -> Vec<Scarf> {
     vec![
+        scarf_builder::scarf(),
+        scarf_github::scarf(),
         scarf_home::scarf(),
+        scarf_lander::scarf(),
         scarf_pantry::scarf(),
         scarf_plan::scarf(),
+        scarf_reviewer::scarf(),
         scarf_safety_reviewer::scarf(),
+        scarf_scout::scarf(),
         scarf_spec_writer::scarf(),
         scarf_tunnels::scarf(),
         scarf_upkeep::scarf(),
@@ -84,7 +89,7 @@ mod tests {
         {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }
-        for scarf in ["home", "pantry", "plan", "safety-reviewer", "spec-writer", "tunnels", "upkeep"] {
+        for scarf in ["builder", "github", "home", "lander", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"] {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
     }
