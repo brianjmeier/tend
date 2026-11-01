@@ -448,20 +448,16 @@ impl Host for Grounds {
         ready(answer).boxed()
     }
 
-    /// Mail to a session the roster holds, in any garden; one it does not hold is refused
-    /// `Unknown`, naming the closest it does.
+    /// Mail to a session the roster holds, in any garden; one that ended is refused `Gone`, and one
+    /// it never held `Unknown`, naming the closest it holds.
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer> {
-        let roster = self.roster.roster();
-        let answer = match roster.get(&to).is_some() {
-            true => {
+        let answer = match self.roster.live(&to) {
+            Ok(()) => {
                 let done = Done::new("mailed", to.as_str());
                 lock(&self.state).record.mails.push(Mailed { by: cx.caller().who.clone(), to, body });
                 Answer::Done(done)
             }
-            false => {
-                let closest = closest(to.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
-                refused(RefusalKind::Unknown { closest }, format!("no session {to} is on the roster"))
-            }
+            Err(refusal) => Answer::Refused(refusal),
         };
         ready(answer).boxed()
     }

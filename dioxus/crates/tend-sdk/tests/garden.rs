@@ -570,7 +570,7 @@ async fn a_mail_to_a_session_on_the_roster_in_any_garden_is_recorded_with_who_se
 }
 
 #[tokio::test]
-async fn a_mail_to_a_session_the_roster_does_not_hold_is_unknown_naming_the_closest_and_nothing_is_sent() {
+async fn a_mail_to_a_session_the_roster_never_held_is_unknown_naming_the_closest_and_nothing_is_sent() {
     let garden = two_scarves();
     let planner = garden.wear(&scarf("planner")).unwrap();
     garden.roster().put(session_of(planner.caller().garden.clone(), "s-there"));
@@ -578,6 +578,19 @@ async fn a_mail_to_a_session_the_roster_does_not_hold_is_unknown_naming_the_clos
     let answer = planner.mail("s-ther".parse().unwrap(), "The pool is ready.".to_owned()).await;
 
     assert_eq!(kind(&answer), Some(&RefusalKind::Unknown { closest: vec!["s-there".to_owned()] }));
+    assert!(garden.record().mails.is_empty());
+}
+
+#[tokio::test]
+async fn a_mail_to_a_session_that_ended_is_gone_and_nothing_is_sent() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    garden.roster().put(session_of("elsewhere".parse().unwrap(), "s-there"));
+    garden.roster().remove(&"s-there".parse().unwrap());
+
+    let answer = planner.mail("s-there".parse().unwrap(), "The pool is ready.".to_owned()).await;
+
+    assert_eq!(kind(&answer), Some(&RefusalKind::Gone));
     assert!(garden.record().mails.is_empty());
 }
 

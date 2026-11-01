@@ -55,6 +55,20 @@ impl FakeRoster {
     pub fn watch(&self) -> watch::Receiver<Arc<Roster>> {
         self.roster.subscribe()
     }
+
+    /// `Ok` while the roster lists `session`: one `remove` ended is refused `Gone`, and one it never
+    /// listed `Unknown`, naming the closest it lists (KI-A).
+    pub(super) fn live(&self, session: &SessionId) -> Result<(), Refusal> {
+        let roster = self.roster();
+        if roster.get(session).is_some() {
+            Ok(())
+        } else if lock(&self.ended).get(session).is_some() {
+            Err(Refusal { kind: RefusalKind::Gone, why: format!("{session} has ended") })
+        } else {
+            let closest = closest(session.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
+            Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session {session} is on the roster") })
+        }
+    }
 }
 
 /// Finds sessions in a `FakeRoster`, keeping every reference it was asked about.
@@ -113,15 +127,7 @@ impl FakeWords {
 
 impl Words for FakeWords {
     fn told(&self, session: &SessionId) -> BoxFuture<'_, Result<Told, Refusal>> {
-        let roster = self.roster.roster();
-        let told = if roster.get(session).is_some() {
-            Ok(lock(&self.told).get(session).cloned().unwrap_or_default())
-        } else if lock(&self.roster.ended).get(session).is_some() {
-            Err(Refusal { kind: RefusalKind::Gone, why: format!("{session} has ended") })
-        } else {
-            let closest = closest(session.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
-            Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session {session} is on the roster") })
-        };
+        let told = self.roster.live(session).map(|()| lock(&self.told).get(session).cloned().unwrap_or_default());
         ready(told).boxed()
     }
 }

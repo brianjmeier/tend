@@ -229,7 +229,8 @@ impl Cx {
     }
 
     /// Mails `body` to the session `to`, in any garden, waking it if it rests. Mail names only a
-    /// session: a role is reached through `hand_off`, the person through `ask`.
+    /// session: a role is reached through `hand_off`, the person through `ask`. A session that has
+    /// ended is refused `Gone`, one no session holds `Unknown`, naming the closest (KI-A).
     pub async fn mail(&self, to: SessionId, body: String) -> Answer {
         self.act(|host| host.mail(self, to, body)).await
     }
