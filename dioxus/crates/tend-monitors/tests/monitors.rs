@@ -1,0 +1,358 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! Monitors on a manual clock, their checks answered by C5's `FakeMcpTools`, their wakes delivered
+//! by the real D26 into the real D5 driven by `FakeProgram`, sessions from C5's `FakeLookup`.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::FutureExt;
+use serde_json::json;
+use tend_mail::Mail;
+use tend_monitors::Monitors;
+use tend_programs::{
+    BoxFuture, Capabilities, Credential, FakeProgram, Guidance, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Route, Running, SessionId,
+};
+use tend_sdk::testing::{FakeLookup, FakeMcpTools, FakeRoster};
+use tend_sdk::world::{Clock, FakeWorld};
+use tend_sdk::{MonitorSpec, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
+use tend_turns::{Conversations, Launcher, Turns};
+use tend_wire::next::{Answer, Done, GardenId, Refusal, RefusalKind, ScarfId, WorkState};
+use tokio::sync::watch;
+
+const EVERY: Duration = Duration::from_secs(60);
+
+fn id(text: &str) -> SessionId {
+    SessionId::parse(text).unwrap()
+}
+
+fn tool(text: &str) -> ToolId {
+    ToolId::parse(text).unwrap()
+}
+
+async fn settle() {
+    for _ in 0..1000 {
+        tokio::task::yield_now().await;
+    }
+}
+
+struct NoSwitch;
+
+impl Launcher for NoSwitch {
+    fn launch(&self, _s: &SessionId, _to: Route) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        async { Err(LaunchRefusal::Missing("no switch in these tests".to_owned())) }.boxed()
+    }
+}
+
+fn plan() -> LaunchPlan {
+    let route = Route { program: ProgramName::parse("claude-code").unwrap(), credential: Credential::Own, model: None, effort: None };
+    LaunchPlan {
+        cwd: "/work".into(),
+        folder: "/tend/conversations/session".into(),
+        guidance: Guidance::tend(),
+        skills: Vec::new(),
+        route,
+        mcp: McpServer { command: "/bundle/tend-helper".into(), args: vec!["mcp".to_owned()], env: BTreeMap::new() },
+        hook: None,
+        resume: None,
+    }
+}
+
+/// One daemon: its clock, its sessions' programs, the roster, the tools checks call, and monitors.
+struct Daemon {
+    fake: FakeWorld,
+    program: FakeProgram,
+    roster: FakeRoster,
+    conversations: Conversations,
+    turns: Mutex<BTreeMap<SessionId, Turns>>,
+    tools: Arc<FakeMcpTools>,
+    monitors: Monitors,
+}
+
+impl Daemon {
+    fn new() -> Daemon {
+        let fake = FakeWorld::new();
+        let world = fake.world.clone();
+        let roster = FakeRoster::new(Vec::new());
+        let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
+        let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
+        let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
+        let tools = Arc::new(FakeMcpTools::new(ToolListing::default()));
+        let monitors = Monitors::new(sessions, tools.clone(), mail, world.clone());
+        let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
+        Daemon { fake, program, roster, conversations, turns: Mutex::default(), tools, monitors }
+    }
+
+    /// A session wearing `scarf` in `garden`, its program running and resting.
+    async fn session(&self, s: &str, scarf: &str, garden: &str) -> SessionId {
+        self.roster.put(RosterEntry {
+            id: id(s),
+            callsign: format!("{s}-sign"),
+            scarf: ScarfId::parse(scarf).unwrap(),
+            garden: GardenId::parse(garden).unwrap(),
+            host: tend_sdk::world::MachineId::parse("home").unwrap(),
+            worktree: None,
+            state: WorkState::Idle,
+            parent: None,
+        });
+        let running = self.program.launch(plan()).await.unwrap();
+        let turns = self.conversations.start(id(s), running).await;
+        self.turns.lock().unwrap().insert(id(s), turns);
+        settle().await;
+        id(s)
+    }
+
+    /// How many times a program was handed words that say `words`.
+    fn handed(&self, words: &str) -> usize {
+        self.program.deliveries().iter().filter(|d| d.text.contains(words)).count()
+    }
+
+    fn reads(&self, s: &str, value: serde_json::Value) {
+        self.tools.answer(tool(s), Answer::Done(Done::new("head", value)));
+    }
+
+    fn refuses(&self, s: &str, why: &str) {
+        self.tools.answer(tool(s), Answer::Refused(Refusal { kind: RefusalKind::Denied, why: why.to_owned() }));
+    }
+
+    async fn pass(&self, by: Duration) {
+        self.fake.clock.advance(by);
+        settle().await;
+    }
+}
+
+fn wake(to: &SessionId, body: &str) -> Then {
+    Then::Wake { to: to.clone(), body: body.to_owned() }
+}
+
+fn check(t: &str, to: &SessionId, body: &str) -> MonitorSpec {
+    MonitorSpec { when: When::Check { every: EVERY, tool: tool(t), input: json!({ "item": 7 }) }, then: wake(to, body) }
+}
+
+fn kind(refusal: &Result<impl std::fmt::Debug, Refusal>) -> Option<&RefusalKind> {
+    refusal.as_ref().err().map(|refusal| &refusal.kind)
+}
+
+// traces: D23 test "Every Tendy, whatever scarf it wears or garden node it stands in, can add, list and remove monitors"
+// traces: D23 not "monitors only for Workers"
+#[tokio::test]
+async fn every_tendy_whatever_scarf_it_wears_or_garden_it_stands_in_adds_lists_and_removes_its_monitors() {
+    let d = Daemon::new();
+    let tendies =
+        [d.session("s-builder", "builder", "home").await, d.session("s-reader", "reader", "refunds").await, d.session("s-pantry", "pantry", "upkeep").await];
+
+    for tendy in &tendies {
+        let spec = MonitorSpec { when: When::Every(EVERY), then: wake(tendy, "look again") };
+        let monitor = d.monitors.add(tendy, spec.clone()).await.unwrap();
+
+        assert_eq!(d.monitors.list(tendy), vec![(monitor.clone(), spec)], "{tendy} lists its own monitor");
+        d.monitors.remove(&monitor);
+        assert_eq!(d.monitors.list(tendy), Vec::new(), "{tendy}'s removed monitor is gone");
+    }
+}
+
+#[tokio::test]
+async fn a_tendy_lists_only_its_own_monitors() {
+    let d = Daemon::new();
+    let one = d.session("s-one", "builder", "home").await;
+    let other = d.session("s-other", "builder", "home").await;
+
+    d.monitors.add(&one, MonitorSpec { when: When::Every(EVERY), then: wake(&one, "mine") }).await.unwrap();
+
+    assert_eq!(d.monitors.list(&other), Vec::new());
+}
+
+// traces: D23 keep "A check monitor's action may wake another Tendy"
+#[tokio::test]
+async fn a_check_monitor_wakes_another_tendy_through_mail_when_its_answer_changes() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let other = d.session("s-other", "reader", "home").await;
+    d.reads("tracker.head", json!("abc"));
+
+    d.monitors.add(&owner, check("tracker.head", &other, "the item moved; read it over")).await.unwrap();
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved; read it over"), 0, "the same answer wakes no one");
+
+    d.reads("tracker.head", json!("def"));
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved; read it over"), 1, "a changed answer wakes the other Tendy once");
+    let rows = d.turns.lock().unwrap()[&other].page(tend_turns::Cursor::Recent).rows;
+    assert!(format!("{rows:?}").contains("s-owner-sign"), "the wake is mail from the owner: {rows:?}");
+
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved; read it over"), 1, "an answer that stays changed wakes no one again");
+}
+
+// traces: D23 keep "`to` is checked at add against whom the owner may mail"
+#[tokio::test]
+async fn a_wake_for_a_session_the_owner_cannot_mail_is_refused_when_the_monitor_is_added() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let ended = d.session("s-ended", "builder", "home").await;
+    d.roster.remove(&ended);
+    d.reads("tracker.head", json!("abc"));
+
+    let unknown = d.monitors.add(&owner, check("tracker.head", &id("s-ownr"), "wake")).await;
+    let gone = d.monitors.add(&owner, check("tracker.head", &ended, "wake")).await;
+
+    let Some(RefusalKind::Unknown { closest }) = kind(&unknown) else { panic!("{unknown:?}") };
+    assert_eq!(closest.first().map(String::as_str), Some("s-owner"));
+    assert_eq!(kind(&gone), Some(&RefusalKind::Gone), "{gone:?}");
+    assert_eq!(d.monitors.list(&owner), Vec::new(), "a refused monitor is never kept");
+}
+
+// traces: D23 not "KI-E: an absent previous value"
+#[tokio::test]
+async fn the_first_check_runs_when_the_monitor_is_added_with_no_answer_before_it_and_wakes_no_one() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.reads("tracker.head", json!("abc"));
+
+    d.monitors.add(&owner, check("tracker.head", &owner, "it moved")).await.unwrap();
+
+    assert_eq!(d.tools.called().len(), 1, "the first check ran when the monitor was added, before any period passed");
+    assert_eq!(d.handed("it moved"), 0, "with no answer before it, the first answer is no change");
+}
+
+#[tokio::test]
+async fn a_check_refused_when_it_is_added_refuses_the_monitor_to_its_author_with_the_reason() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.refuses("tracker.head", "tracker.head is not a tool this session may call");
+
+    let added = d.monitors.add(&owner, check("tracker.head", &owner, "it moved")).await;
+
+    let refusal = added.unwrap_err();
+    assert_eq!(refusal.kind, RefusalKind::Denied);
+    assert!(refusal.why.contains("tracker.head is not a tool this session may call"), "{refusal:?}");
+    assert_eq!(d.monitors.list(&owner), Vec::new());
+}
+
+#[tokio::test]
+async fn checks_run_as_their_owner() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.reads("tracker.head", json!("abc"));
+
+    d.monitors.add(&owner, check("tracker.head", &owner, "it moved")).await.unwrap();
+    d.pass(EVERY).await;
+
+    let called = d.tools.called();
+    assert_eq!(called.len(), 2);
+    assert!(called.iter().all(|call| call.caller == owner && call.tool == tool("tracker.head") && call.input == json!({ "item": 7 })), "{called:?}");
+}
+
+#[tokio::test]
+async fn a_check_refused_later_tells_its_owner_once_until_it_answers_again() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let other = d.session("s-other", "builder", "home").await;
+    d.reads("tracker.head", json!("abc"));
+    d.monitors.add(&owner, check("tracker.head", &other, "it moved")).await.unwrap();
+
+    d.refuses("tracker.head", "the tracker is signed out");
+    d.pass(EVERY).await;
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the tracker is signed out"), 1, "the owner hears of a refused check once");
+    assert_eq!(d.handed("it moved"), 0, "a refusal is not a changed answer");
+
+    d.reads("tracker.head", json!("abc"));
+    d.pass(EVERY).await;
+    d.refuses("tracker.head", "the tracker is signed out");
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the tracker is signed out"), 2, "once it answered again, a new refusal is told again");
+    assert_eq!(d.handed("it moved"), 0);
+}
+
+#[tokio::test]
+async fn a_monitor_at_a_moment_wakes_once_then_is_gone() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let at = d.fake.clock.wall().checked_add(Duration::from_secs(3600)).unwrap();
+
+    d.monitors.add(&owner, MonitorSpec { when: When::At(at), then: wake(&owner, "the hour is up") }).await.unwrap();
+    d.pass(Duration::from_secs(3599)).await;
+    assert_eq!(d.handed("the hour is up"), 0);
+
+    d.pass(Duration::from_secs(1)).await;
+    assert_eq!(d.handed("the hour is up"), 1);
+    assert_eq!(d.monitors.list(&owner), Vec::new(), "a monitor at a moment ends once it fired");
+    d.pass(Duration::from_secs(3600 * 24)).await;
+    assert_eq!(d.handed("the hour is up"), 1);
+}
+
+#[tokio::test]
+async fn a_monitor_on_a_schedule_wakes_each_period() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+
+    d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
+    for _ in 0..3 {
+        d.pass(EVERY).await;
+    }
+
+    assert_eq!(d.handed("time to look"), 3);
+}
+
+#[tokio::test]
+async fn a_schedule_of_no_time_is_refused() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+
+    let added = d.monitors.add(&owner, MonitorSpec { when: When::Every(Duration::ZERO), then: wake(&owner, "now") }).await;
+
+    assert_eq!(kind(&added), Some(&RefusalKind::Invalid), "{added:?}");
+}
+
+#[tokio::test]
+async fn a_removed_monitor_never_fires() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let monitor = d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
+
+    d.monitors.remove(&monitor);
+    d.pass(EVERY * 3).await;
+
+    assert_eq!(d.handed("time to look"), 0);
+}
+
+#[tokio::test]
+async fn a_monitor_whose_owner_ends_ends_with_it() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let other = d.session("s-other", "builder", "home").await;
+    d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&other, "time to look") }).await.unwrap();
+
+    d.roster.remove(&owner);
+    settle().await;
+    d.pass(EVERY * 3).await;
+
+    assert_eq!(d.monitors.list(&owner), Vec::new());
+    assert_eq!(d.handed("time to look"), 0);
+}
+
+#[tokio::test]
+async fn a_monitor_from_a_session_the_roster_does_not_list_is_refused() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+
+    let added = d.monitors.add(&id("s-nobody"), MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await;
+
+    assert!(matches!(kind(&added), Some(RefusalKind::Unknown { .. })), "{added:?}");
+}
+
+#[tokio::test]
+async fn a_wake_whose_tendy_has_since_ended_tells_the_owner_and_ends_the_monitor() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let other = d.session("s-other", "builder", "home").await;
+    d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&other, "time to look") }).await.unwrap();
+
+    d.roster.remove(&other);
+    d.pass(EVERY).await;
+    d.pass(EVERY * 3).await;
+
+    assert_eq!(d.handed("could not wake s-other"), 1, "the owner hears once why its monitor woke no one");
+    assert_eq!(d.monitors.list(&owner), Vec::new(), "a monitor that can wake no one ends");
+}

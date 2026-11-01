@@ -6882,6 +6882,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-monitors"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-link",
+ "tend-mail",
+ "tend-programs",
+ "tend-sdk",
+ "tend-turns",
+ "tend-wire",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tend-opencode"
 version = "0.0.0"
 dependencies = [
