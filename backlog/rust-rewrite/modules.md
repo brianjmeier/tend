@@ -1740,6 +1740,7 @@ pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, 
 - Adapters and fakes: Manual clock; fake runtime events; the real D26 for `Wake`.
 - Ports: `lib/worker-monitors.ts`, `lib/monitor-runtime.ts` · rows fix-monitors
 - Must keep: A check monitor's action may wake another Tendy: `then: Wake { to: SessionId, body }`; `to` is checked at add against whom the owner may mail, and delivered through D26 mail (1f9d4d522, UPK-197).
+- Must keep: A monitor is removed only by the session that owns it or by the person: `remove` takes the caller and refuses anyone else, naming the owner, so no session ends another's watch.
 - Test: Every Tendy, whatever scarf it wears or garden node it stands in, can add, list and remove monitors (UPK-196).
 - Must not migrate: KI-E: an absent previous value; monitors only for Workers
 

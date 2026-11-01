@@ -997,3 +997,14 @@ when it wires D33 (tests bind it to `Garden::wear_as`). Test first:
 Card: D33 gains its Must keep line, traced.
 Gates (whole workspace): fmt, clippy, test (3000 passed, 0 failed, 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability D33. All pass.
+
+## Step 3 follow-up, item 4: a monitor is its owner's to remove (D23 monitors)
+
+The brief named the monitors crate D27; on the cards `crates/tend-monitors` is D23, so the line went
+on D23's card. `Monitors::remove(by, id)` removes for the owner or the person and refuses anyone
+else `Denied` naming the owner; a monitor not running is `Unknown` with the closest ids. R2's
+`unmonitor` hands the caller on and answers what D23 says; its test now expects `Denied` where it
+expected `Unknown`. Test first:
+`a_monitor_is_removed_only_by_its_owner_or_the_person_and_anyone_else_is_told_whose_it_is`.
+Gates (whole workspace): fmt, clippy, test (3001 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability D23. All pass.

@@ -44,7 +44,7 @@ use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
 use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem};
 use tend_wire::r#gen::{devices, gateway, memory, permissions, sessions as wire};
-use tend_wire::next::{Condition, GardenId, Refusal, RefusalKind, ScarfId, closest};
+use tend_wire::next::{Condition, GardenId, Refusal, RefusalKind, ScarfId};
 use tend_world::{Files, Install, MachineId, World};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -378,16 +378,12 @@ impl ComposedVerbs {
         }
     }
 
-    /// Removes `monitor` when it is the caller's own; another's, or one that never ran, is unknown,
-    /// naming the closest of the caller's own.
+    /// Removes `monitor` for the caller, D23 refusing anyone but its owner or the person.
     fn unmonitor(&self, caller: &Caller, monitor: &MonitorId) -> Answer {
-        let own = self.monitors(caller);
-        if !own.iter().any(|(id, _)| id == monitor) {
-            let closest = closest(monitor.as_str(), own.iter().map(|(id, _)| id.as_str()));
-            return Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no monitor of yours is called {monitor}") });
+        match self.monitors.remove(&caller.who, monitor) {
+            Ok(()) => Answer::Done(Done::new("removed", monitor.as_str())),
+            Err(refusal) => Answer::Refused(refusal),
         }
-        self.monitors.remove(monitor);
-        Answer::Done(Done::new("removed", monitor.as_str()))
     }
 }
 
@@ -636,7 +632,7 @@ mod tests {
         );
         assert_eq!(listed, vec![(monitor.clone(), spec)], "the owner's monitors are not the one it added");
         assert!(r2.verbs.monitors(&theirs).is_empty(), "another session lists the owner's monitor");
-        assert!(matches!(refused_as(&by_other), Some(RefusalKind::Unknown { .. })), "another session removed the owner's monitor: {by_other:?}");
+        assert!(matches!(refused_as(&by_other), Some(RefusalKind::Denied)), "another session removed the owner's monitor: {by_other:?}");
         assert!(matches!(removed, Answer::Done(_)), "the owner could not remove its monitor: {removed:?}");
         assert!(r2.verbs.monitors(&mine).is_empty(), "a removed monitor is still listed");
     }

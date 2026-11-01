@@ -104,9 +104,22 @@ impl Monitors {
         Ok(id)
     }
 
-    /// Ends the monitor; it never fires again.
-    pub fn remove(&self, id: &MonitorId) {
-        lock(&self.live).remove(id);
+    /// Ends the monitor for `by`, its owner or the person; it never fires again. Anyone else is
+    /// refused `Denied`, naming the owner, and a monitor that is not running is `Unknown`.
+    ///
+    /// # Errors
+    /// The refusal, with the monitor still running.
+    pub fn remove(&self, by: &Hand, id: &MonitorId) -> Result<(), Refusal> {
+        let mut live = lock(&self.live);
+        let Some(monitor) = live.get(id) else {
+            let closest = closest(id.as_str(), live.keys().map(MonitorId::as_str));
+            return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no monitor is called {id}") });
+        };
+        if *by != Hand::Person && *by != Hand::Session(monitor.owner.clone()) {
+            return Err(Refusal { kind: RefusalKind::Denied, why: format!("{id} is {}'s; only it or the person removes it", monitor.owner) });
+        }
+        live.remove(id);
+        Ok(())
     }
 
     /// The monitors `owner` added that still run.

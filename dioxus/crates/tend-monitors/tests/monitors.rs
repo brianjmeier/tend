@@ -17,7 +17,7 @@ use tend_sdk::testing::{FakeLookup, FakeMcpTools, FakeRoster};
 use tend_sdk::world::{Clock, FakeWorld};
 use tend_sdk::{MonitorSpec, RosterEntry, SessionLookup, Then, ToolId, ToolListing, When};
 use tend_turns::{Conversations, Launcher, Turns};
-use tend_wire::next::{Answer, Done, GardenId, Refusal, RefusalKind, ScarfId, WorkState};
+use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, ScarfId, WorkState};
 use tokio::sync::watch;
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -146,7 +146,7 @@ async fn every_tendy_whatever_scarf_it_wears_or_garden_it_stands_in_adds_lists_a
         let monitor = d.monitors.add(tendy, spec.clone()).await.unwrap();
 
         assert_eq!(d.monitors.list(tendy), vec![(monitor.clone(), spec)], "{tendy} lists its own monitor");
-        d.monitors.remove(&monitor);
+        d.monitors.remove(&Hand::Session(tendy.clone()), &monitor).unwrap();
         assert_eq!(d.monitors.list(tendy), Vec::new(), "{tendy}'s removed monitor is gone");
     }
 }
@@ -315,7 +315,7 @@ async fn a_removed_monitor_never_fires() {
     let owner = d.session("s-owner", "builder", "home").await;
     let monitor = d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
 
-    d.monitors.remove(&monitor);
+    d.monitors.remove(&Hand::Session(owner.clone()), &monitor).unwrap();
     d.pass(EVERY * 3).await;
 
     assert_eq!(d.handed("time to look"), 0);
@@ -359,4 +359,28 @@ async fn a_wake_whose_tendy_has_since_ended_tells_the_owner_and_ends_the_monitor
 
     assert_eq!(d.handed("could not wake s-other"), 1, "the owner hears once why its monitor woke no one");
     assert_eq!(d.monitors.list(&owner), Vec::new(), "a monitor that can wake no one ends");
+}
+
+// traces: D23 keep "A monitor is removed only by the session that owns it or by the person"
+#[tokio::test]
+async fn a_monitor_is_removed_only_by_its_owner_or_the_person_and_anyone_else_is_told_whose_it_is() {
+    let d = Daemon::new();
+    let owner = d.session("s-owner", "builder", "home").await;
+    let other = d.session("s-other", "builder", "home").await;
+    let spec = MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "look again") };
+    let first = d.monitors.add(&owner, spec.clone()).await.unwrap();
+    let second = d.monitors.add(&owner, spec).await.unwrap();
+
+    let by_other = d.monitors.remove(&Hand::Session(other), &first);
+    let by_tend = d.monitors.remove(&Hand::Tend, &first);
+    let still = d.monitors.list(&owner).len();
+    let by_owner = d.monitors.remove(&Hand::Session(owner.clone()), &first);
+    let by_person = d.monitors.remove(&Hand::Person, &second);
+
+    for refused in [&by_other, &by_tend] {
+        assert!(matches!(refused, Err(refusal) if refusal.kind == RefusalKind::Denied && refusal.why.contains(owner.as_str())), "{refused:?}");
+    }
+    assert_eq!(still, 2, "a refused removal ended the monitor");
+    assert_eq!((by_owner, by_person), (Ok(()), Ok(())));
+    assert_eq!(d.monitors.list(&owner), Vec::new());
 }
