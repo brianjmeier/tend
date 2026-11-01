@@ -2,6 +2,8 @@
 //! scans it, opens N2's sealed line to the home it names and offers the code over that line
 //! (`POST /v1/pair`, D17), and keeps the device credential the home mints for every later request.
 
+mod camera;
+
 use std::fmt;
 use std::sync::Arc;
 
@@ -13,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use tend_line::{Deadlines, Dial, Heartbeat, Line, LineConfig, LineFault, Request};
 use tend_wire::r#gen::types::GatewayStatus;
 use tend_world::{Bytes, World};
+
+pub use camera::{CameraScanner, Viewfinder, read_frame, use_camera_scanner};
 
 /// What the QR carries: the doors to the home, nearest first, the home's seal fingerprint, and the
 /// one-use code the home showed.

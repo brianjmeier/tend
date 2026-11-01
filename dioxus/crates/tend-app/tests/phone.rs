@@ -93,3 +93,12 @@ async fn a_download_is_saved_inside_the_folder_and_never_over_another() {
     assert_eq!(files.read(&first).await.unwrap(), Bytes::from_static(b"one"), "the first download is kept");
     assert_eq!(files.read(&second).await.unwrap(), Bytes::from_static(b"two"));
 }
+
+#[test]
+fn the_phone_builds_under_dev_tend_and_asks_for_the_camera_in_the_persons_words() {
+    let config: toml::Value = toml::from_str(include_str!("../Dioxus.toml")).unwrap();
+
+    assert_eq!(config["bundle"]["identifier"].as_str(), Some("dev.tend"));
+    let asked = config["permissions"]["camera"]["description"].as_str().unwrap();
+    assert!(asked.contains("pairing code"), "{asked}");
+}

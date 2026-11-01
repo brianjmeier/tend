@@ -31,6 +31,7 @@ tracing.workspace = true
 base64.workspace = true
 jiff.workspace = true
 qrcode.workspace = true
+quircs.workspace = true
 rustix.workspace = true
 semver.workspace = true
 tend-client.workspace = true
@@ -45,6 +46,7 @@ tempfile.workspace = true
 tend-phone.workspace = true
 tend-serve.workspace = true
 tend-world = { workspace = true, features = ["real"] }
+toml.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [[example]]
