@@ -708,3 +708,36 @@ path: both are gone with the sandbox.
 
 **Open.** F10, D33's adapters line and D33's first Test bullet still say "Bun child"; D33's owner
 rewords them along with their traces.
+
+## Step 3: K3's A17, A20 and A21 landed, nothing wired into R1 or R2 (2026-11-01, on origin/main 683243057)
+
+**Landed.** K3 at 9320313f0, rebased onto origin/main 683243057 with no conflicts. The four reviewer
+commits (K2's edges 9b37e0071 and ledger 39441c015, K4's edges 0e512ec93 and ledger 8c44ea1fa) were
+already on K3's branch from its fix round, as 6afaca63a, c7b676592, 7e11ab798 and cf01f04a2 (`git
+cherry` shows each one patch-equivalent), so none was cherry-picked again.
+
+**Not wired.** R1 mounts the board under the root contexts C8's card names, and the card names
+eight; none of them is K3's. `Rc<dyn Attaches>`, `SettingsReads`, `SettingWrites`, `AccountWrites`,
+`MachinePresses` and `UpdatePresses` are read with `try_use_context` (each marked `shortcut:`), so
+without them the terminal says it is not reachable and every settings field and press is disabled
+(KI-28). K1 refused them as root contexts until step 3 is on main; it now is, so K3 re-files them.
+`ShowOwn` already draws `Own::Section` through A20's `SettingsSection`, but `fill` does not yet send
+`Source::Section` to it (A2's, left to K2). R2: nothing; the three are app components.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (`--workspace --all-targets`, and tend-app
+`--features desktop` over lib, bins and tests), test (2584 passed, 0 failed, 12 ignored, all named
+manual lanes), boundaries, leaks, scarf-diff origin/main and edge-tests origin/main pass.
+`traceability A17 A20 A21` passes (A17 has no bullets). The workspace run has no strays and seven
+orphans, none K3's: P4's random server name, P6's record and worktrees-link Must keeps, T2's paged
+reviews, T3's Tend-login Must keep, and S17's two (review-request rule, briefs as data). Acceptance
+(C9) on R2: 11 scenarios pass, `tracer` armed and the rest waiting on unwired modules. Mutants do
+not apply (A17, A20 and A21 are size M).
+
+**Open.**
+- K3's contract requests: the six ports above as C8 root contexts, with R1's adapters (N4's attach
+  for `Attaches`; `settings.list`, `machines.links` joined with `memory.machines`, and
+  `sessions.storage` for the reads; `memory.configure` for the floor; `updates.*` for updates);
+  `settings.write { id, path, value }` answering `Done`, which C2 does not have; a root taken-over
+  signal for A12's `Verb::TakeOver`.
+- A21's card still lists reload, restart, sync and "sign in again", none of which has a verb.
+- `examples/seed.rs` still does not build under `--features desktop --all-targets`; predates this.
