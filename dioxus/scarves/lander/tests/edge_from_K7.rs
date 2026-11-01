@@ -11,7 +11,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
-use tend_sdk::{Cx, Event, EventKind, GardenId, Hand, Outcome, RoleName, RuleId, ScarfId, SessionId, SettingId, TendyId, WorkState};
+use tend_sdk::{Cx, Event, EventKind, GardenId, Hand, MachineId, Outcome, RoleName, RosterEntry, RuleId, ScarfId, SessionId, SettingId, TendyId, WorkState};
 
 const LANDER: ScarfId = ScarfId::from_static("lander");
 const GRAPHQL: &str = "https://api.github.com/graphql";
@@ -181,4 +181,170 @@ fn edge_lander_a_self_review_its_receiver_refused_is_handed_again_on_d24s_next_t
     assert_eq!(crashes, Vec::<String>::new());
     let reviews = garden.record().hand_offs.into_iter().filter(|handed| handed.to == pr::brief::REVIEWER).count();
     assert_eq!(reviews, 1, "a self-review no Reviewer received is still owed; once means once received");
+}
+
+/// One open PR of `o/r` as GitHub lists it: its head, the branch it is based on, whether its
+/// checks pass, and how its author stands with the repository.
+struct Open {
+    number: u64,
+    head: String,
+    base: &'static str,
+    green: bool,
+    fork: bool,
+}
+
+impl Open {
+    fn trusted(number: u64, head: String, base: &'static str, green: bool) -> Open {
+        Open { number, head, base, green, fork: false }
+    }
+
+    fn rollup(&self) -> Value {
+        let state = if self.green { "SUCCESS" } else { "FAILURE" };
+        json!({ "nodes": [{ "commit": { "statusCheckRollup": { "state": state } } }] })
+    }
+}
+
+/// GitHub's answers to one read of `o/r` listing `prs`, each updated at `updated`.
+fn github_lists(garden: &Garden, prs: &[Open], updated: &str) {
+    let nodes: Vec<Value> = prs
+        .iter()
+        .map(|pr| {
+            json!({
+                "number": pr.number, "updatedAt": updated, "headRefOid": pr.head, "baseRefOid": head(0),
+                "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null, "commits": pr.rollup(),
+            })
+        })
+        .collect();
+    let list = ok(json!({ "data": {
+        "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2026-01-05T10:00:00Z" },
+        "repository": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": nodes } },
+    } }));
+    garden.world().http.respond(Method::Post, GRAPHQL, Ok(list));
+    for pr in prs {
+        let n = pr.number;
+        let detail = ok(json!({ "data": {
+            "rateLimit": { "cost": 1, "remaining": 3999, "resetAt": "2026-01-05T10:00:00Z" },
+            "viewer": { "login": "tend-agent" },
+            "repository": { "pullRequest": {
+                "number": n, "title": format!("PR {n}"), "url": format!("https://github.com/o/r/pull/{n}"),
+                "author": { "__typename": "User", "login": "brian" }, "authorAssociation": "MEMBER", "isCrossRepository": pr.fork,
+                "headRefOid": pr.head, "headRefName": format!("brian/pr-{n}"), "baseRefName": pr.base, "baseRefOid": head(0),
+                "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null, "commits": pr.rollup(),
+                "reviewRequests": { "nodes": [] }, "reviews": start_of(Vec::new()), "timelineItems": start_of(Vec::new()),
+                "comments": { "nodes": [] }, "reviewThreads": { "nodes": [] },
+            } },
+        } }));
+        garden.world().http.respond(Method::Post, GRAPHQL, Ok(detail));
+    }
+}
+
+fn place(garden: &Garden, at: &'static str, prs: &[u64]) {
+    let home = garden.wear(&ScarfId::from_static("reviewer")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    block_on(pr::place(&home, "o/r", &GardenId::from_static(at), prs, &[])).unwrap_or_else(|answer| panic!("{answer:?}"));
+}
+
+fn crashed(outcomes: &[(RuleId, Outcome)]) -> Vec<String> {
+    outcomes.iter().filter(|(_, outcome)| matches!(outcome, Outcome::Crashed(_))).map(|(rule, outcome)| format!("{rule}: {outcome:?}")).collect()
+}
+
+/// The garden's Reviewer and Builder roles, each held by a live session D11 lists on the roster;
+/// answers the Builder's.
+fn hold_the_roles(garden: &Garden) -> SessionId {
+    let sessions = ["reviewer", "builder"].map(|role| {
+        let session = garden.bind(GardenId::from_static("garden"), RoleName::from_static(role), ScarfId::from_static(role));
+        garden.roster().put(RosterEntry {
+            id: session.clone(),
+            callsign: format!("{role}-callsign"),
+            scarf: ScarfId::from_static(role),
+            garden: GardenId::from_static("garden"),
+            host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
+            worktree: None,
+            state: WorkState::Working { verb: "building".to_owned() },
+            parent: None,
+        });
+        session
+    });
+    let [_, builder] = sessions;
+    builder
+}
+
+#[test]
+fn edge_lander_a_pr_placed_in_another_garden_is_never_read_nor_tended_by_this_gardens_lander() {
+    let garden = garden();
+    garden.choose(setting("github.token"), json!("t0ken"));
+    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    place(&garden, "elsewhere", &[1]);
+    hold_the_roles(&garden);
+    github_lists(&garden, &[Open::trusted(1, head(1), "main", true)], "2026-01-04T00:00:00Z");
+
+    let outcomes = tick(&garden, &tendy(&garden));
+
+    assert_eq!(unsettled(&outcomes), Vec::<String>::new(), "nothing placed here is no row of trouble in D24's log");
+    assert!(garden.record().hand_offs.is_empty(), "another garden's PR reaches none of this garden's roles");
+    assert!(garden.world().http.sent().is_empty(), "with nothing placed in its garden, a Lander D24 ticks spends no GitHub budget");
+}
+
+#[test]
+fn edge_lander_a_tick_that_cannot_read_a_repository_with_prs_placed_here_fails_so_d24_shows_the_outage() {
+    let garden = garden();
+    garden.choose(setting("github.token"), json!("t0ken"));
+    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    place(&garden, "garden", &[1]);
+    hold_the_roles(&garden);
+
+    let outcomes = tick(&garden, &tendy(&garden));
+
+    assert_eq!(crashed(&outcomes), Vec::<String>::new());
+    let failed = outcomes.iter().any(|(_, outcome)| matches!(outcome, Outcome::Failed(_)));
+    assert!(failed, "GitHub answered nothing for o/r, so its placed PRs went untended; D24 shows an outage only for a run that failed: {outcomes:?}");
+}
+
+#[test]
+fn edge_lander_a_placed_pr_that_turns_out_a_fork_reaches_no_agent_and_is_never_merged() {
+    let garden = garden();
+    garden.choose(setting("github.token"), json!("t0ken"));
+    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    place(&garden, "garden", &[1]);
+    hold_the_roles(&garden);
+    let fork = Open { fork: true, ..Open::trusted(1, head(1), "main", true) };
+    github_lists(&garden, &[fork], "2026-01-04T00:00:00Z");
+
+    let outcomes = tick(&garden, &tendy(&garden));
+
+    assert_eq!(crashed(&outcomes), Vec::<String>::new());
+    assert!(garden.record().hand_offs.is_empty(), "a PR from a fork is left on the board, whatever placement was kept from before");
+    let merges: Vec<String> = garden.world().http.sent().into_iter().map(|sent| sent.url).filter(|url| url.ends_with("/merge")).collect();
+    assert_eq!(merges, Vec::<String>::new(), "a PR from a fork is never merged");
+}
+
+#[test]
+fn edge_lander_mails_the_session_fixing_a_stacked_pr_once_per_moved_head_and_hands_the_fix_afresh_once_it_is_gone() {
+    let garden = garden();
+    garden.choose(setting("github.token"), json!("t0ken"));
+    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    place(&garden, "garden", &[1, 2]);
+    let builder = hold_the_roles(&garden);
+    let lander = tendy(&garden);
+    let stack = |lower: &str| [Open::trusted(1, lower.to_owned(), "main", true), Open::trusted(2, head(2), "brian/pr-1", false)];
+    let moves = [("a".repeat(40), "00"), ("b".repeat(40), "01"), ("b".repeat(40), "02"), ("c".repeat(40), "03"), ("c".repeat(40), "04")];
+    let mut outcomes = Vec::new();
+    let mut tick_at = |lower: &str, hour: &str| {
+        github_lists(&garden, &stack(lower), &format!("2026-01-04T{hour}:00:00Z"));
+        outcomes.extend(tick(&garden, &lander));
+    };
+    let [first, moved, still, ..] = &moves;
+    tick_at(&first.0, first.1);
+    tick_at(&moved.0, moved.1);
+    tick_at(&still.0, still.1);
+    let told: Vec<SessionId> = garden.record().mails.into_iter().map(|mail| mail.to).collect();
+
+    garden.roster().remove(&builder);
+    for (lower, hour) in &moves[3..] {
+        tick_at(lower, hour);
+    }
+
+    assert_eq!(crashed(&outcomes), Vec::<String>::new(), "a restack mail D26 refuses Gone is that PR's trouble, never a crash D24 counts");
+    assert_eq!(told, vec![builder.clone()], "the session fixing PR 2 hears once that PR 1 moved, and the first head seen is no move");
+    let fixes = garden.record().hand_offs.into_iter().filter(|handed| handed.to == pr::brief::BUILDER).count();
+    assert_eq!(fixes, 2, "a fix whose session is gone is dropped, and the Builder role is handed it afresh");
 }

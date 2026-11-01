@@ -81,3 +81,21 @@ fn edge_scout_every_judgment_brief_reaches_the_scout_word_for_word() {
         assert_eq!(texts, vec![brief.text], "{shape}: D11 keeps the brief as sent");
     }
 }
+
+#[test]
+fn edge_scout_ends_a_judgment_by_filing_it_through_a_report_verb_every_judgment_brief_names() {
+    let at = PrRef { repo: "o/r".to_owned(), number: 7 };
+    let report = ToolId::from_static("pr.report_judgment");
+    let judgments = [Judgment::Flaky { check: "build".to_owned() }, Judgment::Followups, Judgment::Comment { id: "C1".to_owned() }];
+    let unnamed: Vec<String> =
+        judgments.iter().map(|judgment| pr::brief::judge(&at, &facts(), judgment)).filter(|brief| !brief.names(&report)).map(|brief| brief.text).collect();
+    assert_eq!(unnamed, Vec::<String>::new(), "a Scout a code Tendy handed work has no supervisor D11 tells, so the brief names how the answer goes back");
+    let garden = Garden::new(vec![pr::toolset(), push::toolset(), tickets::toolset()], vec![scarf_scout::scarf()]);
+    let repositories = tend_sdk::SettingId::parse("pr.repositories").unwrap_or_else(|error| panic!("{error:?}"));
+    garden.choose(repositories, tend_sdk::Value::Array(vec![tend_sdk::Value::String("o/r".to_owned())]));
+    let scout = garden.wear(&SCOUT).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+
+    let filed = block_on(pr::report_judgment(&scout, &at, pr::JudgmentOutcome::Answered, "build is flaky: it passed on a rerun of the same head"));
+
+    assert!(matches!(filed, Answer::Done(_)), "the Scout's session files its judgment and its turn may end: {filed:?}");
+}
