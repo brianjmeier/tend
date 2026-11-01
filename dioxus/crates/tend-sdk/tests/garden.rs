@@ -11,8 +11,8 @@ use tend_sdk::wire::{AnsweredBy, AskOption, Asker, Heading, Question, Setting, W
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Allowed, Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId,
-    MonitorId, MonitorSpec, Outcome, Push, Quoted, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, ScarfId, SecretDecl, SettingDecl, SettingId,
-    Settle, Then, Told, Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
+    MonitorId, MonitorSpec, Outcome, Push, Quoted, Refusal, RefusalKind, Report, RoleName, RosterEntry, Said, Scarf, ScarfId, SecretDecl, SettingDecl,
+    SettingId, Settle, Then, Told, Tool, ToolId, Toolset, Verdict, View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -312,6 +312,14 @@ async fn a_hand_off_to_a_held_role_answers_the_session_it_reached_and_is_recorde
 
     assert_eq!(answer, Answer::Done(Done::new("handedTo", role.as_str()).with("reached", holder.as_str())));
     assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), garden: here, to: role, work }]);
+}
+
+#[test]
+#[should_panic(expected = "lander is code-only, and a role is held only by a session")]
+fn binding_a_code_only_scarf_to_a_role_is_a_bug_named_in_the_panic() {
+    let garden = Garden::new(Vec::new(), vec![Scarf { code_only: true, ..fixture::scarf("lander", &[], Vec::new()) }]);
+
+    garden.bind("garden".parse().unwrap(), "lander".parse().unwrap(), scarf("lander"));
 }
 
 #[tokio::test]

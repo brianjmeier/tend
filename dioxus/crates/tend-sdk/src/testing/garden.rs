@@ -217,7 +217,14 @@ impl Garden {
 
     /// Lets a Tendy wearing `scarf` hold `role` in `garden`, and answers its session, which every
     /// hand-off to the role there reaches.
+    ///
+    /// # Panics
+    ///
+    /// When `scarf` is code-only: D20 resolves a role only to a session, so no code Tendy holds
+    /// one, and a test that binds one has a bug.
     pub fn bind(&self, garden: GardenId, role: RoleName, scarf: ScarfId) -> SessionId {
+        let code_only = self.grounds.scarves.get(&scarf).is_some_and(|worn| worn.code_only);
+        assert!(!code_only, "{scarf} is code-only, and a role is held only by a session: D20 never resolves one to a code Tendy");
         let session: SessionId = self.grounds.mint("session");
         lock(&self.grounds.state).roles.entry(garden).or_default().insert(role, (scarf, session.clone()));
         session
