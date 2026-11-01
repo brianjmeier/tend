@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tend_state::{Change, Doc, Key, OpenRefusal, Revision, Writer};
-use tend_world::{BoxFuture, Bytes, FakeWorld, Files, Install, Lock, LockFault, MemFiles, World};
+use tend_world::{BoxFuture, Bytes, FakeWorld, FileKind, Files, Install, Lock, LockFault, MemFiles, World};
 
 const DIR: &str = "/data/dev.tend/state";
 
@@ -136,8 +136,8 @@ impl Files for Disk {
         self.inner.remove(p)
     }
 
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.inner.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.inner.kind(p)
     }
 
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {

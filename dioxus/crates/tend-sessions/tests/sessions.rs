@@ -18,7 +18,7 @@ use tend_state::{Change, Doc, Key, Writer};
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
 use tend_wire::next::{GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SessionId, WorkState};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
-use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
+use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, FileKind, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
 
 const DAY: Duration = Duration::from_hours(24);
 const STATE: &str = "/data/state";
@@ -118,8 +118,8 @@ impl Files for Counting {
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.remove(p)
     }
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.files.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.files.kind(p)
     }
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
         self.files.canonicalize(p)

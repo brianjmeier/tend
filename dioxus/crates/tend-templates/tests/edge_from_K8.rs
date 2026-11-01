@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tend_state::{Change, Doc, Key, Revision, Writer};
 use tend_templates::Templates;
 use tend_wire::next::{Answer, GardenId, Hand, RefusalKind, SessionId, Template, TemplateId};
-use tend_world::{BoxFuture, Bytes, FakeWorld, Files, Lock, LockFault, MemFiles, World};
+use tend_world::{BoxFuture, Bytes, FakeWorld, FileKind, Files, Lock, LockFault, MemFiles, World};
 
 const DIR: &str = "/data/dev.tend/state";
 
@@ -130,8 +130,8 @@ impl Files for FullDisk {
         self.refuse(self.inner.remove(p))
     }
 
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.inner.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.inner.kind(p)
     }
 
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {

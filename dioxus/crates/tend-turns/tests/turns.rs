@@ -20,7 +20,7 @@ use tend_turns::{
     Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When, assemble,
 };
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote};
-use tend_world::{Bytes, FakeWorld, Files, Lock, LockFault, MemFiles, World};
+use tend_world::{Bytes, FakeWorld, FileKind, Files, Lock, LockFault, MemFiles, World};
 
 const ROOT: &str = "/data/transcripts";
 
@@ -872,8 +872,8 @@ impl Files for Counting {
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.remove(p)
     }
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.files.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.files.kind(p)
     }
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
         self.files.canonicalize(p)

@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures::FutureExt;
+
 pub use bytes::Bytes;
 pub use fake::{FakeEnv, FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, PipedProgram, Script, SeededRandom, SeqIds};
 pub use futures::future::BoxFuture;
@@ -264,11 +266,16 @@ pub trait Files: Send + Sync {
     /// Removes a file, or a folder and everything in it; a symlink goes itself, never what it points
     /// to. A path already gone is not an error.
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;
-    /// Whether `p` itself is a symlink, the folders above it followed as every call follows them; a
-    /// path that is not there is none, and one through a loop of symlinks is an error. A write through
-    /// a symlinked folder lands where it points, so a caller that must keep its writes inside a folder
-    /// asks this first.
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>>;
+    /// What `p` itself is, the folders above it followed as every call follows them and `p` never:
+    /// a symlink answers the path it holds, whatever is there or not. A path through a loop of
+    /// symlinks is an error.
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>>;
+    /// Whether `p` itself is a symlink, as `kind` answers it, so the two never disagree. A write
+    /// through a symlinked folder lands where it points, so a caller that must keep its writes
+    /// inside a folder asks this first.
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.kind(p).map(|found| found.map(|kind| matches!(kind, FileKind::Symlink { .. }))).boxed()
+    }
     /// `p` as the system resolves it: each symlink in it followed, and each `..` taken from the
     /// folder the path has reached by then, after the symlinks before it. A path that is not there,
     /// or that runs through a loop of symlinks, is an error.
@@ -277,6 +284,21 @@ pub trait Files: Send + Sync {
     /// the `Lock` lives, in this process or another, a second holder is refused `Held`; the system
     /// lets the file go when the holder's process ends.
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>>;
+}
+
+/// What a path names, without following it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileKind {
+    File,
+    Folder,
+    /// A symlink, and the path it holds as written: a relative one is read from the symlink's folder.
+    Symlink {
+        to: PathBuf,
+    },
+    /// Something else the system keeps there, such as a socket, a pipe or a device: never read as a file.
+    Other,
+    /// Nothing, or a path that runs below a file.
+    Missing,
 }
 
 /// A file one holder has taken. Dropping it lets the next holder take the file.

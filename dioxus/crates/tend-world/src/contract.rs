@@ -4,13 +4,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
 
 use futures::{AsyncReadExt, AsyncWriteExt, FutureExt};
 
-use crate::{Bytes, Clock, Command, Env, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, LockFault, Method, Processes, Random, SpawnFault, Timers};
+use crate::{
+    Bytes, Clock, Command, Env, Exit, FileKind, Files, GroupId, Http, HttpFault, HttpRequest, Ids, LockFault, Method, Processes, Random, SpawnFault, Timers,
+};
 
 const STEP: Duration = Duration::from_millis(20);
 /// How much earlier the boot of an id kept from another boot is: far past any adapter's jitter.
@@ -163,6 +166,11 @@ pub async fn files(files: &dyn Files, root: &Path) {
     for plain in [&kept, &through, &root.join("nothing"), &kept.join("note.txt/below")] {
         assert!(!files.is_symlink(plain).await.unwrap(), "{} read as a symlink", plain.display());
     }
+    for (p, kind) in
+        [(&kept, FileKind::Folder), (&through, FileKind::File), (&root.join("nothing"), FileKind::Missing), (&kept.join("note.txt/below"), FileKind::Missing)]
+    {
+        assert_eq!(files.kind(p).await.unwrap(), kind, "{} read as another kind", p.display());
+    }
     files.remove(&link).await.expect("remove a symlink");
     assert!(!files.is_symlink(&link).await.unwrap(), "a removed symlink still read as one");
     assert_eq!(files.list(&kept).await.unwrap(), vec![kept.join("note.txt"), kept.join("through.txt")], "removing a symlink removed what it points to");
@@ -170,12 +178,14 @@ pub async fn files(files: &dyn Files, root: &Path) {
     let looped = root.join("loops/loop");
     files.symlink(Path::new("loop"), &looped).await.expect("make a symlink in a missing folder");
     assert!(files.is_symlink(&looped.join("below")).await.is_err(), "a probe through a loop of symlinks answered none");
+    assert_eq!(linked_to(files, &looped).await, "loop", "a symlink in a loop did not answer the path it holds");
 
     // `up` points into `deep/in`, so `..` after it is `deep`, where taking it first would be `root`.
     // Answers compare as text: a path equals itself with a `.` in it, which no answer of the system's holds.
     let resolved = files.canonicalize(root).await.expect("resolve the folder the suite fills");
     files.write_atomic(&root.join("deep/in/note.txt"), Bytes::from_static(b"deep")).await.unwrap();
     files.symlink(Path::new("./deep/in"), &root.join("up")).await.expect("make a symlink");
+    assert_eq!(linked_to(files, &root.join("up")).await, "./deep/in", "a symlink did not answer the path it holds as written");
     let text = async |p: &str| files.canonicalize(&root.join(p)).await.unwrap_or_default().into_os_string();
     assert_eq!(text("up/note.txt").await, resolved.join("deep/in/note.txt").into_os_string(), "a path through a symlink did not resolve as the system's does");
     assert_eq!(text("up/..").await, resolved.join("deep").into_os_string(), "a `..` after a symlink was not taken from where it points");
@@ -183,6 +193,14 @@ pub async fn files(files: &dyn Files, root: &Path) {
         assert_eq!(files.canonicalize(&missing).await.map_err(|e| e.kind()), Err(io::ErrorKind::NotFound), "{} resolved", missing.display());
     }
     assert!(files.canonicalize(&looped).await.is_err(), "a path through a loop of symlinks resolved");
+}
+
+/// The path the symlink at `p` holds, as the system keeps it.
+async fn linked_to(files: &dyn Files, p: &Path) -> OsString {
+    match files.kind(p).await {
+        Ok(FileKind::Symlink { to }) => to.into_os_string(),
+        other => panic!("{} did not read as a symlink: {other:?}", p.display()),
+    }
 }
 
 /// The name a second holder of `p` is refused with.

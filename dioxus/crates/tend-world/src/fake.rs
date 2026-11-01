@@ -14,8 +14,8 @@ use futures::channel::{mpsc, oneshot};
 use futures::{FutureExt, TryStreamExt};
 
 use crate::{
-    AsyncRead, AsyncWrite, At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id,
-    Ids, Instant, Lock, LockFault, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
+    AsyncRead, AsyncWrite, At, BoxFuture, Bytes, Clock, Command, Env, Exit, FileKind, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest,
+    HttpResponse, Id, Ids, Instant, Lock, LockFault, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -610,10 +610,15 @@ impl Files for MemFiles {
         futures::future::ready(removed).boxed()
     }
 
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
         let entries = lock(&self.entries);
-        let link = reach(&entries, p, false).map(|at| matches!(entries.get(&at), Some(Entry::Link(_))));
-        futures::future::ready(link).boxed()
+        let kind = reach(&entries, p, false).map(|at| match entries.get(&at) {
+            Some(Entry::File(_)) => FileKind::File,
+            Some(Entry::Folder) => FileKind::Folder,
+            Some(Entry::Link(to)) => FileKind::Symlink { to: to.clone() },
+            None => FileKind::Missing,
+        });
+        futures::future::ready(kind).boxed()
     }
 
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {

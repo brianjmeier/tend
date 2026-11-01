@@ -20,8 +20,8 @@ use tokio::io::{AsyncRead as _, AsyncWrite as _, AsyncWriteExt};
 use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::{
-    At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Lock,
-    LockFault, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
+    At, BoxFuture, Bytes, Clock, Command, Env, Exit, FileKind, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids,
+    Instant, Lock, LockFault, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 pub(crate) fn world() -> World {
@@ -380,14 +380,20 @@ impl Files for RealFiles {
         remove(p.to_path_buf()).boxed()
     }
 
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
         let p = p.to_path_buf();
         async move {
-            match tokio::fs::symlink_metadata(p).await {
-                Ok(meta) => Ok(meta.is_symlink()),
-                Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(false),
-                Err(error) => Err(error),
-            }
+            let found = match tokio::fs::symlink_metadata(&p).await {
+                Ok(meta) => meta.file_type(),
+                Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => return Ok(FileKind::Missing),
+                Err(error) => return Err(error),
+            };
+            Ok(match found {
+                found if found.is_symlink() => FileKind::Symlink { to: tokio::fs::read_link(&p).await? },
+                found if found.is_dir() => FileKind::Folder,
+                found if found.is_file() => FileKind::File,
+                _ => FileKind::Other,
+            })
         }
         .boxed()
     }

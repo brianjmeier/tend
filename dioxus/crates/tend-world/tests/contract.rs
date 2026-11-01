@@ -10,7 +10,8 @@ use futures::AsyncWriteExt;
 use http_body_util::BodyExt;
 use tend_world::contract::{self, Programs};
 use tend_world::{
-    BoxFuture, Bytes, Env, Exit, FakeEnv, FakeProcesses, Files, HttpResponse, Lock, LockFault, MemFiles, Method, Output, Random, Script, SeededRandom, World,
+    BoxFuture, Bytes, Env, Exit, FakeEnv, FakeProcesses, FileKind, Files, HttpResponse, Lock, LockFault, MemFiles, Method, Output, Random, Script,
+    SeededRandom, World,
 };
 
 fn printed(text: &'static str) -> Script {
@@ -179,8 +180,8 @@ impl Files for Bent {
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.remove(p)
     }
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.files.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.files.kind(p)
     }
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
         let Bend::DotDotFirst = self.bend else { return self.files.canonicalize(p) };
@@ -261,6 +262,16 @@ async fn the_real_world_keeps_the_contract() {
     contract::files(&*world.files, &dir.path().join("files")).await;
 
     contract::http(&*world.http, &serve().await, "http://127.0.0.1:9").await;
+}
+
+#[tokio::test]
+async fn a_socket_is_neither_a_file_nor_a_folder_nor_a_symlink() {
+    let world = World::real();
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("socket");
+    let _listening = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+
+    assert_eq!(world.files.kind(&socket).await.unwrap(), FileKind::Other);
 }
 
 #[tokio::test]

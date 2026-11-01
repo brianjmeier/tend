@@ -16,7 +16,7 @@ use tend_sdk::wire::Setting;
 use tend_sdk::{Answer, Control, GardenId, RefusalKind, Scarf, ScarfId, SecretDecl, SettingDecl, SettingId, Toolset};
 use tend_settings::{Scope, Settings};
 use tend_state::{Change, Doc, Key, Revision, Writer};
-use tend_world::{BoxFuture, Bytes, FakeWorld, Files, Lock, LockFault, MemFiles, World};
+use tend_world::{BoxFuture, Bytes, FakeWorld, FileKind, Files, Lock, LockFault, MemFiles, World};
 
 const DIR: &str = "/data/dev.tend/state";
 
@@ -133,8 +133,8 @@ impl Files for FullDisk {
         self.refuse(self.inner.remove(p))
     }
 
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.inner.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.inner.kind(p)
     }
 
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {

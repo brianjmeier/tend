@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tend_world::{BoxFuture, Bytes, Files, Lock, LockFault, World};
+use tend_world::{BoxFuture, Bytes, FileKind, Files, Lock, LockFault, World};
 
 pub struct Counting {
     real: Arc<dyn Files>,
@@ -95,8 +95,8 @@ impl Files for Counting {
         self.real.remove(p)
     }
 
-    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
-        self.real.is_symlink(p)
+    fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
+        self.real.kind(p)
     }
 
     fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
