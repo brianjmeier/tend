@@ -192,6 +192,21 @@ async fn scripted_http_answers_each_script_once_in_order() {
 }
 
 #[tokio::test]
+async fn a_request_scripted_never_to_answer_is_sent_and_stays_unanswered_while_the_next_takes_the_next_script() {
+    let fake = World::fake();
+    fake.http.respond_never(Method::Get, "https://api/x");
+    fake.http.respond(Method::Get, "https://api/x", Ok(HttpResponse { status: 200, headers: Vec::new(), body: Bytes::new() }));
+    let get = || HttpRequest { method: Method::Get, url: "https://api/x".into(), headers: Vec::new(), body: Bytes::new() };
+
+    let stalled = fake.world.http.send(get());
+    fake.clock.advance(Duration::from_secs(24 * 60 * 60));
+
+    assert!(stalled.now_or_never().is_none(), "a request scripted never to answer answered");
+    assert_eq!(fake.world.http.send(get()).await.unwrap().status, 200);
+    assert_eq!(fake.http.sent().len(), 2, "the unanswered request was not sent");
+}
+
+#[tokio::test]
 async fn in_memory_files_refuse_to_write_through_a_file() {
     let fake = World::fake();
     fake.world.files.write_atomic(Path::new("/a"), Bytes::from_static(b"file")).await.unwrap();

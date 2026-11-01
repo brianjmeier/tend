@@ -638,15 +638,24 @@ pub struct FakeHttp {
     state: Mutex<HttpState>,
 }
 
+/// What one scripted request answers: at once, or never.
+type Scripted = BoxFuture<'static, Result<HttpResponse, HttpFault>>;
+
 #[derive(Default)]
 struct HttpState {
-    answers: HashMap<(Method, String), VecDeque<Result<HttpResponse, HttpFault>>>,
+    answers: HashMap<(Method, String), VecDeque<Scripted>>,
     sent: Vec<HttpRequest>,
 }
 
 impl FakeHttp {
     pub fn respond(&self, method: Method, url: impl Into<String>, answer: Result<HttpResponse, HttpFault>) {
-        lock(&self.state).answers.entry((method, url.into())).or_default().push_back(answer);
+        lock(&self.state).answers.entry((method, url.into())).or_default().push_back(futures::future::ready(answer).boxed());
+    }
+
+    /// The next `method` request to `url` is sent and never answered, as a read that stalls: only
+    /// its caller's own deadline ends the wait.
+    pub fn respond_never(&self, method: Method, url: impl Into<String>) {
+        lock(&self.state).answers.entry((method, url.into())).or_default().push_back(futures::future::pending().boxed());
     }
 
     /// Every request sent, in order.
@@ -663,9 +672,9 @@ impl Http for FakeHttp {
             .answers
             .get_mut(&key)
             .and_then(VecDeque::pop_front)
-            .unwrap_or_else(|| Err(HttpFault::Unreachable(format!("nothing answers {:?} {}", key.0, key.1))));
+            .unwrap_or_else(|| futures::future::ready(Err(HttpFault::Unreachable(format!("nothing answers {:?} {}", key.0, key.1)))).boxed());
         state.sent.push(req);
-        futures::future::ready(answer).boxed()
+        answer
     }
 }
 
