@@ -61,14 +61,14 @@ async fn build_on(socket: &Path) -> Result<String, String> {
 }
 
 /// A daemon's first boot: the writer, then the socket.
-async fn first_boot(at: &Install, w: &World, build: &'static str) -> (Writer, Serving, Standing) {
-    let writer = WriterClaim::new(at.state.clone(), w.clone()).take().await.unwrap();
+async fn first_boot(at: &Install, w: &World, build: &'static str) -> (Arc<Writer>, Serving, Standing) {
+    let writer = Arc::new(WriterClaim::new(at.state.clone(), w.clone()).take().await.unwrap());
     let (serving, standing) = SocketClaim::new(at.socket.clone(), server(build), w.files.clone()).take().await.unwrap();
     (writer, serving, standing)
 }
 
 /// R2's part when a newcomer asks: stop serving, drop the writer, answer, and exit.
-fn old_daemon_lets_go_when_asked(writer: Writer, serving: Serving, standing: Standing) -> JoinHandle<()> {
+fn old_daemon_lets_go_when_asked(writer: Arc<Writer>, serving: Serving, standing: Standing) -> JoinHandle<()> {
     tokio::spawn(async move {
         let asked = standing.asked().await.unwrap();
         serving.abort();
@@ -105,7 +105,7 @@ impl Parts for Newcomer {
         .boxed()
     }
 
-    fn revive(&self) -> BoxFuture<'_, Revived> {
+    fn revive(&self, _writer: Arc<tend_state::Writer>) -> BoxFuture<'_, Revived> {
         async { Revived { sessions: 0 } }.boxed()
     }
 

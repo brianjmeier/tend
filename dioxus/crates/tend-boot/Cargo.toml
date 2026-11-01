@@ -1,0 +1,31 @@
+[package]
+name = "tend-boot"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+tend-handover.workspace = true
+tend-programs.workspace = true
+tend-sdk.workspace = true
+tend-sessions.workspace = true
+tend-state.workspace = true
+tend-turns.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tend-link.workspace = true
+tend-mail.workspace = true
+tend-models.workspace = true
+tend-repo.workspace = true
+tend-serve.workspace = true
+tend-terminal.workspace = true
+tend-wire.workspace = true
+tend-world = { workspace = true, features = ["real"] }
+tend-worktrees.workspace = true
+tokio.workspace = true

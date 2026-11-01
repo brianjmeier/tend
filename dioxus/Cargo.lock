@@ -6757,6 +6757,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-boot"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "tempfile",
+ "tend-handover",
+ "tend-link",
+ "tend-mail",
+ "tend-models",
+ "tend-programs",
+ "tend-repo",
+ "tend-sdk",
+ "tend-serve",
+ "tend-sessions",
+ "tend-state",
+ "tend-terminal",
+ "tend-turns",
+ "tend-wire",
+ "tend-worktrees",
+ "tend-world",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tend-claude-code"
 version = "0.0.0"
 dependencies = [

@@ -12,7 +12,7 @@ use tempfile::TempDir;
 use tend_client::Client;
 use tend_handover::{HandoverFault, Health, OldDaemon, Parts, Revived, Running, SocketClaim, WRITER_PATIENCE, WriterClaim, handover_socket, take_over};
 use tend_serve::{BuildId, Server, Speakers};
-use tend_state::{OpenRefusal, Writer};
+use tend_state::{Change, Key, OpenRefusal, Writer};
 use tend_wire::next::SessionId;
 use tend_world::{FakeWorld, World};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -137,9 +137,18 @@ impl Parts for FakeParts {
         .boxed()
     }
 
-    fn revive(&self) -> BoxFuture<'_, Revived> {
+    /// Writes `revived` through the writer it is handed, as a revive writes each session's state.
+    fn revive(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revived> {
         self.note("revive");
-        futures::future::ready(Revived { sessions: 2 }).boxed()
+        async move {
+            let revived = writer.commit(|doc| {
+                doc.put(Key::parse("revived").unwrap(), true).unwrap();
+                Change::Write
+            });
+            revived.await.unwrap();
+            Revived { sessions: 2 }
+        }
+        .boxed()
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
@@ -188,6 +197,16 @@ async fn a_newcomer_that_passes_health_takes_the_socket_and_the_writer_and_the_o
     assert!(at.writer_is_held().await);
     assert_eq!(running.revived, Revived { sessions: 2 });
     assert_eq!(parts.phases(), ["health", "revive", "release"]);
+}
+
+#[tokio::test]
+async fn the_newcomer_revives_over_the_writer_it_took_and_keeps_serving_on_it() {
+    let at = install();
+    let _old = old(&at, Vec::new(), LetsGo::BeforeAnswering).await;
+
+    let running = newcomer(&at, &FakeParts::answering(Health::Passing)).await.unwrap();
+
+    assert_eq!(running.writer.watch().borrow().get::<bool>(&Key::parse("revived").unwrap()).unwrap().as_deref(), Some(&true));
 }
 
 #[tokio::test]

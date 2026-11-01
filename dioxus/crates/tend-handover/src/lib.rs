@@ -45,10 +45,12 @@ pub struct Revived {
 }
 
 /// The newcomer's boot phases the handover drives, in order: health before anything is taken,
-/// then revive and release once the newcomer holds the writer and the socket. D32 fills it.
+/// then revive and release once the newcomer holds the writer and the socket. Revive is handed the
+/// writer the handover took, since everything that reads a session's record is built over it. D32
+/// fills it.
 pub trait Parts: Send + Sync {
     fn health(&self) -> BoxFuture<'_, Health>;
-    fn revive(&self) -> BoxFuture<'_, Revived>;
+    fn revive(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revived>;
     fn release(&self) -> BoxFuture<'_, ()>;
 }
 
@@ -254,7 +256,7 @@ impl Asked {
 
 /// The newcomer once it holds the writer and the socket and has revived its sessions.
 pub struct Running {
-    pub writer: Writer,
+    pub writer: Arc<Writer>,
     pub revived: Revived,
     pub serving: Serving,
     pub standing: Standing,
@@ -279,14 +281,14 @@ pub async fn take_over(from: &OldDaemon, writer: WriterClaim, sock: SocketClaim,
         writer.take().await
     };
     let writer = match claimed.await {
-        Ok(writer) => writer,
+        Ok(writer) => Arc::new(writer),
         Err(fault) => {
             serving.abort();
             let _stopped = serving.await;
             return Err(fault);
         }
     };
-    let revived = parts.revive().await;
+    let revived = parts.revive(writer.clone()).await;
     parts.release().await;
     tracing::info!(sessions = revived.sessions, "took over from the running daemon");
     Ok(Running { writer, revived, serving, standing })

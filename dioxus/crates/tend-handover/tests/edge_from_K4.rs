@@ -63,7 +63,7 @@ impl Parts for Passing {
         futures::future::ready(Health::Passing).boxed()
     }
 
-    fn revive(&self) -> BoxFuture<'_, Revived> {
+    fn revive(&self, _writer: Arc<tend_state::Writer>) -> BoxFuture<'_, Revived> {
         futures::future::ready(Revived { sessions: 0 }).boxed()
     }
 

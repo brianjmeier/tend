@@ -28,12 +28,13 @@ fn traceability_passes_d1_with_every_bullet_mapped_to_its_test() {
 
 #[test]
 fn traceability_does_not_ask_a_test_for_a_must_not_migrate_bullet() {
-    let out = xtask(&["traceability", "D32"]);
+    let card =
+        "#### D99 `boot` · core · M · wave 4\n\n- Test: every session returns to its prior state.\n- Must not migrate: KI-8: boot order from module init\n";
 
-    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
-    let findings = String::from_utf8_lossy(&out.stderr);
-    assert!(findings.contains("every session returns to its prior state"), "D32's Test is an orphan: {findings}");
-    assert!(!findings.contains("boot order from module init"), "a Must not migrate bullet is no orphan: {findings}");
+    let report = xtask::traceability::check(&xtask::traceability::bullets(card), &[], &["D99".to_owned()]);
+
+    let orphans: Vec<&str> = report.orphans.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(orphans, ["every session returns to its prior state."], "only the Test is an orphan, never the Must not migrate line");
 }
 
 #[test]
