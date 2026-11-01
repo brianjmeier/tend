@@ -3,6 +3,7 @@
 //! is a folder the test makes and hands D11 as the session's holding, as D15's checkout would.
 
 use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -294,4 +295,48 @@ async fn a_desk_no_live_session_holds_is_refused_unknown_with_the_closest_ended_
     );
     assert_eq!(kind(&answers[1]), Some(RefusalKind::Gone));
     assert_eq!(kind(&answers[2]), Some(RefusalKind::Invalid));
+}
+
+#[tokio::test]
+async fn the_tree_tells_a_folder_it_cannot_list_from_a_file_and_follows_a_link_to_a_folder_on_the_desk() {
+    let bench = Bench::new().await;
+    let (id, at) = bench.session(&[("docs/a.md", "a"), ("notes.md", "n")]).await;
+    std::fs::create_dir(at.join("locked")).unwrap();
+    std::fs::set_permissions(at.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    std::os::unix::fs::symlink(at.join("docs"), at.join("manual")).unwrap();
+    std::os::unix::fs::symlink(at.join("notes.md"), at.join("readme")).unwrap();
+    std::os::unix::fs::symlink(at.join("gone"), at.join("dangling")).unwrap();
+
+    let root = bench.desk.tree(&id, &rel("")).await;
+    std::fs::set_permissions(at.join("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let folders = vec![entry("docs", true), entry("locked", true), entry("manual", true)];
+    let files = vec![entry("dangling", false), entry("notes.md", false), entry("readme", false)];
+    assert_eq!(root, Ok([folders, files].concat()));
+}
+
+#[tokio::test]
+async fn a_socket_on_the_desk_is_never_read_as_a_file() {
+    let bench = Bench::new().await;
+    let (id, at) = bench.session(&[]).await;
+    let _listening = std::os::unix::net::UnixListener::bind(at.join("s")).unwrap();
+
+    let read = bench.desk.read(&id, &rel("s")).await;
+
+    assert_eq!(kind(&read), Some(RefusalKind::Invalid));
+    assert!(read.unwrap_err().why.contains("is no file"), "a socket was opened as a file");
+}
+
+#[tokio::test]
+async fn a_folder_tend_cannot_list_is_still_refused_as_a_folder_when_given() {
+    let bench = Bench::new().await;
+    let (id, _) = bench.session(&[]).await;
+    let locked = bench.path("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let given = bench.desk.give(&id, &locked).await;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert!(matches!(&given, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid && refusal.why.contains("zip it first")), "{given:?}");
 }

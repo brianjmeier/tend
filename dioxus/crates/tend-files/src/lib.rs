@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tend_sdk::{SessionLookup, SessionRef};
 use tend_sessions::{GivenFile, Holding, Refused, Sessions};
 use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId, closest};
-use tend_world::{Bytes, World};
+use tend_world::{Bytes, FileKind, World};
 use tokio::sync::broadcast;
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
@@ -107,8 +107,7 @@ impl Desk {
         let mut entries = Vec::new();
         for path in listed {
             let Some(name) = path.file_name().and_then(|name| name.to_str()).filter(|name| *name != ".git") else { continue };
-            // shortcut: a folder is told from a file by listing it, as C3's `Files` has no stat; upgrade once it has one.
-            let folder = self.w.files.list(&path).await.is_ok();
+            let folder = matches!(self.followed(&path).await, Ok(FileKind::Folder));
             entries.push(Entry { name: name.to_owned(), folder });
         }
         entries.sort_by(|a, b| b.folder.cmp(&a.folder).then_with(|| a.name.cmp(&b.name)));
@@ -118,6 +117,9 @@ impl Desk {
     /// The text of the file `p` on `s`'s desk; a folder, or a file that is not text, is refused.
     pub async fn read(&self, s: &SessionId, p: &RelPath) -> Result<String, Refusal> {
         let place = self.place(s, p).await?;
+        if !matches!(self.w.files.kind(&place).await, Ok(FileKind::File)) {
+            return Err(refusal(RefusalKind::Invalid, format!("{} is no file", p.as_str())));
+        }
         // shortcut: the whole file is read, whatever its size; cap it once desks hold files too large to show.
         let bytes = self.w.files.read(&place).await.map_err(|error| refusal(RefusalKind::Invalid, format!("{} is no file: {error}", p.as_str())))?;
         let not_text = || refusal(RefusalKind::Invalid, format!("{} is not text", p.as_str()));
@@ -177,8 +179,10 @@ impl Desk {
         if !from.is_absolute() {
             return Err(invalid(format!("give the file's absolute path, such as /tmp/out/sheet.csv; {} is relative", from.display())));
         }
-        if self.w.files.list(from).await.is_ok() {
-            return Err(invalid(format!("{} is a folder: zip it first, then give the zip", from.display())));
+        match self.followed(from).await {
+            Ok(FileKind::File) => {}
+            Ok(FileKind::Folder) => return Err(invalid(format!("{} is a folder: zip it first, then give the zip", from.display()))),
+            _ => return Err(invalid(format!("no file Tend can read at {}", from.display()))),
         }
         // shortcut: the whole file is copied through memory, whatever its size; stream it once a give runs large.
         let bytes = self.w.files.read(from).await.map_err(|error| invalid(format!("no file Tend can read at {}: {error}", from.display())))?;
@@ -197,6 +201,18 @@ impl Desk {
             });
         }
         Ok(given)
+    }
+
+    /// What `p` is, its links followed: a dangling link is `Missing`.
+    async fn followed(&self, p: &Path) -> io::Result<FileKind> {
+        match self.w.files.kind(p).await? {
+            FileKind::Symlink { .. } => match self.w.files.canonicalize(p).await {
+                Ok(real) => self.w.files.kind(&real).await,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(FileKind::Missing),
+                Err(error) => Err(error),
+            },
+            kind => Ok(kind),
+        }
     }
 }
 
