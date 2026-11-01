@@ -741,3 +741,58 @@ not apply (A17, A20 and A21 are size M).
   signal for A12's `Verb::TakeOver`.
 - A21's card still lists reload, restart, sync and "sign in again", none of which has a verb.
 - `examples/seed.rs` still does not build under `--features desktop --all-targets`; predates this.
+
+## Step 3: K6's D23 and D27 landed and wired into R2's verbs (2026-11-01, on origin/main 3b17ddb19)
+
+**Landed.** K6 at 720a6a032, rebased onto origin/main 3b17ddb19. The rebase linearised K6's merge
+of `rust/w3/K6-edge-K3`. One conflict: `owners/K3.md`, where main's "A17 take-over (step 3)" and
+"K3 on K6" both append at the end (both kept, main's first). The four reviewer commits (K7's edges
+173bab083 and ledger e40b44b56, K3's edges 758b7b094 and ledger 7fa7d7981) were already ancestors of
+K6's head, so they landed through the rebase and none was cherry-picked. K7's later edge (dd3b23b49)
+landed the same way.
+
+**Wired (R2, `crates/tend-daemon/src/lib.rs`).** R2's card composes `Verbs` from D27's asks and
+D23's monitors, so `ComposedVerbs` now holds both:
+- `Verb::Ask` is `Asks::raise`, answered `Queued` ("the person to answer"), as the fake garden
+  answers it. `Cx::ask` has already checked that `from` is the caller. `Verb::Withdraw` is
+  `Asks::withdraw(ask, why, caller.who)`.
+- `Verb::Monitor` from `Hand::Session(s)` is `Monitors::add(s, ..)`, answered `Done("monitor", id)`.
+  A code Tendy's is refused "not wired yet: a code Tendy's monitor waits on D24" (D23 takes a
+  `SessionId`, and K6 has this open). The person, Tend or a machine is refused `Denied`.
+  `Verb::Unmonitor` refuses an id that is not in the caller's own list, `Unknown` with the closest of
+  its own, then calls `remove`. `Verbs::monitors` is `Monitors::list` for a session and empty for
+  any other hand.
+- D23 runs its checks through the MCP endpoint's `SessionTools`, which is built after the runtime
+  that holds the verbs. `LateTools` holds it weakly and is set once the endpoint is, as
+  `RuntimeChecker` does for D3's checker.
+- D27's far read: `far::Forwarded` serves `tend_asks::OPEN` with `Asks::here()`, so another machine's
+  `Asks::open` reads this one's asks rather than marking it unreachable.
+- `shortcut:` D27's `tendies` receiver is dropped until D24 is wired, so an answer meant for a code
+  Tendy's rules goes nowhere. No code Tendy runs yet, so no Tendy can raise one.
+- C9 harness: D23 is now in `WIRED`. `cancel_table` waits only on D30. D27 is not listed:
+  `ask_answered_from_home_across_two_daemons` would arm with its `raise_ask` step owed and
+  `sessions.openAsks` / `sessions.answerAsk` unserved, so it would fail.
+
+Tests (R2): `an_ask_a_tool_or_rule_raises_reaches_d27_waits_on_the_person_and_only_its_asker_withdraws_it`,
+`a_sessions_monitor_reaches_d23_is_listed_as_its_own_and_only_it_removes_it`,
+`a_monitor_whose_owner_no_session_is_refused_and_a_code_tendys_waits_on_d24`, and in
+`tests/far_end.rs` `another_machines_home_reads_the_open_asks_here_through_d27`.
+
+**Gates (whole workspace).** fmt; clippy -D warnings (`--workspace --all-targets`); test (2647
+passed, 0 failed, 12 ignored, all named manual lanes); boundaries, leaks, scarf-diff origin/main
+and edge-tests origin/main. All pass. `traceability D23 D27` passes with no orphans. The workspace
+run has no strays and seven orphans, none K6's: P4's random server name, P6's two (the record, the
+worktrees link), T2's paged reviews, T3's Tend-login Must keep, and S17's two (review-request rule,
+briefs as data). Acceptance (C9) on R2: 11 scenarios pass. `tracer` is armed and the rest wait on
+unwired modules. Mutants do not apply: D23 and D27 are size M.
+
+**Open.**
+- D27 has no wire procedure for A9 (`sessions.openAsks` and `sessions.answerAsk` are TS-generated
+  shapes nobody serves). `Data.asks` is not filled from `Asks::open()`. A far ask answered from Home
+  must reach D27 as `Hand::Person` (K3's note).
+- D27's card still reads `withdraw(&self, id)`. It is built as `withdraw(id, why, by)`, which its own
+  Must keep needs. "depends on D11" should read "reads sessions through C5's `SessionLookup`".
+- D23: a code Tendy's monitors wait on D24. Whom the owner may mail is D26's rule (any live
+  session), not the TS tree rule. Monitors and asks live in memory (`shortcut:`).
+- D26 is wired into R2 but still not in C9's `WIRED`. Listing it would arm `stop_during_mail_delivery`
+  and `long_text_travels`, which this landing did not check.
