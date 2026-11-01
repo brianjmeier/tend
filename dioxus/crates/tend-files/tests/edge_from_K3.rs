@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use tempfile::TempDir;
-use tend_files::{Desk, RelPath, Revealed};
+use tend_files::{Desk, RelPath};
 use tend_models::{Catalog, Catalogs, Models, Setup};
 use tend_programs::{Credential, FakeTurnEvents, ProgramName};
 use tend_repo::{Branch, FakeRepo, Remote};
@@ -123,29 +123,27 @@ async fn a_reveal_names_the_session_and_the_same_path_the_tree_opens_so_opening_
     let bench = Bench::new().await;
     let (id, _) = bench.session(&[("src/app.rs", "a")]).await;
     let (other, _) = bench.session(&[("src/app.rs", "b")]).await;
-    let mut reveals = bench.desk.reveals();
+    let reveals = bench.desk.reveals(&id);
 
     let shown = bench.desk.reveal(&id, &rel("./src//app.rs")).await;
 
     assert!(matches!(shown, Answer::Done(_)), "{shown:?}");
-    let revealed = reveals.try_recv().unwrap();
-    assert_eq!(revealed.session, id, "the chip would rise on {other}'s desk too");
-    assert_eq!(revealed.path.as_str(), joined("src", "app.rs"));
+    assert_eq!(*bench.desk.reveals(&other).borrow(), None, "the chip would rise on {other}'s desk too");
+    assert_eq!(reveals.borrow().as_ref().map(RelPath::as_str), Some(joined("src", "app.rs").as_str()));
 }
 
 #[tokio::test]
 async fn revealing_a_folder_or_the_desk_itself_is_refused_and_raises_no_chip() {
     let bench = Bench::new().await;
     let (id, _) = bench.session(&[("src/app.rs", "a")]).await;
-    let mut reveals = bench.desk.reveals();
+    let reveals = bench.desk.reveals(&id);
 
     for path in ["src", ""] {
         let shown = bench.desk.reveal(&id, &rel(path)).await;
 
         assert!(matches!(&shown, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{path:?}: {shown:?}");
     }
-    let raised: Vec<Revealed> = std::iter::from_fn(|| reveals.try_recv().ok()).collect();
-    assert_eq!(raised, Vec::new(), "A13 would open a folder as the one open file");
+    assert_eq!(*reveals.borrow(), None, "A13 would open a folder as the one open file");
 }
 
 #[tokio::test]
@@ -154,14 +152,10 @@ async fn a_desk_opened_after_its_agent_revealed_a_file_still_shows_that_reveal()
     let (id, _) = bench.session(&[("src/app.rs", "a")]).await;
 
     let shown = bench.desk.reveal(&id, &rel("src/app.rs")).await;
-    let mut opened_later = bench.desk.reveals();
+    let opened_later = bench.desk.reveals(&id);
 
     assert!(matches!(shown, Answer::Done(_)), "{shown:?}");
-    assert_eq!(
-        opened_later.try_recv().ok(),
-        Some(Revealed { session: id, path: rel("src/app.rs") }),
-        "a person who opens the agent's board after the reveal never sees the chip"
-    );
+    assert_eq!(*opened_later.borrow(), Some(rel("src/app.rs")), "a person who opens the agent's board after the reveal never sees the chip");
 }
 
 #[tokio::test]

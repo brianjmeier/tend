@@ -3,15 +3,16 @@
 //! person; and the files it gives them, copied into Tend's own folder and held in its record, so
 //! ending it frees them.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tend_sdk::{SessionLookup, SessionRef};
 use tend_sessions::{GivenFile, Holding, Refused, Sessions};
 use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId, closest};
 use tend_world::{Bytes, FileKind, World};
-use tokio::sync::broadcast;
+use tokio::sync::watch;
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
@@ -44,24 +45,18 @@ pub struct Entry {
     pub folder: bool,
 }
 
-/// A file a session's agent showed the person.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Revealed {
-    pub session: SessionId,
-    pub path: RelPath,
-}
-
 pub struct Desk {
     sessions: Arc<Sessions>,
     w: World,
     given: PathBuf,
-    revealed: broadcast::Sender<Revealed>,
+    /// The latest file each live session's agent showed the person.
+    revealed: Mutex<BTreeMap<SessionId, watch::Sender<Option<RelPath>>>>,
 }
 
 impl Desk {
     /// The desks of `sessions`' sessions; given files are copied into `given`, Tend's own folder.
     pub fn new(sessions: Arc<Sessions>, w: World, given: PathBuf) -> Desk {
-        Desk { sessions, w, given, revealed: broadcast::channel(16).0 }
+        Desk { sessions, w, given, revealed: Mutex::default() }
     }
 
     /// The live session `s`, else why not: ended is `Gone`, unheld `Unknown` with the closest.
@@ -147,21 +142,34 @@ impl Desk {
         self.w.files.write_atomic(&at, b).await.map_err(|error| refusal(RefusalKind::Unreachable, format!("{} was not written: {error}", p.as_str())))
     }
 
-    /// Shows the person the file `p` on `s`'s desk, through `reveals`.
+    /// Shows the person the file `p` on `s`'s desk, through `reveals(s)`; a folder, the desk
+    /// itself among them, is refused.
     pub async fn reveal(&self, s: &SessionId, p: &RelPath) -> Answer {
-        match self.place(s, p).await {
-            Err(refused) => Answer::Refused(refused),
-            Ok(_) => {
-                // Nobody watching is no failure: the reveal is for whoever looks.
-                let _ = self.revealed.send(Revealed { session: s.clone(), path: p.clone() });
-                Answer::Done(Done::new("revealed", p.as_str()))
+        let place = match self.place(s, p).await {
+            Ok(place) => place,
+            Err(refused) => return Answer::Refused(refused),
+        };
+        let why = match self.followed(&place).await {
+            Ok(FileKind::File) => {
+                self.latest(s).send_replace(Some(p.clone()));
+                return Answer::Done(Done::new("revealed", p.as_str()));
             }
-        }
+            Ok(FileKind::Folder) => format!("\"{}\" is a folder; reveal a file in it", p.as_str()),
+            _ => format!("\"{}\" is no file", p.as_str()),
+        };
+        Answer::Refused(refusal(RefusalKind::Invalid, why))
     }
 
-    /// Every reveal from now on, on every desk.
-    pub fn reveals(&self) -> broadcast::Receiver<Revealed> {
-        self.revealed.subscribe()
+    /// The latest file `s`'s agent revealed, none before its first.
+    pub fn reveals(&self, s: &SessionId) -> watch::Receiver<Option<RelPath>> {
+        self.latest(s).subscribe()
+    }
+
+    /// Where `s`'s latest reveal is kept; ended sessions' are dropped on the way.
+    fn latest(&self, s: &SessionId) -> watch::Sender<Option<RelPath>> {
+        let mut revealed = self.revealed.lock().unwrap_or_else(PoisonError::into_inner);
+        revealed.retain(|id, _| self.sessions.get(&SessionRef::from(id)).is_some_and(|view| view.ended.is_none()));
+        revealed.entry(s.clone()).or_insert_with(|| watch::channel(None).0).clone()
     }
 
     /// Gives the person a copy of the file at `from`, an absolute path, held in `s`'s record until

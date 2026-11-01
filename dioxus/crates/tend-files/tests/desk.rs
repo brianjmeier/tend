@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use futures::FutureExt;
 use tempfile::TempDir;
-use tend_files::{Desk, Entry, RelPath, Revealed};
+use tend_files::{Desk, Entry, RelPath};
 use tend_models::{Catalog, Catalogs, Models, Setup};
 use tend_programs::{Credential, FakeTurnEvents, ProgramName};
 use tend_repo::{Branch, FakeRepo, Remote};
@@ -156,7 +156,7 @@ async fn a_link_leading_out_of_the_desk_is_refused_naming_it_and_nothing_outside
     std::fs::write(outside.join("secret"), "the person's key").unwrap();
     std::os::unix::fs::symlink(&outside, at.join("out")).unwrap();
     std::os::unix::fs::symlink(outside.join("secret"), at.join("key")).unwrap();
-    let mut reveals = bench.desk.reveals();
+    let reveals = bench.desk.reveals(&id);
 
     let listed = bench.desk.tree(&id, &rel("out")).await;
     let read = bench.desk.read(&id, &rel("out/secret")).await;
@@ -168,7 +168,7 @@ async fn a_link_leading_out_of_the_desk_is_refused_naming_it_and_nothing_outside
     }
     assert!(read.unwrap_err().why.contains("out/secret"));
     assert!(matches!(&shown, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied && refusal.why.contains("key")), "{shown:?}");
-    assert!(reveals.try_recv().is_err(), "a file outside the desk was shown");
+    assert_eq!(*reveals.borrow(), None, "a file outside the desk was shown");
 }
 
 #[tokio::test]
@@ -212,18 +212,25 @@ async fn a_write_lands_on_the_desk_and_one_through_a_link_leading_out_is_refused
 }
 
 #[tokio::test]
-async fn a_reveal_reaches_whoever_watches_desks_and_a_file_the_desk_lacks_is_refused_showing_nothing() {
+async fn a_reveal_is_the_latest_file_on_its_sessions_desk_until_it_ends_and_a_file_the_desk_lacks_is_refused_showing_nothing() {
     let bench = Bench::new().await;
-    let (id, _) = bench.session(&[("src/app.rs", "fn main() {}")]).await;
-    let mut reveals = bench.desk.reveals();
+    let (id, _) = bench.session(&[("src/app.rs", "fn main() {}"), ("notes.md", "n")]).await;
+    let (other, _) = bench.session(&[("src/app.rs", "b")]).await;
+    let reveals = bench.desk.reveals(&id);
 
     let shown = bench.desk.reveal(&id, &rel("src/app.rs")).await;
     let missing = bench.desk.reveal(&id, &rel("gone.md")).await;
+    let after_missing = reveals.borrow().clone();
+    bench.desk.reveal(&id, &rel("notes.md")).await;
+    let latest = reveals.borrow().clone();
+    bench.end(&id).await;
 
     assert!(matches!(shown, Answer::Done(_)), "{shown:?}");
-    assert_eq!(reveals.try_recv().unwrap(), Revealed { session: id.clone(), path: rel("src/app.rs") });
     assert!(matches!(&missing, Answer::Refused(refusal) if refusal.kind == RefusalKind::Gone && refusal.why.contains("gone.md")), "{missing:?}");
-    assert!(reveals.try_recv().is_err(), "a file the desk lacks was shown");
+    assert_eq!(after_missing, Some(rel("src/app.rs")), "a file the desk lacks was shown");
+    assert_eq!(latest, Some(rel("notes.md")));
+    assert_eq!(*bench.desk.reveals(&other).borrow(), None, "another session's desk shows the reveal");
+    assert_eq!(*bench.desk.reveals(&id).borrow(), None, "an ended session's reveal is still kept");
 }
 
 #[tokio::test]
