@@ -13,7 +13,7 @@ pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
 pub use tend_wire::next::{
-    Ask, Asker, At, CodeTendy, Garden, GardenId, PageId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState,
+    Ask, Asker, At, CodeTendy, Garden, GardenId, PageId, RegionId, ScarfId, ScarfInfo, SessionId, SettingsSection, Subject, Template, TendyId, View, WorkState,
 };
 
 /// A board ready to render: its template, and what each region filled shows. A region that shows
@@ -43,6 +43,7 @@ pub enum Own {
     Roster(GardenId),
     Header(SessionId),
     Log(TendyId),
+    Section(SettingsSection),
 }
 
 /// A state as a face shows it. `fill` resolves each state once; no component picks its own dot,

@@ -28,6 +28,7 @@ mod progress;
 mod prose;
 mod row;
 mod setting;
+pub mod settings;
 mod stack;
 pub mod standup;
 mod terminal;
@@ -73,7 +74,7 @@ pub fn Show(view: View) -> Element {
 }
 
 /// Draws one of the app's own regions from the root context `Show`'s entries read, for the asker,
-/// garden, session or code Tendy `fill` resolved it to.
+/// garden, session, code Tendy or Settings section `fill` resolved it to.
 #[component]
 pub fn ShowOwn(own: Own) -> Element {
     match own {
@@ -84,5 +85,6 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::Roster(garden) => rsx! { garden_card::ShowRoster { garden } },
         Own::Header(session) => rsx! { header::ShowHeader { session } },
         Own::Log(tendy) => rsx! { code_tendy::ShowLog { tendy } },
+        Own::Section(section) => rsx! { settings::SettingsSection { section } },
     }
 }

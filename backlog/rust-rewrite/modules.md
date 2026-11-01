@@ -767,7 +767,7 @@ The app's internal contract: the subject, the filled board, the resolved face va
 pub enum Subject { Home, Garden(GardenId), Agent(SessionId), CodeTendy(TendyId), Settings }
 pub struct Filled { pub template: Template, pub views: Vec<(RegionId, Shown)> }
 pub enum Shown { View(View), Own(Own) }   // a region shows a catalog entry (drawn by a station, an agent or fill) or one of the app's own regions
-pub enum Own { Standup, Gardens, CodeTendies, Asks(Option<Asker>), Roster(GardenId), Header(SessionId), Log(TendyId) }   // a region the app draws with its own component from the data, for what fill resolved it to: A8's stand-up, garden cards, code Tendies and roster, A9's asks (one asker's, every asker's when none), A12's header and Code Tendy log
+pub enum Own { Standup, Gardens, CodeTendies, Asks(Option<Asker>), Roster(GardenId), Header(SessionId), Log(TendyId), Section(SettingsSection) }   // a region the app draws with its own component from the data, for what fill resolved it to: A8's stand-up, garden cards, code Tendies and roster, A9's asks (one asker's, every asker's when none), A12's header and Code Tendy log, A20's and A21's Settings sections
 pub struct Resolved { pub dot: Dot, pub pose: Pose, pub word: String }
 pub struct Data { pub gardens: Vec<Garden>, pub scarves: Vec<ScarfInfo>, pub agents: Vec<Agent>, pub home_tendy: Option<SessionId>, pub code_tendies: Vec<CodeTendy>, pub asks: Vec<Ask>, pub drawn: Vec<Drawn>, pub pages: Vec<DrawnPage> }   // what the app holds from the daemon, as fill reads it; home_tendy is one of `agents`, whose conversation Home's chat region shows (none while Home has no Tendy); A2's owner confirms or changes these fields through the contract lane before building fill
 pub struct Agent { pub session: SessionId, pub callsign: String, pub scarf: ScarfId, pub garden: Option<GardenId>, pub state: WorkState, pub gated: bool }   pub struct Drawn { pub session: SessionId, pub region: RegionId, pub view: View }   // gated: false when the session's program has no blocking hook (F8, C6's `Capabilities`), so its own commands run unjudged and its roster row says it runs ungated (A8)
@@ -1117,7 +1117,7 @@ Comments on page elements: pins, threads, resolve, drafts, the outbox, the Smart
 Settings board and band; sections for programs and fallback, ladders, models per scarf, accounts, credentials and scarf secrets, per-scarf settings, appearance. Optimistic writes with rollback.
 
 ```rust
-#[component] pub fn SettingsSection(section: SettingsSection) -> Element;   #[component] pub fn Setting(s: SettingView) -> Element;
+#[component] pub fn SettingsSection(section: SettingsSection) -> Element;   #[component] pub fn Setting(s: SettingView) -> Element;   // SettingsSection draws each section region fill resolves (C8's `Own::Section`), A21's three among them
 ```
 
 - `tend-app/src/catalog/settings/{agents,models,accounts,secrets,appearance}.rs` · depends on A3, A4, C1 · old app slice 13

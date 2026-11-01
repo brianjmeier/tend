@@ -10,7 +10,7 @@ use tend_app::board::{Board, BoardProps};
 use tend_app::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
 use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
 use tend_view::fixture::templates;
-use tend_view::{BoardPath, Data, Filled, Own, SessionId, Shown};
+use tend_view::{BoardPath, Data, Filled, Own, SessionId, SettingsSection, Shown};
 use tend_wire::next::{Card, Heading, List, Row, Stack, View};
 use tend_world::{Clock, FakeWorld};
 
@@ -132,6 +132,7 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Roster(_) => "roster",
         Own::Header(_) => "header",
         Own::Log(_) => "log",
+        Own::Section(_) => "section",
     }
 }
 
@@ -147,6 +148,7 @@ fn own_regions() -> Vec<Own> {
         Own::Roster(data.gardens[0].id.clone()),
         Own::Header(data.agents[0].session.clone()),
         Own::Log(data.code_tendies[0].id.clone()),
+        Own::Section(SettingsSection::Models),
     ]
 }
 
