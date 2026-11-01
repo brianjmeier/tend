@@ -102,6 +102,24 @@ fn a_conflicting_draft_gets_the_rebase_only_brief_and_stays_a_draft() {
     assert!(matches!(hand_to_builder(brief), Answer::Done(_)));
 }
 
+#[test]
+fn only_a_draft_owing_its_conflict_alone_gets_the_rebase_only_pass() {
+    let mut ready = facts();
+    ready.mergeable = Mergeable::Conflicting;
+    let mut asked = ready.clone();
+    asked.draft = true;
+    asked.ci = Some(Ci::Red);
+    let mut rebased = asked.clone();
+    rebased.ci = Some(Ci::Green);
+
+    let ready_brief = fix_brief(&ready, &Standing::default());
+    let asked_brief = fix_brief(&asked, &Standing { fix_asked: true, ..Standing::default() });
+
+    assert!(!ready_brief.text.contains("rebase-only") && ready_brief.text.contains("It owes: conflict with base"), "{}", ready_brief.text);
+    assert!(!asked_brief.text.contains("rebase-only") && asked_brief.text.contains("It owes: failing CI"), "{}", asked_brief.text);
+    assert!(fix_brief(&rebased, &Standing::default()).text.contains("Push the rebased branch with `push`"));
+}
+
 // traces: S8 keep "A fix round rebases or force-pushes only for a conflict, a stack promotion or a refused rebase; a fix with nothing to change leaves the head alone (report 44)"
 #[test]
 fn a_fix_round_asks_for_a_rebase_only_for_a_conflict_a_promotion_or_a_refused_rebase() {
@@ -114,6 +132,8 @@ fn a_fix_round_asks_for_a_rebase_only_for_a_conflict_a_promotion_or_a_refused_re
 
     let red_only = fix_brief(&red, &Standing::default());
 
+    assert!(red_only.text.starts_with("Fix PR o/r#7 (brian/pr-7 → main) at head head00000000."), "{}", red_only.text);
+    assert!(red_only.text.contains("Push with `push`, then file `pushed`."), "{}", red_only.text);
     assert!(!red_only.text.contains("rebase onto it"), "{}", red_only.text);
     assert!(red_only.text.contains("never because the branch is behind its base"), "{}", red_only.text);
     assert!(red_only.text.contains("With nothing to change, file `nothing` with `pr.report_fix` and leave the head exactly as it is"), "{}", red_only.text);
