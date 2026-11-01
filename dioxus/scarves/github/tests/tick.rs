@@ -64,7 +64,7 @@ fn detail(pr: &Pr) -> HttpResponse {
     )
 }
 
-/// GitHub answers one tick's reads: the list, then each listed PR's detail (`None`: that read
+/// GitHub answers one tick's reads: the list, then each listed PR's detail (`false`: that read
 /// fails), and a placement note on each PR. Each tick is 11 minutes after the last, so every listed
 /// PR is read again.
 fn github_shows(garden: &Garden, prs: &[(&Pr, bool)]) {
@@ -107,6 +107,24 @@ fn tick(garden: &Garden, cx: &Cx) -> Vec<Outcome> {
     block_on(garden.emit(cx, Event::Tick { at })).into_iter().map(|(_, outcome)| outcome).collect()
 }
 
+/// A tick whose reads may stall: the clock moves a second each time the tick waits. Answers its
+/// outcomes and how long the tick waited.
+fn tick_waiting(garden: &Garden, cx: &Cx) -> (Vec<Outcome>, Duration) {
+    let clock = &garden.world().clock;
+    let mut emitted = Box::pin(garden.emit(cx, Event::Tick { at: clock.wall() }));
+    let (step, mut waited) = (Duration::from_secs(1), Duration::ZERO);
+    let outcomes = block_on(async {
+        loop {
+            if let std::task::Poll::Ready(outcomes) = futures::poll!(&mut emitted) {
+                return outcomes;
+            }
+            clock.advance(step);
+            waited += step;
+        }
+    });
+    (outcomes.into_iter().map(|(_, outcome)| outcome).collect(), waited)
+}
+
 fn placed(garden: &Garden) -> Vec<String> {
     garden.record().hand_offs.iter().map(|handed| handed.work.title.clone()).collect()
 }
@@ -137,18 +155,40 @@ fn logged<T>(test: impl FnOnce() -> T) -> (T, String) {
 
 // traces: S3 keep "One PR read that doesn't answer in 45 s skips that PR for this tick, with a log line"
 #[test]
-fn a_pr_whose_read_fails_is_skipped_this_tick_with_a_log_line_and_the_rest_are_placed() {
+fn a_pr_whose_read_never_answers_is_skipped_this_tick_with_a_log_line_and_the_rest_are_placed() {
     let (garden, _) = garden();
     let cx = tendy(&garden);
     let (one, two, three) = (on_main(1), on_main(2), on_main(3));
-    github_shows(&garden, &[(&one, true), (&two, false), (&three, true)]);
+    garden.world().clock.advance(Duration::from_secs(11 * 60));
+    let http = &garden.world().http;
+    http.respond(Method::Post, GRAPHQL, Ok(list(&[&one, &two, &three])));
+    http.respond(Method::Post, GRAPHQL, Ok(detail(&one)));
+    http.respond_never(Method::Post, GRAPHQL);
+    http.respond(Method::Post, GRAPHQL, Ok(detail(&three)));
+    for n in [1, 3] {
+        http.respond(Method::Post, format!("https://api.github.com/repos/o/r/issues/{n}/comments"), Ok(ok(201, json!({ "id": n }))));
+    }
+
+    let ((outcomes, waited), log) = logged(|| tick_waiting(&garden, &cx));
+
+    assert!(outcomes.iter().all(|outcome| *outcome == Outcome::Settled), "{outcomes:?}");
+    assert!(waited <= Duration::from_secs(45), "the tick waited {waited:?}");
+    assert_eq!(placed(&garden), vec!["o/r#1: PR 1", "o/r#3: PR 3"]);
+    assert!(log.contains("o/r#2 was skipped this tick"), "{log}");
+}
+
+#[test]
+fn a_pr_whose_read_fails_is_skipped_this_tick_and_the_rest_are_placed() {
+    let (garden, _) = garden();
+    let cx = tendy(&garden);
+    let (one, two) = (on_main(1), on_main(2));
+    github_shows(&garden, &[(&one, false), (&two, true)]);
 
     let (outcomes, log) = logged(|| tick(&garden, &cx));
 
     assert!(outcomes.iter().all(|outcome| *outcome == Outcome::Settled), "{outcomes:?}");
-    assert_eq!(placed(&garden), vec!["o/r#1: PR 1", "o/r#3: PR 3"]);
-    assert!(log.contains("o/r#2 was skipped this tick"), "{log}");
-    assert_eq!(github::DETAILS_DEADLINE, Duration::from_secs(45), "T2 stops a pass's reads at 45 s; a read past it fails its item");
+    assert_eq!(placed(&garden), vec!["o/r#2: PR 2"]);
+    assert!(log.contains("o/r#1 was skipped this tick"), "{log}");
 }
 
 #[test]
@@ -232,7 +272,11 @@ fn a_restack_for_a_session_that_is_gone_drops_its_placement_and_the_pass_goes_on
     let (outcomes, log) = logged(|| tick(&garden, &cx));
 
     assert!(outcomes.iter().all(|outcome| *outcome == Outcome::Settled), "{outcomes:?}");
-    assert!(log.contains("o/r#2") && log.contains("o/r#3") && log.contains("its placement is dropped"), "both stacked PRs were tried: {log}");
+    assert!(garden.record().mails.is_empty(), "the garden refused both mails Gone");
+    assert!(
+        log.contains("o/r#2") && log.contains("o/r#3") && log.contains("is gone") && log.contains("its placement is dropped"),
+        "both stacked PRs were tried: {log}"
+    );
     let [a, b, c] = stack(2);
     github_shows(&garden, &[(&c, true), (&b, true), (&a, true)]);
     tick(&garden, &cx);
