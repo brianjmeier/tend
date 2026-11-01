@@ -876,3 +876,41 @@ tend-sessions (`Holding::File(GivenFile)`), and `cargo mutants --in-diff` over i
   adapts `Desk::reveals` to A13's `DeskFiles::reveals`.
 - D24's card should name `list`, `asked`, `withdrawn` and `answered`; D29's card's `tree(s) -> Tree`
   and `give(s, GivenFile)` differ from what was built (K7's hand-back).
+
+## Step 3: K4's A22 and A23 landed, nothing wired into R1 or R2 (2026-11-01, on origin/main d9ff565b6)
+
+**Rebased.** K4 at 591563fd5 onto origin/main d9ff565b6. Two conflicts, both append-only ledgers:
+K4.md kept main's "K4 on K2 (edge A24 -> A23)" with K4's "A22 pairing" below; K2.md kept main's
+"A18 comments (step 3)" sections with "K2 on K4" below. `tend-app/src/lib.rs` auto-merged out of
+rustfmt's order, fixed by `cargo fmt` in its own commit. The four reviewer commits were already on
+K4's branch from its fix round: K2's edges d0814ded3 as abe0f0469, K9's edges 71695217b as 3a1a576b5
+and K9's ledger 629cd57c8 as c6b6523fa (`git cherry` shows each patch-equivalent); K2's ledger
+d346b1453 is bfc9df8a7, the same 32 lines (`git range-diff` differs only in context). None was
+cherry-picked again. Cargo.lock gains quircs and qrcode in tend-app's graph; both are in
+`[workspace.dependencies]`.
+
+**Not wired.** R1's card names `mobile/main.rs` and the sealed line on the phone, but no phone root
+exists and the desktop root still mounts the POC `Screen`. What K4 lists as R1's (a pair screen
+binding `use_camera_scanner` and `Viewfinder`, keeping `Paired` between launches, bridging the line
+into `Client::for_app`, `check_version` with `Outdated::Skew`/`Unread` as the only screen and
+`Outdated::Line(Refused)` back to pairing, `opened` turning a `tend://` URL into layout opens, a
+`mobile` feature, the scheme in Info.plist and the manifest) is a phone root to build, not a line to
+wire, and no card says where `Paired` is kept. R2's card names neither module; `/v1/pair` and
+`/v1/health` are D17's and D2's, already served. C9's `WIRED` is unchanged.
+
+**Gates (whole workspace).** fmt; clippy -D warnings (`--workspace --all-targets`, and tend-app
+`--features desktop` over lib, bins and tests); test (2850 passed, 0 failed, 12 ignored, all named
+manual lanes); boundaries, leaks, scarf-diff origin/main and edge-tests origin/main. All pass.
+`traceability A22 A23` passes (neither card has Must keep or Test bullets). The workspace run has no
+strays and the same five orphans as K7's landing, none K4's: P4's random server name, T2's paged
+reviews, T3's Tend-login Must keep, and S17's two. Acceptance (C9) on R2: 11 scenarios pass;
+`tracer` is armed and the rest wait on unwired modules. Mutants: A22 and A23 are size M, so the gate
+does not apply.
+
+**Open.**
+- The phone root (R1's `mobile/main.rs`) needs its own brief; A23's manual lane (deep link, edit
+  menu, same-version line, download, a signed IPA/APK that pairs) cannot run until it exists, and iOS
+  scanning needs a real device.
+- A22's and A23's cards carry no Must keep or Test bullets, so traceability checks nothing for them.
+- `PairPhone`'s "why" misses a status with access on, a code and lines but no fingerprint (K2's note
+  on K4).
