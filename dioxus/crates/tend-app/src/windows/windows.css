@@ -1,0 +1,82 @@
+[data-window] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+  background: var(--color-paper);
+}
+
+[data-tabs] {
+  display: flex;
+  flex: none;
+  gap: var(--spacing);
+  overflow-x: auto;
+  padding: var(--spacing) calc(var(--spacing) * 2);
+  border-bottom: 1px solid var(--color-line);
+}
+
+[data-tab] {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+[data-tab] > [role="tab"][aria-selected="true"] {
+  background: var(--color-selected);
+}
+
+[data-new-window] {
+  padding: calc(var(--spacing) * 2);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-card);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+[data-tab-body] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+[data-split] {
+  display: flex;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-line);
+}
+
+[data-split="column"] {
+  flex-direction: column;
+}
+
+[data-split] > div {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+[data-pane] {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--color-paper);
+}
+
+[data-pane][data-focused="true"] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+@container (width < 640px) {
+  [data-split] {
+    display: block;
+  }
+
+  [data-split] > div:not(:has([data-focused="true"])) {
+    display: none;
+  }
+}

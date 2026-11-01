@@ -110,7 +110,7 @@ pub fn Route(board: Filled, asks: u32, working: u32) -> Element {
 }
 
 /// What the breadcrumb calls `subject`: its name in `data`, or its id once `data` no longer holds it.
-fn name(subject: &Subject, data: &Data) -> String {
+pub(crate) fn name(subject: &Subject, data: &Data) -> String {
     match subject {
         Subject::Home => "Home".to_owned(),
         Subject::Settings => "Settings".to_owned(),
