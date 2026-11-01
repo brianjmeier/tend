@@ -21,6 +21,8 @@ fn facts() -> PrFacts {
         title: "Seven".to_owned(),
         url: "https://github.com/o/r/pull/7".to_owned(),
         author: Author { login: "brian".to_owned(), bot: false },
+        association: github::Association::Member,
+        fork: false,
         labels: Vec::new(),
         head: "head0000000000000000000000000000000000007".to_owned(),
         head_ref: "brian/seven".to_owned(),
