@@ -2,9 +2,11 @@
 //! answers C2's shapes, refuses a field it does not name (KI-28), and shares no name with a
 //! generated one, so one daemon serves both. A marker is its name in Pascal case.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use super::{Done, LinkState, Setting};
+use super::{Done, LinkState, Setting, Subject};
 use crate::Procedure;
 use crate::r#gen::types::NoInput;
 
@@ -44,6 +46,32 @@ pub struct MemoryFloor {
     pub machine: String,
     #[serde(deserialize_with = "Option::deserialize")]
     pub floor_bytes: Option<u64>,
+}
+
+/// A board's one filter (KI-27): its search words, the values each facet keeps, and each option's
+/// choice (the asks list's sort and group). Every field is required, so a save that leaves one out
+/// is refused rather than resetting it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Filter {
+    pub text: String,
+    pub clauses: BTreeMap<String, Vec<String>>,
+    pub options: BTreeMap<String, String>,
+}
+
+/// A board, by the subject it opens on, and the filter it keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardFilter {
+    pub board: Subject,
+    pub filter: Filter,
+}
+
+/// The board whose filter is read, by the subject it opens on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FilterOf {
+    pub board: Subject,
 }
 
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
@@ -86,4 +114,24 @@ impl Procedure for MemoryConfigure {
     const NAME: &'static str = "memory.configure";
     type Input = MemoryFloor;
     type Output = Done;
+}
+
+/// `boards.saveFilter`: keeps a board's one filter, in place of the one it kept before.
+pub struct BoardsSaveFilter;
+
+impl crate::sealed::Sealed for BoardsSaveFilter {}
+impl Procedure for BoardsSaveFilter {
+    const NAME: &'static str = "boards.saveFilter";
+    type Input = BoardFilter;
+    type Output = Done;
+}
+
+/// `boards.filter`: the filter a board keeps, null until one is saved.
+pub struct BoardsFilter;
+
+impl crate::sealed::Sealed for BoardsFilter {}
+impl Procedure for BoardsFilter {
+    const NAME: &'static str = "boards.filter";
+    type Input = FilterOf;
+    type Output = Option<Filter>;
 }
