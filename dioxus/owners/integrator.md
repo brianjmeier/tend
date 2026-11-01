@@ -796,3 +796,43 @@ unwired modules. Mutants do not apply: D23 and D27 are size M.
   session), not the TS tree rule. Monitors and asks live in memory (`shortcut:`).
 - D26 is wired into R2 but still not in C9's `WIRED`. Listing it would arm `stop_during_mail_delivery`
   and `long_text_travels`, which this landing did not check.
+
+## Step 3: K2's A18, A19 and A24 landed, nothing wired into R1 or R2 (2026-11-01, on origin/main 3b5a9f6fd)
+
+**Rebased.** K2 at 5e12813e7 onto origin/main 3b5a9f6fd. One conflict, in K2.md: main's "Step 3
+review of K3" section and K2's "A18 comments (step 3)" section, both kept. Reviewer commits
+cherry-picked: K11's edges 62d9614a2 and ledger 8008daacf; K4's edges fcbba791c, its second edge
+commit 1ff4ba36c (not in the hand-off list, but the ledger 4e85d42ed sits on it and it carries K4's
+A24 edges) and ledger 4e85d42ed. `edge_from_K4.rs` conflicted with main's K4 `take_over` module;
+both modules kept, K4's `windows` after it. K4.md kept main's "K4 on K3" section with "K4 on K2" below.
+
+**Built against main.** K3's leaner `press::run(call, set)` (main) took the call where K2's A19 still
+passed `(actions, &press, set)`; A19 now passes `actions.invoke(&press.action, &press.input)`, as
+`ShowPress` does (cba96b783). No other change.
+
+**Not wired.** R1 mounts the board under the root contexts C8's card names (eight), and none is
+K2's new ones. `Signal<Layout>`, `Signal<Option<Piece>>`, `Signal<SavedFilters>`, `PalettePorts`,
+`Rc<dyn Outbox>` and `Signal<BoardDraft>` are K2's asks of R1 in its ledger; A18 and A19 read theirs
+with `try_use_context`, so without them there is no Send, Reply, Resolve, saved filter or report.
+`Window` is not mounted: R1's desktop root is still the POC `Screen` and the web root draws one
+`Route`. A18's threads come from `Data.threads`, which both roots already provide (empty on the
+desktop, the fixture's on the web). R2: nothing; D21 is not on main, so `boards.saveFilter` and
+`boards.filter` have no handler to register.
+
+**Gates (whole workspace).** fmt; clippy -D warnings (`--workspace --all-targets`, and tend-app
+`--features desktop` over lib, bins and tests); test (2742 passed, 0 failed, 12 ignored, all named
+manual lanes); boundaries, leaks, scarf-diff origin/main and edge-tests origin/main. All pass.
+`traceability A18 A19 A24` passes with no orphans. The workspace run has no strays and seven orphans,
+none K2's: P4's random server name, P6's two (the record, the worktrees link), T2's paged reviews,
+T3's Tend-login Must keep, and S17's two (review-request rule, briefs as data). Acceptance (C9) on
+R2: 11 scenarios pass; `tracer` is armed and the rest wait on unwired modules. Mutants do not apply:
+A18, A19 and A24 are size M.
+
+**Open.**
+- A19 still keeps its own `Filter { words, kinds }` and `FilterStore`; C2's `next::Filter` and
+  `boards.saveFilter`/`boards.filter` (505e5ffc4) are for R1 to convert at once D21 lands, or for
+  K2 to move to as K1's note asks.
+- `fill` still leaves `Source::Section` regions empty and hands step 2's regions as `Shown::View`
+  (K2's "A2 after step 3's contract changes").
+- A24's cross-window store and R1's native menu (⌘W to the pane close, ⌘K to the palette) wait on
+  R1 mounting `Window`.
