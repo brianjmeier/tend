@@ -10,7 +10,8 @@ use common::{El, render_in};
 use dioxus::prelude::*;
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::palette::{Command, Does, Filter, FilterStore, Kind, Palette, PaletteIndex, PalettePorts, Reports, SavedFilters, command_of, index, keymap};
-use tend_view::{BoardPath, Data, Subject};
+use tend_view::{BoardPath, Data, Drawn, Subject};
+use tend_wire::next::{Grid, GridRow, Press, Stack, View};
 
 fn labels(index: &PaletteIndex, filter: &Filter) -> Vec<String> {
     index.search(filter).into_iter().map(|entry| entry.label.clone()).collect()
@@ -162,6 +163,66 @@ fn the_palette_is_a_dialog_with_a_combobox_over_its_results_and_one_highlighted(
     let options = shown.with("aria-selected");
     assert_eq!(options.iter().filter(|option| option.attr("aria-selected") == Some("true")).count(), 1);
     assert_eq!(shown.with("data-save-filter")[0].words(), "★ Save for this board");
+}
+
+fn press(label: &str, action: &str) -> Press {
+    Press { label: label.to_owned(), action: action.parse().unwrap(), input: serde_json::json!({ "row": 412 }) }
+}
+
+/// The fixture's data with a grid of one row, its press and its ⋯ menu, drawn by quiet-heron, and a
+/// press bold-finch drew inside a stack on its card.
+fn with_presses() -> Data {
+    let grid = View::Grid(Grid {
+        columns: Vec::new(),
+        rows: vec![GridRow {
+            header: "#412".to_owned(),
+            beside: Vec::new(),
+            cells: Vec::new(),
+            press: Some(press("Merge", "merge-412")),
+            menu: vec![press("Close", "close-412")],
+        }],
+    });
+    let mut data = Data::fixture();
+    data.drawn.push(Drawn { session: "s-quiet-heron".parse().unwrap(), region: "list".parse().unwrap(), view: grid });
+    data.drawn.push(Drawn {
+        session: "s-bold-finch".parse().unwrap(),
+        region: "buttons".parse().unwrap(),
+        view: View::Stack(Stack { items: vec![View::Press(press("Ship it", "ship"))] }),
+    });
+    data
+}
+
+#[test]
+fn every_press_a_session_drew_is_an_action_named_by_its_label_beside_its_drawers_callsign() {
+    let all = index(&with_presses());
+
+    let actions: Vec<(String, String, Does)> = all
+        .search(&Filter { kinds: vec![Kind::Action], ..Filter::default() })
+        .into_iter()
+        .map(|entry| (entry.label.clone(), entry.detail.clone(), entry.does.clone()))
+        .collect();
+
+    assert_eq!(
+        actions,
+        [
+            ("Merge".to_owned(), "quiet-heron".to_owned(), Does::Press(press("Merge", "merge-412"))),
+            ("Close".to_owned(), "quiet-heron".to_owned(), Does::Press(press("Close", "close-412"))),
+            ("Ship it".to_owned(), "bold-finch".to_owned(), Does::Press(press("Ship it", "ship"))),
+        ],
+        "the very press each drawer drew, so Enter runs what its button runs"
+    );
+    assert_eq!(labels(&all, &Filter { kinds: vec![Kind::Action], ..words("heron") }), ["Merge", "Close"], "found by who drew it");
+}
+
+#[test]
+fn the_palette_lists_the_drawn_actions_under_their_own_kind() {
+    let data = with_presses();
+    let shown = render_in(opened, index(&data), data, BoardPath::home(), |_| {});
+
+    assert!(shown.with("data-kind").iter().any(|kind| kind.attr("data-kind") == Some("Actions")));
+    let actions: Vec<String> =
+        shown.with("data-result").iter().filter(|result| result.attr("data-result") == Some("Actions")).map(|result| result.words()).collect();
+    assert_eq!(actions, ["Merge quiet-heron", "Close quiet-heron", "Ship it bold-finch"]);
 }
 
 // traces: A19 not "a daemon search feed"

@@ -1,14 +1,16 @@
-//! ⌘K: one search over the gardens, agents, code Tendies and asks the app already streams, the
-//! app's verbs with their keys, and a verb that files a report. Enter opens the board a result
-//! names. A filter (its words and the kinds it keeps) is saved per board by the daemon (D21), the one
+//! ⌘K: one search over the gardens, agents, code Tendies, asks and drawn presses the app already
+//! streams, the app's verbs with their keys, and a verb that files a report. Enter opens the board a
+//! result names, or runs the press as its button does. A filter (its words and the kinds it keeps) is saved per board by the daemon (D21), the one
 //! filter every board uses; no page keeps its own.
 
 use std::rc::Rc;
 
 use dioxus::prelude::*;
-use tend_view::{Asker, BoardPath, Data, Subject, resolve};
+use tend_view::{Asker, BoardPath, Data, SessionId, Subject, View, resolve};
+use tend_wire::next::{Card, List, Press, Row, Stack};
 
 use crate::catalog::conversation::composer::Call;
+use crate::catalog::press::{Actions, Pressing, run};
 
 const SHEET: &str = include_str!("palette.css");
 
@@ -19,11 +21,13 @@ pub enum Kind {
     Agent,
     CodeTendy,
     Ask,
+    /// A press a session drew on a board.
+    Action,
     Verb,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Garden, Kind::Agent, Kind::CodeTendy, Kind::Ask, Kind::Verb];
+    pub const ALL: [Kind; 6] = [Kind::Garden, Kind::Agent, Kind::CodeTendy, Kind::Ask, Kind::Action, Kind::Verb];
 
     pub fn word(self) -> &'static str {
         match self {
@@ -31,6 +35,7 @@ impl Kind {
             Kind::Agent => "Agents",
             Kind::CodeTendy => "Code Tendies",
             Kind::Ask => "Asks",
+            Kind::Action => "Actions",
             Kind::Verb => "Verbs",
         }
     }
@@ -40,6 +45,8 @@ impl Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Does {
     Open(Subject),
+    /// Runs the press, as its button on the board does.
+    Press(Press),
     Run(Command),
     /// Files the words typed as a report.
     Report,
@@ -69,10 +76,12 @@ pub struct Filter {
     pub kinds: Vec<Kind>,
 }
 
-/// The index of `data`: gardens, agents, code Tendies, asks (each opening its asker's board), then
-/// the verbs.
+/// The index of `data`: gardens, agents, code Tendies, asks (each opening its asker's board), every
+/// press a session drew (beside its callsign), then the verbs.
 pub fn index(data: &Data) -> PaletteIndex {
     let open = |kind, label: &str, detail: String, subject| Entry { kind, label: label.to_owned(), detail, does: Does::Open(subject), keys: None };
+    let callsign =
+        |session: &SessionId| data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone());
     let gardens = data.gardens.iter().map(|garden| open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())));
     let agents = data.agents.iter().map(|agent| {
         let scarf = data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone());
@@ -81,10 +90,7 @@ pub fn index(data: &Data) -> PaletteIndex {
     let tendies = data.code_tendies.iter().map(|tendy| open(Kind::CodeTendy, &tendy.name, "Code Tendy".to_owned(), Subject::CodeTendy(tendy.id.clone())));
     let asks = data.asks.iter().map(|ask| {
         let (who, board) = match &ask.from {
-            Asker::Session(session) => (
-                data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone()),
-                Subject::Agent(session.clone()),
-            ),
+            Asker::Session(session) => (callsign(session), Subject::Agent(session.clone())),
             Asker::Tendy(tendy) => (
                 data.code_tendies.iter().find(|code| code.id == *tendy).map_or_else(|| tendy.to_string(), |code| code.name.clone()),
                 Subject::CodeTendy(tendy.clone()),
@@ -92,17 +98,56 @@ pub fn index(data: &Data) -> PaletteIndex {
         };
         open(Kind::Ask, &ask.context, format!("Ask from {who}"), board)
     });
+    let actions = data.drawn.iter().flat_map(|drawn| {
+        let mut found = Vec::new();
+        presses(&drawn.view, &mut found);
+        let by = callsign(&drawn.session);
+        found.into_iter().map(move |press| Entry { kind: Kind::Action, label: press.label.clone(), detail: by.clone(), does: Does::Press(press), keys: None })
+    });
     let verbs = VERBS.iter().map(|(label, does)| Entry {
         kind: Kind::Verb,
         label: (*label).to_owned(),
         detail: String::new(),
         keys: match does {
             Does::Run(command) => keymap().iter().find(|binding| binding.command == *command).map(|binding| binding.chord),
-            Does::Open(_) | Does::Report => None,
+            Does::Open(_) | Does::Press(_) | Does::Report => None,
         },
         does: does.clone(),
     });
-    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(verbs).collect() }
+    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(actions).chain(verbs).collect() }
+}
+
+/// Every press in `view`, in the order it draws them: a grid row's own press before its menu.
+fn presses(view: &View, found: &mut Vec<Press>) {
+    match view {
+        View::Press(press) => found.push(press.clone()),
+        View::Stack(Stack { items }) | View::Row(Row { items }) | View::Card(Card { items }) | View::List(List { items }) => {
+            items.iter().for_each(|item| presses(item, found));
+        }
+        View::Grid(grid) => {
+            grid.columns.iter().flat_map(|column| &column.beside).for_each(|item| presses(item, found));
+            for row in &grid.rows {
+                row.beside.iter().chain(&row.cells).for_each(|item| presses(item, found));
+                found.extend(row.press.iter().chain(&row.menu).cloned());
+            }
+        }
+        View::Heading(_)
+        | View::Prose(_)
+        | View::Chip(_)
+        | View::Face(_)
+        | View::Ask(_)
+        | View::Note(_)
+        | View::Progress(_)
+        | View::Board(_)
+        | View::Conversation(_)
+        | View::Terminal(_)
+        | View::Desk(_)
+        | View::Setting(_)
+        | View::TimeLeft(_)
+        | View::Opens(_)
+        | View::Page(_)
+        | View::Unknown(_) => {}
+    }
 }
 
 const VERBS: [(&str, Does); 6] = [
@@ -250,6 +295,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
     // and offers no save or report.
     let saved = try_use_context::<Signal<SavedFilters>>();
     let ports = try_use_context::<PalettePorts>();
+    let actions = try_use_context::<Rc<dyn Actions>>();
     let board = path.peek().subjects().last().cloned().unwrap_or(Subject::Home);
     let mut filter = use_signal(|| saved.map(|saved| saved.peek().of(&board)).unwrap_or_default());
     let mut highlighted = use_signal(|| 0_usize);
@@ -265,6 +311,17 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
             Does::Open(subject) => {
                 path.write().open(subject);
                 on_close.call(());
+            }
+            Does::Press(press) => {
+                let Some(actions) = actions.clone() else { return };
+                spawn(async move {
+                    run(actions.as_ref(), &press, &mut |now| match now {
+                        Pressing::Ready => on_close.call(()),
+                        Pressing::Refused(why) => refused.set(Some(why)),
+                        Pressing::Busy => refused.set(None),
+                    })
+                    .await;
+                });
             }
             Does::Run(command) => {
                 on_close.call(());
@@ -327,7 +384,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                 aria_expanded: "true",
                 aria_controls: "palette-results",
                 aria_activedescendant: if count > 0 { "palette-{at}" } else { "" },
-                aria_label: "Search gardens, agents, code Tendies, asks and verbs",
+                aria_label: "Search gardens, agents, code Tendies, asks, actions and verbs",
                 autofocus: true,
                 value: "{filter.read().words}",
                 oninput: move |event| {
