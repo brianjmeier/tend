@@ -96,6 +96,9 @@ impl Monitors {
         };
         let id = MonitorId::parse(format!("monitor-{}", parts.w.ids.mint())).map_err(|error| invalid(format!("no monitor id could be minted: {error}")))?;
         let mut live = lock(&self.live);
+        if parts.sessions.get(owner).is_none() {
+            return Err(parts.missing(owner));
+        }
         let run = parts.clone().run(id.clone(), owner.clone(), m.clone(), previous, Arc::downgrade(&self.live), (parts.w.clock.now(), parts.w.clock.wall()));
         live.insert(id.clone(), Live { owner: owner.clone(), spec: m, task: tokio::spawn(run).abort_handle() });
         Ok(id)
