@@ -99,6 +99,7 @@ tend-admission = { path = "crates/tend-admission" }
 tend-asks = { path = "crates/tend-asks" }
 tend-files = { path = "crates/tend-files" }
 tend-boards = { path = "crates/tend-boards" }
+tend-comments = { path = "crates/tend-comments" }
 tend-gardens = { path = "crates/tend-gardens" }
 tend-gate = { path = "crates/tend-gate" }
 tend-isolate = { path = "crates/tend-isolate" }

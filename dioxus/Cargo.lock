@@ -6820,6 +6820,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-comments"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-asks",
+ "tend-boards",
+ "tend-mail",
+ "tend-models",
+ "tend-programs",
+ "tend-registry",
+ "tend-repo",
+ "tend-sdk",
+ "tend-sessions",
+ "tend-state",
+ "tend-templates",
+ "tend-terminal",
+ "tend-turns",
+ "tend-view",
+ "tend-wire",
+ "tend-worktrees",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-daemon"
 version = "0.0.0"
 dependencies = [
