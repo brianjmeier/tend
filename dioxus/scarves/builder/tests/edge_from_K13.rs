@@ -5,11 +5,13 @@
 //! is the person's (T10: "`tunnel` and `closeTunnel` for agents, Brian's open, close and list").
 //! Workers' pantry and tunnels switches are not migrated: the tools are always picked.
 
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use futures::executor::block_on;
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{Answer, Brief, Cx, GardenId, RefusalKind, RoleName, ToolId, Value, Work};
+use tend_sdk::world::Bytes;
+use tend_sdk::{Answer, Brief, Cx, GardenId, Hand, MachineId, RefusalKind, RoleName, RosterEntry, SessionId, ToolId, Value, Work, WorkState};
 
 const AGENTS_TOOLS: [&str; 4] = ["database", "releaseDatabase", "tunnel", "closeTunnel"];
 const NOT_THE_AGENTS: [&str; 3] = ["pool.status", "pool.reclaim", "tunnels.list"];
@@ -131,4 +133,54 @@ fn the_builders_skills_name_no_database_or_tunnel_tool_it_does_not_pick() {
         .filter(|(_, id)| !scarf.tools.contains(&tool(id)))
         .collect();
     assert!(foreign.is_empty(), "a skill tells the Builder to use tools it cannot call: {foreign:?}");
+}
+
+/// A Builder session on the roster, in its own worktree whose checkout holds one migration.
+fn builder_on_the_roster(garden: &Garden, callsign: &str) -> (Cx, SessionId) {
+    let cx = builder(garden);
+    let Hand::Session(session) = cx.caller().who.clone() else { panic!("a worn Builder is a session") };
+    let worktree = PathBuf::from(format!("/w/{callsign}"));
+    let write = |path: PathBuf, text: &str| {
+        block_on(garden.world().world.files.write_atomic(&path, Bytes::from(text.to_owned()))).unwrap_or_else(|error| panic!("{error}"));
+    };
+    write(worktree.join("supabase/config.toml"), "project_id = \"app\"\n[db]\nport = 54322\nmajor_version = 15\n");
+    write(worktree.join("supabase/migrations/20260101000000_init.sql"), "-- init");
+    garden.roster().put(RosterEntry {
+        id: session.clone(),
+        callsign: callsign.to_owned(),
+        scarf: scarf_builder::scarf().id,
+        garden: "garden".parse().unwrap_or_else(|error| panic!("{error:?}")),
+        host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
+        worktree: Some(worktree),
+        state: WorkState::Working { verb: "fixing".to_owned() },
+        parent: None,
+    });
+    (cx, session)
+}
+
+#[test]
+fn a_builders_lease_is_its_own_another_builder_cannot_give_it_back_and_its_holder_can() {
+    let pantry = fixture::scarf("pantry", &["pool.status"], Vec::new());
+    let garden = Garden::new(vec![tool_databases::toolset(), tool_tunnels::toolset()], vec![scarf_builder::scarf(), pantry]);
+    garden.choose("databases.root".parse().unwrap_or_else(|error| panic!("{error:?}")), input(r#""/pool""#));
+    let (alpha, alpha_id) = builder_on_the_roster(&garden, "alpha");
+    let (beta, _) = builder_on_the_roster(&garden, "beta");
+
+    let asked = block_on(alpha.call(&tool("database"), input(r#"{ "needs": "db" }"#)));
+    assert!(matches!(asked, Answer::Queued(_)), "a fresh lease answers at once, seeding in the background: {asked:?}");
+    let pantry = garden.wear(&"pantry".parse().unwrap_or_else(|error| panic!("{error:?}"))).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let status = block_on(pantry.call(&tool("pool.status"), input("{}")));
+    let Answer::Done(done) = &status else { panic!("{status:?}") };
+    let lease = &done.fields()["pool"]["leases"][0];
+    assert_eq!(lease["holder"].as_str(), Some(alpha_id.as_str()), "the lease is held by the Builder session that asked: {lease}");
+    let id = lease["id"].as_str().unwrap_or_else(|| panic!("a lease has an id: {lease}")).to_owned();
+    let give_back = format!(r#"{{ "lease": "{id}" }}"#);
+
+    let by_beta = block_on(beta.call(&tool("releaseDatabase"), input(&give_back)));
+    let Answer::Refused(refusal) = &by_beta else { panic!("another Builder may not give alpha's lease back: {by_beta:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Denied, "{refusal:?}");
+    assert!(refusal.why.contains("alpha") || refusal.why.contains(alpha_id.as_str()), "the refusal names who may: {}", refusal.why);
+
+    let by_alpha = block_on(alpha.call(&tool("releaseDatabase"), input(&give_back)));
+    assert!(matches!(by_alpha, Answer::Done(_)), "the holder gives its own lease back: {by_alpha:?}");
 }
