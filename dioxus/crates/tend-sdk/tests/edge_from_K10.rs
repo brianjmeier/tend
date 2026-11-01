@@ -339,6 +339,7 @@ fn outcome_tells_settled_parked_and_failed_apart() {
             Outcome::Settled => "settled",
             Outcome::Parked(_) => "parked",
             Outcome::Failed(_) => "failed",
+            Outcome::Crashed(_) => "crashed",
         }
     }
     assert_eq!(kind(&Outcome::Settled), "settled");

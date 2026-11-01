@@ -51,7 +51,7 @@ impl Inner {
         let judge = Caller { who: Hand::Tend, scarf: judging.clone(), garden: call.caller.garden.clone() };
         let ran = self.emit(&judge, Event::Judge(call)).await;
         let failed = ran.into_iter().find_map(|(rule, outcome)| match outcome {
-            Outcome::Failed(refusal) => Some(format!("{rule} could not judge: {}", refusal.why)),
+            Outcome::Failed(Refusal { why, .. }) | Outcome::Crashed(why) => Some(format!("{rule} could not judge: {why}")),
             Outcome::Settled | Outcome::Parked(_) => None,
         });
         match (told.try_recv(), failed) {

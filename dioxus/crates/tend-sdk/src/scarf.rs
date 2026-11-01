@@ -34,12 +34,15 @@ pub trait Rule: Send + Sync {
 }
 
 /// How a rule run ended. A park waits on a condition its wearer cannot change, and is never the
-/// work's failure (KI-15).
+/// work's failure (KI-15); a crash is the run's own code panicking, never a refusal it hands on,
+/// so a Tendy's one restart counts crashes alone.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
     Settled,
     Parked(Condition),
     Failed(Refusal),
+    /// The words its host logged once for the panic: which run, and the panic's message.
+    Crashed(String),
 }
 
 /// How a run that ends on an answer ends: done settles it, queued parks it on the same condition,

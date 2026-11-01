@@ -621,7 +621,7 @@ pub struct Toolset { pub id: ToolsetId, pub tools: Vec<Arc<dyn Tool>>, pub setti
 pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>, pub rules: Vec<Arc<dyn Rule>>, pub skills: Vec<Skill>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl>, pub template: TemplateId }   // every scarves/* crate exports `pub fn scarf() -> Scarf`; no ladder: Home's ladders name the scarves they serve (D6); no brief: what its wearer needs for any work, whoever sends it, is in its skills, each with its body (C2's `Skill`), which every launch, a revive's among them, writes into the conversation's own folder (D11), where a brief is a first prompt compaction may summarise
 pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema; fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>; }
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }
-pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15)
+pub enum Outcome { Settled, Parked(Condition), Failed(Refusal), Crashed(String) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15); a run whose own code panicked crashes, with the words D3 logged, never one that hands a refusal on, so D24's one restart counts crashes alone
 impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer;   // to whoever holds `to` in `garden` (D20 resolves it there): the caller's own, or another a Home code Tendy hands work across to; its `Done` names the role (`handedTo`) and the session the work reached (`reached`)
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
           pub async fn end(&self, session: &SessionId, why: String) -> Answer;   // ends a session the caller started, saying why (D11 ends it; S17 retires the reviewer it started for a session gone from the roster): the hand that started it alone ends it, any other is refused `Denied`, and one that has ended already is `Gone`
@@ -1434,7 +1434,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a rule touches only its own route (b92424153, UPK-212).
 - Must keep: The runtime owns the shutting-down fact (c1e708ec3).
 - Must keep: A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting; an overrun names the step it was at (UPK-236).
-- Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run (a rule `Failed`, a tool call `Refused` `Unreachable`) with the panic's message logged once; the daemon and every other run keep going.
+- Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run (a rule `Crashed`, a tool call `Refused` `Unreachable`) with the panic's message logged once; the daemon and every other run keep going.
 - Must keep: A settled verdict's `by` is the settling caller's hand, never a value the verdict carries.
 - Must keep: The scarf that answers judge events is named by R2; a table whose scarves waking on `Judge` are not exactly the one R2 names is refused when it is built, never resolved by iteration order.
 - Must keep: A push names only the branch its caller's worktree holds, as the repository port lists it (`Repo::worktrees`, from Tend's own record as P6 keeps it, never what the worktree has checked out since); any other ref (`refs/tend/*`, another session's branch, a tag) is refused `Denied`, naming the branch it may push, and never reaches the port. This is the one place a push's ref is judged: no tool (T13 among them) checks it.
@@ -1737,7 +1737,7 @@ pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, 
 
 #### D24 `tendies` · core · M · wave 3
 
-Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop. Its rules act as `Hand::Tendy(id)`, so its asks are its own (`Asker::Tendy`): waiting on one is its `WaitingOnYou` state, the ask shows in Home's asks, and the person's answer wakes its rules (`Event::Answered`).
+Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop (counting runs that `Crashed`, never runs that `Failed`). Its rules act as `Hand::Tendy(id)`, so its asks are its own (`Asker::Tendy`): waiting on one is its `WaitingOnYou` state, the ask shows in Home's asks, and the person's answer wakes its rules (`Event::Answered`).
 
 ```rust
 pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &MachineId) -> TendyId; pub fn state(&self, t: &TendyId) -> TendyState; pub fn log(&self, t: &TendyId, from: Cursor) -> Vec<LogRow>; pub async fn press(&self, t: &TendyId, b: &ButtonId) -> Answer; }

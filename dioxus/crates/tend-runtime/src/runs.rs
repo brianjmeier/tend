@@ -118,9 +118,17 @@ impl Runs {
     }
 
     /// Runs `work` as one listed run until it ends, or until a cancel, the shutdown or `deadline`
-    /// drops it where it waits, or it panics: those end it with a refusal, logged once. A run with
+    /// drops it where it waits, which ends it with a refusal, or it panics, which ends it with what
+    /// `panicked` makes of the words naming the run and the panic; each is logged once. A run with
     /// a deadline that takes longer than `SLOW_STEP` logs its slowest steps.
-    pub(crate) async fn scoped<T, F>(&self, world: &World, what: String, deadline: Option<Duration>, work: impl FnOnce(Arc<Live>) -> F) -> Result<T, Refusal>
+    pub(crate) async fn scoped<T, F>(
+        &self,
+        world: &World,
+        what: String,
+        deadline: Option<Duration>,
+        panicked: impl FnOnce(String) -> T,
+        work: impl FnOnce(Arc<Live>) -> F,
+    ) -> Result<T, Refusal>
     where
         F: Future<Output = T>,
     {
@@ -152,7 +160,7 @@ impl Runs {
             Either::Left((Err(payload), _)) => {
                 let why = format!("{} panicked: {}", live.what, panic_message(payload.as_ref()));
                 tracing::error!("{why}");
-                Err(Refusal { kind: RefusalKind::Unreachable, why })
+                Ok(panicked(why))
             }
             Either::Right((Stop::Cancelled, _)) => Err(gone(format!("{} was cancelled{}", live.what, live.at()))),
             Either::Right((Stop::ShuttingDown, _)) => {

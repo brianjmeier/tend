@@ -66,7 +66,8 @@ impl Inner {
 
     pub(crate) async fn call(self: &Arc<Self>, caller: Caller, tool: &ToolId, input: Value) -> Answer {
         let what = format!("call of {tool} by {}", who(&caller.who));
-        let ran = self.runs.scoped(&self.world, what, None, |live| self.call_in(live, Call { caller, tool: tool.clone(), input })).await;
+        let panicked = |why| refused(RefusalKind::Unreachable, why);
+        let ran = self.runs.scoped(&self.world, what, None, panicked, |live| self.call_in(live, Call { caller, tool: tool.clone(), input })).await;
         ran.unwrap_or_else(Answer::Refused)
     }
 
@@ -105,7 +106,7 @@ impl Inner {
             let what = format!("rule {} of {} on {:?}", rule.id(), to.scarf, e.kind());
             let (e, id) = (e.clone(), rule.id());
             async move {
-                let ran = self.runs.scoped(&self.world, what, Some(RUN_DEADLINE), |live| async move {
+                let ran = self.runs.scoped(&self.world, what, Some(RUN_DEADLINE), Outcome::Crashed, |live| async move {
                     let store = self.scarf_store(&to.scarf);
                     let (cx, _open) = self.cx(to.clone(), Some(live), store.clone()).for_run(store);
                     rule.run(&cx, e).await

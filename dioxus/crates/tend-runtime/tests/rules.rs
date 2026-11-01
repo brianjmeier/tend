@@ -1,5 +1,5 @@
 //! Rule runs: each one wakes on its wearer's events, is bounded by a deadline, names the step it
-//! waits on, and ends `Failed` when it panics while every other run goes on.
+//! waits on, and ends `Crashed` when it panics while every other run goes on.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -113,7 +113,7 @@ fn a_run_past_its_deadline_is_cancelled_and_logged_once_naming_rule_step_and_ite
 
 // traces: D3 keep "A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run"
 #[test]
-fn a_rule_that_panics_fails_logged_once_while_the_other_runs_settle() {
+fn a_rule_that_panics_crashes_logged_once_while_one_handing_on_a_panicked_call_fails_and_the_others_settle() {
     let wrong = fixture::rule("wrong", &[EventKind::Started], |cx, _| {
         let _limit = cx.setting::<u32>(&id("undeclared"));
         ready(Outcome::Settled).boxed()
@@ -122,20 +122,30 @@ fn a_rule_that_panics_fails_logged_once_while_the_other_runs_settle() {
         let _quiet = cx.setting::<u32>(&id("quiet"));
         ready(Outcome::Settled).boxed()
     });
+    let relays = fixture::rule("relays", &[EventKind::Started], |cx, _| async move { cx.call(&id("reads"), json!({})).await.into() }.boxed());
     let fine = fixture::rule("fine", &[EventKind::Started], |cx, _| {
         cx.store().put("ran", json!(true)).unwrap();
         ready(Outcome::Settled).boxed()
     });
-    let mut worker = scarf("worker", &[], vec![wrong, typed, fine]);
+    let reads = fixture::tool("reads", |cx, _| {
+        let limit: u32 = cx.setting(&id("undeclared")).unwrap();
+        ready(done("limit", json!(limit))).boxed()
+    });
+    let mut worker = scarf("worker", &["reads"], vec![wrong, typed, relays, fine]);
     worker.settings = vec![SettingDecl { id: id("quiet"), label: "quiet".to_owned(), default: json!(true), control: Control::Toggle }];
-    let bed = bed(vec![], vec![worker], FakeJudge::answering(allow()));
+    let bed = bed(vec![reads], vec![worker], FakeJudge::answering(allow()));
 
     let (ran, logs) = logged(|| run(bed.runtime.emit(&caller("s-1", "worker"), Event::Started)));
 
-    let [(first, Outcome::Failed(undeclared)), (second, Outcome::Failed(mistyped)), (third, Outcome::Settled)] = ran.as_slice() else { panic!("{ran:?}") };
-    assert_eq!((first.as_str(), second.as_str(), third.as_str()), ("wrong", "typed", "fine"));
-    assert!(undeclared.why.contains("nothing declares the setting undeclared"), "{undeclared:?}");
-    assert!(mistyped.why.contains("the setting quiet is declared as another type"), "{mistyped:?}");
+    let [(first, Outcome::Crashed(undeclared)), (second, Outcome::Crashed(mistyped)), (third, Outcome::Failed(handed_on)), (fourth, Outcome::Settled)] =
+        ran.as_slice()
+    else {
+        panic!("{ran:?}")
+    };
+    assert_eq!((first.as_str(), second.as_str(), third.as_str(), fourth.as_str()), ("wrong", "typed", "relays", "fine"));
+    assert!(undeclared.contains("nothing declares the setting undeclared"), "{undeclared:?}");
+    assert!(mistyped.contains("the setting quiet is declared as another type"), "{mistyped:?}");
+    assert_eq!(handed_on.kind, RefusalKind::Unreachable, "{handed_on:?}");
     assert_eq!(lines(&logs, "ERROR", "rule wrong of worker on Started panicked").len(), 1, "{logs:?}");
     assert_eq!(lines(&logs, "ERROR", "rule typed of worker on Started panicked").len(), 1, "{logs:?}");
     assert_eq!(bed.runtime.cx(caller("s-2", "worker")).store().get("ran"), Some(json!(true)));

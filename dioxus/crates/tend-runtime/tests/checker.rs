@@ -123,14 +123,20 @@ fn a_check_the_gate_gave_up_on_answers_a_late_verdict_gone_and_an_unknown_one_na
 }
 
 #[test]
-fn with_no_scarf_to_judge_or_a_judge_rule_that_fails_the_check_is_unavailable() {
+fn with_no_scarf_to_judge_or_a_judge_rule_that_fails_or_crashes_the_check_is_unavailable() {
     let fails = fixture::rule("broken", &[EventKind::Judge], |_, _| {
         ready(Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the reviewer is gone".to_owned() })).boxed()
+    });
+    let crashes = fixture::rule("crashes", &[EventKind::Judge], |cx, _| {
+        let _limit = cx.setting::<u32>(&id("undeclared"));
+        ready(Outcome::Settled).boxed()
     });
 
     let nobody = run(bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow())).runtime.checker().check(gated("check-1")));
     let broken = run(checker_over(vec![fails]).checker().check(gated("check-1")));
+    let crashed = run(checker_over(vec![crashes]).checker().check(gated("check-1")));
 
     assert!(matches!(nobody, Verdict::Unavailable { .. }), "{nobody:?}");
     assert!(matches!(&broken, Verdict::Unavailable { why } if why.contains("the reviewer is gone")), "{broken:?}");
+    assert!(matches!(&crashed, Verdict::Unavailable { why } if why.contains("nothing declares the setting undeclared")), "{crashed:?}");
 }
