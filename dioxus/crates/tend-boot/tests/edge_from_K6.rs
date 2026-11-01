@@ -493,3 +493,23 @@ async fn a_session_a_refused_relaunch_left_stopped_by_the_daemon_comes_back_at_t
     assert!(!matches!(answer, Answer::Refused(_)), "got {answer:?}");
     assert!(settled(|| carrying(&daemon.handed(&ids[0]), "welcome back") == 1).await, "got {:?}", daemon.handed(&ids[0]));
 }
+
+#[tokio::test]
+async fn mail_that_reaches_the_composed_daemon_before_the_revive_marks_its_receiver_still_waits_for_the_revive() {
+    let bench = Bench::new().await;
+    let ids = bench.old_daemon(&["working", "resting"]).await;
+    let (daemon, open) = bench.new_daemon();
+
+    // R2's server serves D26 from the moment `compose` builds it: D34 moved the listeners in before
+    // the revive, so mail can arrive before the revive's first step.
+    let revive = bench.revive(&daemon).await;
+    let mail = daemon.mail();
+    let answers = futures::future::join_all(ids.iter().map(|id| mail.send(Hand::Tend, id.clone(), Message::new("early")))).await;
+    open.send(true).unwrap();
+    revive.await.unwrap();
+
+    for (id, answer) in ids.iter().zip(&answers) {
+        assert!(!matches!(answer, Answer::Refused(_)), "{id}: mail meeting a session not yet back waits for its revive (KI-2), got {answer:?}");
+        assert!(settled(|| carrying(&daemon.handed(id), "early") == 1).await, "{id}: got {:?}", daemon.handed(id));
+    }
+}
