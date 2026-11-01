@@ -12,11 +12,11 @@ use futures::executor::block_on;
 use jiff::SignedDuration;
 use serde_json::json;
 use tend_app::catalog::conversation::composer::Call;
-use tend_app::catalog::press::Pressing;
+use tend_app::catalog::press::{Pressing, run};
 use tend_app::catalog::setting::SettingView;
-use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words, set_floor};
+use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words};
 use tend_app::catalog::settings::storage::{Storage, StorageProps, StorageView};
-use tend_app::catalog::settings::updates::{UpdatePress, UpdatePresses, Updates, UpdatesProps, UpdatesView, run};
+use tend_app::catalog::settings::updates::{UpdatePress, UpdatePresses, Updates, UpdatesProps, UpdatesView};
 use tend_view::{BoardPath, Data};
 use tend_wire::r#gen::types::MemoryFacts;
 use tend_wire::next::{Control, LinkState, MachineLink, MemoryFloor, Setting, StorageLine};
@@ -130,8 +130,8 @@ fn the_person_sets_a_machines_floor_through_memory_configure_or_hands_it_back_to
     let floors = Floors::answering(Ok(()));
     let mut seen = Vec::new();
 
-    block_on(set_floor(floors.as_ref(), MemoryFloor { machine: "mac".into(), floor_bytes: Some(6_000_000_000) }, &mut |now| seen.push(now)));
-    block_on(set_floor(floors.as_ref(), MemoryFloor { machine: "mac".into(), floor_bytes: None }, &mut |now| seen.push(now)));
+    block_on(run(floors.set_floor(&MemoryFloor { machine: "mac".into(), floor_bytes: Some(6_000_000_000) }), &mut |now| seen.push(now)));
+    block_on(run(floors.set_floor(&MemoryFloor { machine: "mac".into(), floor_bytes: None }), &mut |now| seen.push(now)));
 
     assert_eq!(floors.sent.borrow().iter().map(|floor| floor.floor_bytes).collect::<Vec<_>>(), [Some(6_000_000_000), None]);
     assert_eq!(seen, [Pressing::Busy, Pressing::Ready, Pressing::Busy, Pressing::Ready]);
@@ -142,7 +142,7 @@ fn a_floor_the_daemon_refuses_shows_why_in_its_words() {
     let floors = Floors::answering(Err("the floor is above the machine's memory".into()));
     let mut seen = Vec::new();
 
-    block_on(set_floor(floors.as_ref(), MemoryFloor { machine: "mac".into(), floor_bytes: Some(64_000_000_000) }, &mut |now| seen.push(now)));
+    block_on(run(floors.set_floor(&MemoryFloor { machine: "mac".into(), floor_bytes: Some(64_000_000_000) }), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Refused("the floor is above the machine's memory".into())]);
 }
@@ -158,6 +158,7 @@ fn only_a_floor_the_person_set_offers_a_quarter_back_and_both_presses_need_the_d
     assert_eq!(presses(&shown_with(derived, Floors::answering(Ok(())))), [("Keep this free".into(), live)]);
     let unbound = render(Machines, MachinesProps { m: set }, BoardPath::home());
     assert!(presses(&unbound).iter().all(|(_, disabled)| disabled.as_deref() == Some("true")), "{:?}", presses(&unbound));
+    assert_eq!(unbound.tagged("input")[0].attr("disabled"), Some("true"), "nothing to type a floor into without memory.configure");
 }
 
 struct Updater(Result<(), String>);
@@ -170,7 +171,7 @@ impl UpdatePresses for Updater {
 
 fn pressed(updater: &Updater, press: UpdatePress) -> Vec<Pressing> {
     let mut seen = Vec::new();
-    block_on(run(updater, press, &mut |now| seen.push(now)));
+    block_on(run(updater.press(press), &mut |now| seen.push(now)));
     seen
 }
 

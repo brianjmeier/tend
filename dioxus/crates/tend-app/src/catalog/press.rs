@@ -23,10 +23,10 @@ pub enum Pressing {
     Refused(String),
 }
 
-/// Runs `press`: busy until the daemon answers, then ready again or refused with why.
-pub async fn run(actions: &dyn Actions, press: &Press, set: &mut dyn FnMut(Pressing)) {
+/// Runs a daemon `call`: busy until the daemon answers, then ready again or refused with why.
+pub async fn run(call: Call<'_, ()>, set: &mut dyn FnMut(Pressing)) {
     set(Pressing::Busy);
-    match actions.invoke(&press.action, &press.input).await {
+    match call.await {
         Ok(()) => set(Pressing::Ready),
         Err(why) => set(Pressing::Refused(why)),
     }
@@ -49,7 +49,7 @@ pub fn ShowPress(entry: Press) -> Element {
                 onclick: move |_| {
                     if let Some(actions) = actions.clone() {
                         let press = entry.clone();
-                        spawn(async move { run(actions.as_ref(), &press, &mut |now| pressing.set(now)).await });
+                        spawn(async move { run(actions.invoke(&press.action, &press.input), &mut |now| pressing.set(now)).await });
                     }
                 },
                 "{label}"

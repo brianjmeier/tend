@@ -6,7 +6,7 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 
 use crate::catalog::conversation::composer::Call;
-use crate::catalog::press::Pressing;
+use crate::catalog::press::{Pressing, run};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdatePress {
@@ -28,15 +28,6 @@ pub trait UpdatePresses {
     fn press(&self, press: UpdatePress) -> Call<'_, ()>;
 }
 
-/// Runs `press`: busy until the daemon answers, then ready again or refused with why.
-pub async fn run(presses: &dyn UpdatePresses, press: UpdatePress, set: &mut dyn FnMut(Pressing)) {
-    set(Pressing::Busy);
-    match presses.press(press).await {
-        Ok(()) => set(Pressing::Ready),
-        Err(why) => set(Pressing::Refused(why)),
-    }
-}
-
 #[component]
 pub fn Updates(u: UpdatesView) -> Element {
     // shortcut: until C8 names `Rc<dyn UpdatePresses>` as a root context, the press is drawn
@@ -54,7 +45,7 @@ pub fn Updates(u: UpdatesView) -> Element {
                     aria_busy: busy,
                     onclick: move |_| {
                         if let Some(presses) = presses.clone() {
-                            spawn(async move { run(presses.as_ref(), press, &mut |now| pressing.set(now)).await });
+                            spawn(async move { run(presses.press(press), &mut |now| pressing.set(now)).await });
                         }
                     },
                     match press {

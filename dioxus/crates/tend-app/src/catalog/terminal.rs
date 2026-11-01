@@ -38,12 +38,6 @@ pub trait Attaches {
 #[derive(Debug, Clone)]
 pub struct Keys(UnboundedSender<Input>);
 
-impl PartialEq for Keys {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_receiver(&other.0)
-    }
-}
-
 impl Keys {
     /// Sends `input`; false once the attachment is gone.
     pub fn send(&self, input: Input) -> bool {
@@ -52,7 +46,7 @@ impl Keys {
 }
 
 /// Where a take over stands.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Taking {
     Attaching,
     Attached(Keys),
@@ -75,6 +69,17 @@ pub async fn take_over(attaches: &dyn Attaches, session: &SessionId, set: &mut d
     }
 }
 
+/// Hands each state on to `set`, first sending an attached session the view's last measured `size`:
+/// dxterm measures once on mount, usually while the take over is still attaching.
+pub fn sending_size(size: impl Fn() -> Option<(u16, u16)>, mut set: impl FnMut(Taking)) -> impl FnMut(Taking) {
+    move |now| {
+        if let (Taking::Attached(keys), Some((cols, rows))) = (&now, size()) {
+            keys.send(Input::Resize { cols, rows });
+        }
+        set(now);
+    }
+}
+
 #[component]
 pub fn Terminal(session: SessionId) -> Element {
     // shortcut: until C8 names `Rc<dyn Attaches>` as a root context, a terminal without one says so.
@@ -84,11 +89,13 @@ pub fn Terminal(session: SessionId) -> Element {
     let data = use_context::<Signal<Data>>();
     let writer = use_terminal_writer();
     let mut taking = use_signal(|| Taking::Attaching);
+    let mut size = use_signal(|| None);
     use_future({
         let session = session.clone();
         move || {
             let (attaches, session) = (attaches.clone(), session.clone());
-            async move { take_over(attaches.as_ref(), &session, &mut |now| taking.set(now), async |bytes| writer.write(bytes).await).await }
+            let mut set = sending_size(move || *size.peek(), move |now| taking.set(now));
+            async move { take_over(attaches.as_ref(), &session, &mut set, async |bytes| writer.write(bytes).await).await }
         }
     });
     let send = move |input: Input| {
@@ -112,7 +119,10 @@ pub fn Terminal(session: SessionId) -> Element {
             TerminalView {
                 writer,
                 on_input: move |bytes| send(Input::Keys(bytes)),
-                on_resize: move |(cols, rows)| send(Input::Resize { cols, rows }),
+                on_resize: move |(cols, rows)| {
+                    size.set(Some((cols, rows)));
+                    send(Input::Resize { cols, rows });
+                },
                 on_link: move |_| {},
                 on_selection: move |_| {},
             }

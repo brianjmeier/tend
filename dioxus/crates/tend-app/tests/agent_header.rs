@@ -187,7 +187,8 @@ fn a_drawn_button_invokes_its_action_with_its_input_and_is_busy_until_the_daemon
     let daemon = Daemon::default();
     let mut seen = Vec::new();
 
-    block_on(run(&daemon, &pantry_button(), &mut |now| seen.push(now)));
+    let press = pantry_button();
+    block_on(run(daemon.invoke(&press.action, &press.input), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Ready]);
     assert_eq!(*daemon.invoked.borrow(), [("lease".parse().unwrap(), json!({ "pool": "main" }))]);
@@ -198,7 +199,8 @@ fn a_refused_button_shows_the_daemons_words() {
     let daemon = Daemon { refuse: Some("the pool is empty".to_owned()), ..Daemon::default() };
     let mut seen = Vec::new();
 
-    block_on(run(&daemon, &pantry_button(), &mut |now| seen.push(now)));
+    let press = pantry_button();
+    block_on(run(daemon.invoke(&press.action, &press.input), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Refused("the pool is empty".to_owned())]);
 }

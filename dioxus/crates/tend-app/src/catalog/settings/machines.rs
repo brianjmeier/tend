@@ -14,7 +14,7 @@ use tend_world::Clock;
 
 use crate::catalog::code_tendies::span;
 use crate::catalog::conversation::composer::Call;
-use crate::catalog::press::Pressing;
+use crate::catalog::press::{Pressing, run};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineView {
@@ -65,15 +65,6 @@ pub fn floor_bytes(typed: &str) -> Result<u64, String> {
     }
 }
 
-/// Runs a floor write: busy until the daemon answers, then ready again or refused with why.
-pub async fn set_floor(presses: &dyn MachinePresses, floor: MemoryFloor, set: &mut dyn FnMut(Pressing)) {
-    set(Pressing::Busy);
-    match presses.set_floor(&floor).await {
-        Ok(()) => set(Pressing::Ready),
-        Err(why) => set(Pressing::Refused(why)),
-    }
-}
-
 #[component]
 pub fn Machines(m: Vec<MachineView>) -> Element {
     let now = use_context::<Arc<dyn Clock>>().wall();
@@ -94,14 +85,15 @@ fn Machine(machine: MachineView, line: String) -> Element {
     let mut pressing = use_signal(Pressing::default);
     let mut typed = use_signal(String::new);
     let busy = *pressing.read() == Pressing::Busy;
-    let off = presses.is_none() || busy;
+    let unbound = presses.is_none();
+    let off = unbound || busy;
     let MachineView { name, memory, .. } = machine;
     let send = {
         let name = name.clone();
         move |floor_bytes: Option<u64>| {
             if let Some(presses) = presses.clone() {
                 let floor = MemoryFloor { machine: name.clone(), floor_bytes };
-                spawn(async move { set_floor(presses.as_ref(), floor, &mut |now| pressing.set(now)).await });
+                spawn(async move { run(presses.set_floor(&floor), &mut |now| pressing.set(now)).await });
             }
         }
     };
@@ -125,7 +117,8 @@ fn Machine(machine: MachineView, line: String) -> Element {
                     input {
                         r#type: "number",
                         min: "0",
-                        step: "0.5",
+                        step: "any",
+                        disabled: unbound,
                         aria_label: "GB to keep free",
                         value: "{typed}",
                         oninput: move |event| typed.set(event.value()),

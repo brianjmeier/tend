@@ -21,7 +21,9 @@ use super::setting::{Setting, SettingView};
 /// What a section shows, as the daemon serves it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SectionView {
-    /// The settings the section edits: Agents each owner's, Secrets the secrets, Appearance the app's.
+    /// Every owner's settings, drawn under its owner's name.
+    Agents(Vec<SettingView>),
+    /// The settings the section edits, in the order read: Secrets the secrets, Appearance the app's.
     Settings(Vec<SettingView>),
     Models(models::ModelsView),
     Accounts(AccountsListAnswer),
@@ -52,7 +54,7 @@ pub fn SettingsSection(section: Section) -> Element {
             match shown {
                 None => rsx! { p { role: "status", "Reading…" } },
                 Some(Err(why)) => rsx! { p { role: "alert", "{why}" } },
-                Some(Ok(SectionView::Settings(settings))) if section == Section::Agents => rsx! { agents::Owned { settings } },
+                Some(Ok(SectionView::Agents(settings))) => rsx! { agents::Owned { settings } },
                 Some(Ok(SectionView::Settings(settings))) => rsx! {
                     for s in settings {
                         Setting { key: "{s.setting.id}.{s.setting.path:?}", s }
