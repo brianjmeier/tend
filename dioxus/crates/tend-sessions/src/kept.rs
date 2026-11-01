@@ -9,7 +9,7 @@ use tend_programs::Route;
 use tend_repo::{Branch, Remote};
 use tend_state::{Key, KeyError};
 use tend_terminal::PaneId;
-use tend_wire::next::{GardenId, Hand, RegionId, RoleName, ScarfId, SessionId};
+use tend_wire::next::{Fill, GardenId, Hand, RegionId, RoleName, ScarfId, SessionId};
 use tend_worktrees::Worktree;
 use tend_world::{At, GroupId};
 
@@ -23,8 +23,8 @@ pub enum Holding {
     /// The terminal pane the session's program runs in, under the host's server and outside any
     /// group it holds; kept while the host cannot be reached (CS-08).
     Pane(PaneId),
-    /// A board region the session filled.
-    Fill(RegionId),
+    /// A board region the session filled, and what with; one per region.
+    Fill(RegionId, Fill),
     /// A file given to the person.
     File(GivenFile),
 }
@@ -127,7 +127,7 @@ pub(crate) enum KeptHolding {
     /// A process group by the text it is stored as (`4242@1793044763`).
     Group(String),
     Pane(PaneId),
-    Fill(RegionId),
+    Fill(RegionId, Fill),
     File(GivenFile),
 }
 
@@ -139,7 +139,7 @@ impl From<&Holding> for KeptHolding {
             }
             Holding::Group(group) => KeptHolding::Group(group.to_string()),
             Holding::Pane(pane) => KeptHolding::Pane(pane.clone()),
-            Holding::Fill(region) => KeptHolding::Fill(region.clone()),
+            Holding::Fill(region, fill) => KeptHolding::Fill(region.clone(), fill.clone()),
             Holding::File(given) => KeptHolding::File(given.clone()),
         }
     }
@@ -157,7 +157,7 @@ impl TryFrom<&KeptHolding> for Holding {
             }),
             KeptHolding::Group(text) => Holding::Group(GroupId::parse(text).map_err(|error| error.to_string())?),
             KeptHolding::Pane(pane) => Holding::Pane(pane.clone()),
-            KeptHolding::Fill(region) => Holding::Fill(region.clone()),
+            KeptHolding::Fill(region, fill) => Holding::Fill(region.clone(), fill.clone()),
             KeptHolding::File(given) => Holding::File(given.clone()),
         })
     }

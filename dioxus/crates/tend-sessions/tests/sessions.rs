@@ -16,7 +16,7 @@ use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
 use tend_state::{Change, Doc, Key, Writer};
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
-use tend_wire::next::{GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SessionId, WorkState};
+use tend_wire::next::{Fill, GardenId, Hand, Prose, RefusalKind, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
 use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, FileKind, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
 
@@ -25,6 +25,10 @@ const STATE: &str = "/data/state";
 
 fn scarf(name: &str) -> ScarfId {
     ScarfId::parse(name).unwrap()
+}
+
+fn note(text: &str) -> Fill {
+    Fill::View(View::Prose(Prose { markdown: text.to_owned() }))
 }
 
 fn garden(name: &str) -> GardenId {
@@ -455,7 +459,7 @@ async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachabl
         Holding::Worktree(wt.clone()),
         Holding::Group(group.id()),
         Holding::Pane(pane.clone()),
-        Holding::Fill(RegionId::parse("status").unwrap()),
+        Holding::Fill(RegionId::parse("status").unwrap(), note("green")),
         Holding::File(given.clone()),
     ] {
         bench.sessions.hold(&id, holding).await.unwrap();
@@ -471,7 +475,7 @@ async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachabl
     assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
     assert!(!bench.fake.processes.live().contains(&group.id()));
     assert!(bench.fake.files.read(&given.path).await.is_err());
-    assert_eq!(bench.sessions.hold(&id, Holding::Fill(RegionId::parse("late").unwrap())).await, Err(Refused::Ended(id.clone())));
+    assert_eq!(bench.sessions.hold(&id, Holding::Fill(RegionId::parse("late").unwrap(), note("late"))).await, Err(Refused::Ended(id.clone())));
 
     let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
 
@@ -770,4 +774,20 @@ async fn a_brief_or_a_live_record_that_does_not_read_is_refused_unreachable_neve
     assert_eq!(bench.sessions.brief(&broken).map_err(|refusal| refusal.kind), Err(RefusalKind::Unreachable));
     let ended = bench.sessions.cancel(&Hand::Tend, &broken, "stop".to_owned()).await;
     assert_eq!(ended.map_err(|refusal| refusal.kind), Err(RefusalKind::Unreachable));
+}
+
+#[tokio::test]
+async fn a_fill_held_again_replaces_its_regions_fill_and_end_drops_every_fill() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("draw")).await;
+    let card = RegionId::parse("card").unwrap();
+    let status = RegionId::parse("status").unwrap();
+
+    for held in [Holding::Fill(card.clone(), note("first")), Holding::Fill(status.clone(), note("green")), Holding::Fill(card.clone(), note("second"))] {
+        bench.sessions.hold(&id, held).await.unwrap();
+    }
+
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Fill(status, note("green")), Holding::Fill(card, note("second"))]);
+    bench.sessions.end(&id, EndReason::Reported("drawn".to_owned())).await;
+    assert_eq!(bench.view(&id).holdings, Vec::new());
 }

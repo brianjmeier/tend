@@ -945,3 +945,13 @@ L: `cargo mutants --in-diff` over pr, tested by pr and the five step-3 scarves, 
   role `lander`, which D20's hand-off (unwired) resolves; no card says which root starts them.
 - K12's lines for the main session: T3's card lists 16 tools where `VERBS` is 21, and S8's Must
   keep should name the Lander's restack as a fourth reason to rebase.
+
+## Step 3 follow-up, item 1: D11 holds a fill with its content (2026-11-01)
+
+`Holding::Fill(RegionId, Fill)` (C2's `next::Fill`), kept the same way in the record. `hold` of a
+fill replaces the fill of its region, so a region is held once; `end` frees a fill by dropping it
+with the record's other holdings, so an ended session's fills leave the live document with it.
+Test first: `a_fill_held_again_replaces_its_regions_fill_and_end_drops_every_fill` (red on the
+one-field variant). No card line: D11's card already names `Fill(RegionId, Fill)`. Gates (whole
+workspace): fmt, clippy, test (2942 passed, 0 failed, 12 ignored), boundaries, leaks, scarf-diff
+and edge-tests origin/main, traceability D11. All pass.

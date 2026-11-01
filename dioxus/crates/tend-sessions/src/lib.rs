@@ -441,12 +441,15 @@ impl Sessions {
         OwnerState { held: held.collect() }
     }
 
-    /// Gives a live session `h` to own until it ends.
+    /// Gives a live session `h` to own until it ends; a fill replaces the fill of its region.
     pub async fn hold(&self, id: &SessionId, h: Holding) -> Result<(), Refused> {
         self.write(|doc| {
             let Some(mut record) = live(doc, id)? else {
                 return Err(if doc.get::<Row>(&kept::ended(id)?)?.is_some() { Refused::Ended(id.clone()) } else { Refused::NoSession(SessionRef::from(id)) });
             };
+            if let Holding::Fill(region, _) = &h {
+                record.holdings.retain(|held| !matches!(held, KeptHolding::Fill(filled, _) if filled == region));
+            }
             record.holdings.push(KeptHolding::from(&h));
             doc.put(kept::live(id)?, record)?;
             Ok(())
@@ -467,7 +470,7 @@ impl Sessions {
                 Ok(()) | Err(PaneFault::Gone(_)) => Ok(()),
                 Err(PaneFault::Unavailable(why)) => Err(why),
             },
-            Holding::Fill(_) => Ok(()),
+            Holding::Fill(..) => Ok(()),
             Holding::File(given) => self.w.files.remove(&given.path).await.map_err(|error| error.to_string()),
         }
     }
