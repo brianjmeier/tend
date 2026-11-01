@@ -836,3 +836,43 @@ A18, A19 and A24 are size M.
   (K2's "A2 after step 3's contract changes").
 - A24's cross-window store and R1's native menu (⌘W to the pane close, ⌘K to the palette) wait on
   R1 mounting `Window`.
+
+## Step 3: K7's D24, D29 and P6's keep lines landed, nothing wired into R1 or R2 (2026-11-01, on origin/main 9d60605c0)
+
+**Landed.** K7 at 4308eb924, rebased onto origin/main 9d60605c0 with no conflicts. The four reviewer
+commits were already on K7's branch from its fix round: K3's edges 9674b6f53 as fdf6b686f, K10's
+edges 40d4234d0 as 5edb644e0 and K10's ledger da515c271 as 88aedf5bb (`git cherry` shows each one
+patch-equivalent); K3's ledger ecb8bdfae is 90e63667f, the same 47 lines placed after K3.md's later
+sections (its leading blank line aside). None was cherry-picked again.
+
+**Not wired.** R2's card names neither D24 nor D29. D24 reaches R2 through D32's boot (step 4, which
+depends on D24 and must start code Tendies only after D11's roster has loaded). D29's `Desk` takes
+D11's `Arc<tend_sessions::Sessions>`, and D11 is still not in R2 (R2 runs its tracer `Sessions`;
+see step 2's K7 landing), so `sessions.files.list`, `sessions.files.read` and `files.give` have no
+handler to register yet. R1: C8 names `Rc<dyn DeskFiles>` as a root context, but the desktop root
+still mounts the POC `Screen` and provides none of the four step-2 ports, and a client adapter would
+only reach procedures R2 does not serve; A13's desk keeps saying it is not reachable. P6's change is
+inside `adapters/git`, which R2 already builds with `<data dir>/git` as its state folder (K7's
+one-line change in `tend-daemon/src/main.rs`). C9's `WIRED` is unchanged: `end_frees_everything`
+still waits on D11, D15, D21 and D29, and `c2_round_trip` on D24 among others.
+
+**Gates (whole workspace).** fmt; clippy -D warnings (`--workspace --all-targets`, and tend-app
+`--features desktop` over lib, bins and tests); test (2796 passed, 0 failed, 12 ignored, all named
+manual lanes); boundaries, leaks, scarf-diff origin/main and edge-tests origin/main. All pass.
+`traceability D24 D29 P6` passes with no orphans (D29's card has no bullets; P6's two keep lines
+from e88069a88 are now traced). The workspace run has no strays and five orphans, none K7's: P4's
+random server name, T2's paged reviews, T3's Tend-login Must keep, and S17's two (review-request
+rule, briefs as data). Acceptance (C9) on R2: 11 scenarios pass; `tracer` is armed and the rest wait
+on unwired modules. Mutants: D24 is M, D29 and P6 are S; the one size-L crate touched is D11's
+tend-sessions (`Holding::File(GivenFile)`), and `cargo mutants --in-diff` over it finds no mutants.
+
+**Open.**
+- C5's `Verb::Start { once }` (203993ffe) still owes K7's `SpawnSpec.once` and its check in the
+  spawn's commit, and C2's `next::Fill` (5d156ac21) still owes D11's `Holding::Fill(RegionId, Fill)`;
+  neither is in this landing. The integrator maps `Verb::Start.once` once D11 is in R2.
+- R2 wiring owed with D11 and D32: D24's `asked`, `answered` and `withdrawn` from D27 (the
+  `tendies` receiver R2 drops today), `list()` into `Data.code_tendies`, and a code Tendy's monitors
+  (D23); D29's `Desk` with a given-copies folder under the data dir, and its three procedures. R1
+  adapts `Desk::reveals` to A13's `DeskFiles::reveals`.
+- D24's card should name `list`, `asked`, `withdrawn` and `answered`; D29's card's `tree(s) -> Tree`
+  and `give(s, GivenFile)` differ from what was built (K7's hand-back).
