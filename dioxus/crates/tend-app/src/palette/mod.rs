@@ -315,7 +315,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
             Does::Press(press) => {
                 let Some(actions) = actions.clone() else { return };
                 spawn(async move {
-                    run(actions.as_ref(), &press, &mut |now| match now {
+                    run(actions.invoke(&press.action, &press.input), &mut |now| match now {
                         Pressing::Ready => on_close.call(()),
                         Pressing::Refused(why) => refused.set(Some(why)),
                         Pressing::Busy => refused.set(None),
