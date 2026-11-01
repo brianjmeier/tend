@@ -48,7 +48,7 @@ fn github_lists_an_unreviewed_pr(garden: &Garden) {
         "viewer": { "login": "tend-agent" },
         "repository": { "pullRequest": {
             "number": 1, "title": "PR 1", "url": "https://github.com/o/r/pull/1",
-            "author": { "__typename": "User", "login": "brian" },
+            "author": { "__typename": "User", "login": "brian" }, "authorAssociation": "MEMBER", "isCrossRepository": false,
             "headRefOid": head(1), "headRefName": "brian/pr-1", "baseRefName": "main", "baseRefOid": head(0),
             "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null,
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
@@ -58,6 +58,12 @@ fn github_lists_an_unreviewed_pr(garden: &Garden) {
     } }));
     garden.world().http.respond(Method::Post, GRAPHQL, Ok(list));
     garden.world().http.respond(Method::Post, GRAPHQL, Ok(detail));
+}
+
+/// Places PR 1 of `o/r` in the Lander's garden, as Home's GitHub Tendy does (T3's `pr.place`).
+fn placed_here(garden: &Garden) {
+    let home = garden.wear(&ScarfId::from_static("reviewer")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    block_on(pr::place(&home, "o/r", &GardenId::from_static("garden"), &[1], &[])).unwrap_or_else(|answer| panic!("{answer:?}"));
 }
 
 fn garden() -> Garden {
@@ -132,6 +138,7 @@ fn edge_lander_hands_a_prs_self_review_once_by_its_own_hand_across_d24s_restart(
     let garden = garden();
     garden.choose(setting("github.token"), json!("t0ken"));
     garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    placed_here(&garden);
     for role in ["reviewer", "builder"] {
         garden.bind(GardenId::from_static("garden"), RoleName::from_static(role), ScarfId::from_static(role));
     }
@@ -159,6 +166,7 @@ fn edge_lander_a_self_review_its_receiver_refused_is_handed_again_on_d24s_next_t
     );
     garden.choose(setting("github.token"), json!("t0ken"));
     garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    placed_here(&garden);
     garden.bind(GardenId::from_static("garden"), pr::brief::REVIEWER, ScarfId::from_static("reads-nothing"));
     let lander = tendy(&garden);
     github_lists_an_unreviewed_pr(&garden);

@@ -1,9 +1,12 @@
-//! The Lander, the code Tendy that wears a garden's PR rules. Each tick it reads every managed
-//! repository's open PRs one item at a time and, for each: lands one that meets every gate, in the
-//! person's working hours; asks the Reviewer for its self-review once, as it opens; and hands what
-//! it owes to the Builder, once per set of obligations. A Builder that stalls on a fix climbs the
+//! The Lander, the code Tendy that wears a garden's PR rules. Each tick it reads the open PRs of
+//! every managed repository with PRs placed in its own garden (T3's `pr.placed`), one item at a
+//! time, and acts on those placed PRs alone, and only on a trusted one (`pr::trusted`): lands one that meets every gate, in the person's
+//! working hours; asks the Reviewer for its self-review once, as it opens; hands what it owes to
+//! the Builder, once per set of obligations; and tells the Builder fixing a stacked PR to restack,
+//! bottom-up, once per head the PR below moves to. A Builder that stalls on a fix climbs the
 //! unblock ladder: a retry hands the fix again, a give-back lets the next tick hand it afresh.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use github::{Item, PrFacts, PullsQuery};
@@ -13,11 +16,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tend_sdk::wire::{TemplateId, WorkState};
 use tend_sdk::world::CommitId;
-use tend_sdk::{Answer, BoxFuture, Brief, Cx, Event, EventKind, Outcome, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, ToolId, Work};
+use tend_sdk::{
+    Answer, BoxFuture, Brief, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, ToolId, Work,
+};
 use unblock::{Holder, ItemId, Rung, StuckReason, WorkRef};
 
 const REVIEWED: &str = "reviewed:";
 const FIXING: &str = "fixing:";
+const RESTACKED: &str = "restacked:";
 
 /// The fix handed to a Builder: what it owed, who it reached, at which head, with which brief.
 #[derive(Serialize, Deserialize)]
@@ -52,26 +58,26 @@ async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Optio
 }
 
 /// What one PR's tick does; an error troubles this PR alone.
-async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: PrFacts) -> Result<(), String> {
-    if pr::gates(&pr, rulings).land.is_empty() {
+async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrFacts) -> Result<(), String> {
+    if pr::gates(pr, rulings).land.is_empty() {
         return match working {
             true => pr::merge(cx, &at, MergeHow::Squash).await.into_done().map(drop).map_err(|answer| format!("it did not land: {}", why(&answer))),
             false => Ok(()),
         };
     }
     if cx.store().get(&key(REVIEWED, &at)).is_none() {
-        hand(cx, REVIEWER, &at, brief::review(&at, &pr, &Round::Open)).await?;
-        let _ = cx.store().put(&key(REVIEWED, &at), json!(pr.head));
+        hand(cx, REVIEWER, &at, brief::review(&at, pr, &Round::Open)).await?;
+        let _ = cx.store().put(&key(REVIEWED, &at), json!(&pr.head));
     }
-    let owed = pr::owes(&pr, &Standing::default(), rulings);
+    let owed = pr::owes(pr, &Standing::default(), rulings);
     let owes: Vec<String> = owed.fix.iter().map(|owes| owes.id.clone()).collect();
     let handed: Option<Fixing> = cx.store().get(&key(FIXING, &at)).and_then(|kept| serde_json::from_value(kept).ok());
     if owes.is_empty() || handed.is_some_and(|handed| handed.owes == owes) {
         return Ok(());
     }
-    let fix = brief::fix(&at, &pr, &owed);
+    let fix = brief::fix(&at, pr, &owed);
     let session = hand(cx, BUILDER, &at, fix.clone()).await?;
-    let _ = cx.store().put(&key(FIXING, &at), json!(Fixing { at: at.clone(), owes, session, head: pr.head, brief: fix.text }));
+    let _ = cx.store().put(&key(FIXING, &at), json!(Fixing { at: at.clone(), owes, session, head: pr.head.clone(), brief: fix.text }));
     Ok(())
 }
 
@@ -85,7 +91,14 @@ async fn land(cx: &Cx) -> Outcome {
         Err(refusal) => return Outcome::Failed(refusal),
     };
     for repo in &rulings.repositories {
-        let Some((owner, name)) = repo.split_once('/') else { continue };
+        let placed = match pr::placed(cx, repo).await {
+            Ok(placed) => placed,
+            Err(answer) => {
+                tracing::warn!("lander: {repo}'s placements were not read: {}", why(&answer));
+                continue;
+            }
+        };
+        let Some((owner, name)) = repo.split_once('/').filter(|_| !placed.is_empty()) else { continue };
         let items = match github::pulls(cx, PullsQuery { owner: owner.to_owned(), repo: name.to_owned() }).await {
             Ok(items) => items,
             Err(answer) => {
@@ -93,21 +106,65 @@ async fn land(cx: &Cx) -> Outcome {
                 continue;
             }
         };
+        let mut read = Vec::new();
         for item in items {
-            let (at, pr) = match item {
-                Item::Read { facts, .. } => (PrRef { repo: repo.clone(), number: facts.number }, facts),
-                Item::Failed { number, fault } => {
-                    tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}");
-                    continue;
-                }
-            };
-            let number = at.number;
-            if let Err(trouble) = tend_one(cx, &rulings, working, at, pr).await {
-                tracing::warn!("lander: {repo}#{number}: {trouble}");
+            match item {
+                Item::Read { facts, .. } => read.push(facts),
+                Item::Failed { number, fault } => tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}"),
             }
         }
+        for pr in read.iter().filter(|pr| placed.contains(&pr.number) && pr::trusted(pr)) {
+            let at = PrRef { repo: repo.clone(), number: pr.number };
+            if let Err(trouble) = tend_one(cx, &rulings, working, at, pr).await {
+                tracing::warn!("lander: {repo}#{}: {trouble}", pr.number);
+            }
+        }
+        restack(cx, repo, &read, &placed).await;
     }
     Outcome::Settled
+}
+
+/// How many PRs `pr` is stacked on, counting down to one on no open PR's branch.
+fn depth(pr: &PrFacts, below: &BTreeMap<&str, &PrFacts>) -> usize {
+    let mut at = pr;
+    let mut depth = 0;
+    while let Some(next) = below.get(at.base_ref.as_str()).filter(|_| depth < below.len()) {
+        at = next;
+        depth += 1;
+    }
+    depth
+}
+
+/// Tells the Builder fixing each placed stacked PR when the PR below it moved, lowest first, once
+/// per head. A Builder that is gone drops its fix, so the next tick hands it afresh; the rest of
+/// the pass goes on.
+async fn restack(cx: &Cx, repo: &str, prs: &[PrFacts], placed: &[u64]) {
+    let by_branch: BTreeMap<&str, &PrFacts> = prs.iter().map(|pr| (pr.head_ref.as_str(), pr)).collect();
+    let mut stacked: Vec<(&PrFacts, &PrFacts)> =
+        prs.iter().filter(|pr| placed.contains(&pr.number)).filter_map(|pr| Some((pr, *by_branch.get(pr.base_ref.as_str())?))).collect();
+    stacked.sort_by_key(|(upper, _)| depth(upper, &by_branch));
+    for (upper, lower) in stacked {
+        let at = PrRef { repo: repo.to_owned(), number: upper.number };
+        let told = key(RESTACKED, &at);
+        let seen = cx.store().get(&told);
+        if seen.is_none() || seen == Some(json!(lower.head)) {
+            let _ = cx.store().put(&told, json!(lower.head));
+            continue;
+        }
+        let fixing: Option<Fixing> = cx.store().get(&key(FIXING, &at)).and_then(|kept| serde_json::from_value(kept).ok());
+        let Some(session) = fixing.and_then(|fixing| fixing.session) else { continue };
+        let body = format!("PR {repo}#{} moved to {}: rebase {repo}#{} onto it.", lower.number, lower.head, upper.number);
+        match cx.mail(session.clone(), body).await {
+            Answer::Done(_) => {
+                let _ = cx.store().put(&told, json!(lower.head));
+            }
+            Answer::Refused(Refusal { kind: RefusalKind::Gone | RefusalKind::Unknown { .. }, why }) => {
+                tracing::warn!("lander: {repo}#{}: {session} is gone ({why}); its fix is dropped", upper.number);
+                let _ = cx.store().remove(&key(FIXING, &at));
+            }
+            other => tracing::warn!("lander: {repo}#{}: the restack was not told: {}", upper.number, why(&other)),
+        }
+    }
 }
 
 /// A Builder working a fix stalled: one rung of the unblock ladder. A Builder the daemon stopped
@@ -176,9 +233,10 @@ impl Rule for LanderRule {
     }
 }
 
-const TOOLS: [ToolId; 6] = [
+const TOOLS: [ToolId; 7] = [
     ToolId::from_static("hours.now"),
     ToolId::from_static("github.pulls"),
+    ToolId::from_static("pr.placed"),
     ToolId::from_static("pr.merge"),
     ToolId::from_static("pr.gates"),
     ToolId::from_static("pr.owes"),

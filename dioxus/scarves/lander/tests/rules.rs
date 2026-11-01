@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use futures::executor::block_on;
@@ -8,7 +9,7 @@ use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::{ActionId, WorkState};
 use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
-use tend_sdk::{Cx, Event, GardenId, Hand, Outcome, RoleName, ScarfId, SessionId, SettingId};
+use tend_sdk::{Cx, Event, GardenId, Hand, MachineId, Outcome, RoleName, RosterEntry, ScarfId, SessionId, SettingId};
 
 const GRAPHQL: &str = "https://api.github.com/graphql";
 const HERE: GardenId = GardenId::from_static("garden");
@@ -17,8 +18,12 @@ fn ok(status: u16, body: Value) -> HttpResponse {
     HttpResponse { status, headers: Vec::new(), body: Bytes::from(body.to_string()) }
 }
 
-fn head(n: u64) -> String {
-    format!("{n:0>40}")
+fn head(n: u64, version: u32) -> String {
+    format!("{n:0>20}{version:0>20}")
+}
+
+fn branch(n: u64) -> String {
+    format!("brian/pr-{n}")
 }
 
 /// One open PR as GitHub shows it.
@@ -28,24 +33,31 @@ struct Pr {
     approved: bool,
     ci: &'static str,
     mergeable: &'static str,
+    /// The PR whose branch it is stacked on, if any.
+    base: Option<u64>,
+    version: u32,
+    /// The head lives on a fork.
+    fork: bool,
+    /// How GitHub ties the author to the repository.
+    association: &'static str,
 }
 
 fn red(n: u64) -> Pr {
-    Pr { n, approved: false, ci: "FAILURE", mergeable: "MERGEABLE" }
+    Pr { n, approved: false, ci: "FAILURE", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER" }
 }
 
 fn landable(n: u64) -> Pr {
-    Pr { n, approved: true, ci: "SUCCESS", mergeable: "MERGEABLE" }
+    Pr { n, approved: true, ci: "SUCCESS", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER" }
 }
 
 fn detail(pr: &Pr) -> HttpResponse {
     let page = json!({ "hasPreviousPage": false, "startCursor": null });
-    let approval = json!({ "id": format!("R{}", pr.n), "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head(pr.n) } });
+    let approval = json!({ "id": format!("R{}", pr.n), "author": { "__typename": "User", "login": "ana" }, "state": "APPROVED", "body": "", "commit": { "oid": head(pr.n, pr.version) } });
     let reviews: Vec<Value> = pr.approved.then_some(approval).into_iter().collect();
     let pull = json!({
         "id": format!("PR_{}", pr.n), "number": pr.n, "title": format!("PR {}", pr.n), "url": format!("https://github.com/o/r/pull/{}", pr.n),
-        "author": { "__typename": "User", "login": "brian" }, "labels": { "nodes": [] },
-        "headRefOid": head(pr.n), "headRefName": format!("brian/pr-{}", pr.n), "baseRefName": "main", "baseRefOid": head(1000),
+        "author": { "__typename": "User", "login": "brian" }, "authorAssociation": pr.association, "isCrossRepository": pr.fork, "labels": { "nodes": [] },
+        "headRefOid": head(pr.n, pr.version), "headRefName": branch(pr.n), "baseRefName": pr.base.map_or_else(|| "main".to_owned(), branch), "baseRefOid": head(1000, 1),
         "isDraft": false, "mergeable": pr.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": pr.ci } } }] },
         "reviewRequests": { "nodes": [] }, "reviews": { "pageInfo": page, "nodes": reviews }, "timelineItems": { "pageInfo": page, "nodes": [] },
@@ -67,8 +79,8 @@ fn github_shows(garden: &Garden, prs: &[Option<Pr>]) {
         .iter()
         .enumerate()
         .map(|(at, pr)| {
-            let n = pr.as_ref().map_or(900 + at as u64, |pr| pr.n);
-            json!({ "number": n, "updatedAt": "2026-01-01T00:00:00Z", "headRefOid": head(n), "baseRefOid": head(1000), "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null, "commits": { "nodes": [] } })
+            let (n, version) = pr.as_ref().map_or((900 + at as u64, 1), |pr| (pr.n, pr.version));
+            json!({ "number": n, "updatedAt": "2026-01-01T00:00:00Z", "headRefOid": head(n, version), "baseRefOid": head(1000, 1), "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null, "commits": { "nodes": [] } })
         })
         .collect();
     let list = json!({ "data": { "rateLimit": { "cost": 1, "remaining": 4000, "resetAt": "2030-01-01T00:00:00Z" }, "repository": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": listed } } } });
@@ -82,16 +94,24 @@ fn github_shows(garden: &Garden, prs: &[Option<Pr>]) {
     }
 }
 
-/// A garden with the Lander, `o/r` managed, and a Builder and a Reviewer holding their roles.
+/// Places `prs` of `o/r` in `garden`, as Home's GitHub Tendy does.
+fn place(garden: &Garden, to: GardenId, prs: &[u64]) {
+    let home = garden.wear_as(&ScarfId::from_static("home"), Hand::Tend).unwrap();
+    block_on(pr::place(&home, "o/r", &to, prs, &[])).unwrap();
+}
+
+/// A garden with the Lander, `o/r` managed with PRs 7 and 8 placed in it, and a Builder and a
+/// Reviewer holding their roles.
 fn garden() -> (Garden, SessionId) {
     let builder = fixture::scarf("builder", &["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"], Vec::new());
     let reviewer = fixture::scarf("reviewer", &["pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_review"], Vec::new());
     let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
-    let garden = Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer]);
+    let garden = Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place"], Vec::new())]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("pr.repositories"), json!(["o/r"]));
     let fixer = garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
     garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
+    place(&garden, HERE, &[7, 8]);
     (garden, fixer)
 }
 
@@ -223,4 +243,102 @@ fn the_lander_offers_no_press_so_none_answers_an_empty_success() {
     assert_eq!(emit(&garden, pressed), Vec::<Outcome>::new(), "no rule of the Lander wakes on a press");
     let wakes: Vec<_> = scarf_lander::scarf().rules.iter().flat_map(|rule| rule.wakes_on().to_vec()).collect();
     assert!(!wakes.contains(&tend_sdk::EventKind::Pressed), "{wakes:?}");
+}
+
+#[test]
+fn a_pr_placed_in_no_garden_or_in_another_is_left_alone() {
+    let (garden, _) = garden();
+    github_shows(&garden, &[Some(red(9)), Some(landable(10))]);
+    tick(&garden);
+    assert!(handed(&garden).is_empty(), "PRs 9 and 10 are placed nowhere: {:?}", handed(&garden));
+    assert_eq!(merges(&garden), 0);
+
+    let (garden, _) = self::garden();
+    place(&garden, GardenId::from_static("elsewhere"), &[7]);
+    tick(&garden);
+
+    assert!(handed(&garden).is_empty(), "o/r's PRs are placed in another garden, whose Lander tends them");
+    assert!(garden.world().http.sent().is_empty(), "with nothing placed here, o/r is not read");
+}
+
+/// PR 2 stacked on PR 1, PR 3 stacked on PR 2, PRs 1 and 2 at head `version`; each owes a fix.
+fn stack(version: u32) -> [Option<Pr>; 3] {
+    [Some(Pr { version, ..red(1) }), Some(Pr { base: Some(1), version, ..red(2) }), Some(Pr { base: Some(2), ..red(3) })]
+}
+
+/// The garden of `garden()` with the stack placed and its Builder on the roster.
+fn stacked() -> (Garden, SessionId) {
+    let (garden, fixer) = garden();
+    place(&garden, HERE, &[1, 2, 3]);
+    garden.roster().put(RosterEntry {
+        id: fixer.clone(),
+        callsign: "fixer-callsign".to_owned(),
+        scarf: ScarfId::from_static("builder"),
+        garden: HERE,
+        host: MachineId::parse("mac").unwrap(),
+        worktree: None::<PathBuf>,
+        state: WorkState::Idle,
+        parent: None,
+    });
+    (garden, fixer)
+}
+
+#[test]
+fn the_builder_fixing_a_stacked_pr_is_told_to_restack_bottom_up_once_per_head_the_pr_below_moves_to() {
+    let (garden, fixer) = stacked();
+    let [a, b, c] = stack(1);
+    github_shows(&garden, &[c, b, a]);
+    tick(&garden);
+    assert!(garden.record().mails.is_empty(), "a stack seen for the first time is told nothing");
+
+    for _ in 0..2 {
+        let [a, b, c] = stack(2);
+        github_shows(&garden, &[c, b, a]);
+        tick(&garden);
+    }
+
+    let mails: Vec<String> = garden.record().mails.iter().map(|mail| mail.body.clone()).collect();
+    assert_eq!(
+        mails,
+        vec![format!("PR o/r#1 moved to {}: rebase o/r#2 onto it.", head(1, 2)), format!("PR o/r#2 moved to {}: rebase o/r#3 onto it.", head(2, 2))]
+    );
+    assert!(garden.record().mails.iter().all(|mail| mail.to == fixer));
+}
+
+// traces: S3 test "A tick whose state names a session that is gone gets Gone for that item, drops the reference and finishes the pass (report 145)"
+#[test]
+fn a_restack_for_a_builder_that_is_gone_drops_its_fix_and_the_pass_goes_on() {
+    let (garden, fixer) = stacked();
+    let [a, b, c] = stack(1);
+    github_shows(&garden, &[c, b, a]);
+    tick(&garden);
+    garden.roster().remove(&fixer);
+    let [a, b, c] = stack(2);
+    github_shows(&garden, &[c, b, a]);
+
+    assert_eq!(tick(&garden), vec![Outcome::Settled]);
+
+    assert!(garden.record().mails.is_empty(), "the garden refused both mails Gone");
+    let kept = lander(&garden).store().keys();
+    let fixing: Vec<&String> = kept.iter().filter(|key| key.starts_with("fixing:")).collect();
+    assert_eq!(fixing, vec!["fixing:o/r#1"], "PRs 2 and 3 were both tried and their fixes dropped, so the next tick hands them afresh");
+}
+
+// traces: S6 keep "Only a trusted PR reaches an agent"
+#[test]
+fn a_placed_pr_from_a_fork_or_by_a_contributor_reaches_no_agent_and_never_lands() {
+    let (garden, _) = garden();
+    place(&garden, HERE, &[7, 8, 9]);
+    let fork = Pr { fork: true, association: "OWNER", ..landable(7) };
+    let outsider = Pr { association: "CONTRIBUTOR", ..red(8) };
+    github_shows(&garden, &[Some(fork), Some(outsider), Some(red(9))]);
+
+    assert_eq!(tick(&garden), vec![Outcome::Settled]);
+
+    assert_eq!(
+        handed(&garden),
+        vec![(REVIEWER, "o/r#9".to_owned()), (BUILDER, "o/r#9".to_owned())],
+        "only the member's PR reaches the Reviewer and the Builder"
+    );
+    assert_eq!(merges(&garden), 0, "a fork's PR is never landed by the Lander");
 }

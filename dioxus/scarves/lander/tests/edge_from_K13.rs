@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use futures::executor::block_on;
 use serde_json::{Value, json};
-use tend_sdk::testing::{FakeWorld, Garden};
+use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
-use tend_sdk::{At, Cx, Event, Outcome, RefusalKind, SettingId, ToolId};
+use tend_sdk::{At, Cx, Event, GardenId, Outcome, RefusalKind, ScarfId, SettingId, ToolId};
 
 const GRAPHQL: &str = "https://api.github.com/graphql";
 const MERGE: &str = "https://api.github.com/repos/o/r/pulls/7/merge";
@@ -46,7 +46,7 @@ fn detail() -> HttpResponse {
     let start = |nodes: Value| json!({ "pageInfo": { "hasPreviousPage": false, "startCursor": null }, "nodes": nodes });
     let pull = json!({
         "id": "PR_node7", "number": 7, "title": "PR 7", "url": "https://github.com/o/r/pull/7",
-        "author": { "__typename": "User", "login": "brian" }, "labels": { "nodes": [] },
+        "author": { "__typename": "User", "login": "brian" }, "authorAssociation": "MEMBER", "isCrossRepository": false, "labels": { "nodes": [] },
         "headRefOid": HEAD, "headRefName": "brian/pr-7", "baseRefName": "main", "baseRefOid": "base000000000000000000000000000000000001",
         "isDraft": false, "mergeable": "MERGEABLE", "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": "SUCCESS" } } }] },
@@ -69,9 +69,12 @@ fn github_shows_a_ready_pr(world: &FakeWorld) {
 }
 
 fn garden() -> Garden {
-    let garden = Garden::new(vec![tool_hours::toolset(), pr::toolset(), unblock::toolset()], vec![scarf_lander::scarf()]);
+    let home = fixture::scarf("home", &["pr.place"], Vec::new());
+    let garden = Garden::new(vec![tool_hours::toolset(), pr::toolset(), unblock::toolset()], vec![scarf_lander::scarf(), home]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("pr.repositories"), json!(["o/r"]));
+    let home = garden.wear(&ScarfId::from_static("home")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    block_on(pr::place(&home, "o/r", &GardenId::from_static("garden"), &[7], &[])).unwrap_or_else(|answer| panic!("{answer:?}"));
     garden
 }
 
