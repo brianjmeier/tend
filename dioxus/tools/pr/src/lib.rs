@@ -5,6 +5,7 @@
 //! with these verbs added, so every verb's GitHub call is charged to its one budget: a root lists
 //! this toolset in place of T2's.
 
+pub mod brief;
 mod owed;
 mod report;
 mod rulings;

@@ -7,8 +7,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::Method;
-use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Schema, TOOL_DEADLINE, Tool, ToolId};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Report, Schema, TOOL_DEADLINE, Tool, ToolId, Work};
 
+use crate::brief;
 use crate::report::{Filed, ReportIn, outcomes};
 use crate::{
     BODY_AT_MOST, Edit, FindQuery, FixOutcome, Gate, MergeHow, PrRef, PrState, ReviewOutcome, Rulings, Standing, Verdict, clip, gates, owes, reviewer_source,
@@ -467,6 +468,15 @@ fn report<O: DeserializeOwned + Serialize>(cx: &Cx, rulings: &Rulings, verb: &st
     })
 }
 
+/// A review that holds hands its findings to the Builder on the PR's row, by role: the Reviewer
+/// never picks the session.
+async fn held(cx: &Cx, input: Value, done: Done) -> Result<Done, Answer> {
+    let Ok(ReportIn { pr, outcome: ReviewOutcome::Holds, why }) = serde_json::from_value::<ReportIn<ReviewOutcome>>(input) else { return Ok(done) };
+    let work = Work { title: format!("Findings on {}#{}", pr.repo, pr.number), brief: brief::findings(&pr), report: Some(Report::new(why)) };
+    cx.hand_off(cx.caller().garden.clone(), brief::BUILDER, work).await.into_done()?;
+    Ok(done.with("findingsTo", brief::BUILDER.as_str()))
+}
+
 async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
     let rulings = Rulings::read(cx)?;
     let client = github::client(cx);
@@ -525,7 +535,7 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.claim" => claim(cx, &rulings, input),
         "pr.progress" => progress(cx, &rulings, &client, input).await,
         "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
-        "pr.report_review" => report::<ReviewOutcome>(cx, &rulings, verb, input),
+        "pr.report_review" => held(cx, input.clone(), report::<ReviewOutcome>(cx, &rulings, verb, input)?).await,
         "pr.owes" => {
             let OwesIn { pr, standing } = parse(verb, input)?;
             let pr = scope(&rulings, &pr)?;

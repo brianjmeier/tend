@@ -45,7 +45,7 @@ fn file(cx: &Cx, verb: &str, outcome: &str) -> Answer {
 #[test]
 fn each_report_verb_offers_only_the_outcomes_its_work_files() {
     assert_eq!(outcomes("pr.report_fix"), json!(["pushed", "ready", "blocked", "question", "nothing", "failed"]));
-    assert_eq!(outcomes("pr.report_review"), json!(["reviewed", "question", "nothing", "failed"]));
+    assert_eq!(outcomes("pr.report_review"), json!(["reviewed", "holds", "question", "nothing", "failed"]));
 }
 
 // traces: T3 keep "a mismatched outcome is refused naming the ones it takes"

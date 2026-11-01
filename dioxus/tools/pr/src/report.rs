@@ -21,6 +21,8 @@ pub enum FixOutcome {
 #[serde(rename_all = "camelCase")]
 pub enum ReviewOutcome {
     Reviewed,
+    /// It holds: `why` gives the reason and the findings, which go to the PR's Builder.
+    Holds,
     Question,
     Nothing,
     Failed,
@@ -47,6 +49,6 @@ pub(crate) struct Filed {
 pub(crate) fn outcomes(verb: &str) -> Value {
     match verb {
         "pr.report_fix" => json!(["pushed", "ready", "blocked", "question", "nothing", "failed"]),
-        _ => json!(["reviewed", "question", "nothing", "failed"]),
+        _ => json!(["reviewed", "holds", "question", "nothing", "failed"]),
     }
 }
