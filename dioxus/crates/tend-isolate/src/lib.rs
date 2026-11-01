@@ -5,12 +5,13 @@
 //! gate and call, so the code is judged like the session's own calls. The shim (`shim.js`, F10) is
 //! the only Tend JS.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use futures::channel::oneshot;
-use futures::future::BoxFuture;
+use futures::future::{self, BoxFuture};
 use futures::stream::FuturesUnordered;
 use futures::{FutureExt, StreamExt};
 use rquickjs::context::intrinsic::{Eval, Json, MapSet, Promise, Proxy, RegExp, RegExpCompiler, TypedArrays, WeakRef};
@@ -61,16 +62,33 @@ impl Source {
             }),
         }
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// An `agent()` call's place in its run: the first the code makes is step 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StepId(pub u32);
 
-/// How the code reaches Tend; it reports through this and nothing else.
+/// What one `agent()` asks for: the scarf its Tendy wears, its brief, and, when the script names
+/// them, the model it runs on and the schema its answer takes; and the earlier steps it waited on,
+/// those whose answers the code heard just before it made this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentCall {
+    pub scarf: ScarfId,
+    pub brief: Brief,
+    pub model: Option<String>,
+    pub schema: Option<Value>,
+    pub after: Vec<StepId>,
+}
+
+/// How the code reaches Tend; it reports through this and nothing else. Each call is made as the
+/// code sends it, in order, before the run reads the next message.
 pub trait IsolateApi: Send + Sync {
     fn call(&self, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
-    fn agent(&self, step: StepId, scarf: ScarfId, brief: Brief) -> BoxFuture<'_, Answer>;
+    fn agent(&self, step: StepId, call: AgentCall) -> BoxFuture<'_, Answer>;
     fn phase(&self, name: &str);
 }
 
@@ -94,9 +112,36 @@ pub enum IsolateAnswer {
 #[serde(tag = "t", rename_all = "camelCase")]
 enum Said {
     Call { id: u64, tool: String, input: Value },
-    Agent { id: u64, scarf: String, brief: String },
+    Agent { id: u64, scarf: String, brief: String, model: Option<String>, schema: Option<Value>, heard: usize },
     Phase { name: String },
     Done { ok: bool, value: Option<Value>, message: Option<String> },
+}
+
+/// Which steps each step waited on, read from the order the code heard their answers in.
+#[derive(Default)]
+struct Order {
+    /// Each `agent()` message's step.
+    steps: BTreeMap<u64, StepId>,
+    /// Steps in the order their answers were handed to the code.
+    replied: Vec<StepId>,
+    /// How many answers the last step made after a new one was heard had heard, and the steps it
+    /// waited on.
+    seen: usize,
+    waited: Vec<StepId>,
+}
+
+impl Order {
+    /// The steps a step made having heard `heard` answers waited on: those heard since the last
+    /// step that heard a new one, else the steps that one waited on (it is that one's sibling).
+    fn after(&mut self, heard: usize) -> Vec<StepId> {
+        let heard = heard.min(self.replied.len());
+        if heard > self.seen {
+            self.waited = self.replied[self.seen..heard].to_vec();
+            self.waited.sort();
+            self.seen = heard;
+        }
+        self.waited.clone()
+    }
 }
 
 /// What a run's engine and Tend share: the messages the code sent that Tend has not read, the time
@@ -328,9 +373,17 @@ impl Isolate {
         };
         let mut calls = FuturesUnordered::new();
         let (mut made, mut steps) = (0, 0);
+        let mut order = Order::default();
         loop {
             for line in sent {
-                let (id, answer): (u64, BoxFuture<'static, Answer>) = match serde_json::from_str::<Said>(&line) {
+                let said = serde_json::from_str::<Said>(&line);
+                if let Ok(Said::Call { .. } | Said::Agent { .. }) = said {
+                    made += 1;
+                    if made > CALLS {
+                        return IsolateAnswer::Cut(format!("the run made more than {CALLS} calls"));
+                    }
+                }
+                let (id, answer): (u64, BoxFuture<'_, Answer>) = match said {
                     Err(_) => return IsolateAnswer::Crashed("the run said something Tend cannot read".to_owned()),
                     Ok(Said::Done { ok: true, value, .. }) => return IsolateAnswer::Returned(value.unwrap_or(Value::Null)),
                     Ok(Said::Done { ok: false, message, .. }) => return cut_or(message.unwrap_or_default(), IsolateAnswer::Threw),
@@ -338,45 +391,30 @@ impl Isolate {
                         api.phase(&name);
                         continue;
                     }
-                    Ok(Said::Call { id, tool, input }) => (id, call(api.clone(), tool, input)),
-                    Ok(Said::Agent { id, scarf, brief }) => {
+                    Ok(Said::Call { id, tool, input }) => match tool.parse::<ToolId>() {
+                        Ok(tool) => (id, api.call(&tool, input)),
+                        Err(error) => (id, future::ready(refused(RefusalKind::Invalid, error.to_string())).boxed()),
+                    },
+                    Ok(Said::Agent { id, scarf, brief, model, schema, heard }) => {
                         steps += 1;
-                        (id, agent(api.clone(), StepId(steps), scarf, brief))
+                        order.steps.insert(id, StepId(steps));
+                        let after = order.after(heard);
+                        match scarf.parse::<ScarfId>() {
+                            Ok(scarf) => (id, api.agent(StepId(steps), AgentCall { scarf, brief: Brief::new(brief), model, schema, after })),
+                            Err(error) => (id, future::ready(refused(RefusalKind::Invalid, error.to_string())).boxed()),
+                        }
                     }
                 };
-                made += 1;
-                if made > CALLS {
-                    return IsolateAnswer::Cut(format!("the run made more than {CALLS} calls"));
-                }
                 calls.push(answer.map(move |answer| (id, answer)));
             }
             let Some((id, answer)) = calls.next().await else {
                 return IsolateAnswer::Cut("the run waits on nothing that can answer it".to_owned());
             };
+            order.replied.extend(order.steps.get(&id));
             sent = match engine.answer(json!({ "id": id, "answer": answer }).to_string()).await {
                 Ok(sent) => sent,
                 Err(end) => return end,
             };
         }
     }
-}
-
-fn call(api: Arc<dyn IsolateApi>, tool: String, input: Value) -> BoxFuture<'static, Answer> {
-    async move {
-        match tool.parse::<ToolId>() {
-            Ok(tool) => api.call(&tool, input).await,
-            Err(error) => refused(RefusalKind::Invalid, error.to_string()),
-        }
-    }
-    .boxed()
-}
-
-fn agent(api: Arc<dyn IsolateApi>, step: StepId, scarf: String, brief: String) -> BoxFuture<'static, Answer> {
-    async move {
-        match scarf.parse::<ScarfId>() {
-            Ok(scarf) => api.agent(step, scarf, Brief::new(brief)).await,
-            Err(error) => refused(RefusalKind::Invalid, error.to_string()),
-        }
-    }
-    .boxed()
 }

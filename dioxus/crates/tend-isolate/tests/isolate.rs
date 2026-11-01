@@ -8,10 +8,10 @@ use std::time::Duration;
 use futures::channel::oneshot;
 use futures::{FutureExt, poll};
 use serde_json::{Value, json};
-use tend_isolate::{BUSY, CALLS, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, SENT_BYTES, SOURCE_BYTES, Source, StepId};
+use tend_isolate::{AgentCall, BUSY, CALLS, Isolate, IsolateAnswer, IsolateApi, LINE_BYTES, SENT_BYTES, SOURCE_BYTES, Source, StepId};
 use tend_sdk::testing::{FakeLookup, FakeRoster};
 use tend_sdk::world::{At, Clock, FakeWorld, Instant, ManualClock};
-use tend_sdk::{Answer, BoxFuture, Brief, Done, GardenId, MachineId, RefusalKind, RosterEntry, ScarfId, SessionId, ToolId, WorkState};
+use tend_sdk::{Answer, BoxFuture, Done, GardenId, MachineId, RefusalKind, RosterEntry, ScarfId, SessionId, ToolId, WorkState};
 
 /// Every call the code made, in order, and the `agent()` answer a test holds back.
 #[derive(Default)]
@@ -26,8 +26,11 @@ impl IsolateApi for Recorded {
         futures::future::ready(Answer::Done(Done::new("tool", tool.as_str()))).boxed()
     }
 
-    fn agent(&self, step: StepId, scarf: ScarfId, brief: Brief) -> BoxFuture<'_, Answer> {
-        self.calls.lock().unwrap().push(format!("agent {} {scarf} {}", step.0, brief.text));
+    fn agent(&self, step: StepId, call: AgentCall) -> BoxFuture<'_, Answer> {
+        let AgentCall { scarf, brief, model, schema, after } = call;
+        let after = (!after.is_empty()).then(|| format!(" after {:?}", after.iter().map(|step| step.0).collect::<Vec<_>>()));
+        let named: String = [model.map(|m| format!(" model {m}")), schema.map(|s| format!(" schema {s}")), after].into_iter().flatten().collect();
+        self.calls.lock().unwrap().push(format!("agent {} {scarf} {}{named}", step.0, brief.text));
         let held = self.held.lock().unwrap().take();
         async move {
             match held {
@@ -111,6 +114,39 @@ async fn a_tiny_workflow_runs_its_steps_phases_tool_calls_and_pipeline_through_i
 
     assert_eq!(answer, IsolateAnswer::Returned(json!({ "sum": 30, "tool": "hours.now" })));
     assert_eq!(w.api.calls(), ["phase build", "agent 1 builder write it", "agent 2 reviewer read it", r#"call hours.now {"zone":"UTC"}"#]);
+}
+
+#[tokio::test]
+async fn an_agent_steps_model_and_answer_schema_reach_isolate_api_with_it() {
+    let w = world();
+
+    run(&w, "await agent({ scarf: 'builder', brief: 'sum it', model: 'deepseek/flash', schema: { type: 'object', required: ['total'] } })").await;
+
+    assert_eq!(w.api.calls(), [r#"agent 1 builder sum it model deepseek/flash schema {"type":"object","required":["total"]}"#]);
+}
+
+#[tokio::test]
+async fn a_step_waits_on_the_steps_whose_answers_the_code_heard_before_making_it_however_soon_they_answered() {
+    let w = world();
+    let script = r#"
+        const first = agent({ scarf: "builder", brief: "part 1" });
+        await parallel(() => first, () => agent({ scarf: "builder", brief: "part 2" }));
+        await parallel(() => agent({ scarf: "reviewer", brief: "join" }), () => agent({ scarf: "reviewer", brief: "also join" }));
+        await agent({ scarf: "reviewer", brief: "last" });
+    "#;
+
+    run(&w, script).await;
+
+    assert_eq!(
+        w.api.calls(),
+        [
+            "agent 1 builder part 1",
+            "agent 2 builder part 2",
+            "agent 3 reviewer join after [1, 2]",
+            "agent 4 reviewer also join after [1, 2]",
+            "agent 5 reviewer last after [3, 4]"
+        ]
+    );
 }
 
 #[tokio::test]

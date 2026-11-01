@@ -120,6 +120,7 @@ tend-turns = { path = "crates/tend-turns" }
 tend-update = { path = "crates/tend-update" }
 tend-view = { path = "crates/tend-view" }
 tend-wire = { path = "crates/tend-wire" }
+tend-workflows = { path = "crates/tend-workflows" }
 tend-worktrees = { path = "crates/tend-worktrees" }
 tickets = { path = "tools/tickets" }
 unblock = { path = "tools/unblock" }

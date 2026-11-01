@@ -7355,6 +7355,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-workflows"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tend-isolate",
+ "tend-sdk",
+ "tend-state",
+ "tend-wire",
+ "tokio",
+]
+
+[[package]]
 name = "tend-worktrees"
 version = "0.0.0"
 dependencies = [

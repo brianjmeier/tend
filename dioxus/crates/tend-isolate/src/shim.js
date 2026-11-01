@@ -16,10 +16,11 @@
   };
   const pending = create(null);
   let next = 0;
+  let heard = 0;
   const ask = (message) => new PromiseOf((resolve, reject) => {
     next += 1;
     message.id = next;
-    pending[next] = { resolve, reject };
+    pending[next] = { resolve, reject, step: message.t === "agent" };
     send(stringify(message));
   });
   const settle = (line) => {
@@ -27,12 +28,20 @@
     const waiting = pending[reply.id];
     if (waiting === undefined) return;
     delete pending[reply.id];
+    if (waiting.step) heard += 1;
     const answer = reply.answer;
     if (answer.done !== undefined) waiting.resolve(answer.done);
     else if (answer.refused !== undefined) waiting.reject(new ErrorOf(answer.refused.why));
     else waiting.reject(new ErrorOf("queued: it waits for " + answer.queued.waitsFor));
   };
-  const agent = (step) => ask({ t: "agent", scarf: StringOf(step.scarf), brief: StringOf(step.brief) });
+  const agent = (step) => ask({
+    t: "agent",
+    scarf: StringOf(step.scarf),
+    brief: StringOf(step.brief),
+    model: step.model === undefined ? null : StringOf(step.model),
+    schema: step.schema === undefined ? null : step.schema,
+    heard,
+  });
   const call = (tool, input) => ask({ t: "call", tool: StringOf(tool), input: input === undefined ? {} : input });
   const phase = (name) => { send(stringify({ t: "phase", name: StringOf(name) })) };
   const parallel = (...thunks) => PromiseOf.all(thunks.map((thunk) => thunk()));

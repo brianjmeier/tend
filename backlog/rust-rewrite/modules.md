@@ -1845,7 +1845,7 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 
 - `crates/tend-workflows` · depends on D30, D1
 - Owner: K11 · reviewed by K3, K8
-- Adapters and fakes: Fake isolate scripts from D30; `tend_sdk::testing::Garden` for `Cx::start`; D1 on temp dirs for the journal; the view of a fixture script matches its `meta` before it runs and its run after. One integrated lane runs a real tiny deterministic script on flake Bun.
+- Adapters and fakes: Real scripts in D30's embedded engine (no process is spawned, so no separate lane); `tend_sdk::testing::Garden` for `Cx::start_once`; D1 on in-memory files for the journal; the view of a fixture script matches its `meta` before it runs and its run after.
 - Ports: None: rebuilt, nothing ported from today's workflows; Claude Code's workflow script shape is the reference · rows rebuild-workflows
 - Must keep: A step's journal key is a content key: a hash of the previous step's key, its brief, its scarf, its model choice, its answer schema and the versions. An edited script replays exactly up to its first changed step and runs the rest live.
 - Test: A run that dies after two of four steps is resumed by re-running the script: the two journalled steps answer from the journal and start no Tendy, the other two start once each.
