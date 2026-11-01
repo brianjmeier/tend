@@ -174,7 +174,7 @@ async fn a_page_fills_its_region_and_reads_back_as_its_text() {
     let s = bench.agent().await;
     let html = "<main><h1>Totals</h1> <p>Invoices are <b>up</b> 4%</p></main>".to_owned();
 
-    bench.boards.fill(&s, &region("card"), Fill::Html { page: page("totals"), html: html.clone() }).await;
+    bench.boards.fill(&s, &region("card"), Fill::Page { page: page("totals"), body: PageBody::Html(html.clone()) }).await;
 
     let board = bench.boards.read(&Subject::Agent(s.clone()));
     assert_eq!(board.drawn[0].view, View::Page(Page { session: s.clone(), page: page("totals") }));
@@ -186,7 +186,7 @@ async fn a_page_fills_its_region_and_reads_back_as_its_text() {
 async fn ending_the_session_frees_its_fills() {
     let bench = Bench::new().await;
     let s = bench.agent().await;
-    bench.boards.fill(&s, &region("card"), Fill::Markdown { page: page("plan"), markdown: "# Plan".to_owned() }).await;
+    bench.boards.fill(&s, &region("card"), Fill::Page { page: page("plan"), body: PageBody::Markdown("# Plan".to_owned()) }).await;
 
     bench.sessions.end(&s, EndReason::Reported("done".to_owned())).await;
 
@@ -201,10 +201,14 @@ async fn a_page_with_nothing_in_it_is_refused_and_a_board_never_comes_back_as_an
     let bench = Bench::new().await;
     let s = bench.agent().await;
 
-    let empty = bench.boards.fill(&s, &region("card"), Fill::Markdown { page: page("plan"), markdown: "  \n".to_owned() }).await;
-    assert_eq!(kind(&empty), RefusalKind::Invalid);
+    for blank in [PageBody::Markdown("  \n".to_owned()), PageBody::Html("<html><body><div class=\"card\"></div></body></html>".to_owned())] {
+        let empty = bench.boards.fill(&s, &region("card"), Fill::Page { page: page("plan"), body: blank }).await;
+        assert_eq!(kind(&empty), RefusalKind::Invalid);
+    }
+    let picture = Fill::Page { page: page("chart"), body: PageBody::Html("<svg viewBox=\"0 0 4 4\"><rect/></svg>".to_owned()) };
+    assert!(matches!(bench.boards.fill(&s, &region("card"), picture).await, Answer::Done(_)), "a page that holds only a picture draws it");
 
-    bench.boards.fill(&s, &region("card"), Fill::Markdown { page: page("plan"), markdown: "# Plan".to_owned() }).await;
+    bench.boards.fill(&s, &region("card"), Fill::Page { page: page("plan"), body: PageBody::Markdown("# Plan".to_owned()) }).await;
     assert_eq!(bench.boards.image(&Subject::Agent(s.clone())).await.unwrap(), Png(b"card: # Plan".to_vec()));
 
     let blank = Bench::drawing(true).await;
@@ -221,10 +225,11 @@ async fn each_board_keeps_one_filter_saved_by_the_daemon_whatever_its_pages() {
     let bench = Bench::new().await;
     let s = bench.agent().await;
     let board = Subject::Agent(s.clone());
-    let filter = |text: &str| Filter { text: text.to_owned(), clauses: BTreeMap::from([("state".to_owned(), vec!["open".to_owned()])]) };
+    let filter =
+        |text: &str| Filter { text: text.to_owned(), clauses: BTreeMap::from([("state".to_owned(), vec!["open".to_owned()])]), options: BTreeMap::new() };
 
     bench.boards.save_filter(&board, filter("invoices")).await;
-    bench.boards.fill(&s, &region("card"), Fill::Markdown { page: page("a"), markdown: "a".to_owned() }).await;
+    bench.boards.fill(&s, &region("card"), Fill::Page { page: page("a"), body: PageBody::Markdown("a".to_owned()) }).await;
     bench.boards.save_filter(&board, filter("refunds")).await;
     bench.boards.save_filter(&Subject::Home, filter("home")).await;
 

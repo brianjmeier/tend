@@ -4,32 +4,23 @@
 //! as an image through the page renderer, never an empty one. Who is looking at a board, and the one
 //! filter each board keeps, are here too.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::future::BoxFuture;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tend_sdk::{ScarfBook, SessionLookup, SessionRef};
-use tend_sessions::{Holding, SessionState, Sessions};
+use tend_sessions::{Holding, Refused, SessionState, Sessions};
 use tend_state::{Change, Doc, Key};
 use tend_templates::Templates;
 use tend_view::{Drawn, DrawnPage, PageBody};
-use tend_wire::next::{Answer, Done, Hand, Page, PageId, Refusal, RefusalKind, RegionId, SessionId, Source, Subject, View};
+use tend_wire::next::{Answer, Done, Hand, Page, Refusal, RefusalKind, RegionId, SessionId, Source, Subject, View};
+pub use tend_wire::next::{Fill, Filter};
 
 /// Which board: the subject it is opened on.
 pub type BoardRef = Subject;
 
 const FILLS: &str = "boards";
 const FILTERS: &str = "filters";
-
-/// What fills a region: a catalog view, or a page the session wrote.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum Fill {
-    View(View),
-    Html { page: PageId, html: String },
-    Markdown { page: PageId, markdown: String },
-}
 
 /// A board as it is filled now.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -71,6 +62,15 @@ fn words(body: &PageBody) -> String {
     }
 }
 
+/// Whether `body` would draw nothing: no words, and for HTML no image either (KI-25).
+fn is_blank(body: &PageBody) -> bool {
+    let pictured = |html: &str| {
+        let html = html.to_ascii_lowercase();
+        html.contains("<img") || html.contains("<svg")
+    };
+    words(body).trim().is_empty() && !matches!(body, PageBody::Html(html) if pictured(html))
+}
+
 /// A board drawn as a PNG image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Png(pub Vec<u8>);
@@ -84,14 +84,6 @@ pub trait Renderer: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
     pub hand: Hand,
-}
-
-/// The one filter a board keeps (KI-27): its search text and, per field, the values it keeps.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Filter {
-    pub text: String,
-    pub clauses: BTreeMap<String, Vec<String>>,
 }
 
 fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
@@ -166,7 +158,8 @@ impl Boards {
 
     /// Fills `region` of `s`'s own board with `f`, in place of what filled it. A region its
     /// template does not leave to it is refused naming the ones it may fill, and a page with nothing
-    /// in it is refused: it would render empty (KI-25).
+    /// in it is refused: it would render empty (KI-25). A page reaches a board only with its body,
+    /// so a page entry in a view is refused: it would name a page this board does not hold.
     pub async fn fill(&self, s: &SessionId, region: &RegionId, f: Fill) -> Answer {
         let Some(free) = self.free(s) else {
             return refused(RefusalKind::Gone, format!("{s} is not live, so it fills no board"));
@@ -175,10 +168,10 @@ impl Boards {
             let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
             return refused(RefusalKind::Invalid, format!("{s}'s board leaves {region} to its template; it may fill {}", names.join(", ")));
         }
-        if let Fill::Html { html: body, .. } | Fill::Markdown { markdown: body, .. } = &f
-            && body.trim().is_empty()
-        {
-            return refused(RefusalKind::Invalid, "the page has nothing in it, so it would render empty");
+        match &f {
+            Fill::View(View::Page(_)) => return refused(RefusalKind::Invalid, "a page is filled with its body, never as a view naming it"),
+            Fill::Page { body, .. } if is_blank(body) => return refused(RefusalKind::Invalid, "the page has nothing in it, so it would render empty"),
+            _ => {}
         }
         let Some(key) = fill_key(s, region) else {
             return refused(RefusalKind::Invalid, format!("{region} cannot be kept for {s}"));
@@ -195,7 +188,8 @@ impl Boards {
         }
         let held = self.sessions.get(&SessionRef::from(s)).is_some_and(|view| view.holdings.contains(&Holding::Fill(region.clone())));
         if !held && let Err(why) = self.sessions.hold(s, Holding::Fill(region.clone())).await {
-            return refused(RefusalKind::Gone, format!("{s} could not hold {region}: {why:?}"));
+            let kind = if matches!(why, Refused::Ended(_)) { RefusalKind::Gone } else { RefusalKind::Unreachable };
+            return refused(kind, format!("{s} could not hold {region}: {why:?}"));
         }
         Answer::Done(Done::new("filled", region.as_str()).with("board", s.as_str()))
     }
@@ -211,13 +205,14 @@ impl Boards {
         for holding in view.holdings {
             let Holding::Fill(region) = holding else { continue };
             let Some(fill) = fill_key(s, &region).and_then(|key| doc.get::<Fill>(&key).ok().flatten()) else { continue };
-            let (shown, page) = match (*fill).clone() {
-                Fill::View(view) => (view, None),
-                Fill::Html { page, html } => (View::Page(Page { session: s.clone(), page: page.clone() }), Some((page, PageBody::Html(html)))),
-                Fill::Markdown { page, markdown } => (View::Page(Page { session: s.clone(), page: page.clone() }), Some((page, PageBody::Markdown(markdown)))),
+            let shown = match (*fill).clone() {
+                Fill::View(view) => view,
+                Fill::Page { page, body } => {
+                    board.pages.push(DrawnPage { session: s.clone(), page: page.clone(), body });
+                    View::Page(Page { session: s.clone(), page })
+                }
             };
             board.drawn.push(Drawn { session: s.clone(), region, view: shown });
-            board.pages.extend(page.map(|(page, body)| DrawnPage { session: s.clone(), page, body }));
         }
         board
     }

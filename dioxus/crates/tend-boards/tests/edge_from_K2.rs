@@ -146,7 +146,7 @@ fn page_entries(board: &BoardView) -> Vec<Page> {
 }
 
 fn filter(text: &str) -> Filter {
-    Filter { text: text.to_owned(), clauses: BTreeMap::from([("state".to_owned(), vec!["working".to_owned()])]) }
+    Filter { text: text.to_owned(), clauses: BTreeMap::from([("state".to_owned(), vec!["working".to_owned()])]), options: BTreeMap::new() }
 }
 
 // D21 -> A14
@@ -157,7 +157,7 @@ async fn an_html_page_reaches_the_page_entry_with_one_body_whose_session_and_id_
     let s = daemon.agent().await;
     let html = "<main id=\"top\"><h1 data-board-session=\"a\">Plan</h1>\n<pre class=\"mermaid\">graph TD; A--&gt;B</pre></main>";
 
-    done(&daemon.boards.fill(&s, &card(), Fill::Html { page: page("plan"), html: html.to_owned() }).await);
+    done(&daemon.boards.fill(&s, &card(), Fill::Page { page: page("plan"), body: PageBody::Html(html.to_owned()) }).await);
 
     let board = daemon.boards.read(&Subject::Agent(s.clone()));
     let entries = page_entries(&board);
@@ -173,7 +173,7 @@ async fn a_markdown_page_reaches_the_page_entry_as_markdown_as_written() {
     let s = daemon.agent().await;
     let markdown = "# Plan\n\n<b>raw</b> stays text for the app\n\n```mermaid\ngraph TD; A-->B\n```\n";
 
-    done(&daemon.boards.fill(&s, &card(), Fill::Markdown { page: page("plan"), markdown: markdown.to_owned() }).await);
+    done(&daemon.boards.fill(&s, &card(), Fill::Page { page: page("plan"), body: PageBody::Markdown(markdown.to_owned()) }).await);
 
     let board = daemon.boards.read(&Subject::Agent(s.clone()));
     let entry = Page { session: s.clone(), page: page("plan") };
@@ -186,7 +186,7 @@ async fn a_page_entry_reaches_a_board_only_with_its_page_so_the_app_never_shows_
     let (_world, daemon) = Daemon::start().await;
     let s = daemon.agent().await;
     let other = daemon.agent().await;
-    done(&daemon.boards.fill(&other, &card(), Fill::Markdown { page: page("theirs"), markdown: "# Theirs".to_owned() }).await);
+    done(&daemon.boards.fill(&other, &card(), Fill::Page { page: page("theirs"), body: PageBody::Markdown("# Theirs".to_owned()) }).await);
 
     let ghost = Fill::View(View::Page(Page { session: s.clone(), page: page("never-written") }));
     let borrowed = Fill::View(View::Page(Page { session: other.clone(), page: page("theirs") }));
@@ -205,8 +205,8 @@ async fn a_page_replaced_in_its_region_leaves_no_page_behind() {
     let s = daemon.agent().await;
     let board = Subject::Agent(s.clone());
 
-    done(&daemon.boards.fill(&s, &card(), Fill::Html { page: page("first"), html: "<p>first</p>".to_owned() }).await);
-    done(&daemon.boards.fill(&s, &card(), Fill::Markdown { page: page("second"), markdown: "second".to_owned() }).await);
+    done(&daemon.boards.fill(&s, &card(), Fill::Page { page: page("first"), body: PageBody::Html("<p>first</p>".to_owned()) }).await);
+    done(&daemon.boards.fill(&s, &card(), Fill::Page { page: page("second"), body: PageBody::Markdown("second".to_owned()) }).await);
     let read = daemon.boards.read(&board);
     assert_eq!(page_entries(&read), vec![Page { session: s.clone(), page: page("second") }]);
     assert_eq!(read.pages, vec![DrawnPage { session: s.clone(), page: page("second"), body: PageBody::Markdown("second".to_owned()) }]);
@@ -222,15 +222,15 @@ async fn a_page_that_would_draw_an_empty_frame_is_refused_and_the_page_before_it
     let (_world, daemon) = Daemon::start().await;
     let s = daemon.agent().await;
     let kept = DrawnPage { session: s.clone(), page: page("kept"), body: PageBody::Markdown("# Kept".to_owned()) };
-    done(&daemon.boards.fill(&s, &card(), Fill::Markdown { page: page("kept"), markdown: "# Kept".to_owned() }).await);
+    done(&daemon.boards.fill(&s, &card(), Fill::Page { page: page("kept"), body: PageBody::Markdown("# Kept".to_owned()) }).await);
 
     let empties = [
-        Fill::Html { page: page("blank"), html: String::new() },
-        Fill::Html { page: page("blank"), html: " \n\t".to_owned() },
-        Fill::Html { page: page("blank"), html: "<html><body></body></html>".to_owned() },
-        Fill::Html { page: page("blank"), html: "<div class=\"card\"></div>".to_owned() },
-        Fill::Markdown { page: page("blank"), markdown: String::new() },
-        Fill::Markdown { page: page("blank"), markdown: "  \n ".to_owned() },
+        Fill::Page { page: page("blank"), body: PageBody::Html(String::new()) },
+        Fill::Page { page: page("blank"), body: PageBody::Html(" \n\t".to_owned()) },
+        Fill::Page { page: page("blank"), body: PageBody::Html("<html><body></body></html>".to_owned()) },
+        Fill::Page { page: page("blank"), body: PageBody::Html("<div class=\"card\"></div>".to_owned()) },
+        Fill::Page { page: page("blank"), body: PageBody::Markdown(String::new()) },
+        Fill::Page { page: page("blank"), body: PageBody::Markdown("  \n ".to_owned()) },
     ];
     let mut taken = Vec::new();
     for empty in empties {
@@ -250,8 +250,8 @@ async fn two_sessions_pages_of_one_id_each_reach_only_their_own_board() {
     let (_world, daemon) = Daemon::start().await;
     let a = daemon.agent().await;
     let b = daemon.agent().await;
-    done(&daemon.boards.fill(&a, &card(), Fill::Markdown { page: page("plan"), markdown: "from a".to_owned() }).await);
-    done(&daemon.boards.fill(&b, &card(), Fill::Markdown { page: page("plan"), markdown: "from b".to_owned() }).await);
+    done(&daemon.boards.fill(&a, &card(), Fill::Page { page: page("plan"), body: PageBody::Markdown("from a".to_owned()) }).await);
+    done(&daemon.boards.fill(&b, &card(), Fill::Page { page: page("plan"), body: PageBody::Markdown("from b".to_owned()) }).await);
 
     let on_a = daemon.boards.read(&Subject::Agent(a.clone()));
     let on_b = daemon.boards.read(&Subject::Agent(b.clone()));
@@ -293,7 +293,7 @@ async fn saving_a_board_s_filter_again_replaces_its_one_filter() {
     let garden = Subject::Garden(GardenId::parse("billing").unwrap());
 
     done(&daemon.boards.save_filter(&garden, filter("first")).await);
-    let second = Filter { text: "second".to_owned(), clauses: BTreeMap::new() };
+    let second = Filter { text: "second".to_owned(), clauses: BTreeMap::new(), options: BTreeMap::new() };
     done(&daemon.boards.save_filter(&garden, second.clone()).await);
 
     assert_eq!(daemon.boards.filter(&garden), Some(second));

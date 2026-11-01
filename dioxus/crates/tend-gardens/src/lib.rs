@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tend_sdk::{Brief, ScarfBook, SessionLookup, SessionRef};
-use tend_sessions::{EndReason, Event, Refused, SessionState, Sessions, SpawnSpec};
+use tend_sessions::{EndReason, Ended, Event, Refused, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
 use tend_wire::next::{Answer, Done, Garden, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
 
@@ -127,6 +127,7 @@ fn refusal_of(r: Refused) -> Refusal {
         Refused::Held(refusal) => refusal,
         Refused::Ended(id) => refused(RefusalKind::Gone, format!("{id} has ended")),
         Refused::Invalid(why) => refused(RefusalKind::Invalid, why),
+        Refused::NoSession(r) => refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {r:?} is live")),
         other => refused(RefusalKind::Unreachable, format!("the session could not change: {other:?}")),
     }
 }
@@ -228,7 +229,8 @@ impl Gardens {
     }
 
     /// Deletes `g` and ends every session in it, each for `why`. Home and the Errands garden stand:
-    /// ending either is refused `Denied`.
+    /// ending either is refused `Denied`. While a session D11 could not end is still live in `g`, `g`
+    /// stands too, refused `Unreachable` naming it.
     pub async fn end(&self, g: &GardenId, why: EndReason) -> Answer {
         if *g == HOME || *g == ERRANDS {
             return Answer::Refused(refused(RefusalKind::Denied, format!("{g} always stands")));
@@ -237,8 +239,14 @@ impl Gardens {
             return Answer::Refused(refusal);
         }
         let inside: Vec<SessionId> = self.sessions.watch().borrow().entries.iter().filter(|entry| entry.garden == *g).map(|entry| entry.id.clone()).collect();
+        let mut live = Vec::new();
         for session in &inside {
-            self.sessions.end(session, why.clone()).await;
+            if let Ended::Unwritten(stays) = self.sessions.end(session, why.clone()).await {
+                live.push(format!("{session} ({stays})"));
+            }
+        }
+        if !live.is_empty() {
+            return Answer::Refused(refused(RefusalKind::Unreachable, format!("{g} stands while {} could not end", live.join(", "))));
         }
         match self.write(|doc| key(g).map(|key| doc.remove(&key))).await {
             Ok(()) => Answer::Done(Done::new("ended", g.as_str()).with("sessions", inside.iter().map(SessionId::as_str).collect::<Vec<_>>())),
@@ -246,11 +254,16 @@ impl Gardens {
         }
     }
 
-    /// Puts the live session `holder` in `role` of `g`, in place of any holder before it.
+    /// Puts the live session `holder` in `role` of `g`, in place of any holder before it. One that
+    /// ended is refused `Gone`; one nobody has `Unknown`, naming the closest live sessions.
     pub async fn bind(&self, g: &GardenId, role: &RoleName, holder: &SessionId) -> Answer {
         match self.sessions.get(&SessionRef::from(holder)) {
             Some(view) if view.state != SessionState::Archived => {}
-            _ => return Answer::Refused(refused(RefusalKind::Gone, format!("{holder} is not live, so it holds no role"))),
+            Some(_) => return Answer::Refused(refused(RefusalKind::Gone, format!("{holder} has ended, so it holds no role"))),
+            None => {
+                let closest = closest(holder.as_str(), self.sessions.watch().borrow().entries.iter().map(|entry| entry.id.as_str()));
+                return Answer::Refused(refused(RefusalKind::Unknown { closest }, format!("no session {holder} is live")));
+            }
         }
         let bound = self.write(|doc| {
             let mut garden = kept(doc, g)?;
