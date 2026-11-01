@@ -984,3 +984,16 @@ For the main session: if a typed field is wanted for it, C2's `Condition` would 
 tests that raised an ask now raise it as the hand its `from` names. Gates (whole workspace): fmt,
 clippy, test (2999 passed, 0 failed, 12 ignored), boundaries, leaks, scarf-diff and edge-tests
 origin/main, traceability D27. All pass.
+
+## Step 3 follow-up, K11's D33: a run is its own session's
+
+Asked by the main session after item 2 landed. `edit` and `stop` take the caller's hand, `resume`
+reads it from its `Cx`; each refuses `Denied` anyone but the run's own session or the person,
+naming that session. A resumed run runs as its own session: the run keeps its scarf beside its
+session and garden, and `Workflows::new` takes `Wear`, the context a session acts in, which R2 binds
+when it wires D33 (tests bind it to `Garden::wear_as`). Test first:
+`a_run_is_edited_resumed_or_stopped_only_by_its_own_session_or_the_person_and_runs_as_its_own_session`
+(another session is refused all three; the person's resume starts its Tendy by the run's session).
+Card: D33 gains its Must keep line, traced.
+Gates (whole workspace): fmt, clippy, test (3000 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability D33. All pass.

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tend_isolate::{AgentCall, Isolate, IsolateAnswer, IsolateApi, Source, StepId};
-use tend_sdk::{Cx, ToolId, World};
+use tend_sdk::{Caller, Cx, ToolId, World};
 use tend_state::{Change, Doc, Key, Writer};
 use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, ScarfId, SessionId};
 
@@ -75,6 +75,7 @@ struct Meta {
 struct KeptRun {
     garden: GardenId,
     session: SessionId,
+    scarf: ScarfId,
     source: String,
     args: Value,
 }
@@ -226,7 +227,12 @@ impl IsolateApi for RunApi {
     }
 }
 
+/// The context a session acts in, wearing its scarf in its garden: how a run is run as its own
+/// session whoever resumes it.
+pub type Wear = Arc<dyn Fn(&Caller) -> Result<Cx, Refusal> + Send + Sync>;
+
 pub struct Workflows {
+    wear: Wear,
     isolate: Arc<Isolate>,
     world: World,
     shared: Arc<Shared>,
@@ -235,10 +241,22 @@ pub struct Workflows {
 
 impl Workflows {
     /// Workflows journalled in `writer`'s document, each step's key holding `versions` (the build
-    /// and the scarves a step may wear), so a new version replays nothing.
-    pub fn new(isolate: Arc<Isolate>, writer: Arc<Writer>, w: World, versions: String) -> Workflows {
+    /// and the scarves a step may wear), so a new version replays nothing; `wear` gives each run its
+    /// own session's context.
+    pub fn new(isolate: Arc<Isolate>, writer: Arc<Writer>, w: World, versions: String, wear: Wear) -> Workflows {
         let shared = Arc::new(Shared { writer, versions, drawn: Mutex::default() });
-        Workflows { isolate, world: w, shared, running: Mutex::default() }
+        Workflows { wear, isolate, world: w, shared, running: Mutex::default() }
+    }
+
+    /// `r` as kept, when `by` is its own session or the person; anyone else is refused `Denied`,
+    /// naming the session it is.
+    fn owned(&self, r: &RunId, by: &Hand) -> Result<KeptRun, Refusal> {
+        let kept = self.kept(r)?;
+        match by {
+            Hand::Person => Ok(kept),
+            Hand::Session(s) if *s == kept.session => Ok(kept),
+            _ => Err(refusal(RefusalKind::Denied, format!("{r} is {}'s; only it or the person changes it", kept.session))),
+        }
     }
 
     fn kept(&self, r: &RunId) -> Result<KeptRun, Refusal> {
@@ -261,26 +279,33 @@ impl Workflows {
         };
         meta(src.as_str())?;
         let r = RunId::parse(format!("run-{}", self.world.ids.mint())).map_err(|error| refusal(RefusalKind::Invalid, error.to_string()))?;
-        let kept = KeptRun { garden: cx.caller().garden.clone(), session: session.clone(), source: src.as_str().to_owned(), args };
+        let kept =
+            KeptRun { garden: cx.caller().garden.clone(), session: session.clone(), scarf: cx.caller().scarf.clone(), source: src.as_str().to_owned(), args };
         self.shared.write(run_key(&r)?, kept).await.map_err(|why| refusal(RefusalKind::Unreachable, why))?;
         Ok(r)
     }
 
-    /// The person or an agent changes a workflow only here, by its code; the next `resume` runs it.
-    pub async fn edit(&self, r: &RunId, src: Source) -> Answer {
+    /// The person or the run's own session changes a workflow only here, by its code; the next
+    /// `resume` runs it.
+    pub async fn edit(&self, by: &Hand, r: &RunId, src: Source) -> Answer {
         let edited = async {
+            let kept = self.owned(r, by)?;
             meta(src.as_str())?;
-            let kept = KeptRun { source: src.as_str().to_owned(), ..self.kept(r)? };
+            let kept = KeptRun { source: src.as_str().to_owned(), ..kept };
             self.shared.write(run_key(r)?, kept).await.map_err(|why| refusal(RefusalKind::Unreachable, why))
         };
         edited.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("edited", r.as_str())))
     }
 
-    /// Runs `r`'s script to its end as its session, through `cx`: each step the journal holds
-    /// answers from it, and only the rest start Tendies.
+    /// Runs `r`'s script to its end as its own session, for `cx`'s caller, which is that session or
+    /// the person: each step the journal holds answers from it, and only the rest start Tendies.
     pub async fn resume(&self, cx: &Cx, r: &RunId) -> Answer {
-        let kept = match self.kept(r) {
-            Ok(kept) => kept,
+        let own = self.owned(r, &cx.caller().who).and_then(|kept| {
+            let caller = Caller { who: Hand::Session(kept.session.clone()), scarf: kept.scarf.clone(), garden: kept.garden.clone() };
+            Ok(((self.wear)(&caller)?, kept))
+        });
+        let (cx, kept) = match own {
+            Ok(own) => own,
             Err(refused) => return Answer::Refused(refused),
         };
         let src = match Source::new(format!("const args = {};\n{}", kept.args, kept.source)) {
@@ -288,7 +313,7 @@ impl Workflows {
             Err(refused) => return Answer::Refused(refused),
         };
         lock(&self.shared.drawn).insert(r.clone(), Drawn::default());
-        let api = Arc::new(RunApi { shared: self.shared.clone(), run: r.clone(), cx: cx.clone(), previous: Mutex::default() });
+        let api = Arc::new(RunApi { shared: self.shared.clone(), run: r.clone(), cx, previous: Mutex::default() });
         let (stop, stopped) = AbortHandle::new_pair();
         lock(&self.running).insert(r.clone(), stop);
         let ran = Abortable::new(self.isolate.run(&kept.session, src, api), stopped).await;
@@ -315,8 +340,12 @@ impl Workflows {
         }
     }
 
-    /// Stops `r`'s pass if one runs: its child ends, and what it journalled stays for a resume.
-    pub fn stop(&self, r: &RunId) -> Answer {
+    /// Stops `r`'s pass for its own session or the person, if one runs: its child ends, and what it
+    /// journalled stays for a resume.
+    pub fn stop(&self, by: &Hand, r: &RunId) -> Answer {
+        if let Err(refused) = self.owned(r, by) {
+            return Answer::Refused(refused);
+        }
         match lock(&self.running).remove(r) {
             Some(running) => {
                 running.abort();

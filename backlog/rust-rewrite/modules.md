@@ -1849,6 +1849,7 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 - Adapters and fakes: Real scripts in D30's embedded engine (no process is spawned, so no separate lane); `tend_sdk::testing::Garden` for `Cx::start_once`; D1 on in-memory files for the journal; the view of a fixture script matches its `meta` before it runs and its run after.
 - Ports: None: rebuilt, nothing ported from today's workflows; Claude Code's workflow script shape is the reference · rows rebuild-workflows
 - Must keep: A step's journal key is a content key: a hash of the previous step's key, its brief, its scarf, its model choice, its answer schema and the versions. An edited script replays exactly up to its first changed step and runs the rest live.
+- Must keep: A workflow run is edited, resumed or stopped only by its own session or the person, and always runs as its own session, never as whoever resumed it.
 - Test: A run that dies after two of four steps is resumed by re-running the script: the two journalled steps answer from the journal and start no Tendy, the other two start once each.
 - Test: `WorkflowView.nodes` is exactly the `agent()` calls `IsolateApi` reported, in order, each with its Tendy and state; a step deleted from the script is gone from the view and never spawns on a re-run (devbox report 15).
 - Test: Editing the third of five steps of a finished run and resuming it answers the first two from the journal, starts the third, fourth and fifth live, and starts no Tendy for the first two.

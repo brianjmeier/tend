@@ -14,11 +14,11 @@ use tend_isolate::{Isolate, Source, StepId};
 use tend_sdk::testing::{FakeLookup, Garden};
 use tend_sdk::world::{Bytes, FakeWorld, FileKind, Files, Lock, LockFault, MemFiles};
 use tend_sdk::{
-    Answer, BoxFuture, Cx, Done, GardenId, Hand, MachineId, RefusalKind, RosterEntry, Scarf, ScarfId, Schema, SessionId, TemplateId, Tool, ToolId, Toolset,
-    WorkState,
+    Answer, BoxFuture, Caller, Cx, Done, GardenId, Hand, MachineId, RefusalKind, RosterEntry, Scarf, ScarfId, Schema, SessionId, TemplateId, Tool, ToolId,
+    Toolset, WorkState,
 };
 use tend_state::Writer;
-use tend_workflows::{NodeState, Phase, RunId, WorkflowView, Workflows};
+use tend_workflows::{NodeState, Phase, RunId, Wear, WorkflowView, Workflows};
 
 fn scarf(name: &str) -> ScarfId {
     ScarfId::parse(name).unwrap()
@@ -130,9 +130,15 @@ impl Files for Disk {
     }
 }
 
+/// The garden's way to the context a run's own session acts in.
+fn wearing(garden: &Arc<Garden>) -> Wear {
+    let garden = garden.clone();
+    Arc::new(move |caller: &Caller| garden.wear_as(&caller.scarf, caller.who.clone()))
+}
+
 struct Bench {
     fake: FakeWorld,
-    garden: Garden,
+    garden: Arc<Garden>,
     writer: Arc<Writer>,
     disk: Arc<Disk>,
     isolate: Arc<Isolate>,
@@ -146,7 +152,7 @@ impl Bench {
         let fake = FakeWorld::new();
         let dies = Arc::new(Dies::default());
         let toolset = Toolset { id: "daemon".parse().unwrap(), tools: vec![dies.clone()], settings: Vec::new(), secrets: Vec::new() };
-        let garden = Garden::new(vec![toolset], ["runner", "drafter", "checker"].map(worn).to_vec());
+        let garden = Arc::new(Garden::new(vec![toolset], ["runner", "drafter", "checker"].map(worn).to_vec()));
         garden.roster().put(RosterEntry {
             id: runner(),
             callsign: "runner".to_owned(),
@@ -163,14 +169,14 @@ impl Bench {
         world.files = disk.clone();
         let (writer, _) = Writer::open(Path::new("/data/state"), &world).await.unwrap();
         let writer = Arc::new(writer);
-        let workflows = Workflows::new(isolate.clone(), writer.clone(), fake.world.clone(), "tend-1".to_owned());
+        let workflows = Workflows::new(isolate.clone(), writer.clone(), fake.world.clone(), "tend-1".to_owned(), wearing(&garden));
         let cx = garden.wear_as(&scarf("runner"), Hand::Session(runner())).unwrap();
         Bench { fake, garden, writer, disk, isolate, dies, workflows, cx }
     }
 
     /// The workflows again on the same journal, at other versions.
     fn at_versions(&self, versions: &str) -> Workflows {
-        Workflows::new(self.isolate.clone(), self.writer.clone(), self.fake.world.clone(), versions.to_owned())
+        Workflows::new(self.isolate.clone(), self.writer.clone(), self.fake.world.clone(), versions.to_owned(), wearing(&self.garden))
     }
 
     fn starts(&self) -> Vec<String> {
@@ -264,13 +270,13 @@ async fn a_steps_key_changes_with_its_model_choice_its_answer_schema_and_the_ver
 
     let mut modelled = steps.clone();
     modelled[1]["model"] = json!("deepseek/flash");
-    bench.workflows.edit(&r, script(&modelled)).await;
+    bench.workflows.edit(&Hand::Person, &r, script(&modelled)).await;
     bench.pass(&bench.workflows, &r).await;
     assert_eq!(bench.starts()[3..], ["check the notes", "publish the notes"], "a new model choice runs that step and the rest live");
 
     let mut schemed = modelled.clone();
     schemed[2]["schema"] = json!({ "type": "object" });
-    bench.workflows.edit(&r, script(&schemed)).await;
+    bench.workflows.edit(&Hand::Person, &r, script(&schemed)).await;
     bench.pass(&bench.workflows, &r).await;
     assert_eq!(bench.starts()[5..], ["publish the notes"]);
 
@@ -289,7 +295,7 @@ async fn editing_the_third_of_five_steps_replays_the_first_two_and_runs_the_last
 
     let mut edited = five();
     edited[2] = step("drafter", "edit for tone");
-    assert!(matches!(bench.workflows.edit(&r, script(&edited)).await, Answer::Done(_)));
+    assert!(matches!(bench.workflows.edit(&Hand::Person, &r, script(&edited)).await, Answer::Done(_)));
     let second = bench.pass(&bench.workflows, &r).await;
 
     assert_eq!(second.as_array().unwrap()[..2], first.as_array().unwrap()[..2]);
@@ -356,7 +362,7 @@ async fn the_view_is_exactly_the_steps_the_last_run_called_and_a_deleted_step_is
     assert_eq!(states(&view), ["started", "started", "started"]);
     assert_eq!(view.edges, [(StepId(1), StepId(2)), (StepId(2), StepId(3))]);
 
-    bench.workflows.edit(&r, script(&[three[0].clone(), three[2].clone()])).await;
+    bench.workflows.edit(&Hand::Person, &r, script(&[three[0].clone(), three[2].clone()])).await;
     bench.pass(&bench.workflows, &r).await;
 
     let view = bench.workflows.view(&r);
@@ -378,10 +384,10 @@ async fn the_phases_are_the_scripts_meta_before_it_runs_and_follow_an_edit_of_it
     assert_eq!(bench.workflows.view(&r).phases, [phase("draft", true), phase("check", false)]);
 
     let outlined = Source::new(r#"const meta = {"name": "notes", "phases": ["outline", "draft", "check"]}; return 1;"#).unwrap();
-    bench.workflows.edit(&r, outlined).await;
+    bench.workflows.edit(&Hand::Person, &r, outlined).await;
     assert_eq!(bench.workflows.view(&r).phases.iter().map(|phase| phase.name.as_str()).collect::<Vec<_>>(), ["outline", "draft", "check"]);
 
-    let refused = bench.workflows.edit(&r, Source::new("return 1").unwrap()).await;
+    let refused = bench.workflows.edit(&Hand::Person, &r, Source::new("return 1").unwrap()).await;
     assert!(matches!(refused, Answer::Refused(ref refusal) if refusal.kind == RefusalKind::Invalid), "{refused:?}");
     assert_eq!(bench.workflows.view(&r).phases.len(), 3, "a script with no meta changes nothing");
 }
@@ -411,13 +417,13 @@ async fn stopping_a_run_ends_its_pass_and_keeps_what_it_journalled() {
     *bench.dies.reached.lock().unwrap() = Some(reached);
     let stop = async {
         dying.await.unwrap();
-        assert!(matches!(bench.workflows.stop(&r), Answer::Done(_)));
+        assert!(matches!(bench.workflows.stop(&Hand::Person, &r), Answer::Done(_)));
     };
 
     let (stopped, ()) = futures::join!(bench.workflows.resume(&bench.cx, &r), stop);
 
     assert!(matches!(stopped, Answer::Done(ref done) if done.fields().contains_key("stopped")), "{stopped:?}");
-    assert!(matches!(bench.workflows.stop(&r), Answer::Refused(ref refusal) if refusal.kind == RefusalKind::Gone));
+    assert!(matches!(bench.workflows.stop(&Hand::Person, &r), Answer::Refused(ref refusal) if refusal.kind == RefusalKind::Gone));
     bench.pass(&bench.workflows, &r).await;
     assert_eq!(bench.starts(), ["one", "two"]);
 }
@@ -432,4 +438,25 @@ async fn a_workflow_runs_only_as_a_session_and_only_from_a_script_with_a_literal
 
     assert_eq!((no_session.kind, no_meta.kind), (RefusalKind::Invalid, RefusalKind::Invalid));
     assert!(bench.starts().is_empty());
+}
+
+// traces: D33 keep "A workflow run is edited, resumed or stopped only by its own session or the person, and always runs as its own session, never as whoever resumed it."
+#[tokio::test]
+async fn a_run_is_edited_resumed_or_stopped_only_by_its_own_session_or_the_person_and_runs_as_its_own_session() {
+    let bench = Bench::new().await;
+    let r = bench.run(&[step("drafter", "one")]).await;
+    let other = bench.garden.wear_as(&scarf("runner"), Hand::Session(SessionId::parse("other").unwrap())).unwrap();
+    let person = bench.garden.wear_as(&scarf("runner"), Hand::Person).unwrap();
+
+    let edited = bench.workflows.edit(&other.caller().who, &r, script(&[step("drafter", "taken")])).await;
+    let stopped = bench.workflows.stop(&other.caller().who, &r);
+    let resumed = bench.workflows.resume(&other, &r).await;
+
+    for answer in [&edited, &stopped, &resumed] {
+        assert!(matches!(answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied && refusal.why.contains(runner().as_str())), "{answer:?}");
+    }
+    assert!(bench.starts().is_empty());
+    returned(&bench.workflows.resume(&person, &r).await);
+    let by: Vec<Hand> = bench.garden.record().starts.into_iter().map(|start| start.by).collect();
+    assert_eq!(by, vec![Hand::Session(runner())], "the person's resume ran as the run's own session");
 }
