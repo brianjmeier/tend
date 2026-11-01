@@ -634,9 +634,10 @@ mod windows {
 
     use dioxus::dioxus_core::ScopeId;
     use dioxus::prelude::*;
+    use tend_app::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
     use tend_app::windows::{Layout, Opening, Split, Tab, Window, WindowId, WindowLayout, WindowProps, save_layout, saved_layout};
     use tend_view::fixture::templates;
-    use tend_view::{BoardPath, Data, Subject, Templates};
+    use tend_view::{BoardPath, Data, SessionId, Subject, Templates};
     use tend_world::{Bytes, FakeWorld, Install};
 
     use super::common::{El, render_in};
@@ -657,6 +658,7 @@ mod windows {
     fn draw(layout: Layout, root: BoardPath) -> El {
         let id = phone(&layout);
         render_in(Window, WindowProps { id }, Data::fixture(), root, move |dom| {
+            dom.provide_root_context(ports(&FakeWorld::new()));
             dom.provide_root_context(Templates::new(templates()).unwrap());
             let layout = dom.in_scope(ScopeId::ROOT, || Signal::new(layout));
             dom.provide_root_context(layout);
@@ -785,5 +787,79 @@ mod windows {
         let layout = saved_layout(&install, fw.world.files.as_ref()).await;
         assert_eq!(layout, Layout::default());
         assert_eq!(subjects_of(&layout, phone(&layout)), Some(vec![Subject::Home]));
+    }
+
+    // After reading A24: a mounted window, as the phone holds it while tabs switch and links arrive.
+
+    /// The phone's window mounted and kept running; `change` writes the layout as a tab press or a
+    /// deep link would, and the window's effects run before the layout is read back.
+    fn mounted_then(layout: Layout, change: impl FnOnce(&mut Layout)) -> Layout {
+        use dioxus::dioxus_core::{NoOpMutations, VirtualDom};
+
+        let id = phone(&layout);
+        let mut dom = VirtualDom::new_with_props(Window, WindowProps { id });
+        let fake = FakeWorld::new();
+        dom.provide_root_context(ports(&fake));
+        dom.provide_root_context(fake.world.clock);
+        dom.provide_root_context(Templates::new(templates()).unwrap());
+        let (signal, data, root) = dom.in_scope(ScopeId::ROOT, || (Signal::new(layout), Signal::new(Data::fixture()), Signal::new(BoardPath::home())));
+        dom.provide_root_context(signal);
+        dom.provide_root_context(data);
+        dom.provide_root_context(root);
+        dom.rebuild_in_place();
+        let mut signal = signal;
+        dom.in_scope(ScopeId::ROOT, || change(&mut signal.write()));
+        for _ in 0..16 {
+            dom.process_events();
+            dom.render_immediate(&mut NoOpMutations);
+        }
+        dom.in_scope(ScopeId::ROOT, || signal.peek().clone())
+    }
+
+    /// A daemon that takes every turn; the composer Home draws needs one.
+    struct NoTurns;
+
+    impl Turns for NoTurns {
+        fn prompt<'a>(&'a self, _: &'a SessionId, _: &'a str) -> Call<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn steer<'a>(&'a self, _: &'a SessionId, _: &'a str) -> Call<'a, ()> {
+            Box::pin(async { Ok(()) })
+        }
+        fn stop<'a>(&'a self, _: &'a SessionId) -> Call<'a, Vec<String>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+    }
+
+    /// Home and an agent's board draw a composer, so a window needs the composer's ports from R1.
+    fn ports(fake: &FakeWorld) -> ComposerPorts {
+        ComposerPorts {
+            turns: std::rc::Rc::new(NoTurns),
+            drafts: draft_store(fake.world.files.clone(), "/drafts".into()),
+            clock: fake.world.clock.clone(),
+            timers: fake.world.timers.clone(),
+        }
+    }
+
+    fn two_tabs() -> Layout {
+        Layout { windows: vec![WindowLayout { id: WindowId(0), tabs: vec![Tab::of(BoardPath::home()), Tab::of(path(&[garden("payments")]))], active: 0 }] }
+    }
+
+    #[test]
+    fn switching_the_phones_tab_leaves_the_tab_it_left_on_its_own_board() {
+        let after = mounted_then(two_tabs(), |layout| layout.show_tab(WindowId(0), 1));
+        let boards: Vec<Option<Vec<Subject>>> = after.windows[0].tabs.iter().map(|tab| tab.focused().map(|p| p.subjects().to_vec())).collect();
+        assert_eq!(
+            boards,
+            [Some(vec![Subject::Home]), Some(vec![Subject::Home, garden("payments")])],
+            "a tab press must not copy the shown board into the tab it left"
+        );
+        assert_eq!(after.windows[0].active, 1);
+    }
+
+    #[test]
+    fn a_deep_link_into_a_running_phone_stays_in_the_layout() {
+        let after = mounted_then(Layout::default(), |layout| layout.open(WindowId(0), garden("payments"), Opening::Here));
+        assert_eq!(subjects_of(&after, WindowId(0)), Some(vec![Subject::Home, garden("payments")]), "the pane must not write its old path back over the link");
     }
 }
