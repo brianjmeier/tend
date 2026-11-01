@@ -11,10 +11,10 @@ use serde_json::{Value, json};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{self, Visit};
 use tend_wire::next::{
-    Answer, Answered, Ask, AskOption, Asker, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done, Face, Filter, Garden, Hand,
-    HoldLine, Landing, LandingReason, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, MemoryConfigure, MemoryFloor,
-    ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId,
-    SettingsList, SkillName, StorageLine, Subject, Template, TendyId, Until, View, WorkState, closest,
+    Answer, Answered, Ask, AskOption, Asker, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done, Face, Fill, Filter, Garden,
+    Hand, HoldLine, Landing, LandingReason, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, MemoryConfigure, MemoryFloor,
+    ModelChoice, ModelId, PageBody, PageId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting,
+    SettingId, SettingsList, SkillName, StorageLine, Subject, Template, TendyId, Until, View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -351,6 +351,32 @@ fn a_face_names_only_its_session_and_one_drawn_with_a_state_slot_or_callsign_is_
         let mut drawn = face.clone();
         drawn[field] = value;
         assert_eq!(View::from_value(drawn.clone()), View::Unknown(drawn), "a face drawn with its own {field} decoded");
+    }
+}
+
+#[test]
+fn a_fill_is_a_view_or_a_page_by_its_id_with_its_html_or_markdown_body_and_reads_back_as_it_was_kept() {
+    let report = |body| Fill::Page { page: PageId::from_static("report"), body };
+    let kept = [
+        (json!({ "view": { "kind": "prose", "markdown": "2 of 6 shipped" } }), Fill::View(View::Prose(Prose { markdown: "2 of 6 shipped".to_owned() }))),
+        (json!({ "page": { "page": "report", "body": { "html": "<h1>Refunds</h1>" } } }), report(PageBody::Html("<h1>Refunds</h1>".to_owned()))),
+        (json!({ "page": { "page": "report", "body": { "markdown": "# Refunds" } } }), report(PageBody::Markdown("# Refunds".to_owned()))),
+    ];
+    for (written, fill) in kept {
+        assert_eq!(serde_json::to_value(&fill).unwrap(), written);
+        assert_eq!(serde_json::from_value::<Fill>(written).unwrap(), fill);
+    }
+}
+
+#[test]
+fn a_fill_names_no_session_and_one_saying_more_than_a_view_or_a_page_with_its_body_does_not_decode() {
+    for said in [
+        json!({ "page": { "session": "s-quiet-heron", "page": "report", "body": { "html": "<p>Ready</p>" } } }),
+        json!({ "page": { "page": "report", "body": { "svg": "<svg></svg>" } } }),
+        json!({ "page": { "page": "report" } }),
+        json!({ "view": { "kind": "prose", "markdown": "Ready" }, "page": { "page": "report", "body": { "markdown": "Ready" } } }),
+    ] {
+        assert!(serde_json::from_value::<Fill>(said.clone()).is_err(), "{said} decoded");
     }
 }
 

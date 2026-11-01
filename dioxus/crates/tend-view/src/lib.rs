@@ -13,8 +13,8 @@ pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
 pub use tend_wire::next::{
-    Ask, Asker, At, CodeTendy, Garden, GardenId, Hand, PageId, RegionId, ScarfId, ScarfInfo, SessionId, SettingsSection, Subject, Template, TendyId, ThreadId,
-    View, WorkState,
+    Ask, Asker, At, CodeTendy, Garden, GardenId, Hand, PageBody, PageId, RegionId, ScarfId, ScarfInfo, SessionId, SettingsSection, Subject, Template, TendyId,
+    ThreadId, View, WorkState,
 };
 
 /// A board ready to render: its template, and what each region filled shows. A region that shows
@@ -120,13 +120,6 @@ pub struct DrawnPage {
     pub session: SessionId,
     pub page: PageId,
     pub body: PageBody,
-}
-
-/// HTML, shown in a sandboxed frame, or markdown, shown as prose.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PageBody {
-    Html(String),
-    Markdown(String),
 }
 
 /// A comment on an element of a session's page, with its replies. A resolved thread no longer

@@ -251,6 +251,24 @@ pub struct Page {
     pub page: PageId,
 }
 
+/// What a session fills a region of its board with: a catalog entry, or a page it wrote, by its id
+/// with its body. A fill names no session: the record of the session that filled it keeps it
+/// (D11), so ending that session drops it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Fill {
+    View(View),
+    Page { page: PageId, body: PageBody },
+}
+
+/// A page's body: HTML, shown in a sandboxed frame, or markdown, shown as prose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum PageBody {
+    Html(String),
+    Markdown(String),
+}
+
 /// Which board is open.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
