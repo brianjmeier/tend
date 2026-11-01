@@ -83,6 +83,7 @@ pub const TABLE: &[(SessionState, EventKind, SessionState)] = &[
     (S::Stalled, E::DaemonStopped, S::StoppedByDaemon),
     (S::HandedOff, E::DaemonStopped, S::StoppedByDaemon),
     (S::StoppedByDaemon, E::Revived, S::Resting),
+    (S::StoppedByDaemon, E::TurnStarted, S::Working),
     (S::Resting, E::Ended, S::Archived),
     (S::Working, E::Ended, S::Archived),
     (S::Stalled, E::Ended, S::Archived),
