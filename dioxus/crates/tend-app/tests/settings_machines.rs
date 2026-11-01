@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -13,12 +14,12 @@ use serde_json::json;
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::press::Pressing;
 use tend_app::catalog::setting::SettingView;
-use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_words, link_words};
+use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words, set_floor};
 use tend_app::catalog::settings::storage::{Storage, StorageProps, StorageView};
 use tend_app::catalog::settings::updates::{UpdatePress, UpdatePresses, Updates, UpdatesProps, UpdatesView, run};
 use tend_view::{BoardPath, Data};
 use tend_wire::r#gen::types::MemoryFacts;
-use tend_wire::next::{Control, LinkState, Setting};
+use tend_wire::next::{Control, LinkState, MachineLink, MemoryFloor, Setting, StorageLine};
 use tend_world::FakeWorld;
 
 fn every_link(now: tend_view::At) -> Vec<LinkState> {
@@ -49,36 +50,55 @@ fn each_link_state_has_its_own_word_and_none_is_reconnecting() {
 }
 
 #[test]
-fn only_a_signed_out_machine_offers_sign_in_again() {
-    let clock = FakeWorld::new().world.clock;
-    let m: Vec<MachineView> = every_link(clock.wall()).into_iter().enumerate().map(|(at, link)| machine(&format!("m{at}"), link)).collect();
+fn machines_draws_each_machine_machines_links_answers_with_its_links_word() {
+    let links: Vec<MachineLink> = serde_json::from_str(include_str!("../../tend-wire/fixtures/next/machine-link.json")).unwrap();
+    let LinkState::Down { since } = links[2].link else { panic!("{:?}", links[2]) };
+    let clock = FakeWorld::starting_at(since.checked_add(SignedDuration::from_mins(5)).unwrap()).world.clock;
+    let m = links.into_iter().map(|MachineLink { machine, link }| MachineView { name: machine, link, memory: None }).collect();
+
     let page = render_in(Machines, MachinesProps { m }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(clock));
 
-    let offering: Vec<&str> = page
-        .with("data-machine")
-        .into_iter()
-        .filter(|row| row.tagged("button").iter().any(|button| button.words() == "Sign in again"))
-        .filter_map(|row| row.attr("data-machine"))
-        .collect();
-    assert_eq!(offering, ["m3"]);
+    let rows: Vec<(String, String)> =
+        page.with("data-machine").into_iter().map(|row| (row.attr("data-machine").unwrap().to_owned(), row.with("data-link")[0].words())).collect();
+    assert_eq!(rows, [("devbox".into(), "connected".into()), ("build-box".into(), "signed out".into()), ("lab".into(), "down for 5 min".into())]);
 }
 
-struct Signer(Result<(), String>);
+/// The daemon's `memory.configure`: answers each write with `answer`, and keeps what it was sent.
+struct Floors {
+    answer: Result<(), String>,
+    sent: RefCell<Vec<MemoryFloor>>,
+}
 
-impl MachinePresses for Signer {
-    fn sign_in<'a>(&'a self, _machine: &'a str) -> Call<'a, ()> {
-        Box::pin(async move { self.0.clone() })
+impl Floors {
+    fn answering(answer: Result<(), String>) -> Rc<Floors> {
+        Rc::new(Floors { answer, sent: RefCell::new(Vec::new()) })
     }
 }
 
-#[test]
-fn sign_in_again_is_live_once_the_daemons_sign_in_is_bound() {
-    let presses: Rc<dyn MachinePresses> = Rc::new(Signer(Ok(())));
-    let page = render_in(Machines, MachinesProps { m: vec![machine("devbox", LinkState::SignedOut)] }, Data::fixture(), BoardPath::home(), |dom| {
-        dom.provide_root_context(presses)
-    });
+impl MachinePresses for Floors {
+    fn set_floor<'a>(&'a self, floor: &'a MemoryFloor) -> Call<'a, ()> {
+        self.sent.borrow_mut().push(floor.clone());
+        Box::pin(async move { self.answer.clone() })
+    }
+}
 
-    assert_eq!(page.tagged("button")[0].attr("disabled"), Some("false"));
+fn shown_with(m: Vec<MachineView>, presses: Rc<Floors>) -> El {
+    let clock = FakeWorld::new().world.clock;
+    render_in(Machines, MachinesProps { m }, Data::fixture(), BoardPath::home(), |dom| {
+        dom.provide_root_context(clock);
+        dom.provide_root_context::<Rc<dyn MachinePresses>>(presses);
+    })
+}
+
+#[test]
+fn a_signed_out_machine_says_so_and_offers_no_sign_in_since_no_daemon_verb_runs_one() {
+    let clock = FakeWorld::new().world.clock;
+    let m: Vec<MachineView> = every_link(clock.wall()).into_iter().enumerate().map(|(at, link)| machine(&format!("m{at}"), link)).collect();
+
+    let page = shown_with(m, Floors::answering(Ok(())));
+
+    assert_eq!(page.with("data-machine")[3].with("data-link")[0].words(), "signed out");
+    assert!(page.tagged("button").is_empty(), "{}", page.words());
 }
 
 fn memory(floor: &str) -> MemoryFacts {
@@ -93,6 +113,51 @@ fn the_memory_floor_says_whether_the_person_set_it_or_it_is_a_quarter_of_the_mac
     let m = vec![MachineView { memory: Some(memory("set")), ..machine("mac", LinkState::Connected) }];
     let page = render(Machines, MachinesProps { m }, BoardPath::home());
     assert_eq!(page.with("data-floor")[0].words(), "Keeps 4.0 GB free (yours); 9.0 GB free now");
+}
+
+#[test]
+fn the_floor_is_typed_in_gigabytes_and_anything_else_is_refused_before_sending() {
+    assert_eq!(floor_bytes("4"), Ok(4_000_000_000));
+    assert_eq!(floor_bytes(" 2.5 "), Ok(2_500_000_000));
+    assert_eq!(floor_bytes("0"), Ok(0));
+    for typed in ["", "-1", "four", "1.0000000001", "1e3"] {
+        assert_eq!(floor_bytes(typed), Err("Give the floor in GB, like 4".to_owned()), "{typed:?}");
+    }
+}
+
+#[test]
+fn the_person_sets_a_machines_floor_through_memory_configure_or_hands_it_back_to_a_quarter() {
+    let floors = Floors::answering(Ok(()));
+    let mut seen = Vec::new();
+
+    block_on(set_floor(floors.as_ref(), MemoryFloor { machine: "mac".into(), floor_bytes: Some(6_000_000_000) }, &mut |now| seen.push(now)));
+    block_on(set_floor(floors.as_ref(), MemoryFloor { machine: "mac".into(), floor_bytes: None }, &mut |now| seen.push(now)));
+
+    assert_eq!(floors.sent.borrow().iter().map(|floor| floor.floor_bytes).collect::<Vec<_>>(), [Some(6_000_000_000), None]);
+    assert_eq!(seen, [Pressing::Busy, Pressing::Ready, Pressing::Busy, Pressing::Ready]);
+}
+
+#[test]
+fn a_floor_the_daemon_refuses_shows_why_in_its_words() {
+    let floors = Floors::answering(Err("the floor is above the machine's memory".into()));
+    let mut seen = Vec::new();
+
+    block_on(set_floor(floors.as_ref(), MemoryFloor { machine: "mac".into(), floor_bytes: Some(64_000_000_000) }, &mut |now| seen.push(now)));
+
+    assert_eq!(seen, [Pressing::Busy, Pressing::Refused("the floor is above the machine's memory".into())]);
+}
+
+#[test]
+fn only_a_floor_the_person_set_offers_a_quarter_back_and_both_presses_need_the_daemons_verb() {
+    let presses = |page: &El| page.tagged("button").into_iter().map(|button| (button.words(), button.attr("disabled").map(str::to_owned))).collect::<Vec<_>>();
+    let set = vec![MachineView { memory: Some(memory("set")), ..machine("mac", LinkState::Connected) }];
+    let derived = vec![MachineView { memory: Some(memory("derived")), ..machine("mac", LinkState::Connected) }];
+    let live = Some("false".to_owned());
+
+    assert_eq!(presses(&shown_with(set.clone(), Floors::answering(Ok(())))), [("Keep this free".into(), live.clone()), ("Use a quarter".into(), live.clone())]);
+    assert_eq!(presses(&shown_with(derived, Floors::answering(Ok(())))), [("Keep this free".into(), live)]);
+    let unbound = render(Machines, MachinesProps { m: set }, BoardPath::home());
+    assert!(presses(&unbound).iter().all(|(_, disabled)| disabled.as_deref() == Some("true")), "{:?}", presses(&unbound));
 }
 
 struct Updater(Result<(), String>);
@@ -134,11 +199,13 @@ fn updates_shows_its_line_and_the_one_press_the_build_allows() {
 fn storage_shows_its_line_and_edits_each_lifecycle_timing_as_a_setting() {
     let rest =
         Setting { id: "sessions.rest-after".parse().unwrap(), path: Vec::new(), label: "Rest after idle".into(), value: json!("30m"), control: Control::Text };
-    let s = StorageView { line: "12 worktrees use 3.2 GB".into(), timings: vec![SettingView { setting: rest, chosen: false }] };
+    let lines: Vec<StorageLine> = serde_json::from_str(include_str!("../../tend-wire/fixtures/next/storage-line.json")).unwrap();
+    let s = StorageView { lines, timings: vec![SettingView { setting: rest, chosen: false }] };
 
     let page = render(Storage, StorageProps { s }, BoardPath::home());
 
-    assert_eq!(page.with("data-storage-line")[0].words(), "12 worktrees use 3.2 GB");
+    let lines: Vec<String> = page.with("data-storage-line").into_iter().map(El::words).collect();
+    assert_eq!(lines, ["mac: 3 live, 40 archived, 2 worktrees", "devbox: 0 live, 0 archived, 0 worktrees"]);
     assert_eq!(page.with("data-setting")[0].attr("data-setting"), Some("sessions.rest-after"));
     assert!(page.words().contains("default"));
 }

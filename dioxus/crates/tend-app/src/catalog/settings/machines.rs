@@ -1,6 +1,7 @@
 //! Settings › Machines: each machine's link in its own word (never one "Reconnecting" for every
-//! state), "Sign in again" when it is signed out, and its memory floor: the person's, or a quarter
-//! of the machine's memory.
+//! state) and its memory floor, the person's or a quarter of the machine's memory, which the person
+//! sets through `memory.configure`. No press is drawn without a daemon verb behind it (KI-28): a
+//! signed-out machine says so and offers no sign-in, which no verb runs yet.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -8,11 +9,12 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use tend_wire::r#gen::types::{FloorSource, MemoryFacts};
-use tend_wire::next::{At, LinkState};
+use tend_wire::next::{At, LinkState, MemoryFloor};
 use tend_world::Clock;
 
 use crate::catalog::code_tendies::span;
 use crate::catalog::conversation::composer::Call;
+use crate::catalog::press::Pressing;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineView {
@@ -22,9 +24,9 @@ pub struct MachineView {
     pub memory: Option<MemoryFacts>,
 }
 
-/// The daemon's sign-in for a machine whose link is signed out.
+/// The daemon's `memory.configure`.
 pub trait MachinePresses {
-    fn sign_in<'a>(&'a self, machine: &'a str) -> Call<'a, ()>;
+    fn set_floor<'a>(&'a self, floor: &'a MemoryFloor) -> Call<'a, ()>;
 }
 
 /// The link's state in words, its outage read against `now`.
@@ -52,6 +54,26 @@ pub fn floor_words(memory: &MemoryFacts) -> String {
     format!("Keeps {} free ({whose}); {} free now", gigabytes(&memory.floor_bytes), gigabytes(&memory.available_bytes))
 }
 
+/// The floor the person typed, in GB, as bytes.
+pub fn floor_bytes(typed: &str) -> Result<u64, String> {
+    let refused = || "Give the floor in GB, like 4".to_owned();
+    let (whole, fraction) = typed.trim().split_once('.').unwrap_or((typed.trim(), ""));
+    let fraction = format!("{fraction:0<9}");
+    match (whole.parse::<u64>(), fraction.len() == 9 && fraction.bytes().all(|b| b.is_ascii_digit())) {
+        (Ok(gb), true) => gb.checked_mul(1_000_000_000).and_then(|bytes| bytes.checked_add(fraction.parse().ok()?)).ok_or_else(refused),
+        _ => Err(refused()),
+    }
+}
+
+/// Runs a floor write: busy until the daemon answers, then ready again or refused with why.
+pub async fn set_floor(presses: &dyn MachinePresses, floor: MemoryFloor, set: &mut dyn FnMut(Pressing)) {
+    set(Pressing::Busy);
+    match presses.set_floor(&floor).await {
+        Ok(()) => set(Pressing::Ready),
+        Err(why) => set(Pressing::Refused(why)),
+    }
+}
+
 #[component]
 pub fn Machines(m: Vec<MachineView>) -> Element {
     let now = use_context::<Arc<dyn Clock>>().wall();
@@ -66,32 +88,55 @@ pub fn Machines(m: Vec<MachineView>) -> Element {
 
 #[component]
 fn Machine(machine: MachineView, line: String) -> Element {
-    // shortcut: until C8 names `Rc<dyn MachinePresses>` as a root context, Sign in again is drawn
-    // disabled without one.
+    // shortcut: until C8 names `Rc<dyn MachinePresses>` as a root context (refused until step 3 is
+    // on main), the floor's presses are drawn disabled without one.
     let presses = try_use_context::<Rc<dyn MachinePresses>>();
-    let mut refused = use_signal(|| None::<String>);
-    let off = presses.is_none();
-    let MachineView { name, link, memory } = machine;
-    let sign_in = {
+    let mut pressing = use_signal(Pressing::default);
+    let mut typed = use_signal(String::new);
+    let busy = *pressing.read() == Pressing::Busy;
+    let off = presses.is_none() || busy;
+    let MachineView { name, memory, .. } = machine;
+    let send = {
         let name = name.clone();
-        move |_| {
+        move |floor_bytes: Option<u64>| {
             if let Some(presses) = presses.clone() {
-                let name = name.clone();
-                spawn(async move { refused.set(presses.sign_in(&name).await.err()) });
+                let floor = MemoryFloor { machine: name.clone(), floor_bytes };
+                spawn(async move { set_floor(presses.as_ref(), floor, &mut |now| pressing.set(now)).await });
             }
         }
     };
+    let keep = send.clone();
+    let quarter = send;
     rsx! {
         li { "data-machine": "{name}",
             h3 { "{name}" }
             span { "data-link": "", "{line}" }
-            if link == LinkState::SignedOut {
-                button { r#type: "button", disabled: off, onclick: sign_in, "Sign in again" }
-            }
             if let Some(memory) = memory {
                 p { "data-floor": "", "{floor_words(&memory)}" }
+                form {
+                    "data-floor-form": "",
+                    onsubmit: move |event| {
+                        event.prevent_default();
+                        match floor_bytes(&typed.read()) {
+                            Ok(bytes) => keep(Some(bytes)),
+                            Err(why) => pressing.set(Pressing::Refused(why)),
+                        }
+                    },
+                    input {
+                        r#type: "number",
+                        min: "0",
+                        step: "0.5",
+                        aria_label: "GB to keep free",
+                        value: "{typed}",
+                        oninput: move |event| typed.set(event.value()),
+                    }
+                    button { r#type: "submit", disabled: off, aria_busy: busy, "Keep this free" }
+                    if memory.floor == FloorSource::Set {
+                        button { r#type: "button", disabled: off, onclick: move |_| quarter(None), "Use a quarter" }
+                    }
+                }
             }
-            if let Some(why) = refused.read().clone() {
+            if let Pressing::Refused(why) = &*pressing.read() {
                 p { role: "alert", "data-refused": "", "{why}" }
             }
         }
