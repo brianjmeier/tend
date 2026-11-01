@@ -5,7 +5,7 @@
 use tend_sdk::wire::{Skill, SkillName, TemplateId};
 use tend_sdk::{Scarf, ScarfId, ToolId};
 
-const TOOLS: [ToolId; 13] = [
+const TOOLS: [ToolId; 12] = [
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
@@ -17,7 +17,6 @@ const TOOLS: [ToolId; 13] = [
     ToolId::from_static("releaseDatabase"),
     ToolId::from_static("tunnel"),
     ToolId::from_static("closeTunnel"),
-    ToolId::from_static("tunnels.list"),
     ToolId::from_static("push"),
 ];
 
