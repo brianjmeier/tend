@@ -35,7 +35,7 @@ impl TendyRow {
     }
 }
 
-fn span(time: Duration) -> String {
+pub(crate) fn span(time: Duration) -> String {
     let minutes = time.as_secs() / 60;
     if minutes < 60 { format!("{minutes} min") } else { format!("{} h", minutes / 60) }
 }

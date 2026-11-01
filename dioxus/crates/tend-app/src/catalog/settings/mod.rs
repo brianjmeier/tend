@@ -1,10 +1,13 @@
 //! The Settings board's sections. Each reads what it edits from the daemon through one port and
 //! writes through the daemon's own verbs: a setting through the one settings write, a credential's
-//! resets through `accounts.schedule`. No section draws a press the daemon has no verb for (KI-28).
+//! resets through `accounts.schedule`, an update through `updates.install` or `updates.switch`. No section draws a press the daemon has no verb for (KI-28).
 
 pub mod accounts;
 pub mod agents;
+pub mod machines;
 pub mod models;
+pub mod storage;
+pub mod updates;
 
 use std::rc::Rc;
 
@@ -22,6 +25,9 @@ pub enum SectionView {
     Settings(Vec<SettingView>),
     Models(models::ModelsView),
     Accounts(AccountsListAnswer),
+    Machines(Vec<machines::MachineView>),
+    Updates(updates::UpdatesView),
+    Storage(storage::StorageView),
 }
 
 /// The daemon's read behind each section.
@@ -54,6 +60,9 @@ pub fn SettingsSection(section: Section) -> Element {
                 },
                 Some(Ok(SectionView::Models(view))) => rsx! { models::Models { view } },
                 Some(Ok(SectionView::Accounts(hosts))) => rsx! { accounts::Accounts { hosts } },
+                Some(Ok(SectionView::Machines(m))) => rsx! { machines::Machines { m } },
+                Some(Ok(SectionView::Updates(u))) => rsx! { updates::Updates { u } },
+                Some(Ok(SectionView::Storage(s))) => rsx! { storage::Storage { s } },
             }
         }
     }
