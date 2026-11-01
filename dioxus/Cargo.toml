@@ -89,6 +89,7 @@ tend-machines = { path = "crates/tend-machines" }
 tend-mail = { path = "crates/tend-mail" }
 tend-monitors = { path = "crates/tend-monitors" }
 tend-admission = { path = "crates/tend-admission" }
+tend-asks = { path = "crates/tend-asks" }
 tend-gate = { path = "crates/tend-gate" }
 tend-isolate = { path = "crates/tend-isolate" }
 tend-models = { path = "crates/tend-models" }
