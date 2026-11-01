@@ -21,7 +21,7 @@ use futures::lock::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tend_repo::{BoxFuture, Branch, CommitId, Push, Remote, Repo, RepoDir, RepoFault};
-use tend_world::{Bytes, Command, Exit, World};
+use tend_world::{Bytes, Command, Exit, FileKind, World};
 
 /// How this machine runs git: the program, the folder the clones live in, Tend's own folder for
 /// what it knows of them (apart from the clones, where no session writes), the whole environment
@@ -310,13 +310,15 @@ impl GitRepo {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(RepoFault::Missing(clone.to_path_buf())),
             found => found.map_err(refused)?.join("worktrees"),
         };
-        match self.w.files.canonicalize(link).await {
-            Ok(target) if target == home => Ok(()),
-            led => {
-                let to = led.map_or_else(|error| format!("nowhere ({error})"), |target| target.display().to_string());
-                Err(RepoFault::Refused(format!("{} leads to {to}, not to {}", link.display(), home.display())))
-            }
-        }
+        let to = match self.w.files.canonicalize(link).await {
+            Ok(target) if target == home => return Ok(()),
+            Ok(target) => target.display().to_string(),
+            Err(error) => match self.w.files.kind(link).await {
+                Ok(FileKind::Symlink { to }) => format!("{} ({error})", to.display()),
+                _ => format!("nowhere ({error})"),
+            },
+        };
+        Err(RepoFault::Refused(format!("{} leads to {to}, not to {}", link.display(), home.display())))
     }
 
     /// Runs `args`, which reach the remote, once git would reach `origin` at that same address to

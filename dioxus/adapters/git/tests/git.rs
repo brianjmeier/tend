@@ -1017,3 +1017,21 @@ async fn a_worktrees_link_pointing_anywhere_but_its_clones_worktrees_folder_is_r
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
     assert!(!bench.path("s-2").exists(), "a worktree was added through a link Tend did not make");
 }
+
+// traces: P6 keep "any other target is refused and named"
+#[tokio::test]
+async fn a_worktrees_link_leading_nowhere_is_refused_naming_the_path_it_holds() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let link = bench.common(&clone.0).join("worktrees");
+    let planted = bench.path("planted-worktrees");
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&planted, &link).unwrap();
+
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+
+    let named = |why: &str| why.contains(&link.display().to_string()) && why.contains(&planted.display().to_string());
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if named(why)), "{pushed:?}");
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+}
