@@ -18,7 +18,7 @@ pub const SCOUT: RoleName = RoleName::from_static("scout");
 const REBASE_RULE: &str = "Rebase or force-push only for a conflict, a stack promotion or a rebase GitHub refused, never because the branch is behind its base. With nothing to change, file `nothing` with `pr.report_fix` and leave the head exactly as it is: no rebase, squash or push.";
 const ADR_HELD: &str = "It carries the adr label, so every push waits for the person: commit locally and do not push. File `ready` with `pr.report_fix`, saying what the commit changes; push with `push` only after the person tells you `Push it.`";
 const FIX_REPORT: &str = "File where the fix stands with `pr.report_fix`: `pushed`, `ready`, `blocked`, `question`, `nothing` or `failed`, and why.";
-const HANDS_BACK: &str = "Change nothing: no commit, push, comment, review or merge. Hand your answer back as your last message; the Lander acts on it.";
+const HANDS_BACK: &str = "Change nothing: no commit, push, comment, review or merge. Hand your answer back with `pr.report_judgment`: `answered` with the answer in `why`, `question` when only the person can decide, `failed` when you could not finish.";
 
 fn named(at: &PrRef, pr: &PrFacts) -> String {
     format!("PR {}#{} ({} → {}) at head {}", at.repo, at.number, pr.head_ref, pr.base_ref, pr.head.get(..12).unwrap_or(&pr.head))

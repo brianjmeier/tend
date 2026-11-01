@@ -277,3 +277,14 @@ fn a_pr_whose_reviews_were_not_read_whole_never_lands() {
     assert_eq!(gates(&cut_short, &rulings()).land, vec![Gate::Unread]);
     assert!(gates(&tend_unknown, &rulings()).land.contains(&Gate::Approval), "unknown, anyone might be Tend");
 }
+
+// traces: S6 keep "Only a trusted PR reaches an agent"
+#[test]
+fn a_pr_is_trusted_only_from_the_repository_itself_by_its_owner_a_member_or_a_collaborator() {
+    use github::Association::{Collaborator, Member, Other, Owner};
+    let by = |association, fork| pr::trusted(&github::PrFacts { association, fork, ..facts() });
+
+    assert!(by(Owner, false) && by(Member, false) && by(Collaborator, false));
+    assert!(!by(Owner, true), "a fork's PR is never trusted, whoever wrote it");
+    assert!(!by(Other, false), "a contributor, a first-timer or no tie at all is not trusted");
+}

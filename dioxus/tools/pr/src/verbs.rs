@@ -7,13 +7,13 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::Method;
-use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Hand, Refusal, RefusalKind, Report, Schema, TOOL_DEADLINE, Tool, ToolId, Work};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Done, GardenId, Hand, Refusal, RefusalKind, Report, Schema, TOOL_DEADLINE, Tool, ToolId, Work};
 
 use crate::brief;
 use crate::report::{Filed, ReportIn, outcomes};
 use crate::{
-    BODY_AT_MOST, Edit, FindQuery, FixOutcome, Gate, MergeHow, PrRef, PrState, ReviewOutcome, Rulings, Standing, Verdict, clip, gates, owes, reviewer_source,
-    tail,
+    BODY_AT_MOST, Edit, FindQuery, FixOutcome, Gate, JudgmentOutcome, MergeHow, PrRef, PrState, ReviewOutcome, Rulings, Standing, Verdict, clip, gates, owes,
+    reviewer_source, tail,
 };
 
 /// How much of a check's output `pr.logs` and of a text `pr.attach` keeps: its tail.
@@ -208,6 +208,28 @@ struct OwesIn {
     pr: PrRef,
     #[serde(default)]
     standing: Standing,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlaceIn {
+    repo: String,
+    garden: GardenId,
+    read: Vec<u64>,
+    skipped: Vec<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlacedIn {
+    repo: String,
+}
+
+/// The garden a repository's open PRs are placed in, and which of them are.
+#[derive(Serialize, Deserialize)]
+struct Placement {
+    garden: GardenId,
+    prs: Vec<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -443,6 +465,33 @@ async fn write_progress(client: &Client, pr: &Scoped, comment: Option<u64>, line
     posted["id"].as_u64().ok_or_else(|| refused(RefusalKind::Unreachable, "GitHub posted the progress comment without an id"))
 }
 
+fn placement(cx: &Cx, repo: &str) -> Option<Placement> {
+    cx.store().get(&format!("place:{repo}")).and_then(|kept| serde_json::from_value(kept).ok())
+}
+
+/// Places `repo`'s open PRs in a garden, answering those new to it.
+fn place(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
+    let PlaceIn { repo, garden, read, skipped } = parse("pr.place", input)?;
+    repository(rulings, &repo)?;
+    let before = placement(cx, &repo).filter(|kept| kept.garden == garden).map(|kept| kept.prs).unwrap_or_default();
+    let new: Vec<u64> = read.iter().copied().filter(|number| !before.contains(number)).collect();
+    let mut prs: Vec<u64> = read.into_iter().chain(skipped.into_iter().filter(|number| before.contains(number))).collect();
+    prs.sort_unstable();
+    prs.dedup();
+    cx.store()
+        .put(&format!("place:{repo}"), json!(Placement { garden, prs }))
+        .map_err(|_| refused(RefusalKind::Gone, "the placement could not be kept: the call ended"))?;
+    Ok(Done::new("placed", json!(new)))
+}
+
+/// The PRs of a repository placed in the caller's garden.
+fn placed(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
+    let PlacedIn { repo } = parse("pr.placed", input)?;
+    repository(rulings, &repo)?;
+    let prs = placement(cx, &repo).filter(|kept| kept.garden == cx.caller().garden).map(|kept| kept.prs).unwrap_or_default();
+    Ok(Done::new("placed", json!(prs)))
+}
+
 /// Keeps `input` as the caller's report on its PR, replacing the one it filed before.
 fn report<O: DeserializeOwned + Serialize>(cx: &Cx, rulings: &Rulings, verb: &str, input: Value) -> Result<Done, Answer> {
     let ReportIn::<O> { pr, outcome, why } = parse(verb, input)?;
@@ -536,6 +585,9 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.progress" => progress(cx, &rulings, &client, input).await,
         "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
         "pr.report_review" => held(cx, input.clone(), report::<ReviewOutcome>(cx, &rulings, verb, input)?).await,
+        "pr.report_judgment" => report::<JudgmentOutcome>(cx, &rulings, verb, input),
+        "pr.place" => place(cx, &rulings, input),
+        "pr.placed" => placed(cx, &rulings, input),
         "pr.owes" => {
             let OwesIn { pr, standing } = parse(verb, input)?;
             let pr = scope(&rulings, &pr)?;
@@ -629,7 +681,21 @@ fn input_of(verb: &str) -> Schema {
             &[],
         ),
         "pr.gates" => schema("What the PR does not meet yet to land, and to leave draft.", json!({}), &[]),
-        "pr.report_fix" | "pr.report_review" => schema(
+        "pr.place" => Schema(json!({
+            "type": "object",
+            "description": "Place a managed repository's open PRs in a garden: those read this tick, and those skipped this tick where they were placed before; every other PR leaves it. Answers the PRs new to it.",
+            "properties": { "repo": text, "garden": text, "read": { "type": "array", "items": { "type": "integer" } }, "skipped": { "type": "array", "items": { "type": "integer" } } },
+            "required": ["repo", "garden", "read", "skipped"],
+            "additionalProperties": false,
+        })),
+        "pr.placed" => Schema(json!({
+            "type": "object",
+            "description": "The PRs of a managed repository placed in your garden.",
+            "properties": { "repo": text },
+            "required": ["repo"],
+            "additionalProperties": false,
+        })),
+        "pr.report_fix" | "pr.report_review" | "pr.report_judgment" => schema(
             "File where your work on the PR stands: one of the outcomes your work files, and why. A later report replaces your earlier one.",
             json!({ "outcome": { "enum": outcomes(verb) }, "why": text }),
             &["outcome", "why"],

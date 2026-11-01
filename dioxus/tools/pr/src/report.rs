@@ -28,6 +28,15 @@ pub enum ReviewOutcome {
     Failed,
 }
 
+/// What a judgment files: its answer goes in `why`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum JudgmentOutcome {
+    Answered,
+    Question,
+    Failed,
+}
+
 /// A report verb's input: `O` is the outcomes its work files, so any other is refused naming them.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +58,7 @@ pub(crate) struct Filed {
 pub(crate) fn outcomes(verb: &str) -> Value {
     match verb {
         "pr.report_fix" => json!(["pushed", "ready", "blocked", "question", "nothing", "failed"]),
+        "pr.report_judgment" => json!(["answered", "question", "failed"]),
         _ => json!(["reviewed", "holds", "question", "nothing", "failed"]),
     }
 }

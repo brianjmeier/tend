@@ -4,7 +4,7 @@ mod common;
 
 use common::{done, pr_ref, refused};
 use futures::executor::block_on;
-use pr::{FixOutcome, ReviewOutcome};
+use pr::{FixOutcome, JudgmentOutcome, ReviewOutcome};
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::{Answer, Brief, Cx, Hand, RefusalKind, ScarfId, SettingId, ToolId};
@@ -24,6 +24,7 @@ fn garden() -> Garden {
         vec![
             fixture::scarf("builder", &["pr.report_fix"], Vec::new()),
             fixture::scarf("reviewer", &["pr.report_review"], Vec::new()),
+            fixture::scarf("scout", &["pr.report_judgment"], Vec::new()),
             fixture::scarf("lead", &[], Vec::new()),
         ],
     );
@@ -46,6 +47,19 @@ fn file(cx: &Cx, verb: &str, outcome: &str) -> Answer {
 fn each_report_verb_offers_only_the_outcomes_its_work_files() {
     assert_eq!(outcomes("pr.report_fix"), json!(["pushed", "ready", "blocked", "question", "nothing", "failed"]));
     assert_eq!(outcomes("pr.report_review"), json!(["reviewed", "holds", "question", "nothing", "failed"]));
+    assert_eq!(outcomes("pr.report_judgment"), json!(["answered", "question", "failed"]));
+}
+
+#[test]
+fn a_scout_files_its_judgment_as_its_report_and_a_reviews_outcome_is_refused() {
+    let garden = garden();
+    let cx = garden.wear(&scarf("scout")).unwrap();
+
+    let filed = done(block_on(pr::report_judgment(&cx, &pr_ref(), JudgmentOutcome::Answered, "flaky: the runner timed out")));
+    let refusal = refused(file(&cx, "pr.report_judgment", "reviewed"));
+
+    assert_eq!(filed.fields()["filed"], "answered");
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
 }
 
 // traces: T3 keep "a mismatched outcome is refused naming the ones it takes"

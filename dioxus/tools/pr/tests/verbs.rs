@@ -34,7 +34,7 @@ fn every_verb_lists_an_input_that_takes_what_its_wrapper_sends() {
         for required in schema["required"].as_array().unwrap() {
             assert!(sample.get(required.as_str().unwrap()).is_some(), "{verb} requires {required}, which its wrapper does not send");
         }
-        if verb != "pr.find" {
+        if !["pr.find", "pr.place", "pr.placed"].contains(&verb) {
             assert_eq!(properties["pr"]["required"], json!(["repo", "number"]), "{verb}");
         }
     }
@@ -90,6 +90,9 @@ fn every_verb(pr: &PrRef) -> Vec<(&'static str, Value)> {
         ("pr.gates", json!({ "pr": pr })),
         ("pr.report_fix", json!({ "pr": pr, "outcome": "pushed", "why": "w" })),
         ("pr.report_review", json!({ "pr": pr, "outcome": "reviewed", "why": "w" })),
+        ("pr.report_judgment", json!({ "pr": pr, "outcome": "answered", "why": "w" })),
+        ("pr.place", json!({ "repo": pr.repo, "garden": "garden", "read": [pr.number], "skipped": [] })),
+        ("pr.placed", json!({ "repo": pr.repo })),
     ]
 }
 

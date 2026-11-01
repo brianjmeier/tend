@@ -84,6 +84,8 @@ pub fn facts() -> PrFacts {
         title: "PR 7".to_owned(),
         url: "https://github.com/o/r/pull/7".to_owned(),
         author: person_author("brian"),
+        association: github::Association::Member,
+        fork: false,
         labels: Vec::new(),
         head: HEAD.to_owned(),
         head_ref: "brian/pr-7".to_owned(),
@@ -118,7 +120,7 @@ pub fn detail(f: &PrFacts) -> HttpResponse {
     };
     let page = json!({ "hasPreviousPage": !f.whole, "startCursor": null });
     let pull = json!({
-        "id": f.id, "number": f.number, "title": f.title, "url": f.url, "author": author_json(&f.author),
+        "id": f.id, "number": f.number, "title": f.title, "url": f.url, "author": author_json(&f.author), "authorAssociation": f.association, "isCrossRepository": f.fork,
         "labels": { "nodes": f.labels.iter().map(|name| json!({ "name": name })).collect::<Vec<_>>() },
         "headRefOid": f.head, "headRefName": f.head_ref, "baseRefName": f.base_ref, "baseRefOid": f.base_head,
         "isDraft": f.draft, "mergeable": f.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,

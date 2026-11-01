@@ -16,15 +16,15 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Allowed, Answer, Cx, Hand, Quoted, Refusal, RefusalKind, Tool, ToolId, Toolset};
+use tend_sdk::{Allowed, Answer, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind, Tool, ToolId, Toolset};
 
-pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes};
-pub use report::{FixOutcome, ReviewOutcome};
+pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes, trusted};
+pub use report::{FixOutcome, JudgmentOutcome, ReviewOutcome};
 pub use rulings::Rulings;
 pub use text::{BODY_AT_MOST, clip, tail};
 
 /// Every verb this toolset adds to T2's.
-pub const VERBS: [&str; 18] = [
+pub const VERBS: [&str; 21] = [
     "pr.find",
     "pr.view",
     "pr.diff",
@@ -43,6 +43,9 @@ pub const VERBS: [&str; 18] = [
     "pr.gates",
     "pr.report_fix",
     "pr.report_review",
+    "pr.report_judgment",
+    "pr.place",
+    "pr.placed",
 ];
 
 fn id(name: &str) -> ToolId {
@@ -195,6 +198,28 @@ pub async fn report_fix(cx: &Cx, pr: &PrRef, outcome: FixOutcome, why: &str) -> 
 /// Files where the caller's review of the PR stands.
 pub async fn report_review(cx: &Cx, pr: &PrRef, outcome: ReviewOutcome, why: &str) -> Answer {
     call(cx, "pr.report_review", json!({ "pr": pr, "outcome": outcome, "why": why })).await
+}
+
+/// Files the caller's answer to a judgment on the PR.
+pub async fn report_judgment(cx: &Cx, pr: &PrRef, outcome: JudgmentOutcome, why: &str) -> Answer {
+    call(cx, "pr.report_judgment", json!({ "pr": pr, "outcome": outcome, "why": why })).await
+}
+
+fn numbers(answer: Answer) -> Result<Vec<u64>, Answer> {
+    let done = answer.into_done()?;
+    serde_json::from_value(done.fields().get("placed").cloned().unwrap_or_default())
+        .map_err(|error| Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("the placements did not read: {error}") }))
+}
+
+/// Places the open PRs of `repo` in `garden`: those `read` this tick, and those `skipped` this
+/// tick only where they were placed before; every other PR leaves it. Answers the PRs new to it.
+pub async fn place(cx: &Cx, repo: &str, garden: &GardenId, read: &[u64], skipped: &[u64]) -> Result<Vec<u64>, Answer> {
+    numbers(call(cx, "pr.place", json!({ "repo": repo, "garden": garden, "read": read, "skipped": skipped })).await)
+}
+
+/// The PRs of `repo` placed in the caller's garden.
+pub async fn placed(cx: &Cx, repo: &str) -> Result<Vec<u64>, Answer> {
+    numbers(call(cx, "pr.placed", json!({ "repo": repo })).await)
 }
 
 /// What the PR does not meet yet (`gates` over its facts read now).

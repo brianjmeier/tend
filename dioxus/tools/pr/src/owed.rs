@@ -1,7 +1,7 @@
 //! What a PR owes and whether it may land: pure functions over what GitHub showed, what the lane
 //! working it knows, and the rulings.
 
-use github::{Ci, Mergeable, PrFacts, Review, ReviewState};
+use github::{Association, Ci, Mergeable, PrFacts, Review, ReviewState};
 use serde::{Deserialize, Serialize};
 
 use crate::Rulings;
@@ -170,6 +170,12 @@ pub fn owes(pr: &PrFacts, standing: &Standing, rulings: &Rulings) -> Owed {
             Owed { fix, followups: Vec::new() }
         }
     }
+}
+
+/// Whether `pr` may reach an agent: it comes from the repository itself, never a fork, and GitHub
+/// names its author the repository's owner, a member or a collaborator.
+pub fn trusted(pr: &PrFacts) -> bool {
+    !pr.fork && matches!(pr.association, Association::Owner | Association::Member | Association::Collaborator)
 }
 
 /// What `pr` does not meet yet to land, and to leave draft. A stacked PR stays a draft; an ADR is
