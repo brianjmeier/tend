@@ -4,7 +4,8 @@
 //! working hours; asks the Reviewer for its self-review once, as it opens; hands what it owes to
 //! the Builder, once per set of obligations; and tells the Builder fixing a stacked PR to restack,
 //! bottom-up, once per head the PR below moves to. A Builder that stalls on a fix climbs the
-//! unblock ladder: a retry hands the fix again, a give-back lets the next tick hand it afresh.
+//! unblock ladder: a retry hands the fix again, a give-back lets the next tick hand it afresh. A
+//! tick that could not read a repository with PRs placed here fails, naming each.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -90,38 +91,37 @@ async fn land(cx: &Cx) -> Outcome {
         Ok(hours) => hours.working,
         Err(refusal) => return Outcome::Failed(refusal),
     };
+    let mut unread = Vec::new();
     for repo in &rulings.repositories {
-        let placed = match pr::placed(cx, repo).await {
-            Ok(placed) => placed,
-            Err(answer) => {
-                tracing::warn!("lander: {repo}'s placements were not read: {}", why(&answer));
-                continue;
-            }
-        };
-        let Some((owner, name)) = repo.split_once('/').filter(|_| !placed.is_empty()) else { continue };
-        let items = match github::pulls(cx, PullsQuery { owner: owner.to_owned(), repo: name.to_owned() }).await {
-            Ok(items) => items,
-            Err(answer) => {
-                tracing::warn!("lander: {repo} was not read this tick: {}", why(&answer));
-                continue;
-            }
-        };
-        let mut read = Vec::new();
-        for item in items {
-            match item {
-                Item::Read { facts, .. } => read.push(facts),
-                Item::Failed { number, fault } => tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}"),
-            }
+        if let Err(why) = land_repo(cx, &rulings, working, repo).await {
+            unread.push(why);
         }
-        for pr in read.iter().filter(|pr| placed.contains(&pr.number) && pr::trusted(pr)) {
-            let at = PrRef { repo: repo.clone(), number: pr.number };
-            if let Err(trouble) = tend_one(cx, &rulings, working, at, pr).await {
-                tracing::warn!("lander: {repo}#{}: {trouble}", pr.number);
-            }
-        }
-        restack(cx, repo, &read, &placed).await;
     }
-    Outcome::Settled
+    if unread.is_empty() { Outcome::Settled } else { Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: unread.join("; ") }) }
+}
+
+/// Tends the PRs of `repo` placed in the Lander's garden; one PR's trouble is logged and the rest
+/// go on. A repository whose placements or PRs could not be read answers why.
+async fn land_repo(cx: &Cx, rulings: &Rulings, working: bool, repo: &str) -> Result<(), String> {
+    let placed = pr::placed(cx, repo).await.map_err(|answer| format!("{repo}'s placements were not read: {}", why(&answer)))?;
+    let Some((owner, name)) = repo.split_once('/').filter(|_| !placed.is_empty()) else { return Ok(()) };
+    let query = PullsQuery { owner: owner.to_owned(), repo: name.to_owned() };
+    let items = github::pulls(cx, query).await.map_err(|answer| format!("{repo} was not read: {}", why(&answer)))?;
+    let mut read = Vec::new();
+    for item in items {
+        match item {
+            Item::Read { facts, .. } => read.push(facts),
+            Item::Failed { number, fault } => tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}"),
+        }
+    }
+    for pr in read.iter().filter(|pr| placed.contains(&pr.number) && pr::trusted(pr)) {
+        let at = PrRef { repo: repo.to_owned(), number: pr.number };
+        if let Err(trouble) = tend_one(cx, rulings, working, at, pr).await {
+            tracing::warn!("lander: {repo}#{}: {trouble}", pr.number);
+        }
+    }
+    restack(cx, repo, &read, &placed).await;
+    Ok(())
 }
 
 /// How many PRs `pr` is stacked on, counting down to one on no open PR's branch.
