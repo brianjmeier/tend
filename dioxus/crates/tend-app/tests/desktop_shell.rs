@@ -272,3 +272,19 @@ fn the_self_check_passes_said_words_only_once_an_agent_turn_came_after_the_send(
     assert!(answered(&replied, "hello", 1));
     assert!(!answered(&replied, "goodbye", 1), "an answer to other words does not count");
 }
+
+#[tokio::test]
+async fn the_self_check_gives_up_at_its_deadline_whatever_the_page_does_naming_what_it_last_saw() {
+    use std::time::Duration;
+    use tend_app::desktop::overran;
+    let fake = FakeWorld::new();
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let mut deadline = pin!(overran(&fake.world, Duration::from_secs(60), seen.clone()));
+    assert!(futures::poll!(deadline.as_mut()).is_pending());
+    *seen.lock().unwrap() = Some(serde_json::json!({ "said": ["which word did I ask you to remember?"] }));
+    fake.clock.advance(Duration::from_secs(59));
+    assert!(futures::poll!(deadline.as_mut()).is_pending(), "it gave up before its deadline");
+    fake.clock.advance(Duration::from_secs(1));
+    let Poll::Ready(said) = futures::poll!(deadline.as_mut()) else { panic!("it outlived its deadline") };
+    assert!(said.contains("60s") && said.contains("which word did I ask you to remember?"), "{said}");
+}

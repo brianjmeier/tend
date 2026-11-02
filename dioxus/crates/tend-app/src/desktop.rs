@@ -15,6 +15,15 @@ pub fn answered(rendered: &serde_json::Value, words: &str, before: u64) -> bool 
     said && rendered["answers"].as_u64().is_some_and(|agent| agent > before)
 }
 
+/// The self-check's last word once `within` passes on the world's clock, whatever the page is
+/// doing meanwhile: that it ran out of time, and the page it last `seen`.
+pub async fn overran(world: &tend_world::World, within: std::time::Duration, seen: std::sync::Arc<std::sync::Mutex<Option<serde_json::Value>>>) -> String {
+    world.timers.sleep_until(world.clock.now() + within).await;
+    let seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    let seen = seen.map_or_else(|| "nothing read from the page".to_owned(), |page| page.to_string());
+    format!("SELF-CHECK overran its {}s deadline; it last saw {seen}", within.as_secs())
+}
+
 /// R1's root: the first window of the saved layout, its boards filled from the daemon of this
 /// build, under every root context the catalog's entries read.
 #[cfg(feature = "desktop")]
@@ -30,10 +39,10 @@ mod root {
     use tend_wire::stream::BuildId;
     use tend_world::{Install, World};
 
-    use super::answered;
     use super::daemon::{DaemonLine, connect};
     use super::live::{self, Desk, Link};
     use super::shell::{Arrivals, come_forward};
+    use super::{answered, overran};
     use crate::catalog::ask::Answers;
     use crate::catalog::conversation::composer::{ComposerPorts, Starts, draft_store};
     use crate::catalog::conversation::{READ_EVERY, Transcripts};
@@ -138,7 +147,8 @@ mod root {
         let (read, reading) = (world.clone(), link.clone());
         use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
         let say = options.say.clone();
-        use_future(move || self_check(options.self_check, say.clone(), data));
+        let checking = world.clone();
+        use_future(move || self_check(checking.clone(), options.self_check, say.clone(), data));
 
         rsx! {
             if let Some(why) = unreached() {
@@ -231,33 +241,44 @@ mod root {
         }
     }
 
-    /// Waits up to `within` for a board with an agent on it, counts what the page rendered, prints it
-    /// and exits: 0 only when it drew a board and, with `say`, the person's typed words among the
-    /// turns after Send in the board `--session` opened and an agent turn answering them.
-    async fn self_check(within: Option<Duration>, say: Option<String>, data: Signal<Data>) {
+    /// Waits for a board with an agent on it, counts what the page rendered, prints it and exits: 0
+    /// only when it drew a board and, with `say`, the person's typed words among the turns after Send
+    /// in the board `--session` opened and an agent turn answering them; 1 once `within` passes,
+    /// whatever the page is doing, naming what it last read.
+    async fn self_check(world: World, within: Option<Duration>, say: Option<String>, data: Signal<Data>) {
         let Some(within) = within else { return };
-        let agent_turns = || async { document::eval(RENDERED).join::<serde_json::Value>().await.ok().and_then(|r| r["answers"].as_u64()).unwrap_or(0) };
-        let mut before = 0;
-        let ready = async {
-            while data.peek().agents.is_empty() {
-                tokio::time::sleep(SELF_CHECK_EVERY).await;
+        let seen = Arc::new(Mutex::new(None));
+        let (watched, deadline) = (seen.clone(), world.clone());
+        // On the runtime, not this window's loop: a page read that never answers cannot hold it.
+        tokio::spawn(async move {
+            println!("{}", overran(&deadline, within, watched).await);
+            std::process::exit(1);
+        });
+        let read = || async {
+            let rendered = document::eval(RENDERED).join::<serde_json::Value>().await;
+            if let Ok(page) = &rendered {
+                *seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(page.clone());
             }
-            if let Some(words) = &say {
-                let typing = TYPE.replace("WORDS", &serde_json::Value::from(words.as_str()).to_string());
-                while document::eval(&typing).join::<bool>().await.ok() != Some(true) {
-                    tokio::time::sleep(SELF_CHECK_EVERY).await;
-                }
-                tokio::time::sleep(SELF_CHECK_EVERY).await;
-                before = agent_turns().await;
-                let _ = document::eval(SEND).join::<bool>().await;
-                while !document::eval(RENDERED).join::<serde_json::Value>().await.is_ok_and(|rendered| answered(&rendered, words, before)) {
-                    tokio::time::sleep(SELF_CHECK_EVERY).await;
-                }
-            }
+            rendered
         };
-        let _ = tokio::time::timeout(within, ready).await;
+        let mut before = 0;
+        while data.peek().agents.is_empty() {
+            tokio::time::sleep(SELF_CHECK_EVERY).await;
+        }
+        if let Some(words) = &say {
+            let typing = TYPE.replace("WORDS", &serde_json::Value::from(words.as_str()).to_string());
+            while document::eval(&typing).join::<bool>().await.ok() != Some(true) {
+                tokio::time::sleep(SELF_CHECK_EVERY).await;
+            }
+            tokio::time::sleep(SELF_CHECK_EVERY).await;
+            before = read().await.ok().and_then(|r| r["answers"].as_u64()).unwrap_or(0);
+            let _ = document::eval(SEND).join::<bool>().await;
+            while !read().await.is_ok_and(|rendered| answered(&rendered, words, before)) {
+                tokio::time::sleep(SELF_CHECK_EVERY).await;
+            }
+        }
         tokio::time::sleep(SELF_CHECK_EVERY).await;
-        let rendered = document::eval(RENDERED).join::<serde_json::Value>().await;
+        let rendered = read().await;
         let count = |key: &str| rendered.as_ref().ok().and_then(|r| r[key].as_u64()).unwrap_or(0);
         let shown = say.as_deref().is_none_or(|words| rendered.as_ref().is_ok_and(|r| answered(r, words, before)));
         let passed = count("boards") > 0 && !data.peek().agents.is_empty() && shown;
