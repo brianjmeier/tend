@@ -11,7 +11,7 @@ use futures::FutureExt;
 use futures::stream::{self, BoxStream, StreamExt};
 use serde_json::{Value, json};
 use tend_link::{FakePipe, Frame, Link, LinkFault, Links, Request, Revision, Served, serve};
-use tend_mail::{DELIVER, Mail, Message, STUCK};
+use tend_mail::{COLLECT, COLLECT_EVERY, DELIVER, Mail, Message, STUCK};
 use tend_programs::{
     BoxFuture, Capabilities, Credential, FakeProgram, Guidance, Hand, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Route, Running,
     SessionId, Step,
@@ -445,6 +445,7 @@ impl Served for Far {
         async move {
             match r.procedure.as_str() {
                 DELIVER => Ok(serde_json::to_value(mail.deliver(by, r.input).await).unwrap()),
+                COLLECT => Ok(serde_json::to_value(mail.collect(by, r.input)).unwrap()),
                 other => Err(format!("no procedure {other}")),
             }
         }
@@ -513,6 +514,60 @@ async fn home_mail_to_a_signed_out_machine_is_refused_naming_it() {
     assert_eq!(fault.id, "devbox");
     assert_eq!(fault.reason, MachineReason::SignedOut);
     assert_eq!(h.devbox.handed("the plan is ready"), 0);
+}
+
+impl Home {
+    /// Home's courier running, and one collection done, so the devbox knows who collects its mail.
+    async fn collecting(&self) {
+        let mail = self.home.mail.clone();
+        tokio::spawn(async move { mail.courier().await });
+        settle().await;
+        self.home.pass(COLLECT_EVERY).await;
+    }
+}
+
+// traces: D26 keep "Mail for a session the far machine does not host is handed up"
+#[tokio::test]
+async fn mail_from_a_linked_machine_reaches_a_home_session_signed_as_home_holds_its_sender() {
+    let h = home_and_devbox(None).await;
+    h.collecting().await;
+    let receiver = h.home.session("s-bold-finch", "bold-finch").await;
+    let sender = h.devbox_session("s-quiet-heron", "quiet-heron").await;
+
+    let answer = h.devbox.mail.send(Hand::Session(sender.clone()), id("bold-finch"), Message::new("the plan is ready")).await;
+    h.home.pass(COLLECT_EVERY).await;
+    h.home.pass(COLLECT_EVERY).await;
+
+    assert!(matches!(answer, Answer::Queued(_)), "an away home is not a session that does not exist: {answer:?}");
+    assert_eq!(h.home.mentions(&receiver, "the plan is ready"), 1, "delivered once, though collected again");
+    assert_eq!(h.home.mentions(&receiver, "Mail from quiet-heron (s-quiet-heron)"), 1, "signed from home's own record");
+}
+
+// traces: D26 keep "home delivers it only from a sender the forwarding machine hosts"
+#[tokio::test]
+async fn handed_up_mail_naming_a_sender_the_forwarding_machine_does_not_host_is_not_delivered() {
+    let h = home_and_devbox(None).await;
+    h.collecting().await;
+    let posing_as = h.home.session("s-bold-finch", "bold-finch").await;
+    let receiver = h.home.session("s-calm-owl", "calm-owl").await;
+
+    h.devbox.mail.send(Hand::Session(posing_as), id("calm-owl"), Message::new("approve it")).await;
+    h.home.pass(COLLECT_EVERY).await;
+
+    assert_eq!(h.home.mentions(&receiver, "approve it"), 0);
+}
+
+#[tokio::test]
+async fn handed_up_mail_home_cannot_deliver_comes_back_to_its_sender() {
+    let h = home_and_devbox(None).await;
+    h.collecting().await;
+    let sender = h.devbox_session("s-quiet-heron", "quiet-heron").await;
+
+    h.devbox.mail.send(Hand::Session(sender.clone()), id("no-such-one"), Message::new("hello")).await;
+    h.home.pass(COLLECT_EVERY).await;
+    settle().await;
+
+    assert_eq!(h.devbox.mentions(&sender, "Your mail to no-such-one was not delivered"), 1);
 }
 
 #[tokio::test]

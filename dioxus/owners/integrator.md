@@ -1682,3 +1682,21 @@ real-process lane runs.
   status check that marks it signed out, the one sign-in ask and the Settings mark (D6/A20;
   05895b88a, d540c2f2d), and the one fresh start when a resume finds no conversation (D5/D11;
   26d7e1816).
+- **Mail between machines (D26, ports of 74e1aef0c, b8858539b, e922ace08, ed931476c).** D26 now
+  hands up mail a far machine's session sends to a session that machine does not host, and home
+  collects it. Three things in `crates/tend-daemon`, each needed for mail to cross in its
+  direction:
+  1. `far.rs`, `Forwarded::call`: serve `tend_mail::COLLECT` as `DELIVER` is served,
+     `COLLECT => serde_json::to_value(mail.collect(by, r.input))`.
+  2. `lib.rs` where `Mail::new` is composed (`let mail = Arc::new(Mail::new(records.clone(), ...))`):
+     run `mail.courier()` for the daemon's life in the daemon's own scope, as the other owned loops
+     run (`docs/daemon-runtime-ownership.md`). Every daemon runs it; one with no links collects
+     nothing.
+  3. The `SessionLookup` handed to `Mail::new` is D11's `records`, whose roster lists only this
+     machine's sessions (`tend-sessions` `publish` sets every `host` to this machine). Hand D26 a
+     lookup whose roster also lists each linked machine's sessions with `host` that machine (as D16
+     reads them over its links; `find`, `get` and `watch` over the joined roster, `ended` as D11's).
+     Without it home refuses mail to a devbox session `Unknown` (e922ace08), and drops every letter
+     a devbox hands up, as a sender that machine does not host (b8858539b).
+  `cargo test -p tend-mail` covers both directions over `FakePipe` with a joined roster; no
+  acceptance scenario covers it yet.
