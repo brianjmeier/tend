@@ -203,15 +203,20 @@ pub enum Ended {
     Unwritten(String),
 }
 
-/// How long an ended session's archive is kept: its garden's window, else Home's.
+/// How long an ended session's archive is kept: its garden's window, else Home's; and how long a
+/// live session rests untouched before the sweep ends it.
+/// shortcut: one idle window for every garden, until a garden names its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveWindows {
     pub home: Duration,
     pub gardens: BTreeMap<GardenId, Duration>,
+    pub idle: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Swept {
+    /// Live sessions that rested past the idle window, ended by this sweep.
+    pub idled: Vec<SessionId>,
     /// Archives past their window, gone whole.
     pub removed: Vec<SessionId>,
     /// What stayed held, by the session that holds it (an orphan worktree by its path's owner).
@@ -459,6 +464,7 @@ impl Sessions {
                 stopped_from: None,
                 version: 0,
                 stalled_for: None,
+                since: None,
                 handed_to: None,
                 born,
                 ended: None,
@@ -548,6 +554,7 @@ impl Sessions {
     /// `TABLE`, in one compare-and-swap; a refusal changes nothing.
     pub async fn apply(&self, id: &SessionId, read: u64, event: Event) -> Result<SessionState, Refused> {
         let kind = event.kind();
+        let now = self.w.clock.wall();
         self.write(|doc| {
             let Some(mut record) = live(doc, id)? else {
                 return match doc.get::<Row>(&kept::ended(id)?)? {
@@ -562,6 +569,7 @@ impl Sessions {
             record.stopped_from = (to == SessionState::StoppedByDaemon).then_some(record.state);
             record.state = to;
             record.version += 1;
+            record.since = Some(now);
             record.stalled_for = match &event {
                 Event::Stalled { silent_for } => Some(*silent_for),
                 _ => None,
@@ -753,6 +761,15 @@ impl Sessions {
     /// garden's window that holds nothing.
     pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept {
         let mut swept = Swept::default();
+        let rested = |record: &Record| {
+            record.state == SessionState::Resting && record.since.unwrap_or(record.born).checked_add(windows.idle).is_ok_and(|until| until <= now)
+        };
+        for record in all::<Record>(&self.doc(), kept::LIVE).iter().filter(|record| rested(record)) {
+            let why = format!("it rested past the {}-hour idle window", windows.idle.as_secs() / 3600);
+            if let Ended::Archived { .. } = self.end(&record.id, EndReason::Cancelled { by: Hand::Tend, why }).await {
+                swept.idled.push(record.id.clone());
+            }
+        }
         let doc = self.doc();
         let mut recorded = BTreeSet::new();
         for row in all::<Row>(&doc, kept::ENDED) {

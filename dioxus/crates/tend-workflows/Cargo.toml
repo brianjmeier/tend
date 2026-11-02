@@ -16,6 +16,7 @@ tend-isolate.workspace = true
 tend-sdk.workspace = true
 tend-state.workspace = true
 tend-wire.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

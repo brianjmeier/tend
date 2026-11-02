@@ -620,3 +620,22 @@ async fn open_asks_come_from_every_machine_and_a_down_machine_shows_its_fault_be
     assert!(open.iter().any(|o| matches!(o, OpenAsk::Unreachable(fault) if fault.id == "laptop" && fault.reason == MachineReason::SignedOut)), "{open:?}");
     assert_eq!(open.len(), 3);
 }
+
+// traces: D27 keep "The person's words to a session that holds open asks it raised carry one Tend line"
+#[tokio::test]
+async fn the_persons_words_to_a_session_name_each_open_ask_it_raised_so_it_can_withdraw_one_they_answer() {
+    let d = Daemon::new("home");
+    let asker = d.session("s-asker").await;
+    let other = d.session("s-other").await;
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-2", Asker::Session(other)));
+
+    let told = d.asks.with_open_asks(&asker, "use files".to_owned());
+    assert!(told.starts_with("use files\n\n"), "{told}");
+    assert!(told.contains("ask-1 \"Which store keeps refunds?\""), "{told}");
+    assert!(!told.contains("ask-2"), "another session's ask was named: {told}");
+    assert!(told.contains("messages.withdraw"), "{told}");
+
+    assert!(matches!(d.asks.withdraw(&ask_id("ask-1"), "answered in chat".to_owned(), &Hand::Session(asker.clone())), Answer::Done(_)));
+    assert_eq!(d.asks.with_open_asks(&asker, "thanks".to_owned()), "thanks", "a closed ask is named again");
+}

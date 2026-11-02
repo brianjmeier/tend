@@ -431,9 +431,11 @@ impl Phases for Booting {
             // The boot composes once, so the parts are there.
             let Some(prepared) = prepared else { return std::future::pending().await };
             let (composed, revival, answered) = composed(&self.w, &self.install, prepared, writer).await;
-            let (records, tendies) = (composed.records.clone(), composed.tendies.clone());
+            let (records, tendies, workflows) = (composed.records.clone(), composed.tendies.clone(), composed.workflows.clone());
+            let roster = records.watch();
             let mut tasks = lock(&self.tasks);
             tasks.push(tokio::spawn(async move { records.follow().await }));
+            tasks.push(tokio::spawn(async move { workflows.follow(roster).await }));
             tasks.push(tokio::spawn(answers_to(composed.tendies.clone(), answered)));
             tasks.push(tokio::spawn(async move { tendies.run().await }));
             drop(tasks);
@@ -632,7 +634,12 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     server.stream(served.board.clone());
     server.mcp(Arc::new(served.clone()));
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
-    served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move { c.sessions.prompt(input).await });
+    served.handle::<wire::Prompt, _, _>(&mut server, |c, mut input| async move {
+        if let Ok(s) = SessionId::parse(&input.id) {
+            input.message = c.asks.with_open_asks(&s, input.message);
+        }
+        c.sessions.prompt(input).await
+    });
     served.handle::<wire::Recall, _, _>(&mut server, |c, input| async move { c.sessions.recall(input).await });
     served.handle::<wire::Transcript, _, _>(&mut server, |c, input| async move { c.sessions.transcript(&input) });
     served.handle::<wire::Move, _, _>(&mut server, |c, input| async move { c.sessions.move_to(input).await });

@@ -236,7 +236,7 @@ pub struct Workflows {
     isolate: Arc<Isolate>,
     world: World,
     shared: Arc<Shared>,
-    running: Mutex<BTreeMap<RunId, AbortHandle>>,
+    running: Mutex<BTreeMap<RunId, (SessionId, AbortHandle)>>,
 }
 
 impl Workflows {
@@ -315,7 +315,7 @@ impl Workflows {
         lock(&self.shared.drawn).insert(r.clone(), Drawn::default());
         let api = Arc::new(RunApi { shared: self.shared.clone(), run: r.clone(), cx, previous: Mutex::default() });
         let (stop, stopped) = AbortHandle::new_pair();
-        lock(&self.running).insert(r.clone(), stop);
+        lock(&self.running).insert(r.clone(), (kept.session.clone(), stop));
         let ran = Abortable::new(self.isolate.run(&kept.session, src, api), stopped).await;
         lock(&self.running).remove(r);
         let failed = |kind, why: String| Answer::Refused(refusal(kind, why));
@@ -340,6 +340,24 @@ impl Workflows {
         }
     }
 
+    /// Stops each run whose session the `roster` no longer holds, as it changes, for as long as it
+    /// tells: a workflow ends with the session that runs it, its journal kept for a resume.
+    pub async fn follow(&self, mut roster: tokio::sync::watch::Receiver<Arc<tend_sdk::Roster>>) {
+        loop {
+            let live: BTreeSet<SessionId> = roster.borrow_and_update().entries.iter().map(|entry| entry.id.clone()).collect();
+            lock(&self.running).retain(|_, (session, running)| {
+                let keeps = live.contains(session);
+                if !keeps {
+                    running.abort();
+                }
+                keeps
+            });
+            if roster.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     /// Stops `r`'s pass for its own session or the person, if one runs: its child ends, and what it
     /// journalled stays for a resume.
     pub fn stop(&self, by: &Hand, r: &RunId) -> Answer {
@@ -347,7 +365,7 @@ impl Workflows {
             return Answer::Refused(refused);
         }
         match lock(&self.running).remove(r) {
-            Some(running) => {
+            Some((_, running)) => {
                 running.abort();
                 Answer::Done(Done::new("stopped", r.as_str()))
             }

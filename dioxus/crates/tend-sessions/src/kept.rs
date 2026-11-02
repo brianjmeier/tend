@@ -67,6 +67,9 @@ pub(crate) struct Record {
     /// Moves on with every transition, so a stale read is told apart.
     pub(crate) version: u64,
     pub(crate) stalled_for: Option<Duration>,
+    /// When its state last moved; none until its first move, so its birth stands in.
+    #[serde(default)]
+    pub(crate) since: Option<At>,
     pub(crate) handed_to: Option<RoleName>,
     pub(crate) born: At,
     pub(crate) ended: Option<At>,

@@ -134,7 +134,7 @@ impl Bench {
     async fn gone(&self, s: &SessionId) {
         self.sessions.end(s, EndReason::Reported("done".to_owned())).await;
         self.fake.clock.advance(Duration::from_secs(1));
-        let windows = ArchiveWindows { home: Duration::ZERO, gardens: BTreeMap::new() };
+        let windows = ArchiveWindows { home: Duration::ZERO, gardens: BTreeMap::new(), idle: Duration::from_hours(24 * 365) };
         let swept = self.sessions.sweep(self.fake.clock.wall(), &windows).await;
         assert!(swept.removed.contains(s), "{swept:?}");
         assert_eq!(self.sessions.get(&SessionRef::from(s)), None);

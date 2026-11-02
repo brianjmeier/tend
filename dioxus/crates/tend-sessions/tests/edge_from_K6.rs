@@ -424,7 +424,7 @@ async fn once_its_archive_is_swept_an_ended_session_no_longer_reads_ended() {
     let bench = Bench::new().await;
     let id = bench.spawn(coder("build it")).await;
     bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
-    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() };
+    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY };
 
     bench.sessions.sweep(bench.now().checked_add(6 * DAY).unwrap(), &windows).await;
     assert!(bench.lookup().ended(&SessionRef::from(&id)), "inside the window");

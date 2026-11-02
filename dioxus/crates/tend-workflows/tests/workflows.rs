@@ -428,6 +428,28 @@ async fn stopping_a_run_ends_its_pass_and_keeps_what_it_journalled() {
     assert_eq!(bench.starts(), ["one", "two"]);
 }
 
+// traces: D33 keep "A run stops when its session leaves the roster, its journal kept for a resume"
+#[tokio::test]
+async fn a_run_whose_session_ends_stops_with_it_and_keeps_what_it_journalled() {
+    let bench = Bench::new().await;
+    let r = bench.run(&[step("drafter", "one"), json!("dies"), step("drafter", "two")]).await;
+    let (reached, dying) = oneshot::channel();
+    *bench.dies.reached.lock().unwrap() = Some(reached);
+    let follow = bench.workflows.follow(bench.garden.roster().watch());
+    let end = async {
+        dying.await.unwrap();
+        bench.garden.roster().remove(&runner());
+    };
+
+    let stopped = tokio::select! {
+        (stopped, ()) = async { futures::join!(bench.workflows.resume(&bench.cx, &r), end) } => stopped,
+        () = follow => panic!("the follow ended while the roster still told"),
+    };
+
+    assert!(matches!(stopped, Answer::Done(ref done) if done.fields().contains_key("stopped")), "{stopped:?}");
+    assert_eq!(bench.starts(), ["one"]);
+}
+
 #[tokio::test]
 async fn a_workflow_runs_only_as_a_session_and_only_from_a_script_with_a_literal_meta() {
     let bench = Bench::new().await;

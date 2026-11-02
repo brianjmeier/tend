@@ -17,7 +17,7 @@ use serde_json::Value;
 use tend_link::{Links, Request};
 use tend_sdk::wire::{AnsweredBy, Answering, AskOption, MachineFault, MachineReason, Wait, Whole, closest};
 use tend_sdk::world::{Instant, MachineId};
-use tend_sdk::{Answer, Answered, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, SessionLookup, TendyId, World};
+use tend_sdk::{Answer, Answered, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, SessionId, SessionLookup, TendyId, World};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tokio::sync::mpsc;
 
@@ -251,6 +251,28 @@ impl Asks {
     pub fn here(&self) -> Vec<Ask> {
         let asks = lock(&self.inner.asks);
         asks.values().filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask.clone()).collect()
+    }
+
+    /// The person's `words` to session `s`, followed by one Tend line naming each ask `s` raised
+    /// that is still open, by id and first question, so it can withdraw one the words answer.
+    pub fn with_open_asks(&self, s: &SessionId, words: String) -> String {
+        let asker = Asker::Session(s.clone());
+        let asks = lock(&self.inner.asks);
+        let named: Vec<String> = asks
+            .values()
+            .filter(|kept| matches!(kept.state, State::Open) && kept.ask.from == asker)
+            .map(|kept| {
+                let first = kept.ask.questions.first().map(|q| q.question.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_default();
+                format!("{} \"{first}\"", kept.ask.id)
+            })
+            .collect();
+        match named.is_empty() {
+            true => words,
+            false => format!(
+                "{words}\n\n[tend] Your open questions: {}. If these words answer one, close it with messages.withdraw {{ ask, why }}.",
+                named.join("; ")
+            ),
+        }
     }
 
     /// The open asks here and on every linked machine, read side by side; a machine that cannot be

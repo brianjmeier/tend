@@ -558,7 +558,7 @@ async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachabl
     assert!(bench.fake.files.read(&given.path).await.is_err());
     assert_eq!(bench.sessions.hold(&id, Holding::Fill(RegionId::parse("late").unwrap(), note("late"))).await, Err(Refused::Ended(id.clone())));
 
-    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY }).await;
 
     assert_eq!(swept.kept, Vec::new());
     assert_eq!(bench.view(&id).holdings, Vec::new());
@@ -597,7 +597,7 @@ async fn a_sweep_frees_what_it_can_and_the_archive_holds_only_what_stayed() {
     bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
     bench.terminal.refuse_close("zellij is still not running");
 
-    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY }).await;
 
     assert_eq!(swept.kept.iter().map(|(_, kept)| kept.holding.clone()).collect::<Vec<_>>(), vec![Holding::Pane(first.clone())]);
     assert_eq!(bench.view(&id).holdings, vec![Holding::Pane(first)]);
@@ -695,7 +695,7 @@ async fn an_orphan_worktree_is_freed_by_the_one_sweep_and_a_live_sessions_is_kep
     let orphan = SessionId::parse("s-crashed").unwrap();
     bench.worktrees.checkout(&orphan, CheckoutSpec { remote: remote(), branch: Branch::parse("lost").unwrap() }).await.unwrap();
 
-    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY }).await;
 
     assert_eq!((swept.kept, swept.unread), (Vec::new(), None));
     assert_eq!(bench.worktrees.held().await.unwrap(), vec![held]);
@@ -710,7 +710,7 @@ async fn a_dirty_worktree_stays_held_by_its_ended_session_and_each_sweep_names_i
     bench.repo.touch(&wt.path).unwrap();
 
     let ended = bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
-    let swept = bench.sessions.sweep(after(bench.now(), 30 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    let swept = bench.sessions.sweep(after(bench.now(), 30 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY }).await;
 
     assert!(matches!(&ended, Ended::Archived { kept } if kept.len() == 1 && kept[0].holding == Holding::Worktree(wt.clone())), "{ended:?}");
     assert_eq!(
@@ -780,7 +780,7 @@ async fn an_archive_is_kept_for_its_gardens_window_then_removed_whole() {
     for id in [&quick, &home] {
         bench.sessions.end(id, EndReason::Reported("done".to_owned())).await;
     }
-    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::from([(garden("quick"), DAY)]) };
+    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::from([(garden("quick"), DAY)]), idle: 365 * DAY };
 
     let early = bench.sessions.sweep(after(bench.now(), 2 * DAY), &windows).await;
     let late = bench.sessions.sweep(after(bench.now(), 8 * DAY), &windows).await;
@@ -788,6 +788,25 @@ async fn an_archive_is_kept_for_its_gardens_window_then_removed_whole() {
     assert_eq!((early.removed, late.removed), (vec![quick.clone()], vec![home.clone()]));
     assert_eq!((bench.sessions.get(&SessionRef::from(&quick)), bench.sessions.get(&SessionRef::from(&home))), (None, None));
     assert_eq!(bench.sessions.storage().archived, 0);
+}
+
+#[tokio::test]
+async fn a_session_resting_past_the_idle_window_ends_at_the_sweep_and_one_that_worked_since_stays() {
+    let bench = Bench::new().await;
+    let idle = bench.spawn(coder("idle")).await;
+    let worked = bench.spawn(coder("worked")).await;
+    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 3 * DAY };
+    bench.fake.clock.advance(2 * DAY);
+    for event in [TurnEvent::Started, TurnEvent::Ended] {
+        bench.turns.send(worked.clone(), event);
+        settle().await;
+    }
+
+    let swept = bench.sessions.sweep(after(bench.now(), 2 * DAY), &windows).await;
+
+    assert_eq!(swept.idled, vec![idle.clone()]);
+    assert!(bench.sessions.ended(&SessionRef::from(&idle)), "a session resting past its window is still live");
+    assert_eq!(bench.sessions.find(&SessionRef::from(&worked)).map(|entry| entry.state), Some(WorkState::Idle), "a session that worked since was ended");
 }
 
 #[tokio::test]
@@ -847,7 +866,7 @@ async fn ended_names_a_session_that_ended_by_id_or_callsign_until_its_archive_is
     bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
 
     let before = [&SessionRef::from(&ended), &callsign, &SessionRef::from(&live), &SessionRef::new("s-never")].map(|r| bench.sessions.ended(r));
-    bench.sessions.sweep(after(bench.now(), 8 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    bench.sessions.sweep(after(bench.now(), 8 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY }).await;
 
     assert_eq!(before, [true, true, false, false]);
     assert!(!bench.sessions.ended(&SessionRef::from(&ended)) && !bench.sessions.ended(&callsign), "a swept session is no longer ended, only unknown");
@@ -945,7 +964,7 @@ async fn a_start_made_again_under_its_key_answers_the_session_it_started_live_or
     bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
     let bench = bench.restart().await;
     let ended = bench.sessions.spawn_once(coder("work"), "nightly").await.unwrap();
-    bench.sessions.sweep(after(bench.now(), 8 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    bench.sessions.sweep(after(bench.now(), 8 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY }).await;
     let swept = bench.sessions.spawn_once(coder("work"), "nightly").await.unwrap();
 
     assert_eq!(ended, Spawned::Already(id.clone()), "an ended session's key started another after a restart");
