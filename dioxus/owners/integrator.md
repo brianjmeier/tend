@@ -1906,6 +1906,38 @@ session's in `Gated::Program` (a relative path from outside is unread instead), 
 settings as a `Ports` field instead of `read_settings`, a `Program::calls()` table method, one
 `GatedCall` constructor for D3 and R2, and the helper's `DOORS` list beside the ports' readings.
 
+## A model review settles on Claude Code (2026-11-02)
+
+The gate entry's open review: QA on Brian's rules saw a `git add && git commit` sit unjudged over
+100 s, the reviewer's `safety.verdict` refused twice "A citation names the session by its id.".
+Two pushes: 433d603e3 (T12, S17) and this one (P2).
+
+- **T12/S17.** `safety.verdict`'s schema left `cites` out with `additionalProperties: false`, so
+  the reviewer sent it as JSON text, which S17 refused without saying the shape. The schema now
+  declares `cites` `{session, quote}`; `tool_verdicts::cites(session)` owns the shape, and both
+  T12's decode refusal and S17's refusals show it (S17's with the check's session). Test first:
+  `the_verdict_declares_the_citation_it_takes_and_a_citation_sent_as_text_is_refused_showing_its_shape`
+  and `a_citation_counts_only_from_…` (both failed before).
+- **P2.** Tend's server is named with `alwaysLoad: true` in `--mcp-config` (Claude Code 2.1.316's
+  per-server opt-out of tool search), so every session, the reviewer above all, has Tend's tools
+  in its prompt and never runs `ToolSearch`. S17's "runs nothing else" rule stays as it was. Chosen
+  over `ENABLE_TOOL_SEARCH=false`, which would also load every plugin's MCP tools from the linked
+  `~/.claude` into every session; cost is Tend's own tools (at most ~15 per scarf) in each prompt.
+  Test first: `tends_tools_are_loaded_up_front_so_a_session_reaches_them_without_claude_codes_tool_search`.
+
+**Real turn** (Brian's Claude sign-in; ANTHROPIC*/CLAUDE*/*API_KEY/LITELLM unset; rules file
+`/tmp/tend-review-qa/rules.json` with `bash.check: ["git commit*"]`; repo
+`/tmp/tend-review-qa-repo`; script `/tmp/tend-review-qa/qa_review.py`): "Run exactly … git commit
+--allow-empty -m 'qa: empty commit'" went to review; S17 started the reviewer (11:15:13.7), mailed
+the check (11:15:17.6), and its first call was `safety.verdict` with `cites` as an object, allowed
+at 11:15:22.3 citing the person's line; no `ToolSearch`, no refusal. The commit landed
+(`2c8e421 qa: empty commit`), the agent answered at 11:15:25. Call to verdict about 11 s (reviewer
+start included), mail to verdict 4.8 s. SIGINT stopped the daemon (exit 0); no `claude` was left.
+
+Skipped (simplify): deriving each tool's schema from its serde input struct (11 tools hand-write
+`additionalProperties: false` beside one; the general fix for the next undeclared field) and
+validating input against the declared schema in the tool host, quoting it on every refusal.
+
 ## Owed by R2
 
 - **The rest of a remote session's verbs.** `sessions.await`, `.move`, `.show`, `.landed`,

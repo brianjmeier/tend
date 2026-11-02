@@ -113,6 +113,13 @@ fn tends_tools_reach_claude_code_only_as_the_helpers_stdio_server_whose_credenti
     assert!(launch::env(&plan()).contains(&("TEND_SESSION_TOKEN".to_owned(), "a-session-credential".to_owned())));
 }
 
+// traces: P2 keep "Tend's server is named with `alwaysLoad`"
+#[test]
+fn tends_tools_are_loaded_up_front_so_a_session_reaches_them_without_claude_codes_tool_search() {
+    let args = launch::args(&plan(), SERVER, None).unwrap();
+    assert_eq!(flag(&args, "--mcp-config")["mcpServers"][SERVER]["alwaysLoad"], true);
+}
+
 #[test]
 fn a_launch_without_a_hook_or_on_another_credential_is_refused_before_anything_runs() {
     let ungated = LaunchPlan { hook: None, ..plan() };

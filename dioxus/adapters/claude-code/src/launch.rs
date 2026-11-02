@@ -104,7 +104,7 @@ pub(crate) fn env(plan: &LaunchPlan) -> Vec<(String, String)> {
 
 fn mcp_config(server: &str, mcp: &McpServer) -> Value {
     let env: serde_json::Map<String, Value> = mcp.env.keys().map(|key| (key.clone(), Value::String(format!("${{{key}}}")))).collect();
-    json!({ "mcpServers": { server: { "type": "stdio", "command": mcp.command, "args": mcp.args, "env": env } } })
+    json!({ "mcpServers": { server: { "type": "stdio", "command": mcp.command, "args": mcp.args, "env": env, "alwaysLoad": true } } })
 }
 
 /// The one `PreToolUse` hook, in exec form, blocking when it fails or times out, and passing over
