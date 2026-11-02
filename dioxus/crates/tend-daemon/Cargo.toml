@@ -56,6 +56,7 @@ tickets.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal", "io-std"] }
 tool-databases.workspace = true
 tool-hours.workspace = true
+tool-messages.workspace = true
 tool-overseer.workspace = true
 tool-safety-rules.workspace = true
 tool-tunnels.workspace = true

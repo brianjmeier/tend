@@ -1168,14 +1168,16 @@ and nothing waits on it.
    macOS); (b) D15 refuses only dot segments below the root. Lean (a): D15's Must keep stays as
    devbox report 57 has it. The binary runs `--under <dir>` today, so nothing breaks until boot
    (D32) takes the real `Install`.
-2. **D26 and an agent's mail → `stop_during_mail_delivery`.** Gap: no compiled toolset gives an
-   agent `mail` or `ask`, so the `mail` and `raise_ask` steps are owed. Options: (a) a
-   `tools/messages` toolset whose tools call `cx.mail` and `cx.ask`, listed in `catalog`; (b) D2
-   serves them as base tools. Lean (a), so D19 admits them like any tool. R2 also serves
-   `sessions.abort` (D5's stop) and `sessions.await` `running`/`resting` from D11's roster states.
+2. **D26 and an agent's mail → `stop_during_mail_delivery`. Landed (below).** Gap closed: no
+   compiled toolset gave an agent `mail` or `ask`; lean (a) taken, T15 `tools/messages`
+   (`messages.mail`, `messages.ask` through `cx.mail` and `cx.ask`), listed in `catalog` and
+   picked by the Builder, so D19 admits them like any tool. R2 serves `sessions.abort` (D5's stop)
+   and `sessions.await` `running`/`resting` from D11's roster states, with `timeoutMs`.
+   `long_text_travels` armed with D26 and failed on `sessions.answerAsk`: its `needs` gained D27
+   (slice 3's fix, taken here), so it waits on D27 again.
 3. **D27 → `ask_answered_from_home_across_two_daemons` and `long_text_travels`.** Gaps: R2 serves
-   `sessions.openAsks` and `sessions.answerAsk`; `long_text_travels` raises and answers an ask, so
-   its `needs` (D26, D5) miss D27. Smallest fix: add D27 to them, in C9's code and its card bullet.
+   `sessions.openAsks` and `sessions.answerAsk`. (`long_text_travels`' `needs` gained D27 in
+   slice 2, in C9's code and its card bullet.) The `raise_ask` step calls `messages.ask`.
 4. **D7 → `mail_to_a_session_that_is_not_there`.** Gaps: R2 serves `logs.groups` and routes D26's
    refusals into D7's groups, and serves `sessions.delete` for the person (D11 `end`).
 5. **D32 → `revive_and_move_through_delivery`.** Gaps: R2 composes D32's `Phases` over D11, D5 and
@@ -1199,8 +1201,11 @@ and nothing waits on it.
    (`Fn(&Caller) -> Result<Cx, Refusal>`), which only D3's runtime can build; smallest fix:
    `Runtime::wear(&Caller)`. `SERVED` lists each fixture's procedure as it is registered.
 
-Across slices: D11's `Refused` becomes C2's `Refusal` in two places (R2's launcher and D20's
-gardens), and the two differ; smallest fix, `impl From<Refused> for Refusal` in tend-sessions.
+Across slices: D11's `Refused` became C2's `Refusal` in two places (R2's launcher and D20's
+gardens) that differed. Landed (b0321fdec): `impl From<Refused> for Refusal` in tend-sessions, used
+by both. No card names a kind for an illegal, superseded or conflicting transition; R2's reading
+is kept (each changed nothing, so the request reads `Invalid`), so D20 no longer answers them
+`Unreachable`, and a missing session is named by its id, not its debug form.
 `Verb::Start { once: Some(_) }` stays refused until D11 keeps the key, which its card has and its
 code does not.
 
@@ -1231,3 +1236,29 @@ session. C9's card bullet "Unarmed until D19 lands" is now stale; no card line w
 **Gates (whole workspace).** fmt, clippy -D warnings, test (0 failed, 12 ignored), boundaries,
 leaks, scarf-diff and edge-tests origin/main, traceability D5 D11 D15 D6 and the workspace run. All
 pass. Acceptance: `tracer` and `tools_follow_a_move` armed and passing; nine wait.
+
+## Wiring slice 2: D26 wired for agents, `stop_during_mail_delivery` armed (2026-11-01)
+
+**Wired.** D26 was composed in R2 already (every mail a tool or rule sends); slice 2 gives an agent
+the call. New T15 `tools/messages` (card, owner K6, reviewed by K12): `messages.mail` and
+`messages.ask` go through `cx.mail` and `cx.ask` as the calling session, listed in `catalog` and
+picked by the Builder (S8's card names it), so D19 admits them. R2 serves `sessions.abort` (D5's
+stop by the person) and `sessions.await` for `running` (D11's working or stalled) and `resting`
+(idle or done), waiting on D11's roster and answering `Timeout` once `timeoutMs` passes on the
+world's clock; `gone` and a message stay unwired. Tests first: T15's
+`an_agents_mail_goes_to_the_session_it_names_as_the_agents_own` and
+`an_agents_ask_is_its_own_and_waits_on_the_person`; R2's
+`a_session_is_awaited_running_while_its_turn_runs_and_resting_once_the_persons_stop_ends_it` and
+`an_await_that_outlasts_its_timeout_answers_timeout_and_one_for_no_session_is_refused`.
+
+**C9.** `WIRED` gains D26. The `mail` and `raise_ask` steps call `messages_mail` and `messages_ask`
+as the session. `stop_during_mail_delivery` is armed and passes (30 of 30 runs). Three scenario
+steps were added so it runs as written: commands hold first (`commands_hold`), since an unscripted
+hook ends the turn before the Stop; the receiver is awaited resting after the Stop, before the clock
+moves, so D26 holds the mail before the 15 minutes pass; and the sender's transcript is read through
+the scenarios' `transcript_once`, until D26's note lands (it arrives after the clock moves, inside
+no call; `sessions.await` on a message would replace the reads). `long_text_travels` armed with D26 and failed on `sessions.answerAsk`; its `needs` gained
+D27 in code and in its C9 bullet (an edit, no new line), so it waits on D27 again.
+
+Open: three tools now build an ask's id and 24-hour due time by hand (T5, T14, T15); one SDK
+helper, or the daemon stamping both, would own it. It needs a core change, so not in this slice.

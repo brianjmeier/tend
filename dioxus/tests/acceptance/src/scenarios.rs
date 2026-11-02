@@ -33,11 +33,15 @@ fn stop_during_mail_delivery<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let sender = steps::spawn(&person, "sender").await;
         let receiver = steps::spawn(&person, "receiver").await;
         d.program(0).play(vec![Step::Say("reading the mail".to_owned()), Step::Run("make test".to_owned())]);
+        steps::commands_hold(d, 0);
         steps::mail(d, &sender, &receiver, MAIL).await;
         steps::until(&person, &receiver, Until::Running).await;
         steps::stop(&person, &receiver).await;
+        steps::until(&person, &receiver, Until::Resting).await;
         d.clock().advance(Duration::from_mins(15));
-        let (received, heard) = (steps::transcript(&person, &receiver).await, steps::transcript(&person, &sender).await);
+        // D26's note to the sender lands after the clock moves, inside no call.
+        let heard = transcript_once(&person, &sender, |rows| steps::mentions(rows, receiver.as_str()) > 0).await;
+        let received = steps::transcript(&person, &receiver).await;
         assert_eq!(steps::mentions(&received, MAIL), 1, "the mail started one turn, and the stop holds it");
         assert_eq!(steps::mentions(&heard, receiver.as_str()), 1, "the sender hears once");
     }
@@ -221,7 +225,7 @@ fn tools_follow_a_move<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
 }
 
 pub const LONG_TEXT_TRAVELS: Scenario =
-    Scenario { name: "long_text_travels", groups: &[KiGroup("9")], needs: &[ModuleId("D26"), ModuleId("D5")], run: long_text_travels };
+    Scenario { name: "long_text_travels", groups: &[KiGroup("9")], needs: &[ModuleId("D26"), ModuleId("D5"), ModuleId("D27")], run: long_text_travels };
 
 /// A megabyte of text that starts with `head`.
 fn long(head: &str) -> String {

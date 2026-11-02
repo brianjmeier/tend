@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
@@ -20,7 +21,7 @@ use tend_wire::r#gen::types::{
     SessionsAbortInput, SessionsAwaitInput, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery,
     SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SessionsTranscriptInputRead, SpawnAnswer,
 };
-use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, closest};
+use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState, closest};
 use tend_world::{Install, MachineId, World};
 use tokio::sync::watch;
 
@@ -179,17 +180,47 @@ impl Sessions {
         Ok(Empty {})
     }
 
-    /// Answers once the session is alive here.
-    /// shortcut: only `alive` is awaited, and it answers at once, since a session is alive as its
-    /// spawn answers; the other states and a message wait on D11's state reads.
-    pub(crate) fn awaited(&self, input: &SessionsAwaitInput) -> Result<SessionAwaitAnswer, Refusal> {
-        match &input.session {
-            Some(session) if session.until == SessionsAwaitInputSessionUntil::Alive => {
-                self.turns(&session.id)?;
-                Ok(SessionAwaitAnswer::Session { state: SessionAwaitState::Alive })
+    /// Answers once the session here is alive, running a turn or resting, as D11's roster has it, or
+    /// `Timeout` once `timeoutMs` passes on the world's clock; a session that ends meanwhile is `Gone`.
+    /// shortcut: `gone` and a message wait on D11's end (slice 4) and D5's revisions.
+    pub(crate) async fn awaited(&self, input: SessionsAwaitInput) -> Result<SessionAwaitAnswer, Refusal> {
+        let Some(session) = input.session else { return Err(unwired("awaiting a message waits on D5's revisions")) };
+        let (state, reached): (SessionAwaitState, fn(&WorkState) -> bool) = match session.until {
+            SessionsAwaitInputSessionUntil::Alive => (SessionAwaitState::Alive, |_| true),
+            SessionsAwaitInputSessionUntil::Running => {
+                (SessionAwaitState::Running, |state| matches!(state, WorkState::Working { .. } | WorkState::Stalled { .. }))
             }
-            _ => Err(unwired("awaiting a session's state other than alive, or a message, waits on D11's state reads")),
+            SessionsAwaitInputSessionUntil::Resting => (SessionAwaitState::Resting, |state| matches!(state, WorkState::Idle | WorkState::Done { .. })),
+            SessionsAwaitInputSessionUntil::Gone => return Err(unwired("awaiting a session's end waits on D11's end")),
+        };
+        self.turns(&session.id)?;
+        let id = SessionId::parse(session.id.as_str()).map_err(|error| invalid(error.to_string()))?;
+        let mut roster = self.records.watch();
+        let reaches = async {
+            loop {
+                match roster.borrow_and_update().get(&id).map(|entry| reached(&entry.state)) {
+                    None => return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended before it was {state:?}") }),
+                    Some(true) => return Ok(SessionAwaitAnswer::Session { state }),
+                    Some(false) => {}
+                }
+                if roster.changed().await.is_err() {
+                    return Err(Refusal { kind: RefusalKind::Gone, why: "the daemon's sessions stopped".to_owned() });
+                }
+            }
+        };
+        let Some(ms) = input.timeout_ms else { return reaches.await };
+        let ms = ms.as_u64().ok_or_else(|| invalid(format!("timeoutMs is a whole number of milliseconds, not {ms}")))?;
+        let timeout = self.world.timers.sleep_until(self.world.clock.now() + Duration::from_millis(ms));
+        tokio::select! {
+            reached = reaches => reached,
+            () = timeout => Ok(SessionAwaitAnswer::Timeout {}),
         }
+    }
+
+    /// The person's Stop: the running turn stops, and D5 holds what comes next until they continue.
+    pub(crate) async fn abort(&self, input: SessionsAbortInput) -> Result<Empty, Refusal> {
+        self.turns(&input.id)?.stop(Hand::Person).await;
+        Ok(Empty {})
     }
 
     /// Launches the session D11 recorded as `id`, on the route D11 resolved for it, shown as `name`
@@ -381,19 +412,27 @@ mod tests {
 
     use std::path::Path;
 
-    use tend_programs::{Capabilities, FakeProgram};
+    use tend_programs::{Capabilities, FakeProgram, Step};
     use tend_repo::FakeRepo;
     use tend_state::Writer;
     use tend_terminal::FakeTerminal;
-    use tend_wire::r#gen::types::SessionsSpawnInputConversation;
+    use tend_wire::r#gen::types::{SessionsAwaitInputSession, SessionsSpawnInputConversation};
+    use tend_world::{FakeWorld, Script};
 
     use super::*;
     use crate::{TakeLanes, records, tracer};
 
     /// Sessions on a fake program, which tells what it was launched with, kept by D11.
     async fn spawning() -> (Arc<Sessions>, Arc<FakeProgram>) {
-        let w = World::fake().world;
-        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()));
+        let (sessions, program, _) = spawning_with(Capabilities::default()).await;
+        (sessions, program)
+    }
+
+    /// Sessions on a fake program that `can`, on a fake world the test scripts.
+    async fn spawning_with(can: Capabilities) -> (Arc<Sessions>, Arc<FakeProgram>, FakeWorld) {
+        let fake = World::fake();
+        let w = fake.world.clone();
+        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, w.clone()));
         let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
         let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
         let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), repo, terminal, no_lanes).unwrap();
@@ -401,7 +440,7 @@ mod tests {
         let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
         let held = records(&w, &install, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), Arc::new(state));
         let (conversations, records) = held.await.unwrap();
-        (Sessions::new(w, &install, &parts, conversations, Arc::new(records)), program)
+        (Sessions::new(w, &install, &parts, conversations, Arc::new(records)), program, fake)
     }
 
     fn person() -> Caller {
@@ -528,5 +567,62 @@ mod tests {
         assert_eq!(sessions.records.brief(&child), Ok(Some(Brief::new("Read the notes."))));
         assert_eq!(program.launches().len(), 2, "the start launched no program");
         assert!(sessions.caller(&child).is_some(), "the started session does not call tools");
+    }
+
+    /// A session whose next turn holds at its first command, on a program gated by the helper, with
+    /// D11 following its turns.
+    async fn holding() -> (Arc<Sessions>, SessionId, FakeWorld) {
+        let (sessions, program, fake) = spawning_with(Capabilities { blocking_hook: true, ..Capabilities::default() }).await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        fake.processes.script("/helper", Script::Runs);
+        program.play(vec![Step::Run("make test".to_owned())]);
+        (sessions, id, fake)
+    }
+
+    fn until(id: &SessionId, until: SessionsAwaitInputSessionUntil, timeout_ms: Option<u64>) -> SessionsAwaitInput {
+        SessionsAwaitInput { message: None, session: Some(SessionsAwaitInputSession { id: id.to_string(), until }), timeout_ms: timeout_ms.map(Into::into) }
+    }
+
+    fn said(id: &SessionId, words: &str) -> SessionsPromptInput {
+        SessionsPromptInput {
+            id: id.to_string(),
+            message: words.to_owned(),
+            attachments: None,
+            delivery: SessionsPromptInputDelivery::Queue,
+            recall: None,
+            request_id: None,
+            expected_input_revision: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_session_is_awaited_running_while_its_turn_runs_and_resting_once_the_persons_stop_ends_it() {
+        let (sessions, id, _fake) = holding().await;
+
+        sessions.prompt(said(&id, "run the tests")).await.unwrap();
+        let running = sessions.awaited(until(&id, SessionsAwaitInputSessionUntil::Running, None)).await;
+        sessions.abort(SessionsAbortInput { id: id.to_string() }).await.unwrap();
+        let resting = sessions.awaited(until(&id, SessionsAwaitInputSessionUntil::Resting, None)).await;
+
+        assert_eq!(running, Ok(SessionAwaitAnswer::Session { state: SessionAwaitState::Running }));
+        assert_eq!(resting, Ok(SessionAwaitAnswer::Session { state: SessionAwaitState::Resting }));
+    }
+
+    #[tokio::test]
+    async fn an_await_that_outlasts_its_timeout_answers_timeout_and_one_for_no_session_is_refused() {
+        let (sessions, id, fake) = holding().await;
+
+        let waited = sessions.awaited(until(&id, SessionsAwaitInputSessionUntil::Running, Some(1_000)));
+        let (timed_out, ()) = tokio::join!(waited, async {
+            tokio::task::yield_now().await;
+            fake.clock.advance(std::time::Duration::from_secs(1));
+        });
+        let nobody = sessions.awaited(until(&SessionId::from_static("s-nobody"), SessionsAwaitInputSessionUntil::Running, None)).await;
+
+        assert_eq!(timed_out, Ok(SessionAwaitAnswer::Timeout {}));
+        assert!(matches!(nobody, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "{nobody:?}");
     }
 }

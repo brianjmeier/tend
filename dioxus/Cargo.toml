@@ -133,6 +133,7 @@ unblock = { path = "tools/unblock" }
 tend-world = { path = "crates/tend-world", default-features = false }
 tool-databases = { path = "tools/databases" }
 tool-hours = { path = "tools/hours" }
+tool-messages = { path = "tools/messages" }
 tool-overseer = { path = "tools/overseer" }
 tool-safety-rules = { path = "tools/safety-rules" }
 tool-tunnels = { path = "tools/tunnels" }

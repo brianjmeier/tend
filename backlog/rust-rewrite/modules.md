@@ -29,7 +29,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | K3 | App regions | A8, A9, A10, A11, A12, A13, A15, A17, A20, A21, A25 | mid | K2 App shell and board, K4 Native crates, phone and ssh, K5 Programs and models, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work |
 | K4 | Native crates, phone and ssh | N1, N2, N3, N4, A16, A22, A23, P7 | mid | K2 App shell and board, K3 App regions, K8 State, boot and handover, K9 Link, serve and helper |
 | K5 | Programs and models | P1, P2, P3, P4, P5, D6 | high | K3 App regions, K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper |
-| K6 | Conversations | D5, D23, D26, D27 | high | K3 App regions, K5 Programs and models, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K10 Runtime, admission and gate, K11 Gardens, boards and workflows |
+| K6 | Conversations | D5, D23, D26, D27, T15 | high | K3 App regions, K5 Programs and models, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K10 Runtime, admission and gate, K11 Gardens, boards and workflows |
 | K7 | Sessions and worktrees | D11, D15, D24, D29, P6 | high | K3 App regions, K5 Programs and models, K6 Conversations, K8 State, boot and handover, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K8 | State, boot and handover | D1, D7, D32, D34 | high | K3 App regions, K4 Native crates, phone and ssh, K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper, K11 Gardens, boards and workflows |
 | K9 | Link, serve and helper | D2, D8, D10, D16, D17 | high | K2 App shell and board, K3 App regions, K4 Native crates, phone and ssh, K5 Programs and models, K6 Conversations, K8 State, boot and handover, K10 Runtime, admission and gate |
@@ -461,10 +461,11 @@ flowchart LR
 | T12 | `verdicts` | Tool | S | 1 | C5 |
 | T13 | `push` | Tool | S | 1 | C5 |
 | T14 | `overseer` | Tool | M | 1 | C5 |
+| T15 | `messages` | Tool | S | 2 | C5 |
 | S2 | `plan` | Scarf | S | 2 | C5, T6, T7 |
 | S3 | `github` | Scarf | M | 3 | C5, T2, T3 |
 | S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T5, T6 |
-| S8 | `builder` | Scarf | S | 3 | C5, T3, T8, T10, T13 |
+| S8 | `builder` | Scarf | S | 3 | C5, T3, T8, T10, T13, T15 |
 | S9 | `reviewer` | Scarf | S | 3 | C5, T3 |
 | S10 | `scout` | Scarf | S | 3 | C5, T3, T7 |
 | S11 | `spec-writer` | Scarf | S | 2 | C5, T7 |
@@ -832,7 +833,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: `c2_round_trip`: every shape the Rust daemon serves decodes against C2's fixtures, and every C2 fixture is served by some procedure or stream (the update hold's lines by D2's update hold, once D34 fills it).
 - Test: Real-process lane `handover_two_binaries`: two daemon binaries on one temp `Install`, the newcomer taking the old one's own socket and writer; a helper MCP session that survives the swap; a newcomer that fails health while the old daemon keeps the socket; after a passing handover every session revives.
 - Test: `tools_follow_a_move` (group 4; D11, D19, D2): a session moved while a call is in flight is judged against the station that now holds it, its next tool list is the new station's, and it is never left with only the base tools. Unarmed until D19 lands.
-- Test: `long_text_travels` (group 9; D26, D5): a 1 MB mail, brief and answer each arrive as an attachment with a preview; none is refused for length. Unarmed until D26 lands.
+- Test: `long_text_travels` (group 9; D26, D5, D27): a 1 MB mail, brief and answer each arrive as an attachment with a preview; none is refused for length. Unarmed until D27 lands.
 - Test: `mail_to_a_session_that_is_not_there` (group A; D26, D11, D7): a removed id and a truncated id are each mailed 50 times; the removed one is refused `Gone`, the truncated one `Unknown` with the closest live sessions, and each is one log group with a count of 50. Unarmed until D26 lands.
 - Test: `tracer` (the tracer bullet; D2, D3, D5, D8, R2): a session the person spawns over the wire takes their words, its program's rows come back through `sessions.transcript`, and one tool call made as that session, on the socket and credential its launch hands the helper, is admitted, judged, run and answered.
 - Test: `revive_and_move_through_delivery` (group C; D32, D5, D11): a waiting conversation moved to an agent mid-turn is queued behind that turn: nothing reaches its program while the turn runs, and once it ends the move's words go once, as the next prompt; a session revived without its launch inputs gets them written or is parked with its reason. Unarmed until D32 lands.
@@ -2143,6 +2144,21 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 - Must keep: A cited quote counts only from the check's own calling session or one of its roster ancestors: the verdict tool reads the check's caller from the gate and refuses a citation from any other session.
 - Must not migrate: Leads per station
 
+#### T15 `messages` · tool · S · wave 2
+
+An agent's own mail and asks: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person. Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
+
+```rust
+pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, body }, messages.ask { context, questions, wait }
+```
+
+- `tools/messages` · depends on C5
+- Owner: K6 · reviewed by K12
+- Used by: S8 `builder`
+- Adapters and fakes: `tend_sdk::testing::Garden`.
+- Ports: (new; wiring plan slice 2: no compiled toolset gave an agent `mail` or `ask`)
+- Must keep: An agent's mail and ask go through `Cx::mail` and `Cx::ask` as the calling session; mail to no session is refused as the mail owner refuses it, and an ask is the caller's own, whatever its input names, and waits on the person.
+
 ### Scarves
 
 A scarf is a pick of tools plus its rules. It depends on `tend-sdk` and any tool crate, never on another scarf.
@@ -2198,10 +2214,10 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 The Builder agent scarf (Workers ported): its brief, the fixing skill, revise, the ADR fix held for Push.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, releaseDatabase, tunnels, push
+pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, releaseDatabase, tunnels, push, messages
 ```
 
-- `scarves/builder` · depends on C5, T3, T8, T10, T13
+- `scarves/builder` · depends on C5, T3, T8, T10, T13, T15
 - Owner: K12 · reviewed by K7, K13
 - Adapters and fakes: Behavioural asserts on briefs rendered by `tend_sdk::testing` (the fixing brief on an approved PR carries no thread lines; a conflicting draft gets the rebase-only brief); fake garden running the real tools.
 - Ports: `stations/workers/station.ts:829`, `prs/briefs.ts:121` (`fixBrief`) · rows dec-workers, fix-pr-fix (fixing skill), fix-errands

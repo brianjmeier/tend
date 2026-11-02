@@ -254,7 +254,15 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         async move { s.move_to(input).await }
     });
     let s = sessions.clone();
-    server.handle::<wire::Await>(move |input| futures::future::ready(s.awaited(&input)));
+    server.handle::<wire::Await>(move |input| {
+        let s = s.clone();
+        async move { s.awaited(input).await }
+    });
+    let s = sessions.clone();
+    server.handle::<wire::Abort>(move |input| {
+        let s = s.clone();
+        async move { s.abort(input).await }
+    });
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
     });

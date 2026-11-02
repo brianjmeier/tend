@@ -1,8 +1,8 @@
 //! The verbs scenarios speak. The person's are today's procedures, called as the app calls them. A
-//! handover composes a newcomer through the scenario's harness. An agent's own calls (mail, asks)
-//! and the runtime's hooks reach the daemon only through a session's program or a scarf, and nothing
-//! lets a scenario make one yet: those steps fail, naming what they wait on, so arming a scenario
-//! shows what it still needs.
+//! handover composes a newcomer through the scenario's harness. An agent's own calls (tools, mail,
+//! asks) go to the MCP endpoint as its session, with the credential its launch carries. The steps
+//! nothing lets a scenario make yet fail, naming what they wait on, so arming a scenario shows what
+//! it still needs.
 
 use std::fmt::Display;
 use std::path::PathBuf;
@@ -13,7 +13,7 @@ use tend_client::{Client, McpPosted};
 use tend_programs::LaunchPlan;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, types};
-use tend_wire::next::{Answer, SessionId};
+use tend_wire::next::{Answer, Condition, SessionId, Waits};
 use tend_world::{Bytes, Exit, Output, Script};
 
 use crate::{Daemons, PROGRAM};
@@ -25,8 +25,6 @@ fn refused(procedure: &str, error: impl Display) -> ! {
 fn owed(step: &str, until: &str) -> ! {
     panic!("the {step} step waits on {until} (contract lane)")
 }
-
-const AGENT_CALL: &str = "R2 serving D2's MCP endpoint, which the step calls as its session (C1's Client::for_session, with the credential its launch carries in C6's LaunchPlan.mcp.env)";
 
 /// The station a scenario's sessions start on.
 pub const BUILDER: &str = "builder";
@@ -185,13 +183,17 @@ pub async fn holdings(_person: &Client, _s: &SessionId) -> usize {
 }
 
 /// `from`'s agent mails `to`, and hears the daemon's answer.
-pub async fn mail(_d: &Daemons<'_>, _from: &SessionId, _to: &SessionId, _words: &str) -> Answer {
-    owed("mail", AGENT_CALL)
+pub async fn mail(d: &Daemons<'_>, from: &SessionId, to: &SessionId, words: &str) -> Answer {
+    call_with(d, from, "messages_mail", json!({ "to": to.as_str(), "body": words })).await
 }
 
 /// `from`'s agent asks the person `question`; answers the ask's id.
-pub async fn raise_ask(_d: &Daemons<'_>, _from: &SessionId, _question: &str) -> String {
-    owed("raise_ask", AGENT_CALL)
+pub async fn raise_ask(d: &Daemons<'_>, from: &SessionId, question: &str) -> String {
+    let asked = json!({ "context": question, "questions": [{ "question": question, "options": [] }], "wait": "blocks" });
+    match call_with(d, from, "messages_ask", asked).await {
+        Answer::Queued(Condition { on: Waits::Ask(ask), .. }) => ask.to_string(),
+        answer => panic!("the ask does not wait on the person: {answer:?}"),
+    }
 }
 
 /// The tools `s`'s program is served now, by name, as its MCP client lists them.
@@ -202,7 +204,12 @@ pub async fn tools(d: &Daemons<'_>, s: &SessionId) -> Vec<String> {
 
 /// `s`'s agent calls `tool` with no input, and hears the daemon's answer.
 pub async fn call(d: &Daemons<'_>, s: &SessionId, tool: &str) -> Answer {
-    let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": {} } });
+    call_with(d, s, tool, json!({})).await
+}
+
+/// `s`'s agent calls `tool` with `arguments`, and hears the daemon's answer.
+async fn call_with(d: &Daemons<'_>, s: &SessionId, tool: &str, arguments: serde_json::Value) -> Answer {
+    let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": arguments } });
     let answer = mcp(&as_agent(&launch_of(d, s)), called).await;
     serde_json::from_value(answer["result"]["structuredContent"].clone()).unwrap_or_else(|error| panic!("{tool}'s answer is not an Answer: {answer}: {error}"))
 }

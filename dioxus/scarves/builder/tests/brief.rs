@@ -170,7 +170,7 @@ fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declare
     let picked: Vec<&str> = scarf.tools.iter().map(|tool| tool.as_str()).collect();
 
     assert!(scarf.settings.is_empty() && scarf.secrets.is_empty());
-    for tool in ["database", "releaseDatabase", "tunnel", "closeTunnel", "push", "pr.report_fix"] {
+    for tool in ["database", "releaseDatabase", "tunnel", "closeTunnel", "push", "pr.report_fix", "messages.mail", "messages.ask"] {
         assert!(picked.contains(&tool), "{tool}");
     }
     assert!(!scarf.code_only);

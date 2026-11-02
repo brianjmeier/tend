@@ -35,8 +35,6 @@ fn each_step_the_wire_cannot_take_yet_fails_naming_what_it_waits_on() {
     let (person, s): (_, SessionId) = (d.client(0), "s-1".parse().unwrap());
     let owed: Vec<(&str, BoxFuture<'_, ()>)> = vec![
         ("holdings", steps::holdings(&person, &s).map(drop).boxed()),
-        ("mail", steps::mail(&d, &s, &s, "the refund webhook is ready").map(drop).boxed()),
-        ("raise_ask", steps::raise_ask(&d, &s, "Should refunds go out nightly?").map(drop).boxed()),
         ("hold", steps::hold(&d, "judge").map(drop).boxed()),
         ("cancel", steps::cancel(&d, "judge").boxed()),
         ("settled", steps::settled(&d, "judge").map(drop).boxed()),

@@ -6901,6 +6901,7 @@ dependencies = [
  "tokio",
  "tool-databases",
  "tool-hours",
+ "tool-messages",
  "tool-overseer",
  "tool-safety-rules",
  "tool-tunnels",
@@ -7775,6 +7776,16 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "jiff",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
+name = "tool-messages"
+version = "0.0.0"
+dependencies = [
+ "futures",
  "serde",
  "serde_json",
  "tend-sdk",
