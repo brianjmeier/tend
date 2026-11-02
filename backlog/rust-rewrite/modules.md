@@ -1205,6 +1205,7 @@ pub struct Supervisor; impl Supervisor { pub fn new(install: Install, w: World) 
 - Owner: K4 · reviewed by K2, K9
 - Adapters and fakes: Fake `Processes` and `Files` and a temp-dir `Install` from C3.
 - Ports: `native/tend-shell/src/desktop/daemon.rs:443` · rows dec-supervision
+- Must keep: The LaunchAgent's PATH, which every program the daemon launches finds programs on, is the person's login shell's PATH with the system folders after it; the system folders alone when no shell is named or it does not answer within 10 s (edf65d73f).
 - Must not migrate: The TS app's LaunchAgent label
 
 #### N2 `line` · core · M · wave 1

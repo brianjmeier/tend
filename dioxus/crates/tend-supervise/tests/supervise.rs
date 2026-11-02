@@ -194,6 +194,62 @@ async fn with_no_daemon_the_agent_is_written_loaded_and_started_under_the_apps_o
     assert!(!format!("{written}{:?}", b.launchctl()).contains("michiadas"));
 }
 
+impl Bench {
+    /// Brings a daemon up with none answering at first, letting every wait pass, and answers the
+    /// definition it wrote.
+    async fn written(&self) -> String {
+        let supervisor = self.supervisor();
+        let ensuring = tokio::spawn({
+            let s = supervisor.clone();
+            async move { s.ensure().await }
+        });
+        while self.launchctl().iter().all(|args| args[0] != "kickstart") {
+            if let Some(at) = self.timers.next() {
+                self.w.clock.advance(at.since(self.w.clock.now()));
+            }
+            tokio::task::yield_now().await;
+        }
+        let _daemon = answer(&self.install.socket, 200, health(BUILD));
+        self.poll_until(ensuring).await.unwrap();
+        let plist = self.agents.join(format!("{}.plist", self.install.launchd_label));
+        String::from_utf8(self.w.world.files.read(&plist).await.unwrap().to_vec()).unwrap()
+    }
+}
+
+fn path_in(definition: &str) -> &str {
+    let after = definition.split("<key>PATH</key>").nth(1).unwrap().trim_start();
+    after.strip_prefix("<string>").unwrap().split("</string>").next().unwrap()
+}
+
+// traces: N1 keep "The LaunchAgent's PATH"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_daemon_launches_programs_on_the_persons_login_shell_path() {
+    let b = bench();
+    b.w.env.set("SHELL", "/bin/zsh");
+    b.w.env.set("HOME", "/Users/ana");
+    let told = "motd\n__TEND_LAUNCH_PATH__/Users/ana/.bun/bin:/opt/homebrew/bin:/usr/bin__TEND_LAUNCH_PATH__";
+    b.w.processes.script("/bin/zsh", Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from(told), stderr: Bytes::new() }));
+
+    let written = b.written().await;
+
+    assert_eq!(path_in(&written), "/Users/ana/.bun/bin:/opt/homebrew/bin:/usr/bin:/usr/local/bin:/bin:/usr/sbin:/sbin");
+    let asked = b.w.processes.ran().into_iter().find(|cmd| cmd.program == Path::new("/bin/zsh")).unwrap();
+    assert_eq!(asked.args[..1], ["-ilc"]);
+    assert!(asked.env.contains(&("HOME".to_owned(), "/Users/ana".to_owned())));
+}
+
+// traces: N1 keep "the system folders alone when no shell is named or it does not answer within 10 s"
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_shell_that_does_not_answer_in_time_leaves_the_system_path() {
+    let b = bench();
+    b.w.env.set("SHELL", "/bin/zsh");
+    b.w.processes.script("/bin/zsh", Script::Runs);
+
+    let written = b.written().await;
+
+    assert_eq!(path_in(&written), "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_daemon_of_another_build_is_replaced_and_the_new_one_joined() {
     let b = bench();

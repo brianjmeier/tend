@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use futures::future::Either;
 use tend_world::{Bytes, Command, Install, Output, World};
 use tokio::sync::watch;
 
@@ -20,7 +21,12 @@ pub const STARTUP: Duration = Duration::from_secs(15);
 pub const POLL: Duration = Duration::from_millis(200);
 
 const LAUNCHCTL: &str = "/bin/launchctl";
+/// Where the daemon finds programs when the person's login shell does not say, and what it adds
+/// to what the shell says.
 const DAEMON_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+/// How long the login shell has to tell its `PATH`.
+pub const SHELL_PATIENCE: Duration = Duration::from_secs(10);
+const MARK: &str = "__TEND_LAUNCH_PATH__";
 
 pub type SocketPath = PathBuf;
 
@@ -144,7 +150,7 @@ impl Supervisor {
     /// the loaded one, waiting out launchd's bootout, which returns before the old job is gone.
     async fn apply(&self) -> Result<(), SuperviseFault> {
         let plist = self.daemon.agents.join(format!("{}.plist", self.install.launchd_label));
-        let desired = Bytes::from(self.definition());
+        let desired = Bytes::from(self.definition(&self.launch_path().await));
         let path = plist.to_string_lossy().into_owned();
         let changed = self.w.files.read(&plist).await.ok().as_ref() != Some(&desired);
         if !changed {
@@ -172,7 +178,30 @@ impl Supervisor {
         self.w.processes.run(Command::new(LAUNCHCTL, "/").args(args.iter().copied())).await
     }
 
-    fn definition(&self) -> String {
+    /// The person's login shell's `PATH` with the system's after it, or the system's alone when
+    /// no shell is named or it does not answer within `SHELL_PATIENCE`.
+    // shortcut: a shell that misses its budget leaves the system PATH until the definition is next
+    // written (a new build); ask again on every ensure if that bites.
+    async fn launch_path(&self) -> String {
+        let Some(shell) = self.w.env.var("SHELL") else { return DAEMON_PATH.to_owned() };
+        let passed = ["HOME", "USER", "LOGNAME", "TMPDIR"].into_iter().filter_map(|name| Some((name, self.w.env.var(name)?)));
+        let ask =
+            passed.fold(Command::new(&shell, "/").args(["-ilc", &format!("printf '{MARK}%s{MARK}' \"$PATH\"")]), |ask, (name, value)| ask.env(name, value));
+        let asked = self.w.processes.run(ask);
+        let patience = self.w.timers.sleep_until(self.w.clock.now() + SHELL_PATIENCE);
+        let Either::Left((told, _)) = futures::future::select(asked, patience).await else { return DAEMON_PATH.to_owned() };
+        let told = String::from_utf8_lossy(&told.stdout).split(MARK).nth(1).unwrap_or_default().to_owned();
+        let mut path: Vec<&str> = Vec::new();
+        for dir in told.split(':').chain(DAEMON_PATH.split(':')).filter(|dir| !dir.is_empty()) {
+            if !path.contains(&dir) {
+                path.push(dir);
+            }
+        }
+        path.join(":")
+    }
+
+    fn definition(&self, path: &str) -> String {
+        let path = escape(path);
         let label = escape(&self.install.launchd_label);
         let log = escape(&self.install.data_dir.join("daemon.log").to_string_lossy());
         let words: String = std::iter::once(self.daemon.program.to_string_lossy().into_owned())
@@ -192,7 +221,7 @@ impl Supervisor {
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>{DAEMON_PATH}</string>
+    <string>{path}</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
