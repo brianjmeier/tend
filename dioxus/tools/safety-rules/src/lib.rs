@@ -177,36 +177,36 @@ fn unmatched() -> Classified {
 /// link that substitutes or redirects is never allowed by a pattern. A tool call is judged whole,
 /// as `<tool> <input>`, by the shared rules alone. `home` is what `~/` at a pattern's start stands for.
 pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &str) -> Classified {
-    match &call.gated {
-        Gated::Tool { tool, input } => match_of(&rules.tools, &format!("{tool} {input}"), None, home).unwrap_or_else(unmatched),
-        Gated::Command { line, cwd } => {
-            let links = shell::links(line);
-            let verdicts: Vec<(&String, Classified)> = links
-                .iter()
-                .map(|link| {
-                    let verdict = stricter(match_of(&rules.commands, link, Some(cwd), home), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd), home)))
-                        .unwrap_or_else(unmatched);
-                    match verdict.tier == Tier::Allow && shell::unvouchable(link) {
-                        true => (link, classified(Tier::Check, UNVOUCHED)),
-                        false => (link, verdict),
-                    }
-                })
-                .collect();
-            let chained = links.len() > 1;
-            if let Some((link, denied)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Deny) {
-                return match chained {
-                    true => classified(Tier::Deny, format!("{} (segment: {link})", denied.reason)),
-                    false => denied.clone(),
-                };
+    if let Gated::Tool { tool, input } = &call.gated {
+        return match_of(&rules.tools, &format!("{tool} {input}"), None, home).unwrap_or_else(unmatched);
+    }
+    // A gated call of a shape these rules do not read yet is left to judgment.
+    let Gated::Command { line, cwd } = &call.gated else { return unmatched() };
+    let links = shell::links(line);
+    let verdicts: Vec<(&String, Classified)> = links
+        .iter()
+        .map(|link| {
+            let verdict = stricter(match_of(&rules.commands, link, Some(cwd), home), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd), home)))
+                .unwrap_or_else(unmatched);
+            match verdict.tier == Tier::Allow && shell::unvouchable(link) {
+                true => (link, classified(Tier::Check, UNVOUCHED)),
+                false => (link, verdict),
             }
-            if let Some((_, checked)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Check) {
-                return checked.clone();
-            }
-            match (chained, verdicts.into_iter().next()) {
-                (false, Some((_, only))) => only,
-                _ => classified(Tier::Allow, "Every link of the chain is allowed."),
-            }
-        }
+        })
+        .collect();
+    let chained = links.len() > 1;
+    if let Some((link, denied)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Deny) {
+        return match chained {
+            true => classified(Tier::Deny, format!("{} (segment: {link})", denied.reason)),
+            false => denied.clone(),
+        };
+    }
+    if let Some((_, checked)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Check) {
+        return checked.clone();
+    }
+    match (chained, verdicts.into_iter().next()) {
+        (false, Some((_, only))) => only,
+        _ => classified(Tier::Allow, "Every link of the chain is allowed."),
     }
 }
 

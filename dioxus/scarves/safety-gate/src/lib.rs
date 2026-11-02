@@ -142,20 +142,18 @@ fn read_link(link: &str) -> Line {
 
 /// The worst any link of the call reads as: a request, then a line not read plainly.
 fn read(call: &GatedCall) -> Line {
-    match &call.gated {
-        Gated::Command { line, .. } => {
-            let links: Vec<Line> = tool_safety_rules::links(line).iter().map(|link| read_link(link)).collect();
-            [Line::Requests, Line::Unread].into_iter().find(|worst| links.contains(worst)).unwrap_or(Line::Plain)
-        }
-        Gated::Tool { tool, input } => {
-            let requests = mcp(tool).is_some_and(|(server, name)| {
-                server.to_lowercase().contains("github")
-                    && (["request_reviewers", "request_review", "request_copilot_review"].contains(&name)
-                        || input.get("reviewers").or_else(|| input.get("team_reviewers")).is_some())
-            });
-            if requests { Line::Requests } else { Line::Plain }
-        }
+    if let Gated::Command { line, .. } = &call.gated {
+        let links: Vec<Line> = tool_safety_rules::links(line).iter().map(|link| read_link(link)).collect();
+        return [Line::Requests, Line::Unread].into_iter().find(|worst| links.contains(worst)).unwrap_or(Line::Plain);
     }
+    // A gated call of a shape this gate does not read yet is not read plainly.
+    let Gated::Tool { tool, input } = &call.gated else { return Line::Unread };
+    let requests = mcp(tool).is_some_and(|(server, name)| {
+        server.to_lowercase().contains("github")
+            && (["request_reviewers", "request_review", "request_copilot_review"].contains(&name)
+                || input.get("reviewers").or_else(|| input.get("team_reviewers")).is_some())
+    });
+    if requests { Line::Requests } else { Line::Plain }
 }
 
 /// A GitHub login: letters, digits and single inner hyphens, at most 39.
@@ -369,9 +367,12 @@ async fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Optio
             "Delegated by {nearest}{chain}, where Brian talks. His word for this call rests in those sessions, not this one: ask their reviewers with `safety.askBrianSaid`, naming each by id, and read below what each one was told."
         ));
     }
-    lines.push(match &call.gated {
-        Gated::Command { line, cwd } => format!("Call: the command, run in {}:\n{}", fenced(&cwd.display().to_string()), fenced(line)),
-        Gated::Tool { tool, input } => format!("Call: the tool {tool} with input:\n{}", fenced(&input.to_string())),
+    lines.push(if let Gated::Command { line, cwd } = &call.gated {
+        format!("Call: the command, run in {}:\n{}", fenced(&cwd.display().to_string()), fenced(line))
+    } else if let Gated::Tool { tool, input } = &call.gated {
+        format!("Call: the tool {tool} with input:\n{}", fenced(&input.to_string()))
+    } else {
+        format!("Call:\n{}", fenced(&format!("{:?}", call.gated)))
     });
     lines.extend(claim.map(|claim| review_claim(session, claim)));
     for told in std::iter::once(session).chain(&ancestors) {
