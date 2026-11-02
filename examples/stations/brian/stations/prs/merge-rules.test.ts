@@ -239,6 +239,27 @@ describe("a chain of after: rules runs itself", () => {
 		expect(row(tend, 4101)).toMatchObject({ plate: "ready", headline: "ready — the chain arms it", press: null });
 	});
 
+	test("an after: rule an agent set makes no chain: neither its PR nor the one it names is armed", async () => {
+		const tend = await standing({ prs: [head(), next()] });
+		await tend.press.mergeRules(4102, ["after: #4101"], { kind: "session", id: "sess-yak" });
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(0);
+	});
+
+	test("Brian's hold outlasts the chain: auto-merge off before the chain exists, or rules removed and set again, it waits for his Merge press", async () => {
+		const tend = await standing({ prs: [head({ isAutoMergeOn: true }), next()] });
+		await tend.press.autoMerge(4101, false);
+		await tend.press.mergeRules(4102, ["after: #4101"]);
+		await tend.tick();
+		await tend.press.mergeRules(4102, []);
+		await tend.tick();
+		await tend.press.mergeRules(4102, ["after: #4101"]);
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(0);
+	});
+
 	test("a PR with no rules and named by none is never armed", async () => {
 		const tend = await standing({ prs: [head(), next()] });
 		await tend.tick();

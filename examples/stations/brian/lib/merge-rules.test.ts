@@ -122,9 +122,10 @@ describe("the commit status and the refusal", () => {
 });
 
 describe("a chain of after: rules", () => {
-	test("a PR is in a chain when it carries an after: rule or when another PR's after: rule names it", () => {
+	test("a PR is in a chain when it carries an after: rule Brian set or when such a rule names it", () => {
 		const leases = [{ pr: 4102, rules: ruled(["after: #4101"]) }, { pr: 4103, rules: ruled(["after: #4102", "preview"]) }, { pr: 4200, rules: ruled(["preview"]) }, { pr: 4300, rules: NO_RULES }];
 		expect([...chainOf(leases)].sort()).toEqual([4101, 4102, 4103]);
+		expect([...chainOf([{ pr: 4102, rules: withRules(NO_RULES, [parseRule("after: #4101", "sess-yak")], "sess-yak").book }])]).toEqual([]);
 	});
 
 	test("a lease book written before chains reads with the chain running", () => {

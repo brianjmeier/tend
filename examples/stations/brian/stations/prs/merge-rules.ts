@@ -106,7 +106,7 @@ export const withWrote = (gh: GitHubFacts, wrote: ReadonlyMap<number, Wrote>): G
 
 const withChainMark = (book: LeaseBook, pr: number, chain: ChainMark): LeaseBook => ({ version: 1, leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, rules: { ...lease.rules, chain } } : lease)) });
 export const markChain = (io: Io, pr: number, chain: ChainMark): Promise<void> =>
-	io.leases.mutate((book) => ({ book: chain === "held" && !chainOf(book.leases).has(pr) ? book : withChainMark(book, pr, chain), result: undefined }));
+	io.leases.mutate((book) => ({ book: withChainMark(book, pr, chain), result: undefined }));
 
 const isLandableInChain = (gh: GitHubFacts) => isReadyToLand(gh) && !gh.isQueued && gh.approvals.some((approval) => approval.head === gh.head);
 export const armChains = async (io: Io, open: readonly GitHubFacts[], isLanded: (gh: GitHubFacts) => boolean, arm: (pr: number) => Promise<void>): Promise<{ book: LeaseBook; armed: ReadonlySet<number> }> => {
@@ -115,10 +115,7 @@ export const armChains = async (io: Io, open: readonly GitHubFacts[], isLanded: 
 	const chain = chainOf(book.leases);
 	const armed = new Set<number>();
 	for (const lease of book.leases) {
-		if (!chain.has(lease.pr)) {
-			if (lease.rules.chain !== "runs") await markChain(io, lease.pr, "runs");
-			continue;
-		}
+		if (!chain.has(lease.pr)) continue;
 		const gh = open.find((pr) => pr.number === lease.pr);
 		if (gh === undefined || gh.isMerged || lease.gates.length > 0) continue;
 		if (!isChainArmable(lease.rules, { isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, isLandable: isLandableInChain(gh) && isLanded(gh) })) continue;

@@ -177,7 +177,7 @@ export const readRules = (book: RuleBook) => ({ rules: book.rules.map((rule) => 
 export const CHAIN_ARMED = "armed by Brian's chain rule";
 export const chainOf = (leases: readonly { pr: number; rules: RuleBook }[]): ReadonlySet<number> => {
 	const chain = new Set<number>();
-	for (const lease of leases) for (const rule of lease.rules.rules) if (rule.kind === "after") chain.add(lease.pr).add(rule.pr);
+	for (const lease of leases) for (const rule of lease.rules.rules) if (rule.kind === "after" && rule.setBy === "brian") chain.add(lease.pr).add(rule.pr);
 	return chain;
 };
 export type ChainPr = { isDraft: boolean; isAutoMergeOn: boolean; isLandable: boolean };
