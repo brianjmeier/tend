@@ -1803,8 +1803,8 @@ machine over its link, as the person (`lookup::on_host`), a `MachineFault` answe
 `RefusalKind::Machine`. Test first: `the_person_reads_and_prompts_a_devbox_session_through_home`.
 The rest is owed below.
 
-**Gates.** fmt, clippy `--workspace --all-targets -D warnings`, tend-app `--features desktop`
-(`--lib --bins --tests`; its `examples/seed.rs` still fails as before), test `--workspace`,
+**Gates.** fmt, clippy `--workspace --all-targets -D warnings`, tend-app `--all-targets
+--features desktop`, test `--workspace`,
 boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (D26, C9, D10, D16),
 acceptance and the real-process lane.
 
