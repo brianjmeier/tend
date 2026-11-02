@@ -13,7 +13,7 @@ use futures::FutureExt;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Exit, Files, MachineId, Output, Script};
-use tend_sdk::{Answer, Cx, Hand, RefusalKind, RosterEntry, SessionId, WorkState};
+use tend_sdk::{Answer, Cx, Hand, MemoryCall, RefusalKind, RosterEntry, SessionId, WorkState};
 
 fn parse<T: FromStr>(text: &str) -> T
 where
@@ -242,4 +242,28 @@ fn a_pass_a_rule_runs_ends_while_the_cli_work_it_began_still_runs() {
 
     assert_eq!(starts(&garden), 1, "the pass began the start");
     assert!(passed.is_some(), "the pass waited on `supabase start` inside the rule's run");
+}
+
+// traces: T8 keep "A database start asks the machine's memory floor first"
+// traces: T8 test "A queued database waits while the memory floor holds it and starts once memory frees, settling its ask"
+#[test]
+fn a_queued_database_waits_for_memory_and_starts_once_it_frees() {
+    let garden = garden();
+    garden.world().processes.script("supabase", Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
+    call(&wear(&garden, session("holder")), "database", json!({ "needs": "db" }));
+    let tend = wear(&garden, Hand::Tend);
+    garden.memory_full(true);
+
+    tool_databases::pass(&tend).now_or_never().unwrap();
+    assert_eq!(starts(&garden), 0, "the floor holds the start");
+
+    garden.memory_full(false);
+    tool_databases::pass(&tend).now_or_never().unwrap();
+    tool_databases::pass(&tend).now_or_never().unwrap();
+
+    assert_eq!(starts(&garden), 1, "the start goes once memory frees");
+    let calls: Vec<MemoryCall> = garden.record().memory.into_iter().map(|(_, call)| call).collect();
+    let asked = |call: &MemoryCall| matches!(call, MemoryCall::Ask { bytes, .. } if *bytes == 512 << 20);
+    assert!(calls.iter().filter(|call| asked(call)).count() >= 2, "{calls:?}");
+    assert!(calls.iter().any(|call| matches!(call, MemoryCall::Settle { .. })), "the ask is settled once the start ends: {calls:?}");
 }

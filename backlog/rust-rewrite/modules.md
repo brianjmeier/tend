@@ -2163,6 +2163,8 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release
 - Must keep: A database's name is a short identifier (letters, digits, `-`, `_`; at most 32), so its env file and lease stay inside the worktree's `.pantry` folder, which is never a symlink.
 - Must keep: A shared database is built from a snapshot of the config and migrations taken when it was leased, checked against its schema digest; it never reads them again from one session's live worktree.
 - Must keep: The instance config is written from a fixed template that takes only the schema's values; a checkout's config never passes path-valued keys, `env(` references or its own ports to the database process.
+- Must keep: A database start asks the machine's memory floor first (`Cx::memory_ask`, D16, 512/768/1280 MiB by its needs as TS `pantry/kinds/supabase.ts:29`); one that waits stays queued, says so and is asked again next pass while starts behind it go by; its ask is settled when the start ends and withdrawn when the database is put away (TS `pantry/pool.ts:236,300-320`).
+- Test: A queued database waits while the memory floor holds it and starts once memory frees, settling its ask.
 - Must not migrate: Legacy pool readers; pre-2.17 `inbucket`; a protocol between the pool and the database tools (`B/lib/pantry-protocol.ts`); the renew protocol and Workers' grace clock
 
 #### T10 `tunnels` · tool · S · wave 1

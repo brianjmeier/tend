@@ -45,6 +45,11 @@ fn excluded(needs: Needs) -> String {
     SERVICES.iter().filter(|(_, kept)| kept.is_none_or(|kept| needs < kept)).map(|(name, _)| *name).collect::<Vec<_>>().join(",")
 }
 
+/// The key a database's start asks the memory floor under.
+fn memory_key(db: &str) -> String {
+    format!("db:{db}")
+}
+
 fn instance(root: &Path, db: &str) -> PathBuf {
     root.join("instances").join(db)
 }
@@ -233,6 +238,14 @@ impl Pass<'_> {
     /// Records what became of `work` on `db`; the work to begin on it next, when there is one.
     async fn settle(&mut self, id: &str, work: Work, outcome: Result<(), String>) -> Option<Work> {
         let (cx, now) = (self.cx, self.now);
+        // The start's memory ask ends with it, as TS's pool settles it whatever the outcome
+        // (`pantry/pool.ts:236`); a host with no memory line has nothing to let go.
+        let key = memory_key(id);
+        match work {
+            Work::Start => drop(cx.memory_settle(&key).await),
+            Work::PutAway => drop(cx.memory_withdraw(&key).await),
+            Work::Seed { .. } | Work::Stop => {}
+        }
         let rec = &mut self.held.record;
         match (work, outcome) {
             (Work::Start, Ok(())) => {
@@ -358,8 +371,29 @@ impl Pass<'_> {
             if !room || self.held.record.running() + starting(&self.held.jobs) >= most {
                 break;
             }
+            if !self.memory_lets(db).await {
+                continue;
+            }
             self.begin(&db.id, Work::Start).await;
         }
+    }
+
+    /// Whether the machine's memory floor (D16) lets `db` start now. One waiting stays queued and is
+    /// asked again next pass, while starts behind it that fit go by; a host with no memory line
+    /// lets every start go (TS `pantry/pool.ts:300-320`).
+    async fn memory_lets(&mut self, db: &Database) -> bool {
+        let bytes = match db.needs {
+            Needs::Db => 512 << 20,
+            Needs::Auth => 768 << 20,
+            Needs::Full => 1280 << 20,
+        };
+        let Answer::Done(done) = self.cx.memory_ask(&memory_key(&db.id), bytes).await else { return true };
+        let admitted = done.fields().get("admitted").and_then(serde_json::Value::as_bool).unwrap_or(true);
+        if !admitted {
+            let ahead = done.fields().get("ahead").and_then(serde_json::Value::as_u64).unwrap_or_default();
+            self.did.push(format!("{} waits for memory, {ahead} starts ahead of it", db.id));
+        }
+        admitted
     }
 
     /// Frees one thing for a database waiting on the disk floor, or says nothing can be.
