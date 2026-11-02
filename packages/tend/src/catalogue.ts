@@ -152,12 +152,13 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  share a ref with it — their list, their transcripts and the mail among
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.types", "updates.status", "reports.file", "files.give",
+  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.compact", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.types", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  (AGENT_BASE_TOOLS.includes(name) && name !== "sessions.messages" && name !== "sessions.await") ||
+  (AGENT_BASE_TOOLS.includes(name) && name !== "sessions.messages" && name !== "sessions.await" && name !== "sessions.compact") ||
+  (name === "sessions.compact" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -591,6 +592,22 @@ export const TEND_TOOL_DEFINITIONS = [
     description:
       "Archive this session off the board while preserving its record and mail. Its own id is implied; call with {} only after reporting your result.",
     input: sessionIdInputSchema,
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.compact",
+    kind: "verb",
+    description:
+      "Compact your own conversation at a natural break, such as after a ticket's commit. It runs when this turn ends, with keep as what the summary must hold; Tend then tells you to carry on with that note. End your turn after calling it. Refused when your program cannot compact or a compaction is already set.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "keep"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        keep: { type: "string", minLength: 1, maxLength: 4096, description: "What the compacted conversation must keep, in plain words: \"THE-6683 is committed; next is THE-6690, then open the PR\"." },
+      },
+    },
     agent: { omit: ["id"] },
   },
   {

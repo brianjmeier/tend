@@ -89,7 +89,7 @@ describe("presentProfileWorkers", () => {
 		lastActiveAt: ago(2),
 	});
 	const worker = (slot: string, sessionId: string, goal: string): WorkerSummary => ({
-		slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", createdAt: ago(14),
+		slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", tickets: [], createdAt: ago(14),
 		workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "tend", branch: "feature/brian/the-1" },
 	});
 	const one = session("w1", "Assess Bun 1.4.2 Upgrade Risks");

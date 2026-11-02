@@ -1,4 +1,5 @@
 import type { CavemanSettings } from "./caveman";
+import type { BatchSettings } from "./worker-batches";
 
 export type WorkflowSettings = {
 	machine: string;
@@ -18,6 +19,8 @@ export type WorkflowSettings = {
 	pantry?: boolean;
 	/** Caveman levels by role (`off`, `caveman` or `ultra`); unset, caveman is off. */
 	caveman?: CavemanSettings;
+	/** How many small tickets queue to one batch Worker, and how many batches one machine runs; unset, 5 and 2. */
+	batches?: BatchSettings;
 };
 
 export const REPOSITORY_NOT_CONFIGURED =

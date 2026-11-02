@@ -1,5 +1,6 @@
 import { setting, settingsOf, SettingsRefusal, type SettingsOf } from "tend";
 
+import { BATCH_DEFAULTS, type BatchSettings } from "./lib/worker-batches";
 import { CAVEMAN_LEVELS, cavemanLevelOf, type CavemanLevel, type CavemanSettings } from "./lib/caveman";
 
 export const WORKERS_SETTINGS = {
@@ -16,9 +17,19 @@ export const WORKERS_SETTINGS = {
 	cavemanLead: setting.text({ title: "Caveman voice of the lead: off, caveman or ultra", optional: true }),
 	cavemanWorker: setting.text({ title: "Caveman voice of a Worker: off, caveman or ultra", optional: true }),
 	cavemanSubWorker: setting.text({ title: "Caveman voice of a sub-Worker: off, caveman or ultra", optional: true }),
+	batchSize: setting.text({ title: "Small tickets queued to one batch Worker (default 5)", optional: true }),
+	batchesPerMachine: setting.text({ title: "Batch Workers open at once on this machine (default 2)", optional: true }),
 };
 
-export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS> & { caveman: CavemanSettings };
+export type WorkersSettings = SettingsOf<typeof WORKERS_SETTINGS> & { caveman: CavemanSettings; batches: BatchSettings };
+
+/** A count setting's number; a word that is no whole number above zero refuses the settings. */
+const countSettingOf = (key: keyof typeof WORKERS_SETTINGS, value: string | undefined, fallback: number): number => {
+	if (value === undefined || value.trim() === "") return fallback;
+	const count = Number(value);
+	if (Number.isSafeInteger(count) && count > 0) return count;
+	throw new SettingsRefusal(`The setting "${key}" of "workers" is "${value}"; use a whole number above zero.`, WORKERS_SETTINGS);
+};
 
 /** A caveman setting's level; a word naming no level refuses the settings, listing the levels to retry with. */
 const cavemanSettingOf = (key: keyof typeof WORKERS_SETTINGS, value: string | undefined): CavemanLevel | undefined => {
@@ -35,5 +46,9 @@ export const workersSettingsOf = (values: unknown): WorkersSettings => {
 		worker: cavemanSettingOf("cavemanWorker", settings.cavemanWorker),
 		subWorker: cavemanSettingOf("cavemanSubWorker", settings.cavemanSubWorker),
 	};
-	return { ...settings, caveman };
+	const batches = {
+		size: countSettingOf("batchSize", settings.batchSize, BATCH_DEFAULTS.size),
+		perMachine: countSettingOf("batchesPerMachine", settings.batchesPerMachine, BATCH_DEFAULTS.perMachine),
+	};
+	return { ...settings, caveman, batches };
 };

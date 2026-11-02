@@ -27,6 +27,7 @@ export const reportInput = {
   questions: { type: "array", items: "string", optional: true, description: "unclear: the concrete questions the spec has to answer, one each." },
   verdict: { type: "string", optional: true, description: "reviewed: approved when a builder could start from the spec as it stands, changes when it needs work." },
   findings: { type: "array", items: "string", optional: true, description: "reviewed: what a builder would find unclear, wrong or missing, one each; at least one with changes." },
+  ticket: { type: "string", optional: true, description: "The ticket this report is on, when you work a batch of tickets: THE-4335." },
 } as const
 
 export type ReportInput = {
@@ -42,6 +43,7 @@ export type ReportInput = {
   questions?: string[]
   verdict?: string
   findings?: string[]
+  ticket?: string
 }
 
 const required = (value: string | undefined, field: string): string => {

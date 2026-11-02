@@ -7,6 +7,7 @@ import { quietly } from "./lib/errors"
 import type { SessionAsks } from "./asks"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief, specReviewBrief } from "./briefs"
+import { batchOf, buildShapeOf } from "./batching"
 import { reportRefusalOf } from "./report"
 import { decisionOf, isRevisionDue, isSimpleTicket, nextRoundOf, reviewOf } from "./loop"
 import { proposalOf, type Kept, type LaneName, type Outcome, type Proposal, type Report, type Session, type Spec, type SpecReview, type Subject, type SwitchName, type WornRef } from "./memory"
@@ -21,7 +22,7 @@ import { PR_REF_KIND, refsOnTicket } from "./lib/projects"
 import { withChangeOpening, type Conditions } from "./lib/lanes/parking"
 
 
-export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string }) => Promise<Session> }
+export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string; batch: { project: string } | null }) => Promise<Session> }
 
 export type RosterRead = { sessions: Session[]; unarchived: ReadonlyMap<string, string> }
 
@@ -60,9 +61,10 @@ const assignmentIdOf = (execution: Execution): string => {
 
 const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
   const assignmentId = assignmentIdOf(execution)
-  const { goal, instruction } = buildBrief(subject, io.settings)
+  const shape = buildShapeOf(subject.ticket).value
+  const { goal, instruction } = buildBrief(subject, io.settings, shape)
   const opened = withChangeOpening(goal, subject.memory.parked?.lane === "start" ? subject.memory.parked : null, stampOf(subject))
-  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: opened, instruction, refs: refsOf(subject, io), assignmentId })
+  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: opened, instruction, refs: refsOf(subject, io), assignmentId, batch: batchOf(subject.ticket, shape) })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject), relayed: null }
 }

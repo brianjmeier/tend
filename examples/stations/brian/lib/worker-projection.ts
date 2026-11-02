@@ -8,6 +8,8 @@ import type { WorkerSession } from "./worker-tend";
 import type { WorkerResult } from "./worker-diagnostics";
 import { omit, opt } from "./decode";
 import { groupBy } from "./group-by";
+import { ticketsOfEntry } from "./worker-batches";
+import type { WorkerBatch } from "./roster-entry";
 
 export type WorkerState =
 	"running" | "resting" | "returned" | "pending" | "failed" | "leaving" | "departed" | "archived";
@@ -23,6 +25,9 @@ export type WorkerSummary = {
 	goal: string;
 	ticket?: string;
 	launchTicket?: string;
+	/** Every ticket this Worker works, by id. */
+	tickets: string[];
+	batch?: WorkerBatch;
 	/** Why a Worker marked leaving could not be archived yet, and when. */
 	leavingFailure?: { at: string; message: string };
 	state: WorkerState;
@@ -292,6 +297,8 @@ export const projectWorkers = (
 			goal: entry.goal,
 			...(entry.named?.ticket === undefined ? {} : { ticket: entry.named.ticket }),
 			...opt("launchTicket", launchTicketOf(entry)),
+			tickets: ticketsOfEntry(entry),
+			...opt("batch", entry.batch),
 			...(entry.leavingFailure === undefined || entry.archived === true ? {} : { leavingFailure: entry.leavingFailure }),
 			state,
 			...(entry.archived === true ? { retirement: { kind: "archived" as const } }

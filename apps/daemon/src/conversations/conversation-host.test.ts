@@ -74,6 +74,7 @@ import {
   FAKE_PI,
   FAKE_PI_BIN,
   fakeProgram,
+  piProgram,
   longCompactProgram,
   controlledPiChild,
   PRESENT,
@@ -1895,6 +1896,46 @@ test.each(["success", "fail", "abort"])("extension-triggered compaction publishe
   }
   await host.prompt(id, { recall: null, message: "resume after compaction", delivery: "queue" }, PERSON)
   await until(() => said(host, id).includes("resume after compaction") ? true : undefined, "resumed prompt")
+})
+
+describe("an agent compacting itself", () => {
+  const lingering = async (...flags: string[]) => {
+    const { host } = await world()
+    const release = join(fixtureDirectory("tend-self-compaction-"), "release")
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Self compaction", program: piProgram("fake-pi-linger", "--turn-release", release, ...flags), prompt: { message: "prior context", voice: PERSON } })
+    await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "initial settle")
+    await host.prompt(id, { delivery: "queue", recall: null, message: "linger" }, PERSON)
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the lingering turn")
+    return { host, id, release }
+  }
+  const compactionNotes = (host: ConversationHost, id: string): string[] =>
+    host.transcript(id)!.items.flatMap(row => row.item.parts.flatMap(part => part.kind === "note" && part.note === "compaction" ? [part.text] : []))
+
+  test("the compaction asked for mid-turn runs when the turn ends, keeps the note, and the agent carries on", async () => {
+    const { host, id, release } = await lingering()
+    await host.compactAtTurnEnd(id, "THE-1 is committed; next is THE-2")
+    expect(host.transcript(id)?.busy).toBeNull()
+    expect(compactionNotes(host, id)).toEqual([])
+    writeFileSync(release, "go")
+    await until(() => compactionNotes(host, id).some(text => text.includes("Kept as asked: THE-1 is committed; next is THE-2")) ? true : undefined, "the kept note in the compaction")
+    await until(() => userTexts(host, id).some(text => text.includes("Tend compacted your conversation as you asked.") && text.includes("THE-1 is committed; next is THE-2")) ? true : undefined, "the carry-on turn")
+  })
+
+  test("a compaction the program refuses tells the agent so, with its note, and the agent carries on", async () => {
+    const { host, id, release } = await lingering("--refuse-compact")
+    await host.compactAtTurnEnd(id, "THE-1 is committed")
+    writeFileSync(release, "go")
+    await until(() => userTexts(host, id).some(text => text.includes("The compaction you asked for did not run: Nothing to compact (session too small)") && text.includes("THE-1 is committed")) ? true : undefined, "told it did not run")
+    expect(compactionNotes(host, id)).toEqual([])
+  })
+
+  test("a second compaction in the same turn is refused", async () => {
+    const { host, id, release } = await lingering()
+    await host.compactAtTurnEnd(id, "first")
+    await expect(host.compactAtTurnEnd(id, "second")).rejects.toThrow(/already set for the end of this turn/)
+    writeFileSync(release, "go")
+    await until(() => compactionNotes(host, id).some(text => text.includes("Kept as asked: first")) ? true : undefined, "the first note kept")
+  })
 })
 
 const filesUnder = (root: string): string[] => {

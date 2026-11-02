@@ -8,7 +8,7 @@ import { createNoteTaker, TICKET_NOTE, type NoteWorld } from "./ticket-note"
 
 const NOTE = { ticket: "the-1", from: "brave-heron", body: "The schema moved." }
 
-const TICKET: Ticket = { id: "THE-1", title: "Emit events", body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, estimate: null, sortOrder: 0, blockedBy: [], assignee: null, updatedAt: "2026-10-16T00:00:00Z", comments: [], isGone: false }
+const TICKET: Ticket = { id: "THE-1", title: "Emit events", body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, estimate: null, labels: [], sortOrder: 0, blockedBy: [], assignee: null, updatedAt: "2026-10-16T00:00:00Z", comments: [], isGone: false }
 
 const NO_HEARINGS: NoteHearings = {
   of: async () => ({ sent: new Set(), heard: new Set() }),

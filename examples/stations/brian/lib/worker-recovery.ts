@@ -53,12 +53,15 @@ export type RosterBriefLine = {
 	sessionId: string | null;
 	title: string;
 	state: WorkerState;
+	tickets: string[];
 	supervisor: string | null;
 	lastChangedAt: string | null;
 };
 
 export type RosterBrief = {
 	workers: RosterBriefLine[];
+	total: number;
+	next: string | null;
 	archived: number;
 	detail: string;
 	ungrouped: string[];
@@ -68,6 +71,14 @@ export const ROSTER_DETAIL =
 	"Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.";
 
 const TITLE_CAP = 80;
+export const ROSTER_PAGE = 50;
+
+const pageStartOf = (page: string | null): number => {
+	if (page === null) return 0;
+	const start = Number(page);
+	if (!Number.isSafeInteger(start) || start < 0) throw new Error(`The page ${page} is not one the roster answered; pass its \`next\`.`);
+	return start;
+};
 const MAX_WAIT_MS = 45_000;
 
 const headlineOf = (goal: string): string => {
@@ -119,7 +130,7 @@ export const createWorkerRecovery = ({
 	const inspect = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
-		input: { workerId?: string; slot?: string; sessionId?: string; root?: string },
+		input: { workerId?: string; slot?: string; sessionId?: string; root?: string; ticket?: string },
 		reader: Reader,
 		standing?: WorkersProjection,
 	): Promise<{ workers: WorkerSummary[]; ungrouped: string[] }> => {
@@ -132,7 +143,8 @@ export const createWorkerRecovery = ({
 				(input.workerId === undefined || worker.slot === input.workerId) &&
 				(input.slot === undefined || worker.slot === input.slot) &&
 				(input.sessionId === undefined || worker.sessionId === input.sessionId) &&
-				(input.root === undefined || worker.root === input.root),
+				(input.root === undefined || worker.root === input.root) &&
+				(input.ticket === undefined || worker.tickets.includes(input.ticket.toUpperCase())),
 		);
 		const settledResultOf = async (sessionId: string): Promise<WorkerResult> => {
 			const turnEnd = ctx.sessions.find((session) => session.id === sessionId)?.conversation?.turnEnd;
@@ -159,22 +171,26 @@ export const createWorkerRecovery = ({
 		return { workers, ungrouped: projection.ungrouped };
 	};
 
-	const rosterBrief = async (ctx: WorkerStation, root: string | null, reader: Reader): Promise<RosterBrief> => {
+	const rosterBrief = async (ctx: WorkerStation, { root, page }: { root: string | null; page: string | null }, reader: Reader): Promise<RosterBrief> => {
 		const projection = await standingProjection(ctx);
 		const sessions = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const seen = seenBy(ctx, reader, projection.workers);
 		const members = projection.workers.filter((worker) => seen(worker) && (root === null || worker.root === root));
-		const standing = members.filter((worker) => worker.state !== "archived");
+		const start = pageStartOf(page);
+		const end = start + ROSTER_PAGE;
 		return {
-			workers: standing.map((worker) => ({
+			workers: members.slice(start, end).map((worker) => ({
 				workerId: worker.slot,
 				sessionId: worker.sessionId,
 				title: titleOf(worker, worker.sessionId === null ? undefined : sessions.get(worker.sessionId)),
 				state: worker.state,
+				tickets: worker.tickets,
 				supervisor: worker.supervisor,
 				lastChangedAt: lastChangeOf(worker),
 			})),
-			archived: members.length - standing.length,
+			total: members.length,
+			next: end < members.length ? String(end) : null,
+			archived: members.filter((worker) => worker.state === "archived").length,
 			detail: ROSTER_DETAIL,
 			ungrouped: projection.ungrouped,
 		};

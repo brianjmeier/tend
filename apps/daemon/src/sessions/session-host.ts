@@ -444,6 +444,7 @@ export type StartingAgentIdentity = AgentSession & {
 
 export type AgentSessionVerbs = {
   archive(): Promise<void>
+  compact(keep: string): Promise<void>
   draw(card: unknown): Promise<void>
   reveal(what: SessionRevealInput): Promise<void>
   ask(input: Record<string, unknown>): Promise<SessionAskAnswer>
@@ -576,6 +577,7 @@ export type ConversationCustody = {
     change: ConversationSettingChange,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
+  compactAtTurnEnd(id: string, keep: string): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
@@ -4520,6 +4522,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           token,
         ),
       reveal: (what) => revealSession(sessionId, what, undefined, undefined, token),
+      compact: async (keep) => {
+        if (requireSession(sessionId).session.token !== token) speakably(CREDENTIAL_INVALID)
+        await conversationsOr().compactAtTurnEnd(sessionId, keep)
+      },
       ask: async (input) => {
         if (requireSession(sessionId).session.token !== token) speakably(CREDENTIAL_INVALID)
         return asks.askAsAgent(sessionId, input)

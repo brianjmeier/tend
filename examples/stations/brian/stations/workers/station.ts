@@ -32,7 +32,10 @@ import { currentBranch, trackingRef } from "./lib/git-branch";
 import { createOwnCheckouts } from "./lib/own-checkout";
 import { createWorkCarrier } from "./lib/carry-work";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { DELEGATE, launchRequested, refsAsked } from "./lib/delegate-requests";
+import { DELEGATE, launchRequested, refsAsked, type Delegation, type Launched } from "./lib/delegate-requests";
+import type { Held } from "./lib/request-pass";
+import { batchGoal, CONVERSATION_ONLY, placementOf, queuedAt, queuedWords, ticketsOfRefs, toldOf, untoldOf } from "./lib/worker-batches";
+import type { BatchTicket, WorkerBatch } from "./lib/roster-entry";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { REPOSITORY_NOT_CONFIGURED } from "./lib/workflow-settings";
@@ -75,6 +78,7 @@ import { standingIn as stageHolding, workflowRecords } from "./workflows/workflo
 import { relationTagsOf } from "./mail-relations";
 import { branchOf } from "./lib/roster-entry";
 import { createSessionRetirement, hasReclaimedClone, workerAboutOf } from "./lib/session-retirement";
+import { createBatchesPage } from "./lib/batch-page";
 import { createRestedWorkPage, dismissRestedWork } from "./lib/rested-work";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
@@ -94,7 +98,7 @@ import { createWorkerRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/wor
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
-import { askerOf, GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead, type Named } from "./lead";
+import { askerOf, batchShownOf, GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead, type Named } from "./lead";
 import { namesSubject, wordsOf, type Subject } from "./lib/lead";
 import { ancestorsOf } from "./lib/worker-ancestry";
 import { isGoneState, switchOnOtherStations, switchProgramInput, type Reach } from "./lib/switch-program";
@@ -565,23 +569,58 @@ export const createWorkersStation = (
 		return name;
 	};
 
+	const requestedInput = (request: Held<Delegation, Launched>, goal: string, batch?: WorkerBatch): DelegateWorkerInput => ({
+		role: request.input.role,
+		goal,
+		...opt("instruction", request.input.instruction),
+		origin: { kind: "station", stationId: request.from.kind === "station" ? request.from.stationId : id, goal: goal.split("\n")[0] ?? goal },
+		workspace: request.input.workspace.mode === "conversation"
+			? { mode: "conversation" }
+			: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
+		refs: refsAsked(request),
+		requestId: request.id,
+		...opt("program", request.input.program),
+		...opt("model", request.input.model),
+		...opt("thinkingLevel", request.input.thinkingLevel),
+		...opt("batch", batch),
+	});
+	const compactsItself = (tend: Tend<WorkerRegion, WorkerCard>): boolean => typeof (tend.sessions as { compact?: unknown }).compact === "function";
+	const tellQueued = async (tend: Tend<WorkerRegion, WorkerCard>, slot: string): Promise<void> => {
+		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
+		if (entry?.sessionId === undefined) return;
+		for (const queued of untoldOf(entry)) {
+			await tend.sessions.send({ id: entry.sessionId, body: queuedWords(queued, compactsItself(tend)), delivery: "queue", when: "now", requestId: `batch-${slot}-${queued.ticket}`.toLowerCase() });
+			await roster.patch(slot, (current) => toldOf(current, queued.ticket));
+		}
+	};
+	const tellAllQueued = async (tend: Tend<WorkerRegion, WorkerCard>): Promise<void> => {
+		for (const entry of await roster.entries()) if (untoldOf(entry).length > 0) await quietly(tellQueued(tend, entry.slot));
+	};
+	const joinBatch = async (tend: Tend<WorkerRegion, WorkerCard>, slot: string, queued: BatchTicket): Promise<void> => {
+		await roster.patch(slot, (entry) => {
+			const joined = queuedAt(entry, queued);
+			return entry.sessionId === undefined ? { ...joined, goal: batchGoal(joined.batch!.queue, compactsItself(tend)) } : joined;
+		});
+		await tellQueued(tend, slot);
+	};
+	const batchRequest = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, request: Held<Delegation, Launched>, project: string): Promise<Launched | null> => {
+		const repository = request.input.workspace.mode === "isolated" ? request.input.workspace.repository : CONVERSATION_ONLY;
+		const ticket = ticketsOfRefs(request.input.refs)[0] ?? request.id;
+		const queued: BatchTicket = { ticket, requestId: request.id, brief: request.input.goal, told: false };
+		const placed = placementOf(await roster.entries(), ctx.sessions, { project, repository, ticket, requestId: request.id }, profile.batches).value;
+		switch (placed.kind) {
+			case "wait": return null;
+			case "join":
+				if (!placed.joined) await joinBatch(tend, placed.slot, queued);
+				return { slot: placed.slot };
+			case "open":
+				return { slot: (await enqueue(tend, ctx, requestedInput(request, batchGoal([queued], compactsItself(tend)), { project, queue: [queued] }))).slot };
+		}
+	};
 	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
 		launchRequested({ tend, ctx }, async (request) => {
-			const accepted = await enqueue(tend, ctx, {
-				role: request.input.role,
-				goal: request.input.goal,
-				...opt("instruction", request.input.instruction),
-				origin: { kind: "station", stationId: request.from.kind === "station" ? request.from.stationId : id, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
-				workspace: request.input.workspace.mode === "conversation"
-					? { mode: "conversation" }
-					: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
-				refs: refsAsked(request),
-				requestId: request.id,
-				...opt("program", request.input.program),
-				...opt("model", request.input.model),
-				...opt("thinkingLevel", request.input.thinkingLevel),
-			});
-			return { slot: accepted.slot };
+			if (request.input.batch !== undefined) return batchRequest(tend, ctx, request, request.input.batch.project);
+			return { slot: (await enqueue(tend, ctx, requestedInput(request, request.input.goal))).slot };
 		});
 
 	type Handle = Tend<WorkerRegion, WorkerCard>;
@@ -669,6 +708,7 @@ export const createWorkersStation = (
 	};
 	const retirement = createSessionRetirement<Tend<WorkerRegion, WorkerCard>>({ station: id, now, warn: (line) => console.warn(`[${id}] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
 	const drawRestedWork = createRestedWorkPage(id);
+	const drawBatches = createBatchesPage(id);
 	const retireSessions = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps): Promise<void> => {
 		const records = await workflowStore.all();
 		const unstaged = ctx.sessions.filter((session) => records.every((record) => stageHolding(record, session.id) === null));
@@ -778,6 +818,7 @@ export const createWorkersStation = (
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
+				await quietly(tellAllQueued(tend));
 				await quietly(answerCarryConflicts({ tend, ctx: uncarried }, { record: carryConflicts, workers: id, now: stamp,
 					launch: async (conflict, brief) => ({ slot: (await enqueue(tend, uncarried, {
 						role: "frontline", goal: brief, origin: { kind: "station", stationId: conflict.stationId, goal: brief.split("\n")[0] ?? brief },
@@ -796,6 +837,7 @@ export const createWorkersStation = (
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
 				await quietly(roster.entries().then((entries) => drawRestedWork(tend, ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, entries, ctx.sessions)));
+				await quietly(roster.entries().then((entries) => drawBatches(tend, ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, entries, ctx.sessions)));
 				await quietly(retireSessions(tend, ctx));
 				await quietly(revising.pass({ tend, ctx }, {
 					station: id,
@@ -1162,7 +1204,7 @@ export const createWorkersStation = (
 				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.reset(tend, ctx.sessions, leadClone(tend)),
 			},
 			overview: {
-				description: "Read every Worker as the page shows it: callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project, with the Workers it delegated inside it.",
+				description: "Read every Worker as the page shows it: callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project, a batch Worker's queue of tickets, with the Workers it delegated inside it.",
 				input: {},
 				access: "user",
 				delegable: true,
@@ -1170,7 +1212,8 @@ export const createWorkersStation = (
 					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
 					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, codeFactsOf(region), now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
-					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId), (sessionId) => boardAsksOn(ctx.sessions, sessionId).filter((ask) => ask.answer === null).map((ask) => ({ id: ask.id, waits: ask.wait.waits, ...askerOf(ctx.sessions.find((session) => session.id === sessionId), ask.askedAt), questions: ask.questions.map((question) => ({ question: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })) }))) };
+					const summaries = new Map(region.workers.map((worker) => [worker.slot, worker]));
+					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId), (sessionId) => boardAsksOn(ctx.sessions, sessionId).filter((ask) => ask.answer === null).map((ask) => ({ id: ask.id, waits: ask.wait.waits, ...askerOf(ctx.sessions.find((session) => session.id === sessionId), ask.askedAt), questions: ask.questions.map((question) => ({ question: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })) })), (slot) => batchShownOf(summaries.get(slot))) };
 				},
 			},
 			switchProgram: {

@@ -31,6 +31,7 @@ import {
 } from "./worker-projection";
 import { slotFromDisplayName, workerIdentity, type FellBack, type RosterEntry, type WorkerLaunch, type WorkerLaunchRef, type WorkerRoster, type WorkerWorkspace } from "./worker-roster";
 import { projectOfSession, wearingProject } from "./projects";
+import { ticketsOfRefs, toldAtLaunch } from "./worker-batches";
 import type { WorkersProjection } from "./worker-projection";
 import type { Caveman } from "./caveman";
 import type { WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
@@ -261,6 +262,7 @@ export const createWorkerLaunches = ({
 		const requestId = input.requestId === undefined ? undefined : boundedText(input.requestId, "delegate request id", 128);
 		const slot = createSlot();
 		const root = supervising?.root ?? slot;
+		const tickets = ticketsOfRefs(refs);
 		const launch: WorkerLaunch = {
 			workspace: choice,
 			...(program === undefined ? {} : { program }),
@@ -308,6 +310,8 @@ export const createWorkerLaunches = ({
 						...(requestId === undefined ? {} : { requestId }),
 						...(input.provisional === true ? { provisional: true } : {}),
 						...(fellBack === undefined ? {} : { fellBack }),
+						...(tickets.length === 0 ? {} : { tickets }),
+						...(input.batch === undefined ? {} : { batch: input.batch }),
 					},
 				],
 				result: { slot, fellBack },
@@ -444,7 +448,7 @@ export const createWorkerLaunches = ({
 			if (isSlotRetired(slot, candidate)) {
 				return { entries: current.map((each) => (each === candidate ? { ...each, workspace: provisioned.workspace } : each)), result: "retired" };
 			}
-			return { entries: current.map((each) => (each === candidate ? withAdoptedSession({ ...each, workspace: provisioned.workspace }, session.id) : each)), result: "adopted" };
+			return { entries: current.map((each) => (each === candidate ? withAdoptedSession(toldAtLaunch({ ...each, workspace: provisioned.workspace }, entry), session.id) : each)), result: "adopted" };
 		});
 		if (landing === "retired") {
 			await tend.sessions.archive(session.id);

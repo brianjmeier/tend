@@ -2,6 +2,7 @@ import { type AgentProgram, type MachineDeclaration } from "tend";
 import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG, withSkills } from "tend/agents";
 
 import { cavemanOf, type Caveman } from "./caveman";
+import { BATCH_DEFAULTS, type BatchSettings } from "./worker-batches";
 
 import { createCheapModel, type CheapJob, type CheapModel, type ModelPrices } from "./cheap-model";
 import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
@@ -43,6 +44,7 @@ export type WorkflowProfile = Readonly<{
 		catalog: ManagedRepositories;
 	};
 	caveman: Caveman;
+	batches: BatchSettings;
 	state: {
 		stationId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective" | "pantry" | "upkeep"): string;
 		namespace(name: string): string;
@@ -125,6 +127,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			catalog,
 		},
 		caveman,
+		batches: settings.batches ?? BATCH_DEFAULTS,
 		state: { stationId: (name) => name, namespace: profileNamespace },
 	};
 };

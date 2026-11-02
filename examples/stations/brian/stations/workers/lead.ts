@@ -61,22 +61,29 @@ type Overview = {
 	callsign: string | null; sessionId: string | null; slot: string; name: string;
 	attention: ReturnType<typeof attentionOf>; work: WorkerRow["work"]; word: string; hand: string | null;
 	ask: WorkerRow["ask"]; boardQuestions: BoardQuestion[]; done: WorkerRow["done"] | null; branch: string | null; ticket: string | null; project: string | null;
-	machine: string | null; lastActiveAt: string | null; children: Overview[];
+	machine: string | null; lastActiveAt: string | null; batch: BatchShown | null; children: Overview[];
 };
 
-export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: string) => string | undefined, isLead: (sessionId: string) => boolean, boardOf: (sessionId: string) => BoardQuestion[]): Overview[] =>
+/** A batch Worker's queue as its lead sees it: each ticket in order, and whether the Worker has been given it yet. */
+export type BatchShown = { project: string; queue: { ticket: string; given: boolean }[] };
+
+export const batchShownOf = (worker: Pick<WorkerSummary, "batch"> | undefined): BatchShown | null =>
+	worker?.batch === undefined ? null : { project: worker.batch.project, queue: worker.batch.queue.map((queued) => ({ ticket: queued.ticket, given: queued.told })) };
+
+export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: string) => string | undefined, isLead: (sessionId: string) => boolean, boardOf: (sessionId: string) => BoardQuestion[], batchOf: (slot: string) => BatchShown | null): Overview[] =>
 	rows.filter((row) => row.sessionId === null || !isLead(row.sessionId)).map((row) => ({
 		callsign: row.sessionId === null ? null : callsignOf(row.sessionId) ?? null,
 		sessionId: row.sessionId, slot: row.slot, name: row.name,
 		attention: attentionOf(row), work: row.work, word: row.word, hand: row.hand, ask: row.ask, boardQuestions: row.sessionId === null ? [] : boardOf(row.sessionId), done: row.done ?? null,
 		branch: row.branch, ticket: row.ticket, project: row.project?.name ?? null, machine: row.machine, lastActiveAt: row.lastActiveAt,
-		children: overviewOf(row.children, callsignOf, isLead, boardOf),
+		batch: batchOf(row.slot),
+		children: overviewOf(row.children, callsignOf, isLead, boardOf, batchOf),
 	}));
 
 export const leadSkill = (station: string): LeadSkill => ({
 	who: "his Workers — every agent session on the Workers page, what each is doing, what it waits on, and what it needs from him; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
-		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does, \`askerState\` running, resting or archived, and \`lastPersonMessageAt\` when Brian last wrote to that Worker after it asked, or null), a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
+		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does, \`askerState\` running, resting or archived, and \`lastPersonMessageAt\` when Brian last wrote to that Worker after it asked, or null), a done banner, branch, ticket and project, a batch Worker's \`batch\` (its project and its queue of small tickets in order, each \`given\` once the Worker has it) — with the Workers it delegated inside it.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
 	],
@@ -88,6 +95,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Archive one Worker or many in one call: \`actions.${station}.archive\` \`{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}\`. \`reach: "worker"\` takes that row and the sub-Workers it delegated; \`reach: "tree"\` takes every Worker under it, frontline Workers included — so a parent Brian wants retired goes in one call rather than its children one by one. When he names a folder, archive it whole with \`{by: "folder", id, reach: "worker"}\`, its id from \`actions.${station}.folders\`. In a tree or a folder you archive, running ones are skipped and listed under \`skipped\`: tell him which. Naming a folder or a root covers archiving and filing the Workers in it, never answering or replying to them.`,
 		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.endWorkflow\` \`{workflow, confirmed: true}\` once he said to end a Worker's workflow (its session or a wf-… station: its Workers come home and its stations go), \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
 		`A Worker that rested again with work outside a PR (uncommitted files, commits on no remote, or a pushed branch with no PR) has a line on your board "Rested with work outside a PR", and its supervisor's rest mail leads with it. Tell Brian; once he says the work should stay as it is, \`actions.${station}.dismissRestedWork\` \`{sessionId}\` takes the line off until it changes.`,
+		`Small tickets queue to a batch Worker, one commit each and one PR; your board "Batches of small tickets" has a line per open batch with its queue in order.`,
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,
 	],
 	monitors: [

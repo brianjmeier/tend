@@ -387,7 +387,7 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
           return [control(commandId, "configure", { subtype: "set_permission_mode", mode })]
         }
         case RESERVED.compact:
-          return [{ type: "user", message: { role: "user", content: "/compact" } }, proof(commandId, "prompt")]
+          return [{ type: "user", message: { role: "user", content: typeof request.value === "string" && request.value !== "" ? `/compact ${request.value}` : "/compact" } }, proof(commandId, "prompt")]
         case RESERVED.fork:
           return speakably("Claude Code has no fork: a branch is a new conversation.")
         default:

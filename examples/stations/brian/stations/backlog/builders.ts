@@ -30,7 +30,7 @@ const launchedRead = (standing: Extract<Standing, { state: "launched" }>, now: n
   const { entry } = standing
   if (entry === null || isGone(entry)) return null
   if (entry.launchFailure !== undefined) return { session: sessionOf(standing.id, standing.id, false, now), failed: `The builder's launch failed: ${entry.launchFailure.message}` }
-  if (entry.sessionId === undefined) return { session: sessionOf(standing.id, standing.id, true, now), failed: null }
+  if (entry.sessionId === undefined || entry.batch !== undefined) return { session: sessionOf(standing.id, standing.id, !isDone(entry), now), failed: null }
   return { session: sessionOf(entry.sessionId, standing.id, !isDone(entry), now), failed: null }
 }
 
@@ -46,10 +46,10 @@ export const buildersOf = (world: BuilderWorld) => {
   const asked = delegations(world.workers, () => new Date(world.now()).toISOString())
   const failures = new Map<string, string>()
   const builders: Builders = {
-    delegate: async ({ ticket, goal, instruction, refs, assignmentId }) => {
+    delegate: async ({ ticket, goal, instruction, refs, assignmentId, batch }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now, assignmentId)
-      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs, workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
+      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs, workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) }, ...(batch === null ? {} : { batch }) })
       return sessionOf(id, id, true, now)
     },
   }
@@ -76,6 +76,12 @@ export const buildersOf = (world: BuilderWorld) => {
     const pr = entry.done?.pr ?? null
     return [...(entry.launch?.refs ?? entry.recipe?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id, ...(ref.url === undefined ? {} : { url: ref.url }) })), ...(pr === null ? [] : [{ kind: PR_REF_KIND, id: `#${pr}` }])]
   }
+  const reportingAs = (sessionId: string, ticket: string | null): string => {
+    const queued = entries.get(sessionId)?.batch?.queue.find((each) => each.ticket === ticket?.toUpperCase())
+    if (queued !== undefined) return queued.requestId
+    if (entries.get(sessionId)?.batch !== undefined) throw new Error("You work a batch of tickets: name the ticket this report is on, as `ticket`.")
+    return sessionId
+  }
   const peek = async (session: Session): Promise<{ id: string; report: Report } | null> => {
     const handle = session.handle ?? session.id
     const failed = failures.get(handle)
@@ -95,5 +101,5 @@ export const buildersOf = (world: BuilderWorld) => {
     await ack(pending.id)
     return pending.report
   }
-  return { builders, roster, peek, ack, take, refsOf }
+  return { builders, roster, peek, ack, take, refsOf, reportingAs }
 }

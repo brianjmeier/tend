@@ -99,6 +99,8 @@ describe("what Linear says → what the ticket reads", () => {
     expect(decodeTicket(node("THE-4")).estimate).toBeNull()
     expect(decodeTicket({ ...node("THE-4"), estimate: 3 }).estimate).toBe(3)
     expect(() => decodeTicket({ ...node("THE-4"), estimate: "3" })).toThrow("Linear returned an invalid response.")
+    expect(decodeTicket(node("THE-4")).labels).toEqual([])
+    expect(decodeTicket({ ...node("THE-4"), labels: { nodes: [{ name: "follow-up" }, { name: "Bug" }] } }).labels).toEqual(["follow-up", "Bug"])
     expect(() => decodeTicket({ ...node("THE-4"), priority: 5 })).toThrow("Linear returned an invalid response.")
   })
 

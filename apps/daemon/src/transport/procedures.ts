@@ -746,6 +746,12 @@ export const buildProcedures = (options: {
         .agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller))
         .withdrawAsk({ ask, why, ...(answeredElsewhere === undefined ? {} : { answeredElsewhere }) })
     },
+    "sessions.compact": async (input, execution) => {
+      const { id, keep } = input as { id?: string; keep: string }
+      if (execution?.caller?.kind !== "agent") speakably("Only an agent compacts itself, through sessions.compact on its own conversation.")
+      if (id !== undefined && id !== execution.caller.sessionId) speakably("An agent compacts only its own conversation; call sessions.compact without an id.")
+      await options.sessions.agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller)).compact(keep)
+    },
     "sessions.answerAsk": async (input, execution) => {
       requireUser(execution)
       const body = input as { id: string; ask: string; values: string[]; source: unknown }

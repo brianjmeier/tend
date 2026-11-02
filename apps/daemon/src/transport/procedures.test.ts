@@ -31,6 +31,7 @@ import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
   INSTALLATION_SESSIONS_RESOURCE,
+  isAgentBaseCall,
   TEND_TOOL_DEFINITIONS,
   type PermissionChecksAnswer,
   type Terminal,
@@ -1672,7 +1673,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.models", "stations.types", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.compact", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.models", "stations.types", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -3164,6 +3165,23 @@ test("sessions.withdrawAsk closes the calling agent's own ask or another session
   await procedures["sessions.withdrawAsk"]!({ ask: stale, why: "Brian said B in chat", answeredElsewhere: "B" }, as(other))
   expect(sessionOf(first).asks[1]!.answer).toMatchObject({ by: { kind: "closed", closedBy: { sessionId: other, callsign: sessionOf(other).callsign }, elsewhere: true }, values: ["B"] })
   expect(sessionOf(first).mail!.messages.map((message) => message.body)).toEqual([expect.stringContaining(`1. Q? → B\nAnswered elsewhere; ${sessionOf(other).callsign} passed it on.`)])
+})
+
+test("sessions.compact compacts the calling agent's own conversation with its keep note, and refuses another session or the person", async () => {
+  const { writer, procedures, sessions } = await openWorld()
+  const compacted: Array<{ id: string; keep: string }> = []
+  sessions.wireConversations({ compactAtTurnEnd: async (id: string, keep: string) => { compacted.push({ id, keep }) } } as never)
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const first = await spawn("First")
+  const other = await spawn("Other")
+  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
+  await procedures["sessions.compact"]!({ keep: "THE-1 is committed; next is THE-2" }, as(first))
+  await expect(procedures["sessions.compact"]!({ id: other, keep: "theirs" }, as(first))).rejects.toThrow(/does not know the key "id"/)
+  await expect(procedures["sessions.compact"]!({ id: first, keep: "the person's" })).rejects.toThrow("Only an agent compacts itself")
+  expect(compacted).toEqual([{ id: first, keep: "THE-1 is committed; next is THE-2" }])
+  expect(isAgentBaseCall("sessions.compact", { keep: "k" }, first)).toBe(true)
+  expect(isAgentBaseCall("sessions.compact", { id: other, keep: "k" }, first)).toBe(false)
 })
 
 test("sessions.openAsks lists this daemon's open questions by session for the person alone; an answered one leaves the list", async () => {

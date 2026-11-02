@@ -1137,6 +1137,11 @@ export type ConversationHost = {
     change: ConversationSettingChange,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
+  /** An agent's own compaction: it runs, with `keep` as its instruction, as
+   *  soon as the turn that asked for it ends, and the agent is then told to
+   *  carry on with that note. Refused when the program cannot compact or one
+   *  is already set or running. */
+  compactAtTurnEnd(id: string, keep: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
   switchProgram(id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void>
   relaunch(id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void>
@@ -1220,6 +1225,11 @@ const isOutput = (event: ConversationEvent): boolean => {
   if (event.kind === "request") return true
   return event.kind === "delta" && event.delta.op === "open" && (event.delta.body.kind === "text" || event.delta.body.kind === "tool")
 }
+
+const carryOnAfterCompaction = (keep: string): string =>
+  `Tend compacted your conversation as you asked. What you asked to keep:\n${keep}\n\nCarry on.`
+const compactionFailed = (keep: string, why: string): string =>
+  `The compaction you asked for did not run: ${why}. Your conversation is as it was. What you asked to keep:\n${keep}\n\nCarry on.`
 
 const EMPTY_TURN_NUDGE = "Your last turn ended with reasoning only: no reply and no action. Continue where you left off."
 
@@ -2032,6 +2042,7 @@ export const createConversationHost = (options: {
   ): Promise<void> => {
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
+    compactionsAsked.delete(entry.sessionId)
     const dropped = takeHeld(entry.sessionId)
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
@@ -2249,6 +2260,7 @@ export const createConversationHost = (options: {
     } else if (entry.state.status === "idle") {
       actOnLimit(entry, Promise.resolve())
     }
+    compactIfAsked(entry)
     drainHeld(entry)
     armRelease(entry)
   }
@@ -3408,6 +3420,8 @@ export const createConversationHost = (options: {
   type HeldPrompt = { readonly from: Voice; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean; readonly told: Told }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()
+  const compactionsAsked = new Map<string, string>()
+  const compactingAsked = new Set<string>()
   const acting = new Map<string, number>()
 
   const turnRuns = (entry: Running): boolean => entry.state.status === "running"
@@ -3529,7 +3543,7 @@ export const createConversationHost = (options: {
   const canDrain = (entry: Running): boolean => {
     const id = entry.sessionId
     return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null && (!entry.isStopLatched || (held.get(id) ?? []).some(isPersons)) &&
-      !switching.has(id) && !governing.has(id) && !acting.has(id)
+      !switching.has(id) && !governing.has(id) && !acting.has(id) && !compactingAsked.has(id)
   }
 
   const resumeHeld = (id: string): void => {
@@ -3537,6 +3551,39 @@ export const createConversationHost = (options: {
     if (entry === undefined || (held.get(id)?.length ?? 0) === 0) return
     showHeld(entry)
     drainHeld(entry)
+  }
+
+  const canCompactAsked = (entry: Running): boolean => {
+    const id = entry.sessionId
+    return running.get(id) === entry && compactionsAsked.has(id) && !compactingAsked.has(id) && entry.scope.accepting &&
+      entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
+      !entry.isStopLatched && !switching.has(id) && !governing.has(id) && !acting.has(id) && !draining.has(id)
+  }
+
+  const compactIfAsked = (entry: Running): void => {
+    const id = entry.sessionId
+    if (!canCompactAsked(entry)) return
+    const keep = compactionsAsked.get(id)!
+    compactionsAsked.delete(id)
+    compactingAsked.add(id)
+    report(entry.scope, async () => {
+      const told = await configure(id, { setting: RESERVED_SETTINGS.compact, value: keep }).then(
+        () => carryOnAfterCompaction(keep),
+        (error: unknown) => compactionFailed(keep, messageOf(error)),
+      ).finally(() => { compactingAsked.delete(id) })
+      await speakInto(id, told, "queue", "now", BY_TEND)
+    }, `[tend] the compaction "${id}" asked for could not run:`)
+  }
+
+  const compactAtTurnEnd = async (id: string, keep: string): Promise<void> => {
+    const entry = requireRunning(id)
+    if (settingOf(entry.state.program, RESERVED_SETTINGS.compact)?.kind !== "action") {
+      speakably("This conversation's program cannot compact it.")
+    }
+    if (compactionsAsked.has(id) || compactingAsked.has(id)) speakably("A compaction is already set for the end of this turn.")
+    if (entry.state.busy !== null) speakably("The conversation is compacting now; ask again once it has finished.")
+    compactionsAsked.set(id, keep)
+    compactIfAsked(entry)
   }
 
   const drainHeld = (entry: Running): void => {
@@ -5764,7 +5811,7 @@ export const createConversationHost = (options: {
       speakably("Wait for the conversation to settle before compacting it.")
     }
     guardCurrent()
-    await request(live, { kind: "configure", setting: RESERVED_SETTINGS.compact, value: null }, { timeoutMs: CONVERSATION_COMPACTION_TIMEOUT_MS })
+    await request(live, { kind: "configure", setting: RESERVED_SETTINGS.compact, value: change.value }, { timeoutMs: CONVERSATION_COMPACTION_TIMEOUT_MS })
     })
   }
 
@@ -6063,6 +6110,7 @@ export const createConversationHost = (options: {
     steer: admitted(steerHeld),
     respond: admitted(respond),
     configure: admittedStart(configure),
+    compactAtTurnEnd: admittedStart(compactAtTurnEnd),
     agentInfo: admitted(agentInfo),
     programs: admitted(programs),
     stationPrograms: admitted(stationPrograms),

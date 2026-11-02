@@ -45,6 +45,7 @@ export type Ticket = {
   updatedHoursAgo?: number
   cycle?: number
   estimate?: number
+  labels?: readonly string[]
   comments?: Comment[]
   url?: string
 }

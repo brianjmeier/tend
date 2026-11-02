@@ -1161,6 +1161,103 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(1)
 })
 
+const smallTicket = (n: number, project = "p-upkeep") => ({
+  role: "frontline", goal: `Build ticket THE-${n}: small fix ${n}.`, refs: [{ kind: "ticket", id: `THE-${n}` }],
+  workspace: { mode: "conversation" }, batch: { project },
+})
+
+const batchWorld = async (compacts: boolean) => {
+  const f = await fixture()
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  const launches: (() => { result: Promise<unknown> })[] = []
+  const { compact: _compact, ...plain } = f.tend.sessions as unknown as Record<string, unknown>
+  const sessions = compacts ? { ...plain, compact: async () => ({}) } : plain
+  const tend = { draw: async () => {}, manage: (start: () => { result: Promise<unknown> }) => { launches.push(start); return Promise.resolve() }, sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
+  const pass = async () => {
+    await f.station.loop!.run(tend, ctx())
+    for (const launch of launches.splice(0)) await Promise.resolve().then(() => launch().result).catch(() => undefined)
+  }
+  const ask = (n: number, project?: string) => requests.handle("backlog").open({ to: "workers", kind: "delegate", input: smallTicket(n, project), id: `start-the-${n}-a1` })
+  const slotOf = (n: number) => {
+    const outcome = requests.props("backlog").asked.find((request) => request.id === `start-the-${n}-a1`)!.outcome
+    return outcome.state === "settled" ? (outcome as { result: { slot: string } }).result.slot : outcome.state
+  }
+  const entryOf = async (slot: string) => (await f.roster.entries()).find((entry) => entry.slot === slot)!
+  const promptOf = (sessionId: string) => f.kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt as string
+  return { f, pass, ask, slotOf, entryOf, promptOf }
+}
+
+test("three small follow-up tickets on one project queue to one batch Worker in order: its brief names all three, one commit each and one PR, and to compact after each commit; a ticket on another project opens its own batch", async () => {
+  const world = await batchWorld(true)
+  for (const n of [1, 2, 3]) await world.ask(n)
+  await world.pass()
+  const slot = world.slotOf(1)
+  expect([world.slotOf(2), world.slotOf(3)]).toEqual([slot, slot])
+  const entry = await world.entryOf(slot)
+  expect(entry.batch?.queue.map((queued) => queued.ticket)).toEqual(["THE-1", "THE-2", "THE-3"])
+  expect(entry.tickets).toEqual(["THE-1", "THE-2", "THE-3"])
+  const prompt = world.promptOf(entry.sessionId!)
+  expect(prompt).toContain("one at a time in the order queued: THE-1, THE-2, THE-3")
+  expect(prompt).toContain("its own commit")
+  expect(prompt).toContain("open one pull request naming every ticket")
+  expect(prompt).toContain("`sessions_compact` with `keep`")
+  for (const n of [1, 2, 3]) expect(prompt).toContain(`Build ticket THE-${n}: small fix ${n}.`)
+  expect(entry.batch?.queue.every((queued) => queued.told)).toBe(true)
+  expect(world.f.mail.filter((mail) => mail.id === entry.sessionId)).toEqual([])
+  await world.ask(9, "p-other")
+  await world.pass()
+  expect(world.slotOf(9)).not.toBe(slot)
+})
+
+test("a ticket queued once the batch Worker runs reaches it as one message, once; a sixth ticket opens a second batch; a batch whose PR is open takes no more and frees its place; and a machine works no more than two batches at once, the rest wait", async () => {
+  const world = await batchWorld(true)
+  await world.ask(1)
+  await world.pass()
+  const first = world.slotOf(1)
+  const running = (await world.entryOf(first)).sessionId!
+  for (const n of [2, 3, 4, 5]) await world.ask(n)
+  await world.pass()
+  await world.pass()
+  expect([2, 3, 4, 5].map(world.slotOf)).toEqual([first, first, first, first])
+  const told = world.f.mail.filter((mail) => mail.id === running)
+  expect(told.map((mail) => mail.body.split("\n")[0])).toEqual([2, 3, 4, 5].map((n) => `Queued to your batch, after the ticket in hand: THE-${n}. Give it its own commit on this branch, and name it in the batch's pull request.`))
+  expect(told.every((mail) => mail.body.includes("`sessions_compact`"))).toBe(true)
+  await world.ask(6)
+  await world.pass()
+  const second = world.slotOf(6)
+  expect(second).not.toBe(first)
+  expect((await world.entryOf(second)).batch?.queue.map((queued) => queued.ticket)).toEqual(["THE-6"])
+  const secondSession = (await world.entryOf(second)).sessionId!
+  await world.f.kit.sessions.rename(secondSession, { expectedIdentityRevision: world.f.kit.get(secondSession).identityRevision, displayName: world.f.kit.get(secondSession).displayName, refs: [{ kind: "pr", id: "#41" }] })
+  await world.ask(7)
+  await world.pass()
+  const third = world.slotOf(7)
+  expect([first, second]).not.toContain(third)
+  expect((await world.entryOf(second)).batch?.queue.map((queued) => queued.ticket)).toEqual(["THE-6"])
+  await world.ask(8, "p-other")
+  await world.pass()
+  expect(world.slotOf(8)).toBe("pending")
+  expect((await world.f.roster.entries()).filter((entry) => entry.batch !== undefined)).toHaveLength(3)
+})
+
+test("a batch Worker on a tend that cannot compact a session itself is briefed and told without the compact step, and the batch works the same", async () => {
+  const world = await batchWorld(false)
+  await world.ask(1)
+  await world.pass()
+  const slot = world.slotOf(1)
+  const entry = await world.entryOf(slot)
+  const prompt = world.promptOf(entry.sessionId!)
+  expect(prompt).toContain("one at a time in the order queued: THE-1")
+  expect(prompt).not.toContain("sessions_compact")
+  await world.ask(2)
+  await world.pass()
+  expect(world.slotOf(2)).toBe(slot)
+  const told = world.f.mail.filter((mail) => mail.id === entry.sessionId)
+  expect(told).toHaveLength(1)
+  expect(told[0]!.body).not.toContain("sessions_compact")
+})
+
 test("on its first pass the loop moves a Worker's open question to Brian from the old record onto the Worker's board once, and leaves a gone Worker's and a ticket's where they are", async () => {
   const f = await fixture()
   const record = asksRecord({ path: asksPath(environment), now: () => "2026-10-21T14:00:00.000Z" })
@@ -1697,7 +1794,7 @@ test("the draw carries the Workers on the page, so it stays the same size howeve
   expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: `${brief(7).slice(0, 279)}…`, state: "archived" })])
 })
 
-test("inspect with {} or a root answers the roster or that tree in brief — a line per Worker not archived and a count of the archived — far under what an agent's tool carries", async () => {
+test("inspect with {} or a root answers the roster or that tree in brief — every Worker, archived ones included, a page at a time, with a count of the archived — each page far under what an agent's tool carries", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
   const brief = (n: number) =>
@@ -1731,34 +1828,42 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
   }))
   expect(Buffer.byteLength(JSON.stringify(await f.roster.entries()))).toBeGreaterThan(512 * 1024)
 
-  const answer = await f.invoke("inspect", {}) as {
-    workers: { workerId: string; sessionId: string | null; title: string; state: string; supervisor: string | null; lastChangedAt: string | null }[]
+  type Brief = {
+    workers: { workerId: string; sessionId: string | null; title: string; state: string; tickets: string[]; supervisor: string | null; lastChangedAt: string | null }[]
+    total: number
+    next: string | null
     archived: number
     detail: string
     ungrouped: string[]
   }
-  expect(Buffer.byteLength(JSON.stringify(answer))).toBeLessThan(16 * 1024)
+  const pages: Brief[] = [await f.invoke("inspect", {}) as Brief]
+  while (pages.at(-1)!.next !== null) pages.push(await f.invoke("inspect", { page: pages.at(-1)!.next }) as Brief)
+  for (const page of pages) expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(16 * 1024)
+  const answer = { ...pages[0]!, workers: pages.flatMap((page) => page.workers) }
+  expect(answer.total).toBe(401)
+  expect(answer.workers).toHaveLength(401)
   expect(answer.archived).toBe(358)
   expect(answer.detail).toBe("Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.")
-  expect(answer.workers.map(({ workerId }) => workerId).sort()).toEqual(["frn", "iso", "kid", "shr", ...lanes.map((_, n) => `lane${n}`)].sort())
+  expect(answer.workers.filter(({ state }) => state !== "archived").map(({ workerId }) => workerId).sort()).toEqual(["frn", "iso", "kid", "shr", ...lanes.map((_, n) => `lane${n}`)].sort())
   expect(answer.workers.find(({ workerId }) => workerId === "iso")).toEqual({
-    workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z",
+    workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", tickets: [], supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z",
   })
   expect(answer.workers.find(({ workerId }) => workerId === "lane0")).toEqual({
-    workerId: "lane0", sessionId: lanes[0]!.id, title: "Lane 0", state: "running", supervisor: null, lastChangedAt: "2026-09-21T00:00:00.000Z",
+    workerId: "lane0", sessionId: lanes[0]!.id, title: "Lane 0", state: "running", tickets: [], supervisor: null, lastChangedAt: "2026-09-21T00:00:00.000Z",
   })
   expect(answer.ungrouped).toEqual([f.unrostered.id])
-  expect(JSON.stringify(answer)).not.toContain("end to end")
+  expect(JSON.stringify(answer)).not.toContain("the linked ADR")
 
   const tree = await f.invoke("inspect", { root: "iso" }) as typeof answer
   expect(Buffer.byteLength(JSON.stringify(tree))).toBeLessThan(16 * 1024)
-  expect(tree.workers).toEqual([
-    { workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z" },
-    { workerId: "kid", sessionId: kid.id, title: "Review the fix", state: "running", supervisor: f.isolated.id, lastChangedAt: "2026-09-22T00:00:00.000Z" },
+  expect(tree.total).toBe(360)
+  expect(tree.workers.filter(({ state }) => state !== "archived")).toEqual([
+    { workerId: "iso", sessionId: f.isolated.id, title: "Fix the thing", state: "running", tickets: [], supervisor: null, lastChangedAt: "2026-09-09T00:00:00.000Z" },
+    { workerId: "kid", sessionId: kid.id, title: "Review the fix", state: "running", tickets: [], supervisor: f.isolated.id, lastChangedAt: "2026-09-22T00:00:00.000Z" },
   ])
   expect(tree.archived).toBe(358)
   expect(tree.detail).toBe(answer.detail)
-  expect(JSON.stringify(tree)).not.toContain("end to end")
+  expect(JSON.stringify(tree)).not.toContain("the linked ADR")
   const lane = await f.invoke("inspect", { root: "lane3" }) as typeof answer
   expect(lane.workers).toEqual(answer.workers.filter(({ workerId }) => workerId === "lane3"))
   expect(lane.archived).toBe(0)
@@ -1767,6 +1872,27 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
   expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7).split("\n")[0], state: "archived", result: expect.objectContaining({ summary: report }) })])
   const self = await f.invoke("inspect", { self: true }, agentCaller(f.isolated.id)) as { workers: { slot: string; goal: string; mail: unknown }[] }
   expect(self.workers).toEqual([expect.objectContaining({ slot: "iso", goal: "iso", mail: expect.anything() })])
+})
+
+test("the roster in brief pages through 371 Workers and answers every one, and inspect({ ticket }) finds the Worker that records that ticket, by its id and not its title", async () => {
+  const f = await fixture()
+  const many = Array.from({ length: 368 }, (_, n): RosterEntry => ({
+    slot: `w${n}`, role: "frontline", origin: { kind: "user" }, supervisor: null, root: `w${n}`, goal: `Untitled work ${n}`,
+    workspace: { mode: "conversation" }, createdAt: "2026-10-01T00:00:00.000Z", archived: n % 3 === 0,
+    ...(n === 200 ? { tickets: ["THE-6683"] } : {}),
+  }))
+  await f.roster.mutate((entries) => ({ entries: [...entries, ...many], result: undefined }))
+  type Brief = { workers: { workerId: string; tickets: string[] }[]; total: number; next: string | null }
+  const pages: Brief[] = [await f.invoke("inspect", {}) as Brief]
+  while (pages.at(-1)!.next !== null) pages.push(await f.invoke("inspect", { page: pages.at(-1)!.next }) as Brief)
+  const listed = pages.flatMap((page) => page.workers.map(({ workerId }) => workerId))
+  expect(pages[0]!.total).toBe(371)
+  expect(new Set(listed).size).toBe(371)
+  expect(listed).toEqual(["iso", "shr", "frn", ...many.map((entry) => entry.slot)])
+  expect(pages.flatMap((page) => page.workers).find(({ workerId }) => workerId === "w200")?.tickets).toEqual(["THE-6683"])
+  const found = await f.invoke("inspect", { ticket: "the-6683" }) as { workers: { slot: string; tickets: string[] }[] }
+  expect(found.workers.map(({ slot, tickets }) => [slot, tickets])).toEqual([["w200", ["THE-6683"]]])
+  expect((await f.invoke("inspect", { ticket: "THE-1" }) as { workers: unknown[] }).workers).toEqual([])
 })
 
 test("a draft's program runs until it is sent or discarded; New worker reopens it, bringing one found resting back once; prestart starts another", async () => {

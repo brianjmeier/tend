@@ -30,7 +30,7 @@ const NOW = Date.parse("2026-09-15T10:00:00Z")
 type Given = Partial<Ticket> & { id: string }
 type Happened =
   | { kind: "started"; ticket: string; session: string; goal: string; branch: string }
-  | { kind: "delegated"; ticket: string; handle: string; goal: string; refs: { kind: string; id: string; url?: string }[] }
+  | { kind: "delegated"; ticket: string; handle: string; goal: string; refs: { kind: string; id: string; url?: string }[]; batch: { project: string } | null }
   | { kind: "spoken"; session: string; words: string; from: "station" | "user" | "agent" }
   | { kind: "stopped"; session: string }
   | { kind: "retired"; session: string }
@@ -43,7 +43,7 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const title = rest.title ?? `Ticket ${rest.id}`
   const body = rest.body ?? ""
   return {
-    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, estimate: 1, blockedBy: [], sortOrder: 0, assignee: ME,
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, estimate: 1, labels: [], blockedBy: [], sortOrder: 0, assignee: ME,
     updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false,
     ...rest,
   }
@@ -169,12 +169,12 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       happened.push({ kind: "rested", session: session.id })
     },
     builders: {
-      delegate: async ({ ticket: id, goal, refs }) => {
+      delegate: async ({ ticket: id, goal, refs, batch }) => {
         builders += 1
         const handle = `start-${id.toLowerCase()}-${builders}`
         const session: Session = { id: handle, handle, running: true, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now }
         roster.set(handle, session)
-        happened.push({ kind: "delegated", ticket: id, handle, goal, refs })
+        happened.push({ kind: "delegated", ticket: id, handle, goal, refs, batch })
         return session
       },
     },
@@ -347,6 +347,23 @@ describe("what a row says", () => {
     const tend = await standing([{ id: "THE-1", status: "inReview", priority: "high", parent: "THE-0", hoursAgo: 30 }])
     expect(tend.row("THE-1")).toMatchObject({ status: "inReview", priority: "high", parent: "THE-0", headline: "In review", press: null })
     expect(tend.row("THE-1").ageHours).toBeCloseTo(30, 1)
+  })
+
+  test("a small ticket — a follow-up, or estimated 1 or not at all — asks Workers to queue it to a batch on its project, briefed as one commit of the batch; a larger ticket still gets its own builder", async () => {
+    const askFor = async (given: Given) => {
+      const tend = await standing([{ ...given, status: "inProgress" }], { starting: "on" })
+      await specced(tend, given.id)
+      await tend.tick()
+      return delegated(tend)[0]!
+    }
+    const followUp = await askFor({ id: "THE-1", title: "[Follow-up from THE-0] Trim the label", estimate: 2 })
+    const unestimated = await askFor({ id: "THE-2", parent: "THE-9", estimate: null })
+    const one = await askFor({ id: "THE-3", estimate: 1 })
+    const larger = await askFor({ id: "THE-4", estimate: 2 })
+    const labelled = await askFor({ id: "THE-5", estimate: 2, labels: ["Follow-up"] })
+    expect([followUp, unestimated, one, larger, labelled].map((ask) => ask.batch)).toEqual([{ project: "no project" }, { project: "no project" }, { project: "no project" }, null, { project: "no project" }])
+    expect(followUp.goal).toContain('Every report on this ticket names it: `ticket: "THE-1"`')
+    expect(larger.goal).toContain("brian/the-4")
   })
 
   test("a ticket whose builder landed its build reads Built with the pull request and the builder's reason, In review or not, while the ticket stands as it was; changed, an In review ticket reads In review, the builder still on the crew", async () => {

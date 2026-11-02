@@ -40,7 +40,7 @@ const fix = session("w-fix", "Fix the wheel focus ring", "running")
 const bare = session("w-bare", "Dragged in from elsewhere")
 
 const worker = (slot: string, sessionId: string, goal: string, workspace: WorkerSummary["workspace"]): WorkerSummary => ({
-  slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", createdAt: fix.createdAt!, ...(workspace === undefined ? {} : { workspace }),
+  slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", tickets: [], createdAt: fix.createdAt!, ...(workspace === undefined ? {} : { workspace }),
 })
 const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   summary: { live: 2, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },

@@ -733,6 +733,7 @@ describe("encode turns every verb the host issues today into pi's commands", () 
       { type: "get_state", id: "tend-cmd-1#configure/2/2" },
     ])
     expect(transport.encode({ kind: "configure", setting: "compact", value: null }, context)).toEqual([{ type: "compact", id: "tend-cmd-1" }])
+    expect(transport.encode({ kind: "configure", setting: "compact", value: "THE-1 is committed" }, context)).toEqual([{ type: "compact", customInstructions: "THE-1 is committed", id: "tend-cmd-1" }])
     expect(() => transport.encode({ kind: "configure", setting: "model", value: "nonsense" }, context)).toThrow(/provider\/modelId/)
     expect(() => transport.encode({ kind: "configure", setting: "effort", value: 3 }, context)).toThrow(/thinking level/)
     expect(() => transport.encode({ kind: "configure", setting: "voice", value: "x" }, context)).toThrow(/no setting "voice"/)

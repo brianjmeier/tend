@@ -901,9 +901,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
           const standing = await storeOf()
           const filed = reportOf(input)
-          if (await standing.keepLateReport(caller.sessionId, filed)) return { accepted: false, kept: `Backlog had already given up on this ticket, so your report waits on its page for Brian, ${FILED_AFTER_GIVE_UP}. End your turn.` }
-          const report = standing.validateReport(caller.sessionId, filed)
-          await reports.file(caller.sessionId, report)
+          const reporting = builders.reportingAs(caller.sessionId, input.ticket ?? null)
+          if (await standing.keepLateReport(reporting, filed)) return { accepted: false, kept: `Backlog had already given up on this ticket, so your report waits on its page for Brian, ${FILED_AFTER_GIVE_UP}. End your turn.` }
+          const report = standing.validateReport(reporting, filed)
+          await reports.file(reporting, report)
           return { accepted: true }
         }),
       },

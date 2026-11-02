@@ -20,6 +20,8 @@ export type Delegation = {
 	program?: string;
 	model?: string;
 	thinkingLevel?: string;
+	/** Present for a small ticket: Workers queues it to an open batch Worker on this project and repository. */
+	batch?: { project: string };
 };
 
 export type Launched = { slot: string };
@@ -31,9 +33,10 @@ const isWorkspace = (value: unknown): value is Delegation["workspace"] =>
 		? Object.keys(value).length === 1
 		: value.mode === "isolated" && isWord(value.repository) && isWord(value.branch));
 const isAbsentOrWord = (value: unknown): boolean => value === undefined || isWord(value);
+const isBatch = (value: unknown): boolean => value === undefined || (isRecord(value) && isWord(value.project) && Object.keys(value).length === 1);
 const isDelegation = (value: unknown): value is Delegation =>
 	isRecord(value) && value.role === "frontline" && isWord(value.goal) && Array.isArray(value.refs) && value.refs.every(isRef) && isWorkspace(value.workspace)
-	&& isAbsentOrWord(value.instruction) && isAbsentOrWord(value.program) && isAbsentOrWord(value.model) && isAbsentOrWord(value.thinkingLevel);
+	&& isAbsentOrWord(value.instruction) && isAbsentOrWord(value.program) && isAbsentOrWord(value.model) && isAbsentOrWord(value.thinkingLevel) && isBatch(value.batch);
 
 const decodeDelegation = (raw: unknown): Delegation => {
 	if (!isDelegation(raw)) throw new Error("Invalid delegate request.");
@@ -92,16 +95,23 @@ export const delegations = (to: string, now: () => string) => {
 	};
 };
 
-const answerOf = async (pending: StationRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Answer<Launched>> => {
-	try { return { result: await launch(withDelegation(pending)) }; }
+/** A launch answers its slot, or null to leave the request pending for a later pass. */
+export type Launch = (request: Held<Delegation, Launched>) => Promise<Launched | null>;
+
+const answerOf = async (pending: StationRequest, launch: Launch): Promise<Answer<Launched> | null> => {
+	try {
+		const launched = await launch(withDelegation(pending));
+		return launched === null ? null : { result: launched };
+	}
 	catch (error) { return { refusal: messageOf(error) }; }
 };
 
 export type Unwanted = { id: string; slot: string; refusal: string | null };
 
-const answered = async (pass: RequestPass, pending: StationRequest, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Unwanted | null> => {
+const answered = async (pass: RequestPass, pending: StationRequest, launch: Launch): Promise<Unwanted | null> => {
 	if (!(await isStillPending(pass.tend.requests, pending.id))) return null;
 	const answer = await answerOf(pending, launch);
+	if (answer === null) return null;
 	if (await settleOnce(pass.tend.requests, pending.id, answer)) return null;
 	if (!("result" in answer)) return null;
 	const [standing] = (await pass.tend.requests.list({ id: pending.id })).requests;
@@ -109,7 +119,7 @@ const answered = async (pass: RequestPass, pending: StationRequest, launch: (req
 	return { id: pending.id, slot: answer.result.slot, refusal: standing?.outcome.state === "refused" ? standing.outcome.refusal : null };
 };
 
-export const launchRequested = async (pass: RequestPass, launch: (request: Held<Delegation, Launched>) => Promise<Launched>): Promise<Unwanted[]> => {
+export const launchRequested = async (pass: RequestPass, launch: Launch): Promise<Unwanted[]> => {
 	const unwanted: Unwanted[] = [];
 	for (const pending of pass.ctx.requests.filter((request) => request.kind === DELEGATE)) {
 		const stray = await answered(pass, pending, launch);

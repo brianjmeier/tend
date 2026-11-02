@@ -13,6 +13,7 @@ const oldPi = argv.includes("--old")
 const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
 const compactRelease = readFlag("--compact-release")
 const startRelease = readFlag("--start-release")
+const turnRelease = readFlag("--turn-release")
 const resumesAfterStop = argv.includes("--resumes-after-stop")
 const ignoresStop = argv.includes("--ignores-stop")
 let hasResumed = false
@@ -64,7 +65,7 @@ const appendMessage = (message: Json): void => {
   entries.push(entry)
   appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
 }
-const appendCompaction = (): void => {
+const appendCompaction = (kept?: unknown): void => {
   const firstPrompt = entries.find(
     (entry) => entry.type === "message" && entry.message.role === "user",
   )
@@ -74,7 +75,7 @@ const appendCompaction = (): void => {
     type: "compaction",
     summary: `The earlier conversation established: ${String(
       firstPrompt?.type === "message" ? firstPrompt.message.content ?? "" : "",
-    )}`,
+    )}${typeof kept === "string" && kept !== "" ? ` Kept as asked: ${kept}` : ""}`,
     firstKeptEntryId: "none",
     tokensBefore: 1_000,
     timestamp: new Date().toISOString(),
@@ -282,6 +283,15 @@ const playTurn = (message: string): void => {
   }
 
   if (cue.includes("sleep") || cue.includes("ponder")) return
+
+  if (cue.includes("linger") && turnRelease !== undefined) {
+    const lingering = setInterval(() => {
+      if (!existsSync(turnRelease)) return
+      clearInterval(lingering)
+      settle({ role: "assistant", content: [{ type: "text", text: "lingered" }], stopReason: "stop", model: "fake/fake-pi" })
+    }, 5)
+    return
+  }
 
   if (cue.includes("die")) {
     process.stderr.write("fake-pi: dying on request\n")
@@ -555,9 +565,13 @@ const handle = (command: Json): void => {
       respond(command, { success: true })
       return
     case "compact": {
+      if (argv.includes("--refuse-compact")) {
+        respond(command, { success: false, error: "Nothing to compact (session too small)" })
+        return
+      }
       emit({ type: "compaction_start", reason: "manual" })
       const finish = (): void => {
-        appendCompaction()
+        appendCompaction(command.customInstructions)
         emit({ type: "compaction_end", reason: "manual", aborted: false, willRetry: false })
         respond(command, { success: true })
       }

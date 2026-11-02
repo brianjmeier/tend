@@ -39,6 +39,7 @@ export { isRetired } from "./roster-entry";
 export type {
 	CleanupIntent,
 	Answering,
+	BatchTicket,
 	FellBack,
 	Owed,
 	RosterEntry,
@@ -48,6 +49,7 @@ export type {
 	WorkerLaunchWorkflow,
 	WorkerLaunchWorkspace,
 	WorkerOrigin,
+	WorkerBatch,
 	WorkerRole,
 	WorkerWorkspace,
 } from "./roster-entry";

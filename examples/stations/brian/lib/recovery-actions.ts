@@ -9,6 +9,7 @@ const asksForBrief = (input: InferActionInput<typeof inspectInput>): boolean =>
 	input.workerId === undefined &&
 	input.slot === undefined &&
 	input.sessionId === undefined &&
+	input.ticket === undefined &&
 	input.self !== true;
 
 export const recoveryActions = <Region, Card extends WorkerCard>(workerController: WorkerDelegation, timing: WaitTiming): Record<string, ActionSection<Region, Card>> => ({
@@ -16,11 +17,11 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 		title: "Inspect Workers",
 		access: "all",
 		description:
-			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, mail, and retry lineage — for one workerId, slot or sessionId. With {} it answers the roster in brief instead, and with root that tree in brief: each Worker not archived as workerId, title, state, supervisor and lastChangedAt, and how many are archived. self: true answers your own record, and its supervisor is who you report to.",
+			"Inspect Workers: canonical workerId, lifecycle state, separate terminal result and lastError, origin, supervisor, goal, workspace, mail, and retry lineage — for one workerId, slot or sessionId, or every Worker that works a ticket. With {} it answers the roster in brief instead, and with root that tree in brief: every Worker, archived ones included, as workerId, title, state, tickets, supervisor and lastChangedAt, a page at a time with \`next\` for the following page, and how many are archived. self: true answers your own record, and its supervisor is who you report to.",
 		input: inspectInput,
 		run: (tend, input: InferActionInput<typeof inspectInput>, ctx) => {
 			const reader = originOf(ctx.caller);
-			if (asksForBrief(input)) return workerController.rosterBrief(ctx, input.root ?? null, reader);
+			if (asksForBrief(input)) return workerController.rosterBrief(ctx, { root: input.root ?? null, page: input.page ?? null }, reader);
 			if (input.self !== true) return workerController.inspect(tend, ctx, input, reader);
 			if (ctx.caller.kind !== "agent") throw new Error("Only a Worker can inspect itself.");
 			return workerController.inspect(tend, ctx, { sessionId: ctx.caller.sessionId }, reader);

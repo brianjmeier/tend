@@ -142,19 +142,42 @@ export const specReviewBrief = (subject: Subject): string => {
 
 export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
 
-const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null) => lines([
+/** How a builder holds its ticket: on its own branch and PR, or as one commit in a batch Worker's shared branch and PR. */
+export type BuildShape = "own" | "batch"
+
+const workLine = (subject: Subject, settings: Settings): Record<BuildShape, string> => ({
+  own: `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
+  batch: `This ticket is one of a batch: give its change its own commit on the batch's branch, ${subject.ticket.id} in the commit's subject; test and typecheck the scope you touched. Start with \`git status\`.`,
+})
+
+const landingLine = (subject: Subject): Record<BuildShape, string> => ({
+  own: BUILD_LANDING,
+  batch: `The batch opens one pull request for every ticket in it, as a draft (\`gh pr create --draft\`), naming each ticket; PRs takes it from there and marks it ready, never you. Every report on this ticket names it: \`ticket: "${subject.ticket.id}"\`.`,
+})
+
+const LANDED_LINES: Record<BuildShape, readonly string[]> = {
+  own: [
+    "- kind `done` with `summary`, `pr` and `why` once the pull request is open;",
+    "- kind `ready` with `summary`, `branch` and `why` when you held it — the branch pushed, the pull request not opened;",
+  ],
+  batch: [
+    "- kind `done` with `summary`, `pr` and `why` once the batch's pull request is open;",
+    "- kind `ready` with `summary`, `branch` and `why` when the batch is held — the branch pushed, the pull request not opened;",
+  ],
+}
+
+const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null, shape: BuildShape) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
   body.length > 0 && `\n${body}\n`,
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
   `- \`sessions_ask\` when only a person can decide, or \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
-  `Work on branch \`${branchOf(subject, settings)}\` from the default branch; commit only this ticket's change; test and typecheck the scope you touched. Start with \`git status\`.`,
+  workLine(subject, settings)[shape],
   LANDING_JUDGMENT,
-  BUILD_LANDING,
+  landingLine(subject)[shape],
   HOLDING_A_WRITE,
   peersOf(subject),
   FILE_THE_REPORT,
-  "- kind `done` with `summary`, `pr` and `why` once the pull request is open;",
-  "- kind `ready` with `summary`, `branch` and `why` when you held it — the branch pushed, the pull request not opened;",
+  ...LANDED_LINES[shape],
   "- kind `unclear` with `questions` when the scope is not pinned;",
   "- kind `nothing` with `reason` when there was nothing to do;",
   "- kind `blocked` with `reason` and `waitsOn` when the work waits on something outside your reach the station can check — `{kind: \"pr-merged\", pr}` for a pull request that has to merge first, `{kind: \"lease-ready\", requestId}` for a database you asked Workers for; the station keeps the ticket and briefs you again once it changes, so do not file `failed` or an unchanged spec for it;",
@@ -167,14 +190,14 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
 export type Briefing = { goal: string; instruction: string | null }
 
 
-export const buildBrief = (subject: Subject, settings: Settings): Briefing => {
+export const buildBrief = (subject: Subject, settings: Settings, shape: BuildShape): Briefing => {
   const said = subject.memory.instruction
   const ownTurn = personsWords(said) !== null
   return fitBrief((texts): Briefing => {
     const words = said === null ? null : texts.instruction
     return ownTurn
-      ? { goal: buildBriefOf(subject, settings, texts.body, null), instruction: words }
-      : { goal: buildBriefOf(subject, settings, texts.body, words), instruction: null }
+      ? { goal: buildBriefOf(subject, settings, texts.body, null, shape), instruction: words }
+      : { goal: buildBriefOf(subject, settings, texts.body, words, shape), instruction: null }
   }, (briefing) => jsonBytes(briefing.goal) + (briefing.instruction === null ? 0 : jsonBytes(briefing.instruction)), {
     body: { whole: subject.ticket.body, cut: (head) => `${head}${BODY_CUT}` },
     instruction: { whole: said === null ? "" : said.text, cut: (head) => `${head}${INSTRUCTION_CUT}` },

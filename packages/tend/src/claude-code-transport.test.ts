@@ -842,6 +842,7 @@ describe("encode turns every verb into Claude Code's lines", () => {
       { type: "user", message: { role: "user", content: "/compact" } },
       { type: "control_request", request_id: "tend-cmd-1#prompt", request: { subtype: "initialize" } },
     ])
+    expect(transport.encode({ kind: "configure", setting: "compact", value: "THE-1 is committed" }, context)[0]).toEqual({ type: "user", message: { role: "user", content: "/compact THE-1 is committed" } })
     expect(transport.encode({ kind: "describe" }, context)).toEqual([{ type: "control_request", request_id: "tend-cmd-1#describe", request: { subtype: "initialize" } }])
     expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, context)).toEqual(transport.encode({ kind: "describe" }, context))
     expect(transport.encode({ kind: "history" }, context)).toEqual([])

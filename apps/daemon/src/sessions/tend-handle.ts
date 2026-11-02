@@ -678,6 +678,7 @@ export const makeTendHandle = (options: {
         return sessionVerbs.withdrawAsk(id, input)
       },
       askOpen: async () => speakably("Only the person opens a sign-in page."),
+      compact: async () => speakably("Only an agent compacts itself; a station compacts a session it holds with sessions.configure \"compact\"."),
       archive: async (id) => {
         assertLive()
         return sessionVerbs.archive(id)

@@ -6,7 +6,7 @@ import { validModelRoute } from "./model-route";
 import { PROJECT_REF_KIND } from "./projects";
 import { goalTitle } from "./text";
 import { REPOSITORY_NOT_CONFIGURED } from "./workflow-settings";
-import type { WorkerLaunchLink, WorkerLaunchRef, WorkerLaunchWorkflow, WorkerOrigin, WorkerRole } from "./worker-roster";
+import type { WorkerBatch, WorkerLaunchLink, WorkerLaunchRef, WorkerLaunchWorkflow, WorkerOrigin, WorkerRole } from "./worker-roster";
 
 export type WorkspaceChoice =
 	| { mode: "conversation" }
@@ -32,6 +32,7 @@ export type DelegateWorkerInput = {
 	workflow?: WorkerLaunchWorkflow;
 	requestId?: string;
 	provisional?: boolean;
+	batch?: WorkerBatch;
 };
 
 const PROSE_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { handOn } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead, WORKER_FACTS } from "./lead";
+import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, batchShownOf, overviewOf, PRESSES, STARTS, workerSubject, workersLead, WORKER_FACTS } from "./lead";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { R16_DRIVES_WORK } from "../../testing/r16-fence";
 import { NO_MONITORS } from "../../testing/monitors";
@@ -90,16 +90,18 @@ describe("Brian names a Worker", () => {
 });
 
 describe("the overview", () => {
-	test("is every Worker as the page shows it, its children inside it, and never the lead itself", () => {
+	test("is every Worker as the page shows it, a batch Worker with its queue of tickets in order, its children inside it, and never the lead itself", () => {
 		const child = row({ slot: "slot-2", sessionId: "sess-2", name: "Write the tests", work: "needs", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, children: [] });
 		const rows = [row({ children: [child] }), row({ slot: "session:lead-1", sessionId: "lead-1", name: LEAD_NAME, ticket: null, project: null })];
-		const overview = overviewOf(rows, (id) => ({ "sess-1": "amber-otter", "sess-2": "quiet-heron" } as Record<string, string>)[id], (id) => id === "lead-1", () => []);
+		const overview = overviewOf(rows, (id) => ({ "sess-1": "amber-otter", "sess-2": "quiet-heron" } as Record<string, string>)[id], (id) => id === "lead-1", () => [], (slot) => batchShownOf(slot === "slot-1" ? { batch: { project: "p-upkeep", queue: [{ ticket: "THE-1", requestId: "start-the-1", brief: "Build THE-1", told: true }, { ticket: "THE-2", requestId: "start-the-2", brief: "Build THE-2", told: false }] } } : undefined));
 		expect(overview).toEqual([{
 			callsign: "amber-otter", sessionId: "sess-1", slot: "slot-1", name: "Fix the registry", attention: "running", work: "working", word: "working",
 			hand: "running the tests", ask: null, boardQuestions: [], done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
+			batch: { project: "p-upkeep", queue: [{ ticket: "THE-1", given: true }, { ticket: "THE-2", given: false }] },
 			children: [{
 				callsign: "quiet-heron", sessionId: "sess-2", slot: "slot-2", name: "Write the tests", attention: "needs", work: "needs", word: "working",
 				hand: "running the tests", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, boardQuestions: [], done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
+				batch: null,
 				children: [],
 			}],
 		}]);

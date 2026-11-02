@@ -8,7 +8,7 @@ const AFTER = Date.parse(REST) + 60_000;
 
 const child = (over: Partial<WorkerSummary>): WorkerSummary => ({
 	slot: "child", sessionId: "sess-child", role: "background", origin: { kind: "session", sessionId: "sess-reviewer" },
-	supervisor: "sess-reviewer", root: "reviewer", depth: 1, goal: "Check security", state: "running", ...over,
+	supervisor: "sess-reviewer", root: "reviewer", depth: 1, goal: "Check security", state: "running", tickets: [], ...over,
 });
 const heldAt = (lastActive: number | undefined, ...workers: WorkerSummary[]) => heldByChildren(workers, () => lastActive);
 

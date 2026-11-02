@@ -1412,6 +1412,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>
+    /** Verb, an agent's own: compact its conversation when the current
+     *  turn ends, with `keep` as the compaction's instruction, then carry on
+     *  with that note. Station code is refused. */
+    compact(id: string, input: { keep: string }): Promise<void>
     /** Verb: restore an archived session — back onto its owning station's
      *  region, alive: false, revivable. A missing owner is a speakable
      *  error. */

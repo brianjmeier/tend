@@ -49,6 +49,7 @@ export const flowKindOf = (kind: "file" | "build" | "interview"): SpecFlow["kind
 export type FiledAs = { kind: "followup"; fromPr: number; generation: number };
 export type FileAndSpec = { title: string; notes?: string; repository?: string; relatedTo?: string; placement: Placement; flow: SpecFlow; filedAs?: FiledAs };
 const FOLLOWUP_FROM = "[Follow-up from ";
+export const isFollowupTitle = (title: string): boolean => title.startsWith(FOLLOWUP_FROM);
 export const followupTitleOf = (title: string, ticket: string | null): string =>
 	ticket === null || title.startsWith(FOLLOWUP_FROM) ? title : `${FOLLOWUP_FROM}${ticket}] ${title}`;
 export type Speccing = { kind: "filed" } | { kind: "build" } | { kind: "not-started"; why: string };

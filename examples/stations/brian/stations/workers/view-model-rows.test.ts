@@ -430,6 +430,7 @@ describe("topRowsOf", () => {
 		depth: 0,
 		goal: `Goal ${sessionId}`,
 		state: "running",
+		tickets: [],
 		createdAt: ago(24 * 9),
 		workspace: { mode: "isolated", cwd: "/clones/x", repository: "tend", branch: "brian/the-4932-review-bot-v0-run-review-prompt" },
 		...over,

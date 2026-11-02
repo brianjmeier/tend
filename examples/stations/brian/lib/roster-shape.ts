@@ -4,6 +4,7 @@ import type { ManagedRepositories } from "./managed-workspaces";
 import type {
 	CleanupIntent,
 	Answering,
+	BatchTicket,
 	Owed,
 	RosterEntry,
 	WorkerLaunch,
@@ -13,6 +14,7 @@ import type {
 	WorkerLaunchWorkspace,
 	WorkerOrigin,
 	WorkerRole,
+	WorkerBatch,
 	WorkerWorkspace,
 } from "./roster-entry";
 import type { WorkerResult } from "./worker-diagnostics";
@@ -343,7 +345,19 @@ const NESTED_FIELDS = [
 	"owed",
 	"answering",
 	"heard",
+	"tickets",
+	"batch",
 ] as const;
+
+const exactBatchTicket = (value: unknown): BatchTicket => {
+	const ticket = exactly(value, ["ticket", "requestId", "brief", "told"]);
+	return { ticket: text(ticket.ticket), requestId: text(ticket.requestId), brief: text(ticket.brief), told: flag(ticket.told) };
+};
+
+const exactBatch = (value: unknown): WorkerBatch => {
+	const batch = exactly(value, ["project", "queue"]);
+	return { project: text(batch.project), queue: Array.isArray(batch.queue) ? batch.queue.map(exactBatchTicket) : shape() };
+};
 
 const isRole = (value: unknown): value is WorkerRole => value === "frontline" || value === "background";
 
@@ -383,6 +397,8 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "answering", (value) => (Array.isArray(value) ? value.map(exactAnswering) : shape())),
 		...optional(record, "heard", exactHeard),
 		...optional(record, "named", exactNamed),
+		...optional(record, "tickets", (value) => (Array.isArray(value) ? value.map(text) : shape())),
+		...optional(record, "batch", exactBatch),
 	};
 };
 

@@ -27,6 +27,7 @@ const ISSUE_FIELDS = `id identifier title description url updatedAt priority sor
       state { id name type }
       cycle { number }
       estimate
+      labels { nodes { name } }
       comments(first: ${COMMENTS_PER_TICKET}) { nodes { id body createdAt } }
       inverseRelations(first: 20) { nodes { type issue { identifier state { type } } } }`
 
@@ -170,6 +171,11 @@ const estimateOf = (node: Node): number | null | undefined => {
   return typeof node.estimate === "number" ? node.estimate : undefined
 }
 
+const labelsOf = (node: Node): string[] =>
+  isRecord(node.labels) && Array.isArray(node.labels.nodes)
+    ? node.labels.nodes.flatMap((label: unknown) => (isRecord(label) && typeof label.name === "string" ? [label.name] : []))
+    : []
+
 export type DecodedIssue = { ticket: Ticket; uuid: string }
 
 export const decodeIssue = (node: unknown): DecodedIssue => {
@@ -202,6 +208,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
       state: state.name,
       cycle,
       estimate,
+      labels: labelsOf(node),
       sortOrder: node.sortOrder,
       blockedBy: blockersOf(node),
       assignee,

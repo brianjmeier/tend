@@ -231,7 +231,7 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
           if (typeof request.value !== "string" || request.value === "") speakably('pi\'s "effort" setting takes a thinking level.')
           return fanned(commandId, "configure", [{ type: "set_thinking_level", level: request.value }, { type: "get_state" }])
         case "compact":
-          return lone(commandId, { type: "compact" })
+          return lone(commandId, typeof request.value === "string" && request.value !== "" ? { type: "compact", customInstructions: request.value } : { type: "compact" })
         case "fork":
           if (typeof request.value !== "string" || request.value === "") speakably('pi\'s "fork" action takes the cursor of a user message.')
           return fanned(commandId, "configure", [{ type: "fork", entryId: request.value }, { type: "get_state" }])

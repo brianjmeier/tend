@@ -65,6 +65,13 @@ export type FellBack = { runsOn: string; because: string };
  *  again with it, for its supervisor and its lead to see. */
 export type RestedWork = { revision: number; said: string; stage: "woken" | "flagged"; dismissed: boolean };
 
+/** A ticket queued to a batch Worker: the delegate request that asked for it,
+ *  its brief, and whether the Worker has been told it. */
+export type BatchTicket = { ticket: string; requestId: string; brief: string; told: boolean };
+
+/** Small tickets one Worker takes in turn on one branch, for one PR. */
+export type WorkerBatch = { project: string; queue: BatchTicket[] };
+
 export type RosterEntry = {
 	slot: string;
 	role: WorkerRole;
@@ -121,6 +128,9 @@ export type RosterEntry = {
 	rested?: { at: string; said: string | null };
 	restedWork?: RestedWork;
 	provisional?: boolean;
+	/** The tickets this Worker works, by id. */
+	tickets?: string[];
+	batch?: WorkerBatch;
 };
 
 export type CleanupIntent = {

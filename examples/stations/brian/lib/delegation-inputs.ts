@@ -133,6 +133,16 @@ export const inspectInput = {
 		optional: true,
 		description: "Inspect one tree in brief: a line per Worker not archived, and how many are archived.",
 	},
+	ticket: {
+		type: "string",
+		optional: true,
+		description: "Inspect the Workers that work this ticket, by its id: THE-4335.",
+	},
+	page: {
+		type: "string",
+		optional: true,
+		description: "The roster in brief answers a page of Workers at a time; pass the `next` it answered to read the following page.",
+	},
 	self: {
 		type: "boolean",
 		optional: true,

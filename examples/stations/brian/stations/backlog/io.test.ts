@@ -18,7 +18,7 @@ const NOW = Date.parse("2026-10-07T12:00:00Z")
 
 const worker = (over: Partial<WorkerSummary>): WorkerSummary => ({
   slot: "spec", sessionId: "sess-spec", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec ticket THE-1" },
-  supervisor: null, root: "spec", depth: 0, goal: "Spec ticket THE-1", state: "resting", createdAt: "2026-10-07T11:00:00Z", ...over,
+  supervisor: null, root: "spec", depth: 0, goal: "Spec ticket THE-1", state: "resting", createdAt: "2026-10-07T11:00:00Z", tickets: [], ...over,
 })
 
 const rosterOf = async (workers: WorkerSummary[], conversation: Record<string, unknown> = {}) => {
