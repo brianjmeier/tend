@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tend_sdk::testing::fixture;
 use tend_sdk::wire::Setting;
 use tend_sdk::{Answer, Control, Refusal, RefusalKind, Scarf, SecretDecl, SettingDecl, SettingId, SettingValue, Toolset, ToolsetId};
-use tend_settings::{Scope, Settings};
+use tend_settings::{Declarations, Scope, Settings};
 use tend_state::Writer;
 use tend_world::{FakeWorld, World};
 
@@ -345,4 +345,49 @@ async fn a_secret_is_read_only_through_secret_by_the_toolset_that_declared_it() 
     assert!(!refused.why.contains("tok-xyz"), "a refusal never repeats the secret: {}", refused.why);
     assert_eq!(settings.secret(&id("plan"), &token), None, "another toolset reads none of it");
     assert_eq!(settings.secret(&hours(), &token).map(|secret| secret.expose().to_owned()), Some("tok-xyz".to_owned()), "secret() is the one path");
+}
+
+// traces: D13 keep "A setting Tend reads for all of Home"
+#[tokio::test]
+async fn a_setting_tend_reads_for_all_of_home_is_chosen_there_alone_and_a_garden_reads_homes() {
+    let fake = FakeWorld::new();
+    let (writer, _doc) = Writer::open(Path::new(DIR), &fake.world).await.unwrap();
+    let (toolsets, scarves) = declared();
+    let zone: SettingId = id("hours.zone");
+    let settings = Settings::on(Arc::new(writer), Declarations::of(&toolsets, &scarves).unwrap().home_alone(std::slice::from_ref(&zone)));
+
+    let (kind, _) = refusal(settings.write(garden("billing"), &zone, &[], json!("America/New_York")).await);
+    done(settings.write(home(), &zone, &[], json!("Europe/Zurich")).await);
+
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert_eq!(settings.read::<String>(&id("billing"), &zone), Ok("Europe/Zurich".to_owned()));
+    assert!(!settings.own(&id("billing")).iter().any(|listed| listed.setting.id == zone));
+}
+
+#[tokio::test]
+async fn a_garden_lists_what_it_may_choose_marks_only_its_own_and_an_ended_garden_forgets_them() {
+    let fake = FakeWorld::new();
+    let settings = open(&fake.world).await;
+    let (zone, squash): (SettingId, SettingId) = (id("hours.zone"), id("lander.squash"));
+    let shown = |g: &str| {
+        settings
+            .own(&id(g))
+            .into_iter()
+            .map(|listed| (listed.setting.id.clone(), (listed.setting.value, listed.chosen)))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+
+    done(settings.write(home(), &zone, &[], json!("Europe/Zurich")).await);
+    done(settings.write(garden("billing"), &squash, &[], json!(false)).await);
+    let billing = shown("billing");
+    let other = shown("docs");
+
+    assert_eq!(billing[&zone], (json!("Europe/Zurich"), false), "Home's choice is not the garden's own");
+    assert_eq!(billing[&squash], (json!(false), true));
+    assert_eq!(other[&squash], (json!(true), false));
+    assert!(!billing.contains_key(&id::<SettingId, _>("hours.token")), "a secret is Home's alone");
+
+    settings.forget(&id("billing")).await.unwrap();
+    assert_eq!(shown("billing")[&squash], (json!(true), false));
+    assert_eq!(settings.read::<String>(&id("billing"), &zone), Ok("Europe/Zurich".to_owned()));
 }

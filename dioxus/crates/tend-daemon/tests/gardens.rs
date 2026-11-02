@@ -13,8 +13,8 @@ use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::NoInput;
 use tend_wire::next::{
-    GardenEnding, GardenId, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen, GardensList, GardensSuggestions, NewGarden,
-    ScarfId,
+    GardenEnding, GardenId, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen, GardensList, GardensSettings,
+    GardensSuggestions, NewGarden, ScarfId, SettingChoice, SettingId, SettingsWrite,
 };
 use tend_world::{Install, MachineId, World};
 
@@ -99,4 +99,57 @@ async fn no_session_credential_reaches_what_only_the_person_presses_on_a_suggest
     assert!(matches!(read, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{read:?}");
     assert!(matches!(accepted, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{accepted:?}");
     assert!(matches!(dismissed, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{dismissed:?}");
+}
+
+fn choice(garden: &GardenId, id: &str, value: serde_json::Value) -> SettingChoice {
+    SettingChoice { garden: garden.clone(), id: SettingId::parse(id).unwrap(), path: Vec::new(), value }
+}
+
+async fn repository_in(person: &Client, garden: &GardenId) -> (serde_json::Value, bool) {
+    let listed = person.call::<GardensSettings>(&GardenOf { garden: garden.clone() }).await.unwrap();
+    let repository = listed.into_iter().find(|listed| listed.setting.id.as_str() == "builder.repository").unwrap();
+    (repository.setting.value, repository.chosen)
+}
+
+// traces: D13 keep "A new garden starts with Home's settings"
+#[tokio::test]
+async fn a_new_garden_starts_with_homes_settings_and_changes_only_what_differs_until_it_ends() {
+    let bed = bed().await;
+    let home = GardenId::parse("home").unwrap();
+    let rewrite = GardenId::parse("billing-rewrite").unwrap();
+    bed.person.call::<SettingsWrite>(&choice(&home, "builder.repository", serde_json::json!("https://example.test/home.git"))).await.unwrap();
+    bed.person.call::<GardensCreate>(&billing()).await.unwrap();
+
+    let started = repository_in(&bed.person, &rewrite).await;
+    bed.person.call::<SettingsWrite>(&choice(&rewrite, "builder.repository", serde_json::json!("https://example.test/billing.git"))).await.unwrap();
+    let changed = repository_in(&bed.person, &rewrite).await;
+    let errands = repository_in(&bed.person, &GardenId::parse("errands").unwrap()).await;
+
+    assert_eq!(started, (serde_json::json!("https://example.test/home.git"), false));
+    assert_eq!(changed, (serde_json::json!("https://example.test/billing.git"), true));
+    assert_eq!(errands, (serde_json::json!("https://example.test/home.git"), false));
+
+    bed.person.call::<GardensEnd>(&GardenEnding { garden: rewrite.clone(), why: "done".to_owned() }).await.unwrap();
+    bed.person.call::<GardensCreate>(&billing()).await.unwrap();
+    assert_eq!(repository_in(&bed.person, &rewrite).await, (serde_json::json!("https://example.test/home.git"), false));
+}
+
+// traces: D13 keep "A setting Tend reads for all of Home"
+#[tokio::test]
+async fn tend_reads_stay_in_home_a_garden_nobody_has_takes_no_choice_and_no_session_credential_writes() {
+    let bed = bed().await;
+    let errands = GardenId::parse("errands").unwrap();
+    let session = Client::for_session(bed.install.socket.clone(), "a-session-credential").unwrap();
+
+    for id in ["models.agents", "machines.linked", "automations.run", "appearance.mode"] {
+        let refused = bed.person.call::<SettingsWrite>(&choice(&errands, id, serde_json::json!("off"))).await;
+        assert!(matches!(refused, Err(ClientError::Refused { .. })), "{id}: {refused:?}");
+    }
+    let nobody = bed.person.call::<SettingsWrite>(&choice(&GardenId::parse("nobody").unwrap(), "builder.repository", serde_json::json!("x"))).await;
+    let by_session = session.call::<SettingsWrite>(&choice(&errands, "builder.repository", serde_json::json!("x"))).await;
+    let read_by_session = session.call::<GardensSettings>(&GardenOf { garden: errands }).await;
+
+    assert!(matches!(nobody, Err(ClientError::Refused { .. })), "{nobody:?}");
+    assert!(matches!(by_session, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{by_session:?}");
+    assert!(matches!(read_by_session, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{read_by_session:?}");
 }

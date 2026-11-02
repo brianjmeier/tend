@@ -89,6 +89,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::GardensCreate>();
     added.visit::<tend_wire::next::GardensEnd>();
     added.visit::<tend_wire::next::GardensKeepOpen>();
+    added.visit::<tend_wire::next::GardensSettings>();
+    added.visit::<tend_wire::next::SettingsWrite>();
     added.visit::<tend_wire::next::GardensSuggestions>();
     added.visit::<tend_wire::next::GardensAccept>();
     added.visit::<tend_wire::next::GardensDismiss>();
@@ -138,6 +140,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("gardens.create", true),
             ("gardens.end", true),
             ("gardens.keepOpen", true),
+            ("gardens.settings", true),
+            ("settings.write", true),
             ("gardens.suggestions", true),
             ("gardens.accept", true),
             ("gardens.dismiss", true),

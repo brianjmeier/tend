@@ -230,6 +230,17 @@ pub enum WorkflowNodeState {
     Refused { answer: Answer },
 }
 
+/// A choice of a setting, in `garden` (`home` for Home's), of the whole setting or the place `path`
+/// names inside it. Null on the whole setting clears the choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingChoice {
+    pub garden: super::GardenId,
+    pub id: super::SettingId,
+    pub path: Vec<String>,
+    pub value: serde_json::Value,
+}
+
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
 /// value always null.
 pub struct SettingsList;
@@ -343,6 +354,15 @@ procedure!(
 procedure!(
     /// `gardens.end`: the person closes or deletes a garden, ending every session in it (D20).
     GardensEnd, "gardens.end", GardenEnding, Done
+);
+procedure!(
+    /// `gardens.settings`: what a garden may choose for itself as it reads there, `chosen` when the
+    /// choice is its own (D13).
+    GardensSettings, "gardens.settings", GardenOf, Vec<ListedSetting>
+);
+procedure!(
+    /// `settings.write`: the person chooses a setting at Home or for one garden (D13).
+    SettingsWrite, "settings.write", SettingChoice, Done
 );
 procedure!(
     /// `gardens.keepOpen`: the person's "Keep it open" on a garden whose end was said to be met (D20).

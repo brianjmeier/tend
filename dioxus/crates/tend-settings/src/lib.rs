@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_sdk::wire::{Setting, closest};
+use tend_sdk::wire::{ListedSetting, Setting, closest};
 use tend_sdk::{Answer, Control, Done, GardenId, Refusal, RefusalKind, Scarf, ScarfId, SettingId, SettingValue, Toolset, ToolsetId};
 use tend_state::{Change, Doc, Key, Writer};
 
@@ -156,6 +156,14 @@ impl Declarations {
         }
         Ok(Declarations(declared))
     }
+
+    /// These settings too are chosen in Home alone: what Tend reads for all of Home, which no garden
+    /// could change for itself.
+    #[must_use]
+    pub fn home_alone(mut self, ids: &[SettingId]) -> Declarations {
+        self.0.iter_mut().filter(|(id, _)| ids.contains(id)).for_each(|(_, declared)| declared.home_only = true);
+        self
+    }
 }
 
 impl Settings {
@@ -215,6 +223,31 @@ impl Settings {
                 control: declared.control.clone(),
             })
             .collect()
+    }
+
+    /// What `garden` may choose for itself, each as it reads there, marked `chosen` when the choice
+    /// is its own; anything else it reads from Home. What Home alone holds is not among them.
+    pub fn own(&self, garden: &GardenId) -> Vec<ListedSetting> {
+        let at = Scope::Garden(garden.clone());
+        let doc = self.writer.watch().borrow().clone();
+        let may = self.list(&at).into_iter().filter(|setting| self.declared.get(&setting.id).is_some_and(|declared| !declared.home_only));
+        may.map(|setting| ListedSetting { chosen: chosen(&doc, &at, &setting.id).is_some(), setting }).collect()
+    }
+
+    /// Forgets every choice `garden` made, so a later garden of its name starts with Home's.
+    ///
+    /// # Errors
+    ///
+    /// `Unreachable` when the write fails; the choices stay.
+    pub async fn forget(&self, garden: &GardenId) -> Result<(), Refusal> {
+        let folder = format!("settings/gardens/{garden}");
+        let forgot = self.writer.commit(|doc| {
+            for key in doc.keys(&folder).cloned().collect::<Vec<_>>() {
+                doc.remove(&key);
+            }
+            Change::Write
+        });
+        forgot.await.map(|_| ()).map_err(|fault| Refusal { kind: RefusalKind::Unreachable, why: fault.to_string() })
     }
 
     /// The setting as `garden` reads it, as `T`.

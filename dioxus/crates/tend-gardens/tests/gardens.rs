@@ -429,6 +429,22 @@ async fn only_a_hand_in_the_garden_or_in_home_says_its_end_is_met() {
 }
 
 #[tokio::test]
+async fn a_second_end_met_leaves_the_claim_the_person_read_until_they_keep_it_open() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let when = at("2026-11-02T06:10:00Z");
+    let say = async |why: &str| bench.gardens.met(&billing, why.to_owned(), &in_garden(&billing), when).await;
+
+    assert!(matches!(say("search shipped").await, Answer::Done(_)));
+    let second = say("something else").await;
+
+    assert!(matches!(&second, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{second:?}");
+    assert_eq!(shown(&bench, &billing).end_met.unwrap().why, "search shipped");
+    assert!(matches!(bench.gardens.keep_open(&billing).await, Answer::Done(_)));
+    assert!(matches!(say("now it shipped").await, Answer::Done(_)));
+}
+
+#[tokio::test]
 async fn a_garden_that_does_not_read_is_refused_and_never_written_over() {
     let bench = Bench::new().await;
     let broken = serde_json::json!({ "garden": { "id": "docs", "bogus": true }, "roles": {} });

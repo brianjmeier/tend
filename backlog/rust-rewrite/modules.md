@@ -1666,6 +1666,8 @@ pub struct Settings; impl Settings { pub fn on(writer: Arc<Writer>, d: Declarati
 - Adapters and fakes: D1 on temp dirs; fixture declarations.
 - Ports: `D/stations/station-credentials.ts:71`, `D/transport/procedures.ts:1466`, `packages/tend/src/station-config.ts` · rows fix-settings, fix-secrets
 - Must keep: Fences are settings: one per scarf, set once in Home, edited through the one settings write path (F9).
+- Must keep: A new garden starts with Home's settings and changes only what differs: `gardens.settings` shows what it reads and which choices are its own, `settings.write` chooses at Home or for one garden, and an ended garden's choices go with it.
+- Must keep: A setting Tend reads for all of Home (agents' models, linked machines, automations, appearance) is chosen in Home alone: a garden's write is refused and a garden reads Home's.
 - Must not migrate: KI-18: rulings hard-coded instead of declared
 
 #### D14 `templates` · core · S · wave 2

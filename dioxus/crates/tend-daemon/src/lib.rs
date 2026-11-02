@@ -329,7 +329,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
-    let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?;
+    let tend_reads = [SettingId::from_static(AGENTS), SettingId::from_static(LINKED), tend_runtime::automations::SETTING, standing::APPEARANCE];
+    let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?.home_alone(&tend_reads);
     let opened = opened(&w, &install, own_sign_ins(&parts)).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
@@ -451,6 +452,18 @@ struct Composed {
 
 impl Composed {
     /// Hands Home's automations switch on as now written; once it is on, what the runtime held goes.
+    /// What a write to a setting `owner` declares in Home moves: routing and fences reread, machines
+    /// relink, automations follow.
+    fn home_changed(&self, owner: &str, written: bool) -> Result<(), Refusal> {
+        match owner {
+            "models" | "fence" if written => standing::reread(&self.models, &self.settings, &self.garden, &self.book)?,
+            "machines" => self.linking.link(&self.settings, &self.garden),
+            "automations" => self.automate(),
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn automate(&self) {
         let on = automations_on(&self.settings, &self.garden);
         self.automations.send_replace(on);
@@ -844,19 +857,24 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         |c, input| async move { holdings(&c.records, &input.session) },
     );
     served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
-        let (machines, automations) = (input.name == "machines", input.name == "automations");
-        let routing = input.name == "models" || input.name == "fence";
+        let owner = input.name.clone();
         let configured = configure(&c.settings, input).await;
-        if routing && configured.is_ok() {
-            standing::reread(&c.models, &c.settings, &c.garden, &c.book)?;
-        }
-        if machines {
-            c.linking.link(&c.settings, &c.garden);
-        }
-        if automations {
-            c.automate();
-        }
+        c.home_changed(&owner, configured.is_ok())?;
         configured
+    });
+    served.handle::<next::SettingsWrite, _, _>(&mut server, |c, input| async move {
+        let in_home = input.garden == tend_gardens::HOME;
+        let at = if in_home { Scope::Home } else { Scope::Garden(input.garden.clone()) };
+        gardens_of(&c)?.picks(&input.garden)?;
+        let written = reads::done(c.settings.write(at, &input.id, &input.path, input.value).await);
+        if in_home {
+            c.home_changed(input.id.as_str().split('.').next().unwrap_or_default(), written.is_ok())?;
+        }
+        written
+    });
+    served.handle::<next::GardensSettings, _, _>(&mut server, |c, input| async move {
+        gardens_of(&c)?.picks(&input.garden)?;
+        Ok(c.settings.own(&input.garden))
     });
     let given = served.clone();
     server.handle_as::<files::Give>(move |caller: SessionId, input: FilesGiveInput| {
@@ -916,7 +934,9 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::GardensCreate, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.create(input).await) });
     served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
         let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
-        reads::done(gardens_of(&c)?.end(&input.garden, why).await)
+        let ended = reads::done(gardens_of(&c)?.end(&input.garden, why).await)?;
+        c.settings.forget(&input.garden).await?;
+        Ok(ended)
     });
     served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.keep_open(&input.garden).await) });
     served.handle::<next::GardensSuggestions, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.suggestions()) });

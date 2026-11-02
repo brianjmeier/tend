@@ -262,8 +262,8 @@ impl Gardens {
     }
 
     /// Says `g`'s end condition holds, naming why and who, and it waits for the person. Only a hand
-    /// in `g` or in Home says so: any other is refused `Denied`, and a garden with no end to meet
-    /// `Invalid`.
+    /// in `g` or in Home says so: any other is refused `Denied`. A garden with no end to meet, or one
+    /// already waiting on the person, is refused `Invalid`, so the claim they read stays.
     pub async fn met(&self, g: &GardenId, why: String, by: &Caller, at: At) -> Answer {
         if by.garden != *g && by.garden != HOME {
             return Answer::Refused(refused(RefusalKind::Denied, format!("{} cannot say {g} is done: only {g} or Home can", by.garden)));
@@ -272,6 +272,9 @@ impl Gardens {
             let mut garden = kept(doc, g)?;
             if garden.garden.end_condition.is_none() {
                 return Err(refused(RefusalKind::Invalid, format!("{g} has no end condition to meet")));
+            }
+            if garden.garden.end_met.is_some() {
+                return Err(refused(RefusalKind::Invalid, format!("{g} already waits for the person to confirm its end")));
             }
             garden.garden.end_met = Some(EndMet { why, by: by.who.clone(), at });
             put(doc, &garden)
