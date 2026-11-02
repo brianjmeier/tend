@@ -27,6 +27,15 @@ const BRIAN_CHOOSES: &str = "Brian chooses reviewers: ask him to name them, and 
 const OUTAGE: &str = "outage";
 /// Programs that run text they are handed, so the line that names them is not read plainly.
 const RUNS_TEXT: [&str; 14] = ["eval", "exec", "source", ".", "bash", "sh", "zsh", "dash", "ksh", "fish", "env", "command", "xargs", "sudo"];
+/// Programs that run the words after them: their bare flags, flags that take a value, and the
+/// operands before the command.
+const WRAPPERS: [(&str, &[&str], &[&str], usize); 5] = [
+    ("timeout", &["--preserve-status", "--foreground", "-v", "--verbose"], &["-k", "-s", "--kill-after", "--signal"], 1),
+    ("nice", &[], &["-n", "--adjustment"], 0),
+    ("nohup", &[], &[], 0),
+    ("time", &["-p"], &[], 0),
+    ("stdbuf", &[], &["-i", "-o", "-e", "--input", "--output", "--error"], 0),
+];
 /// `gh`'s own flags that take a value, wherever they sit on its line.
 const GH_VALUED: [&str; 3] = ["-R", "--repo", "--hostname"];
 /// `gh pr create`'s short flags that take no value, so a cluster of them reads on to the next.
@@ -68,21 +77,44 @@ fn mcp(tool: &ToolId) -> Option<(&str, &str)> {
     tool.as_str().strip_prefix("mcp__")?.rsplit_once("__")
 }
 
-/// One link of a chain, its program by base name and `gh`'s own flags skipped.
+/// The words a chain of wrappers runs, each wrapper with its options and operands dropped; `None`
+/// when a wrapper carries an option the gate does not know, so the line is not read plainly.
+fn unwrapped(mut words: &[String]) -> Option<&[String]> {
+    while let Some((_, flags, valued, operands)) = words.first().and_then(|word| WRAPPERS.iter().find(|(name, ..)| word.rsplit('/').next() == Some(name))) {
+        words = &words[1..];
+        while let Some(option) = words.first().filter(|word| word.starts_with('-')) {
+            let (name, attached) = option.split_once('=').map_or((option.as_str(), false), |(name, _)| (name, true));
+            let short_attached = valued.iter().any(|flag| !flag.starts_with("--") && name.len() > 2 && name.starts_with(flag));
+            let taken = if flags.contains(&name) || short_attached || (attached && valued.contains(&name)) {
+                1
+            } else if valued.contains(&name) {
+                2
+            } else {
+                return None;
+            };
+            words = words.get(taken..).unwrap_or_default();
+        }
+        words = words.get(*operands..).unwrap_or_default();
+    }
+    Some(words)
+}
+
+/// One link of a chain, its program by base name, wrappers and `gh`'s own flags skipped.
 fn read_link(link: &str) -> Line {
     if ["$(", "`", "<(", ">("].iter().any(|mark| link.contains(mark)) || link.starts_with(['(', '{']) {
         return Line::Unread;
     }
     let words: Vec<String> = link.split(' ').map(|word| word.replace(['\'', '"', '\\'], "")).collect();
-    let mut words = words.iter().map(String::as_str).skip_while(|word| !word.starts_with('-') && word.contains('='));
-    let program = words.next().and_then(|word| word.rsplit('/').next()).unwrap_or_default();
+    let assigned = words.iter().take_while(|word| !word.starts_with('-') && word.contains('=')).count();
+    let Some(words) = unwrapped(&words[assigned..]) else { return Line::Unread };
+    let program = words.first().and_then(|word| word.rsplit('/').next()).unwrap_or_default();
     if program.starts_with('$') || RUNS_TEXT.contains(&program) {
         return Line::Unread;
     }
     if program != "gh" {
         return Line::Plain;
     }
-    let args: Vec<&str> = words.collect();
+    let args: Vec<&str> = words.iter().skip(1).map(String::as_str).collect();
     let mut positional = Vec::new();
     let mut at = 0;
     while let Some(arg) = args.get(at) {

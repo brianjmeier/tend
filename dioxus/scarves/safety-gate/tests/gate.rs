@@ -538,16 +538,24 @@ fn a_review_request_behind_a_path_gh_flags_or_a_chain_is_refused_and_a_line_it_c
         "GH_TOKEN=x gh pr edit 42 -r=ana",
         "'gh' pr edit 42 --reviewer ana",
         "gh api graphql -f query='mutation { requestReviews(input: {}) { clientMutationId } }'",
+        "timeout 30 gh pr edit 42 --add-reviewer ana",
+        "timeout -k 5 -s KILL 90s nice -n 5 nohup time -p stdbuf -oL gh pr edit 42 -r ana",
     ] {
         let (check, _) = gate.command(&agent, line);
         assert!(gate.refused_with(&check).starts_with("Brian chooses reviewers"), "{line}");
     }
-    for line in ["bash -c 'gh pr edit 42 --add-reviewer ana'", "eval \"$REQUEST\"", "(gh pr edit 42 --add-reviewer ana)", "$(echo gh) pr edit 42 -r ana"] {
+    for line in [
+        "bash -c 'gh pr edit 42 --add-reviewer ana'",
+        "eval \"$REQUEST\"",
+        "(gh pr edit 42 --add-reviewer ana)",
+        "$(echo gh) pr edit 42 -r ana",
+        "timeout --bogus 30 gh pr edit 42 -r ana",
+    ] {
         let (check, outcome) = gate.command(&agent, line);
         assert_eq!((outcome, gate.settled(&check)), (Outcome::Settled, None), "{line}");
         assert!(gate.check_mail(&agent, &check).contains("cannot be read plainly, so it counts as a review request"), "{line}");
     }
-    let (viewed, _) = gate.command(&agent, "gh pr view 42 -R o/r");
+    let (viewed, _) = gate.command(&agent, "timeout 30 gh pr view 42 -R o/r");
     assert!(!gate.check_mail(&agent, &viewed).contains("review request"), "a plain gh line asks for no reviewers");
 }
 
