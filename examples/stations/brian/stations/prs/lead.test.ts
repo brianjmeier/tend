@@ -5,6 +5,7 @@ import { LEAD_ACTIONS, overviewOf, prsLead, prSubject, PR_FACTS } from "./lead";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { R16_DRIVES_WORK } from "../../testing/r16-fence";
 import { NO_MONITORS } from "../../testing/monitors";
+import { ungrantedActions } from "../../testing/lead-grants";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
@@ -25,8 +26,17 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with and wears no shared leads ref, and holds every PR press and the three reads, never a worker's report or babysit", () => {
 		expect(prsLead("prs", WATCH, NO_MONITORS).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
-		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mergeRules", "mute", "overview", "post", "push", "reassignLease", "rebase", "refile", "refresh", "resolveCodeRabbit", "review", "reviewing", "ruleMet", "send", "set-draft", "setReviewerRule", "settleEffect", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
+		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "delegateLease", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "leases", "mergeRules", "mute", "overview", "post", "push", "reassignLease", "rebase", "refile", "refresh", "releaseLease", "requestReview", "resolveCodeRabbit", "review", "reviewing", "ruleMet", "send", "set-draft", "setReviewerRule", "settleEffect", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
 		expect(prsLead("prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
+	});
+
+	test("holds releaseLease and delegateLease, so it hands on a lease Brian gave to Pull Requests as its skill says", () => {
+		expect(LEAD_ACTIONS).toContain("releaseLease");
+		expect(LEAD_ACTIONS).toContain("delegateLease");
+	});
+
+	test("is granted every action its skill names, in every section", () => {
+		expect(ungrantedActions(prsLead("prs", WATCH, NO_MONITORS))).toEqual([]);
 	});
 
 	test("holds watchPrs and the timers every lead holds, and its skill points CI and review-bot waits at watchPrs", () => {

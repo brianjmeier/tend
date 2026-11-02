@@ -179,3 +179,16 @@ test("the PRs lead's actions.prs.requestReview naming someone Brian did not is r
   expect(await refusalOf({ kind: "user" }, null)).not.toContain("Brian chooses reviewers")
   expect(await refusalOf(agentCaller(s.lead.id), wordsVerdict("sage-yak", "all packs are to be reviewed by tarun"))).not.toContain("Brian chooses reviewers")
 })
+
+test("the PRs lead's catalogue lists actions.prs.releaseLease, and its release of a lease Brian gave to Pull Requests hands it to the oldest asker", async () => {
+  const s = await standing()
+  const station = s.open()
+  await s.pass(station)
+  const asker = await s.kit.sessions.spawn({ displayName: "tawny-stork", conversation: { keepAlive: false } })
+  const granted = (await station.sessionCapabilities!.forSession(s.ctx({ kind: "user" }).sessions.find((session) => session.id === s.lead.id)!, s.ctx({ kind: "user" }))).flatMap((grant) => grant.operations)
+  expect(granted).toContain("actions.prs.releaseLease")
+  const run = (action: string, input: Record<string, unknown>, caller: ActionProps["caller"]) => Promise.resolve(station.actions![action]!.run(s.tend, input as never, s.ctx(caller)))
+  await run("reassignLease", { pr: 1, to: "prs" }, { kind: "user" })
+  await run("askLease", { pr: 1, why: "I fix the review thread on #1." }, agentCaller(asker.id))
+  expect(await run("releaseLease", { pr: 1 }, agentCaller(s.lead.id))).toEqual({ pr: 1, holder: agentCaller(asker.id).callsign })
+})

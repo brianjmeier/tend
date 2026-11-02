@@ -5,6 +5,7 @@ import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, worke
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { R16_DRIVES_WORK } from "../../testing/r16-fence";
 import { NO_MONITORS } from "../../testing/monitors";
+import { ungrantedActions } from "../../testing/lead-grants";
 import type { WorkerRow } from "./view-model-rows";
 
 const WATCH = { root: "/no-watches", facts: { subject: "Worker", facts: WORKER_FACTS, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
@@ -33,6 +34,10 @@ describe("the Lead Worker", () => {
 		const lead = workersLead("workers", WATCH, NO_MONITORS);
 		expect(lead.grants("lead-1")[0]!.operations).not.toContain("actions.workers.readSavedCode");
 		expect(lead.skill).not.toContain("readSavedCode");
+	});
+
+	test("is granted every action its skill names, in every section", () => {
+		expect(ungrantedActions(workersLead("workers", WATCH, NO_MONITORS))).toEqual([]);
 	});
 
 	test("its skill names every read, press and organizing action", () => {
