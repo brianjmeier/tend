@@ -546,6 +546,8 @@ reference. The kit's tokens stay (D1).
 - **Machine reload, restart, sync:** mean what they mean in TS.
 - **`Rule` and the store:** the store stays untyped and `Rule` keeps the shape
   built, unless Brian writes it himself later.
+- **Grants:** mint, revoke and calls are not built. A session's tools come from its scarf and its reach
+  from owner state; a real need gets a tool on a scarf.
 - **Upkeep:** an ordinary garden, and its keeper reaches every machine. No keeper
   role in core.
 - **One-press ask answer, any agent closes a stale ask, merge rules:** follow TS.

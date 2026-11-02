@@ -73,6 +73,3 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Board images, who-is-looking, saved filters, report filing, reports reads.
 - [ ] Codex and OpenCode recordings; question and auth failure recorded per program.
 - [ ] Separate dev instances via `for_checkout`; `narrowed_to` used by adapters.
-
-## Waiting on Brian
-- Grants: mint, revoke and calls (lean: leave out).

@@ -159,7 +159,7 @@ The daemon itself names no station outside tests and migration fixtures.
 | fix-report-press | Report a problem | `reports.file` (`C`) | Agents file reports; the person has no press. Add a ⌘K verb that files one. |
 | fix-cli | tend call, tend action, tend diagnose | `apps/cli/src/cli.ts:61,81` | Not ported: Brian's ruling 2026-11-02, D8 wins. |
 | fix-mcp | tend mcp bridge and the Claude Code hook | `apps/cli/src/mcp.ts`, `apps/cli/src/hook.ts` | KI-F: presence through one seam every program renders. The bridge survives a daemon boot (47ff0fc08). |
-| fix-grants | Grants | `C:1371-1404` | KI-4: tools derived per call from the scarf worn. KI-5: reach from owner state only. |
+| fix-grants | Grants | `C:1371-1404` | KI-4: tools derived per call from the scarf worn. KI-5: reach from owner state only. No mint, revoke or calls: Brian's ruling 2026-11-02. |
 
 ## Rebuild
 
