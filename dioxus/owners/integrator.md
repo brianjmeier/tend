@@ -1212,9 +1212,24 @@ and nothing waits on it.
    gap (a relaunch carries its spawn's skills and works in the worktree it holds). Open: gardens'
    spawns (D20) get no worktree, since R2's launcher resolves the setting, not D11's spawn; a
    spawn's own `cwd` is not kept; D29's tree, read, write and reveal are not served.
-8. **D30 (with a test scarf) → `cancel_table`.** Gap: the `hold`, `cancel` and `settled` steps need
-   a scarf whose hooks hold until cancelled. Lean: C9's harness compiles one into its parts beside
-   the tracer's, never into `catalog`.
+8. **D30 (with a test scarf) → `cancel_table`. Not landed (2026-11-02): it needs slice 9 and a D10
+   change first, so it moves after slice 9.** The lean stays: C9's harness compiles a scarf whose
+   hooks hold until dropped (counting their writes) into its parts beside the tracer's, never into
+   `catalog`. What else the table needs, read from main at 1b6c0269a:
+   - No place in R2 runs saved code: `code.run` names a saved script and no module keeps one, and
+     D30's one caller is D33's workflows, whose `Workflows::new` waits on `Runtime::wear` (slice 9).
+     So D30 is wired with D33.
+   - Health runs, actions and rule passes are code Tendies' (D24's ticks, `press` and events); D24 is
+     composed for the revive, but no Tendy starts until R2 serves its verbs (slice 9). The
+     scenario's `needs` named neither; they now name D24 and D33, so it cannot arm before them.
+   - A forwarded call carries no cancel across the link: D10's lane has no cancel frame (`ToFar` is
+     `Call`, `Ping`, `From`), so the near end forgets a dropped call and the far end runs it on, as
+     reports 182 and 183 had it. Fix in D10 (K9's): a `Cancel { id }` frame whose far end drops that
+     call's future.
+   - No cancel reaches a run through the wire: D3's `Runtime::cancel` and `runs` are served by no
+     procedure. Options: (a) C2 `runs.list` and `runs.cancel`, the person's; (b) each hook cancelled
+     through its own owner (a session's abort, a monitor's removal, a Tendy's stop). Lean (a): one
+     cancel for every kind is what the table proves.
 9. **D13, D14, D20, D24, D33 and boards' `saveFilter`/`filter` → `c2_round_trip`.** Gaps: none of
    their procedures is registered on R2's server. D33's `Workflows::new` needs a `Wear`
    (`Fn(&Caller) -> Result<Cx, Refusal>`), which only D3's runtime can build; smallest fix:

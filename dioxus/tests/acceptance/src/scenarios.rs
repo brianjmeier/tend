@@ -105,7 +105,7 @@ fn end_frees_everything<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
 pub const CANCEL_TABLE: Scenario = Scenario {
     name: "cancel_table",
     groups: &[KiGroup("7"), KiGroup("D")],
-    needs: &[ModuleId("D3"), ModuleId("D10"), ModuleId("D23"), ModuleId("D28"), ModuleId("D30")],
+    needs: &[ModuleId("D3"), ModuleId("D10"), ModuleId("D23"), ModuleId("D24"), ModuleId("D28"), ModuleId("D30"), ModuleId("D33")],
     run: cancel_table,
 };
 
