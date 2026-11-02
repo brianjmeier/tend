@@ -158,8 +158,17 @@ export const leaseIoOf = (seams: {
 	const path = leaseBookPath(seams.environment);
 	let tail: Promise<unknown> = Promise.resolve();
 	const keepersPath = keeperBookPath(seams.environment);
-	const book = async (): Promise<LeaseBook> => decodeLeaseBook(await seams.files.read(path));
-	const keepers = async (): Promise<KeeperBook> => decodeKeeperBook(await seams.files.read(keepersPath));
+	const parsedIn = async <T>(file: string, decode: (text: string | null) => T): Promise<T> => {
+		const text = await seams.files.read(file);
+		try {
+			return decode(text);
+		} catch (error) {
+			if (error instanceof SyntaxError) throw new Error(`${file} is not JSON (${error.message}); move it aside and Pull Requests starts a fresh one.`);
+			throw error;
+		}
+	};
+	const book = (): Promise<LeaseBook> => parsedIn(path, decodeLeaseBook);
+	const keepers = (): Promise<KeeperBook> => parsedIn(keepersPath, decodeKeeperBook);
 	const acting = new AsyncLocalStorage<Actor>();
 	const exitedSince = new Map<string, number>();
 	const idleSeen = new Map<string, string>();
@@ -202,7 +211,7 @@ export const leaseIoOf = (seams: {
 		feed: async (project, entries) => {
 			if (entries.length > 0) await seams.files.append(feedPath(seams.environment, project), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
 		},
-		feedOf: async (project) => ((await seams.files.read(feedPath(seams.environment, project))) ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as FeedEntry),
+		feedOf: (project) => parsedIn(feedPath(seams.environment, project), (text) => (text ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as FeedEntry)),
 		sessions: async () => {
 			const workers = await seams.workers();
 			const resolved = await settle((before, kept) => {
@@ -212,7 +221,7 @@ export const leaseIoOf = (seams: {
 			const holdings = resolved.leases.flatMap((lease): Holding[] => (lease.holder?.kind === "session" ? [{ holder: lease.holder, branch: lease.branch, head: lease.head }] : []));
 			return leaseSessionsOf(seams.files, workers, seams.own(), standingOf, idleSinceOf, holdings, gapOf);
 		},
-		pushes: async () => decodePushLog(await seams.files.read(pushLogPath(seams.environment))),
+		pushes: () => parsedIn(pushLogPath(seams.environment), decodePushLog),
 		tell: ({ to, body, requestId }) => seams.send(to, body, requestId),
 		actingAs: (actor, run) => acting.run(actor, run),
 		actor: () => acting.getStore() ?? null,

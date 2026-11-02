@@ -173,3 +173,29 @@ describe("how far a holder's checkout is from the PR's head on GitHub", () => {
 		expect(calls.some((argv) => argv[0] === "rev-list")).toBe(false);
 	});
 });
+
+describe("a lease file that is not JSON", () => {
+	const reading = (text: string) => leaseIoOf({
+		station: "prs",
+		environment: { HOME: "/home/dev" },
+		files: { read: async () => text, write: async () => {}, append: async () => {}, list: async () => [] },
+		workers: async () => [],
+		life: async () => ({ alive: true }),
+		now: () => 0,
+		own: () => [],
+		send: async () => {},
+		wakeKeeper: async (project) => `sess-keeper-${project}`,
+		git: async () => ({ exitCode: 0, stdout: "0\n" }),
+	});
+
+	test("a NUL-filled lease book is refused naming the file, never a raw parse error", async () => {
+		const leases = reading("\0".repeat(64));
+		await expect(leases.book()).rejects.toThrow(/^\/home\/dev\/\.local\/state\/tend\/.*leases.*\.json is not JSON \(JSON Parse error: Unrecognized token/);
+		await expect(leases.keepers()).rejects.toThrow(/ is not JSON \(/);
+		await expect(leases.pushes()).rejects.toThrow(/ is not JSON \(/);
+	});
+
+	test("a NUL line in a project's feed is refused naming the file", async () => {
+		await expect(reading(`{"at":"x"}\n\0\0\0\n`).feedOf("packs")).rejects.toThrow(/ is not JSON \(/);
+	});
+});
