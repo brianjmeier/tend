@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tend_sdk::{Brief, ScarfBook, SessionLookup, SessionRef};
-use tend_sessions::{EndReason, Ended, Event, Refused, SessionState, Sessions, SpawnSpec};
+use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
 use tend_wire::next::{Answer, Done, Garden, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
 
@@ -119,16 +119,6 @@ fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept
     Kept {
         garden: Garden { id, name: name.to_owned(), goal: goal.to_owned(), end_condition: "It never ends".to_owned(), end_met: false, scarves },
         roles: BTreeMap::new(),
-    }
-}
-
-fn refusal_of(r: Refused) -> Refusal {
-    match r {
-        Refused::Held(refusal) => refusal,
-        Refused::Ended(id) => refused(RefusalKind::Gone, format!("{id} has ended")),
-        Refused::Invalid(why) => refused(RefusalKind::Invalid, why),
-        Refused::NoSession(r) => refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {r:?} is live")),
-        other => refused(RefusalKind::Unreachable, format!("the session could not change: {other:?}")),
     }
 }
 
@@ -289,7 +279,7 @@ impl Gardens {
         let spec = SpawnSpec { scarf: scarf.clone(), garden: g.clone(), by, program: None, credential: None, brief: Some(first) };
         match self.sessions.spawn(spec).await {
             Ok(session) => Answer::Done(Done::new("started", session.as_str()).with("opens", session.as_str())),
-            Err(r) => Answer::Refused(refusal_of(r)),
+            Err(r) => Answer::Refused(r.into()),
         }
     }
 
@@ -306,7 +296,7 @@ impl Gardens {
             None => None,
             Some(holder) => match self.sessions.get(&SessionRef::from(holder)) {
                 Some(view) if view.state == SessionState::StoppedByDaemon => {
-                    self.sessions.apply(holder, view.version, Event::Revived).await.map_err(refusal_of)?;
+                    self.sessions.apply(holder, view.version, Event::Revived).await.map_err(Refusal::from)?;
                     return Ok(Resolved::Revived(holder.clone()));
                 }
                 Some(view) if view.state != SessionState::Archived => return Ok(Resolved::Reached(holder.clone())),
@@ -327,7 +317,7 @@ impl Gardens {
             .await?;
         }
         let spec = SpawnSpec { scarf: bound.scarf.clone(), garden: g.clone(), by: Hand::Tend, program: None, credential: None, brief: Some(brief.clone()) };
-        let holder = self.sessions.spawn(spec).await.map_err(refusal_of)?;
+        let holder = self.sessions.spawn(spec).await.map_err(Refusal::from)?;
         // shortcut: two hand-offs racing to an empty role each start a holder and the later binding wins; single-flight per role when that shows up.
         self.write(|doc| {
             let mut garden = kept(doc, g)?;

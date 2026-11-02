@@ -109,6 +109,22 @@ pub enum Refused {
     Unwritten(String),
 }
 
+/// A refusal in C2's words, the one reading every caller hands on. A refused transition changed
+/// nothing, so it reads `Invalid`, naming what was refused.
+impl From<Refused> for Refusal {
+    fn from(refused: Refused) -> Refusal {
+        let (kind, why) = match refused {
+            Refused::Held(refusal) => return refusal,
+            Refused::Invalid(why) => (RefusalKind::Invalid, why),
+            Refused::NoSession(r) => (RefusalKind::Unknown { closest: Vec::new() }, format!("no session {} is live", r.as_str())),
+            Refused::Ended(id) => (RefusalKind::Gone, format!("{id} has ended")),
+            Refused::Unwritten(why) => (RefusalKind::Unreachable, format!("the session was not written: {why}")),
+            other @ (Refused::Illegal { .. } | Refused::Superseded | Refused::Conflict) => (RefusalKind::Invalid, format!("{other:?}")),
+        };
+        Refusal { kind, why }
+    }
+}
+
 impl From<CommitFault> for Refused {
     fn from(fault: CommitFault) -> Refused {
         Refused::Unwritten(fault.to_string())

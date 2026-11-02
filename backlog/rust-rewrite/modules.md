@@ -1590,6 +1590,7 @@ pub struct Sessions; impl Sessions { pub fn spawn(&self, s: SpawnSpec) -> Result
                                      pub async fn wear(&self, id: &SessionId, scarf: ScarfId) -> Result<(), Refused>;   // C2's `sessions.move`: the live session wears `scarf` from the next roster read; an ended one is refused
                                      pub fn hold(&self, id: &SessionId, h: Holding) -> Result<(), AlreadyEnded>; pub async fn end(&self, id: &SessionId, why: EndReason) -> Ended;
                                      pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept; pub fn storage(&self) -> StorageLine; }
+impl From<Refused> for Refusal;   // the one C2 reading of a refusal, which R2 and D20 hand on: a refused transition (illegal, superseded, conflict) changed nothing and reads `Invalid`
 pub enum Holding { Worktree(Worktree), Group(GroupId), Pane(PaneId), Fill(RegionId, Fill), File(GivenFile) }   // Pane: the terminal pane the session's program runs in, under the host's server and outside any group it holds; end closes it through C6's Terminal, and keeps holding it while the host cannot be reached (CS-08)
 ```
 

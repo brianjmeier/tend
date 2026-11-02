@@ -37,18 +37,6 @@ fn invalid(why: impl Into<String>) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why: why.into() }
 }
 
-/// D11's refusal, in C2's words.
-fn refusal(refused: Refused) -> Refusal {
-    match refused {
-        Refused::Held(refusal) => refusal,
-        Refused::Invalid(why) => invalid(why),
-        Refused::NoSession(r) => Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("no session {} is live", r.as_str()) },
-        Refused::Ended(id) => Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") },
-        Refused::Unwritten(why) => Refusal { kind: RefusalKind::Unreachable, why: format!("the session was not written: {why}") },
-        other @ (Refused::Illegal { .. } | Refused::Superseded | Refused::Conflict) => invalid(format!("{other:?}")),
-    }
-}
-
 struct Live {
     name: String,
     credential: String,
@@ -132,7 +120,7 @@ impl Sessions {
             credential: None,
             brief: None,
         };
-        let id = self.records.spawn(spec).await.map_err(refusal)?;
+        let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
         let turns = self.open(&id, Some(input.display_name), conversation.cwd.map(PathBuf::from), skills).await?;
         if let Some(words) = conversation.prompt {
             prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue }).await)?;
@@ -153,7 +141,7 @@ impl Sessions {
                 credential: None,
                 brief: Some(brief),
             };
-            let id = self.records.spawn(spec).await.map_err(refusal)?;
+            let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
             let turns = self.open(&id, None, None, Vec::new()).await?;
             prompted(turns.deliver(Delivery { words, from: caller.who.clone(), when: When::Queue }).await)?;
             Ok::<_, Refusal>(id)
@@ -175,7 +163,7 @@ impl Sessions {
                 self.close(session);
                 Answer::Done(Done::new("ended", session.as_str()))
             }
-            Ok(Ended::NotLive) => Answer::Refused(refusal(Refused::Ended(session.clone()))),
+            Ok(Ended::NotLive) => Answer::Refused(Refused::Ended(session.clone()).into()),
             Ok(Ended::Unwritten(why)) => Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("{session} was not archived: {why}") }),
             Err(refusal) => Answer::Refused(refusal),
         }
@@ -187,7 +175,7 @@ impl Sessions {
     /// move (KI-C), and a move to another garden once a station names its garden.
     pub(crate) async fn move_to(&self, input: SessionsMoveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
-        self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(refusal)?;
+        self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(Refusal::from)?;
         Ok(Empty {})
     }
 

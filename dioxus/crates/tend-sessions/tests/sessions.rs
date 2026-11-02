@@ -824,3 +824,23 @@ async fn a_fill_held_again_replaces_its_regions_fill_and_end_drops_every_fill() 
     bench.sessions.end(&id, EndReason::Reported("drawn".to_owned())).await;
     assert_eq!(bench.view(&id).holdings, Vec::new());
 }
+
+#[test]
+fn each_refusal_reads_as_one_c2_refusal_wherever_it_is_handed_on() {
+    let held = tend_wire::next::Refusal { kind: RefusalKind::Denied, why: "D6 holds the start".to_owned() };
+    let id = SessionId::parse("s-1").unwrap();
+    let read = tend_wire::next::Refusal::from;
+
+    assert_eq!(read(Refused::Held(held.clone())), held);
+    assert_eq!(read(Refused::Invalid("no such scarf".to_owned())).kind, RefusalKind::Invalid);
+    let missing = read(Refused::NoSession(SessionRef::from(&id)));
+    assert_eq!((missing.kind, missing.why.as_str()), (RefusalKind::Unknown { closest: Vec::new() }, "no session s-1 is live"));
+    assert_eq!(read(Refused::Ended(id.clone())).kind, RefusalKind::Gone);
+    let unwritten = read(Refused::Unwritten("the disk is full".to_owned()));
+    assert_eq!(unwritten.kind, RefusalKind::Unreachable);
+    assert!(unwritten.why.contains("the disk is full"), "{}", unwritten.why);
+    let illegal = Refused::Illegal { from: SessionState::Archived, event: tend_sessions::EventKind::TurnStarted };
+    for no_op in [illegal, Refused::Superseded, Refused::Conflict] {
+        assert_eq!(read(no_op).kind, RefusalKind::Invalid, "a refused transition changed nothing, so the request is what was wrong");
+    }
+}
