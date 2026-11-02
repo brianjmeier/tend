@@ -1,0 +1,39 @@
+# 02 · Security findings to revisit
+
+Status: wontfix (for now)
+
+## Why
+Brian's ruling (2026-10-31, again 2026-11-02): security in Tend is a trade-off. No sandboxing
+for now, and no fix loop. During the Rust build the automated scanner flagged these, and each
+was skipped as low-impact or as parser hardening. They are kept here so they can be revisited,
+for instance before the Rust build replaces the TS version or links machines that are not
+Brian's own.
+
+## What was skipped (newest first)
+
+| # | Where | Finding | Why skipped |
+|---|---|---|---|
+| 1 | `scarves/home` | Home picks `pr.close`, `pr.dismiss`, `pr.rule_met` and other PR presses, guarded by Safety's semantic gate rather than a person's confirmation | Follows TS Home; Safety judges each call |
+| 2 | `tools/pr/src/rules.rs` | A merge-rule proof link is checked by prefix, not parsed; auto-merge turns back on between head judgments | Faithful TS port; the next keep judges the new head |
+| 3 | `crates/tend-asks` (D27 close) | Any session may close another's ask: no relationship limit, no length cap on the reason, no person confirmation | Brian's ruling to follow TS (the closer's hand is kept) |
+| 4 | `tools/safety-rules`, adapters | Paths are matched lexically: symlinks are not resolved, case-insensitive volumes are not folded, `/tmp` and `/private/tmp` don't match | Parser hardening |
+| 5 | claude-code adapter | Grep/Glob are judged by `path` (default `.`), not by an absolute `pattern`/`glob` | Parser hardening |
+| 6 | codex adapter | An `apply_patch` touching several files, or moving one, is judged as one whole call | Usually goes to review anyway |
+| 7 | `crates/tend-daemon/src/sessions.rs` | An agent-initiated start may wear any compiled scarf, the safety reviewer included | A started reviewer holds no check to judge |
+| 8 | `scarves/safety-reviewer` | The reviewer holds `messages.mail`/`ask`/`withdraw`, a prompt-injection pivot | Every agent scarf has them, as in TS; words only |
+| 9 | `crates/tend-daemon/src/far.rs` | The far end runs abort, delete, rest, revive and file reads without checking the forwarded hand | Only Home reaches it, from the person's own routes |
+| 10 | `crates/tend-daemon/src/lookup.rs` | A linked machine's roster can claim ids or callsigns that collide with local ones; far callsigns are not validated before mail signatures | Paired machines are Brian's own |
+| 11 | `crates/tend-mail` | The far outbox gives its letters to whichever machine collected most recently | Paired machines are Brian's own |
+| 12 | `crates/tend-link/src/link.rs` | A `Cancel` from one lane can abort a call another lane started | Paired machines are Brian's own |
+| 13 | `crates/tend-daemon/src/lib.rs` | `Verb::HandOff` reaches any garden's role from any session | Hand-offs by role are the design |
+| 14 | S17 card | Two unbuilt lines were dropped (7ce7250dc): the review-request rule failing closed, and session text reaching the reviewer only as data | Parser hardening |
+| 15 | whole system | No OS sandbox; Safety (semantic) is the boundary | Brian: not now; sandboxing and Safety clash |
+
+## Taken instead (for reference)
+Caller hands forwarded instead of `Hand::Person` (Tendy starts, far reads); `~` and unreadable
+paths go to Check; a hook `cwd` outside the launch folder goes to Check; deny rules decide before
+the off-hours override; program Slack sends meet the hours rule; the close notice keeps the
+closer's voice; presses bound to the board they were drawn on.
+
+## How to revisit
+Pick a row, write a test that shows the hole, and weigh the fix against Brian's trade-off rule.
