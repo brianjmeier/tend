@@ -711,10 +711,13 @@ fn a_citation_counts_only_from_the_checks_calling_session_or_its_ancestors_and_a
     assert!(reason.contains(&format!("{stranger} is neither {child} nor a session above it")), "{reason}");
     let asking = |session: &SessionId| json!({ "check": check.as_str(), "session": session.as_str(), "claim": "ship it" });
     assert!(!gate.allows(&reviewer, "safety.askBrianSaid", asking(&stranger)));
-    assert!(
-        !gate.allows(&reviewer, "safety.verdict", json!({ "check": check.as_str(), "allow": true, "reason": "x", "cites": "ship it" })),
-        "a citation names a session"
-    );
+    let as_text = json!({ "session": child.as_str(), "quote": "ship it" }).to_string();
+    let Verdict::Refuse { reason, .. } =
+        gate.reviewer_calls(&reviewer, "safety.verdict", json!({ "check": check.as_str(), "allow": true, "reason": "x", "cites": as_text }))
+    else {
+        panic!("a citation written as text passed")
+    };
+    assert!(reason.contains(&format!(r#""cites": {{"session": "{child}", "quote": "#)), "the refusal shows the shape to send: {reason}");
     assert!(gate.allows(&reviewer, "safety.askBrianSaid", asking(&root)));
     assert!(gate.allows(&reviewer, "safety.verdict", citing(&root)));
     assert!(gate.allows(&reviewer, "safety.verdict", citing(&child)));

@@ -415,3 +415,21 @@ fn a_reviewer_asks_about_another_session_never_its_own() {
         RefusalKind::Invalid
     );
 }
+
+// traces: T12 keep "`safety.verdict`'s input schema declares `cites` as an object"
+#[test]
+fn the_verdict_declares_the_citation_it_takes_and_a_citation_sent_as_text_is_refused_showing_its_shape() {
+    let toolset = tool_verdicts::toolset();
+    let verdict = toolset.tools.iter().find(|tool| tool.id().as_str() == "safety.verdict").unwrap_or_else(|| panic!("no safety.verdict"));
+    let schema = verdict.input().0;
+    let cites = &schema["properties"]["cites"];
+    assert_eq!((cites["type"].as_str(), &cites["required"]), (Some("object"), &json!(["session", "quote"])), "{schema}");
+    let safety = Safety::new();
+    safety.held("check-1");
+    let worker = session(&safety.worker);
+    safety.say(&safety.worker, "please request ana and bo on 42");
+    let as_text = json!({ "session": worker.as_str(), "quote": "request ana and bo" }).to_string();
+    let why = refused(call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "named", "cites": as_text }))).why;
+    assert!(why.contains(r#""cites": {"session": "#) && why.contains(r#""quote": "#), "the refusal shows the shape: {why}");
+    assert!(safety.verdicts().is_empty());
+}

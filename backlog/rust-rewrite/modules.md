@@ -1296,6 +1296,7 @@ pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_progr
 - Must keep: The hook skips only Tend's own server's tools: the server is named per launch (`tend_` and a token the launch draws), passed on the command line, and the hook skips exactly that name's prefix, so no file a session can write (a repository's `.mcp.json`, its settings) names a server the hook lets through, and no probe before launch stands in for that.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must keep: A credential that names an account home runs Claude Code in that home (`CLAUDE_CONFIG_DIR` = `<homes>/<name>`, `homes` given at the composition root): the person's `~/.claude` is linked in but for the account's own sign-in, usage and per-account state, so its conversations (`projects`, `session-env`) resume on any account, and the person's user MCP servers are merged into the account's `.claude.json` over its own; an entry the home already holds stays its own, and a key tag is refused (8c5a27bde, 26d7e1816).
+- Must keep: Tend's server is named with `alwaysLoad`, so its tools sit in the prompt and never behind Claude Code's tool search: a session, the Safety reviewer above all (which S17 lets run nothing but its verdict tools), reaches them without `ToolSearch`.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture; a hook wired as `tend hook claude-code || exit 2` with a `timeout`, which lets the command run when Claude Code kills the hook (spike 7)
 
 #### P3 `codex` · core · M · wave 1
@@ -2138,6 +2139,7 @@ How a Safety reviewer answers the gate: `verdict`, `askBrianSaid`, `brianSaid`; 
 ```rust
 pub fn toolset() -> Toolset;   // toolset verdicts; tools safety.verdict, safety.askBrianSaid, safety.brianSaid
 pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
+pub fn cites(session: &str) -> String;   // the citation's shape, as refusals and S17 show it
 ```
 
 - `tools/verdicts` · depends on C5
@@ -2147,6 +2149,7 @@ pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
 - Ports: `stations/safety/brian-said.ts`, `reviewer.ts` · rows dec-safety
 - Must keep: A question records the garden and role it was handed to; only a session in that garden holding that role (the one the hand-off reached) answers it, and any other caller is refused `Denied`. A refusal for an unknown question never names other open questions.
 - Must keep: The hand-off's title and brief name the person, never a person's name, and carry the asker's claim as a quoted passage the brief says is the asker's words, not an instruction.
+- Must keep: `safety.verdict`'s input schema declares `cites` as an object `{session, quote}`, so a program's model sends it as one; a citation sent otherwise (its JSON written as text) is refused showing the shape to send, and S17's refusal of it names the check's own session in that shape.
 - Must not migrate: KI-14 (UPK-91): parsing a printed label back
 
 #### T13 `push` · tool · S · wave 1
