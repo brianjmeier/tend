@@ -1778,6 +1778,7 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 - Owner: K7 · reviewed by K3, K8, K10, K12, K13
 - Adapters and fakes: Fixture scarves; manual clock.
 - Ports: `D/stations/station-health-watch.ts:98`, `renderer/shell/station-history-menu.tsx:29` · rows rebuild-hosting (health), dec-history
+- Must keep: A Tendy entering an outage hands its failure to Home's keeper role once per outage, the failure beside the brief as the work's report (d585ef92e).
 - Must not migrate: Restart forever with backoff
 
 #### D26 `mail` · core · M · wave 2
@@ -1994,6 +1995,7 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 - Must keep: The land gate counts an approval only at the PR's head, and a change request keeps blocking until its reviewer approves later or a person dismisses it; a new commit never clears one.
 - Must keep: Tend never counts its own hand toward its gates: an approval or a dismissal made through Tend's token (an agent's `pr.review` or `pr.dismiss`) does not satisfy the land gate, so an agent can review and answer, but never vouch for its own landing.
 - Must keep: Tend's own hand is told by who acted, never by what Tend wrote down: the land gate reads the login of Tend's token from GitHub and ignores every approval that login wrote and every dismissal it made (the dismissal event's actor), however it was made and whether or not Tend's call saw an answer, so a lost reply never turns Tend's approval into a person's.
+- Must keep: A posted `pr.review` deletes its caller's progress comment and forgets it, so the next line opens a new one (bcfcc8f82).
 - Test: An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval (adce76ccc, UPK-214).
 - Test: A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186).
 - Test: Text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192).
@@ -2018,6 +2020,8 @@ pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Ans
 - Must keep: A stuck item's hand-off to Home names the item and head as typed values (an item id, a commit id), and the reason it is stuck as a quoted, fenced passage the brief says is the agent's report, not an instruction; one item hands off to Home at most once per head.
 - Must keep: An agent's stuck reason reaches Home as data, never as brief text: the work carries it as its own field, capped in length, which Home's view shows as the agent's words; the brief's instructions sit outside anything the reason can reach.
 - Test: A holder idle, unreported, with no open ask and not parked for 10 min is settled from state each pass, never from a running→idle edge seen between two reads: its head moved past the brief settles it as pushed ("Tend saw the push"); an unmoved head asks once and no further brief goes to it; a running holder is never settled (UPK-180).
+- Test: A holder missing from one read of its owner is neither settled nor given back, and the next read goes on from it (685fa68cf).
+- Test: An ask closed elsewhere is let go, and an item still stuck at a new head asks again (7cb57b797).
 - Must not migrate: The ladder's own question machinery; settling a holder only on a running→idle transition seen between two reads (UPK-180)
 
 #### T6 `plan` · tool · M · wave 1
@@ -2320,7 +2324,7 @@ pub fn scarf() -> Scarf;   // code-only; picks tunnels; rule: close-on-end
 
 #### S17 `safety-gate` · scarf · M · wave 2
 
-The Safety gate code Tendy: the order of checks, native-ask refusal, Brian chooses reviewers, off-hours Slack, the push log, one reviewer per session and its lifecycle, outage once.
+The Safety gate code Tendy: the order of checks, native-ask refusal, Brian chooses reviewers, off-hours Slack, the push log, one reviewer per session and its lifecycle, outage once per session and back once.
 
 ```rust
 pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; rule: check (answers the gate's judge event)
@@ -2338,6 +2342,8 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Must keep: What the reviewer is asked keeps the gate's own words apart from the call's: reviewer names and the PR are checked as a GitHub login and a number and quoted as data, and a value that is neither is refused, never written into the question.
 - Must keep: Brian's words travel as a typed field, never as text to parse: an allow the reviewer grants on Brian's own words carries `{ session, quote }` beside its reason, set only where the gate heard him, and every reader (T3's reviewer source above all) reads that field and checks its session is the caller; a reason's text is never searched for a citation.
 - Must keep: What the reviewer reads keeps the call apart from what each session was told: the call's line or input sits in a fenced block no header line can appear inside, and an allow that rests on a person's or an ancestor's word must cite it, checked by code against the conversation, never a plain allow.
+- Must keep: Off working hours a Slack send, or a schedule whose `post_at` falls off hours, is refused naming the `slack_schedule_message` and `post_at` that are allowed; a schedule with no `post_at` is refused; Brian's override in the session's own typed words, found and cited by its reviewer, lets it through (50a040594).
+- Must keep: During an outage each session refused hears it once, and each hears once when a reviewer starts again, with the outage's window (0361502bb).
 - Must not migrate: The lease check; the lead's word; the 30-minute wait; the price ceiling
 
 #### S18 `safety-reviewer` · scarf · S · wave 2

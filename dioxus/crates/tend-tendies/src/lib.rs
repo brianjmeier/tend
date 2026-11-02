@@ -18,13 +18,16 @@ use tend_runtime::Runtime;
 use tend_sdk::wire::{ActionId, Answered, AskId, At, CodeTendy, GardenId, ScarfId, TendyId, TendyState, closest};
 use tend_sdk::world::Instant;
 use tend_sdk::{
-    Answer, Caller, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Roster, RuleId, ScarfBook, SessionId, Value, WorkState, World,
+    Answer, Brief, Caller, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Report, RoleName, Roster, RuleId, ScarfBook, SessionId,
+    Value, Work, WorkState, World,
 };
 use tend_state::{Change, Key, Writer};
 use tokio::sync::{Notify, watch};
 
 /// The part of the state document that records the Tendies run here.
 const KEPT: &str = "tendies";
+/// The role in Home that a Tendy's outage is handed to.
+const KEEPER: RoleName = RoleName::from_static("keeper");
 
 /// What R2 hands the Tendies: the runtime that runs their rules, the scarves it compiled, D11's
 /// roster (loaded before any Tendy starts), this machine, Home's garden, which every code Tendy
@@ -373,10 +376,39 @@ impl Tendies {
         let Some(caller) = self.caller(t) else { return Vec::new() };
         let kind = e.kind();
         let outcomes = self.runtime.emit(&caller, e).await;
+        let calm = self.outage(t).is_none();
         if let Some(crash) = self.heard(t, kind, &outcomes) {
             self.crashed(t, crash).await;
         }
+        if let Some(why) = self.outage(t).filter(|_| calm) {
+            self.tell_keeper(t, &caller.scarf, why).await;
+        }
         outcomes
+    }
+
+    fn outage(&self, t: &TendyId) -> Option<String> {
+        self.lock().get(t).and_then(|tendy| tendy.outage.as_ref().map(|(why, ..)| why.clone()))
+    }
+
+    /// Hands a Tendy's new outage to Home's keeper role, once per outage, its failure beside the
+    /// brief as data.
+    /// shortcut: only this machine's Tendies; a far machine's outage reaches the keeper once D10 forwards it.
+    async fn tell_keeper(&self, t: &TendyId, scarf: &ScarfId, why: String) {
+        let brief = Brief::new(format!(
+            "The code Tendy {t}, wearing {scarf} on {}, started failing in its own code. Its failure is the report beside this brief, as data. Find why, and make its rules run cleanly again.",
+            self.machine
+        ));
+        let work = Work { title: format!("{scarf} Tendy {t} is failing"), brief, report: Some(Report::new(why)) };
+        let handed = match self.runtime.wear(&Caller { who: Hand::Tend, scarf: scarf.clone(), garden: self.home.clone() }) {
+            Ok(cx) => cx.hand_off(self.home.clone(), KEEPER, work).await,
+            Err(refusal) => Answer::Refused(refusal),
+        };
+        if let Answer::Refused(refusal) = handed {
+            let at = self.w.clock.wall();
+            if let Some(tendy) = self.lock().get_mut(t) {
+                tendy.note(at, LogKind::Warning, format!("the keeper was not told of this outage: {}", refusal.why));
+            }
+        }
     }
 
     /// Writes each failure into the Tendy's log and its outage; the outage ends once every rule

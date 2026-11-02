@@ -64,6 +64,7 @@ struct Bench {
     writer: Arc<Writer>,
     roster: FakeRoster,
     tendies: Arc<Tendies>,
+    verbs: Arc<FakeVerbs>,
     runner: tokio::task::JoinHandle<()>,
 }
 
@@ -87,13 +88,14 @@ impl Bench {
 
     async fn on(w: FakeWorld, writer: Arc<Writer>, scarves: Vec<Scarf>) -> Bench {
         let roster = FakeRoster::new(Vec::new());
+        let verbs = Arc::new(FakeVerbs::answering(Answer::Done(Done::new("done", true))));
         let ports = Ports {
             admit: Arc::new(FakeAdmit::default()),
             judge: Arc::new(FakeJudge::answering(Verdict::Allow { reason: "fits".to_owned(), by: Hand::Tend, words: None })),
             sessions: Arc::new(FakeLookup::new(roster.clone())),
             words: Arc::new(FakeWords::new(roster.clone())),
             repo: Arc::new(FakeRepo::default()),
-            verbs: Arc::new(FakeVerbs::answering(Answer::Done(Done::new("done", true)))),
+            verbs: verbs.clone(),
         };
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
@@ -103,7 +105,7 @@ impl Bench {
         let running = tendies.clone();
         let runner = tokio::spawn(async move { running.run().await });
         settle().await;
-        Bench { w, writer, roster, tendies, runner }
+        Bench { w, writer, roster, tendies, verbs, runner }
     }
 
     async fn start(&self, scarf: &str) -> TendyId {
@@ -228,6 +230,31 @@ async fn a_failed_run_is_a_warning_row_and_an_outage_counting_failures_never_a_r
     let warnings: Vec<&str> = rows.iter().filter(|row| row.kind == LogKind::Warning).map(|row| row.words.as_str()).collect();
     assert_eq!(warnings.len(), 2, "{rows:?}");
     assert!(warnings.iter().all(|words| words.contains("reclaim") && words.contains("the pool did not answer")), "{warnings:?}");
+}
+
+// traces: D24 keep "A Tendy entering an outage hands its failure to Home's keeper role once per outage"
+#[tokio::test]
+async fn a_tendy_entering_an_outage_hands_its_failure_to_the_keeper_once_per_outage() {
+    let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the pool did not answer".to_owned() });
+    let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
+    bench.start("pantry").await;
+
+    bench.advance(EVERY).await;
+    bench.advance(EVERY).await;
+
+    let handed: Vec<(Hand, String, String, String)> = bench
+        .verbs
+        .asked()
+        .into_iter()
+        .filter_map(|(caller, verb)| match verb {
+            tend_sdk::Verb::HandOff { garden, to, work } => Some((caller.who, garden.to_string(), to.to_string(), work.title)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(handed.len(), 1, "one outage, one hand-off: {handed:?}");
+    let (who, garden, to, title) = &handed[0];
+    assert_eq!((who, garden.as_str(), to.as_str()), (&Hand::Tend, "home", "keeper"));
+    assert!(title.contains("pantry"), "{title}");
 }
 
 #[tokio::test]

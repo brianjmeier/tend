@@ -133,6 +133,8 @@ struct State {
     monitored: BTreeMap<MonitorId, Hand>,
     /// The allow every call runs under, once the test says.
     allowed: Option<Allowed>,
+    /// Why every start is refused, while the test says so.
+    starts_refused: Option<String>,
     record: Record,
 }
 
@@ -247,6 +249,12 @@ impl Garden {
         };
     }
 
+    /// Refuses every start `Unreachable` for `why` until called with `None`, as a garden whose
+    /// models are all out refuses them.
+    pub fn refuse_starts(&self, why: Option<&str>) {
+        lock(&self.grounds.state).starts_refused = why.map(str::to_owned);
+    }
+
     /// The person writes `value` with a field a Tendy drew (`View::Setting`), as Home's settings
     /// write it: `value` at the field's place inside the setting's value now, the person's choice
     /// else its default, and the rest as it was.
@@ -351,6 +359,9 @@ impl Grounds {
     fn start_now(&self, cx: &Cx, scarf: &ScarfId, brief: Brief, once: Option<&str>) -> Answer {
         let by = &cx.caller().who;
         let mut state = lock(&self.state);
+        if let Some(why) = &state.starts_refused {
+            return refused(RefusalKind::Unreachable, why.clone());
+        }
         if let Some(key) = once
             && let Some(first) = state.record.starts.iter().find(|start| &start.by == by && start.once.as_deref() == Some(key))
         {
