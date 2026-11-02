@@ -83,6 +83,7 @@ pub const TABLE: &[(SessionState, EventKind, SessionState)] = &[
     (S::Stalled, E::DaemonStopped, S::StoppedByDaemon),
     (S::HandedOff, E::DaemonStopped, S::StoppedByDaemon),
     (S::StoppedByDaemon, E::Revived, S::Resting),
+    (S::StoppedByDaemon, E::Revived, S::HandedOff),
     (S::StoppedByDaemon, E::TurnStarted, S::Working),
     (S::Resting, E::Ended, S::Archived),
     (S::Working, E::Ended, S::Archived),
@@ -91,14 +92,16 @@ pub const TABLE: &[(SessionState, EventKind, SessionState)] = &[
     (S::StoppedByDaemon, E::Ended, S::Archived),
 ];
 
-/// Where `event` moves a session in `from`, if the table lets it.
-pub(crate) fn next(from: SessionState, event: EventKind) -> Option<SessionState> {
-    TABLE.iter().find(|(at, by, _)| *at == from && *by == event).map(|(.., to)| *to)
+/// Where `event` moves a session in `from`, if the table lets it: of the moves it lets, the one
+/// back to `stopped_from` when there is one, else the first.
+pub(crate) fn next(from: SessionState, event: EventKind, stopped_from: Option<SessionState>) -> Option<SessionState> {
+    let moves = || TABLE.iter().filter(move |(at, by, _)| *at == from && *by == event).map(|(.., to)| *to);
+    moves().find(|to| Some(*to) == stopped_from).or_else(|| moves().next())
 }
 
-/// Where `event` lands a session, whatever state it moves from.
-pub(crate) fn lands(event: EventKind) -> Option<SessionState> {
-    TABLE.iter().find(|(_, by, _)| *by == event).map(|(.., to)| *to)
+/// Whether `event` lands a session on `state`, whatever state it moves from.
+pub(crate) fn lands(event: EventKind, state: SessionState) -> bool {
+    TABLE.iter().any(|(_, by, to)| *by == event && *to == state)
 }
 
 /// The lifecycle diagram, drawn from the table, as `lifecycle.md` holds it.

@@ -4,15 +4,15 @@
 //! phases are the `Parts` D34's handover drives, since every scarf update is a handover and every
 //! handover restarts every agent.
 //!
-//! The revive first marks every session that rested, worked or stalled as stopped by the daemon, in
-//! one pass, and only then are the composed parts served, so mail meeting a session waits for its
-//! revive (D26 holds mail for that state). Then each one is relaunched on its own conversation and
-//! returned to the state its record says it was stopped from: a working or stalled one is told to
-//! continue through D5's delivery like any words (KI-C), and its turn moves it back to working, so
-//! mail held meanwhile queues behind it; a resting one is revived to rest. A handed-off one keeps
-//! its state. A session that cannot relaunch waits stopped, with its reason in the log, and the next
-//! boot returns it to the same state. Once the sessions are back, D24 revives the code Tendies that
-//! ran, as themselves, and keeps the ones the person stopped stopped.
+//! The revive first marks every session that rested, worked, stalled or was handed off as stopped by
+//! the daemon, in one pass, and only then are the composed parts served, so mail meeting a session
+//! waits for its revive (D26 holds mail for that state). Then each one is relaunched on its own
+//! conversation and returned to the state its record says it was stopped from: a working or stalled
+//! one is told to continue through D5's delivery like any words (KI-C), and its turn moves it back to
+//! working, so mail held meanwhile queues behind it; a resting or handed-off one is revived to that
+//! state. A session that cannot relaunch waits stopped, with its reason in the log, and the next boot
+//! returns it to the same state. Once the sessions are back, D24 revives the code Tendies that ran,
+//! as themselves, and keeps the ones the person stopped stopped.
 
 use std::sync::Arc;
 
@@ -125,10 +125,10 @@ async fn revive(phases: &dyn Phases, r: &Revival) -> Revived {
     Revived { sessions }
 }
 
-/// Marks `id` stopped by the daemon when it rested, worked or stalled.
+/// Marks `id` stopped by the daemon when it rested, worked, stalled or was handed off.
 async fn stop(r: &Revival, id: &SessionId) {
     let Some(view) = r.sessions.get(&SessionRef::from(id)) else { return };
-    if matches!(view.state, SessionState::Resting | SessionState::Working | SessionState::Stalled)
+    if matches!(view.state, SessionState::Resting | SessionState::Working | SessionState::Stalled | SessionState::HandedOff)
         && let Err(refused) = r.sessions.apply(id, view.version, Event::DaemonStopped).await
     {
         tracing::warn!(session = id.as_str(), ?refused, "a session was not marked stopped by the daemon");

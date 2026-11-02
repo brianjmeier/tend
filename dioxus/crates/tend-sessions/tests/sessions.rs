@@ -571,6 +571,22 @@ async fn a_session_the_daemon_stopped_has_its_own_state_and_is_never_ended_or_fa
     assert_eq!((bench.view(&id).ending, bench.view(&id).ended), (None, None));
 }
 
+#[tokio::test]
+async fn a_revive_returns_a_session_the_daemon_stopped_to_the_state_it_was_stopped_from() {
+    let bench = Bench::new().await;
+    let (handed, resting) = (in_state(&bench, SessionState::HandedOff).await, in_state(&bench, SessionState::Resting).await);
+
+    for id in [&handed, &resting] {
+        bench.apply(id, Event::DaemonStopped).await.unwrap();
+    }
+    let stopped_from = (bench.view(&handed).stopped_from, bench.view(&resting).stopped_from);
+    let revived = (bench.apply(&handed, Event::Revived).await, bench.apply(&resting, Event::Revived).await);
+
+    assert_eq!(stopped_from, (Some(SessionState::HandedOff), Some(SessionState::Resting)));
+    assert_eq!(revived, (Ok(SessionState::HandedOff), Ok(SessionState::Resting)));
+    assert_eq!((bench.view(&handed).stopped_from, bench.view(&handed).handed_to), (None, Some(RoleName::parse("reviewer").unwrap())));
+}
+
 // traces: D11 not "KI-24: four reclamation paths and per-station sweeps after the fact"
 #[tokio::test]
 async fn an_orphan_worktree_is_freed_by_the_one_sweep_and_a_live_sessions_is_kept() {

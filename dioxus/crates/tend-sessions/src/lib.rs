@@ -418,9 +418,9 @@ impl Sessions {
                 };
             };
             if record.version != read {
-                return Err(if table::lands(kind) == Some(record.state) { Refused::Superseded } else { Refused::Conflict });
+                return Err(if table::lands(kind, record.state) { Refused::Superseded } else { Refused::Conflict });
             }
-            let to = table::next(record.state, kind).ok_or(Refused::Illegal { from: record.state, event: kind })?;
+            let to = table::next(record.state, kind, record.stopped_from).ok_or(Refused::Illegal { from: record.state, event: kind })?;
             record.stopped_from = (to == SessionState::StoppedByDaemon).then_some(record.state);
             record.state = to;
             record.version += 1;
@@ -560,7 +560,7 @@ impl Sessions {
         let archived = self
             .write(|doc| {
                 let mut record = live(doc, id)?.ok_or_else(|| Refused::NoSession(SessionRef::from(id)))?;
-                let to = table::next(record.state, EventKind::Ended).ok_or(Refused::Illegal { from: record.state, event: EventKind::Ended })?;
+                let to = table::next(record.state, EventKind::Ended, None).ok_or(Refused::Illegal { from: record.state, event: EventKind::Ended })?;
                 record.holdings.retain(|held| !freed.contains(&held));
                 record.state = to;
                 record.stopped_from = None;

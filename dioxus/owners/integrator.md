@@ -1130,3 +1130,20 @@ the writer and the Tendies; D32's tests build theirs in `tests/support`. Cards: 
 the record and offers `stop` and `revive`, and depends on D1; D32 says it calls `revive`.
 Gates (whole workspace): fmt, clippy, test (3071 passed, 0 failed, 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability D24 D32. All pass. Not wired into R2.
+
+## Step 4 follow-up, item 5: a revive returns a handed-off session to `stopped_from` (D11, D32)
+
+K8's open item from land:K8:1, as K7 offered. D11's table gains `(StoppedByDaemon, Revived,
+HandedOff)`, and `apply` takes, of the moves the table lets, the one back to the record's
+`stopped_from` (else the first), so `Revived` returns a session to resting or handed off as it was
+stopped from; the superseded check asks whether any row lands the event on the state read.
+`lifecycle.md` gains the row. D32 now marks handed-off sessions stopped by the daemon too, so mail
+meeting one before its relaunch waits (`Wait::Reviving`) instead of being refused `Unreachable`, and
+its revive returns it handed off. Tests first: D11's
+`a_revive_returns_a_session_the_daemon_stopped_to_the_state_it_was_stopped_from`, D32's
+`mail_that_reaches_a_handed_off_session_before_its_relaunch_waits_for_it_and_reaches_it_once_it_is_back`
+(both failed first, the second as K8 described). D11's card names `stopped_from` beside the states.
+Gates (whole workspace): fmt, clippy, test (3073 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability D11 D32. All pass. Mutants: D11 is size L;
+`cargo mutants --in-diff` over tend-sessions (tested by tend-sessions and tend-boot) finds 14: 11
+caught, 3 unviable, none missed.

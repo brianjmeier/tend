@@ -22,6 +22,7 @@ stateDiagram-v2
     Stalled --> StoppedByDaemon: DaemonStopped
     HandedOff --> StoppedByDaemon: DaemonStopped
     StoppedByDaemon --> Resting: Revived
+    StoppedByDaemon --> HandedOff: Revived
     StoppedByDaemon --> Working: TurnStarted
     Resting --> Archived: Ended
     Working --> Archived: Ended

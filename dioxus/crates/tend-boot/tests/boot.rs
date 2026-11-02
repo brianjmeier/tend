@@ -487,3 +487,23 @@ async fn after_a_handover_the_code_tendies_that_ran_run_again_as_themselves_and_
 fn code_scarves() -> Vec<tend_sdk::Scarf> {
     ["pantry", "gate"].into_iter().map(|name| tend_sdk::Scarf { code_only: true, ..tend_sdk::testing::fixture::scarf(name, &[], Vec::new()) }).collect()
 }
+
+#[tokio::test]
+async fn mail_that_reaches_a_handed_off_session_before_its_relaunch_waits_for_it_and_reaches_it_once_it_is_back() {
+    let at = install();
+    let ids = at.ended_with(&[SessionState::HandedOff, SessionState::Resting]).await;
+    let [handed, sender] = [&ids[0], &ids[1]];
+    let programs = with_programs(&at.fw, &ids);
+    let go = programs.hold(handed);
+    let newcomer = Newcomer::new(&at, Health::Passing, programs);
+    let booting = tokio::spawn(boot(BootParts { phases: newcomer.clone(), writer: at.writer(), socket: at.socket() }));
+    assert!(settled(|| newcomer.composed.get().is_some()).await, "the mail goes the moment the daemon serves");
+
+    let answer = newcomer.composed.get().unwrap().mail.send(Hand::Session(sender.clone()), handed.clone(), Message::new("after the swap")).await;
+    let _go = go.send(());
+    booting.await.unwrap().unwrap();
+
+    assert!(matches!(answer, Answer::Queued(_)), "mail to a handed-off session waiting on its relaunch waits, got {answer:?}");
+    assert!(settled(|| newcomer.programs.told(handed).len() == 1).await, "told: {:?}", newcomer.programs.told(handed));
+    assert!(newcomer.programs.told(handed)[0].contains("after the swap"), "it reads the mail once it is back, and nothing tells it to continue");
+}
