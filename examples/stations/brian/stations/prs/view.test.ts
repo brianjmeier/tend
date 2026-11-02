@@ -156,24 +156,24 @@ const leasedTo = (lease: PullRequest["lease"]): PullRequest => {
 }
 
 test("a row held by the PRs station carries the station as its lease holder", () => {
-  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [], idleSince: null }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [], idleSince: null })
+  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [], idleSince: null, chain: "none" }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [], idleSince: null })
 })
 
 test("a row held by a session carries the session's id and name", () => {
-  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null })
+  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null, chain: "none" }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: null })
 })
 
 test("a row held by a resting session carries when it came to rest", () => {
-  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW })
+  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW, chain: "none" }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [], idleSince: NOW })
 })
 
 test("a row whose lease no one holds carries a free lease", () => {
-  expect(render(leasedTo({ holder: null, asks: [], idleSince: null }), emptyLedger()).lease).toEqual({ holder: null, asks: [], idleSince: null })
+  expect(render(leasedTo({ holder: null, asks: [], idleSince: null, chain: "none" }), emptyLedger()).lease).toEqual({ holder: null, asks: [], idleSince: null })
 })
 
 test("a row with an open ask carries the asker and its why", () => {
   const ask = { pr: 3997, by: { kind: "session" as const, id: "sess-2", name: "plucky-vole" }, why: "push Pack 3", at: NOW }
-  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [ask], idleSince: null }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }], idleSince: null })
+  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [ask], idleSince: null, chain: "none" }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }], idleSince: null })
 })
 
 test("a row with no lease carries none", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { bannerOf, BANNER_END, BANNER_START, judgedOf, lifecycleOf, NO_RULES, parseRule, rulesRefusalOf, statusOf, withBanner, withRules, type RuleBook, type RuleFacts } from "./merge-rules";
+import { bannerOf, BANNER_END, BANNER_START, chainOf, isRuleBook, judgedOf, lifecycleOf, NO_RULES, parseRule, ruleBookOf, rulesRefusalOf, statusOf, withBanner, withRules, type RuleBook, type RuleFacts } from "./merge-rules";
 
 const HEAD = "b".repeat(40);
 const OLD = "a".repeat(40);
@@ -118,5 +118,18 @@ describe("the commit status and the refusal", () => {
 		expect(rulesRefusalOf(4101, { ...book, unmet: [] }, HEAD)).toBeNull();
 		expect(rulesRefusalOf(4101, { ...book, unmet: [] }, OLD)).toContain("a preview round passed at this head");
 		expect(rulesRefusalOf(4101, NO_RULES, HEAD)).toBeNull();
+	});
+});
+
+describe("a chain of after: rules", () => {
+	test("a PR is in a chain when it carries an after: rule or when another PR's after: rule names it", () => {
+		const leases = [{ pr: 4102, rules: ruled(["after: #4101"]) }, { pr: 4103, rules: ruled(["after: #4102", "preview"]) }, { pr: 4200, rules: ruled(["preview"]) }, { pr: 4300, rules: NO_RULES }];
+		expect([...chainOf(leases)].sort()).toEqual([4101, 4102, 4103]);
+	});
+
+	test("a lease book written before chains reads with the chain running", () => {
+		const { chain: _chain, ...stored } = ruled(["after: #4101"]);
+		expect(isRuleBook(stored)).toBe(true);
+		expect(ruleBookOf(stored).chain).toBe("runs");
 	});
 });

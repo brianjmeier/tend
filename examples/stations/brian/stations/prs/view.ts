@@ -236,6 +236,9 @@ const isJudgingEjection: Holds = (pr) => isRunning(pr.memory.sessions.verdict)
 const isReadingApprovals: Holds = (pr) => isRunning(pr.memory.sessions.followups)
 const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isAuthor(pr, me)
 const canLand: Holds        = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
+const isLandedAtHead = (pr: PullRequest) => pr.memory.landing !== null && pr.memory.landing.land && pr.memory.landing.heldFor.length === 0 && pr.memory.landing.stamp === pr.gh.head
+const isChainArming: Holds  = (pr, me) => canLand(pr, me) && (pr.lease?.chain === "runs" || pr.lease?.chain === "armed") && isLandedAtHead(pr)
+const isChainArmed: Holds   = (pr, me) => isAuthor(pr, me) && pr.gh.isAutoMergeOn && pr.lease?.chain === "armed"
 const isTheirsToReview: Holds = (pr, me) => !isAuthor(pr, me) && isOpenForReview(pr, me) && isUnreviewedAtHead(pr, me)
 const needsManualReview = (pr: PullRequest) => pr.memory.mode === "off" || pr.gh.isAdr
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && isAsked(pr, me)
@@ -374,7 +377,9 @@ export const SITUATIONS = prs.table<Situation>([
   row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none", null)),
   row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none", null)),
   row("Left to you", [on("isLeftToYou", "not a fix left to you", isLeftToYou), owesFix], "needsYou", "fix", "needs", saysNext),
+  row("Ready to land, the chain arms it", [on("isChainArming", "not a landable PR its chain arms", isChainArming)], "ready", null, "working", says(() => "ready — the chain arms it", "ok", "land")),
   row("Ready to land", [on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
+  row("Armed by the chain", [on("isChainArmed", "auto merge not armed by the chain rule", isChainArmed)], "yours", null, "working", says(() => "auto merge on · armed by the chain rule", "ok", "land")),
   row("Pushed", [on("hasFixLanded", "no fix landed at this head", hasFixLanded)], "landed", null, "resting", says((pr) => landedHeadline("Pushed, waiting on review", pr), "ok", null)),
   row("Self-reviewed", [on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Self-reviewed, waiting on review", pr), "ok", null)),
   row("Landing", [on("isOnItsWay", "not queued, or auto merge waits on something", (pr) => isOnItsWay(pr.gh)), ruled(isMine)], "yours", null, "working", saysNext),

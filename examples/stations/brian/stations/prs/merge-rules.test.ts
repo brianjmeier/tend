@@ -155,3 +155,96 @@ test("rules set while a pass judged the old ones stay unmet once the pass writes
 	expect(written.unmet).toContain("merges after #4107");
 	expect(rulesHoldOf(withKept(book, 4101, judged, kept), 4101, "merge", headOf(4101))).toContain("merges after #4107");
 });
+
+describe("a chain of after: rules runs itself", () => {
+	const landable = (number: number, branch: string, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "green", isDraft: false, branch, isApproved: true, recordedReviews: approvedAt(headOf(number)), remembered: { selfReviewedAtHead: true, landing: { by: "self-review", land: true, why: "clean" } }, ...over });
+	const head = (over: Partial<WorldPull> = {}) => landable(4101, "brian/guest-saml-1", over);
+	const next = (over: Partial<WorldPull> = {}) => landable(4102, "brian/guest-saml-2", over);
+	const armed = (tend: Tend, pr: number) => tend.happened.filter((event) => event.kind === "autoMerge" && event.pr === pr && event.on).length;
+	const chained = async (prs: WorldPull[]) => {
+		const tend = await standing({ prs });
+		await tend.press.mergeRules(4102, ["after: #4101"]);
+		return tend;
+	};
+	const row = (tend: Tend, pr: number) => tend.seen().find((seen) => seen.number === pr)!;
+	const approvalsRead = async (tend: Tend, pr: number) => {
+		await tend.reports.followups("sess-1", { pr, followups: [] });
+		await tend.tick();
+	};
+
+	test("the head of a chain, once landable, is armed on the next pass, and the feed and its row say the chain rule armed it", async () => {
+		const tend = await chained([head(), next()]);
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(1);
+		expect((await fedWhat(tend)).at(-1)).toBe("auto-merge on, armed by Brian's chain rule");
+		await approvalsRead(tend, 4101);
+		expect(row(tend, 4101).headline).toBe("auto merge on · armed by the chain rule");
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(1);
+	});
+
+	test("a later PR stays unarmed while its after: PR is open, then arms once that PR merges and it is landable", async () => {
+		const tend = await chained([head(), next()]);
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend, 4102)).toBe(0);
+		tend.github(4101, { isMerged: true });
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend, 4102)).toBe(1);
+	});
+
+	test("a chain PR whose CI is red, or that has no approval at its head, is not armed", async () => {
+		const red = await chained([head({ ci: "failing" }), next()]);
+		await red.tick();
+		await red.tick();
+		expect(armed(red, 4101)).toBe(0);
+		const unapproved = await chained([head({ isApproved: false, recordedReviews: [] }), next()]);
+		await unapproved.tick();
+		await unapproved.tick();
+		expect(armed(unapproved, 4101)).toBe(0);
+	});
+
+	test("after Brian turns auto-merge off, or presses Draft, the PR is not armed again until his Merge press", async () => {
+		const tend = await chained([head(), next()]);
+		await tend.tick();
+		await tend.press.autoMerge(4101, false);
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(1);
+		await tend.press.autoMerge(4101, true);
+		expect(armed(tend, 4101)).toBe(2);
+		await tend.press.setDraft(4101, true);
+		await tend.press.setDraft(4101, false);
+		await tend.tick();
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(2);
+	});
+
+	test("an agent turning auto-merge off does not hold the chain", async () => {
+		const tend = await chained([head(), next()]);
+		await tend.tick();
+		await tend.press.autoMerge(4101, false, { kind: "session", id: "sess-yak" });
+		await tend.tick();
+		expect(armed(tend, 4101)).toBe(2);
+	});
+
+	test("while the station's arm has not gone through, the Ready to merge row says the chain arms it instead of a press", async () => {
+		const tend = await chained([head(), next()]);
+		tend.githubRefusesAutoMergeOnce("GitHub is unavailable");
+		await tend.tick();
+		tend.githubRefusesAutoMergeOnce("GitHub is unavailable");
+		await approvalsRead(tend, 4101);
+		expect(armed(tend, 4101)).toBe(0);
+		expect(row(tend, 4101)).toMatchObject({ plate: "ready", headline: "ready — the chain arms it", press: null });
+	});
+
+	test("a PR with no rules and named by none is never armed", async () => {
+		const tend = await standing({ prs: [head(), next()] });
+		await tend.tick();
+		await tend.tick();
+		expect([armed(tend, 4101), armed(tend, 4102)]).toEqual([0, 0]);
+		await approvalsRead(tend, 4101);
+		expect(row(tend, 4101)).toMatchObject({ headline: "ready — turn auto merge on", press: "Merge" });
+	});
+});

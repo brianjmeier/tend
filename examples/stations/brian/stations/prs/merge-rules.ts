@@ -1,7 +1,7 @@
-import type { GitHubFacts } from "./facts";
+import { isReadyToLand, type GitHubFacts } from "./facts";
 import type { Io } from "./lanes";
 import { messageOf } from "./lib/errors";
-import { bannerOf, hasRules, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, statusOf, unmetOf, withBanner, withProof, withRules, type Judged, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "./lib/merge-rules";
+import { bannerOf, CHAIN_ARMED, chainOf, hasRules, isChainArmable, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, statusOf, unmetOf, withBanner, withProof, withRules, type Judged, type ChainMark, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "./lib/merge-rules";
 import { leaseOf, type Actor, type FeedEntry, type Lease, type LeaseBook } from "./lib/pr-leases";
 
 type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge" | "body" | "setStatus">;
@@ -67,7 +67,7 @@ const keptOne = async (io: Io, unguarded: Unguarded, lease: Lease, gh: GitHubFac
 			kept = { ...kept, status: { head: gh.head, ...status } };
 		} catch (error) { console.warn(`[prs] could not post #${gh.number}'s merge rules status: ${messageOf(error)}`); }
 	}
-	return { kept: judged.length === 0 && kept.status?.state === "success" && !kept.drafted && !kept.requeue ? NO_RULES : kept, wrote };
+	return { kept: judged.length === 0 && kept.status?.state === "success" && !kept.drafted && !kept.requeue ? { ...NO_RULES, chain: kept.chain } : kept, wrote };
 };
 
 export const withKept = (book: LeaseBook, pr: number, judged: RuleBook, kept: RuleBook): LeaseBook => ({
@@ -75,7 +75,8 @@ export const withKept = (book: LeaseBook, pr: number, judged: RuleBook, kept: Ru
 	leases: book.leases.map((lease) => {
 		if (lease.pr !== pr) return lease;
 		const isSame = JSON.stringify([lease.rules.rules, lease.rules.proofs]) === JSON.stringify([judged.rules, judged.proofs]);
-		return { ...lease, rules: isSame ? kept : { ...kept, rules: lease.rules.rules, proofs: lease.rules.proofs, unmet: [...new Set([...kept.unmet, ...lease.rules.unmet])], judgedAt: null } };
+		const { chain } = lease.rules;
+		return { ...lease, rules: isSame ? { ...kept, chain } : { ...kept, chain, rules: lease.rules.rules, proofs: lease.rules.proofs, unmet: [...new Set([...kept.unmet, ...lease.rules.unmet])], judgedAt: null } };
 	}),
 });
 
@@ -101,6 +102,36 @@ export const keepRules = async (io: Io, unguarded: Unguarded, open: readonly Git
 export const withWrote = (gh: GitHubFacts, wrote: ReadonlyMap<number, Wrote>): GitHubFacts => {
 	const after = wrote.get(gh.number);
 	return after === undefined ? gh : { ...gh, ...after };
+};
+
+const withChainMark = (book: LeaseBook, pr: number, chain: ChainMark): LeaseBook => ({ version: 1, leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, rules: { ...lease.rules, chain } } : lease)) });
+export const markChain = (io: Io, pr: number, chain: ChainMark): Promise<void> =>
+	io.leases.mutate((book) => ({ book: chain === "held" && !chainOf(book.leases).has(pr) ? book : withChainMark(book, pr, chain), result: undefined }));
+
+const isLandableInChain = (gh: GitHubFacts) => isReadyToLand(gh) && !gh.isQueued && gh.approvals.some((approval) => approval.head === gh.head);
+export const armChains = async (io: Io, open: readonly GitHubFacts[], isLanded: (gh: GitHubFacts) => boolean, arm: (pr: number) => Promise<void>): Promise<{ book: LeaseBook; armed: ReadonlySet<number> }> => {
+	const { leases } = io;
+	const book = await leases.book();
+	const chain = chainOf(book.leases);
+	const armed = new Set<number>();
+	for (const lease of book.leases) {
+		if (!chain.has(lease.pr)) {
+			if (lease.rules.chain !== "runs") await markChain(io, lease.pr, "runs");
+			continue;
+		}
+		const gh = open.find((pr) => pr.number === lease.pr);
+		if (gh === undefined || gh.isMerged || lease.gates.length > 0) continue;
+		if (!isChainArmable(lease.rules, { isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, isLandable: isLandableInChain(gh) && isLanded(gh) })) continue;
+		try { await arm(lease.pr); }
+		catch (error) {
+			console.warn(`[prs] could not arm #${lease.pr} for its chain: ${messageOf(error)}`);
+			continue;
+		}
+		armed.add(lease.pr);
+		await markChain(io, lease.pr, "armed");
+		await leases.feed(lease.project, [{ pr: lease.pr, at: iso(io.now()), by: leases.station, what: `auto-merge on, ${CHAIN_ARMED}`, fromHead: gh.head, toHead: gh.head, newWork: false }]);
+	}
+	return { book: await leases.book(), armed };
 };
 
 const byOf = (actor: Actor): string => (actor.kind === "session" ? actor.id : actor.kind === "brian" ? "brian" : "prs");

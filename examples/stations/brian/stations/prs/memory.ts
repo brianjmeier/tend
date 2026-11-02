@@ -68,7 +68,8 @@ export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest
 
 import type { Gate, HeldElsewhere, Holder } from "./lib/pr-leases"
 import type { LeaseAsk } from "./lib/pr-keeper"
-export type PrLease = { holder: Holder | null; asks: readonly LeaseAsk[]; idleSince: string | null }
+import type { ChainMark } from "./lib/merge-rules"
+export type PrLease = { holder: Holder | null; asks: readonly LeaseAsk[]; idleSince: string | null; chain: ChainMark | "none" }
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

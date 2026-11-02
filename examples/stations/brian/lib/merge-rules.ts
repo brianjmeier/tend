@@ -4,6 +4,7 @@ export type MergeRule = ({ kind: "after"; pr: number } | { kind: "preview" } | {
 export type ProofKind = "preview" | "testRecord";
 export type Proof = { kind: ProofKind; head: string; link: string; by: string; at: string };
 export type StatusState = "pending" | "success";
+export type ChainMark = "runs" | "armed" | "held";
 export type RuleBook = {
 	rules: MergeRule[];
 	proofs: Proof[];
@@ -13,8 +14,9 @@ export type RuleBook = {
 	requeue: boolean;
 	notice: string | null;
 	status: { head: string; state: StatusState; description: string } | null;
+	chain: ChainMark;
 };
-export const NO_RULES: RuleBook = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, notice: null, status: null };
+export const NO_RULES: RuleBook = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, notice: null, status: null, chain: "runs" };
 
 export type Predecessor = { state: "open" } | { state: "merged"; head: string } | { state: "closed" } | { state: "unknown" };
 export type RuleFacts = { head: string; approvedBy: readonly string[]; isApproved: boolean; predecessorOf: (pr: number) => Predecessor };
@@ -172,6 +174,15 @@ export const isHeldDraft = (book: RuleBook): boolean => book.drafted && book.unm
 export const hasRules = (book: RuleBook): boolean => book.rules.length > 0 || book.status !== null || book.drafted || book.requeue;
 export const readRules = (book: RuleBook) => ({ rules: book.rules.map((rule) => ({ rule: unmetWordsOf(rule), setBy: rule.setBy })), unmet: book.unmet, proofs: book.proofs, notice: book.notice });
 
+export const CHAIN_ARMED = "armed by Brian's chain rule";
+export const chainOf = (leases: readonly { pr: number; rules: RuleBook }[]): ReadonlySet<number> => {
+	const chain = new Set<number>();
+	for (const lease of leases) for (const rule of lease.rules.rules) if (rule.kind === "after") chain.add(lease.pr).add(rule.pr);
+	return chain;
+};
+export type ChainPr = { isDraft: boolean; isAutoMergeOn: boolean; isLandable: boolean };
+export const isChainArmable = (book: RuleBook, pr: ChainPr): boolean => book.chain !== "held" && book.unmet.length === 0 && !pr.isDraft && !pr.isAutoMergeOn && pr.isLandable;
+
 const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
 const isRule = (value: unknown): value is MergeRule => {
 	if (!isRecord(value) || !isWord(value.setBy)) return false;
@@ -182,7 +193,10 @@ const isRule = (value: unknown): value is MergeRule => {
 };
 const isProof = (value: unknown): value is Proof => isRecord(value) && (value.kind === "preview" || value.kind === "testRecord") && isWord(value.head) && isWord(value.link) && isWord(value.by) && isWord(value.at);
 const isStatus = (value: unknown): value is NonNullable<RuleBook["status"]> => isRecord(value) && isWord(value.head) && (value.state === "pending" || value.state === "success") && typeof value.description === "string";
-export const isRuleBook = (value: unknown): value is RuleBook =>
+export type StoredRuleBook = Omit<RuleBook, "chain"> & { chain?: ChainMark };
+export const ruleBookOf = (stored: StoredRuleBook): RuleBook => ({ ...stored, chain: stored.chain ?? "runs" });
+export const isRuleBook = (value: unknown): value is StoredRuleBook =>
 	isRecord(value) && Array.isArray(value.rules) && value.rules.every(isRule) && Array.isArray(value.proofs) && value.proofs.every(isProof) &&
 	Array.isArray(value.unmet) && value.unmet.every((each) => typeof each === "string") && (value.judgedAt === null || isWord(value.judgedAt)) &&
-	typeof value.drafted === "boolean" && typeof value.requeue === "boolean" && (value.notice === null || typeof value.notice === "string") && (value.status === null || isStatus(value.status));
+	typeof value.drafted === "boolean" && typeof value.requeue === "boolean" && (value.notice === null || typeof value.notice === "string") && (value.status === null || isStatus(value.status)) &&
+	(value.chain === undefined || value.chain === "runs" || value.chain === "armed" || value.chain === "held");

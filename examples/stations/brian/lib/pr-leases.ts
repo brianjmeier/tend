@@ -1,6 +1,6 @@
 import { isRecord } from "./decode";
 import { readJsonLines } from "./json-lines";
-import { isRuleBook, NO_RULES, type RuleBook } from "./merge-rules";
+import { isRuleBook, NO_RULES, ruleBookOf, type RuleBook, type StoredRuleBook } from "./merge-rules";
 import { restacksOf, restackTold } from "./pr-restacks";
 import { requestIdFrom } from "./request-id";
 
@@ -42,7 +42,7 @@ const isPending = (value: unknown): value is PendingWrite =>
 const isReleased = (value: unknown): value is Released => isRecord(value) && isWord(value.sessionId) && isWord(value.at);
 const isKept = (value: unknown): value is Kept => isRecord(value) && isWord(value.since) && (value.asked === null || isWord(value.asked));
 const isHold = (value: unknown): value is Hold => isRecord(value) && value.by === "brian" && isWord(value.at);
-type StoredLease = Omit<Lease, "released" | "woke" | "rules" | "kept" | "hold"> & { released?: Released[]; woke?: string | null; rules?: RuleBook; kept?: Kept | null; hold?: Hold | null };
+type StoredLease = Omit<Lease, "released" | "woke" | "rules" | "kept" | "hold"> & { released?: Released[]; woke?: string | null; rules?: StoredRuleBook; kept?: Kept | null; hold?: Hold | null };
 const isLease = (value: unknown): value is StoredLease =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
 	isWord(value.since) && isWord(value.head) && isWord(value.headAt) &&
@@ -58,7 +58,7 @@ export const decodeLeaseBook = (text: string | null): LeaseBook => {
 	if (text === null) return EMPTY_BOOK;
 	const parsed = JSON.parse(text) as unknown;
 	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Pull Requests starts a fresh one.");
-	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, rules: lease.rules ?? NO_RULES, released: lease.released ?? [], woke: lease.woke ?? null, kept: lease.kept ?? null, hold: lease.hold ?? null })) };
+	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, rules: lease.rules === undefined ? NO_RULES : ruleBookOf(lease.rules), released: lease.released ?? [], woke: lease.woke ?? null, kept: lease.kept ?? null, hold: lease.hold ?? null })) };
 };
 export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
 

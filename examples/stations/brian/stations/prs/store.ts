@@ -5,8 +5,8 @@ import { builtTicketsOf, filedAsOfTickets, PR_REF_KIND, projectIn, projectIndexO
 import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type HolderLives, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
-import { keepRules, mergeRuleActions, withWrote } from "./merge-rules"
-import { isHeldDraft, MERGE_RULES_CHECK, type Predecessor } from "./lib/merge-rules"
+import { armChains, keepRules, markChain, mergeRuleActions, withWrote } from "./merge-rules"
+import { chainOf, isHeldDraft, MERGE_RULES_CHECK, type Predecessor } from "./lib/merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
@@ -152,11 +152,12 @@ const elsewhereOf = (held: HeldElsewhere | undefined, memory: Memory): HeldElsew
 export type Leased = { gates: readonly Gate[]; lease: PrLease | null }
 const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: HolderLives) => {
   const states = leaseStatesOf(book, lives)
+  const chain = chainOf(book.leases)
   return (pr: number): Leased => {
     const lease = leaseOf(book, pr)
     if (lease === null) return { gates: [], lease: null }
     const held: Gate[] = isHeldDraft(lease.rules) ? [{ name: "merge rules", until: { kind: "check", name: MERGE_RULES_CHECK }, setBy: "prs", at: lease.headAt }] : []
-    return { gates: [...lease.gates, ...held], lease: { holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null } }
+    return { gates: [...lease.gates, ...held], lease: { holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none" } }
   }
 }
 
@@ -1013,10 +1014,12 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
     const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) }))))
     const ruled = await watch.step("the merge rules", () => keepRules(io, unguarded.github, facts.filter((gh) => !gh.isMerged), predecessorOf, null))
-    leaseBook = ruled.book
+    const wrote = facts.map((gh) => withWrote(gh, ruled.wrote))
+    const chained = await watch.step("the merge-rule chains", () => armChains(io, wrote, isLandedAtHead, (n) => autoMergeWrite(n, true)))
+    leaseBook = chained.book
     leaseLives = reconciled.lives
     leaseKeepers = await watch.step("the lease keepers read", () => io.leases.keepers())
-    return facts.map((gh) => withWrote(gh, ruled.wrote))
+    return wrote.map((gh) => (chained.armed.has(gh.number) ? { ...gh, isAutoMergeOn: true } : gh))
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readLeased,
@@ -1748,10 +1751,25 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     return pr
   }
 
+  const autoMergeWrite = async (n: number, on: boolean) => {
+    await io.github.autoMerge(n, on, on ? dropped.get(n)?.method ?? null : null).catch(async (error: unknown) => {
+      if (on) await scopeRefused(n, "auto-merge", error)
+      throw error
+    })
+    if (on) await autoMergeRestored(n)
+    if (on) await scopeCleared(n)
+    core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isAutoMergeOn: on } }))
+    core.quicken()
+  }
+  const isLandedAtHead = (gh: GitHubFacts) => {
+    const landing = core.memoryOf(gh.number).landing
+    return landing !== null && landing.land && landing.heldFor.length === 0 && landing.stamp === gh.head
+  }
   const setDraft = async (n: number, draft: boolean) => {
     ownOpen(n, "change between draft and ready", "Only your pull requests can be changed between draft and ready here.")
     if (!io.github.setDraft) throw new Error("Changing draft status is unavailable in this station's GitHub connection.")
     await io.github.setDraft(n, draft)
+    if (draft && io.leases.actor()?.kind === "brian") await markChain(io, n, "held")
     core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: draft } }))
     core.quicken()
   }
@@ -1893,14 +1911,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     post,
     setDraft,
     autoMerge: async (n: number, on: boolean) => {
-      await io.github.autoMerge(n, on, on ? dropped.get(n)?.method ?? null : null).catch(async (error: unknown) => {
-        if (on) await scopeRefused(n, "auto-merge", error)
-        throw error
-      })
-      if (on) await autoMergeRestored(n)
-      if (on) await scopeCleared(n)
-      core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isAutoMergeOn: on } }))
-      core.quicken()
+      await autoMergeWrite(n, on)
+      if (io.leases.actor()?.kind === "brian") await markChain(io, n, on ? "runs" : "held")
     },
     close: async (n: number) => {
       ownOpen(n, "close", "Only your pull requests are closed here.")
