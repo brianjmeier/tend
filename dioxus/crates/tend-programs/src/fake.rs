@@ -59,6 +59,10 @@ impl FakeProgram {
     /// Where this program's own setup puts Tend's tools.
     pub const TOOLS_AT: &str = "the tools named `tend__<name>`";
 
+    /// The file in its launch folder each launch writes the guidance it reads into, as a real
+    /// program's port writes what its program reads at launch.
+    pub const GUIDANCE: &str = "guidance.md";
+
     /// Runs its hook through `world`'s processes.
     pub fn new(name: ProgramName, can: Capabilities, world: World) -> FakeProgram {
         FakeProgram {
@@ -156,7 +160,14 @@ impl Program for FakeProgram {
     }
 
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
-        ready(self.start(plan)).boxed()
+        async move {
+            let unwritten = |error: std::io::Error| LaunchRefusal::Missing(format!("{} was not written: {error}", plan.folder.display()));
+            self.world.files.create_dir_all(&plan.folder).await.map_err(unwritten)?;
+            let guidance = plan.guidance.render(Self::TOOLS_AT);
+            self.world.files.write_atomic(&plan.folder.join(Self::GUIDANCE), guidance.into()).await.map_err(unwritten)?;
+            self.start(plan)
+        }
+        .boxed()
     }
 
     /// A message of this program is one event as JSON; anything else says nothing.

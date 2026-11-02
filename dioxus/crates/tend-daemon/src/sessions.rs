@@ -11,15 +11,17 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
-use tend_programs::{Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Route, Running, Skill, SkillName, TurnEvent, TurnEvents};
+use tend_boot::{CONTINUE, Relaunch};
+use tend_programs::{Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents};
 use tend_sdk::{Answer, Brief, Caller, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
-use tend_sessions::{EndReason, Ended, Refused, SpawnSpec};
+use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec};
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
     SessionsAbortInput, SessionsAwaitInput, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery,
-    SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SessionsTranscriptInputRead, SpawnAnswer,
+    SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput,
+    SessionsTranscriptInputRead, SpawnAnswer,
 };
 use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState, closest};
 use tend_world::{Install, MachineId, World};
@@ -30,7 +32,7 @@ use crate::{Parts, unwired};
 /// Where the helper reads the session it speaks for.
 const CREDENTIAL: &str = "TEND_SESSION_TOKEN";
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -55,8 +57,6 @@ pub(crate) struct Sessions {
     helper: PathBuf,
     socket: PathBuf,
     cwd: PathBuf,
-    /// Each session's launch files, in a folder of its own.
-    launches: PathBuf,
     conversations: Conversations,
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
@@ -65,7 +65,14 @@ pub(crate) struct Sessions {
 }
 
 impl Sessions {
-    pub(crate) fn new(w: World, install: &Install, parts: &Parts, conversations: Conversations, records: Arc<tend_sessions::Sessions>) -> Arc<Sessions> {
+    pub(crate) fn new(
+        w: World,
+        install: &Install,
+        parts: &Parts,
+        conversations: Conversations,
+        records: Arc<tend_sessions::Sessions>,
+        board: watch::Sender<Snapshot>,
+    ) -> Arc<Sessions> {
         let events = conversations.subscribe();
         let sessions = Arc::new(Sessions {
             world: w,
@@ -76,11 +83,10 @@ impl Sessions {
             helper: parts.helper.clone(),
             socket: install.socket.clone(),
             cwd: install.data_dir.clone(),
-            launches: install.data_dir.join("launches"),
             conversations,
             records,
             live: Mutex::default(),
-            board: watch::Sender::new(Snapshot { revision: 0, stations: json!([]) }),
+            board,
         });
         tokio::spawn(follow(Arc::downgrade(&sessions), events));
         sessions
@@ -189,12 +195,40 @@ impl Sessions {
     }
 
     /// The person moves a session to the station that wears `station_id`: D11 records the scarf, so
-    /// its next tool list and every call it makes after are that scarf's.
-    /// shortcut: the move changes the scarf only; its words to the session go once D5 delivers a
-    /// move (KI-C), and a move to another garden once a station names its garden.
+    /// its next tool list and every call it makes after are that scarf's, and its words go through
+    /// D5 like any words, after a running turn (KI-C); a resting session reads none.
+    /// shortcut: a move to another garden waits on a station naming its garden.
     pub(crate) async fn move_to(&self, input: SessionsMoveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(Refusal::from)?;
+        if let Ok(turns) = self.turns(id.as_str()) {
+            let words = format!("The person moved you to the {} station.", input.station_id);
+            prompted(turns.deliver(Delivery { words, from: Hand::Tend, when: When::Queue }).await)?;
+        }
+        Ok(Empty {})
+    }
+
+    /// The person rests a session: its running turn stops and its program ends, and its record and
+    /// conversation stay for a revive.
+    pub(crate) async fn rest(&self, input: SessionsRestInput) -> Result<Empty, Refusal> {
+        let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
+        self.turns(id.as_str())?.stop(Hand::Person).await;
+        self.close(&id);
+        Ok(Empty {})
+    }
+
+    /// The person revives a resting session: its program launches again on its conversation, from
+    /// its record, and `continue` tells it to carry on.
+    /// shortcut: `refresh` and `expectedInputRevision` are not read, until D5 counts input revisions.
+    pub(crate) async fn revive(&self, input: SessionsReviveInput) -> Result<Empty, Refusal> {
+        let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
+        if lock(&self.live).contains_key(&id) {
+            return Err(invalid(format!("{id} is not resting; nothing to revive")));
+        }
+        self.relaunch(&id).await.map_err(launch_refused)?;
+        if input.then == SessionsReviveInputThen::Continue {
+            prompted(self.turns(id.as_str())?.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue }).await)?;
+        }
         Ok(Empty {})
     }
 
@@ -211,9 +245,12 @@ impl Sessions {
             SessionsAwaitInputSessionUntil::Resting => (SessionAwaitState::Resting, |state| matches!(state, WorkState::Idle | WorkState::Done { .. })),
             SessionsAwaitInputSessionUntil::Gone => return Err(unwired("awaiting a session's end waits on D11's end")),
         };
-        self.turns(&session.id)?;
-        let id = SessionId::parse(session.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         let mut roster = self.records.watch();
+        let held = roster.borrow().clone();
+        let Some(id) = SessionId::parse(session.id.as_str()).ok().filter(|id| held.get(id).is_some()) else {
+            let closest = closest(&session.id, held.entries.iter().map(|entry| entry.id.as_str()));
+            return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session {}", session.id) });
+        };
         let reaches = async {
             loop {
                 match roster.borrow_and_update().get(&id).map(|entry| reached(&entry.state)) {
@@ -247,24 +284,26 @@ impl Sessions {
         let Some(view) = self.records.get(&SessionRef::from(id)) else {
             return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended as it started") });
         };
-        let name = name.unwrap_or(view.callsign);
-        let credential = self.world.ids.mint().to_string();
-        let plan = self.plan(id, &credential, cwd, skills, view.route);
-        let running = match self.program.launch(plan).await {
-            Ok(running) => running,
+        let name = name.unwrap_or_else(|| view.callsign.clone());
+        match self.launch(view, name, cwd, skills, None).await {
+            Ok(turns) => Ok(turns),
             Err(refused) => {
-                let refusal = match refused {
-                    LaunchRefusal::Missing(why) => Refusal { kind: RefusalKind::Unreachable, why },
-                    LaunchRefusal::Invalid(why) => invalid(why),
-                };
+                let refusal = launch_refused(refused);
                 self.records.end(id, EndReason::Quit { last_words: Some(refusal.why.clone()) }).await;
-                return Err(refusal);
+                Err(refusal)
             }
-        };
-        Ok(self.run(id.clone(), name, credential, running).await)
+        }
     }
 
-    fn plan(&self, id: &SessionId, credential: &str, cwd: Option<PathBuf>, skills: Vec<Skill>, route: Route) -> LaunchPlan {
+    /// Launches the session `view` reads, in the launch folder its record names, on its route.
+    async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, skills: Vec<Skill>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
+        let credential = self.world.ids.mint().to_string();
+        let plan = LaunchPlan { resume, ..self.plan(&credential, cwd, skills, view.route, view.launch) };
+        let running = self.program.launch(plan).await?;
+        Ok(self.run(view.id, name, credential, running).await)
+    }
+
+    fn plan(&self, credential: &str, cwd: Option<PathBuf>, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
         let env = BTreeMap::from([(CREDENTIAL.to_owned(), credential.to_owned())]);
         let socket = self.socket.display().to_string();
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
@@ -274,16 +313,7 @@ impl Sessions {
             let (command, args) = helper("hook");
             Hook { command, args, env }
         });
-        LaunchPlan {
-            cwd: cwd.unwrap_or_else(|| self.cwd.clone()),
-            folder: self.launches.join(id.as_str()),
-            guidance: Guidance::tend(),
-            skills,
-            route,
-            mcp,
-            hook,
-            resume: None,
-        }
+        LaunchPlan { cwd: cwd.unwrap_or_else(|| self.cwd.clone()), folder, guidance: Guidance::tend(), skills, route, mcp, hook, resume: None }
     }
 
     async fn run(&self, id: SessionId, name: String, credential: String, running: Box<dyn Running>) -> Turns {
@@ -370,6 +400,19 @@ impl Sessions {
     }
 }
 
+/// A launch its program refused, in C2's words.
+fn launch_refused(refused: LaunchRefusal) -> Refusal {
+    match refused {
+        LaunchRefusal::Missing(why) => Refusal { kind: RefusalKind::Unreachable, why },
+        LaunchRefusal::Invalid(why) => invalid(why),
+    }
+}
+
+/// The board before any session is on it.
+pub(crate) fn empty_board() -> watch::Sender<Snapshot> {
+    watch::Sender::new(Snapshot { revision: 0, stations: json!([]) })
+}
+
 /// What a delivery answers the person, or the refusal it met.
 fn prompted(delivered: Delivered) -> Result<ConversationPromptTurn, Refusal> {
     match delivered {
@@ -415,6 +458,21 @@ impl Speakers for Sessions {
     }
 }
 
+/// D32's relaunch, and the person's revive: the session's program launches again from its record,
+/// in its launch folder, continuing the conversation its program last named.
+/// shortcut: a relaunch carries no skills and works in the data folder, until D11's record keeps a
+/// spawn's skills and working folder.
+impl Relaunch for Sessions {
+    fn relaunch(&self, s: &SessionId) -> BoxFuture<'_, Result<(), LaunchRefusal>> {
+        let s = s.clone();
+        Box::pin(async move {
+            let view = self.records.get(&SessionRef::from(&s)).ok_or_else(|| LaunchRefusal::Missing(format!("{s} has no record")))?;
+            let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
+            self.launch(view, name, None, Vec::new(), resume).await.map(drop)
+        })
+    }
+}
+
 /// A switch relaunches a session on another route; only D11 knows a session's launch inputs.
 pub(crate) struct NoSwitch;
 
@@ -438,7 +496,7 @@ mod tests {
     use tend_world::{FakeWorld, Script};
 
     use super::*;
-    use crate::{TakeLanes, records, tracer};
+    use crate::{TakeLanes, opened, records_on, tracer};
 
     /// Sessions on a fake program, which tells what it was launched with, kept by D11.
     async fn spawning() -> (Arc<Sessions>, Arc<FakeProgram>) {
@@ -456,9 +514,9 @@ mod tests {
         let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), repo, terminal, no_lanes).unwrap();
         let install = Install::under(Path::new("/tend"));
         let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
-        let held = records(&w, &install, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), Arc::new(state));
-        let (conversations, records) = held.await.unwrap();
-        (Sessions::new(w, &install, &parts, conversations, Arc::new(records)), program, fake)
+        let opened = opened(&w, &install).await.unwrap();
+        let (conversations, records) = records_on(&w, &install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), Arc::new(state));
+        (Sessions::new(w, &install, &parts, conversations, Arc::new(records), empty_board()), program, fake)
     }
 
     fn person() -> Caller {
@@ -535,6 +593,36 @@ mod tests {
         assert!(matches!(nowhere, Err(Refusal { kind: RefusalKind::Invalid, .. })), "{nowhere:?}");
         assert!(matches!(code_only, Err(Refusal { kind: RefusalKind::Invalid, .. })), "an agent wears a code-only scarf: {code_only:?}");
         assert_eq!(program.launches().len(), 1, "a refused spawn launched its program");
+    }
+
+    #[tokio::test]
+    async fn a_rested_session_speaks_for_no_program_and_a_revive_relaunches_it_on_its_conversation_in_its_launch_folder() {
+        let (sessions, program) = spawning().await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        let first = program.launches()[0].clone();
+        let rest = || sessions.rest(SessionsRestInput { id: id.to_string() });
+        let revive = |then| sessions.revive(SessionsReviveInput { id: id.to_string(), then, expected_input_revision: None, refresh: None });
+
+        rest().await.unwrap();
+        let rested = sessions.speaker(&first.mcp.env[CREDENTIAL]);
+        let again = rest().await;
+        revive(SessionsReviveInputThen::Words).await.unwrap();
+        let live = revive(SessionsReviveInputThen::Words).await;
+
+        let launched = program.launches();
+        assert_eq!(rested, None, "a rested session still speaks for its program");
+        assert!(matches!(again, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "a resting session rested twice: {again:?}");
+        assert_eq!(launched.len(), 2, "the revive launched its program once: {launched:?}");
+        assert_eq!(launched[1].folder, sessions.records.get(&SessionRef::from(&id)).unwrap().launch, "relaunched outside its launch folder");
+        assert!(matches!(launched[1].resume, Some(Resume::Continue(_))), "the revive started another conversation: {:?}", launched[1].resume);
+        assert_eq!(sessions.speaker(&launched[1].mcp.env[CREDENTIAL]), Some(id.clone()));
+        assert!(matches!(live, Err(Refusal { kind: RefusalKind::Invalid, .. })), "a running session was revived: {live:?}");
     }
 
     #[tokio::test]

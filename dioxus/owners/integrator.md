@@ -1190,11 +1190,13 @@ and nothing waits on it.
    D23's monitor mail or of home mail another machine forwards is not logged, since R2 logs at the
    verb (D26 taking a place to report its refusals would log every one); the person's answer checks
    its asker against D27's open asks here, which D27's `answer` taking the asker would own.
-5. **D32 → `revive_and_move_through_delivery`.** Gaps: R2 composes D32's `Phases` over D11, D5 and
-   D26 and serves `sessions.rest` and `sessions.revive`. The `launch_inputs` step is owed, because no
-   card names where a session's launch inputs are kept; lean: D11's record names its launch folder,
-   which R2's launcher writes today. A move's words go through D5 as a delivery (KI-C), which `wear`
-   does not do; lean: `sessions.move` calls `wear`, then delivers the move's words through D5.
+5. **D32 → `revive_and_move_through_delivery`. Landed (below).** Gaps closed: R2 composes D32's
+   `Phases` (its compose boots through `boot`) and serves `sessions.rest` and `sessions.revive`; both
+   leans taken: D11's record names its launch folder (`SessionView::launch`, under the launches root
+   R2 hands in), and `sessions.move` calls `wear`, then delivers the move's words through D5. D7
+   gets the build's commit set from R2's build script. Open: a relaunch carries no skills and works
+   in the data folder (D11 keeps neither); `refresh` and `expectedInputRevision` are not read; a
+   person's revive that cannot launch is refused to the person, not parked with a status line.
 6. **D34 (with D32) → `handover_mid_turn` and the real-process lane.** Gaps: the `logged` step needs
    slice 4's log read. `Daemon`'s drop must let the writer go before a newcomer opens it: `run` now
    awaits its tasks, a plain drop does not.
@@ -1336,3 +1338,58 @@ Cards: C2 names `asks.undo`; R2's names the answer, the undo, D7's groups and th
 edge-tests origin/main, traceability (C2, D7, D11, D26, D27, C9). All pass. Acceptance: `tracer`,
 `tools_follow_a_move`, `stop_during_mail_delivery`, `ask_answered_from_home_across_two_daemons`,
 `long_text_travels` and `mail_to_a_session_that_is_not_there` armed and passing; five wait.
+
+## Wiring slice 5: D32 wired into R2, `revive_and_move_through_delivery` armed (2026-11-02)
+
+**Wired.** R2's compose now boots through D32: whatever can refuse the compose (the registry, the
+rule table, D6's record, D15's root, D7's reports, the build's commits) is built first; then D32's
+`boot` takes the writer (D34's `WriterClaim`, so a second daemon waits out its patience before it
+is refused `Held`) and the socket (`SocketClaim`, on the machine's own files), and R2's `Phases`
+compose every module over the writer, serve them once the revive has stopped every session, and
+release (D7's executor watch starts). Every procedure the server registers waits on the composed
+parts (`Served`), as do the MCP endpoint and who a credential speaks for, since D34's newcomer
+answers on the socket before it holds the writer. R2's `Sessions` is D32's `Relaunch`: a session's
+program launches again from its record, in the launch folder the record names, continuing the
+conversation its program named. D24's Tendies are composed over the runtime for the revive (none
+starts yet). The app's credential is written once the boot is up, and the far lanes taken after.
+New: `sessions.rest` (the turn stops, the program ends, record and conversation stay) and
+`sessions.revive` (refused for a running session; `continue` tells it to carry on), `sessions.move`
+delivers "The person moved you to the … station." through D5 after a running turn, and
+`sessions.await` reads the roster, so a rested session is awaited. D11's `Parts` gains `launches`
+and `SessionView` its `launch` (17 test beds take the root). C6's `FakeProgram` writes the guidance
+it reads into its launch folder (`FakeProgram::GUIDANCE`) at each launch, as a port writes what its
+program reads, so `launch_inputs` has a file to take away. `tend-daemon/build.rs` writes
+`git rev-list HEAD` into `OUT_DIR`; D7 opens on that `BuildInfo`, ending slice 4's placeholder.
+Tests first: D11's
+`a_sessions_record_names_its_launch_folder_its_own_under_the_launches_root_and_kept_after_a_restart`,
+C6's `a_launch_writes_the_guidance_its_program_reads_into_its_launch_folder_each_time_it_launches`,
+R2's `a_rested_session_speaks_for_no_program_and_a_revive_relaunches_it_on_its_conversation_in_its_launch_folder`
+and `a_daemon_composed_on_an_install_boots_every_session_its_record_holds_back_on_its_own_conversation`.
+Cards: D11 names the launch folder; C6 says the fake writes its guidance; R2's line names D32's
+`Phases`, the relaunch, rest and revive, the move's words and D7's commits.
+
+**D27's undo by hand (the main session's fix).** `undo(id, by)` refuses any hand but the one that
+answered `Denied`; an answer keeps the hand that gave it. R2's `asks.undo` undoes as the person, and
+forwards with the caller's hand, so the far end's `undo` runs the same check. Tests first: D27's
+`an_undo_from_any_hand_but_the_one_that_answered_is_denied_and_the_answer_still_goes` (failed
+without the check), and R2's undo test gains an undo by the asker, `Denied`. D27's card names it.
+
+**C9.** `WIRED` gains D32. `launch_inputs` lists the launch folder of the session's launch on the
+daemon that launched it. `revive_and_move_through_delivery` is armed and passes (30 of 30 runs).
+Under a loaded workspace run `ask_answered_from_home_across_two_daemons` once read the asker's
+transcript before the answer, which lands inside no call once the clock moves, had reached it; it and
+`long_text_travels` now read through `transcript_once`. D26's mail test leaves its launch folder out of
+the files that may hold mail, since a launch folder now holds a file. No card line was added to C9, D7 or D34.
+
+Simplify pass (four reviewers): one launch path for a spawn and a relaunch (`launch`), one
+`launch_refused`, one `lock` and one `empty_board` in R2, `records_on` hands back the conversations.
+Skipped: building the server from the composed parts (D34's newcomer answers on the socket before it
+holds the writer, so the late slot is the handover's, not a stopgap); embedding only HEAD in dev
+builds (D7's commit set must be the build's); D11 storing the folder rather than deriving it.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (3094 passed, 0 failed, 12 ignored, four
+runs), boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (D11, D26, D27, D32,
+C6, C9 and the workspace run). All pass. Acceptance: `tracer`, `tools_follow_a_move`,
+`stop_during_mail_delivery`, `ask_answered_from_home_across_two_daemons`, `long_text_travels`,
+`mail_to_a_session_that_is_not_there` and `revive_and_move_through_delivery` armed and passing;
+four wait.

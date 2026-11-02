@@ -65,7 +65,8 @@ fn ask_answered_from_home_across_two_daemons<'d>(d: &'d mut Daemons<'_>) -> BoxF
         d.pipe().cut(d.machine(1));
         steps::answer(&home, &asker, &ask, "Nightly").await;
         d.clock().advance(Duration::from_secs(60));
-        let heard = steps::transcript(&devbox, &asker).await;
+        // The answer lands once its Undo is over, inside no call.
+        let heard = transcript_once(&devbox, &asker, |rows| steps::mentions(rows, "Nightly") > 0).await;
         assert_eq!(steps::mentions(&heard, "Nightly"), 1, "the answer lands once across the redial");
         assert!(steps::open_asks(&home).await.iter().all(|(_, open)| open.id != ask), "the answered ask leaves Home's asks");
     }
@@ -254,7 +255,7 @@ fn long_text_travels<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         // The answer waits out its Undo before it goes to the asker.
         d.clock().advance(Duration::from_secs(60));
         for (s, head) in [(&receiver, "mail-ledger"), (&briefed, "brief-ledger"), (&asker, "answer-ledger")] {
-            let transcript = steps::transcript(&person, s).await;
+            let transcript = transcript_once(&person, s, |rows| attached(rows, head) > 0).await;
             assert_eq!(attached(&transcript, head), 1, "the 1 MB {head} arrives once, as an attachment with a preview");
         }
     }

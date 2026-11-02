@@ -119,6 +119,7 @@ impl Machine {
             models: self.models.clone(),
             terminal: Arc::new(self.terminal.clone()),
             turns,
+            launches: std::path::PathBuf::from("/data/launches"),
         }))
     }
 

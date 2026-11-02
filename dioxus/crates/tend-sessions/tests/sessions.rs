@@ -185,6 +185,7 @@ impl Bench {
             models: models.clone(),
             terminal: Arc::new(terminal.clone()),
             turns: turns.clone(),
+            launches: std::path::PathBuf::from("/data/launches"),
         }));
         let following = sessions.clone();
         let follower = tokio::spawn(async move { following.follow().await });
@@ -241,6 +242,18 @@ async fn settle() {
 }
 
 // traces: D11 keep "The run records `home`, `left_from` and `pinned {ladder, by, at}`"
+// traces: D11 keep "a session's record names its launch folder, where the files its program reads at launch are kept"
+#[tokio::test]
+async fn a_sessions_record_names_its_launch_folder_its_own_under_the_launches_root_and_kept_after_a_restart() {
+    let bench = Bench::new().await;
+    let (one, two) = (bench.spawn(coder("build it")).await, bench.spawn(coder("test it")).await);
+
+    let bench = bench.restart().await;
+
+    assert_eq!(bench.view(&one).launch, PathBuf::from("/data/launches").join(one.as_str()));
+    assert_ne!(bench.view(&one).launch, bench.view(&two).launch, "two sessions share a launch folder");
+}
+
 #[tokio::test]
 async fn the_run_records_its_home_the_route_it_left_and_the_pin_d6_keeps() {
     let bench = Bench::new().await;

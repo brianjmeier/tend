@@ -159,6 +159,7 @@ impl Bench {
             models: models.clone(),
             terminal: Arc::new(terminal.clone()),
             turns: turns.clone(),
+            launches: std::path::PathBuf::from("/data/launches"),
         }));
         let following = sessions.clone();
         let follower = tokio::spawn(async move { following.follow().await });

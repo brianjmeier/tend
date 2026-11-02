@@ -14,7 +14,7 @@ use tend_programs::LaunchPlan;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, types};
 use tend_wire::next::{Answer, Condition, SessionId, Waits};
-use tend_world::{Bytes, Exit, Output, Script};
+use tend_world::{Bytes, Exit, Files, Output, Script};
 
 use crate::{Daemons, PROGRAM};
 
@@ -218,8 +218,12 @@ async fn call_with(d: &Daemons<'_>, s: &SessionId, tool: &str, arguments: serde_
 /// for it.
 fn launch_of(d: &Daemons<'_>, s: &SessionId) -> LaunchPlan {
     let launched: Vec<LaunchPlan> = d.daemons.iter().flat_map(|daemon| daemon.on.program.launches()).collect();
-    let named = launched.iter().find(|plan| plan.folder.file_name().is_some_and(|name| name == s.as_str()));
-    named.cloned().unwrap_or_else(|| panic!("no launch of {s}: {launched:?}"))
+    launched.iter().find(|plan| named(plan, s)).cloned().unwrap_or_else(|| panic!("no launch of {s}: {launched:?}"))
+}
+
+/// Whether `plan` launches `s`: its launch folder is named for it.
+fn named(plan: &LaunchPlan, s: &SessionId) -> bool {
+    plan.folder.file_name().is_some_and(|name| name == s.as_str())
 }
 
 /// The client the session's helper holds: on the socket and with the credential its launch hands it.
@@ -237,9 +241,13 @@ pub async fn mcp(agent: &Client, message: serde_json::Value) -> serde_json::Valu
     }
 }
 
-/// The files on its daemon's machine a launch of `s` reads, which Tend writes before it launches.
-pub async fn launch_inputs(_d: &Daemons<'_>, _s: &SessionId) -> Vec<PathBuf> {
-    owed("launch_inputs", "a session's launch inputs named where the daemon keeps them (D32, D11)")
+/// The files on its daemon's machine a launch of `s` reads, which Tend writes before it launches:
+/// everything in its launch folder, as D11's record names it for the launch.
+pub async fn launch_inputs(d: &Daemons<'_>, s: &SessionId) -> Vec<PathBuf> {
+    let launched = d.daemons.iter().find_map(|daemon| daemon.on.program.launches().into_iter().find(|plan| named(plan, s)).map(|plan| (daemon, plan)));
+    let (daemon, plan) = launched.unwrap_or_else(|| panic!("no daemon launched {s}"));
+    let folder = plan.folder;
+    daemon.on.world.files.list(&folder).await.unwrap_or_else(|error| panic!("{s}'s launch folder {}: {error}", folder.display()))
 }
 
 /// The hook kinds cancellation must reach, each as a scarf or a call runs it.

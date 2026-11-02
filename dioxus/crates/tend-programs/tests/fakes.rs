@@ -12,7 +12,7 @@ use tend_programs::{
     Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hand, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
     LaunchRefusal, McpServer, Mode, ModelRefusal, Program, ProgramEvent, Resume, ResumeToken, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
 };
-use tend_world::{Bytes, Exit, FakeWorld, Output, Script};
+use tend_world::{Bytes, Exit, FakeWorld, Files, Output, Script};
 
 const HOOK: &str = "/opt/tend/helper";
 
@@ -91,6 +91,21 @@ fn ran(events: &[ProgramEvent], line: &str) -> Option<ItemOutcome> {
         ProgramEvent::ItemClosed { item, outcome } if item == opened => Some(outcome.clone()),
         _ => None,
     })
+}
+
+#[tokio::test]
+async fn a_launch_writes_the_guidance_its_program_reads_into_its_launch_folder_each_time_it_launches() {
+    let w = FakeWorld::new();
+    let program = FakeProgram::new("fake".parse().unwrap(), Capabilities::default(), w.world.clone());
+    let read = Path::new("/tend/conversations/hours").join(FakeProgram::GUIDANCE);
+
+    program.launch(plan(None)).await.unwrap();
+    let first = w.files.read(&read).await.unwrap();
+    w.files.remove(&read).await.unwrap();
+    program.launch(plan(None)).await.unwrap();
+
+    assert_eq!(String::from_utf8_lossy(&first), Guidance::tend().render(FakeProgram::TOOLS_AT));
+    assert_eq!(w.files.read(&read).await.unwrap(), first, "a later launch writes its launch input again");
 }
 
 #[tokio::test]

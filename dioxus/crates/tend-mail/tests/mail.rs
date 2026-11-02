@@ -26,6 +26,7 @@ use tokio::sync::watch;
 
 const ROOT: &str = "/data/conversations";
 const HOOK: &str = "/bundle/tend-helper";
+const LAUNCH: &str = "/tend/conversations/session";
 
 fn id(text: &str) -> SessionId {
     SessionId::parse(text).unwrap()
@@ -54,7 +55,7 @@ fn plan(hook: bool) -> LaunchPlan {
     let route = Route { program: ProgramName::parse("claude-code").unwrap(), credential: Credential::Own, model: None, effort: None };
     LaunchPlan {
         cwd: "/work".into(),
-        folder: "/tend/conversations/session".into(),
+        folder: LAUNCH.into(),
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route,
@@ -197,7 +198,8 @@ async fn delivered_mail_lives_in_the_receivers_conversation_and_nowhere_else() {
     assert_eq!(d.mentions(&receiver, "the refund webhook is ready for you"), 1);
     assert_eq!(d.handed("the refund webhook is ready for you"), 1);
     let folder = Path::new(ROOT).join(receiver.as_str());
-    let files = d.files().await;
+    // The launch folder holds what the program reads at launch, never mail.
+    let files: Vec<PathBuf> = d.files().await.into_iter().filter(|file| !file.starts_with(LAUNCH)).collect();
     assert!(!files.is_empty());
     assert!(files.iter().all(|file| file.starts_with(&folder)), "only the receiver's conversation holds the mail: {files:?}");
 }

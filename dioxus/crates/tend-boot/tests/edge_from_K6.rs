@@ -162,6 +162,7 @@ impl Phases for NewDaemon {
                 models: self.models.clone(),
                 terminal: Arc::new(self.terminal.clone()),
                 turns: Arc::new(self.conversations.clone()),
+                launches: std::path::PathBuf::from("/data/launches"),
             }));
             let following = sessions.clone();
             let follower = tokio::spawn(async move { following.follow().await });
@@ -226,6 +227,7 @@ impl Bench {
             models: self.models.clone(),
             terminal: Arc::new(self.terminal.clone()),
             turns: events.clone(),
+            launches: std::path::PathBuf::from("/data/launches"),
         }));
         let following = sessions.clone();
         let follower = tokio::spawn(async move { following.follow().await });

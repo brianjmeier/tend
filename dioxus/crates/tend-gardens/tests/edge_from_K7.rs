@@ -166,6 +166,7 @@ impl Bench {
             models,
             terminal: Arc::new(FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
+            launches: std::path::PathBuf::from("/data/launches"),
         }));
         let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
         let gardens = Gardens::open(writer, sessions.clone(), book, vec![scarf("steward")]).await.unwrap();

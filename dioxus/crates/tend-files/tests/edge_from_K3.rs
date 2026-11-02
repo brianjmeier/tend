@@ -52,6 +52,7 @@ impl Bench {
             models,
             terminal: Arc::new(FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
+            launches: std::path::PathBuf::from("/data/launches"),
         }));
         let desk = Desk::new(sessions.clone(), world, dir.path().join("given"));
         Bench { dir, sessions, desk }

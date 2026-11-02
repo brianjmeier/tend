@@ -11,6 +11,7 @@ mod kept;
 mod table;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,6 +43,8 @@ pub struct Parts {
     pub models: Arc<Models>,
     pub terminal: Arc<dyn Terminal>,
     pub turns: Arc<dyn TurnEvents>,
+    /// Where each session's launch folder is, one per session by its id.
+    pub launches: PathBuf,
 }
 
 /// A session to start: what it wears, where it works, the hand that starts it (a session starts
@@ -86,6 +89,8 @@ pub struct SessionView {
     pub ending: Option<EndReason>,
     /// The conversation a later launch continues, as its program last named it.
     pub resume: Option<ResumeToken>,
+    /// Its launch folder: whatever its program reads at launch as a file is written there.
+    pub launch: PathBuf,
 }
 
 /// A change refused: nothing changed.
@@ -194,6 +199,7 @@ pub struct Sessions {
     models: Arc<Models>,
     terminal: Arc<dyn Terminal>,
     turns: Arc<dyn TurnEvents>,
+    launches: PathBuf,
     roster: watch::Sender<Arc<Roster>>,
 }
 
@@ -255,8 +261,8 @@ fn worktree_of(record: &Record) -> Option<Worktree> {
 impl Sessions {
     /// The sessions the state document holds.
     pub fn new(parts: Parts) -> Sessions {
-        let Parts { world, writer, machine, worktrees, models, terminal, turns } = parts;
-        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, roster: watch::Sender::new(Arc::default()) };
+        let Parts { world, writer, machine, worktrees, models, terminal, turns, launches } = parts;
+        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, roster: watch::Sender::new(Arc::default()) };
         sessions.publish();
         sessions
     }
@@ -396,6 +402,7 @@ impl Sessions {
             holdings: holdings(&record).collect(),
             ending: record.ending.clone(),
             resume: record.resume.clone().map(ResumeToken),
+            launch: self.launches.join(record.id.as_str()),
         })
     }
 

@@ -132,6 +132,7 @@ impl Bench {
             models,
             terminal: Arc::new(tend_terminal::FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
+            launches: std::path::PathBuf::from("/data/launches"),
         }));
         let scarf = Scarf {
             id: coder(),

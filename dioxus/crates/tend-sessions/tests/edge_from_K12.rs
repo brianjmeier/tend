@@ -75,6 +75,7 @@ impl Bench {
             models: models.clone(),
             terminal: Arc::new(FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
+            launches: std::path::PathBuf::from("/data/launches"),
         }))
     }
 

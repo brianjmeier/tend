@@ -103,6 +103,7 @@ async fn sessions(w: &World, writer: Arc<Writer>, turns: Arc<dyn TurnEvents>) ->
         models: Arc::new(models),
         terminal: Arc::new(FakeTerminal::default()),
         turns,
+        launches: std::path::PathBuf::from("/data/launches"),
     }))
 }
 
