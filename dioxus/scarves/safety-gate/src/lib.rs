@@ -142,21 +142,16 @@ fn read_link(link: &str) -> Line {
 
 /// The worst any link of the call reads as: a request, then a line not read plainly.
 fn read(call: &GatedCall) -> Line {
-    match (&call.gated, call.gated.tool()) {
-        (Gated::Command { line, .. }, _) => {
-            let links: Vec<Line> = tool_safety_rules::links(line).iter().map(|link| read_link(link)).collect();
-            [Line::Requests, Line::Unread].into_iter().find(|worst| links.contains(worst)).unwrap_or(Line::Plain)
-        }
-        (_, None) => Line::Unread,
-        (_, Some((tool, input))) => {
-            let requests = mcp(tool).is_some_and(|(server, name)| {
-                server.to_lowercase().contains("github")
-                    && (["request_reviewers", "request_review", "request_copilot_review"].contains(&name)
-                        || input.get("reviewers").or_else(|| input.get("team_reviewers")).is_some())
-            });
-            if requests { Line::Requests } else { Line::Plain }
-        }
+    if let Gated::Command { line, .. } = &call.gated {
+        let links: Vec<Line> = tool_safety_rules::links(line).iter().map(|link| read_link(link)).collect();
+        return [Line::Requests, Line::Unread].into_iter().find(|worst| links.contains(worst)).unwrap_or(Line::Plain);
     }
+    let requests = call.gated.tool().and_then(|(tool, input)| Some((mcp(tool)?, input))).is_some_and(|((server, name), input)| {
+        server.to_lowercase().contains("github")
+            && (["request_reviewers", "request_review", "request_copilot_review"].contains(&name)
+                || input.get("reviewers").or_else(|| input.get("team_reviewers")).is_some())
+    });
+    if requests { Line::Requests } else { Line::Plain }
 }
 
 /// A GitHub login: letters, digits and single inner hyphens, at most 39.

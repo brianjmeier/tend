@@ -47,8 +47,6 @@ pub struct Rules {
 
 const TIERS: [&str; 4] = ["allow", "deny", "check", "denyAbsolute"];
 const PROGRAM_KINDS: [CallKind; 5] = [CallKind::Edit, CallKind::Read, CallKind::Mcp, CallKind::Web, CallKind::Other];
-const TEND_KINDS: [&str; 6] = ["edit", "read", "mcp", "tend", "web", "other"];
-
 /// A list of non-blank patterns, or `None`.
 fn patterns(value: &Value) -> Option<Vec<String>> {
     value.as_array()?.iter().map(|p| p.as_str().filter(|p| !p.trim().is_empty()).map(str::to_owned)).collect()
@@ -87,11 +85,8 @@ impl Rules {
             Some(Value::Object(tend)) => tend,
             Some(_) => return Err("tend must be an object of kinds".to_owned()),
         };
-        if let Some(stray) = tend.keys().find(|kind| !TEND_KINDS.contains(&kind.as_str())) {
+        if let Some(stray) = tend.keys().find(|kind| *kind != "tend" && !PROGRAM_KINDS.iter().any(|known| known.key() == kind.as_str())) {
             return Err(format!("tend names no kind \"{stray}\""));
-        }
-        for kind in TEND_KINDS {
-            tiers(tend.get(kind), &format!("tend.{kind}"))?;
         }
         let program =
             PROGRAM_KINDS.into_iter().map(|kind| Ok((kind, tiers(tend.get(kind.key()), &format!("tend.{}", kind.key()))?))).collect::<Result<_, String>>()?;
