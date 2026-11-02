@@ -17,7 +17,7 @@ Cause: `stations/prs/lead.ts` `LEAD_ACTIONS`, the list that grants the lead its 
 - `LEAD_ACTIONS` adds `releaseLease`, `delegateLease`, `leases` and `requestReview`.
 - `delegateLease` is added because UPK-309 gave the lead's `delegateLease` its own meaning: it ends the hold Brian set, and the next pass grants the oldest asker. The skill now names it next to `releaseLease`, under the same "only on his word".
 - `requestReview` keeps its own guard: Safety confirms Brian named the reviewers and the station refuses otherwise (talk-back test). `releaseLease`'s rules are unchanged; joining `LEAD_ACTIONS` also puts the lead's "Brian's own hand" policy on these calls.
-- `testing/lead-grants.ts` `ungrantedActions` lists every `actions.<station>.<verb>` a lead's full skill names that its grants leave out. The PRs, Workers and Backlog lead tests assert it is empty.
+- `lib/lead-grants.ts` `ungrantedActions` lists every `actions.<station>.<verb>` a lead's full skill names that its grants leave out. The PRs, Workers and Backlog lead tests assert it is empty.
 - A talk-back test: the lead's catalogue lists `actions.prs.releaseLease`, and its release of a lease Brian gave to Pull Requests hands it to the asker.
 
 ## Comments

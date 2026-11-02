@@ -5,7 +5,7 @@ import { LEAD_ACTIONS, overviewOf, prsLead, prSubject, PR_FACTS } from "./lead";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { R16_DRIVES_WORK } from "../../testing/r16-fence";
 import { NO_MONITORS } from "../../testing/monitors";
-import { ungrantedActions } from "../../testing/lead-grants";
+import { ungrantedActions } from "./lib/lead-grants";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
