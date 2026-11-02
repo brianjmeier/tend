@@ -77,3 +77,9 @@ fn mail_both_ways_between_machines() {
 fn automations_off_start_nothing() {
     check(&scenarios::AUTOMATIONS_OFF_START_NOTHING, Daemons::one);
 }
+
+// traces: D31 test "comments_reach_their_agent"
+#[test]
+fn comments_reach_their_agent() {
+    check(&scenarios::COMMENTS_REACH_THEIR_AGENT, Daemons::one);
+}

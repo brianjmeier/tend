@@ -47,6 +47,7 @@ use tend_admission::Admission;
 use tend_asks::Asks;
 use tend_boards::{BoardView, Boards, Png, Renderer};
 use tend_boot::{BootFault, BootParts, Booted, Health, Phases, Revival, boot};
+use tend_comments::Comments;
 use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
 use tend_files::Desk;
 use tend_gardens::{Gardens, Resolved};
@@ -67,7 +68,7 @@ use tend_repo::{Remote, Repo};
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{
     Answer, Caller, Checker, Done, GatedCall, Hand, Judgment, McpTools, MonitorId, MonitorSpec, RegionId, Roster, Scarf, SessionId, SessionLookup, SessionRef,
-    SettingId, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict, View,
+    SettingId, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict,
 };
 use tend_serve::{BuildId, ServeFault, Server, Snapshot, Speakers, UpdateHolds};
 use tend_sessions::Holding;
@@ -475,6 +476,8 @@ struct Composed {
     gardens: Result<Arc<Gardens>, Refusal>,
     tendies: Arc<Tendies>,
     boards: Arc<Boards>,
+    /// D31: the person's comments on the pages sessions draw, each sent to its session through D26.
+    comments: Arc<Comments>,
     gate: Arc<Gate>,
     /// D33's workflows, each run in D30's isolate as its own session.
     workflows: Arc<Workflows>,
@@ -683,6 +686,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let admit = Admission::new(roster.clone(), book.clone());
     let joined = Arc::new(lookup::Joined::new(records.clone(), links.clone()));
     let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), w.clone()));
+    let comments = Arc::new(Comments::new(writer.clone(), boards.clone(), mail.clone(), w.ids.clone()));
     let (tendies, answered) = mpsc::unbounded_channel();
     let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
@@ -695,6 +699,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         asks: asks.clone(),
         monitors,
         boards: boards.clone(),
+        comments: comments.clone(),
         gardens: gardens.clone(),
         tendies: code_tendies.clone(),
         w: w.clone(),
@@ -748,6 +753,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         gardens,
         tendies: code,
         boards,
+        comments,
         gate,
         workflows,
         saved,
@@ -942,6 +948,14 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     });
     served.handle::<next::BoardsSaveFilter, _, _>(&mut server, |c, input| async move { reads::done(c.boards.save_filter(&input.board, input.filter).await) });
     served.handle::<next::BoardsFilter, _, _>(&mut server, |c, input| async move { Ok(c.boards.filter(&input.board)) });
+    served.handle::<next::BoardsPages, _, _>(&mut server, |c, input| async move { Ok(reads::pages(&c.boards, &input.board)) });
+    served.handle::<next::CommentsSend, _, _>(&mut server, |c, input| async move { reads::done(c.comments.deliver(Hand::Person, input.letter).await) });
+    served.handle::<next::CommentsReply, _, _>(
+        &mut server,
+        |c, input| async move { reads::done(c.comments.reply(Hand::Person, &input.thread, input.body).await) },
+    );
+    served.handle::<next::CommentsResolve, _, _>(&mut server, |c, input| async move { reads::done(c.comments.resolve(Hand::Person, &input.thread).await) });
+    served.handle::<next::CommentsThreads, _, _>(&mut server, |c, input| async move { Ok(c.comments.threads(&input.board)) });
     served.handle::<next::RefusalsList, _, _>(&mut server, |c, _| async move { Ok(reads::refusals(&c.gate)) });
     served.handle_on_host::<wire::FilesList, _, _>(
         &mut server,
@@ -1358,6 +1372,8 @@ struct ComposedVerbs {
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
     boards: Arc<Boards>,
+    /// D31, where a session replies on and resolves the threads on its own pages.
+    comments: Arc<Comments>,
     /// D20, which resolves who a hand-off reaches, or why the standing gardens could not be written.
     gardens: Result<Arc<Gardens>, Refusal>,
     /// D24, set once it is composed over the runtime these verbs serve, and held weakly: the
@@ -1367,10 +1383,10 @@ struct ComposedVerbs {
 }
 
 impl ComposedVerbs {
-    /// Fills `region` of the caller's own board with `view`, D21 refusing a region its template keeps.
-    async fn draw(&self, caller: &Caller, region: RegionId, view: View) -> Answer {
+    /// Fills `region` of the caller's own board with `fill`, D21 refusing a region its template keeps.
+    async fn draw(&self, caller: &Caller, region: RegionId, fill: Fill) -> Answer {
         match &caller.who {
-            Hand::Session(s) => self.boards.fill(s, &region, Fill::View(view)).await,
+            Hand::Session(s) => self.boards.fill(s, &region, fill).await,
             Hand::Tendy(_) => Answer::Refused(unwired("a code Tendy's board waits on D24")),
             Hand::Person | Hand::Tend | Hand::Machine(_) => {
                 Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "only a session draws on its own board".to_owned() })
@@ -1478,7 +1494,10 @@ impl Verbs for ComposedVerbs {
             Verb::Unmonitor { monitor } => futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
             Verb::Start { scarf, brief, once } => self.sessions.start(caller, scarf, brief, once).boxed(),
             Verb::End { session, why } => async move { self.sessions.end(caller, &session, why).await }.boxed(),
-            Verb::Draw { region, view } => self.draw(caller, region, view).boxed(),
+            Verb::Draw { region, view } => self.draw(caller, region, Fill::View(view)).boxed(),
+            Verb::Page { region, page, body } => self.draw(caller, region, Fill::Page { page, body }).boxed(),
+            Verb::Reply { thread, body } => async move { self.comments.reply(caller.who.clone(), &thread, body).await }.boxed(),
+            Verb::Resolve { thread } => async move { self.comments.resolve(caller.who.clone(), &thread).await }.boxed(),
             Verb::HandOff { garden, to, work } => self.hand_off(caller, garden, to, work).boxed(),
         }
     }
@@ -1779,7 +1798,19 @@ mod tests {
             let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
             let shared = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
             let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), shared).await.map(Arc::new);
-            let verbs = ComposedVerbs { sessions: sessions.clone(), mail, diagnostics, asks, monitors, boards, gardens, tendies: Arc::new(OnceLock::new()), w };
+            let comments = Arc::new(Comments::new(state.clone(), boards.clone(), mail.clone(), w.ids.clone()));
+            let verbs = ComposedVerbs {
+                sessions: sessions.clone(),
+                mail,
+                diagnostics,
+                asks,
+                monitors,
+                boards,
+                comments,
+                gardens,
+                tendies: Arc::new(OnceLock::new()),
+                w,
+            };
             Composed { _dir: dir, fake, parts, records, sessions, settings, desk, verbs }
         }
 

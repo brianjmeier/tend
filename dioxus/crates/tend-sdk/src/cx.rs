@@ -6,7 +6,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use futures::FutureExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
+use tend_wire::next::{
+    Answer, Ask, AskId, Asker, CheckId, GardenId, Hand, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, ThreadId,
+    View,
+};
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
@@ -67,6 +70,18 @@ pub trait Host: Send + Sync {
     }
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer>;
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
+    /// Fills `region` of the caller's own board with the page `page` it wrote; a host that draws
+    /// no page refuses it.
+    fn page<'a>(&'a self, cx: &'a Cx, region: RegionId, page: PageId, body: PageBody) -> BoxFuture<'a, Answer> {
+        let _ = (cx, page, body);
+        futures::future::ready(refused(RefusalKind::Unreachable, format!("this host draws no page on {region}"))).boxed()
+    }
+    /// Replies on `thread` as the caller, or resolves it with no reply; a host that keeps no
+    /// comments refuses it.
+    fn comment<'a>(&'a self, cx: &'a Cx, thread: ThreadId, reply: Option<String>) -> BoxFuture<'a, Answer> {
+        let _ = (cx, reply);
+        futures::future::ready(refused(RefusalKind::Unreachable, format!("this host keeps no comment thread {thread}"))).boxed()
+    }
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn unmonitor<'a>(&'a self, cx: &'a Cx, monitor: &'a MonitorId) -> BoxFuture<'a, Answer>;
     /// The monitors the hand `cx` acts as added that still run.
@@ -250,6 +265,22 @@ impl Cx {
 
     pub async fn draw(&self, region: RegionId, view: View) -> Answer {
         self.act(|host| host.draw(self, region, view)).await
+    }
+
+    /// Fills `region` of the caller's own board with a page it wrote: HTML shown in a sandboxed
+    /// frame, or markdown as prose, which the person comments on by its elements (D31).
+    pub async fn page(&self, region: RegionId, page: PageId, body: PageBody) -> Answer {
+        self.act(|host| host.page(self, region, page, body)).await
+    }
+
+    /// Replies on a comment thread on one of the caller's own pages, as the caller (D31).
+    pub async fn reply(&self, thread: ThreadId, body: String) -> Answer {
+        self.act(|host| host.comment(self, thread, Some(body))).await
+    }
+
+    /// Resolves a comment thread on one of the caller's own pages; it and its mark no longer show.
+    pub async fn resolve(&self, thread: ThreadId) -> Answer {
+        self.act(|host| host.comment(self, thread, None)).await
     }
 
     /// The setting's value: the person's choice, or the declared default until they make one.

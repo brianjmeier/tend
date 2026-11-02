@@ -14,8 +14,9 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, stations, types};
 use tend_wire::next::{
-    ActionId, Answer, Condition, HoldingsOf, RunLine, RunOf, RunsCancel, RunsList, ScarfId, SessionId, SessionsHoldings, TendiesList, TendiesPress,
-    TendiesStart, TendyPress, TendyStart, Waits, WorkflowRun, WorkflowsRun,
+    ActionId, Answer, BoardOf, BoardsPages, CommentsResolve, CommentsSend, CommentsThreads, Condition, HoldingsOf, Letter, NewComment, PageId, RunLine, RunOf,
+    RunsCancel, RunsList, ScarfId, Sending, SessionId, SessionsHoldings, Subject, TendiesList, TendiesPress, TendiesStart, TendyPress, TendyStart, Thread,
+    ThreadId, ThreadOf, Waits, WorkflowRun, WorkflowsRun,
 };
 use tend_world::{Bytes, Exit, Files, Output, Script};
 
@@ -27,6 +28,49 @@ fn refused(procedure: &str, error: impl Display) -> ! {
 
 /// The station a scenario's sessions start on.
 pub const BUILDER: &str = "builder";
+
+/// The station whose agent draws the report page, `REPORT`, on its board (`page.report`).
+pub const PAGER: &str = "pager";
+
+/// The report page: one element, `#total`, showing 42.
+pub const REPORT: &str = r#"<p id="total">42</p>"#;
+
+/// `s`'s agent draws the report page on its board.
+pub async fn draw_report(d: &Daemons<'_>, s: &SessionId) -> Answer {
+    call(d, s, "page_report").await
+}
+
+/// `s`'s agent replies `body` on `thread`.
+pub async fn reply(d: &Daemons<'_>, s: &SessionId, thread: &ThreadId, body: &str) -> Answer {
+    call_with(d, s, "page_reply", json!({ "thread": thread.as_str(), "body": body })).await
+}
+
+/// The pages `s` drew, by their ids, as the person's app reads them.
+pub async fn pages(person: &Client, s: &SessionId) -> Vec<String> {
+    let board = BoardOf { board: Subject::Agent(s.clone()) };
+    let pages = person.call::<BoardsPages>(&board).await.unwrap_or_else(|error| refused("boards.pages", error));
+    pages.into_keys().map(|page| page.to_string()).collect()
+}
+
+/// The person's Send: one comment, `body`, on the element `element` of `s`'s page `page`, which
+/// showed `quote`.
+pub async fn comment(person: &Client, s: &SessionId, page: &str, element: &str, quote: &str, body: &str) {
+    let page = PageId::parse(page).unwrap_or_else(|error| refused("comments.send", error));
+    let comment = NewComment { page, element: element.to_owned(), quote: quote.to_owned(), body: body.to_owned(), mark: None };
+    let sending = Sending { letter: Letter::Comments { to: s.clone(), comments: vec![comment] } };
+    person.call::<CommentsSend>(&sending).await.unwrap_or_else(|error| refused("comments.send", error));
+}
+
+/// The threads on `s`'s pages, resolved ones among them.
+pub async fn threads(person: &Client, s: &SessionId) -> Vec<Thread> {
+    let board = BoardOf { board: Subject::Agent(s.clone()) };
+    person.call::<CommentsThreads>(&board).await.unwrap_or_else(|error| refused("comments.threads", error))
+}
+
+/// The person resolves `thread`.
+pub async fn resolve(person: &Client, thread: &ThreadId) {
+    person.call::<CommentsResolve>(&ThreadOf { thread: thread.clone() }).await.unwrap_or_else(|error| refused("comments.resolve", error));
+}
 
 /// A session on a conversation that stays alive, with no first prompt.
 pub async fn spawn(person: &Client, name: &str) -> SessionId {

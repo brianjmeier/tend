@@ -6880,6 +6880,7 @@ dependencies = [
  "tend-claude-code",
  "tend-client",
  "tend-codex",
+ "tend-comments",
  "tend-diagnostics",
  "tend-files",
  "tend-gardens",

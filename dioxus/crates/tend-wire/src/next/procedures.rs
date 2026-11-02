@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ActionId, Answer, Answered, Answering, Ask, AskId, CodeTendy, Done, Garden, Hand, Landing, LinkState, RefusalRecord, RegionId, ScarfId, ScarfInfo,
-    SessionId, Setting, Subject, Template, TendyId, View, WorkState,
+    ActionId, Answer, Answered, Answering, Ask, AskId, CodeTendy, Done, Garden, Hand, Landing, Letter, LinkState, PageBody, PageId, RefusalRecord, RegionId,
+    ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
 };
 use crate::Procedure;
 use crate::r#gen::types::{NoInput, SavedCode, SessionsSpawnInput, SpawnAnswer};
@@ -404,6 +404,50 @@ procedure!(
     /// (D16), answered as that machine's `sessions.spawn`.
     SessionsSpawnOn, "sessions.spawnOn", SpawnOn, SpawnAnswer
 );
+
+procedure!(
+    /// `boards.pages`: the body of each page a board's session drew, by its page (D21).
+    BoardsPages, "boards.pages", BoardOf, BTreeMap<PageId, PageBody>
+);
+procedure!(
+    /// `comments.send`: the person's Send hands one recipient its letter: every comment on pages
+    /// that session drew goes to it as one message, and each becomes a thread (D31).
+    CommentsSend, "comments.send", Sending, Done
+);
+procedure!(
+    /// `comments.reply`: the person replies on a thread, and the reply goes to its session (D31).
+    CommentsReply, "comments.reply", ReplyOn, Done
+);
+procedure!(
+    /// `comments.resolve`: the person resolves a thread; it and its mark no longer show (D31).
+    CommentsResolve, "comments.resolve", ThreadOf, Done
+);
+procedure!(
+    /// `comments.threads`: every thread on the pages of a board, resolved ones among them (D31).
+    CommentsThreads, "comments.threads", BoardOf, Vec<Thread>
+);
+
+/// The letter the person's Send hands one recipient.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sending {
+    pub letter: Letter,
+}
+
+/// A reply on a thread.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplyOn {
+    pub thread: ThreadId,
+    pub body: String,
+}
+
+/// The thread a verb is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadOf {
+    pub thread: ThreadId,
+}
 
 /// A spawn on a machine, by the name C3's `MachineId` spells.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

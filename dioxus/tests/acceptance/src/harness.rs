@@ -13,11 +13,12 @@ use tend_daemon::tracer;
 use tend_link::Pipe;
 use tend_sdk::testing::fixture;
 use tend_sdk::{
-    Answer, Brief, Cx, Done, Event, EventKind, Gated, Hand, MonitorSpec, Outcome, Refusal, RefusalKind, Scarf, ScarfId, Settle, Then, ToolId, When,
+    Answer, Brief, Cx, Done, Event, EventKind, Gated, Hand, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, Scarf, ScarfId, Settle,
+    Then, ThreadId, ToolId, When,
 };
 use tend_world::{Bytes, Install, World};
 
-use crate::steps::{HOLD, HOLDER, REVIEW, REVIEWED, REVIEWS};
+use crate::steps::{HOLD, HOLDER, PAGER, REPORT, REVIEW, REVIEWED, REVIEWS};
 use crate::{DaemonHandle, Fakes, Harness, ModuleId};
 
 pub const WIRED: &[ModuleId] = &[
@@ -46,6 +47,7 @@ pub const WIRED: &[ModuleId] = &[
     ModuleId("D28"),
     ModuleId("D29"),
     ModuleId("D30"),
+    ModuleId("D31"),
     ModuleId("D32"),
     ModuleId("D33"),
     ModuleId("D34"),
@@ -96,7 +98,7 @@ impl Harness for R2 {
             let mut parts = tracer::parts("acceptance", fakes.machine, vec![fakes.program], PathBuf::from(HELPER), repo, terminal, far)
                 .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
             parts.machines = machines;
-            let parts = hold_in(parts);
+            let parts = pages_in(hold_in(parts));
             let credential = tend_daemon::app_credential(&install);
             let daemon = tend_daemon::compose(w.clone(), install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));
             let app = w.files.read(&credential).await.unwrap_or_else(|error| panic!("R2 wrote no app credential at {}: {error}", credential.display()));
@@ -149,6 +151,36 @@ fn monitor(cx: &Cx, _: Value) -> BoxFuture<'_, Answer> {
         };
         let check = When::Check { every: Duration::from_hours(1), tool: ToolId::from_static("hold.check"), input: Value::Null };
         cx.monitor(MonitorSpec { when: check, then: Then::Wake { to: me, body: "the check changed".to_owned() } }).await
+    }
+    .boxed()
+}
+
+/// The `pager` scarf, whose agent draws the report page (`page.report`) on its board's card, so
+/// the person has a page to comment on.
+fn pages_in(mut parts: tend_daemon::Parts) -> tend_daemon::Parts {
+    parts.toolsets.push(fixture::toolset(vec![fixture::tool("page.report", report), fixture::tool("page.reply", reply)]));
+    parts.scarves.push(fixture::scarf(PAGER, &["page.report", "page.reply"], Vec::new()));
+    parts
+}
+
+/// Replies on the thread `{thread, body}` names, as the calling session.
+fn reply(cx: &Cx, input: Value) -> BoxFuture<'_, Answer> {
+    async move {
+        let (Some(thread), Some(body)) = (input["thread"].as_str().and_then(|t| ThreadId::parse(t).ok()), input["body"].as_str()) else {
+            return Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: "a reply names its thread and its words".to_owned() });
+        };
+        cx.reply(thread, body.to_owned()).await
+    }
+    .boxed()
+}
+
+/// Draws the report page on the calling session's card.
+fn report(cx: &Cx, _: Value) -> BoxFuture<'_, Answer> {
+    async move {
+        let (Ok(card), Ok(page)) = (RegionId::parse("card"), PageId::parse("report")) else {
+            return Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: "the report's ids are not ids".to_owned() });
+        };
+        cx.page(card, page, PageBody::Html(REPORT.to_owned())).await
     }
     .boxed()
 }

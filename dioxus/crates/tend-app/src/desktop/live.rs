@@ -11,7 +11,7 @@ use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 use serde_json::Value;
 use tend_client::{Client, ClientError};
-use tend_view::{Agent, At, Data, Drawn, GardenId, ScarfId, SessionId, Subject, WorkState};
+use tend_view::{Agent, At, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, ThreadId, WorkState};
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
@@ -23,12 +23,14 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::r#gen::{accounts, memory, sessions};
 use tend_wire::next::{
-    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, CodeHeld, Control, GardensList, LinkState, MachinesLinks, ScarvesList, SessionOf,
-    SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, UndoOf,
+    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
+    CommentsThreads, Control, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionOf, SessionsRevealed,
+    SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::{Clock, Timers};
 
 use crate::catalog::ask::{Answer, Answers};
+use crate::catalog::comments::outbox::{self, Outbox};
 use crate::catalog::conversation::Transcripts;
 use crate::catalog::conversation::composer::{Call, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
@@ -177,6 +179,36 @@ impl Answers for Link {
     }
 }
 
+/// The person's comments go to D31: a Send as one letter per recipient, a reply or a resolve by
+/// its thread.
+impl Outbox for Link {
+    fn deliver<'a>(&'a self, letter: &'a outbox::Letter) -> Call<'a, ()> {
+        Box::pin(async move {
+            let comments = letter
+                .comments
+                .iter()
+                .map(|draft| NewComment {
+                    page: draft.page.clone(),
+                    element: draft.element.clone(),
+                    quote: draft.quote.clone(),
+                    body: draft.body.clone(),
+                    mark: draft.mark.clone(),
+                })
+                .collect();
+            let sending = Sending { letter: Letter::Comments { to: letter.to.clone(), comments } };
+            self.call::<CommentsSend>(&sending).await.map(drop)
+        })
+    }
+
+    fn reply<'a>(&'a self, thread: &'a ThreadId, body: &'a str) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<CommentsReply>(&ReplyOn { thread: thread.clone(), body: body.to_owned() }).await.map(drop) })
+    }
+
+    fn resolve<'a>(&'a self, thread: &'a ThreadId) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<CommentsResolve>(&ThreadOf { thread: thread.clone() }).await.map(drop) })
+    }
+}
+
 impl SessionVerbs for Link {
     fn press<'a>(&'a self, session: &'a SessionId, verb: &'a Verb) -> Call<'a, ()> {
         Box::pin(async move {
@@ -317,8 +349,8 @@ pub async fn templates(link: &Link) -> Result<tend_view::Templates, String> {
     tend_view::Templates::new(served).map_err(|missing| format!("The daemon serves no {missing}"))
 }
 
-/// What the boards are filled from: the agents on the board stream with each one's state and
-/// drawings, and the gardens, scarves, code Tendies and asks the daemon serves. A read that fails
+/// What the boards are filled from: the agents on the board stream with each one's state, drawings,
+/// pages and the comment threads on them, and the gardens, scarves, code Tendies and asks the daemon serves. A read that fails
 /// leaves its part empty and says why among the problems.
 pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     let lists = futures::future::join4(
@@ -330,22 +362,28 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     let on_board = board.stations.iter().flat_map(|station| station.sessions.iter().map(move |session| (station, session)));
     let each = on_board.filter_map(|(station, session)| Some((station, session, SessionId::parse(session.id.as_str()).ok()?))).map(
         |(station, session, id)| async move {
-            let (state, shown) = futures::future::join(
+            let board = BoardOf { board: Subject::Agent(id.clone()) };
+            let (state, shown, pages, threads) = futures::future::join4(
                 link.call::<SessionsState>(&SessionOf { session: id.clone() }),
-                link.call::<BoardsDrawn>(&BoardOf { board: Subject::Agent(id.clone()) }),
+                link.call::<BoardsDrawn>(&board),
+                link.call::<BoardsPages>(&board),
+                link.call::<CommentsThreads>(&board),
             )
             .await;
             let drawn: Vec<Drawn> = shown.unwrap_or_default().into_iter().map(|(region, view)| Drawn { session: id.clone(), region, view }).collect();
-            (agent(id, session, GardenId::parse(station.id.as_str()).ok(), state.unwrap_or_else(|_| streamed_state(session))), drawn)
+            let pages: Vec<DrawnPage> = pages.unwrap_or_default().into_iter().map(|(page, body)| DrawnPage { session: id.clone(), page, body }).collect();
+            let agent = agent(id, session, GardenId::parse(station.id.as_str()).ok(), state.unwrap_or_else(|_| streamed_state(session)));
+            (agent, (drawn, (pages, threads.unwrap_or_default())))
         },
     );
     let ((gardens, scarves, code_tendies, asks), read) = futures::future::join(lists, futures::future::join_all(each)).await;
     let mut problems = Vec::new();
     let (gardens, scarves) = (part(gardens, &mut problems), part(scarves, &mut problems));
     let (code_tendies, asks) = (part(code_tendies, &mut problems), part(asks, &mut problems));
-    let (agents, drawn): (Vec<_>, Vec<_>) = read.into_iter().unzip();
+    let (agents, (drawn, (pages, threads))): (Vec<_>, (Vec<_>, (Vec<_>, Vec<_>))) = read.into_iter().unzip();
     let (agents, drawn) = (agents.into_iter().flatten().collect(), drawn.into_iter().flatten().collect());
-    let data = Data { gardens, scarves, agents, code_tendies, asks, drawn, ..Data::default() };
+    let (pages, threads) = (pages.into_iter().flatten().collect(), threads.into_iter().flatten().collect());
+    let data = Data { gardens, scarves, agents, code_tendies, asks, drawn, pages, threads, ..Data::default() };
     (data, problems)
 }
 

@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, Refusal, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
+use tend_wire::next::{
+    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId, ThreadId, View, WorkState,
+};
 use tend_world::MachineId;
 use tokio::sync::watch;
 
@@ -311,16 +313,57 @@ pub trait McpTools: Send + Sync {
 /// for it (`Cx::start_once`), which the spawn's commit keeps with the session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verb {
-    HandOff { garden: GardenId, to: RoleName, work: Work },
-    Start { scarf: ScarfId, brief: Brief, once: Option<String> },
-    End { session: SessionId, why: String },
+    HandOff {
+        garden: GardenId,
+        to: RoleName,
+        work: Work,
+    },
+    Start {
+        scarf: ScarfId,
+        brief: Brief,
+        once: Option<String>,
+    },
+    End {
+        session: SessionId,
+        why: String,
+    },
     Ask(Ask),
-    Withdraw { ask: AskId, why: String },
-    Close { ask: AskId, why: String, answered_elsewhere: Option<String> },
-    Mail { to: SessionId, body: String },
-    Draw { region: RegionId, view: View },
+    Withdraw {
+        ask: AskId,
+        why: String,
+    },
+    Close {
+        ask: AskId,
+        why: String,
+        answered_elsewhere: Option<String>,
+    },
+    Mail {
+        to: SessionId,
+        body: String,
+    },
+    Draw {
+        region: RegionId,
+        view: View,
+    },
+    /// Fills a region of the caller's own board with a page it wrote, by its id with its body.
+    Page {
+        region: RegionId,
+        page: PageId,
+        body: PageBody,
+    },
+    /// Replies on a comment thread on the caller's own page (D31).
+    Reply {
+        thread: ThreadId,
+        body: String,
+    },
+    /// Resolves a comment thread on the caller's own page (D31).
+    Resolve {
+        thread: ThreadId,
+    },
     Monitor(MonitorSpec),
-    Unmonitor { monitor: MonitorId },
+    Unmonitor {
+        monitor: MonitorId,
+    },
 }
 
 /// The verbs other modules own: hand-offs, starts, ends, asks, withdrawals, mail, draws, and

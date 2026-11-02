@@ -591,6 +591,37 @@ fn automations_off_start_nothing<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()
     .boxed()
 }
 
+pub const COMMENTS_REACH_THEIR_AGENT: Scenario = Scenario {
+    name: "comments_reach_their_agent",
+    groups: &[KiGroup("25"), KiGroup("2")],
+    needs: &[ModuleId("D21"), ModuleId("D26"), ModuleId("D31")],
+    run: comments_reach_their_agent,
+};
+
+fn comments_reach_their_agent<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let s = steps::spawn_on(&person, steps::PAGER, "pager").await;
+        steps::until(&person, &s, Until::Alive).await;
+        let drawn = steps::draw_report(d, &s).await;
+        assert!(matches!(drawn, Answer::Done(_)), "the agent's page was not drawn: {drawn:?}");
+        assert_eq!(steps::pages(&person, &s).await, ["report"], "the person's app reads the page the agent drew");
+        steps::comment(&person, &s, "report", "#total", "42", "Is this net of refunds?").await;
+        let heard = transcript_once(&person, &s, |rows| steps::mentions(rows, "Is this net of refunds?") > 0).await;
+        assert_eq!(steps::mentions(&heard, "Is this net of refunds?"), 1, "the comment reaches its agent once, as one message");
+        let threads = steps::threads(&person, &s).await;
+        let [thread] = threads.as_slice() else { panic!("one comment keeps one thread: {threads:?}") };
+        assert_eq!((thread.element.as_str(), thread.resolved), ("#total", false));
+        let replied = steps::reply(d, &s, &thread.id, "Net, yes").await;
+        assert!(matches!(replied, Answer::Done(_)), "the agent's reply was not kept: {replied:?}");
+        let replies: Vec<_> = steps::threads(&person, &s).await.into_iter().flat_map(|kept| kept.replies).map(|r| (r.from, r.body)).collect();
+        assert_eq!(replies, [(next::Hand::Session(s.clone()), "Net, yes".to_owned())], "the agent's reply shows on its thread as its own");
+        steps::resolve(&person, &thread.id).await;
+        assert!(steps::threads(&person, &s).await.iter().all(|kept| kept.resolved), "a resolved thread stays resolved");
+    }
+    .boxed()
+}
+
 /// The named scenarios, in the order of the card.
 pub const ALL: &[&Scenario] = &[
     &STOP_DURING_MAIL_DELIVERY,
@@ -603,6 +634,7 @@ pub const ALL: &[&Scenario] = &[
     &LONG_TEXT_TRAVELS,
     &MAIL_TO_A_SESSION_THAT_IS_NOT_THERE,
     &MAIL_BOTH_WAYS_BETWEEN_MACHINES,
+    &COMMENTS_REACH_THEIR_AGENT,
     &REVIVE_AND_MOVE_THROUGH_DELIVERY,
     &TRACER,
     &AUTOMATIONS_OFF_START_NOTHING,

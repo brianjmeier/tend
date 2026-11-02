@@ -11,8 +11,8 @@ use futures::FutureExt;
 use futures::future::{join_all, ready};
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Setting,
-    SettingId, View, Waits, WorkState, closest,
+    Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, ScarfId,
+    SessionId, Setting, SettingId, ThreadId, View, Waits, WorkState, closest,
 };
 use tend_world::{Branch, FakeWorld, MachineId, Push};
 
@@ -85,6 +85,10 @@ pub struct Record {
     pub closes: Vec<(AskId, String, Option<String>)>,
     pub mails: Vec<Mailed>,
     pub draws: Vec<Drawn>,
+    /// Each page drawn, by whom, on which region, by its id with its body.
+    pub pages: Vec<(Hand, RegionId, PageId, PageBody)>,
+    /// Each comment thread replied on (with the reply) or resolved (with none), by whom.
+    pub comments: Vec<(Hand, ThreadId, Option<String>)>,
     pub hand_offs: Vec<HandedOff>,
     pub starts: Vec<Started>,
     /// Each session its starter ended, with why.
@@ -509,6 +513,18 @@ impl Host for Grounds {
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer> {
         let done = Done::new("drawn", region.as_str());
         lock(&self.state).record.draws.push(Drawn { by: cx.caller().who.clone(), region, view });
+        ready(Answer::Done(done)).boxed()
+    }
+
+    fn page<'a>(&'a self, cx: &'a Cx, region: RegionId, page: PageId, body: PageBody) -> BoxFuture<'a, Answer> {
+        let done = Done::new("drawn", page.as_str()).with("region", region.as_str());
+        lock(&self.state).record.pages.push((cx.caller().who.clone(), region, page, body));
+        ready(Answer::Done(done)).boxed()
+    }
+
+    fn comment<'a>(&'a self, cx: &'a Cx, thread: ThreadId, reply: Option<String>) -> BoxFuture<'a, Answer> {
+        let done = Done::new(if reply.is_some() { "replied" } else { "resolved" }, thread.as_str());
+        lock(&self.state).record.comments.push((cx.caller().who.clone(), thread, reply));
         ready(Answer::Done(done)).boxed()
     }
 

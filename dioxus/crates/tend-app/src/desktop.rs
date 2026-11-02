@@ -44,6 +44,7 @@ mod root {
     use super::shell::{Arrivals, come_forward};
     use super::{answered, overran};
     use crate::catalog::ask::Answers;
+    use crate::catalog::comments::outbox::Outbox;
     use crate::catalog::conversation::composer::{ComposerPorts, Starts, draft_store};
     use crate::catalog::conversation::{READ_EVERY, Transcripts};
     use crate::catalog::desk::DeskFiles;
@@ -181,6 +182,7 @@ mod root {
         use_context_provider(|| shared.clone() as Rc<dyn Starts>);
         use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
         use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
+        use_context_provider(|| shared.clone() as Rc<dyn Outbox>);
         use_context_provider(|| shared as Rc<dyn SettingWrites>);
         let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
         use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);

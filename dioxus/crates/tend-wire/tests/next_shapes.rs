@@ -106,6 +106,11 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::WorkflowsView>();
     added.visit::<tend_wire::next::CodeHeld>();
     added.visit::<tend_wire::next::SessionsSpawnOn>();
+    added.visit::<tend_wire::next::BoardsPages>();
+    added.visit::<tend_wire::next::CommentsSend>();
+    added.visit::<tend_wire::next::CommentsReply>();
+    added.visit::<tend_wire::next::CommentsResolve>();
+    added.visit::<tend_wire::next::CommentsThreads>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
 
@@ -142,6 +147,11 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("workflows.view", true),
             ("code.held", true),
             ("sessions.spawnOn", true),
+            ("boards.pages", true),
+            ("comments.send", true),
+            ("comments.reply", true),
+            ("comments.resolve", true),
+            ("comments.threads", true),
         ]
     );
     let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();

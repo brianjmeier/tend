@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use futures::StreamExt;
 use serde_json::{Value, json};
 use tend_app::catalog::ask::{Answer, Answers};
+use tend_app::catalog::comments::outbox::{self, Draft, Outbox};
 use tend_app::catalog::conversation::Transcripts;
 use tend_app::catalog::conversation::composer::{Starts, Turns};
 use tend_app::catalog::desk::{DeskFiles, Entry};
@@ -17,7 +18,7 @@ use tend_app::catalog::settings::{SectionView, SettingsReads};
 use tend_app::desktop::live::{Desk, Link, data};
 use tend_client::Client;
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
-use tend_view::{Asker, At, Data, RegionId, ScarfId, SessionId, Subject, View, WorkState};
+use tend_view::{Asker, At, Data, PageBody, PageId, RegionId, ScarfId, SessionId, Subject, Thread, ThreadId, View, WorkState};
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
@@ -26,9 +27,9 @@ use tend_wire::r#gen::types::{
     SessionsRestInput, SessionsReviveInput, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SpawnAnswer, StationsConfigureInput,
 };
 use tend_wire::next::{
-    Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, Done, GardensList, LinkState, ListedSetting, MachineLink,
-    MachinesLinks, Prose, Refusal, RefusalKind, ScarvesList, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList,
-    SettingsSection, SpawnOn, TendiesList, UndoOf,
+    Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CommentsReply, CommentsResolve, CommentsSend,
+    CommentsThreads, Control, Done, GardensList, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind, ReplyOn, ScarvesList,
+    Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::FakeWorld;
 use tokio::task::JoinHandle;
@@ -348,6 +349,88 @@ async fn settings_read_home_s_settings_with_secrets_apart_and_a_write_goes_to_it
     assert_eq!(written, Ok(()));
     assert_eq!(asked.all(), [("stations.configure", json!({ "name": "painter", "values": { "repository": "git@example.com:p/fence.git" } }))]);
     assert!(models.is_err(), "a section the daemon does not serve read as served");
+}
+
+#[tokio::test]
+async fn a_board_reads_each_page_its_agent_drew_and_the_threads_on_them() {
+    let body = PageBody::Html("<p id=\"total\">42</p>".to_owned());
+    let thread = Thread {
+        id: ThreadId::parse("t-1").unwrap(),
+        session: session("s-bold-finch"),
+        page: PageId::parse("report").unwrap(),
+        element: "#total".to_owned(),
+        quote: "42".to_owned(),
+        body: "is this net?".to_owned(),
+        replies: Vec::new(),
+        resolved: false,
+        mark: None,
+    };
+    let (page, kept) = (body.clone(), thread.clone());
+    let live = daemon(move |server| {
+        server.handle::<BoardsPages>(move |of: BoardOf| {
+            let mine = of.board == Subject::Agent(session("s-bold-finch"));
+            futures::future::ready(Ok(if mine { BTreeMap::from([(PageId::parse("report").unwrap(), page.clone())]) } else { BTreeMap::new() }))
+        });
+        server.handle::<CommentsThreads>(move |of: BoardOf| {
+            let mine = of.board == Subject::Agent(session("s-bold-finch"));
+            futures::future::ready(Ok(if mine { vec![kept.clone()] } else { Vec::new() }))
+        });
+    })
+    .await;
+
+    let (filled, _) = data(&live.link, &board()).await;
+
+    let pages: Vec<_> = filled.pages.iter().map(|p| (p.session.as_str(), p.page.as_str(), p.body.clone())).collect();
+    assert_eq!(pages, [("s-bold-finch", "report", body)]);
+    assert_eq!(filled.threads, [thread]);
+}
+
+#[tokio::test]
+async fn a_send_hands_each_recipient_its_letter_and_reply_and_resolve_name_their_thread() {
+    let asked = Asked::default();
+    let (sends, replies, resolves) = (asked.clone(), asked.clone(), asked.clone());
+    let live = daemon(move |server| {
+        server.handle::<CommentsSend>(move |input: Sending| {
+            sends.note("comments.send", &input);
+            futures::future::ready(Ok(Done::new("sent", "t-1")))
+        });
+        server.handle::<CommentsReply>(move |input: ReplyOn| {
+            replies.note("comments.reply", &input);
+            futures::future::ready(Err(refused("t-1 is resolved")))
+        });
+        server.handle::<CommentsResolve>(move |input: ThreadOf| {
+            resolves.note("comments.resolve", &input);
+            futures::future::ready(Ok(Done::new("resolved", input.thread.to_string())))
+        });
+    })
+    .await;
+    let draft = Draft {
+        id: 7,
+        to: session("s-bold-finch"),
+        page: PageId::parse("report").unwrap(),
+        element: "#total".to_owned(),
+        quote: "42".to_owned(),
+        body: "is this net?".to_owned(),
+        mark: None,
+    };
+    let thread = ThreadId::parse("t-1").unwrap();
+
+    let kept = outbox::send(&live.link, vec![draft]).await;
+    let replied = live.link.reply(&thread, "gross").await;
+    let resolved = live.link.resolve(&thread).await;
+
+    assert_eq!(kept, outbox::Kept::default(), "a delivered letter keeps no draft");
+    assert_eq!(replied, Err("t-1 is resolved".to_owned()));
+    assert_eq!(resolved, Ok(()));
+    let comment = json!({ "page": "report", "element": "#total", "quote": "42", "body": "is this net?", "mark": null });
+    assert_eq!(
+        asked.all(),
+        [
+            ("comments.send", json!({ "letter": { "comments": { "to": "s-bold-finch", "comments": [comment] } } })),
+            ("comments.reply", json!({ "thread": "t-1", "body": "gross" })),
+            ("comments.resolve", json!({ "thread": "t-1" })),
+        ]
+    );
 }
 
 #[tokio::test]
