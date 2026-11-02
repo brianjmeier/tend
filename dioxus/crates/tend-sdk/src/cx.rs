@@ -13,7 +13,7 @@ use tend_wire::next::{
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{Allowed, BoxFuture, Brief, MonitorId, MonitorSpec, Roster, Settle, Told, ToolId, Work};
+use crate::{Allowed, BoxFuture, Brief, MemoryCall, MonitorId, MonitorSpec, Roster, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +81,12 @@ pub trait Host: Send + Sync {
     fn comment<'a>(&'a self, cx: &'a Cx, thread: ThreadId, reply: Option<String>) -> BoxFuture<'a, Answer> {
         let _ = (cx, reply);
         futures::future::ready(refused(RefusalKind::Unreachable, format!("this host keeps no comment thread {thread}"))).boxed()
+    }
+    /// Asks the machine's memory floor about a start the caller keys (D16); a host that keeps no
+    /// memory line refuses it.
+    fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {
+        let _ = (cx, call);
+        futures::future::ready(refused(RefusalKind::Unreachable, "this host keeps no memory line".to_owned())).boxed()
     }
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn unmonitor<'a>(&'a self, cx: &'a Cx, monitor: &'a MonitorId) -> BoxFuture<'a, Answer>;
@@ -281,6 +287,28 @@ impl Cx {
     /// Resolves a comment thread on one of the caller's own pages; it and its mark no longer show.
     pub async fn resolve(&self, thread: ThreadId) -> Answer {
         self.act(|host| host.comment(self, thread, None)).await
+    }
+
+    /// Asks the machine's memory floor (D16) whether the start the caller keys `key`, which holds
+    /// `bytes` once it runs, may go ahead now: done with `admitted`, and `ahead` while it waits in
+    /// the line. Ask again while it waits; settle it once its work runs, or withdraw it.
+    pub async fn memory_ask(&self, key: &str, bytes: u64) -> Answer {
+        self.act(|host| host.memory(self, MemoryCall::Ask { key: key.to_owned(), bytes })).await
+    }
+
+    /// The admitted start `key`'s work runs, so the machine counts what it holds from now on.
+    pub async fn memory_settle(&self, key: &str) -> Answer {
+        self.act(|host| host.memory(self, MemoryCall::Settle { key: key.to_owned() })).await
+    }
+
+    /// The start `key` no longer wants to run: it leaves the line.
+    pub async fn memory_withdraw(&self, key: &str) -> Answer {
+        self.act(|host| host.memory(self, MemoryCall::Withdraw { key: key.to_owned() })).await
+    }
+
+    /// Something waits on the agent start `key`, so it goes before every other.
+    pub async fn memory_ahead(&self, key: &str) -> Answer {
+        self.act(|host| host.memory(self, MemoryCall::Ahead { key: key.to_owned() })).await
     }
 
     /// The setting's value: the person's choice, or the declared default until they make one.

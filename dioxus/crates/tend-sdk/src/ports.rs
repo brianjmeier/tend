@@ -364,6 +364,23 @@ pub enum Verb {
     Unmonitor {
         monitor: MonitorId,
     },
+    /// A start's ask of the machine's memory floor (D16), under the caller's own key.
+    Memory(MemoryCall),
+}
+
+/// What a station asks of the machine's memory floor (D16) for one start it keys: TS's
+/// `tend.memory.ask`, `settle`, `withdraw` and `ahead` (`packages/tend/src/catalogue.ts:34-37`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemoryCall {
+    /// May the start go ahead now? Asked again while it waits in the line; answers `admitted` and,
+    /// while it waits, `ahead`, how many starts go before it.
+    Ask { key: String, bytes: u64 },
+    /// The admitted start's work runs: the machine counts what it holds from now on.
+    Settle { key: String },
+    /// The start no longer wants to run: it leaves the line.
+    Withdraw { key: String },
+    /// Something waits on the agent start `key`: it goes before every other.
+    Ahead { key: String },
 }
 
 /// The verbs other modules own: hand-offs, starts, ends, asks, withdrawals, mail, draws, and

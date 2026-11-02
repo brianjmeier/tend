@@ -13,8 +13,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment,
-    MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue,
-    Settle, Store, StoreFault, ThreadId, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
+    MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId,
+    SettingValue, Settle, Store, StoreFault, ThreadId, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
@@ -303,6 +303,10 @@ impl Host for RunHost {
             Some(body) => self.hand_on(cx, format!("replying on {thread}"), Verb::Reply { thread, body }),
             None => self.hand_on(cx, format!("resolving {thread}"), Verb::Resolve { thread }),
         }
+    }
+
+    fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, "asking the memory floor".to_owned(), Verb::Memory(call))
     }
 
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {

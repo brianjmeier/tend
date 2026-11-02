@@ -667,6 +667,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         comments: comments.clone(),
         gardens: gardens.clone(),
         tendies: code_tendies.clone(),
+        machines: linking.machines.clone(),
         w: w.clone(),
     };
     let ports =
@@ -1360,10 +1361,47 @@ struct ComposedVerbs {
     /// D24, set once it is composed over the runtime these verbs serve, and held weakly: the
     /// Tendies hold the runtime, which holds these verbs.
     tendies: Arc<OnceLock<Weak<Tendies>>>,
+    /// D16, whose memory floor a station's start asks (`Cx::memory_ask`).
+    machines: Arc<Machines>,
     w: World,
 }
 
 impl ComposedVerbs {
+    /// A start the caller keys, asked of D16's memory floor as an automatic one, in the caller's
+    /// own name, so two callers' keys never meet.
+    async fn memory(&self, caller: &Caller, call: tend_sdk::MemoryCall) -> Answer {
+        use tend_sdk::MemoryCall;
+        let owner = match &caller.who {
+            Hand::Session(session) => session.to_string(),
+            Hand::Tendy(tendy) => format!("tendy {tendy}"),
+            Hand::Person => "the person".to_owned(),
+            Hand::Tend => "Tend".to_owned(),
+            Hand::Machine(machine) => format!("machine {machine}"),
+        };
+        let done = match call {
+            MemoryCall::Ask { key, bytes } => {
+                let ask = tend_machines::MemoryAsk { owner, key: key.clone(), bytes, by: tend_machines::StartedBy::Automatic };
+                match self.machines.admit(ask).await {
+                    tend_machines::Admission::Admitted => Done::new("admitted", true).with("key", key),
+                    tend_machines::Admission::Waiting { ahead } => Done::new("admitted", false).with("key", key).with("ahead", ahead),
+                }
+            }
+            MemoryCall::Settle { key } => {
+                self.machines.settle(&owner, &key);
+                Done::new("settled", key)
+            }
+            MemoryCall::Withdraw { key } => {
+                self.machines.withdraw(&owner, &key);
+                Done::new("withdrawn", key)
+            }
+            MemoryCall::Ahead { key } => {
+                self.machines.ahead(&key);
+                Done::new("ahead", key)
+            }
+        };
+        Answer::Done(done)
+    }
+
     /// Fills `region` of the caller's own board with `fill`, D21 refusing a region its template keeps.
     async fn draw(&self, caller: &Caller, region: RegionId, fill: Fill) -> Answer {
         match &caller.who {
@@ -1480,6 +1518,7 @@ impl Verbs for ComposedVerbs {
             Verb::Reply { thread, body } => async move { self.comments.reply(caller.who.clone(), &thread, body).await }.boxed(),
             Verb::Resolve { thread } => async move { self.comments.resolve(caller.who.clone(), &thread).await }.boxed(),
             Verb::HandOff { garden, to, work } => self.hand_off(caller, garden, to, work).boxed(),
+            Verb::Memory(call) => self.memory(caller, call).boxed(),
         }
     }
 
@@ -1768,7 +1807,7 @@ mod tests {
             let (conversations, records) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
             let records = Arc::new(records);
             let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
-            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(), machines);
+            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(), machines.clone());
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
@@ -1790,6 +1829,7 @@ mod tests {
                 comments,
                 gardens,
                 tendies: Arc::new(OnceLock::new()),
+                machines,
                 w,
             };
             Composed { _dir: dir, fake, parts, records, sessions, settings, desk, verbs }
@@ -1882,6 +1922,20 @@ mod tests {
         assert_eq!(how, "started", "{first:?}");
         assert!(r2.sessions.caller(&holder).is_some(), "the holder D20 started was not launched");
         assert_eq!(handed(&second), (holder.to_string(), "reached".to_owned()), "the second hand-off did not reach the holder");
+    }
+
+    #[tokio::test]
+    async fn a_stations_memory_ask_and_settle_reach_d16s_floor() {
+        let r2 = Composed::new().await;
+        let pantry = r2.caller(Hand::Tendy(tend_sdk::TendyId::parse("pantry").unwrap()));
+        let call = |call| r2.verbs.act(&pantry, Verb::Memory(call));
+
+        let asked = call(tend_sdk::MemoryCall::Ask { key: "db:7".to_owned(), bytes: 512 << 20 }).await;
+        let settled = call(tend_sdk::MemoryCall::Settle { key: "db:7".to_owned() }).await;
+
+        let Answer::Done(asked) = asked else { panic!("{asked:?}") };
+        assert_eq!(asked.fields()["admitted"], Value::Bool(true), "a machine whose memory cannot be read admits every start: {asked:?}");
+        assert!(matches!(settled, Answer::Done(_)), "{settled:?}");
     }
 
     #[tokio::test]

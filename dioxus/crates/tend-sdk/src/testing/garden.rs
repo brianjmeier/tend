@@ -20,8 +20,8 @@ use super::contract::Bench;
 use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
-    Allowed, BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf, ScarfBook, Schema,
-    SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
+    Allowed, BoxFuture, Brief, Caller, Cx, Event, Host, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf, ScarfBook,
+    Schema, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -99,6 +99,8 @@ pub struct Record {
     pub squashes: Vec<Squashed>,
     /// Each verdict that settled a check, in order.
     pub verdicts: Vec<(CheckId, Verdict)>,
+    /// Each call on the machine's memory floor, by whom, in order.
+    pub memory: Vec<(Hand, MemoryCall)>,
 }
 
 /// The fake garden every tool and scarf is tested in. Its library holds every tool of the toolsets
@@ -141,6 +143,8 @@ struct State {
     allowed: Option<Allowed>,
     /// Why every start is refused, while the test says so.
     starts_refused: Option<String>,
+    /// Every memory ask waits, as on a machine with no memory to spare, while the test says so.
+    memory_full: bool,
     record: Record,
 }
 
@@ -259,6 +263,12 @@ impl Garden {
     /// models are all out refuses them.
     pub fn refuse_starts(&self, why: Option<&str>) {
         lock(&self.grounds.state).starts_refused = why.map(str::to_owned);
+    }
+
+    /// While `full`, every memory ask waits in the line, as on a machine with no memory to spare;
+    /// otherwise each is admitted.
+    pub fn memory_full(&self, full: bool) {
+        lock(&self.grounds.state).memory_full = full;
     }
 
     /// The person writes `value` with a field a Tendy drew (`View::Setting`), as Home's settings
@@ -525,6 +535,18 @@ impl Host for Grounds {
     fn comment<'a>(&'a self, cx: &'a Cx, thread: ThreadId, reply: Option<String>) -> BoxFuture<'a, Answer> {
         let done = Done::new(if reply.is_some() { "replied" } else { "resolved" }, thread.as_str());
         lock(&self.state).record.comments.push((cx.caller().who.clone(), thread, reply));
+        ready(Answer::Done(done)).boxed()
+    }
+
+    fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {
+        let mut state = lock(&self.state);
+        let done = match &call {
+            MemoryCall::Ask { key, .. } => Done::new("admitted", !state.memory_full).with("key", key.as_str()).with("ahead", 0),
+            MemoryCall::Settle { key } => Done::new("settled", key.as_str()),
+            MemoryCall::Withdraw { key } => Done::new("withdrawn", key.as_str()),
+            MemoryCall::Ahead { key } => Done::new("ahead", key.as_str()),
+        };
+        state.record.memory.push((cx.caller().who.clone(), call));
         ready(Answer::Done(done)).boxed()
     }
 
