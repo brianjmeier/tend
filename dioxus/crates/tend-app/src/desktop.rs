@@ -6,6 +6,7 @@ pub mod live;
 #[cfg(feature = "desktop")]
 mod open_windows;
 pub mod shell;
+pub mod standing;
 
 #[cfg(feature = "desktop")]
 pub use root::{App, BUILD, Shell};
@@ -144,6 +145,8 @@ mod root {
         use_future(move || hold_daemon(shell.clone(), held.clone(), holding.clone(), unreached, board));
         let (read, reading) = (world.clone(), link.clone());
         use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
+        let (shown, showing) = (world.clone(), link.clone());
+        use_future(move || super::standing::follow_appearance(showing.clone(), shown.clone()));
         let say = options.say.clone();
         let checking = world.clone();
         use_future(move || self_check(checking.clone(), options.self_check, say.clone(), data));
@@ -179,6 +182,7 @@ mod root {
         use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
         use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
         use_context_provider(|| shared.clone() as Rc<dyn Outbox>);
+        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::health::HealthReads>);
         use_context_provider(|| shared as Rc<dyn SettingWrites>);
         let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
         use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);

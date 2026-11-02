@@ -523,3 +523,52 @@ fn the_top_bar_offers_a_new_agent_in_each_scarf_an_agent_can_wear_where_the_root
     assert_eq!(offered.with("data-new-agent").len(), 1);
     assert!(without.with("data-new-agent").is_empty(), "a top bar with no way to start an agent offered one");
 }
+
+// traces: A20 keep "Settings › Models edits each scarf's fence beside the ladders"
+#[tokio::test]
+async fn models_appearance_and_health_read_what_the_daemon_serves_and_appearance_is_not_among_agents_settings() {
+    use tend_app::catalog::health::{GroupKind, HealthReads};
+    use tend_wire::next::{AutomationsHeld, Health, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView};
+
+    let listed = |id: &str| ListedSetting {
+        setting: Setting { id: id.parse().unwrap(), path: Vec::new(), label: id.to_owned(), value: json!("light"), control: Control::Text },
+        chosen: true,
+    };
+    let settings = vec![listed("painter.repository"), listed("appearance.mode")];
+    let models = ModelsView {
+        ladders: vec![LadderView { name: "agents".to_owned(), rungs: vec!["pi · own sign-in".to_owned()], serves: vec!["builder".parse().unwrap()] }],
+        fences: Vec::new(),
+        offered: vec!["pi: anthropic/claude-sonnet".to_owned()],
+    };
+    let at: At = "2026-01-05T08:40:00Z".parse().unwrap();
+    let group = HealthGroup {
+        kind: HealthKind::Warning,
+        reason: "boot".to_owned(),
+        subject: "sessions".to_owned(),
+        count: 2,
+        first: at,
+        last: at,
+        words: "cut off".to_owned(),
+    };
+    let health =
+        Health { build: "b-live".to_owned(), links: vec![MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected }], groups: vec![group] };
+    let served = models.clone();
+    let live = daemon(move |server| {
+        server.handle::<SettingsList>(move |_: NoInput| futures::future::ready(Ok(settings.clone())));
+        server.handle::<ModelsShow>(move |_: NoInput| futures::future::ready(Ok(served.clone())));
+        server.handle::<HealthShow>(move |_: NoInput| futures::future::ready(Ok(health.clone())));
+        server.handle::<AutomationsHeld>(|_: NoInput| futures::future::ready(Ok(vec!["Lander: start reviewer".to_owned()])));
+    })
+    .await;
+
+    let ids = |view: Result<SectionView, String>| match view {
+        Ok(SectionView::Agents(settings) | SectionView::Settings(settings)) => settings.into_iter().map(|s| s.setting.id.to_string()).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(ids(live.link.section(SettingsSection::Agents).await), ["painter.repository"]);
+    assert_eq!(ids(live.link.section(SettingsSection::Appearance).await), ["appearance.mode"]);
+    assert_eq!(live.link.section(SettingsSection::Models).await, Ok(SectionView::Models(models)));
+    let shown = live.link.health().await.unwrap();
+    assert_eq!((shown.build.as_str(), shown.links[0].machine.as_str(), shown.groups[0].kind), ("b-live", "devbox", GroupKind::Warning));
+    assert_eq!(shown.held, ["Lander: start reviewer"]);
+}

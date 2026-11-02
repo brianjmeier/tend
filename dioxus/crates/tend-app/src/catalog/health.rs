@@ -1,16 +1,28 @@
 //! Home's health region: the daemon's build, each machine link, and the daemon's log groups (D7),
 //! the newest first. This is where `tend diagnose` used to print; there is no command for it.
-//! A refusal is told from a fault by its kind, never by its words (KI-10).
+//! A refusal is told from a fault by its kind, never by its words (KI-10). While Home's
+//! automations are off, it lists each thing they hold.
+
+use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_view::At;
 use tend_wire::next::LinkState;
+
+use super::conversation::composer::Call;
+
+/// The daemon's reads behind the region: `health.view` and `automations.held`.
+pub trait HealthReads {
+    fn health(&self) -> Call<'_, HealthView>;
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthView {
     pub build: String,
     pub links: Vec<LinkRow>,
     pub groups: Vec<GroupRow>,
+    /// Each thing held while Home's automations are off, in words.
+    pub held: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +81,7 @@ fn times(count: u32) -> String {
 
 #[component]
 pub fn Health(h: HealthView) -> Element {
-    let HealthView { build, links, mut groups } = h;
+    let HealthView { build, links, mut groups, held } = h;
     groups.sort_by_key(|group| std::cmp::Reverse(group.last));
     rsx! {
         section { "data-health": "", aria_label: "Health",
@@ -77,6 +89,17 @@ pub fn Health(h: HealthView) -> Element {
             ul { "data-links": "",
                 for LinkRow { machine, state } in links {
                     li { key: "{machine}", "data-link": "{machine}", "{machine}: {link_word(&state)}" }
+                }
+            }
+            if !held.is_empty() {
+                section { "data-held": "", aria_label: "Held",
+                    h3 { "Automations are off" }
+                    p { "Turn them on in Settings and these go:" }
+                    ul {
+                        for what in held {
+                            li { "{what}" }
+                        }
+                    }
                 }
             }
             if groups.is_empty() {
@@ -92,6 +115,29 @@ pub fn Health(h: HealthView) -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Home's health region as the daemon serves it, read when the region opens.
+/// shortcut: read once per opening, until health reaches the app as a stream.
+#[component]
+pub fn ShowHealth() -> Element {
+    let Some(reads) = try_use_context::<Rc<dyn HealthReads>>() else {
+        return rsx! { p { "data-own": "health", "Health is not reachable from here" } };
+    };
+    let read = use_resource(move || {
+        let reads = reads.clone();
+        async move { reads.health().await }
+    });
+    let shown = read.read().clone();
+    rsx! {
+        div { "data-own": "health",
+            match shown {
+                None => rsx! { p { role: "status", "Reading…" } },
+                Some(Err(why)) => rsx! { p { role: "alert", "{why}" } },
+                Some(Ok(h)) => rsx! { Health { h } },
             }
         }
     }

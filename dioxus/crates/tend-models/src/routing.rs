@@ -83,7 +83,8 @@ impl Kind {
 
 /// What a scarf may run on, from Home's settings: the programs (all when `None`), per program the
 /// kinds of credential, and the model providers it never reaches.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Fence {
     pub programs: Option<Vec<ProgramName>>,
     pub kinds: BTreeMap<ProgramName, Vec<Kind>>,

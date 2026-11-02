@@ -6,30 +6,11 @@
 use dioxus::prelude::*;
 use tend_view::{Data, ScarfId};
 
-use crate::catalog::setting::{Setting, SettingView};
+use crate::catalog::setting::Setting;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LadderView {
-    pub name: String,
-    /// Each rung in words, best first.
-    pub rungs: Vec<String>,
-    pub serves: Vec<ScarfId>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FenceView {
-    pub scarf: ScarfId,
-    /// The scarf's fence, `fence.<scarf>` in Home's settings.
-    pub fence: SettingView,
-    /// Each ladder crossing this fence, as D6's `Crossing::words` says it, remedy and all.
-    pub crossings: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModelsView {
-    pub ladders: Vec<LadderView>,
-    pub fences: Vec<FenceView>,
-}
+/// Each ladder with its rungs in words and the scarves it serves, each scarf's fence with any
+/// crossing of it, and the models on offer, as `models.view` answers.
+pub use tend_wire::next::{FenceView, LadderView, ModelsView};
 
 fn name_of(scarf: &ScarfId, data: &Data) -> String {
     data.scarves.iter().find(|info| info.id == *scarf).map_or_else(|| scarf.to_string(), |info| info.name.clone())
@@ -58,6 +39,16 @@ pub fn Models(view: ModelsView) -> Element {
                             for (at, rung) in ladder.rungs.iter().enumerate() {
                                 li { key: "{at}", "{rung}" }
                             }
+                        }
+                    }
+                }
+            }
+            if !view.offered.is_empty() {
+                section { "data-offered": "", aria_label: "Models on offer",
+                    h3 { "On offer" }
+                    ul {
+                        for model in view.offered.iter() {
+                            li { key: "{model}", "{model}" }
                         }
                     }
                 }

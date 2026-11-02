@@ -45,6 +45,7 @@ pub enum Own {
     Header(SessionId),
     Log(TendyId),
     Section(SettingsSection),
+    Health,
 }
 
 /// A state as a face shows it. `fill` resolves each state once; no component picks its own dot,

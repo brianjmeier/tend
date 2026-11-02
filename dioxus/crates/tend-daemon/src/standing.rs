@@ -1,0 +1,234 @@
+//! What Home and Settings read of how things stand: Settings › Models from D6 (its ladders, Home's
+//! fences and the models Pi offers), Home's health (the build, the links, D7's log groups), and the
+//! work D3 holds while Home's automations are off. Home's routing settings reach D6 again whenever
+//! the person writes one, not only at compose.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use futures::FutureExt;
+use futures::future::BoxFuture;
+use tend_diagnostics::{LogGroup, LogKind};
+use tend_models::{Catalog, Catalogs, Crossing, Fence, Ladder, LadderName, LadderRules, Models};
+use tend_programs::{Credential, ProgramName, Route};
+use tend_registry::Registry;
+use tend_sdk::{Answer, ScarfBook, SettingDecl, SettingId, Toolset, ToolsetId};
+use tend_settings::Settings;
+use tend_wire::next::{
+    Control, FenceView, GardenId, Health, HealthGroup, HealthKind, LadderView, ListedSetting, MachineLink, ModelsView, Refusal, RefusalKind, ScarfId,
+};
+use tend_world::{Instant, World};
+
+use crate::AGENTS;
+use crate::sessions::lock;
+
+/// How long a catalog Pi listed stands before Pi is asked again, as the TS discovery's `REFRESH_MS`.
+const REFRESH: Duration = Duration::from_hours(1);
+/// How long a failed read stands before Pi is asked again, as the TS discovery's `RETRY_MS`.
+const RETRY: Duration = Duration::from_mins(1);
+
+/// Pi's catalog, asked over rpc at most once an hour (once a minute after a failure); between
+/// reads, the last answer stands.
+pub(crate) struct PiCatalog {
+    w: World,
+    cwd: PathBuf,
+    read: Mutex<Option<(Instant, Result<Catalog, String>)>>,
+}
+
+impl PiCatalog {
+    pub(crate) fn new(w: World, cwd: PathBuf) -> PiCatalog {
+        PiCatalog { w, cwd, read: Mutex::default() }
+    }
+}
+
+impl Catalogs for PiCatalog {
+    fn read(&self) -> BoxFuture<'_, Result<Catalog, String>> {
+        async move {
+            let now = self.w.clock.now();
+            if let Some((at, read)) = lock(&self.read).as_ref() {
+                let stands = if read.is_ok() { REFRESH } else { RETRY };
+                if now < *at + stands {
+                    return read.clone();
+                }
+            }
+            let pi = ProgramName::from_static("pi");
+            let read = tend_pi::catalog::models(&self.w, self.cwd.clone())
+                .await
+                .map(|models| Catalog { models: models.into_iter().map(|model| (pi.clone(), model)).collect() });
+            *lock(&self.read) = Some((now, read.clone()));
+            read
+        }
+        .boxed()
+    }
+}
+
+/// The Home setting the app's appearance is chosen in, as the TS Settings › Appearance offered it.
+pub const APPEARANCE: SettingId = SettingId::from_static("appearance.mode");
+
+/// What declares the app's appearance: light, dark or the system's, dark until the person chooses
+/// (the TS app's default).
+pub(crate) fn appearance() -> Toolset {
+    let mode = SettingDecl {
+        id: APPEARANCE,
+        label: "Appearance".to_owned(),
+        default: serde_json::json!("dark"),
+        control: Control::Select { options: ["light", "dark", "system"].map(str::to_owned).to_vec() },
+    };
+    Toolset { id: ToolsetId::from_static("appearance"), tools: Vec::new(), settings: vec![mode], secrets: Vec::new() }
+}
+
+/// A rung in words: its program, its credential, then its model and effort when it names them.
+fn rung(route: &Route) -> String {
+    let credential = match &route.credential {
+        Credential::Own => "own sign-in".to_owned(),
+        Credential::Home(name) => format!("account {}", name.as_str()),
+        Credential::Tag(name) => format!("key {}", name.as_str()),
+    };
+    let model = route.model.as_ref().map(ToString::to_string);
+    let effort = route.effort.as_ref().and_then(|effort| serde_json::to_value(effort).ok()).and_then(|effort| effort.as_str().map(str::to_owned));
+    [Some(route.program.to_string()), Some(credential), model, effort].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// The scarf whose fence `listed` holds, if it is a fence.
+fn fenced(listed: &ListedSetting) -> Option<ScarfId> {
+    ScarfId::parse(listed.setting.id.as_str().strip_prefix("fence.")?).ok()
+}
+
+/// Settings › Models: D6's ladders, Home's fences as `settings` lists them with D6's crossings of
+/// each, and the models on offer.
+pub(crate) async fn models(models: &Models, settings: &[ListedSetting]) -> ModelsView {
+    let crossings = models.crossings();
+    let ladders = models.ladders().into_iter().map(|ladder| LadderView {
+        name: ladder.name.as_str().to_owned(),
+        rungs: ladder.rungs.iter().map(rung).collect(),
+        serves: ladder.serves,
+    });
+    let fences = settings.iter().filter_map(|listed| {
+        let scarf = fenced(listed)?;
+        let crossing = crossings.iter().filter(|crossing| crossing.scarf == scarf).map(Crossing::words).collect();
+        Some(FenceView { scarf, fence: listed.clone(), crossings: crossing })
+    });
+    let offered = models.catalog().await.models.into_iter().map(|(program, model)| format!("{program}: {model}")).collect();
+    ModelsView { ladders: ladders.collect(), fences: fences.collect(), offered }
+}
+
+/// Home's agents' ladder, as `AGENTS` holds it in `garden`, serving every scarf in `serves`.
+pub(crate) fn agents_ladder(settings: &Settings, garden: &GardenId, serves: BTreeSet<ScarfId>) -> Result<Ladder, Refusal> {
+    let rungs = settings.read::<Vec<Route>>(garden, &SettingId::from_static(AGENTS))?;
+    Ok(Ladder {
+        name: LadderName::from_static("agents"),
+        rungs,
+        rules: LadderRules { return_on_reset: false },
+        on_refusal: None,
+        serves: serves.into_iter().collect(),
+    })
+}
+
+/// Every fence Home's settings hold now, a fence no one chose left out.
+fn fences(settings: &Settings, garden: &GardenId) -> Result<BTreeMap<ScarfId, Fence>, Refusal> {
+    let mut fences = BTreeMap::new();
+    for listed in crate::reads::settings(settings, garden) {
+        let (Some(scarf), true) = (fenced(&listed), listed.chosen) else { continue };
+        let fence = serde_json::from_value(listed.setting.value)
+            .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("{} is not a fence: {error}", listed.setting.id) })?;
+        fences.insert(scarf, fence);
+    }
+    Ok(fences)
+}
+
+/// Hands D6 Home's fences and agents' ladder as written now, so a write reaches it without a
+/// restart; the fences first, so the ladder is checked against them. A fence that cannot be read,
+/// or a ladder D6 refuses, is refused in D6's words, and D6 keeps what it had.
+pub(crate) fn reread(models: &Models, settings: &Settings, garden: &GardenId, book: &Registry) -> Result<(), Refusal> {
+    models.write_fences(fences(settings, garden)?);
+    let agents = book.scarves().into_iter().filter_map(|id| book.scarf(id)).filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect();
+    match models.write_ladder(agents_ladder(settings, garden, agents)?) {
+        Answer::Refused(refusal) => Err(refusal),
+        Answer::Done(_) | Answer::Queued(_) => Ok(()),
+    }
+}
+
+/// Home's health: this build, each link, and D7's groups, a cut-off a warning.
+pub(crate) fn health(build: String, links: Vec<MachineLink>, groups: Vec<LogGroup>) -> Health {
+    let groups = groups.into_iter().map(|group| HealthGroup {
+        kind: match group.kind {
+            LogKind::Fault => HealthKind::Fault,
+            LogKind::Refused(_) => HealthKind::Refused,
+            LogKind::Stall => HealthKind::Stall,
+            LogKind::Busy => HealthKind::Busy,
+            LogKind::CutOff => HealthKind::Warning,
+        },
+        reason: group.reason.to_owned(),
+        subject: group.subject,
+        count: u32::try_from(group.count).unwrap_or(u32::MAX),
+        first: group.first,
+        last: group.last,
+        words: group.words,
+    });
+    Health { build, links, groups: groups.collect() }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::sync::Arc;
+
+    use serde_json::{Value, json};
+    use tend_registry::Registry;
+    use tend_sdk::{Answer, SettingId};
+    use tend_settings::{Scope, Settings};
+    use tend_state::Writer;
+    use tend_wire::next::GardenId;
+    use tend_world::{Install, World};
+
+    use super::{PiCatalog, models, reread};
+
+    struct Bed {
+        _dir: tempfile::TempDir,
+        settings: Settings,
+        models: tend_models::Models,
+        book: Registry,
+        home: GardenId,
+    }
+
+    async fn bed() -> Bed {
+        let dir = tempfile::tempdir().unwrap();
+        let w = World::fake().world;
+        let install = Install::under(dir.path());
+        let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
+        let builder = tend_sdk::Scarf { tools: Vec::new(), rules: Vec::new(), settings: Vec::new(), secrets: Vec::new(), ..scarf_builder::scarf() };
+        let (toolsets, scarves) = (vec![crate::routing().unwrap()], vec![builder]);
+        let settings = Settings::new(Arc::new(state), &toolsets, &scarves).unwrap();
+        let catalog = Arc::new(PiCatalog::new(w.clone(), install.data_dir.clone()));
+        let models = tend_models::Models::open(w, install.data_dir.join("models.json"), tend_models::Setup::default(), catalog).await.unwrap();
+        Bed { _dir: dir, settings, models, book: Registry::new(toolsets, scarves).unwrap(), home: GardenId::from_static("home") }
+    }
+
+    async fn write(bed: &Bed, id: &str, value: Value) {
+        let written = bed.settings.write(Scope::Home, &SettingId::parse(id).unwrap(), &[], value).await;
+        assert!(matches!(written, Answer::Done(_)), "{written:?}");
+    }
+
+    // traces: A20 keep "Settings › Models edits each scarf's fence beside the ladders"
+    #[tokio::test]
+    async fn a_written_ladder_reaches_d6_at_once_and_a_fence_written_across_it_shows_its_crossing_beside_the_fence() {
+        let bed = bed().await;
+        write(&bed, crate::AGENTS, json!([{ "program": "pi", "credential": "own", "model": "anthropic/claude-sonnet" }])).await;
+
+        reread(&bed.models, &bed.settings, &bed.home, &bed.book).unwrap();
+        let shown = models(&bed.models, &crate::reads::settings(&bed.settings, &bed.home)).await;
+        assert_eq!(shown.ladders.len(), 1);
+        assert_eq!(shown.ladders[0].rungs, ["pi · own sign-in · anthropic/claude-sonnet"]);
+        assert_eq!(shown.ladders[0].serves, [scarf_builder::scarf().id]);
+        assert!(shown.offered.is_empty(), "no Pi on this machine offers a model");
+
+        write(&bed, "fence.builder", json!({ "denyProviders": ["anthropic"] })).await;
+        let refused = reread(&bed.models, &bed.settings, &bed.home, &bed.book).unwrap_err();
+        let shown = models(&bed.models, &crate::reads::settings(&bed.settings, &bed.home)).await;
+        let fence = shown.fences.iter().find(|fence| fence.scarf.as_str() == "builder").unwrap();
+        assert_eq!(fence.crossings, [refused.why], "the crossing shows beside the fence it crosses, in D6's words");
+    }
+}

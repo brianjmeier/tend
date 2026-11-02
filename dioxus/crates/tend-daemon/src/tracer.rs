@@ -104,6 +104,7 @@ pub fn parts(
     toolsets.push(crate::linked()?);
     toolsets.push(crate::sweeping()?);
     toolsets.push(tend_runtime::automations::toolset());
+    toolsets.push(crate::standing::appearance());
     Ok(Parts {
         build: BuildId::parse(build)?,
         machine,

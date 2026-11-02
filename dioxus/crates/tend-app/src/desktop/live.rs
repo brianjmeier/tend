@@ -299,8 +299,15 @@ impl SettingsReads for Link {
     fn section(&self, section: SettingsSection) -> Call<'_, SectionView> {
         Box::pin(async move {
             let secret = |listed: &tend_wire::next::ListedSetting| listed.setting.control == Control::Secret;
+            let appearance = |listed: &tend_wire::next::ListedSetting| listed.setting.id.as_str() == super::standing::APPEARANCE;
             match section {
-                SettingsSection::Agents => Ok(SectionView::Agents(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s)).collect())),
+                SettingsSection::Agents => {
+                    Ok(SectionView::Agents(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s) && !appearance(s)).collect()))
+                }
+                SettingsSection::Appearance => {
+                    Ok(SectionView::Settings(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(appearance).collect()))
+                }
+                SettingsSection::Models => Ok(SectionView::Models(self.call::<tend_wire::next::ModelsShow>(&NoInput {}).await?)),
                 SettingsSection::Secrets => Ok(SectionView::Settings(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(secret).collect())),
                 SettingsSection::Machines => {
                     let (links, memory) = futures::future::join(self.call::<MachinesLinks>(&NoInput {}), self.call::<memory::Machines>(&NoInput {})).await;
@@ -317,9 +324,7 @@ impl SettingsReads for Link {
                     Ok(SectionView::Storage(StorageView { lines: self.call::<SessionsStorage>(&NoInput {}).await?, timings: Vec::new() }))
                 }
                 SettingsSection::Accounts => Ok(SectionView::Accounts(self.call::<accounts::List>(&NoInput {}).await?)),
-                SettingsSection::Models | SettingsSection::Appearance | SettingsSection::Updates => {
-                    Err("This daemon does not serve these settings yet.".to_owned())
-                }
+                SettingsSection::Updates => Err("This daemon does not serve these settings yet.".to_owned()),
             }
         })
     }

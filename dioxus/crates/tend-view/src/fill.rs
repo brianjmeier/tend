@@ -21,6 +21,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
     match (&region.source, subject) {
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
+        (Source::Health, _) => Some(Shown::Own(Own::Health)),
         _ => view(subject, region, data, now).map(Shown::View),
     }
 }
@@ -47,7 +48,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
             data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
         Source::State => Some(state(tendy(subject, data)?, now)),
-        Source::Header | Source::Standup | Source::PlanGrid | Source::Notes | Source::Log | Source::Buttons | Source::Section(_) => None,
+        Source::Header | Source::Standup | Source::PlanGrid | Source::Notes | Source::Log | Source::Buttons | Source::Section(_) | Source::Health => None,
     }
 }
 

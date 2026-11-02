@@ -198,6 +198,7 @@ fn models() -> ModelsView {
                 crossings: Vec::new(),
             },
         ],
+        offered: vec!["pi: anthropic/claude-sonnet".into()],
     }
 }
 

@@ -425,6 +425,21 @@ async fn a_ladder_across_a_scarfs_fence_is_refused_at_write_and_listed_when_foun
     assert!(matches!(written, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied && refusal.why == words.replace("main", "fast")));
 }
 
+#[tokio::test]
+async fn a_fence_written_from_homes_settings_finds_the_ladder_it_crosses_and_a_fence_taken_away_finds_none() {
+    let fake = World::fake();
+    let models = models_on(&fake.world, setup(vec![ladder("main", vec![pi_base(), claude()], &["safety"])])).await;
+    assert!(models.crossings().is_empty());
+
+    let fence: Fence = serde_json::from_value(serde_json::json!({ "denyProviders": ["anthropic"] })).unwrap();
+    models.write_fences(BTreeMap::from([(scarf("safety"), fence)]));
+    assert_eq!(models.crossings().len(), 1);
+    assert_eq!(models.ladders()[0].name, ladder_name("main"));
+
+    models.write_fences(BTreeMap::new());
+    assert!(models.crossings().is_empty());
+}
+
 // traces: D6 test "Configuring a scarf onto a ladder takes it off the seeded default ladder; re-applying the same configuration succeeds and changes nothing (report 203)"
 #[tokio::test]
 async fn serving_a_scarf_from_a_ladder_takes_it_off_the_default_and_again_changes_nothing() {

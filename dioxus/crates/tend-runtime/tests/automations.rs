@@ -120,6 +120,22 @@ fn turning_automations_on_runs_the_held_rule_again_once_and_its_work_goes() {
     assert_eq!(run(bed.runtime.let_go()), 0, "held work goes once");
 }
 
+#[test]
+fn what_is_held_reads_in_words_each_thing_once_until_it_goes() {
+    let bed = watcher();
+    let turn = switch(&bed, false);
+    run(bed.runtime.emit(&tendy(), tick()));
+    run(bed.runtime.emit(&tendy(), Event::Tick { at: FakeWorld::START + std::time::Duration::from_secs(60) }));
+
+    let held = bed.runtime.held();
+    assert_eq!(held.len(), 3, "a start, a hand-off and a mail, each once: {held:?}");
+    assert!(held.iter().all(|what| !what.is_empty()), "{held:?}");
+
+    turn.send_replace(true);
+    run(bed.runtime.let_go());
+    assert!(bed.runtime.held().is_empty(), "held work that went is no longer held");
+}
+
 // traces: D3 keep "A press, an answer or mail from the person or an agent acts for the person"
 #[test]
 fn the_persons_press_starts_while_automations_are_off_and_a_tendys_press_is_held() {

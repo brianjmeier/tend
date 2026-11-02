@@ -34,6 +34,7 @@ mod person;
 mod reads;
 mod runs;
 mod sessions;
+mod standing;
 pub use linking::LINKED;
 use linking::{Linking, linked};
 pub mod tracer;
@@ -64,7 +65,7 @@ use tend_link::{FarEnds, LinkCredential, Links, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
 use tend_models::sign_in::SignIns;
-use tend_models::{Catalog, Catalogs, Models, Setup};
+use tend_models::{Models, Setup};
 use tend_monitors::Monitors;
 use tend_phone::{DeviceId, Gateway};
 use tend_programs::Program;
@@ -627,6 +628,9 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let accounts = Arc::new(SignIns::new(w.clone(), opened_models.clone(), install.data_dir.join("accounts"), homes));
     let (conversations, records) = records_on(w, install, opened, &parts, writer.clone(), &settings);
     let records = Arc::new(records);
+    if let Err(refusal) = standing::reread(&opened_models, &settings, &parts.garden, &book) {
+        tracing::warn!(why = refusal.why, "Home's fences or agents' ladder did not reach D6");
+    }
     let cut_off = working(&records).len();
     if cut_off > 0 {
         let words = format!("the last daemon stopped while {cut_off} session(s) worked; each is revived and told to continue");
@@ -837,7 +841,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     );
     served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
         let (machines, automations) = (input.name == "machines", input.name == "automations");
+        let routing = input.name == "models" || input.name == "fence";
         let configured = configure(&c.settings, input).await;
+        if routing && configured.is_ok() {
+            standing::reread(&c.models, &c.settings, &c.garden, &c.book)?;
+        }
         if machines {
             c.linking.link(&c.settings, &c.garden);
         }
@@ -851,6 +859,13 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         let given = given.clone();
         async move { give(&given.ready().await?.desk, &caller, &input).await }
     });
+    served.handle::<next::ModelsShow, _, _>(&mut server, |c, _| async move { Ok(standing::models(&c.models, &reads::settings(&c.settings, &c.garden)).await) });
+    let build = served.build.to_string();
+    served.handle::<next::HealthShow, _, _>(&mut server, move |c, _| {
+        let build = build.clone();
+        async move { Ok(standing::health(build, reads::links(&c.links), c.diagnostics.groups())) }
+    });
+    served.handle::<next::AutomationsHeld, _, _>(&mut server, |c, _| async move { Ok(c.tools.runtime.held()) });
     served.handle::<logs::Groups, _, _>(&mut server, |c, _| async move { Ok(log_groups(&c.here, c.diagnostics.groups())) });
     served.handle::<wire::OpenAsks, _, _>(&mut server, |c, _| async move { Ok(asks::open(&c.here, c.asks.open().await, c.records.as_ref())) });
     served.handle::<wire::AnswerAsk, _, _>(&mut server, |c, input| async move { asks::answer(&c.asks, &c.links, input, Hand::Person).await });
@@ -1103,8 +1118,8 @@ pub(crate) struct Opened {
 
 pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result<Opened, ComposeFault> {
     let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), Arc::new(NoSwitch));
-    // shortcut: the catalog lists no models, until Pi's catalog is read.
-    let models = Models::open(w.clone(), install.data_dir.join("models.json"), setup, Arc::new(NoCatalog));
+    let catalog = standing::PiCatalog::new(w.clone(), install.data_dir.clone());
+    let models = Models::open(w.clone(), install.data_dir.join("models.json"), setup, Arc::new(catalog));
     let models = Arc::new(models.await.map_err(ComposeFault::Models)?);
     let root = Root::parse(&install.worktrees).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
     Ok(Opened { conversations, models, root })
@@ -1115,8 +1130,7 @@ pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result
 pub const AGENTS: &str = "models.agents";
 
 /// What declares Home's routing as a setting, so Settings shows it and the person changes it there.
-/// shortcut: one ladder serving every agent scarf, read at compose, until D13 holds D6's ladders,
-/// credentials and fences whole and a written ladder reaches D6 without a restart.
+/// shortcut: one ladder serving every agent scarf, until D13 holds D6's ladders and credentials whole.
 pub(crate) fn routing() -> Result<Toolset, tend_wire::next::IdError> {
     let agents = tend_sdk::SettingDecl {
         id: SettingId::parse(AGENTS)?,
@@ -1138,14 +1152,7 @@ pub(crate) fn own_sign_ins(parts: &Parts) -> Setup {
 
 /// Home's agents' ladder, as `AGENTS` holds it, serving every scarf an agent wears.
 fn agents_ladder(parts: &Parts, settings: &Settings) -> Result<tend_models::Ladder, Refusal> {
-    let rungs = settings.read::<Vec<tend_models::Route>>(&parts.garden, &SettingId::from_static(AGENTS))?;
-    Ok(tend_models::Ladder {
-        name: tend_models::LadderName::from_static("agents"),
-        rungs,
-        rules: tend_models::LadderRules { return_on_reset: false },
-        on_refusal: None,
-        serves: sessions::wearable(parts).into_iter().collect(),
-    })
+    standing::agents_ladder(settings, &parts.garden, sessions::wearable(parts))
 }
 
 /// This install's conversations, and D11 following their turns: its records in the state document
@@ -1221,15 +1228,6 @@ fn log_groups(here: &MachineId, groups: Vec<tend_diagnostics::LogGroup>) -> Logs
         })
         .collect();
     LogsGroupsAnswer { hosts: vec![LogsGroupsAnswerHostsItem { machine: here.to_string(), local: true, groups }], unreachable: Vec::new() }
-}
-
-/// Pi's model catalog, which no read fills yet.
-struct NoCatalog;
-
-impl Catalogs for NoCatalog {
-    fn read(&self) -> BoxFuture<'_, Result<Catalog, String>> {
-        futures::future::ready(Ok(Catalog::default())).boxed()
-    }
 }
 
 /// D17's procedures, each answered with the gateway as it is after the press.

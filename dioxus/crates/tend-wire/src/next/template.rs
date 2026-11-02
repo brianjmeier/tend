@@ -51,6 +51,8 @@ pub enum Source {
     State,
     Log,
     Buttons,
+    /// Home's health: the daemon's build, its links, its log groups and the work held while automations are off.
+    Health,
     Section(SettingsSection),
 }
 

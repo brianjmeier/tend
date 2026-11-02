@@ -89,5 +89,6 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::Header(session) => rsx! { header::ShowHeader { session } },
         Own::Log(tendy) => rsx! { code_tendy::ShowLog { tendy } },
         Own::Section(section) => rsx! { settings::SettingsSection { section } },
+        Own::Health => rsx! { health::ShowHealth {} },
     }
 }

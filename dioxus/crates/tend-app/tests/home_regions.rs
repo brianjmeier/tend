@@ -151,7 +151,7 @@ fn health(groups: Vec<GroupRow>) -> El {
         LinkRow { machine: "mac".to_owned(), state: LinkState::Connected },
         LinkRow { machine: "devbox".to_owned(), state: LinkState::Down { since: at("2026-01-05T08:40:00Z") } },
     ];
-    render(Health, HealthProps { h: HealthView { build: "abc1234".to_owned(), links, groups } }, BoardPath::home())
+    render(Health, HealthProps { h: HealthView { build: "abc1234".to_owned(), links, groups, held: Vec::new() } }, BoardPath::home())
 }
 
 #[test]
@@ -173,6 +173,17 @@ fn log_groups_show_newest_first_with_their_count_and_tell_a_refusal_from_a_fault
     assert_eq!(groups.iter().map(|el| el.attr("data-group").unwrap()).collect::<Vec<_>>(), ["fault", "refused"]);
     assert!(groups[0].words().starts_with("fault: executor, bad input · 50 times, last"));
     assert!(groups[1].words().contains("once"));
+}
+
+#[test]
+fn while_automations_are_off_health_lists_what_they_hold_and_nothing_when_none_is_held() {
+    let held = vec!["Lander: start reviewer".to_owned(), "Lander: pushing to refs/heads/totals".to_owned()];
+    let page = render(Health, HealthProps { h: HealthView { build: "abc1234".to_owned(), links: Vec::new(), groups: Vec::new(), held } }, BoardPath::home());
+
+    let shown = page.with("data-held");
+    assert!(shown[0].words().starts_with("Automations are off"), "{}", shown[0].words());
+    assert!(shown[0].words().contains("Lander: start reviewer") && shown[0].words().contains("pushing to refs/heads/totals"));
+    assert!(health(Vec::new()).with("data-held").is_empty());
 }
 
 // traces: A8 not "A diagnose command"

@@ -9,6 +9,7 @@ pub mod garden;
 pub mod ids;
 pub mod landing;
 pub mod procedures;
+pub mod standing;
 pub mod state;
 pub mod template;
 pub mod view;
@@ -31,6 +32,7 @@ pub use procedures::{
     SettingsList, SpawnOn, StorageLine, TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf,
     WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
+pub use standing::{AutomationsHeld, FenceView, Health, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView};
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{

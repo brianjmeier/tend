@@ -42,7 +42,8 @@ fn the_board_draws_a_region_for_each_filled_view_and_none_for_an_empty_one() {
     expected.sort();
     assert_eq!(drawn, expected.iter().map(|(_, id)| *id).collect::<Vec<_>>(), "filled regions in stacked order, empty ones absent");
     for region in page.with("data-region") {
-        assert!(!region.with("data-view").is_empty(), "{:?} holds its view", region.attr("data-region"));
+        let held = !region.with("data-view").is_empty() || !region.with("data-own").is_empty();
+        assert!(held, "{:?} holds its view or the app's own region", region.attr("data-region"));
     }
 }
 

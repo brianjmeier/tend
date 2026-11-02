@@ -190,6 +190,7 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Header(_) => "header",
         Own::Log(_) => "log",
         Own::Section(_) => "section",
+        Own::Health => "health",
     }
 }
 

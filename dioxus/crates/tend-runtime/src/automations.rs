@@ -91,11 +91,17 @@ fn same(a: &Again, b: &Again) -> bool {
     }
 }
 
+/// One piece of held work: what lets it go, and each thing it held, in words.
+struct Held {
+    again: Again,
+    what: Vec<String>,
+}
+
 /// The switch as R2 resolves it from Home's setting, and the work held while it is off.
 #[derive(Default)]
 pub(crate) struct Switch {
     on: OnceLock<watch::Receiver<bool>>,
-    held: Mutex<Vec<Again>>,
+    held: Mutex<Vec<Held>>,
 }
 
 impl Switch {
@@ -120,15 +126,18 @@ impl Switch {
         if self.is_on() {
             return None;
         }
-        tracing::info!(what = what(), "held: {OFF}");
+        let what = what();
+        tracing::info!(what, "held: {OFF}");
         let again = match run {
             Some(run) => Some(Again::Rerun(run.0.clone(), run.1.clone())),
             None => act(),
         };
         if let Some(again) = again {
             let mut held = lock(&self.held);
-            if !held.iter().any(|other| same(other, &again)) {
-                held.push(again);
+            match held.iter_mut().find(|other| same(&other.again, &again)) {
+                Some(other) if !other.what.contains(&what) => other.what.push(what),
+                Some(_) => {}
+                None => held.push(Held { again, what: vec![what] }),
             }
         }
         Some(Condition { waits_for: OFF.to_owned(), on: Waits::Automations })
@@ -139,7 +148,12 @@ impl Switch {
         if !self.is_on() {
             return Vec::new();
         }
-        std::mem::take(&mut *lock(&self.held))
+        std::mem::take(&mut *lock(&self.held)).into_iter().map(|held| held.again).collect()
+    }
+
+    /// Each thing held now, in words, in the order it was held.
+    pub(crate) fn held(&self) -> Vec<String> {
+        lock(&self.held).iter().flat_map(|held| held.what.clone()).collect()
     }
 }
 

@@ -433,6 +433,19 @@ impl Models {
         Answer::Done(Done::new("ladder", name.as_str()))
     }
 
+    /// Home's ladders as they stand.
+    pub fn ladders(&self) -> Vec<Ladder> {
+        self.state().setup.ladders.clone()
+    }
+
+    /// Takes `fences` as Home's fences from now on, each scarf missing from them unfenced. A ladder
+    /// they cross shows among `crossings`. Changing the settings releases every held start.
+    pub fn write_fences(&self, fences: BTreeMap<ScarfId, Fence>) {
+        let mut state = self.state();
+        state.setup.fences = fences;
+        state.held.clear();
+    }
+
     /// Serves `scarf` from `ladder` alone, taking it off any other; doing it again changes nothing.
     pub fn serve(&self, scarf: &ScarfId, ladder: &LadderName) -> Answer {
         let found = self.state().setup.ladders.iter().find(|known| &known.name == ladder).cloned();

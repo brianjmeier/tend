@@ -134,6 +134,12 @@ impl Runtime {
         self.inner.automations.hand_over(on);
     }
 
+    /// What is held while automations are off, each in words ("builder: start reviewer"),
+    /// in the order it was held; nothing once they are on and it went.
+    pub fn held(&self) -> Vec<String> {
+        self.inner.automations.held()
+    }
+
     /// Lets go of the work held while automations were off, once they are on: each rule that held
     /// work runs again on the event that woke it, and each verb held outside a run acts as it was
     /// asked. Answers how many went.

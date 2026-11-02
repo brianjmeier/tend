@@ -4,6 +4,7 @@
 //! helper as its one MCP server (`tend`) and holds every other tool call on the helper's hook,
 //! blocking on a refusal, a failure or its own timer. Skills go into the conversation's folder.
 
+pub mod catalog;
 mod input;
 mod launch;
 mod live;
@@ -22,7 +23,7 @@ use tend_world::{Bytes, Command};
 use crate::launch::{Prepared, TOOLS_AT};
 
 /// The program on the daemon's `PATH`, as the person installed it.
-const EXECUTABLE: &str = "pi";
+pub(crate) const EXECUTABLE: &str = "pi";
 
 pub struct Pi {
     world: World,
