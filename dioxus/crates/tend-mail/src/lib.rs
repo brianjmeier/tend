@@ -157,7 +157,11 @@ fn answer(to: &SessionId, readiness: Readiness) -> Answer {
 /// Sends home mail once, and once more under the same key when it may have run, so the far end
 /// answers what that run answered.
 async fn forward(link: &Link, from: &Hand, to: &SessionId, words: String, key: String) -> Answer {
-    let r = Request { procedure: DELIVER.to_owned(), input: json!({ "to": to, "words": words, "key": key }) };
+    ask(link, from, Request { procedure: DELIVER.to_owned(), input: json!({ "to": to, "words": words, "key": key }) }).await
+}
+
+/// The far machine's answer to `r`, asked once more when the first may have run unanswered.
+async fn ask(link: &Link, from: &Hand, r: Request) -> Answer {
     let mut sent = link.request(from, r.clone()).await;
     if matches!(&sent, Err(fault) if fault.reason == MachineReason::Deadline) {
         sent = link.request(from, r).await;
@@ -167,6 +171,18 @@ async fn forward(link: &Link, from: &Hand, to: &SessionId, words: String, key: S
             .unwrap_or_else(|error| refused(RefusalKind::Invalid, format!("the far machine answered something that is not an answer: {error}"))),
         Err(fault) => refused(RefusalKind::Machine(fault.clone()), fault.to_string()),
     }
+}
+
+fn machine_of(hand: &Hand) -> Option<MachineId> {
+    let Hand::Machine(m) = hand else { return None };
+    MachineId::parse(m).ok()
+}
+
+/// The letters a collection answered, or why it answered none.
+fn letters_of(answer: Answer) -> Result<Vec<Letter>, String> {
+    let Answer::Done(done) = answer else { return Err(format!("the machine answered {answer:?}")) };
+    let letters = done.fields().get("letters").cloned().unwrap_or_default();
+    serde_json::from_value(letters).map_err(|error| format!("the machine's letters do not read: {error}"))
 }
 
 impl Mail {
@@ -209,6 +225,11 @@ impl Mail {
         if self.links.borrow().contains_key(&entry.host) {
             return refused(RefusalKind::Unreachable, format!("{} is not hosted on this machine", entry.id));
         }
+        self.once(by, entry, words, key).await
+    }
+
+    /// Mail for a session here under `key`, delivered once whoever sends it again.
+    async fn once(&self, by: Hand, entry: RosterEntry, words: String, key: String) -> Answer {
         if !lock(&self.arriving).insert(key.clone()) {
             return Answer::Queued(Condition { waits_for: "the same mail, sent before, to be delivered".to_owned(), on: Waits::Delivery });
         }
@@ -246,12 +267,7 @@ impl Mail {
     /// The letters waiting here for home, as `by`, the machine that collects them, once those its
     /// last collection delivered are dropped.
     pub fn collect(&self, by: Hand, input: Value) -> Answer {
-        let Some(home) = (match &by {
-            Hand::Machine(m) => MachineId::parse(m).ok(),
-            _ => None,
-        }) else {
-            return refused(RefusalKind::Denied, "only a machine collects mail".to_owned());
-        };
+        let Some(home) = machine_of(&by) else { return refused(RefusalKind::Denied, "only a machine collects mail".to_owned()) };
         let Collect { done } = match serde_json::from_value(input) {
             Ok(collect) => collect,
             Err(error) => return refused(RefusalKind::Invalid, format!("that is not a collection: {error}")),
@@ -271,18 +287,15 @@ impl Mail {
             let links = self.links.borrow().clone();
             for (machine, link) in links {
                 let input = json!({ "done": done.get(&machine).cloned().unwrap_or_default() });
-                let collected = link.request(&Hand::Tend, Request { procedure: COLLECT.to_owned(), input }).await;
-                let letters = collected.ok().and_then(|value| match serde_json::from_value::<Answer>(value) {
-                    Ok(Answer::Done(letters)) => serde_json::from_value::<Vec<Letter>>(letters.fields().get("letters")?.clone()).ok(),
-                    _ => None,
-                });
-                if let Some(letters) = letters {
-                    let mut delivered = Vec::new();
-                    for letter in letters {
-                        delivered.push(letter.key.clone());
-                        self.handed_up(&machine, letter).await;
+                match letters_of(ask(&link, &Hand::Tend, Request { procedure: COLLECT.to_owned(), input }).await) {
+                    Ok(letters) => {
+                        let keys = letters.iter().map(|letter| letter.key.clone()).collect();
+                        for letter in letters {
+                            self.handed_up(&machine, letter).await;
+                        }
+                        done.insert(machine, keys);
                     }
-                    done.insert(machine, delivered);
+                    Err(why) => tracing::warn!(%machine, %why, "home could not collect a machine's mail"),
                 }
             }
         }
@@ -303,13 +316,13 @@ impl Mail {
                 let link = self.links.borrow().get(&entry.host).cloned();
                 match link {
                     Some(link) => forward(&link, &by, &entry.id, words, key).await,
-                    None => self.deliver(by, json!({ "to": entry.id, "words": words, "key": key })).await,
+                    None => self.once(by, entry, words, key).await,
                 }
             }
         };
         if let Answer::Refused(refusal) = answer {
             let told = Message::new(format!("Your mail to {to} was not delivered: {}.", refusal.why));
-            if let Answer::Refused(refusal) = Box::pin(self.send(Hand::Tend, from.clone(), told)).await {
+            if let Answer::Refused(refusal) = self.send(Hand::Tend, from.clone(), told).await {
                 tracing::warn!(sender = %from, %to, why = %refusal.why, "a sender could not hear that its mail was not delivered");
             }
         }

@@ -71,7 +71,7 @@ impl Program for Codex {
             let skills = self.skills(&plan).await?;
             let home = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await?;
             let mut env = launch::env(&plan);
-            env.extend(home.map(|home| (launch::HOME.variable.to_owned(), home.path.display().to_string())));
+            env.extend(home.as_ref().map(home::Home::env));
             let started = command(&self.world, EXECUTABLE, launch::args(&plan), &plan.cwd, env);
             let piped = self.world.processes.pipe(started).await;
             let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("Codex would not start: {fault:?}")))?;

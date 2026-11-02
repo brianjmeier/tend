@@ -10,10 +10,10 @@ mod launch;
 mod live;
 mod translate;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use futures::FutureExt;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tend_programs::home;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::{Bytes, Command, Exit};
@@ -57,21 +57,22 @@ impl ClaudeCode {
     /// merged into its own state over the account's: the variable that points Claude Code at it.
     async fn home(&self, plan: &LaunchPlan) -> Result<Option<(String, String)>, LaunchRefusal> {
         let Some(home) = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await? else { return Ok(None) };
-        let named = self.world.env.var(launch::HOME.variable).is_some_and(|named| Path::new(&named).is_absolute());
-        let primary = if named { home.primary.join(STATE) } else { home.primary.with_file_name(STATE) };
-        let read = |bytes: Bytes| serde_json::from_slice::<Value>(&bytes).ok();
-        let servers = self.world.files.read(&primary).await.ok().and_then(read).and_then(|mut state| state.get_mut("mcpServers").map(Value::take));
+        let primary = if home.named { home.primary.join(STATE) } else { home.primary.with_file_name(STATE) };
+        let read = |bytes: Bytes| serde_json::from_slice::<Map<String, Value>>(&bytes).ok();
+        let servers = self.world.files.read(&primary).await.ok().and_then(read).and_then(|mut state| state.remove("mcpServers"));
         if let Some(Value::Object(servers)) = servers {
             let own = home.path.join(STATE);
-            let mut state = self.world.files.read(&own).await.ok().and_then(read).filter(Value::is_object).unwrap_or_else(|| json!({}));
-            let merged = state.as_object_mut().map(|state| state.entry("mcpServers").or_insert_with(|| json!({})));
-            if let Some(Value::Object(merged)) = merged {
+            let mut state = self.world.files.read(&own).await.ok().and_then(read).unwrap_or_default();
+            let before = state.clone();
+            if let Value::Object(merged) = state.entry("mcpServers").or_insert_with(|| json!({})) {
                 merged.extend(servers);
             }
-            let written = self.world.files.write_private(&own, Bytes::from(state.to_string())).await;
-            written.map_err(|error| LaunchRefusal::Missing(format!("the account home's {} could not be written: {error}", own.display())))?;
+            if state != before {
+                let written = self.world.files.write_private(&own, Bytes::from(Value::Object(state).to_string())).await;
+                written.map_err(|error| LaunchRefusal::Missing(format!("the account home's {} could not be written: {error}", own.display())))?;
+            }
         }
-        Ok(Some((launch::HOME.variable.to_owned(), home.path.display().to_string())))
+        Ok(Some(home.env()))
     }
 
     /// Claude Code in the plan's working folder, on the daemon's environment with the plan's over it,

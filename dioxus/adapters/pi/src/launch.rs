@@ -33,8 +33,8 @@ pub(crate) struct Prepared {
     pub(crate) skills: Vec<PathBuf>,
     /// The session Pi opens, or creates when it has none by that id.
     pub(crate) session: String,
-    /// The account home Pi runs in, when the plan's credential names one.
-    pub(crate) home: Option<PathBuf>,
+    /// The variable that runs Pi in the account home the plan's credential names, when it names one.
+    pub(crate) home: Option<(String, String)>,
 }
 
 /// The plan's hook, or why the plan cannot launch Pi, before anything is written or run.

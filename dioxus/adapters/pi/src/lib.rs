@@ -58,7 +58,7 @@ impl Pi {
             Some(Resume::Continue(token)) => token.0.clone(),
             Some(Resume::Fork(_)) | None => self.world.ids.mint().as_str().to_owned(),
         };
-        let home = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await?.map(|home| home.path);
+        let home = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await?.as_ref().map(home::Home::env);
         Ok(Prepared { extension, skills, session, home })
     }
 
@@ -68,7 +68,7 @@ impl Pi {
         let mut env = self.world.env.vars();
         env.remove(launch::TAG_VARIABLE);
         env.extend(launch::env(plan));
-        env.extend(prepared.home.as_ref().map(|home| (launch::HOME.variable.to_owned(), home.display().to_string())));
+        env.extend(prepared.home.clone());
         let env = env.into_iter().collect();
         Command { program: EXECUTABLE.into(), args: launch::args(plan, prepared), cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }
