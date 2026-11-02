@@ -5,11 +5,13 @@
 //! handover restarts every agent.
 //!
 //! The revive first marks every session that rested, worked or stalled as stopped by the daemon, in
-//! one pass, so mail meeting it waits for its revive (D26 holds mail for that state). Then each one
-//! is relaunched on its own conversation: a working or stalled one is told to continue through D5's
-//! delivery like any words (KI-C), and its turn moves it back to working, so mail held meanwhile
-//! queues behind it; a resting one is revived to rest. A handed-off one keeps its state. A session
-//! that cannot relaunch waits stopped, with its reason in the log, until the next boot.
+//! one pass, and only then are the composed parts served, so mail meeting a session waits for its
+//! revive (D26 holds mail for that state). Then each one is relaunched on its own conversation and
+//! returned to the state its record says it was stopped from: a working or stalled one is told to
+//! continue through D5's delivery like any words (KI-C), and its turn moves it back to working, so
+//! mail held meanwhile queues behind it; a resting one is revived to rest. A handed-off one keeps
+//! its state. A session that cannot relaunch waits stopped, with its reason in the log, and the next
+//! boot returns it to the same state.
 
 use std::sync::Arc;
 
@@ -28,10 +30,15 @@ pub use tend_handover::{HandoverFault as BootFault, Health, Revived, Running};
 pub const CONTINUE: &str = "Continue the interrupted work.";
 
 /// The daemon's own steps around the revive, which R2 fills: whether hosting is ready, what it
-/// composes over the state writer, and what it releases once every session is back.
+/// composes over the state writer, when it serves what it composed, and what it releases once
+/// every session is back.
 pub trait Phases: Send + Sync {
     fn hosting_ready(&self) -> BoxFuture<'_, Health>;
+    /// Builds the daemon's parts over `writer`, serving none of them yet.
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival>;
+    /// Hands the server the handlers composed over the state, once every session the revive brings
+    /// back reads stopped by the daemon.
+    fn serve(&self) -> BoxFuture<'_, ()>;
     fn release(&self) -> BoxFuture<'_, ()>;
 }
 
@@ -65,7 +72,7 @@ impl Parts for Booted {
     }
 
     fn revive(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revived> {
-        async move { revive(&self.phases.compose(writer).await).await }.boxed()
+        async move { revive(&*self.phases, &self.phases.compose(writer).await).await }.boxed()
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
@@ -98,41 +105,53 @@ pub async fn boot(parts: BootParts) -> Result<Running, BootFault> {
     Ok(Running { writer, revived, serving, standing })
 }
 
-/// Stops every live session in one pass, then brings each back to the state it was in.
-async fn revive(r: &Revival) -> Revived {
-    let entries = r.sessions.watch().borrow().entries.clone();
-    let mut stopped = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let Some(view) = r.sessions.get(&SessionRef::from(&entry.id)) else { continue };
-        if matches!(view.state, SessionState::Resting | SessionState::Working | SessionState::Stalled)
-            && let Err(refused) = r.sessions.apply(&view.id, view.version, Event::DaemonStopped).await
-        {
-            tracing::warn!(session = view.id.as_str(), ?refused, "a session was not marked stopped by the daemon");
-            continue;
-        }
-        stopped.push((view.id, view.state));
+/// Stops every live session in one pass, serves the composed parts, then brings each session back
+/// to the state it was stopped from.
+async fn revive(phases: &dyn Phases, r: &Revival) -> Revived {
+    let ids: Vec<SessionId> = r.sessions.watch().borrow().entries.iter().map(|entry| entry.id.clone()).collect();
+    for id in &ids {
+        stop(r, id).await;
     }
+    phases.serve().await;
     let mut sessions = 0;
-    for (id, prior) in stopped {
-        sessions += usize::from(back(r, &id, prior).await);
+    for id in &ids {
+        sessions += usize::from(back(r, id).await);
     }
     tracing::info!(sessions, "revived");
     Revived { sessions }
 }
 
-/// Relaunches `id` and returns it to `prior`; whether it is back.
-// shortcut: a session already stopped by the daemon at boot revives to rest, its prior state unknown; keep the prior state in its record if a crash mid-revive is seen.
-async fn back(r: &Revival, id: &SessionId, prior: SessionState) -> bool {
-    let Some(view) = r.sessions.get(&SessionRef::from(id)).filter(|view| view.ended.is_none()) else {
+/// Marks `id` stopped by the daemon when it rested, worked or stalled.
+async fn stop(r: &Revival, id: &SessionId) {
+    let Some(view) = r.sessions.get(&SessionRef::from(id)) else { return };
+    if matches!(view.state, SessionState::Resting | SessionState::Working | SessionState::Stalled)
+        && let Err(refused) = r.sessions.apply(id, view.version, Event::DaemonStopped).await
+    {
+        tracing::warn!(session = id.as_str(), ?refused, "a session was not marked stopped by the daemon");
+    }
+}
+
+/// Relaunches `id` and returns it to the state it was stopped from; whether it is back.
+async fn back(r: &Revival, id: &SessionId) -> bool {
+    let live = || r.sessions.get(&SessionRef::from(id)).filter(|view| view.ended.is_none());
+    let Some(view) = live() else {
         tracing::info!(session = id.as_str(), "removed before its revive");
         return false;
     };
+    if !matches!(view.state, SessionState::StoppedByDaemon | SessionState::HandedOff) {
+        return false;
+    }
     if let Err(refusal) = r.relaunch.relaunch(id).await {
         tracing::warn!(session = id.as_str(), ?refusal, "not relaunched; it waits stopped by the daemon until the next boot");
         return false;
     }
-    match prior {
-        SessionState::Working | SessionState::Stalled => {
+    let Some(view) = live() else {
+        tracing::info!(session = id.as_str(), "removed during its relaunch");
+        return false;
+    };
+    match view.stopped_from {
+        None => true,
+        Some(SessionState::Working | SessionState::Stalled) => {
             let words = Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue };
             match r.conversations.deliver(id, words).await {
                 Ok(Delivered::Refused(refusal)) | Err(refusal) => {
@@ -142,8 +161,7 @@ async fn back(r: &Revival, id: &SessionId, prior: SessionState) -> bool {
                 Ok(_) => true,
             }
         }
-        SessionState::HandedOff => true,
-        SessionState::Resting | SessionState::StoppedByDaemon | SessionState::Archived => match r.sessions.apply(id, view.version, Event::Revived).await {
+        Some(_) => match r.sessions.apply(id, view.version, Event::Revived).await {
             Ok(_) => true,
             Err(refused) => {
                 tracing::warn!(session = id.as_str(), ?refused, "not revived; it waits stopped by the daemon until the next boot");

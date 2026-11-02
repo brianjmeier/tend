@@ -62,6 +62,8 @@ pub(crate) struct Record {
     /// The hand that started it, the one hand that may cancel it.
     pub(crate) by: Hand,
     pub(crate) state: SessionState,
+    /// The state the daemon stopped it from, while it is stopped by the daemon.
+    pub(crate) stopped_from: Option<SessionState>,
     /// Moves on with every transition, so a stale read is told apart.
     pub(crate) version: u64,
     pub(crate) stalled_for: Option<Duration>,

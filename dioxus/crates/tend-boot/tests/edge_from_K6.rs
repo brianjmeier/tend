@@ -139,6 +139,8 @@ struct NewDaemon {
     terminal: FakeTerminal,
     conversations: Conversations,
     relauncher: Arc<Relauncher>,
+    /// What `compose` built, until `serve` hands it out.
+    composing: Mutex<Option<Composed>>,
     composed: Mutex<Option<Composed>>,
 }
 
@@ -162,11 +164,17 @@ impl Phases for NewDaemon {
             let follower = tokio::spawn(async move { following.follow().await });
             let (links, linked) = tokio::sync::watch::channel(BTreeMap::new());
             let mail = Arc::new(Mail::new(sessions.clone(), self.conversations.clone(), linked, self.world.clone()));
-            *self.composed.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _links: links, follower });
+            *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _links: links, follower });
             settle().await;
             Revival { sessions, conversations: self.conversations.clone(), relaunch: self.relauncher.clone() }
         }
         .boxed()
+    }
+
+    /// R2's server serves D26 from here on.
+    fn serve(&self) -> BoxFuture<'_, ()> {
+        *self.composed.lock().unwrap() = self.composing.lock().unwrap().take();
+        async {}.boxed()
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
@@ -260,6 +268,7 @@ impl Bench {
             terminal: self.terminal.clone(),
             conversations,
             relauncher,
+            composing: Mutex::default(),
             composed: Mutex::default(),
         });
         (daemon, open)
@@ -270,7 +279,7 @@ impl Bench {
         let (writer, _) = Writer::open(Path::new(STATE), &self.fake.world).await.unwrap();
         let booted = Arc::new(Booted::new(daemon.clone()));
         let handle = tokio::spawn(async move { booted.revive(Arc::new(writer)).await });
-        assert!(settled(|| daemon.composed.lock().unwrap().is_some()).await, "revive composes the state over the writer it is handed");
+        assert!(settled(|| daemon.composed.lock().unwrap().is_some()).await, "revive composes the state over the writer it is handed and serves it");
         handle
     }
 }
@@ -500,8 +509,8 @@ async fn mail_that_reaches_the_composed_daemon_before_the_revive_marks_its_recei
     let ids = bench.old_daemon(&["working", "resting"]).await;
     let (daemon, open) = bench.new_daemon();
 
-    // R2's server serves D26 from the moment `compose` builds it: D34 moved the listeners in before
-    // the revive, so mail can arrive before the revive's first step.
+    // R2's server serves D26 from the first moment the revive lets it (`Phases::serve`): D34 moved the
+    // listeners in before the revive, so mail arrives as early as anything can serve it.
     let revive = bench.revive(&daemon).await;
     let mail = daemon.mail();
     let answers = futures::future::join_all(ids.iter().map(|id| mail.send(Hand::Tend, id.clone(), Message::new("early")))).await;

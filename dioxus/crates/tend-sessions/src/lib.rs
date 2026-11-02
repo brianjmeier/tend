@@ -67,6 +67,9 @@ pub struct SessionView {
     pub host: MachineId,
     pub parent: Option<SessionId>,
     pub state: SessionState,
+    /// The state the daemon stopped it from, while it is stopped by the daemon: the one its revive
+    /// returns it to.
+    pub stopped_from: Option<SessionState>,
     /// What a transition asked of `Sessions::apply` must name, as read here.
     pub version: u64,
     pub stalled_for: Option<Duration>,
@@ -332,6 +335,7 @@ impl Sessions {
                 parent,
                 by: s.by,
                 state: SessionState::Resting,
+                stopped_from: None,
                 version: 0,
                 stalled_for: None,
                 handed_to: None,
@@ -363,6 +367,7 @@ impl Sessions {
             host: self.machine.clone(),
             parent: record.parent.clone(),
             state: record.state,
+            stopped_from: record.stopped_from,
             version: record.version,
             stalled_for: record.stalled_for,
             handed_to: record.handed_to.clone(),
@@ -416,6 +421,7 @@ impl Sessions {
                 return Err(if table::lands(kind) == Some(record.state) { Refused::Superseded } else { Refused::Conflict });
             }
             let to = table::next(record.state, kind).ok_or(Refused::Illegal { from: record.state, event: kind })?;
+            record.stopped_from = (to == SessionState::StoppedByDaemon).then_some(record.state);
             record.state = to;
             record.version += 1;
             record.stalled_for = match &event {
@@ -557,6 +563,7 @@ impl Sessions {
                 let to = table::next(record.state, EventKind::Ended).ok_or(Refused::Illegal { from: record.state, event: EventKind::Ended })?;
                 record.holdings.retain(|held| !freed.contains(&held));
                 record.state = to;
+                record.stopped_from = None;
                 record.ended = Some(now);
                 record.ending = Some(why);
                 let row = Row {

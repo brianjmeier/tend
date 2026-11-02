@@ -247,8 +247,8 @@ impl Relaunch for Relauncher {
     }
 }
 
-/// What the newcomer composed over the writer, for the test to read; the relaunch keeps every
-/// conversation it started for as long as the daemon runs, as R2's does.
+/// What the newcomer composed over the writer, for the test to read once it is served; the relaunch
+/// keeps every conversation it started for as long as the daemon runs, as R2's does.
 struct Composed {
     sessions: Arc<Sessions>,
     mail: Mail,
@@ -262,13 +262,24 @@ struct Newcomer {
     w: World,
     hosting: Health,
     programs: Arc<Programs>,
+    composing: Mutex<Option<Composed>>,
     composed: OnceLock<Composed>,
     launched_at_release: Mutex<Option<Vec<usize>>>,
+    /// Each session's state when the composed parts were first served.
+    states_when_served: Mutex<Vec<SessionState>>,
 }
 
 impl Newcomer {
     fn new(at: &Install, hosting: Health, programs: Programs) -> Arc<Newcomer> {
-        Arc::new(Newcomer { w: at.w(), hosting, programs: Arc::new(programs), composed: OnceLock::new(), launched_at_release: Mutex::new(None) })
+        Arc::new(Newcomer {
+            w: at.w(),
+            hosting,
+            programs: Arc::new(programs),
+            composing: Mutex::default(),
+            composed: OnceLock::new(),
+            launched_at_release: Mutex::new(None),
+            states_when_served: Mutex::default(),
+        })
     }
 
     fn state(&self, s: &SessionId) -> SessionState {
@@ -290,10 +301,19 @@ impl Phases for Newcomer {
             let (links, linked): (_, Links) = watch::channel(BTreeMap::new());
             let mail = Mail::new(sessions.clone(), conversations.clone(), linked, self.w.clone());
             let relaunch = Arc::new(Relauncher { programs: self.programs.clone(), conversations: conversations.clone(), kept: Mutex::default() });
-            let _first = self.composed.set(Composed { sessions: sessions.clone(), mail, _relaunch: relaunch.clone(), _links: links });
+            *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _relaunch: relaunch.clone(), _links: links });
             Revival { sessions, conversations, relaunch }
         }
         .boxed()
+    }
+
+    fn serve(&self) -> BoxFuture<'_, ()> {
+        if let Some(composed) = self.composing.lock().unwrap().take() {
+            let ids = self.programs.of.keys().map(SessionRef::from);
+            *self.states_when_served.lock().unwrap() = ids.map(|s| composed.sessions.get(&s).unwrap().state).collect();
+            let _first = self.composed.set(composed);
+        }
+        futures::future::ready(()).boxed()
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
@@ -369,6 +389,18 @@ async fn a_boot_releases_only_once_every_session_is_relaunched() {
     assert!(at.writer_is_held().await);
 }
 
+// traces: D32 not "KI-8: boot order from module init"
+#[tokio::test]
+async fn nothing_is_served_before_every_session_the_revive_brings_back_reads_stopped_by_the_daemon() {
+    let at = install();
+    let ids = at.ended_with(&[SessionState::Working, SessionState::Stalled, SessionState::Resting]).await;
+    let newcomer = Newcomer::new(&at, Health::Passing, with_programs(&at.fw, &ids));
+
+    boot(BootParts { phases: newcomer.clone(), writer: at.writer(), socket: at.socket() }).await.unwrap();
+
+    assert_eq!(*newcomer.states_when_served.lock().unwrap(), [SessionState::StoppedByDaemon; 3], "mail served earlier meets a session with no program (KI-2)");
+}
+
 // traces: D32 not "KI-C"
 #[tokio::test]
 async fn mail_held_for_a_revive_reaches_the_session_after_its_revive_words() {
@@ -380,7 +412,7 @@ async fn mail_held_for_a_revive_reaches_the_session_after_its_revive_words() {
     let go = programs.hold(working);
     let newcomer = Newcomer::new(&at, Health::Passing, programs);
     let booting = tokio::spawn(boot(BootParts { phases: newcomer.clone(), writer: at.writer(), socket: at.socket() }));
-    assert!(settled(|| newcomer.composed.get().is_some_and(|_| newcomer.state(working) == SessionState::StoppedByDaemon)).await);
+    assert!(settled(|| newcomer.composed.get().is_some()).await, "the mail goes the moment the daemon serves");
 
     let answer = newcomer.composed.get().unwrap().mail.send(Hand::Session(sender.clone()), working.clone(), Message::new("after the swap")).await;
     let _go = go.send(());

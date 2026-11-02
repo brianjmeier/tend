@@ -268,6 +268,10 @@ impl Phases for NewPhases {
         ready(Revival { sessions, conversations: self.conversations.clone(), relaunch }).boxed()
     }
 
+    fn serve(&self) -> BoxFuture<'_, ()> {
+        ready(()).boxed()
+    }
+
     fn release(&self) -> BoxFuture<'_, ()> {
         ready(()).boxed()
     }
