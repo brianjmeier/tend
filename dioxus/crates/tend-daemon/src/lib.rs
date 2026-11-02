@@ -669,6 +669,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         let revealed = revealed.clone();
         async move { reads::reveal(&revealed.ready().await?.desk, &caller, input).await }
     });
+    served.handle::<next::SessionsRevealed, _, _>(&mut server, |c, input| async move { Ok(reads::revealed(&c.desk, &input.session)) });
     server.update_hold(RosterHolds(served.clone()));
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
@@ -1568,6 +1569,8 @@ mod tests {
         assert!(matches!(missing, Ok(tend_wire::r#gen::types::SessionFileReading::Missing { .. })), "{missing:?}");
         assert_eq!(revealed, Ok(Empty {}));
         assert_eq!(r2.desk.reveals(&s).borrow().as_ref().map(tend_files::RelPath::as_str), Some("notes/plan.md"));
+        assert_eq!(reads::revealed(&r2.desk, &s), Some("notes/plan.md".to_owned()), "the person's app reads what was revealed");
+        assert_eq!(reads::revealed(&r2.desk, &other), None);
         assert_eq!(theirs.map_err(|refusal| refusal.kind), Err(RefusalKind::Denied), "another session revealed on this desk");
     }
 

@@ -1560,3 +1560,66 @@ D34; D33 not composed (nothing reaches it); `Verb::HandOff` left waiting.
 (the session the scenario spawns, which asks once, and its machine). `c2_round_trip` is armed and
 passes.
 
+
+## R1 wired to R2: the desktop app works against its daemon (2026-11-02)
+
+**Wired.** The desktop root mounts the first window of A4's saved layout (`Window`, each pane the
+one `Route`) in place of the POC `Screen`, under every root context the catalog reads, each filled
+by `desktop/live.rs` through one `Link` to the client N1's `connect` holds:
+
+| Region | Port | Procedure |
+|---|---|---|
+| Board and stream | `Signal<Data>`, `Templates` | board stream's sessions, `sessions.state`, `boards.drawn`, `gardens.list`, `scarves.list`, `tendies.list`, `asks.list` (every second); `templates.list` (once) |
+| Conversation | `Transcripts` (new), `Turns` | `sessions.transcript` (every second), `sessions.prompt` queue and steer, `sessions.recall` with the words taken back |
+| Starting, ending | `Starts` (now takes the scarf), `SessionVerbs` | top bar's New agent: `sessions.spawn`; header's End (new): `sessions.delete`; Rest, Revive, Restart: `sessions.rest`, `sessions.revive` |
+| Asks | `Answers` | `asks.answer`, `asks.undo` |
+| Desk | `DeskFiles` (`live::Desk`) | `sessions.files.list`, `sessions.files.read`, `sessions.revealed` (new, every second) |
+| Settings | `SettingsReads`, `SettingWrites` | `settings.list` (secrets apart), `machines.links`, `sessions.storage`; a write of `<owner>.<name>` through `stations.configure` |
+
+A2's `fill` now resolves an agent's header to `Own::Header` and each Settings section to
+`Own::Section`, so A12's header and A20/A21's sections reach a board at all (before, the header was
+a bare face and every section empty). R2 gained one route, `sessions.revealed` (C2), the latest
+file D29 says a session revealed; nothing else in R2 changed.
+
+**Still stand-ins, and why.** Moving a session: no region offers a move. Revive: a rested session
+leaves R2's stream, so no header shows it. Models, Accounts, Appearance and Updates sections, the
+palette's saved filters and reports, a drawn press (`actions.invoke`), take-over (no attach is
+served) and logs: no procedure is served for them, so each says so in words. The desk shows a file
+read-only (A13's editor is a later step), so `files.write` has no caller. An agent wears its
+program's name (the stream names no scarf) and reads as gated. Multiple windows: only the first is
+drawn. Home's chat stays empty: no Home Tendy is served.
+
+**The daemon runs no real agent.** R2's binary composes the tracer's parts with `FakeProgram`
+(`main.rs` `parts`, "until P2 (claude-code) lands"), so a spawned session answers nothing a person
+can use. Real work through the Rust app waits on R2 composing `adapters/claude-code` (and the
+other program adapters) in place of the fake.
+
+Tests first: `tests/live.rs` (a real D2 server on a temp socket per region: the board's data, a
+refused list, the conversation and composer, New agent and the header's verbs, answer and Undo, the
+desk with a reveal, settings, the unreached link, and the top bar's New agent), C2's
+`next_shapes` procedure list, R2's desk test reading `sessions.revealed`, A2's `fill` tests
+(`Own::Header`, `Own::Section`).
+
+## Running the app locally
+
+Everything runs under one temp folder; nothing touches `~/.config/tend` or the installed app.
+From `dioxus/`:
+
+```sh
+mise exec -- cargo build -p tend-daemon -p tend-helper -p tend-app --features tend-app/desktop
+U=/tmp/tend-r1-run; mkdir -p "$U"
+BIN=$(mise exec -- cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug
+"$BIN/tend-daemon" --under "$U"          # terminal 1; logs "tend-daemon serving"
+"$BIN/tend-app" --under "$U"             # terminal 2: the desktop window, Home first
+```
+
+The app finds the daemon of its own build already serving at `$U/daemon.sock`, so N1 never asks
+launchd (a missing daemon is started through launchd as `dev.tend.test`, its plist in
+`~/Library/LaunchAgents`). Start an agent from the top bar's "＋ New agent". Self-check without a
+window driver: `"$BIN/tend-app" --under "$U" --session <id> --say "hello" --self-check 40` opens that
+agent's board, types and sends, and prints `SELF-CHECK {...}`, exiting 0 when a board drew and the
+words came back as a turn. Stop the daemon with Ctrl-C (it lets go of its writer and credential).
+
+A browser cannot reach the daemon: tend-client speaks over a unix socket and the web build is
+wasm, so `dx serve --platform web` (from `crates/tend-app`) draws C8's fixture
+`Data`, never a live daemon. QA the live app in the desktop window.

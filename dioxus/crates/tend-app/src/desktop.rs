@@ -1,60 +1,65 @@
-//! The desktop app: its shell around the board and its hold on the daemon (A6), and the POC root.
+//! The desktop app: its shell around the board and its hold on the daemon (A6), its live adapters,
+//! and R1's root.
 
 pub mod daemon;
+pub mod live;
 pub mod shell;
 
 #[cfg(feature = "desktop")]
-pub use poc::{App, BUILD, Shell};
+pub use root::{App, BUILD, Shell};
 
-/// The POC root, which the integrator moves onto `Route`.
+/// R1's root: the first window of the saved layout, its boards filled from the daemon of this
+/// build, under every root context the catalog's entries read.
 #[cfg(feature = "desktop")]
-mod poc {
+mod root {
     use std::rc::Rc;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     use dioxus::prelude::*;
-    use tend_client::Client;
     use tend_supervise::Supervisor;
-    use tend_view::{BoardPath, Data, SessionId};
+    use tend_view::{Data, Subject, Templates};
     use tend_wire::board::Snapshot;
-    use tend_wire::r#gen::types::{SessionsTranscriptInput, SessionsTranscriptInputRead};
     use tend_wire::stream::BuildId;
-    use tend_wire::transcript::Transcript;
     use tend_world::{Install, World};
 
     use super::daemon::{DaemonLine, connect};
+    use super::live::{self, Desk, Link};
     use super::shell::{Arrivals, come_forward};
-    use crate::catalog::conversation::composer::{Call, Composer, ComposerPorts, Turns, draft_store};
-    use crate::model::{Problems, ViewModel, view_model};
+    use crate::catalog::ask::Answers;
+    use crate::catalog::conversation::composer::{ComposerPorts, Starts, draft_store};
+    use crate::catalog::conversation::{READ_EVERY, Transcripts};
+    use crate::catalog::desk::DeskFiles;
+    use crate::catalog::header::SessionVerbs;
+    use crate::catalog::setting::SettingWrites;
+    use crate::catalog::settings::SettingsReads;
     use crate::options::Options;
-    use crate::view::Screen;
+    use crate::windows::{Layout, Opening, Window, save_layout};
 
     /// The daemon build this app ships: a daemon naming another is replaced, and a stream naming
     /// another is a skew. shortcut: spelled as R2 spells its own, from the crate version both roots
     /// share, until a release stamps one build into both.
     pub const BUILD: &str = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
 
-    /// What `main` resolves for the shell: the install, N1's supervisor for this build's daemon, and
-    /// the later launches knocking, which the root takes once.
+    /// What `main` resolves for the shell: the install, N1's supervisor for this build's daemon, the
+    /// later launches knocking, which the root takes once, and the layout saved last.
     #[derive(Clone)]
     pub struct Shell {
         pub install: Install,
         pub supervisor: Arc<Supervisor>,
         pub build: BuildId,
         pub arrivals: Arc<Mutex<Option<Arrivals>>>,
+        pub layout: Layout,
     }
 
     const RECONNECT_AFTER: Duration = Duration::from_secs(1);
-    const TRANSCRIPT_EVERY: Duration = Duration::from_secs(1);
     const SELF_CHECK_EVERY: Duration = Duration::from_millis(200);
 
     const RENDERED: &str = r#"
     return {
-      sessions: document.querySelectorAll('[data-session]').length,
-      picked: document.querySelector('[data-picked]')?.dataset.picked ?? null,
-      shapes: document.querySelectorAll('[data-shape]').length,
-      placeholders: document.querySelectorAll('[data-placeholder]').length,
+      boards: document.querySelectorAll('[data-board]').length,
+      regions: document.querySelectorAll('[data-region]').length,
+      faces: document.querySelectorAll('[data-view="face"]').length,
       unreached: document.querySelector('[data-daemon-line]')?.textContent ?? null,
       turns: document.querySelectorAll('[data-turn]').length,
       said: [...document.querySelectorAll('[data-turn]')].map((turn) => turn.textContent),
@@ -72,72 +77,43 @@ mod poc {
 
     const SEND: &str = r#"document.querySelector('[data-composer] button').click(); return true;"#;
 
-    const NO_DAEMON: &str = "Tend is not connected to its local service yet.";
-
-    /// The composer's calls go to the client the root holds now; while it holds none they are refused.
-    struct Held(Signal<Option<Rc<Client>>>);
-
-    impl Held {
-        fn client(&self) -> Result<Rc<Client>, String> {
-            self.0.peek().clone().ok_or_else(|| NO_DAEMON.to_owned())
-        }
-    }
-
-    impl Turns for Held {
-        fn prompt<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
-            Box::pin(async move { Turns::prompt(&*self.client()?, session, words).await })
-        }
-
-        fn steer<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
-            Box::pin(async move { Turns::steer(&*self.client()?, session, words).await })
-        }
-
-        fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>> {
-            Box::pin(async move { Turns::stop(&*self.client()?, session).await })
-        }
-    }
-
     #[component]
     pub fn App() -> Element {
         let world = use_context::<World>();
         let shell = use_context::<Shell>();
-        let client = use_signal(|| None::<Rc<Client>>);
+        let options = use_context::<Options>();
+        let link = use_hook(Link::default);
         let unreached = use_signal(|| None::<String>);
+        let problems = use_signal(Vec::<String>::new);
+        let board = use_signal(|| None::<Snapshot>);
+        let templates = use_signal(|| None::<Templates>);
+        let data = use_context_provider(|| Signal::new(Data::default()));
         let wall = world.clock.clone();
         use_context_provider(move || wall);
-        let ports = world.clone();
-        let drafts = shell.install.data_dir.join("drafts");
+        let ports = (world.clone(), link.clone(), shell.install.data_dir.join("drafts"));
         use_context_provider(move || ComposerPorts {
-            turns: Rc::new(Held(client)),
-            drafts: draft_store(ports.files.clone(), drafts),
-            clock: ports.clock.clone(),
-            timers: ports.timers.clone(),
+            turns: Rc::new(ports.1.clone()),
+            drafts: draft_store(ports.0.files.clone(), ports.2.clone()),
+            clock: ports.0.clock.clone(),
+            timers: ports.0.timers.clone(),
         });
-        // shortcut: no board data yet, until A2's fill reads C2's board; the composer reads its agent's
-        // state from it, so Stop shows only once that lands.
-        use_context_provider(|| {
-            Signal::new(Data {
-                gardens: Vec::new(),
-                scarves: Vec::new(),
-                agents: Vec::new(),
-                home_tendy: None,
-                code_tendies: Vec::new(),
-                asks: Vec::new(),
-                drawn: Vec::new(),
-                pages: Vec::new(),
-                threads: Vec::new(),
-            })
+        provide(&link, &world);
+        let mut layout = use_context_provider(|| Signal::new(shell.layout.clone()));
+        let saving = (world.clone(), shell.install.clone());
+        use_effect(move || {
+            let (now, files, install) = (layout.read().clone(), saving.0.files.clone(), saving.1.clone());
+            spawn(async move {
+                if let Err(error) = save_layout(&install, files.as_ref(), &now).await {
+                    tracing::warn!("the layout was not kept: {error}");
+                }
+            });
         });
-        use_context_provider(|| Signal::new(BoardPath::home()));
-
-        let options = use_context::<Options>();
-        let snapshot = use_signal(|| None::<Snapshot>);
-        let mut picked = use_signal(|| options.session.clone());
-        let transcript = use_signal(|| None::<(String, Transcript)>);
-        let problems = use_signal(Problems::default);
-        let model = use_memo(move || {
-            let transcript = transcript.read();
-            view_model(snapshot.read().as_ref(), picked.read().as_deref(), transcript.as_ref().map(|(id, t)| (id.as_str(), t)), &problems.read())
+        let first = layout.peek().windows.first().map(|window| window.id);
+        use_hook(|| {
+            let opened = options.session.as_deref().and_then(|id| tend_view::SessionId::parse(id).ok());
+            if let (Some(window), Some(session)) = (first, opened) {
+                layout.write().open(window, Subject::Agent(session), Opening::Here);
+            }
         });
 
         let arrivals = shell.arrivals.clone();
@@ -149,54 +125,66 @@ mod poc {
                 }
             }
         });
-        let held = world.clone();
-        use_future(move || hold_daemon(shell.clone(), held.clone(), client, unreached, snapshot, problems));
-        use_future(move || poll_transcript(client, model, transcript, problems));
+        let (held, holding) = (world.clone(), link.clone());
+        use_future(move || hold_daemon(shell.clone(), held.clone(), holding.clone(), unreached, board));
+        let (read, reading) = (world.clone(), link.clone());
+        use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
         let say = options.say.clone();
-        use_future(move || self_check(options.self_check, say.clone(), model));
+        use_future(move || self_check(options.self_check, say.clone(), data));
 
-        // shortcut: the POC Screen, not A4's Route, until the conversation entry draws turns and the
-        // composer and `Signal<Data>` follows the daemon; then the root mounts Route as the web build does.
-        let session = model().picked.and_then(|id| SessionId::parse(id).ok());
         rsx! {
             if let Some(why) = unreached() {
                 DaemonLine { why }
             }
-            Screen { model: model(), on_pick: move |id| picked.set(Some(id)),
-                if let Some(session) = session {
-                    Composer { key: "{session}", session }
-                }
+            for why in problems() {
+                p { role: "alert", "data-problem": "", "{why}" }
+            }
+            match (templates(), first) {
+                (Some(templates), Some(id)) => rsx! { Live { templates, id } },
+                _ => rsx! { p { role: "status", "Reading the boards…" } },
             }
         }
+    }
+
+    /// The window, once the templates its boards open on are read.
+    #[component]
+    fn Live(templates: Templates, id: crate::windows::WindowId) -> Element {
+        use_context_provider(|| templates);
+        rsx! { Window { id } }
+    }
+
+    /// Every daemon port the catalog's entries read, each through `link`.
+    fn provide(link: &Link, world: &World) {
+        let shared = Rc::new(link.clone());
+        use_context_provider(|| shared.clone() as Rc<dyn Transcripts>);
+        use_context_provider(|| shared.clone() as Rc<dyn Answers>);
+        use_context_provider(|| shared.clone() as Rc<dyn SessionVerbs>);
+        use_context_provider(|| shared.clone() as Rc<dyn Starts>);
+        use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
+        use_context_provider(|| shared as Rc<dyn SettingWrites>);
+        let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
+        use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);
     }
 
     /// Holds the daemon for the app's life: N1 brings one of this build up and A6's `connect` checks
     /// its stream, which the board follows until it ends; then the root connects again, one connect
     /// at a time. While it has none, the shell says why.
-    async fn hold_daemon(
-        shell: Shell,
-        world: World,
-        mut client: Signal<Option<Rc<Client>>>,
-        mut unreached: Signal<Option<String>>,
-        mut snapshot: Signal<Option<Snapshot>>,
-        mut problems: Signal<Problems>,
-    ) {
+    async fn hold_daemon(shell: Shell, world: World, link: Link, mut unreached: Signal<Option<String>>, mut board: Signal<Option<Snapshot>>) {
         loop {
             match connect(&shell.supervisor, &shell.install, world.files.as_ref(), shell.build.clone()).await {
-                Ok((held, mut stream)) => {
+                Ok((client, mut stream)) => {
                     unreached.set(None);
-                    problems.write().board = None;
-                    client.set(Some(Rc::new(held)));
-                    snapshot.set(stream.latest().cloned());
+                    link.hold(Some(client));
+                    board.set(stream.latest().cloned());
                     let ended = loop {
                         match stream.next().await {
-                            Ok(Some(latest)) => snapshot.set(Some(latest.clone())),
-                            Ok(None) => break "the daemon closed the board stream".to_owned(),
+                            Ok(Some(latest)) => board.set(Some(latest.clone())),
+                            Ok(None) => break "Tend's local service closed its board.".to_owned(),
                             Err(error) => break error.to_string(),
                         }
                     };
-                    problems.write().board = Some(ended);
-                    client.set(None);
+                    link.hold(None);
+                    unreached.set(Some(ended));
                 }
                 Err(why) => unreached.set(Some(why.to_string())),
             }
@@ -204,51 +192,58 @@ mod poc {
         }
     }
 
-    async fn poll_transcript(
-        client: Signal<Option<Rc<Client>>>,
-        model: Memo<ViewModel>,
-        mut transcript: Signal<Option<(String, Transcript)>>,
-        mut problems: Signal<Problems>,
+    /// Reads the templates once, then the boards' data every [`READ_EVERY`] while the board stream
+    /// is followed.
+    async fn read_data(
+        world: World,
+        link: Link,
+        board: Signal<Option<Snapshot>>,
+        mut templates: Signal<Option<Templates>>,
+        mut data: Signal<Data>,
+        mut problems: Signal<Vec<String>>,
     ) {
         loop {
-            let held = client.peek().clone();
-            if let (Some(id), Some(client)) = (model.peek().picked.clone(), held) {
-                let recent =
-                    SessionsTranscriptInput { id: id.clone(), read: Some(SessionsTranscriptInputRead::Recent), cursor: None, content_id: None, offset: None };
-                match client.transcript(&recent).await {
-                    Ok(answer) => {
-                        transcript.set(Some((id, answer)));
-                        problems.write().transcript = None;
+            let followed = board.peek().clone();
+            if let Some(followed) = followed {
+                if templates.peek().is_none() {
+                    match live::templates(&link).await {
+                        Ok(read) => templates.set(Some(read)),
+                        Err(why) => problems.set(vec![why]),
                     }
-                    Err(error) => problems.write().transcript = Some(error.to_string()),
+                }
+                let (read, said) = live::data(&link, &followed).await;
+                if *data.peek() != read {
+                    data.set(read);
+                }
+                if *problems.peek() != said {
+                    problems.set(said);
                 }
             }
-            tokio::time::sleep(TRANSCRIPT_EVERY).await;
+            world.timers.sleep_until(world.clock.now() + READ_EVERY).await;
         }
     }
 
-    /// Waits up to `within` for the page, counts what it rendered, prints it and exits: 0 only when it
-    /// found sessions and turns, and, with `say`, the person's typed words among the turns after Send.
-    /// Without `say` it also needs shapes, as a board the TS daemon seeds has.
-    async fn self_check(within: Option<Duration>, say: Option<String>, model: Memo<ViewModel>) {
+    /// Waits up to `within` for a board with an agent on it, counts what the page rendered, prints it
+    /// and exits: 0 only when it drew a board and, with `say`, the person's typed words among the
+    /// turns after Send in the board `--session` opened.
+    async fn self_check(within: Option<Duration>, say: Option<String>, data: Signal<Data>) {
         let Some(within) = within else { return };
+        let said = |rendered: &serde_json::Value, words: &str| {
+            rendered["said"].as_array().is_some_and(|turns| turns.iter().any(|turn| turn.as_str().is_some_and(|text| text.contains(words))))
+        };
         let ready = async {
-            match &say {
-                Some(words) => {
-                    let typing = TYPE.replace("WORDS", &serde_json::Value::from(words.as_str()).to_string());
-                    while document::eval(&typing).join::<bool>().await.ok() != Some(true) {
-                        tokio::time::sleep(SELF_CHECK_EVERY).await;
-                    }
+            while data.peek().agents.is_empty() {
+                tokio::time::sleep(SELF_CHECK_EVERY).await;
+            }
+            if let Some(words) = &say {
+                let typing = TYPE.replace("WORDS", &serde_json::Value::from(words.as_str()).to_string());
+                while document::eval(&typing).join::<bool>().await.ok() != Some(true) {
                     tokio::time::sleep(SELF_CHECK_EVERY).await;
-                    let _ = document::eval(SEND).join::<bool>().await;
-                    while !model.peek().turns.iter().any(|turn| turn.text.contains(words.as_str())) {
-                        tokio::time::sleep(SELF_CHECK_EVERY).await;
-                    }
                 }
-                None => {
-                    while model.peek().board.is_none() || model.peek().turns.len() < 2 {
-                        tokio::time::sleep(SELF_CHECK_EVERY).await;
-                    }
+                tokio::time::sleep(SELF_CHECK_EVERY).await;
+                let _ = document::eval(SEND).join::<bool>().await;
+                while !document::eval(RENDERED).join::<serde_json::Value>().await.is_ok_and(|rendered| said(&rendered, words)) {
+                    tokio::time::sleep(SELF_CHECK_EVERY).await;
                 }
             }
         };
@@ -256,20 +251,8 @@ mod poc {
         tokio::time::sleep(SELF_CHECK_EVERY).await;
         let rendered = document::eval(RENDERED).join::<serde_json::Value>().await;
         let count = |key: &str| rendered.as_ref().ok().and_then(|r| r[key].as_u64()).unwrap_or(0);
-        let said = |words: &str| {
-            rendered
-                .as_ref()
-                .ok()
-                .and_then(|r| r["said"].as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .any(|turn| turn.as_str().is_some_and(|text| text.contains(words)))
-        };
-        let shown = match &say {
-            Some(words) => said(words),
-            None => count("shapes") > 0,
-        };
-        let passed = count("sessions") > 0 && count("turns") > 0 && shown;
+        let shown = say.as_deref().is_none_or(|words| rendered.as_ref().is_ok_and(|r| said(r, words)));
+        let passed = count("boards") > 0 && !data.peek().agents.is_empty() && shown;
         match &rendered {
             Ok(rendered) => println!("SELF-CHECK {rendered}"),
             Err(error) => println!("SELF-CHECK could not read the page: {error}"),

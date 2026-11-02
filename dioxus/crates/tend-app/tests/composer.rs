@@ -12,7 +12,7 @@ use futures::task::LocalSpawnExt;
 use tend_app::catalog::conversation::composer::{
     Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, steer, stop,
 };
-use tend_wire::next::SessionId;
+use tend_wire::next::{ScarfId, SessionId};
 use tend_world::{FakeWorld, Files};
 
 /// The daemon as the composer sees it: it takes prompts (or refuses them), and answers a Stop
@@ -71,7 +71,7 @@ impl Turns for Daemon {
 }
 
 impl Starts for Daemon {
-    fn start<'a>(&'a self, words: &'a str) -> Call<'a, SessionId> {
+    fn start<'a>(&'a self, _scarf: &'a ScarfId, words: &'a str) -> Call<'a, SessionId> {
         Box::pin(async move {
             if let Some(why) = self.refuse.borrow().clone() {
                 return Err(why);
@@ -184,7 +184,10 @@ impl App {
         self.pool
             .spawner()
             .spawn_local(async move {
-                start(&*daemon, words, &mut apply, &move |words| keep.unbounded_send(words).unwrap(), &move |session| opened.borrow_mut().push(session)).await
+                start(&*daemon, &ScarfId::parse("painter").unwrap(), words, &mut apply, &move |words| keep.unbounded_send(words).unwrap(), &move |session| {
+                    opened.borrow_mut().push(session)
+                })
+                .await
             })
             .unwrap();
         self.settle();

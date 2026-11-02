@@ -6,13 +6,23 @@ use std::time::Duration;
 use tend_wire::next::{AskEntry, AskScope, Asker, Card, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
 
 use crate::state::span;
-use crate::{Ask, At, CodeTendy, Data, Filled, Garden, SessionId, Shown, Subject, Template, View};
+use crate::{Ask, At, CodeTendy, Data, Filled, Garden, Own, SessionId, Shown, Subject, Template, View};
 
 /// The board `subject` opens: `template`, with what each region `data` fills shows at `now`, the
 /// wall time its asks' `answer_by` and its outages' `since` are read against.
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled {
-    let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), Shown::View(view(subject, region, data, now)?)))).collect();
+    let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), shown(subject, region, data, now)?))).collect();
     Filled { template: template.clone(), views }
+}
+
+/// What `region` shows: an agent's header and each Settings section are the app's own regions, the
+/// rest a catalog entry.
+fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Shown> {
+    match (&region.source, subject) {
+        (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
+        (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
+        _ => view(subject, region, data, now).map(Shown::View),
+    }
 }
 
 fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View> {
@@ -30,7 +40,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         }
         Source::SettingsBand => Some(opens("Settings", Subject::Settings)),
         Source::Roster => roster(garden(subject, data)?, data),
-        Source::Header => Some(View::Face(Face { session: agent?.clone() })),
         Source::Chat => Some(View::Conversation(Conversation { session: chat(subject, agent, data)?.clone() })),
         Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
         Source::Drawn => {
@@ -38,7 +47,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
             data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
         Source::State => Some(state(tendy(subject, data)?, now)),
-        Source::Standup | Source::PlanGrid | Source::Notes | Source::Log | Source::Buttons | Source::Section(_) => None,
+        Source::Header | Source::Standup | Source::PlanGrid | Source::Notes | Source::Log | Source::Buttons | Source::Section(_) => None,
     }
 }
 

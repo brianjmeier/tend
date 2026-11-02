@@ -34,6 +34,7 @@ fn desktop() -> Result<(), String> {
         return Ok(());
     };
     let config = runtime.block_on(desktop_config(&install, world.files.clone()));
+    let layout = runtime.block_on(tend_app::windows::saved_layout(&install, world.files.as_ref()));
     let daemon = Daemon {
         program,
         args: vec!["--under".to_owned(), options.under.display().to_string()],
@@ -41,8 +42,13 @@ fn desktop() -> Result<(), String> {
         agents: home.join("Library/LaunchAgents"),
         domain: format!("gui/{}", rustix::process::getuid().as_raw()),
     };
-    let shell =
-        Shell { supervisor: Arc::new(Supervisor::new(install.clone(), daemon, world.clone())), install, build, arrivals: Arc::new(Mutex::new(Some(arrivals))) };
+    let shell = Shell {
+        supervisor: Arc::new(Supervisor::new(install.clone(), daemon, world.clone())),
+        install,
+        build,
+        arrivals: Arc::new(Mutex::new(Some(arrivals))),
+        layout,
+    };
     let _entered = runtime.enter();
     dioxus::LaunchBuilder::desktop().with_cfg(config).with_context(options).with_context(world).with_context(shell).launch(tend_app::desktop::App);
     Ok(())

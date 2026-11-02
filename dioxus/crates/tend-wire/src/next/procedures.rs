@@ -309,3 +309,8 @@ procedure!(
     /// `files.write`: the person writes a file whole on a session's desk, making its folders (D29).
     FilesWrite, "files.write", FileWrite, Done
 );
+procedure!(
+    /// `sessions.revealed`: the latest file a session's agent revealed to the person on its desk,
+    /// null before its first (D29).
+    SessionsRevealed, "sessions.revealed", SessionOf, Option<String>
+);

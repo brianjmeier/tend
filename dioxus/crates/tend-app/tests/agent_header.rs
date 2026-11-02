@@ -91,7 +91,7 @@ fn an_agent_boards_header_region_reads_the_agent_from_the_data_and_offers_no_lif
         page.with("data-state-word")[0].words(),
         Data::fixture().agents.iter().find(|agent| agent.callsign == "quiet-heron").map(|agent| tend_view::resolve(&agent.state).word).unwrap()
     );
-    assert_eq!(buttons(&page), ["Rename"]);
+    assert_eq!(buttons(&page), ["Rename", "End"]);
     assert!(page.with("data-pin").is_empty());
 
     let gone = render(ShowHeader, ShowHeaderProps { session: "s-nobody".parse().unwrap() }, BoardPath::home());
@@ -112,7 +112,7 @@ fn a_running_agent_offers_take_over_rest_and_restart_now_and_a_resting_one_reviv
     assert_eq!(life_presses(Life::Resting), [Verb::Revive]);
 
     let page = connected(header(Life::Resting, Pin::Pinned { ladder: "fast".to_owned() }));
-    assert_eq!(buttons(&page), ["Revive", "Rename", "Unpin"]);
+    assert_eq!(buttons(&page), ["Revive", "Rename", "End", "Unpin"]);
 }
 
 // traces: A12 keep "The header shows a pin with Unpin, or a Pin press listing the hosting machine's ladders"

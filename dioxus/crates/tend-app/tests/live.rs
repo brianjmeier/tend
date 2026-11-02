@@ -1,0 +1,366 @@
+//! R1's live adapters against a daemon served for real on a temp socket: each region's port calls
+//! the procedure the daemon serves for it, with the input it takes, and hands the region the answer.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use futures::StreamExt;
+use serde_json::{Value, json};
+use tend_app::catalog::ask::{Answer, Answers};
+use tend_app::catalog::conversation::Transcripts;
+use tend_app::catalog::conversation::composer::{Starts, Turns};
+use tend_app::catalog::desk::{DeskFiles, Entry};
+use tend_app::catalog::header::{SessionVerbs, Verb};
+use tend_app::catalog::setting::SettingWrites;
+use tend_app::catalog::settings::{SectionView, SettingsReads};
+use tend_app::desktop::live::{Desk, Link, data};
+use tend_client::Client;
+use tend_serve::{BuildId, Server, Snapshot, Speakers};
+use tend_view::{Asker, At, Data, RegionId, ScarfId, SessionId, Subject, View, WorkState};
+use tend_wire::r#gen::sessions;
+use tend_wire::r#gen::stations;
+use tend_wire::r#gen::types::{
+    ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, NoInput, SessionFileReading, SessionFileStamp,
+    SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput, SessionsFilesReadInput, SessionsPromptInput,
+    SessionsRestInput, SessionsReviveInput, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SpawnAnswer, StationsConfigureInput,
+};
+use tend_wire::next::{
+    Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, Done, GardensList, ListedSetting, Prose, Refusal,
+    RefusalKind, ScarvesList, SessionOf, SessionsRevealed, SessionsState, Setting, SettingsList, SettingsSection, TendiesList, UndoOf,
+};
+use tend_world::FakeWorld;
+use tokio::task::JoinHandle;
+
+mod common;
+
+const APP: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+
+struct NoSessions;
+
+impl Speakers for NoSessions {
+    fn speaker(&self, _: &str) -> Option<SessionId> {
+        None
+    }
+}
+
+/// What the fake daemon was asked, by procedure, in order.
+#[derive(Clone, Default)]
+struct Asked(Arc<Mutex<Vec<(&'static str, Value)>>>);
+
+impl Asked {
+    fn note(&self, name: &'static str, input: &impl serde::Serialize) {
+        self.0.lock().unwrap().push((name, serde_json::to_value(input).unwrap()));
+    }
+
+    fn all(&self) -> Vec<(&'static str, Value)> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+struct Daemon {
+    _dir: tempfile::TempDir,
+    serving: JoinHandle<()>,
+    link: Link,
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        self.serving.abort();
+    }
+}
+
+/// A daemon serving whatever `serve` registers, and a link to it as the person's app.
+async fn daemon(serve: impl FnOnce(&mut Server)) -> Daemon {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("daemon.sock");
+    let (_, watching) = tokio::sync::watch::channel(Snapshot { revision: 1, stations: json!([]) });
+    let mut server = Server::new(BuildId::from_static("b-live"), APP.to_owned(), Arc::new(NoSessions));
+    server.stream(watching);
+    serve(&mut server);
+    let at = socket.clone();
+    let serving = tokio::spawn(async move { server.serve(&at).await.unwrap() });
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::task::yield_now().await;
+    }
+    Daemon { _dir: dir, serving, link: Link::to(Client::for_app(&socket, APP).unwrap()) }
+}
+
+fn session(id: &str) -> SessionId {
+    SessionId::parse(id).unwrap()
+}
+
+fn refused(why: &str) -> Refusal {
+    Refusal { kind: RefusalKind::Invalid, why: why.to_owned() }
+}
+
+/// The board stream as the daemon publishes it: one garden with a working and a resting session.
+fn board() -> tend_wire::board::Snapshot {
+    let conversation = |status: &str| json!({ "status": status, "revision": 0, "epoch": 0, "program": "claude-code", "statusLine": null, "question": null });
+    let session = |id: &str, status: &str| json!({ "id": id, "callsign": id.trim_start_matches("s-"), "displayName": id, "subtitle": null, "alive": true, "machine": "local", "conversation": conversation(status) });
+    serde_json::from_value(json!({
+        "revision": 3,
+        "stations": [{ "id": "home", "title": "home", "sessions": [session("s-bold-finch", "running"), session("s-calm-otter", "idle")], "boards": {}, "draw": null, "frame": null }]
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_and_drawing_and_the_daemon_s_lists() {
+    let fixture = Data::fixture();
+    let (gardens, scarves, tendies, asks) = (fixture.gardens.clone(), fixture.scarves.clone(), fixture.code_tendies.clone(), fixture.asks.clone());
+    let waiting = WorkState::WaitingOnYou { ask: fixture.asks[0].id.clone(), since: At::constant(1_767_603_000, 0) };
+    let state = waiting.clone();
+    let drawn = View::Prose(Prose { markdown: "plan".to_owned() });
+    let card = drawn.clone();
+    let live = daemon(move |server| {
+        server.handle::<GardensList>(move |_: NoInput| futures::future::ready(Ok(gardens.clone())));
+        server.handle::<ScarvesList>(move |_: NoInput| futures::future::ready(Ok(scarves.clone())));
+        server.handle::<TendiesList>(move |_: NoInput| futures::future::ready(Ok(tendies.clone())));
+        server.handle::<AsksList>(move |_: NoInput| futures::future::ready(Ok(asks.clone())));
+        server.handle::<SessionsState>(move |of: SessionOf| {
+            let answer = if of.session.as_str() == "s-bold-finch" { Ok(state.clone()) } else { Err(refused("no roster row")) };
+            futures::future::ready(answer)
+        });
+        server.handle::<BoardsDrawn>(move |of: BoardOf| {
+            let mine = of.board == Subject::Agent(session("s-bold-finch"));
+            futures::future::ready(Ok(if mine { BTreeMap::from([(RegionId::parse("card").unwrap(), card.clone())]) } else { BTreeMap::new() }))
+        });
+    })
+    .await;
+
+    let (filled, problems) = data(&live.link, &board()).await;
+
+    assert_eq!(problems, Vec::<String>::new());
+    assert_eq!((filled.gardens, filled.scarves, filled.code_tendies, filled.asks), (fixture.gardens, fixture.scarves, fixture.code_tendies, fixture.asks));
+    let agents: Vec<_> = filled.agents.iter().map(|agent| (agent.callsign.as_str(), agent.garden.as_ref().map(|g| g.as_str()), agent.state.clone())).collect();
+    assert_eq!(
+        agents,
+        [("bold-finch", Some("home"), waiting), ("calm-otter", Some("home"), WorkState::Idle)],
+        "a state the daemon cannot say is read off the stream"
+    );
+    assert_eq!(filled.drawn.iter().map(|d| (d.session.as_str(), d.region.as_str(), d.view.clone())).collect::<Vec<_>>(), [("s-bold-finch", "card", drawn)]);
+}
+
+#[tokio::test]
+async fn a_list_the_daemon_refuses_leaves_its_part_empty_and_says_why() {
+    let live = daemon(|server| {
+        server.handle::<GardensList>(|_: NoInput| futures::future::ready(Err(refused("gardens are not open"))));
+    })
+    .await;
+
+    let (filled, problems) = data(&live.link, &board()).await;
+
+    assert!(filled.gardens.is_empty());
+    assert!(problems.iter().any(|why| why.contains("gardens are not open")), "{problems:?}");
+}
+
+#[tokio::test]
+async fn a_conversation_reads_its_recent_rows_and_its_composer_queues_steers_and_stops_with_the_words_taken_back() {
+    let asked = Asked::default();
+    let (prompts, stops) = (asked.clone(), asked.clone());
+    let live = daemon(move |server| {
+        server.handle::<sessions::Transcript>(|input: SessionsTranscriptInput| {
+            let rows = json!({ "items": [{ "item": { "role": "user", "parts": [{ "kind": "text", "text": format!("hello {}", input.id) }] } }] });
+            futures::future::ready(Ok(serde_json::from_value::<SessionsTranscriptAnswer>(rows).unwrap()))
+        });
+        server.handle::<sessions::Prompt>(move |input: SessionsPromptInput| {
+            prompts.note("sessions.prompt", &input);
+            futures::future::ready(Ok(ConversationPromptAnswer { turn: ConversationPromptTurn::Queued }))
+        });
+        server.handle::<sessions::Recall>(move |input: SessionsAbortInput| {
+            stops.note("sessions.recall", &input);
+            let withdrawn = vec![ConversationWithdrawn { message: "and then".to_owned(), recall: None, attachments: Vec::new() }];
+            futures::future::ready(Ok(ConversationRecallAnswer { stopping: true, withdrawn }))
+        });
+    })
+    .await;
+    let finch = session("s-bold-finch");
+
+    let rows = live.link.recent(&finch).await.unwrap();
+    live.link.prompt(&finch, "next").await.unwrap();
+    live.link.steer(&finch, "now").await.unwrap();
+    let withdrawn = live.link.stop(&finch).await.unwrap();
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(serde_json::to_value(&rows[0].item).unwrap()["parts"][0]["text"], "hello s-bold-finch");
+    let deliveries: Vec<(Value, Value)> =
+        asked.all().iter().filter(|(name, _)| *name == "sessions.prompt").map(|(_, i)| (i["message"].clone(), i["delivery"].clone())).collect();
+    assert_eq!(deliveries, [(json!("next"), json!("queue")), (json!("now"), json!("steer"))]);
+    assert_eq!(withdrawn, ["and then"]);
+}
+
+#[tokio::test]
+async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the_header_ends_rests_and_restarts_it() {
+    let asked = Asked::default();
+    let (spawns, ends, rests, revives) = (asked.clone(), asked.clone(), asked.clone(), asked.clone());
+    let live = daemon(move |server| {
+        server.handle::<sessions::Spawn>(move |input: SessionsSpawnInput| {
+            spawns.note("sessions.spawn", &input);
+            futures::future::ready(Ok(SpawnAnswer { id: "s-new-wren".to_owned(), fallback_from: None }))
+        });
+        server.handle::<sessions::Delete>(move |input: SessionsAbortInput| {
+            ends.note("sessions.delete", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+        server.handle::<sessions::Rest>(move |input: SessionsRestInput| {
+            rests.note("sessions.rest", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+        server.handle::<sessions::Revive>(move |input: SessionsReviveInput| {
+            revives.note("sessions.revive", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+    })
+    .await;
+    let wren = session("s-new-wren");
+
+    let started = live.link.start(&ScarfId::parse("painter").unwrap(), "paint the fence blue please").await;
+    live.link.press(&wren, &Verb::Restart).await.unwrap();
+    live.link.press(&wren, &Verb::End).await.unwrap();
+    let pinned = live.link.press(&wren, &Verb::Pin("careful".to_owned())).await;
+
+    assert_eq!(started, Ok(wren));
+    let calls = asked.all();
+    assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.spawn", "sessions.rest", "sessions.revive", "sessions.delete"]);
+    assert_eq!(calls[0].1["stationId"], "painter");
+    assert_eq!(calls[0].1["displayName"], "paint the fence blue");
+    assert_eq!(calls[0].1["conversation"]["prompt"], "paint the fence blue please");
+    assert_eq!(calls[2].1["then"], "continue");
+    assert!(pinned.is_err(), "a verb the daemon does not serve was answered");
+}
+
+#[tokio::test]
+async fn an_answer_says_until_when_undo_lasts_and_undo_takes_it_back() {
+    let asked = Asked::default();
+    let (answers, undos) = (asked.clone(), asked.clone());
+    let until = At::constant(1_767_603_700, 0);
+    let live = daemon(move |server| {
+        server.handle::<AsksAnswer>(move |input: Answering| {
+            answers.note("asks.answer", &input);
+            let answered = Answered { ask: input.ask, by: AnsweredBy::Person, at: At::constant(1_767_603_690, 0), values: input.values, undo_until: until };
+            futures::future::ready(Ok(answered))
+        });
+        server.handle::<AsksUndo>(move |input: UndoOf| {
+            undos.note("asks.undo", &input);
+            futures::future::ready(Ok(Done::new("undone", input.ask.to_string())))
+        });
+    })
+    .await;
+    let ask = Data::fixture().asks[0].clone();
+
+    let answered = live.link.answer(&Answer { ask: ask.id.clone(), from: Asker::Session(session("s-bold-finch")), values: vec!["yes".to_owned()] }).await;
+    let undone = live.link.undo(&ask.id).await;
+
+    assert_eq!(answered, Ok(until));
+    assert_eq!(undone, Ok(()));
+    assert_eq!(asked.all(), [("asks.answer", json!({ "ask": ask.id, "values": ["yes"] })), ("asks.undo", json!({ "ask": ask.id }))]);
+}
+
+#[tokio::test]
+async fn the_desk_lists_and_reads_a_sessions_files_and_shows_each_file_its_agent_reveals() {
+    let revealed = Arc::new(Mutex::new(None::<String>));
+    let reveals = revealed.clone();
+    let live = daemon(move |server| {
+        server.handle::<sessions::FilesList>(|input: SessionsFilesListInput| {
+            let entries = vec![
+                SessionFolderEntry { name: "notes".to_owned(), kind: SessionFolderEntryKind::Folder },
+                SessionFolderEntry { name: "plan.md".to_owned(), kind: SessionFolderEntryKind::File },
+            ];
+            futures::future::ready(Ok(SessionFolderListing::Folder { root: "/w".to_owned(), path: input.path, entries, omitted: 0.into() }))
+        });
+        server.handle::<sessions::FilesRead>(|input: SessionsFilesReadInput| {
+            let stamp = SessionFileStamp { size: 7.into(), modified_ms: 0.into() };
+            futures::future::ready(Ok(SessionFileReading::Text { root: "/w".to_owned(), path: input.path, text: "test it".to_owned(), stamp }))
+        });
+        server.handle::<SessionsRevealed>(move |_: SessionOf| futures::future::ready(Ok(reveals.lock().unwrap().clone())));
+    })
+    .await;
+    let world = FakeWorld::new().world;
+    let desk = Desk { link: live.link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
+    let finch = session("s-bold-finch");
+    *revealed.lock().unwrap() = Some("notes/plan.md".to_owned());
+
+    let listed = desk.list(&finch, "").await;
+    let read = desk.read(&finch, "plan.md").await;
+    let first = desk.reveals(&finch).next().await;
+
+    assert_eq!(listed, Ok(vec![Entry { name: "notes".to_owned(), folder: true }, Entry { name: "plan.md".to_owned(), folder: false }]));
+    assert_eq!(read, Ok("test it".to_owned()));
+    assert_eq!(first.as_deref(), Some("notes/plan.md"));
+}
+
+#[tokio::test]
+async fn settings_read_home_s_settings_with_secrets_apart_and_a_write_goes_to_its_owner() {
+    let asked = Asked::default();
+    let configures = asked.clone();
+    let setting = |id: &str, control: Control| ListedSetting {
+        setting: Setting { id: id.parse().unwrap(), path: Vec::new(), label: id.to_owned(), value: Value::Null, control },
+        chosen: false,
+    };
+    let listed = vec![setting("painter.repository", Control::Text), setting("painter.token", Control::Secret)];
+    let live = daemon(move |server| {
+        server.handle::<SettingsList>(move |_: NoInput| futures::future::ready(Ok(listed.clone())));
+        server.handle::<stations::Configure>(move |input: StationsConfigureInput| {
+            configures.note("stations.configure", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+    })
+    .await;
+
+    let agents = live.link.section(SettingsSection::Agents).await;
+    let secrets = live.link.section(SettingsSection::Secrets).await;
+    let written = live.link.write(&"painter.repository".parse().unwrap(), &[], &json!("git@example.com:p/fence.git")).await;
+    let models = live.link.section(SettingsSection::Models).await;
+
+    let ids = |view: Result<SectionView, String>| match view {
+        Ok(SectionView::Agents(settings) | SectionView::Settings(settings)) => settings.into_iter().map(|s| s.setting.id.to_string()).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(ids(agents), ["painter.repository"]);
+    assert_eq!(ids(secrets), ["painter.token"]);
+    assert_eq!(written, Ok(()));
+    assert_eq!(asked.all(), [("stations.configure", json!({ "name": "painter", "values": { "repository": "git@example.com:p/fence.git" } }))]);
+    assert!(models.is_err(), "a section the daemon does not serve read as served");
+}
+
+#[tokio::test]
+async fn every_port_says_why_while_the_app_has_no_daemon() {
+    let link = Link::default();
+
+    assert_eq!(link.recent(&session("s-bold-finch")).await.err().as_deref(), Some("Tend is not connected to its local service yet."));
+}
+
+fn top_bar(starts: Option<Link>) -> common::El {
+    use std::rc::Rc;
+
+    use tend_app::board::{TopBar, TopBarProps};
+    use tend_app::catalog::conversation::composer::{ComposerPorts, draft_store};
+    use tend_view::BoardPath;
+
+    let world = FakeWorld::new().world;
+    let ports = ComposerPorts {
+        turns: Rc::new(Link::default()),
+        drafts: draft_store(world.files.clone(), "/app/drafts".into()),
+        clock: world.clock,
+        timers: world.timers,
+    };
+    common::render_in(TopBar, TopBarProps { path: BoardPath::home(), asks: 0, working: 0 }, Data::fixture(), BoardPath::home(), move |dom| {
+        dom.provide_root_context(ports);
+        if let Some(starts) = starts {
+            dom.provide_root_context(Rc::new(starts) as Rc<dyn Starts>);
+        }
+    })
+}
+
+#[test]
+fn the_top_bar_offers_a_new_agent_in_each_scarf_an_agent_can_wear_where_the_root_can_start_one() {
+    let offered = top_bar(Some(Link::default()));
+    let without = top_bar(None);
+
+    let scarves: Vec<String> = offered.tagged("option").into_iter().map(common::El::words).collect();
+    let wearable: Vec<String> = Data::fixture().scarves.into_iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.name).collect();
+    assert_eq!(scarves, wearable);
+    assert_eq!(offered.with("data-new-agent").len(), 1);
+    assert!(without.with("data-new-agent").is_empty(), "a top bar with no way to start an agent offered one");
+}

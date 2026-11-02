@@ -1,5 +1,5 @@
 //! An agent board's header: its face, callsign and state, the presses its life allows (Take over,
-//! Rest and Restart now while it runs, Revive once it rests), Rename, its pin (Unpin, or Pin listing
+//! Rest and Restart now while it runs, Revive once it rests), Rename, End, its pin (Unpin, or Pin listing
 //! the hosting machine's ladders) and its downloads. Every press answers in the daemon's words.
 //! The face, callsign, state and Rename come from the app's data; nothing serves the app an agent's
 //! life, pin or downloads yet, so the board's header region draws none of them.
@@ -75,6 +75,8 @@ pub enum Verb {
     Rename(String),
     Pin(String),
     Unpin,
+    /// Ends the session for good: its program stops and its record is archived.
+    End,
 }
 
 /// The daemon's session verbs.
@@ -99,6 +101,7 @@ fn label(verb: &Verb) -> String {
         Verb::Rename(_) => "Rename".to_owned(),
         Verb::Pin(ladder) => format!("Pin to {ladder}"),
         Verb::Unpin => "Unpin".to_owned(),
+        Verb::End => "End".to_owned(),
     }
 }
 
@@ -137,6 +140,7 @@ pub fn Header(h: HeaderView) -> Element {
                 input { aria_label: "Name", value: "{name}", oninput: move |event| name.set(event.value()) }
                 button { r#type: "submit", disabled: off, "Rename" }
             }
+            button { r#type: "button", "data-end": "", disabled: off, onclick: move |_| run(Verb::End), "End" }
             match hosting.map(|hosting| hosting.pin) {
                 None => rsx! {},
                 Some(Pin::Pinned { ladder }) => rsx! {

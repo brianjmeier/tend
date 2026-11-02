@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use tend_view::fixture::templates;
-use tend_view::{At, BoardPath, Data, Dot, Filled, Pose, Shown, Subject, Templates, View, WorkState, fill, resolve, roll_up};
+use tend_view::{At, BoardPath, Data, Dot, Filled, Own, Pose, Shown, Subject, Templates, View, WorkState, fill, resolve, roll_up};
 use tend_wire::next::Asker;
 
 fn at(text: &str) -> At {
@@ -160,8 +160,8 @@ fn an_agent_with_no_ask_leaves_its_asks_region_empty() {
 fn an_agent_board_names_its_own_session_in_header_chat_and_desk() {
     let me = session("s-bold-finch");
     let filled = board(Subject::Agent(me.clone()));
-    let header = region(&filled, "header").expect("header filled");
-    assert!(all(header).iter().any(|v| matches!(v, View::Face(face) if face.session == me)), "header shows the agent's face: {header:?}");
+    let header = filled.views.iter().find(|(region, _)| region.as_str() == "header").map(|(_, shown)| shown);
+    assert_eq!(header, Some(&Shown::Own(Own::Header(me.clone()))), "the header is the app's own header region, which draws the agent's face");
     assert!(matches!(region(&filled, "chat"), Some(View::Conversation(c)) if c.session == me));
     assert!(matches!(region(&filled, "desk"), Some(View::Desk(d)) if d.session == me));
 }

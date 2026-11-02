@@ -75,7 +75,7 @@ pub enum Pose {
 }
 
 /// What the app holds from the daemon, as `fill` reads it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Data {
     pub gardens: Vec<Garden>,
     pub scarves: Vec<ScarfInfo>,

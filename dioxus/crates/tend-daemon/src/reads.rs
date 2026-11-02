@@ -219,3 +219,8 @@ pub(crate) async fn reveal(desk: &Desk, caller: &SessionId, input: SessionsRevea
     let Some(file) = input.file else { return Err(crate::unwired("revealing a board waits on D21")) };
     done(desk.reveal(caller, &RelPath::parse(&file)?).await).map(|_| Empty {})
 }
+
+/// The latest file `s`'s agent revealed to the person, none before its first.
+pub(crate) fn revealed(desk: &Desk, s: &SessionId) -> Option<String> {
+    desk.reveals(s).borrow().as_ref().map(|path| path.as_str().to_owned())
+}

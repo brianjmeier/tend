@@ -44,3 +44,36 @@
   color: var(--color-amber);
   font-weight: 600;
 }
+
+[data-new-agent] {
+  position: relative;
+}
+
+[data-new-agent] > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+[data-new-agent] > summary:hover {
+  color: var(--color-ink);
+}
+
+[data-new-agent] > form {
+  position: absolute;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  gap: calc(var(--spacing) * 2);
+  width: min(28rem, calc(100vw - 2rem));
+  margin-top: calc(var(--spacing) * 2);
+  padding: calc(var(--spacing) * 3);
+  color: var(--color-ink);
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+[data-new-agent] textarea {
+  min-height: 6rem;
+  font: inherit;
+}

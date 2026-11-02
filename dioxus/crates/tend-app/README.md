@@ -1,69 +1,17 @@
 # tend-app
 
-The Dioxus desktop proof of concept. It reads one daemon's board stream, lists every
-session, and for the picked session draws its first board as SVG and polls its chat
-through `sessions.transcript`. `html`, `mermaid` and `file` shapes show as dashed
-placeholders.
+The Rust app. The desktop root (`src/desktop.rs`, R1) mounts the first window of the saved
+layout, every pane the one `Route`, its boards filled from the daemon of this build through the
+adapters in `src/desktop/live.rs`. The `web` build (`src/fixture.rs`) draws C8's fixture data for
+component tests; it never reaches a daemon.
 
-- `src/model.rs`: `view_model(snapshot, picked, transcript)` builds the `ViewModel`.
-  All the mapping lives here and is tested in `tests/view_model.rs`.
-- `src/view.rs`: `Screen` renders a `ViewModel` and nothing else. The session picker
-  is a `dioxus-primitives` `RadioGroup`.
-- `src/desktop.rs`: wires `tend-client` to signals, plus the self-check.
-- `src/fixture.rs`: the `web` build renders the `tend-wire` fixtures. It exists only
-  for WebKit component tests.
-
-The socket is required (`--socket <path>`, or `TEND_APP_SOCKET`, read only in `main`).
-There is no default, so the app can never reach the installed app's daemon.
-
-## Run against an isolated daemon
-
-From the worktree root (`WT`). Everything stays under `.cache/dioxus-poc/`.
-
-```sh
-WT=$PWD; R=$WT/.cache/dioxus-poc
-mkdir -p "$R/stations/chats" "$R/home" "$R/gcloud" "$R/unused" && mkdir -m 700 -p "$R/state" && chmod 700 "$R/state"
-```
-
-`$R/stations/chats/tend.station.ts` is the fake-pi station that
-`crates/tend-client/tests/isolated_daemon.rs` writes. Run that test once, or copy the
-station from it.
-
-1. Start the daemon (terminal 1). The relay is pointed at a dead port, so nothing
-   leaves the machine:
-
-   ```sh
-   mise exec -- env HOME="$R/home" CLOUDSDK_CONFIG="$R/gcloud" TEND_RELAY_URL=ws://127.0.0.1:9 \
-     bun apps/daemon/src/bootstrap/sidecar-entry.ts \
-     --socket-path "$R/state/tend.sock" --stations-directory "$R/stations" \
-     --linux-runtime-path "$R/unused/linux-runtime.gz" \
-     --linux-daemon-bundle-path "$R/unused/linux-daemon.mjs" \
-     --linux-artifact-descriptor-path "$R/unused/linux-artifact.json"
-   ```
-
-2. Seed a session: two turns with fake-pi, then a board with seven shapes, one of
-   them an html page. It prints the session id.
-
-   ```sh
-   mise exec -- cargo run --manifest-path dioxus/Cargo.toml -p tend-app --features desktop \
-     --example seed -- --socket "$R/state/tend.sock"
-   ```
-
-3. Open the app, or self-check it. The self-check waits up to N seconds for a board
-   and two turns, counts what the page rendered, prints it and exits. It exits 0 only
-   when it found sessions, shapes and turns.
-
-   ```sh
-   mise exec -- cargo run --manifest-path dioxus/Cargo.toml -p tend-app --features desktop -- \
-     --socket "$R/state/tend.sock" [--session <id>] [--self-check 15]
-   ```
-
-4. Stop the daemon: `kill -TERM "$(sed 's/.*"pid":\([0-9]*\).*/\1/' "$R/state/tend.sock.lock")"`.
-   It logs `Tend daemon exiting 0.` and removes the socket and lock.
+The install folder is required (`--under <dir>`, or `TEND_APP_UNDER`), so the app can never reach
+the installed app's daemon. How to run it against an isolated daemon, and its self-check, are in
+`dioxus/owners/integrator.md` under "Running the app locally".
 
 ## Tests
 
 ```sh
-mise exec -- cargo test --manifest-path dioxus/Cargo.toml -p tend-app
-mise exec -- cargo check --manifest-path dioxus/Cargo.toml -p tend-app --features web --target wasm32-unknown-unknown
+mise exec -- cargo test -p tend-app
+mise exec -- cargo check -p tend-app --features web --target wasm32-unknown-unknown
 ```

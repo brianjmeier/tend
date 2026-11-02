@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
-use tend_view::Data;
-use tend_wire::next::{SessionId, WorkState};
+use tend_view::{BoardPath, Data, ScarfInfo, Subject};
+use tend_wire::next::{ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
@@ -34,8 +34,8 @@ pub trait Turns {
 
 /// Starts a new agent with its first message.
 pub trait Starts {
-    /// Answers once the first message is delivered, with the new agent's session.
-    fn start<'a>(&'a self, words: &'a str) -> Call<'a, SessionId>;
+    /// Answers once the first message is delivered, with the new agent's session, which wears `scarf`.
+    fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str) -> Call<'a, SessionId>;
 }
 
 /// What the composer needs from the app, provided once as Dioxus context by the app root.
@@ -220,11 +220,11 @@ fn delivered(answer: Result<(), String>, words: &str, apply: Apply<'_>, keep: &d
 
 /// Starts a new agent with the draft's words. Delivered, the agent's board opens and the draft
 /// clears in the same step, so the next New press starts another agent; refused, the words stay.
-pub async fn start(starts: &dyn Starts, words: String, apply: Apply<'_>, keep: &dyn Fn(String), open: &dyn Fn(SessionId)) {
+pub async fn start(starts: &dyn Starts, scarf: &ScarfId, words: String, apply: Apply<'_>, keep: &dyn Fn(String), open: &dyn Fn(SessionId)) {
     if words.trim().is_empty() {
         return;
     }
-    match starts.start(&words).await {
+    match starts.start(scarf, &words).await {
         Ok(session) => {
             keep(apply(Change::Sent(words)));
             open(session);
@@ -336,50 +336,62 @@ pub fn Composer(session: SessionId) -> Element {
     }
 }
 
-#[cfg(feature = "desktop")]
-mod daemon {
-    use tend_client::Client;
-    use tend_wire::r#gen::sessions;
-    use tend_wire::r#gen::types::{SessionsAbortInput, SessionsPromptInput, SessionsPromptInputDelivery};
-
-    use super::{Call, SessionId, Turns};
-
-    impl Turns for Client {
-        fn prompt<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
-            Box::pin(async move {
-                let input = SessionsPromptInput {
-                    id: session.to_string(),
-                    message: words.to_owned(),
-                    attachments: None,
-                    delivery: SessionsPromptInputDelivery::Queue,
-                    recall: None,
-                    request_id: None,
-                    expected_input_revision: None,
-                };
-                self.call::<sessions::Prompt>(&input).await.map(drop).map_err(|error| error.to_string())
+/// New agent: the person picks a scarf an agent can wear and writes its first message; started, its
+/// board opens in this pane. Drawn only where the root gives `Rc<dyn Starts>`.
+#[component]
+pub fn NewAgent() -> Element {
+    let (Some(starts), Some(ports)) = (try_use_context::<Rc<dyn Starts>>(), try_use_context::<ComposerPorts>()) else { return rsx! {} };
+    let data = use_context::<Signal<Data>>();
+    let path = use_context::<Signal<BoardPath>>();
+    let mut state = use_signal(Composing::default);
+    let mut picked = use_signal(|| None::<ScarfId>);
+    let changer = move || {
+        move |change: Change| {
+            state.with_mut(|composing| {
+                composing.apply(change);
+                composing.text.clone()
             })
         }
-
-        fn steer<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
-            Box::pin(async move {
-                let input = SessionsPromptInput {
-                    id: session.to_string(),
-                    message: words.to_owned(),
-                    attachments: None,
-                    delivery: SessionsPromptInputDelivery::Steer,
-                    recall: None,
-                    request_id: None,
-                    expected_input_revision: None,
-                };
-                self.call::<sessions::Prompt>(&input).await.map(drop).map_err(|error| error.to_string())
-            })
+    };
+    let keeper = use_coroutine({
+        let ports = ports.clone();
+        move |drafts: UnboundedReceiver<String>| {
+            let ports = ports.clone();
+            async move { keep_drafts(&ports.drafts, &DraftOf::NewAgent, drafts, &mut changer()).await }
         }
-
-        fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>> {
-            Box::pin(async move {
-                let answer = self.call::<sessions::Recall>(&SessionsAbortInput { id: session.to_string() }).await.map_err(|error| error.to_string())?;
-                Ok(answer.withdrawn.into_iter().map(|withdrawn| withdrawn.message).collect())
-            })
+    });
+    let keep = move |words: String| keeper.send(words);
+    use_future(move || {
+        let ports = ports.clone();
+        async move { restore(&ports.drafts, &DraftOf::NewAgent, &mut changer()).await }
+    });
+    let wearable: Vec<ScarfInfo> = data.read().scarves.iter().filter(|scarf| !scarf.code_only).cloned().collect();
+    let scarf = picked.read().clone().or_else(|| wearable.first().map(|scarf| scarf.id.clone()));
+    let composing = state.read().clone();
+    let on_start = move |event: FormEvent| {
+        event.prevent_default();
+        let (starts, words, scarf) = (starts.clone(), state.peek().text.clone(), scarf.clone());
+        if let Some(scarf) = scarf {
+            spawn(async move {
+                start(starts.as_ref(), &scarf, words, &mut changer(), &keep, &move |session| path.clone().write().open(Subject::Agent(session))).await
+            });
+        }
+    };
+    rsx! {
+        details { "data-new-agent": "",
+            summary { "＋ New agent" }
+            form { onsubmit: on_start,
+                select { aria_label: "Scarf", onchange: move |event| picked.set(ScarfId::parse(event.value()).ok()),
+                    for info in wearable {
+                        option { key: "{info.id}", value: "{info.id}", "{info.name}" }
+                    }
+                }
+                textarea { aria_label: "First message", value: composing.text, oninput: move |event: FormEvent| edit(event.value(), &mut changer(), &keep) }
+                button { r#type: "submit", "▶ Start" }
+            }
+            if let Some(why) = composing.refused {
+                p { role: "alert", {why} }
+            }
         }
     }
 }

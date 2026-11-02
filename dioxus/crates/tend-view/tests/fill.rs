@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use tend_view::fixture::templates;
-use tend_view::{At, Data, Filled, Shown, Subject, Template, Templates, View, fill};
+use tend_view::{At, Data, Filled, Own, Shown, Subject, Template, Templates, View, fill};
 use tend_wire::next::{AskEntry, Asker, Card, Conversation, Desk, Face, Opens, Prose, Row, Stack};
 
 /// Twenty minutes after the fixture's tunnels outage began.
@@ -19,6 +19,23 @@ fn region(filled: &Filled, id: &str) -> Option<View> {
         Shown::View(view) => view.clone(),
         Shown::Own(own) => panic!("{id} shows the app's own {own:?}"),
     })
+}
+
+fn own(filled: &Filled, id: &str) -> Option<Own> {
+    filled.views.iter().find(|(region, _)| region.as_str() == id).and_then(|(_, shown)| match shown {
+        Shown::Own(own) => Some(own.clone()),
+        Shown::View(_) => None,
+    })
+}
+
+#[test]
+fn each_settings_section_shows_the_apps_own_section_region() {
+    let filled = board(Subject::Settings);
+
+    let sections: Vec<Own> = filled.views.iter().filter_map(|(id, _)| own(&filled, id.as_str())).collect();
+
+    assert!(!sections.is_empty(), "the Settings board showed no section");
+    assert!(sections.iter().all(|own| matches!(own, Own::Section(_))), "{sections:?}");
 }
 
 fn filled_regions(filled: &Filled) -> Vec<&str> {
@@ -140,7 +157,7 @@ fn an_agents_board_holds_its_face_its_chat_its_desk_and_what_it_drew() {
     let session = || "s-bold-finch".parse().unwrap();
 
     assert_eq!(filled_regions(&finch), ["header", "asks", "chat", "card", "desk"]);
-    assert_eq!(region(&finch, "header"), Some(face("bold-finch")));
+    assert_eq!(own(&finch, "header"), Some(Own::Header(session())));
     assert_eq!(region(&finch, "chat"), Some(View::Conversation(Conversation { session: session() })));
     assert_eq!(region(&finch, "desk"), Some(View::Desk(Desk { session: session() })));
     assert_eq!(region(&finch, "card"), Some(Data::fixture().drawn[0].view.clone()));

@@ -8,6 +8,7 @@ use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
 
 use crate::catalog::comments::Commenting;
+use crate::catalog::conversation::composer::NewAgent;
 use crate::catalog::{Show, ShowOwn};
 
 /// The board's layout, then the catalog's entries and the face, each reading the kit's tokens.
@@ -85,6 +86,7 @@ pub fn TopBar(path: BoardPath, asks: u32, working: u32) -> Element {
                 "{asks} {asks_word}"
             }
             span { "data-count": "working", "{working} working" }
+            NewAgent {}
         }
     }
 }

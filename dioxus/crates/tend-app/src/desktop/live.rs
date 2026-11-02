@@ -1,0 +1,336 @@
+//! R1's live adapters: every port a region reads, served through tend-client by the daemon of this
+//! build, and the `Data` the boards are filled from. One `Link` holds the client the root has now;
+//! while it holds none, every call is refused in words.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures::StreamExt;
+use futures::stream::LocalBoxStream;
+use serde_json::Value;
+use tend_client::{Client, ClientError};
+use tend_view::{Agent, At, Data, Drawn, GardenId, ScarfId, SessionId, Subject, WorkState};
+use tend_wire::Procedure;
+use tend_wire::board::{Session, Snapshot};
+use tend_wire::r#gen::sessions;
+use tend_wire::r#gen::stations;
+use tend_wire::r#gen::types::{
+    ConversationTranscriptRow, NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput,
+    SessionsFilesReadInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
+    SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, StationsConfigureInput,
+};
+use tend_wire::next::{
+    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, GardensList, MachinesLinks, ScarvesList, SessionOf, SessionsRevealed,
+    SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, TemplatesList, TendiesList, UndoOf,
+};
+use tend_world::{Clock, Timers};
+
+use crate::catalog::ask::{Answer, Answers};
+use crate::catalog::conversation::Transcripts;
+use crate::catalog::conversation::composer::{Call, Starts, Turns};
+use crate::catalog::desk::{DeskFiles, Entry};
+use crate::catalog::header::{SessionVerbs, Verb};
+use crate::catalog::setting::SettingWrites;
+use crate::catalog::settings::machines::MachineView;
+use crate::catalog::settings::storage::StorageView;
+use crate::catalog::settings::{SectionView, SettingsReads};
+
+/// How often an open desk asks which file its agent revealed last.
+pub const REVEALS_EVERY: Duration = Duration::from_secs(1);
+
+const NO_DAEMON: &str = "Tend is not connected to its local service yet.";
+
+/// The client the root holds now, shared by every adapter.
+#[derive(Clone, Default)]
+pub struct Link(Rc<RefCell<Option<Rc<Client>>>>);
+
+impl Link {
+    /// A link holding `client`.
+    pub fn to(client: Client) -> Link {
+        let link = Link::default();
+        link.hold(Some(client));
+        link
+    }
+
+    /// Holds `client` from now on; none while the daemon is unreached.
+    pub fn hold(&self, client: Option<Client>) {
+        *self.0.borrow_mut() = client.map(Rc::new);
+    }
+
+    /// Calls `P` on the daemon held now, its refusal in the daemon's words.
+    pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, String> {
+        let client = self.0.borrow().clone().ok_or_else(|| NO_DAEMON.to_owned())?;
+        client.call::<P>(input).await.map_err(words)
+    }
+}
+
+/// A client error as the person reads it: a refusal in the daemon's own words.
+fn words(error: ClientError) -> String {
+    match error {
+        ClientError::Refused { message, .. } => message,
+        other => other.to_string(),
+    }
+}
+
+fn prompt(session: &SessionId, words: &str, delivery: SessionsPromptInputDelivery) -> SessionsPromptInput {
+    SessionsPromptInput {
+        id: session.to_string(),
+        message: words.to_owned(),
+        attachments: None,
+        delivery,
+        recall: None,
+        request_id: None,
+        expected_input_revision: None,
+    }
+}
+
+impl Turns for Link {
+    fn prompt<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<sessions::Prompt>(&prompt(session, words, SessionsPromptInputDelivery::Queue)).await.map(drop) })
+    }
+
+    fn steer<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<sessions::Prompt>(&prompt(session, words, SessionsPromptInputDelivery::Steer)).await.map(drop) })
+    }
+
+    fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>> {
+        Box::pin(async move {
+            let answer = self.call::<sessions::Recall>(&SessionsAbortInput { id: session.to_string() }).await?;
+            Ok(answer.withdrawn.into_iter().map(|withdrawn| withdrawn.message).collect())
+        })
+    }
+}
+
+impl Transcripts for Link {
+    fn recent<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<ConversationTranscriptRow>> {
+        Box::pin(async move {
+            let input = SessionsTranscriptInput {
+                id: session.to_string(),
+                read: Some(SessionsTranscriptInputRead::Recent),
+                cursor: None,
+                content_id: None,
+                offset: None,
+            };
+            Ok(self.call::<sessions::Transcript>(&input).await?.items.unwrap_or_default())
+        })
+    }
+}
+
+impl Starts for Link {
+    fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str) -> Call<'a, SessionId> {
+        Box::pin(async move {
+            let input = SessionsSpawnInput {
+                station_id: scarf.to_string(),
+                display_name: named(words),
+                subtitle: None,
+                refs: None,
+                launch: None,
+                conversation: Some(SessionsSpawnInputConversation {
+                    prompt: Some(words.to_owned()),
+                    program: None,
+                    cwd: None,
+                    env: None,
+                    skills: None,
+                    model: None,
+                    thinking_level: None,
+                    account: None,
+                    keep_alive: false,
+                }),
+                resting: None,
+                link: None,
+                parent: None,
+                unlisted: None,
+            };
+            let spawned = self.call::<sessions::Spawn>(&input).await?;
+            SessionId::parse(spawned.id).map_err(|error| error.to_string())
+        })
+    }
+}
+
+/// A new agent's name: the first words of its first message.
+fn named(words: &str) -> String {
+    let name: Vec<&str> = words.split_whitespace().take(4).collect();
+    name.join(" ")
+}
+
+impl Answers for Link {
+    fn answer<'a>(&'a self, answer: &'a Answer) -> Call<'a, At> {
+        Box::pin(async move {
+            let answered = self.call::<AsksAnswer>(&Answering { ask: answer.ask.clone(), values: answer.values.clone() }).await?;
+            Ok(answered.undo_until)
+        })
+    }
+
+    fn undo<'a>(&'a self, ask: &'a AskId) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<AsksUndo>(&UndoOf { ask: ask.clone() }).await.map(drop) })
+    }
+}
+
+impl SessionVerbs for Link {
+    fn press<'a>(&'a self, session: &'a SessionId, verb: &'a Verb) -> Call<'a, ()> {
+        Box::pin(async move {
+            let id = session.to_string();
+            let revive = || SessionsReviveInput { id: id.clone(), then: SessionsReviveInputThen::Continue, expected_input_revision: None, refresh: None };
+            match verb {
+                Verb::Rest => self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await.map(drop),
+                Verb::Revive => self.call::<sessions::Revive>(&revive()).await.map(drop),
+                Verb::Restart => {
+                    self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await?;
+                    self.call::<sessions::Revive>(&revive()).await.map(drop)
+                }
+                Verb::End => self.call::<sessions::Delete>(&SessionsAbortInput { id }).await.map(drop),
+                Verb::TakeOver | Verb::Rename(_) | Verb::Pin(_) | Verb::Unpin => Err("This daemon does not serve that yet.".to_owned()),
+            }
+        })
+    }
+}
+
+/// The desk's reveals, read from `sessions.revealed` every [`REVEALS_EVERY`]: each file it names
+/// that differs from the last one read.
+/// shortcut: a file revealed twice in a row shows once, until a reveal reaches the app as a stream.
+pub struct Desk {
+    pub link: Link,
+    pub clock: std::sync::Arc<dyn Clock>,
+    pub timers: std::sync::Arc<dyn Timers>,
+}
+
+impl DeskFiles for Desk {
+    fn list<'a>(&'a self, session: &'a SessionId, folder: &'a str) -> Call<'a, Vec<Entry>> {
+        Box::pin(async move {
+            match self.link.call::<sessions::FilesList>(&SessionsFilesListInput { id: session.to_string(), path: folder.to_owned() }).await? {
+                SessionFolderListing::Folder { entries, .. } => {
+                    Ok(entries.into_iter().map(|entry| Entry { name: entry.name, folder: entry.kind == SessionFolderEntryKind::Folder }).collect())
+                }
+                SessionFolderListing::Missing { path, .. } => Err(format!("{path} is not on this desk")),
+            }
+        })
+    }
+
+    fn read<'a>(&'a self, session: &'a SessionId, path: &'a str) -> Call<'a, String> {
+        Box::pin(async move {
+            match self.link.call::<sessions::FilesRead>(&SessionsFilesReadInput { id: session.to_string(), path: path.to_owned(), known: None }).await? {
+                SessionFileReading::Text { text, .. } => Ok(text),
+                SessionFileReading::Binary { path, .. } => Err(format!("{path} is not text")),
+                SessionFileReading::Large { path, .. } => Err(format!("{path} is too large to show")),
+                SessionFileReading::Missing { path, .. } | SessionFileReading::Unchanged { path, .. } => Err(format!("{path} is not on this desk")),
+            }
+        })
+    }
+
+    fn reveals(&self, session: &SessionId) -> LocalBoxStream<'static, String> {
+        let (link, clock, timers, of) = (self.link.clone(), self.clock.clone(), self.timers.clone(), SessionOf { session: session.clone() });
+        futures::stream::unfold(None::<String>, move |said| {
+            let (link, clock, timers, of) = (link.clone(), clock.clone(), timers.clone(), of.clone());
+            async move {
+                loop {
+                    let latest = link.call::<SessionsRevealed>(&of).await.ok().flatten();
+                    if latest.is_some() && latest != said {
+                        return Some((latest.clone().unwrap_or_default(), latest));
+                    }
+                    timers.sleep_until(clock.now() + REVEALS_EVERY).await;
+                }
+            }
+        })
+        .boxed_local()
+    }
+}
+
+impl SettingsReads for Link {
+    fn section(&self, section: SettingsSection) -> Call<'_, SectionView> {
+        Box::pin(async move {
+            let secret = |listed: &tend_wire::next::ListedSetting| listed.setting.control == Control::Secret;
+            match section {
+                SettingsSection::Agents => Ok(SectionView::Agents(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s)).collect())),
+                SettingsSection::Secrets => Ok(SectionView::Settings(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(secret).collect())),
+                SettingsSection::Machines => {
+                    let links = self.call::<MachinesLinks>(&NoInput {}).await?;
+                    Ok(SectionView::Machines(links.into_iter().map(|link| MachineView { name: link.machine, link: link.link, memory: None }).collect()))
+                }
+                SettingsSection::Storage => {
+                    Ok(SectionView::Storage(StorageView { lines: self.call::<SessionsStorage>(&NoInput {}).await?, timings: Vec::new() }))
+                }
+                SettingsSection::Models | SettingsSection::Accounts | SettingsSection::Appearance | SettingsSection::Updates => {
+                    Err("This daemon does not serve these settings yet.".to_owned())
+                }
+            }
+        })
+    }
+}
+
+/// A setting is written as its owner's: `<owner>.<name>` through `stations.configure`.
+impl SettingWrites for Link {
+    fn write<'a>(&'a self, id: &'a SettingId, path: &'a [String], value: &'a Value) -> Call<'a, ()> {
+        Box::pin(async move {
+            let Some((owner, name)) = id.as_str().split_once('.').filter(|_| path.is_empty()) else {
+                return Err(format!("{id} is not written from here yet"));
+            };
+            let input = StationsConfigureInput { name: owner.to_owned(), values: BTreeMap::from([(name.to_owned(), value.clone())]) };
+            self.call::<stations::Configure>(&input).await.map(drop)
+        })
+    }
+}
+
+/// The templates boards open on, as the daemon serves them.
+pub async fn templates(link: &Link) -> Result<tend_view::Templates, String> {
+    let served = link.call::<TemplatesList>(&NoInput {}).await?;
+    tend_view::Templates::new(served).map_err(|missing| format!("The daemon serves no {missing}"))
+}
+
+/// What the boards are filled from: the agents on the board stream with each one's state and
+/// drawings, and the gardens, scarves, code Tendies and asks the daemon serves. A read that fails
+/// leaves its part empty and says why among the problems.
+pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
+    let lists = futures::future::join4(
+        link.call::<GardensList>(&NoInput {}),
+        link.call::<ScarvesList>(&NoInput {}),
+        link.call::<TendiesList>(&NoInput {}),
+        link.call::<AsksList>(&NoInput {}),
+    );
+    let on_board = board.stations.iter().flat_map(|station| station.sessions.iter().map(move |session| (station, session)));
+    let each = on_board.filter_map(|(station, session)| Some((station, session, SessionId::parse(session.id.as_str()).ok()?))).map(
+        |(station, session, id)| async move {
+            let (state, shown) = futures::future::join(
+                link.call::<SessionsState>(&SessionOf { session: id.clone() }),
+                link.call::<BoardsDrawn>(&BoardOf { board: Subject::Agent(id.clone()) }),
+            )
+            .await;
+            let drawn: Vec<Drawn> = shown.unwrap_or_default().into_iter().map(|(region, view)| Drawn { session: id.clone(), region, view }).collect();
+            (agent(id, session, GardenId::parse(station.id.as_str()).ok(), state.unwrap_or_else(|_| streamed_state(session))), drawn)
+        },
+    );
+    let ((gardens, scarves, code_tendies, asks), read) = futures::future::join(lists, futures::future::join_all(each)).await;
+    let mut problems = Vec::new();
+    let (gardens, scarves) = (part(gardens, &mut problems), part(scarves, &mut problems));
+    let (code_tendies, asks) = (part(code_tendies, &mut problems), part(asks, &mut problems));
+    let (agents, drawn): (Vec<_>, Vec<_>) = read.into_iter().unzip();
+    let (agents, drawn) = (agents.into_iter().flatten().collect(), drawn.into_iter().flatten().collect());
+    let data = Data { gardens, scarves, agents, code_tendies, asks, drawn, ..Data::default() };
+    (data, problems)
+}
+
+/// What a read served, or nothing and why among `problems`.
+fn part<T>(read: Result<Vec<T>, String>, problems: &mut Vec<String>) -> Vec<T> {
+    read.unwrap_or_else(|why| {
+        problems.push(why);
+        Vec::new()
+    })
+}
+
+/// What a session on the stream is doing when the daemon cannot say: working while its conversation
+/// runs, else idle.
+fn streamed_state(session: &Session) -> WorkState {
+    match session.conversation.as_ref().map(|conversation| conversation.status.as_str()) {
+        Some("running") => WorkState::Working { verb: "working".to_owned() },
+        _ => WorkState::Idle,
+    }
+}
+
+/// An agent as the stream lists it.
+/// shortcut: the stream names no scarf, so an agent wears its program's name, and none reads as
+/// ungated, until the daemon serves each session's scarf and gate.
+fn agent(session: SessionId, streamed: &Session, garden: Option<GardenId>, state: WorkState) -> Option<Agent> {
+    let scarf = ScarfId::parse(streamed.conversation.as_ref()?.program.as_str()).ok()?;
+    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, gated: true })
+}

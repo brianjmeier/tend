@@ -99,6 +99,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::AsksAnswer>();
     added.visit::<tend_wire::next::RefusalsList>();
     added.visit::<tend_wire::next::FilesWrite>();
+    added.visit::<tend_wire::next::SessionsRevealed>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
 
@@ -128,6 +129,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("asks.answer", true),
             ("refusals.list", true),
             ("files.write", true),
+            ("sessions.revealed", true),
         ]
     );
     let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();
