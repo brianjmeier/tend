@@ -10,9 +10,11 @@ use serde_json::json;
 use tend_programs::record::Traffic;
 use tend_programs::{Delivery, LaunchPlan, Mode, Program, ProgramEvent, Resume, Step};
 use tend_repo::{Remote, Repo};
+use tend_wire::Procedure;
 use tend_wire::r#gen::sessions;
+use tend_wire::r#gen::types::NoInput;
 use tend_wire::r#gen::types::{ConversationGlanceStatus, SessionsAwaitInputSessionUntil as Until, SessionsShowInput, SessionsTranscriptAnswer};
-use tend_wire::next::{Answer, Refusal, RefusalKind, SessionId};
+use tend_wire::next::{self as next, Answer, Refusal, RefusalKind, SessionId};
 use tend_world::{Files, RefName};
 
 use crate::{Daemons, KiGroup, ModuleId, Scenario, steps};
@@ -179,11 +181,78 @@ pub const C2_ROUND_TRIP: Scenario = Scenario {
     run: c2_round_trip,
 };
 
+/// What the round trip's calls read about: the session it spawned, which asked the person once,
+/// and the machine its daemon runs on.
+pub struct Round {
+    pub session: SessionId,
+    pub machine: String,
+}
+
 /// What the daemon serves of a C2 fixture's shape: the fixture's file name and a call that decodes
 /// the served answer as that shape. A procedure joins once the daemon serves it.
-type Served = (&'static str, for<'a> fn(&'a tend_client::Client) -> BoxFuture<'a, Result<(), String>>);
+type Served = (&'static str, for<'a> fn(&'a tend_client::Client, &'a Round) -> BoxFuture<'a, Result<(), String>>);
 
-pub const SERVED: &[Served] = &[];
+pub const SERVED: &[Served] = &[
+    ("listed-setting.json", |person, _| decodes::<next::SettingsList>(person, NoInput {})),
+    ("machine-link.json", |person, _| decodes::<next::MachinesLinks>(person, NoInput {})),
+    ("link-state.json", |person, _| decodes::<next::MachinesLinks>(person, NoInput {})),
+    ("storage-line.json", |person, _| decodes::<next::SessionsStorage>(person, NoInput {})),
+    ("template.json", |person, _| decodes::<next::TemplatesList>(person, NoInput {})),
+    ("garden.json", |person, _| decodes::<next::GardensList>(person, NoInput {})),
+    ("scarf-info.json", |person, _| decodes::<next::ScarvesList>(person, NoInput {})),
+    ("answer.json", |person, round| {
+        decodes::<next::TendiesStart>(person, next::TendyStart { scarf: next::ScarfId::from_static("pantry"), machine: round.machine.clone() })
+    }),
+    ("code-tendy.json", |person, _| decodes::<next::TendiesList>(person, NoInput {})),
+    ("work-state.json", |person, round| decodes::<next::SessionsState>(person, next::SessionOf { session: round.session.clone() })),
+    ("landing.json", |person, round| decodes::<next::SessionsLanded>(person, next::SessionOf { session: round.session.clone() })),
+    ("view.json", |person, round| decodes::<next::BoardsDrawn>(person, next::BoardOf { board: next::Subject::Agent(round.session.clone()) })),
+    ("hand.json", |person, round| decodes::<next::BoardsPresence>(person, next::BoardOf { board: next::Subject::Agent(round.session.clone()) })),
+    ("filter.json", |person, _| filter(person)),
+    ("ask.json", |person, _| decodes::<next::AsksList>(person, NoInput {})),
+    ("answered.json", |person, _| answered(person)),
+    ("refusal-record.json", |person, _| decodes::<next::RefusalsList>(person, NoInput {})),
+    ("hold-line.json", |person, _| held(person)),
+];
+
+/// Calls `P` with `input`; the client hands back its answer decoded as `P`'s C2 shape, or why not.
+fn decodes<'a, P: Procedure>(person: &'a tend_client::Client, input: P::Input) -> BoxFuture<'a, Result<(), String>>
+where
+    P::Input: Send + Sync + 'a,
+{
+    async move { person.call::<P>(&input).await.map(drop).map_err(|error| format!("{}: {error}", P::NAME)) }.boxed()
+}
+
+/// Home's filter as it was saved, read back whole.
+fn filter(person: &tend_client::Client) -> BoxFuture<'_, Result<(), String>> {
+    async move {
+        let filter = next::Filter { text: "heron".to_owned(), clauses: Default::default(), options: Default::default() };
+        decodes::<next::BoardsSaveFilter>(person, next::BoardFilter { board: next::Subject::Home, filter: filter.clone() }).await?;
+        let read = person.call::<next::BoardsFilter>(&next::FilterOf { board: next::Subject::Home }).await.map_err(|error| error.to_string())?;
+        (read == Some(filter)).then_some(()).ok_or_else(|| format!("Home's filter read back as {read:?}"))
+    }
+    .boxed()
+}
+
+/// The person's answer to the first ask open here, as D27 stamped it.
+fn answered(person: &tend_client::Client) -> BoxFuture<'_, Result<(), String>> {
+    async move {
+        let open = person.call::<next::AsksList>(&NoInput {}).await.map_err(|error| error.to_string())?;
+        let ask = open.first().ok_or("no ask is open to answer")?;
+        let values = ask.questions.iter().map(|_| "Linear".to_owned()).collect();
+        decodes::<next::AsksAnswer>(person, next::Answering { ask: ask.id.clone(), values }).await
+    }
+    .boxed()
+}
+
+/// The update hold's first line.
+fn held(person: &tend_client::Client) -> BoxFuture<'_, Result<(), String>> {
+    async move {
+        let mut hold = person.update_hold().await.map_err(|error| error.to_string())?;
+        hold.next().await.map_err(|error| error.to_string())?.map(drop).ok_or_else(|| "the hold ended before its first line".to_owned())
+    }
+    .boxed()
+}
 
 fn c2_round_trip<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     async move {
@@ -194,8 +263,12 @@ fn c2_round_trip<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         for name in &names {
             assert!(SERVED.iter().any(|(fixture, _)| fixture == name), "no procedure serves {name}");
         }
+        let session = steps::spawn(&person, "asker").await;
+        steps::until(&person, &session, Until::Alive).await;
+        steps::raise_ask(d, &session, "Which source wins?").await;
+        let round = Round { session, machine: d.machine(0).to_string() };
         for (fixture, decodes) in SERVED {
-            assert_eq!(decodes(&person).await, Ok(()), "what the daemon serves as {fixture} decodes as C2's shape");
+            assert_eq!(decodes(&person, &round).await, Ok(()), "what the daemon serves as {fixture} decodes as C2's shape");
         }
     }
     .boxed()

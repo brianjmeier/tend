@@ -13,11 +13,9 @@ use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_boot::{CONTINUE, Relaunch};
 use tend_programs::{Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents};
-use tend_repo::{Branch, Remote};
 use tend_sdk::{Answer, Brief, Caller, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
-use tend_sessions::{EndReason, Ended, Holding, Refused, SessionView, SpawnSpec};
-use tend_settings::Settings;
+use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec};
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
@@ -25,8 +23,7 @@ use tend_wire::r#gen::types::{
     SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput,
     SessionsTranscriptInputRead, SpawnAnswer,
 };
-use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, SettingId, WorkState, closest};
-use tend_worktrees::CheckoutSpec;
+use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState, closest};
 use tend_world::{Install, MachineId, World};
 use tokio::sync::watch;
 
@@ -63,8 +60,6 @@ pub(crate) struct Sessions {
     conversations: Conversations,
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
-    /// D13: the repository each scarf's sessions check out, as Home or their garden chose it.
-    settings: Arc<Settings>,
     live: Mutex<BTreeMap<SessionId, Live>>,
     board: watch::Sender<Snapshot>,
 }
@@ -76,7 +71,6 @@ impl Sessions {
         parts: &Parts,
         conversations: Conversations,
         records: Arc<tend_sessions::Sessions>,
-        settings: Arc<Settings>,
         board: watch::Sender<Snapshot>,
     ) -> Arc<Sessions> {
         let events = conversations.subscribe();
@@ -91,7 +85,6 @@ impl Sessions {
             cwd: install.data_dir.clone(),
             conversations,
             records,
-            settings,
             live: Mutex::default(),
             board,
         });
@@ -287,17 +280,14 @@ impl Sessions {
         Ok(Empty {})
     }
 
-    /// Launches the session D11 recorded as `id`, in a worktree of the repository its scarf names,
-    /// on the route D11 resolved for it, shown as `name` or else its callsign; a checkout or a
-    /// launch refused ends that record.
+    /// Launches the session D11 recorded as `id`, in the worktree its spawn checked out, on the
+    /// route D11 resolved for it, shown as `name` or else its callsign; a launch refused ends that
+    /// record.
     async fn open(&self, id: &SessionId, name: Option<String>, cwd: Option<PathBuf>) -> Result<Turns, Refusal> {
         let opened = async {
-            let Some(mut view) = self.records.get(&SessionRef::from(id)) else {
+            let Some(view) = self.records.get(&SessionRef::from(id)) else {
                 return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended as it started") });
             };
-            if let Some(spec) = self.repository(&view)? {
-                view.holdings.push(Holding::Worktree(self.records.checkout(id, spec).await?));
-            }
             let name = name.unwrap_or_else(|| view.callsign.clone());
             self.launch(view, name, cwd, None).await.map_err(launch_refused)
         };
@@ -306,20 +296,6 @@ impl Sessions {
             self.records.end(id, EndReason::Quit { last_words: Some(refusal.why.clone()) }).await;
         }
         opened
-    }
-
-    /// The worktree a session of `view`'s scarf checks out, on a branch named for it: the
-    /// repository its scarf's `repository` setting names in its garden, none while it names none.
-    fn repository(&self, view: &SessionView) -> Result<Option<CheckoutSpec>, Refusal> {
-        let Ok(setting) = SettingId::parse(format!("{}.repository", view.scarf)) else { return Ok(None) };
-        let remote = match self.settings.read::<Option<String>>(&view.garden, &setting) {
-            Ok(Some(remote)) => remote,
-            Ok(None) | Err(Refusal { kind: RefusalKind::Unknown { .. }, .. }) => return Ok(None),
-            Err(refusal) => return Err(refusal),
-        };
-        let remote = Remote::parse(&remote).map_err(|error| invalid(format!("{setting} names no repository: {error}")))?;
-        let branch = Branch::parse(view.id.as_str()).map_err(|error| invalid(error.to_string()))?;
-        Ok(Some(CheckoutSpec { remote, branch }))
     }
 
     /// Launches the session `view` reads, in the launch folder its record names, on its route, with
@@ -525,17 +501,22 @@ mod tests {
     use tend_wire::r#gen::types::{SessionsAwaitInputSession, SessionsSpawnInputConversation};
     use tend_world::{FakeWorld, Script};
 
+    use tend_repo::Remote;
+    use tend_sessions::Holding;
+    use tend_settings::Settings;
+    use tend_wire::next::SettingId;
+
     use super::*;
     use crate::{TakeLanes, opened, records_on, tracer};
 
     /// Sessions on a fake program, which tells what it was launched with, kept by D11.
     async fn spawning() -> (Arc<Sessions>, Arc<FakeProgram>) {
-        let (sessions, program, _) = spawning_with(Capabilities::default()).await;
+        let (sessions, program, _, _) = spawning_with(Capabilities::default()).await;
         (sessions, program)
     }
 
     /// Sessions on a fake program that `can`, on a fake world the test scripts.
-    async fn spawning_with(can: Capabilities) -> (Arc<Sessions>, Arc<FakeProgram>, FakeWorld) {
+    async fn spawning_with(can: Capabilities) -> (Arc<Sessions>, Arc<FakeProgram>, FakeWorld, Arc<Settings>) {
         let fake = World::fake();
         let w = fake.world.clone();
         let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, w.clone()));
@@ -550,8 +531,8 @@ mod tests {
         let state = Arc::new(state);
         let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
         let opened = opened(&w, &install).await.unwrap();
-        let (conversations, records) = records_on(&w, &install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), state);
-        (Sessions::new(w, &install, &parts, conversations, Arc::new(records), settings, empty_board()), program, fake)
+        let (conversations, records) = records_on(&w, &install, opened, &parts, state, &settings);
+        (Sessions::new(w, &install, &parts, conversations, Arc::new(records), empty_board()), program, fake, settings)
     }
 
     /// The repository a test chooses for the Builder's worktrees, served by every test's repository.
@@ -665,11 +646,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_spawn_whose_scarf_names_a_repository_works_in_a_worktree_of_its_own_and_a_revive_comes_back_there_with_its_skills() {
-        let (sessions, program) = spawning().await;
+        let (sessions, program, _, settings) = spawning_with(Capabilities::default()).await;
         let records = sessions.records.clone();
         tokio::spawn(async move { records.follow().await });
         tokio::task::yield_now().await;
-        let chosen = sessions.settings.write(tend_settings::Scope::Home, &SettingId::from_static("builder.repository"), &[], json!(REPOSITORY)).await;
+        let chosen = settings.write(tend_settings::Scope::Home, &SettingId::from_static("builder.repository"), &[], json!(REPOSITORY)).await;
         let id = spawned(&sessions, with_skill("tend-notes", "Keep notes as you go.")).await;
         for _ in 0..100 {
             tokio::task::yield_now().await;
@@ -742,7 +723,7 @@ mod tests {
     /// A session whose next turn holds at its first command, on a program gated by the helper, with
     /// D11 following its turns.
     async fn holding() -> (Arc<Sessions>, SessionId, FakeWorld) {
-        let (sessions, program, fake) = spawning_with(Capabilities { blocking_hook: true, ..Capabilities::default() }).await;
+        let (sessions, program, fake, _) = spawning_with(Capabilities { blocking_hook: true, ..Capabilities::default() }).await;
         let records = sessions.records.clone();
         tokio::spawn(async move { records.follow().await });
         tokio::task::yield_now().await;

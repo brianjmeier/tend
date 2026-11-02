@@ -15,10 +15,10 @@ use serde_json::{Value, json};
 use tend_client::{Client, ClientError};
 use tend_sdk::testing::FakeMcpTools;
 use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
-use tend_serve::{BuildId, Collection, Listings, PAGE, Server, Snapshot, Speakers};
+use tend_serve::{BuildId, Collection, Listings, PAGE, Server, Snapshot, Speakers, UpdateHolds};
 use tend_wire::r#gen::types::{Empty, HostReleaseInput, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_wire::r#gen::{host, permissions};
-use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, SessionId};
+use tend_wire::next::{Answer, Done, HoldLine, MachineFault, MachineReason, Refusal, RefusalKind, SessionId};
 use tokio::net::UnixStream;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -282,6 +282,41 @@ async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
 
     assert_eq!(stream.next().await.unwrap().unwrap().revision, 4);
     assert_eq!(stream.build_id(), Some(&BuildId::from_static(BUILD)));
+}
+
+/// Each line the hold's watch holds, from the one it holds now.
+struct Holds(watch::Receiver<HoldLine>);
+
+impl UpdateHolds for Holds {
+    fn hold(&self) -> futures::stream::BoxStream<'static, HoldLine> {
+        let lines = futures::stream::unfold((self.0.clone(), true), |(mut held, first)| async move {
+            if !first {
+                held.changed().await.ok()?;
+            }
+            let line = *held.borrow_and_update();
+            Some((line, (held, false)))
+        });
+        Box::pin(lines)
+    }
+}
+
+#[tokio::test]
+async fn the_update_hold_says_how_many_sessions_still_work_on_each_change_then_holds_and_answers_only_the_persons_app() {
+    let (holds, held) = watch::channel(HoldLine::Waiting { working: 2 });
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    server.update_hold(Holds(held));
+    let daemon = serve(server).await;
+    let mut hold = app(&daemon.socket).update_hold().await.unwrap();
+
+    let first = hold.next().await.unwrap();
+    holds.send(HoldLine::Waiting { working: 1 }).unwrap();
+    let second = hold.next().await.unwrap();
+    holds.send(HoldLine::Held).unwrap();
+    let third = hold.next().await.unwrap();
+    let agent = Client::for_session(&daemon.socket, "a-session-credential").unwrap().update_hold().await;
+
+    assert_eq!([first, second, third], [Some(HoldLine::Waiting { working: 2 }), Some(HoldLine::Waiting { working: 1 }), Some(HoldLine::Held)]);
+    assert!(agent.is_err(), "a session's caller held the daemon for an update");
 }
 
 // traces: D2 not "Streams that restart from a whole snapshot"

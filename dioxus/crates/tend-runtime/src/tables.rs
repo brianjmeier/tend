@@ -81,6 +81,15 @@ impl RuleTable {
         Ok(RuleTable { picks, waking, judging, defaults })
     }
 
+    /// Every scarf the table holds, in order.
+    pub(crate) fn scarves(&self) -> impl Iterator<Item = &ScarfId> {
+        self.picks.keys()
+    }
+
+    pub(crate) fn holds(&self, scarf: &ScarfId) -> bool {
+        self.picks.contains_key(scarf)
+    }
+
     /// The rules of `scarf` that wake on `kind`, in the scarf's order.
     pub(crate) fn waking(&self, scarf: &ScarfId, kind: EventKind) -> Vec<Arc<dyn Rule>> {
         self.waking.get(&(scarf.clone(), kind)).cloned().unwrap_or_default()

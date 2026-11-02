@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, Done, LinkState, SessionId, Setting, Subject};
+use super::{
+    ActionId, Answer, Answered, Answering, Ask, AskId, CodeTendy, Done, Garden, Hand, Landing, LinkState, RefusalRecord, RegionId, ScarfId, ScarfInfo,
+    SessionId, Setting, Subject, Template, TendyId, View, WorkState,
+};
 use crate::Procedure;
 use crate::r#gen::types::NoInput;
 
@@ -97,6 +100,53 @@ pub struct Holdings {
     pub files: u32,
 }
 
+/// The session a read is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionOf {
+    pub session: SessionId,
+}
+
+/// The board a read is about, by the subject it opens on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardOf {
+    pub board: Subject,
+}
+
+/// The code Tendy a verb is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TendyOf {
+    pub tendy: TendyId,
+}
+
+/// A code Tendy to start: the code-only scarf it wears and the machine it runs on, as C3's
+/// `MachineId` spells it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TendyStart {
+    pub scarf: ScarfId,
+    pub machine: String,
+}
+
+/// A press on a code Tendy's board: the Tendy and the action its rules drew.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TendyPress {
+    pub tendy: TendyId,
+    pub action: ActionId,
+}
+
+/// A file the person writes whole on a session's desk, by its path inside the desk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileWrite {
+    pub session: SessionId,
+    pub path: String,
+    pub text: String,
+}
+
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
 /// value always null.
 pub struct SettingsList;
@@ -179,3 +229,83 @@ impl Procedure for SessionsHoldings {
     type Input = HoldingsOf;
     type Output = Holdings;
 }
+
+/// A procedure the Gardens model adds, `NAME` taking `Input` and answering `Output`.
+macro_rules! procedure {
+    ($(#[$doc:meta])* $marker:ident, $name:literal, $input:ty, $output:ty) => {
+        $(#[$doc])*
+        pub struct $marker;
+
+        impl crate::sealed::Sealed for $marker {}
+        impl Procedure for $marker {
+            const NAME: &'static str = $name;
+            type Input = $input;
+            type Output = $output;
+        }
+    };
+}
+
+procedure!(
+    /// `templates.list`: every template a board opens on, the five shipped ones among them (D14).
+    TemplatesList, "templates.list", NoInput, Vec<Template>
+);
+procedure!(
+    /// `gardens.list`: every garden, Home first (D20).
+    GardensList, "gardens.list", NoInput, Vec<Garden>
+);
+procedure!(
+    /// `scarves.list`: every scarf compiled in, agents' and code-only ones alike.
+    ScarvesList, "scarves.list", NoInput, Vec<ScarfInfo>
+);
+procedure!(
+    /// `tendies.list`: every code Tendy this daemon started, stopped ones too (D24).
+    TendiesList, "tendies.list", NoInput, Vec<CodeTendy>
+);
+procedure!(
+    /// `tendies.start`: starts a code Tendy wearing a code-only scarf on a machine, or answers the
+    /// one that already wears it there (D24); the answer is D24's whole.
+    TendiesStart, "tendies.start", TendyStart, Answer
+);
+procedure!(
+    /// `tendies.press`: the person presses an action on a code Tendy's board; the answer says how
+    /// its rules ended, a park as queued (D24).
+    TendiesPress, "tendies.press", TendyPress, Answer
+);
+procedure!(
+    /// `tendies.stop`: the person stops a code Tendy, which stays stopped across a handover (D24).
+    TendiesStop, "tendies.stop", TendyOf, Answer
+);
+procedure!(
+    /// `sessions.state`: what a live session is doing now, as its roster row has it (D11).
+    SessionsState, "sessions.state", SessionOf, WorkState
+);
+procedure!(
+    /// `sessions.landed`: a live session's one landing record: on its route as asked, or where it
+    /// went, why and until when (D6).
+    SessionsLanded, "sessions.landed", SessionOf, Landing
+);
+procedure!(
+    /// `boards.drawn`: what fills each region of a board now, by its region (D21).
+    BoardsDrawn, "boards.drawn", BoardOf, BTreeMap<RegionId, View>
+);
+procedure!(
+    /// `boards.presence`: whose hands have a board open, in the order they opened it (D21).
+    BoardsPresence, "boards.presence", BoardOf, Vec<Hand>
+);
+procedure!(
+    /// `asks.list`: the asks open on this machine whose askers are still here (D27).
+    AsksList, "asks.list", NoInput, Vec<Ask>
+);
+procedure!(
+    /// `asks.answer`: the person answers one open ask here; it goes to its asker once its Undo
+    /// passes, and the answer says until when (D27).
+    AsksAnswer, "asks.answer", Answering, Answered
+);
+procedure!(
+    /// `refusals.list`: each command or call the safety gate refused, newest first (D28).
+    RefusalsList, "refusals.list", NoInput, Vec<RefusalRecord>
+);
+procedure!(
+    /// `files.write`: the person writes a file whole on a session's desk, making its folders (D29).
+    FilesWrite, "files.write", FileWrite, Done
+);

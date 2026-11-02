@@ -15,7 +15,9 @@ use tend_programs::{
 };
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
 use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
-use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
+use tend_sessions::{
+    ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, Repositories, SessionState, Sessions, SpawnSpec, TABLE, lifecycle,
+};
 use tend_state::{Change, Doc, Key, Writer};
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
 use tend_wire::next::{Fill, GardenId, Hand, Prose, RefusalKind, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
@@ -55,6 +57,11 @@ fn second() -> Route {
 
 fn remote() -> Remote {
     Remote::parse("ssh://git.example/hours.git").unwrap()
+}
+
+/// No scarf names a repository, so no session checks one out.
+fn nowhere() -> Repositories {
+    Arc::new(|_: &ScarfId, _: &GardenId| Ok(None))
 }
 
 fn after(at: At, by: Duration) -> At {
@@ -159,6 +166,11 @@ struct Bench {
 
 impl Bench {
     async fn new() -> Bench {
+        Bench::checking_out(nowhere()).await
+    }
+
+    /// The bench, its sessions working in the repository `repositories` names for each.
+    async fn checking_out(repositories: Repositories) -> Bench {
         let fake = FakeWorld::new();
         let counting = Arc::new(Counting { files: fake.files.clone(), written: Mutex::new(0) });
         let world = World { files: counting.clone(), ..fake.world.clone() };
@@ -176,7 +188,7 @@ impl Bench {
         let setup = Setup { credentials, ladders: vec![main], fences: BTreeMap::new() };
         let models = Arc::new(Models::open(world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
         let (terminal, turns) = (FakeTerminal::default(), Arc::new(FakeTurnEvents::default()));
-        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns).await;
+        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns, repositories).await;
         Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
     }
 
@@ -186,6 +198,7 @@ impl Bench {
         models: &Arc<Models>,
         terminal: &FakeTerminal,
         turns: &Arc<FakeTurnEvents>,
+        repositories: Repositories,
     ) -> (Arc<Sessions>, tokio::task::JoinHandle<()>) {
         let (writer, _) = Writer::open(Path::new(STATE), world).await.unwrap();
         let sessions = Arc::new(Sessions::new(Parts {
@@ -197,6 +210,7 @@ impl Bench {
             terminal: Arc::new(terminal.clone()),
             turns: turns.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
+            repositories,
         }));
         let following = sessions.clone();
         let follower = tokio::spawn(async move { following.follow().await });
@@ -224,7 +238,7 @@ impl Bench {
             .await
             .unwrap();
         drop(writer);
-        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns).await;
+        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns, nowhere()).await;
         Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
     }
 
@@ -477,6 +491,22 @@ async fn a_delegated_child_is_in_its_supervisors_tree_from_the_spawn_and_reaches
     assert_eq!(report(&quits), Some((Some(supervisor), Some(EndReason::Quit { last_words: Some("I could not find the file".to_owned()) }))));
     let orphan = bench.sessions.spawn(reviewer(&cancelled)).await;
     assert!(matches!(orphan, Err(Refused::NoSession(_))), "a child of an ended session: {orphan:?}");
+}
+
+#[tokio::test]
+async fn a_spawn_in_a_garden_whose_scarf_names_a_repository_holds_a_worktree_of_it_from_its_spawn_and_one_that_cannot_check_out_ends() {
+    let unserved = Remote::parse("ssh://git.example/gone.git").unwrap();
+    let bench = Bench::checking_out(Arc::new(move |_: &ScarfId, g: &GardenId| Ok(Some(if g.as_str() == "lab" { unserved.clone() } else { remote() })))).await;
+
+    let id = bench.spawn(coder("work")).await;
+    let refused = bench.sessions.spawn(SpawnSpec { garden: garden("lab"), ..coder("elsewhere") }).await;
+
+    let held = bench.worktrees.held().await.unwrap();
+    assert!(matches!(held.as_slice(), [wt] if wt.remote == remote() && wt.branch.as_str() == id.as_str()), "no worktree of its own: {held:?}");
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Worktree(held[0].clone())], "the worktree is not its record's from its spawn");
+    assert!(refused.is_err(), "a spawn whose worktree could not be checked out started: {refused:?}");
+    let live = bench.sessions.watch().borrow().entries.iter().map(|entry| entry.garden.clone()).collect::<Vec<_>>();
+    assert_eq!(live, vec![garden("home")], "a spawn that could not check out stayed live");
 }
 
 #[tokio::test]

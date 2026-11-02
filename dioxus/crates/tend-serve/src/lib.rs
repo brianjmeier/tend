@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use bytes::Bytes;
 use futures::FutureExt;
 use futures::future::{BoxFuture, ready};
-use futures::stream::{Stream, StreamExt};
+use futures::stream::{BoxStream, Stream, StreamExt};
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, StreamBody};
 use hyper::body::{Frame, Incoming};
@@ -34,7 +34,7 @@ use subtle::ConstantTimeEq;
 use tend_sdk::McpTools;
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::Health;
-use tend_wire::next::{Refusal, RefusalKind, SessionId};
+use tend_wire::next::{HoldLine, Refusal, RefusalKind, SessionId};
 use tend_wire::stream::PROTOCOL_VERSION;
 use tokio::net::UnixListener;
 use tokio::sync::watch;
@@ -135,14 +135,22 @@ pub struct Server {
     speakers: Arc<dyn Speakers>,
     procedures: HashMap<&'static str, Dispatch>,
     board: Option<watch::Receiver<Snapshot>>,
+    holds: Option<Arc<dyn UpdateHolds>>,
     mcp: Option<mcp::Endpoint>,
+}
+
+/// The update hold the person's app takes before an update: each hold says how many sessions still
+/// work, at once and on each change, until none does, then that it holds. Dropping its stream lets
+/// that hold go.
+pub trait UpdateHolds: Send + Sync + 'static {
+    fn hold(&self) -> BoxStream<'static, HoldLine>;
 }
 
 impl Server {
     /// A daemon of `build` whose app sends `app` as its bearer and whose agents' credentials
     /// `speakers` names.
     pub fn new(build: BuildId, app: String, speakers: Arc<dyn Speakers>) -> Self {
-        Server { build, app, speakers, procedures: HashMap::new(), board: None, mcp: None }
+        Server { build, app, speakers, procedures: HashMap::new(), board: None, holds: None, mcp: None }
     }
 
     /// Serves `P` with `h` to the person's app; any other caller is refused, `denied`. An input
@@ -213,6 +221,12 @@ impl Server {
         self.board = Some(s.subscribe());
     }
 
+    /// Serves `GET /v1/update/hold` to the person's app alone: one hold per request, its lines as
+    /// NDJSON; the caller hanging up drops the hold.
+    pub fn update_hold(&mut self, h: impl UpdateHolds) {
+        self.holds = Some(Arc::new(h));
+    }
+
     /// Serves `tools` to each agent as the session its credential speaks for, and answers the
     /// listings each session's program asked for, so a row can say a session cannot reach its tools.
     pub fn mcp(&mut self, tools: Arc<dyn McpTools>) -> Listings {
@@ -269,6 +283,15 @@ impl Routes {
             (Method::GET, "/v1/board/stream") => match app_only(caller) {
                 Some(()) => self.board(query.as_deref()),
                 None => refused(StatusCode::BAD_REQUEST, "denied", "the board stream answers only the person's app"),
+            },
+            (Method::GET, "/v1/update/hold") => match (app_only(caller), &server.holds) {
+                (None, _) => refused(StatusCode::BAD_REQUEST, "denied", "the update hold answers only the person's app"),
+                (Some(()), None) => refused(StatusCode::NOT_FOUND, "unknown", "this daemon keeps no update hold"),
+                (Some(()), Some(holds)) => {
+                    let hold = std::sync::Mutex::new(holds.hold());
+                    let lines = futures::stream::poll_fn(move |cx| hold.lock().unwrap_or_else(std::sync::PoisonError::into_inner).poll_next_unpin(cx));
+                    streaming(lines.map(|line| ndjson(&json!(line))))
+                }
             },
             (Method::GET, "/v1/mcp/changes") => match &server.mcp {
                 Some(endpoint) => endpoint.changes(session_only(caller), server.board.clone()),

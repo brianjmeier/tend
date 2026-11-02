@@ -9,7 +9,7 @@ use futures::FutureExt;
 use futures::future::ready;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeJudge, FakeWorld, fixture};
-use tend_sdk::{Control, Event, EventKind, MachineId, Outcome, RosterEntry, Said, Scarf, SecretDecl, SettingDecl, Toolset, WorkState};
+use tend_sdk::{Control, Event, EventKind, MachineId, Outcome, Refusal, RefusalKind, RosterEntry, Said, Scarf, SecretDecl, SettingDecl, Toolset, WorkState};
 
 fn setting(name: &str, default: Value) -> SettingDecl {
     SettingDecl { id: id(name), label: name.to_owned(), default, control: Control::Json }
@@ -41,6 +41,17 @@ fn a_tool_and_a_rule_read_the_defaults_their_toolset_and_scarf_declare() {
 
     assert_eq!(read, done("read", json!([3, null])));
     assert_eq!(runtime.cx(caller("s-1", "worker")).store().get("quiet"), Some(json!(true)));
+}
+
+#[test]
+fn a_caller_wears_its_scarf_in_its_own_context_and_one_wearing_a_scarf_not_compiled_in_is_refused_naming_the_closest() {
+    let bed = bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow()));
+
+    let worn = bed.runtime.wear(&caller("s-1", "worker")).map(|cx| cx.caller().clone());
+    let refused = bed.runtime.wear(&caller("s-1", "worke")).err();
+
+    assert_eq!(worn, Ok(caller("s-1", "worker")));
+    assert!(matches!(&refused, Some(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest == &["worker".to_owned()]), "{refused:?}");
 }
 
 #[test]

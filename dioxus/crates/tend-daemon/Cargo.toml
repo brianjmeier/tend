@@ -32,6 +32,7 @@ tend-boards.workspace = true
 tend-boot.workspace = true
 tend-diagnostics.workspace = true
 tend-files.workspace = true
+tend-gardens.workspace = true
 tend-gate.workspace = true
 tend-git.workspace = true
 tend-handover.workspace = true

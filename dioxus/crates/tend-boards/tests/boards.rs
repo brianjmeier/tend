@@ -98,6 +98,7 @@ impl Bench {
             terminal: Arc::new(tend_terminal::FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
             launches: std::path::PathBuf::from("/data/launches"),
+            repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
         let scarf = Scarf {
             id: coder(),

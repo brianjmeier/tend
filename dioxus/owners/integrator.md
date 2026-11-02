@@ -1209,9 +1209,9 @@ and nothing waits on it.
    of its own counts the fills and given files; `sessions.show` now refuses an ended session
    `Gone`); a spawn checks out the remote its scarf's `<scarf>.repository` setting names (lean
    taken), which the person sets through `stations.configure`, the smallest part of D13; the slice-5
-   gap (a relaunch carries its spawn's skills and works in the worktree it holds). Open: gardens'
-   spawns (D20) get no worktree, since R2's launcher resolves the setting, not D11's spawn; a
-   spawn's own `cwd` is not kept; D29's tree, read, write and reveal are not served.
+   gap (a relaunch carries its spawn's skills and works in the worktree it holds). Open: a spawn's
+   own `cwd` is not kept. Closed in slice 9: every spawn, D20's among them, checks out in D11's
+   spawn; D29's tree, read, write and reveal are served.
 8. **D30 (with a test scarf) → `cancel_table`. Not landed (2026-11-02): it needs slice 9 and a D10
    change first, so it moves after slice 9.** The lean stays: C9's harness compiles a scarf whose
    hooks hold until dropped (counting their writes) into its parts beside the tracer's, never into
@@ -1230,10 +1230,13 @@ and nothing waits on it.
      procedure. Options: (a) C2 `runs.list` and `runs.cancel`, the person's; (b) each hook cancelled
      through its own owner (a session's abort, a monitor's removal, a Tendy's stop). Lean (a): one
      cancel for every kind is what the table proves.
-9. **D13, D14, D20, D24, D33 and boards' `saveFilter`/`filter` → `c2_round_trip`.** Gaps: none of
-   their procedures is registered on R2's server. D33's `Workflows::new` needs a `Wear`
-   (`Fn(&Caller) -> Result<Cx, Refusal>`), which only D3's runtime can build; smallest fix:
-   `Runtime::wear(&Caller)`. `SERVED` lists each fixture's procedure as it is registered.
+9. **D13, D14, D20, D24, D33 and boards' `saveFilter`/`filter` → `c2_round_trip`. Landed (below).**
+   Gaps closed: no C2 procedure answered most fixtures, so C2 gained fifteen (`templates.list`,
+   `gardens.list`, `scarves.list`, `tendies.*`, `sessions.state`, `sessions.landed`,
+   `boards.drawn`, `boards.presence`, `asks.list`, `asks.answer`, `refusals.list`, `files.write`);
+   D2 serves the update hold; `Runtime::wear`. Open: D33 is not composed (no procedure or verb
+   runs a workflow; it comes with D30 in slice 8); `Verb::HandOff` still waits (R2 must launch or
+   mail the holder D20 resolves).
 
 Across slices: D11's `Refused` became C2's `Refusal` in two places (R2's launcher and D20's
 gardens) that differed. Landed (b0321fdec): `impl From<Refused> for Refusal` in tend-sessions, used
@@ -1510,3 +1513,50 @@ Simplify pass (four reviewers): `Desk::give` answers the typed copy (no field ro
 D11 owning the checkout at spawn and the live/ended reads behind `sessions.show` and
 `sessions.holdings` (a D11 interface change for what one caller reads); `pr` as a toolset of its own
 (its token is GitHub's secret, which only the declaring toolset reads).
+
+## Wiring slice 9: D14, D20, D24 and D21's filters wired into R2, `c2_round_trip` armed (2026-11-02)
+
+**Slice 7's open items.** Every spawn checks out its worktree in D11: `tend_sessions::Parts`
+gains `repositories` (`Fn(&ScarfId, &GardenId) -> Result<Option<Remote>, Refusal>`, R2's reading
+of `<scarf>.repository` through D13), and `spawn` checks the remote out on a branch named for the
+session after the record's write, ending a spawn whose checkout is refused (`Refused::Worktree`).
+R2's launcher no longer checks out; D20's starts and hand-offs get worktrees too. D29 is served:
+`sessions.files.list` and `sessions.files.read` to the person (a place the desk lacks reads
+`missing`; `shortcut:` a read's stamp is its length and no time), the new `files.write`, and a
+session's own `sessions.reveal` (another session's desk is `Denied`; a board's reveal waits on D21).
+Tests first: D11's
+`a_spawn_in_a_garden_whose_scarf_names_a_repository_holds_a_worktree_of_it_from_its_spawn_and_one_that_cannot_check_out_ends`
+(failed with the checkout skipped), R2's
+`the_persons_desk_lists_reads_and_writes_a_sessions_worktree_and_only_that_session_reveals_on_it`.
+
+**Wired.** R2 composes D14's templates (held, shared with D21), D20's gardens (`Gardens::open` in
+the compose, Home sharing every compiled scarf, `shortcut:`; a refused open is served as its
+refusal), D24's Tendies (its loop spawned beside D11's follow; a Tendy's `Verb::Ask` reaches
+`asked`, its withdrawal `withdrawn`, D27's answers to a Tendy `answered`), and keeps D28's gate
+and D6's models. C2 gained the procedures the fixtures needed, each answering a C2 shape (one
+`procedure!` macro in `next::procedures`): `templates.list`, `gardens.list`, `scarves.list`
+(`shortcut:` named by id, every scarf base), `tendies.list`, `tendies.start`/`press`/`stop`
+(answering D24's `Answer` whole, so a park reads queued), `sessions.state`, `sessions.landed`,
+`boards.drawn`, `boards.presence`, `asks.list`, `asks.answer` (`shortcut:` here only),
+`refusals.list` (`shortcut:` none dismissed) and `files.write`. R2 also serves the existing
+`settings.list`, `machines.links`, `sessions.storage` (`shortcut:` this machine's line only),
+`memory.configure` (`shortcut:` another machine's floor is refused), `boards.saveFilter` and
+`boards.filter`. D2 serves `GET /v1/update/hold` through the card's `UpdateHolds`; R2 fills it from
+D11's roster (`shortcut:` a held daemon still starts turns, until D5 holds them). D3 gained
+`Runtime::wear` (refusing a scarf not compiled in `Unknown`). Tests first: C2's procedure list in
+`next_shapes`, D2's
+`the_update_hold_says_how_many_sessions_still_work_on_each_change_then_holds_and_answers_only_the_persons_app`,
+D3's `a_caller_wears_its_scarf_in_its_own_context_and_one_wearing_a_scarf_not_compiled_in_is_refused_naming_the_closest`,
+R2's `the_person_starts_a_code_tendy_on_this_machine_over_the_wire_once_and_its_stop_keeps_it_listed_stopped`.
+Cards: C2's code block (the new inputs and procedures), D3's `wear`, D11's spawn checkout, R2's
+line. No card line was added to C9, D1, D7 or D34.
+
+**Leans taken (no lean in the plan, smallest picked).** New C2 procedures over reusing TS-shaped
+generated ones; `hand.json` by `boards.presence`, `view.json` by `boards.drawn`, `work-state.json`
+by `sessions.state`, `answered.json` by `asks.answer`; D2's hold filled by R2 from the roster, not
+D34; D33 not composed (nothing reaches it); `Verb::HandOff` left waiting.
+
+**C9.** `WIRED` gains D14, D20 and D24. `SERVED` names a call per fixture, each handed a `Round`
+(the session the scenario spawns, which asks once, and its machine). `c2_round_trip` is armed and
+passes.
+

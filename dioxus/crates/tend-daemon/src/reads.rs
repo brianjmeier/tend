@@ -1,0 +1,221 @@
+//! What the person's app reads and presses beyond a session's own verbs: Home's settings (D13),
+//! the links (D16), the storage line (D11), the templates (D14), the gardens (D20), the scarves
+//! compiled in, the code Tendies and their presses (D24), a session's state (D11) and landing
+//! (D6), a board's fills, presence and filter (D21), the open asks and an answer (D27), the gate's
+//! refusals (D28), and a session's desk (D29).
+
+use std::collections::BTreeMap;
+
+use tend_asks::{AnswerBody, Asks};
+use tend_files::{Desk, RelPath};
+use tend_gate::Gate;
+use tend_link::Links;
+use tend_models::Models;
+use tend_registry::Registry;
+use tend_sdk::{Answer, Done, Gated, Hand, ScarfBook, SessionId, SessionLookup, SessionRef, Verdict};
+use tend_settings::{Scope, Settings};
+use tend_tendies::Tendies;
+use tend_wire::r#gen::types::{
+    Empty, SessionFileReading, SessionFileStamp, SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsFilesListInput,
+    SessionsFilesReadInput, SessionsRevealInput,
+};
+use tend_wire::next::{
+    Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
+    TendyStart, WorkState,
+};
+use tend_wire::next::{Refusal, RegionId, Subject, View};
+use tend_world::MachineId;
+
+fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
+    Refusal { kind, why: why.into() }
+}
+
+pub(crate) fn done(answer: Answer) -> Result<Done, Refusal> {
+    answer.into_done().map_err(|answer| match answer {
+        Answer::Refused(refused) => refused,
+        other => refusal(RefusalKind::Invalid, format!("it did not answer done: {other:?}")),
+    })
+}
+
+/// Home's settings, each with whether the person chose it (a secret: gave it), as `garden` reads them.
+pub(crate) fn settings(settings: &Settings, garden: &GardenId) -> Vec<ListedSetting> {
+    let needed = settings.signins_needed();
+    let listed = settings.list(&Scope::Home).into_iter().map(|setting| {
+        let chosen = match setting.control {
+            Control::Secret => !needed.contains(&setting.id),
+            _ => settings.value(garden, &setting.id).is_some_and(|value| value.chosen.is_some()),
+        };
+        ListedSetting { setting, chosen }
+    });
+    listed.collect()
+}
+
+/// Each machine this daemon links to, with its link's state now.
+pub(crate) fn links(links: &Links) -> Vec<MachineLink> {
+    let links = links.borrow().clone();
+    links.iter().map(|(machine, link)| MachineLink { machine: machine.to_string(), link: link.state().borrow().clone() }).collect()
+}
+
+/// This machine's storage line.
+/// shortcut: only this machine's, until each linked machine's line is read over its link.
+pub(crate) fn storage(records: &tend_sessions::Sessions) -> Vec<StorageLine> {
+    let line = records.storage();
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    vec![StorageLine { machine: line.machine.to_string(), live: count(line.live), archived: count(line.archived), worktrees: count(line.worktrees) }]
+}
+
+/// Every scarf compiled in, each in the slot of its place in the book.
+/// shortcut: a scarf is named by its id and every one is a base scarf, until C5's `Scarf` carries
+/// a display name and the person adds scarves of their own.
+pub(crate) fn scarves(book: &Registry) -> Vec<ScarfInfo> {
+    let compiled = book.scarves().into_iter().filter_map(|id| book.scarf(id));
+    let info = compiled.enumerate().map(|(slot, scarf)| ScarfInfo {
+        id: scarf.id.clone(),
+        name: scarf.id.to_string(),
+        slot: u8::try_from(slot).unwrap_or(u8::MAX),
+        code_only: scarf.code_only,
+        base: true,
+    });
+    info.collect()
+}
+
+/// D24's start of a code Tendy on the machine the person names, answered whole.
+pub(crate) async fn start_tendy(tendies: &Tendies, input: TendyStart) -> Answer {
+    let machine = match MachineId::parse(&input.machine) {
+        Ok(machine) => machine,
+        Err(error) => return Answer::Refused(refusal(RefusalKind::Invalid, error.to_string())),
+    };
+    match tendies.start(&input.scarf, &machine).await {
+        Ok(tendy) => Answer::Done(Done::new("tendy", tendy.as_str())),
+        Err(refused) => Answer::Refused(refused),
+    }
+}
+
+/// What the live session `s` is doing now; one no roster row holds is refused.
+pub(crate) fn state(records: &tend_sessions::Sessions, s: &SessionId) -> Result<WorkState, Refusal> {
+    let roster = records.watch().borrow().clone();
+    match roster.get(s) {
+        Some(entry) => Ok(entry.state.clone()),
+        None => Err(unheld(records, s)),
+    }
+}
+
+/// The live session `s`'s one landing record, on the route its record names.
+pub(crate) fn landed(records: &tend_sessions::Sessions, models: &Models, s: &SessionId) -> Result<Landing, Refusal> {
+    match records.get(&SessionRef::from(s)).filter(|view| view.ended.is_none()) {
+        Some(view) => Ok(models.land(s, &view.route)),
+        None => Err(unheld(records, s)),
+    }
+}
+
+fn unheld(records: &tend_sessions::Sessions, s: &SessionId) -> Refusal {
+    match records.ended(&SessionRef::from(s)) {
+        true => refusal(RefusalKind::Gone, format!("{s} has ended")),
+        false => refusal(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {s} is live")),
+    }
+}
+
+/// What fills each region of `board`, by its region.
+pub(crate) fn drawn(boards: &tend_boards::Boards, board: &Subject) -> BTreeMap<RegionId, View> {
+    boards.read(board).drawn.into_iter().map(|drawn| (drawn.region, drawn.view)).collect()
+}
+
+/// The person's answer to an open ask here, held for its Undo, as D27 stamped it.
+/// shortcut: only an ask open on this machine, until it is forwarded to the machine that holds it
+/// as `sessions.answerAsk` is.
+pub(crate) async fn answer(asks: &Asks, input: Answering) -> Result<Answered, Refusal> {
+    let answered = done(asks.answer(&input.ask, AnswerBody { values: input.values }, Hand::Person).await)?;
+    let stamped = answered.fields().get("answered").cloned().unwrap_or_default();
+    serde_json::from_value(stamped).map_err(|error| refusal(RefusalKind::Unreachable, format!("the answer was stamped unreadably: {error}")))
+}
+
+/// Each session's command or call the gate refused, newest first.
+/// shortcut: none reads as dismissed, until the person can dismiss a refusal.
+pub(crate) fn refusals(gate: &Gate) -> Vec<RefusalRecord> {
+    let refused = gate.journal().into_iter().filter_map(|check| {
+        let reason = match check.verdict {
+            Verdict::Refuse { reason, .. } => reason,
+            Verdict::Unavailable { why } => why,
+            Verdict::Allow { .. } => return None,
+        };
+        let Hand::Session(session) = check.caller.who else { return None };
+        let (kind, subject) = match check.gated {
+            Gated::Command { line, .. } => (RefusedKind::Command, line),
+            Gated::Tool { tool, .. } => (RefusedKind::Tool, tool.to_string()),
+        };
+        Some(RefusalRecord {
+            check: check.id,
+            session,
+            garden: check.caller.garden,
+            scarf: check.caller.scarf,
+            kind,
+            subject,
+            reason,
+            at: check.at,
+            dismissed: false,
+        })
+    });
+    refused.collect()
+}
+
+/// The folder a live session's desk is: the worktree its record holds.
+fn root(records: &tend_sessions::Sessions, s: &SessionId) -> String {
+    let view = records.get(&SessionRef::from(s));
+    view.and_then(|view| view.worktree().map(|wt| wt.path.clone())).unwrap_or_default().display().to_string()
+}
+
+fn session(id: &str) -> Result<SessionId, Refusal> {
+    SessionId::parse(id).map_err(|error| refusal(RefusalKind::Invalid, error.to_string()))
+}
+
+/// Whether D29 refused `p` because the desk holds nothing there, while the session is live.
+fn missing(records: &tend_sessions::Sessions, s: &SessionId, refused: &Refusal) -> bool {
+    refused.kind == RefusalKind::Gone && records.find(&SessionRef::from(s)).is_some()
+}
+
+/// The entries of a folder on a session's desk, folders first.
+pub(crate) async fn tree(desk: &Desk, records: &tend_sessions::Sessions, input: SessionsFilesListInput) -> Result<SessionFolderListing, Refusal> {
+    let s = session(&input.id)?;
+    let (root, path) = (root(records, &s), input.path.clone());
+    match desk.tree(&s, &RelPath::parse(&input.path)?).await {
+        Ok(entries) => {
+            let kind = |folder| if folder { SessionFolderEntryKind::Folder } else { SessionFolderEntryKind::File };
+            let entries = entries.into_iter().map(|entry| SessionFolderEntry { name: entry.name, kind: kind(entry.folder) }).collect();
+            Ok(SessionFolderListing::Folder { root, path, entries, omitted: 0.into() })
+        }
+        Err(refused) if missing(records, &s, &refused) => Ok(SessionFolderListing::Missing { root, path }),
+        Err(refused) => Err(refused),
+    }
+}
+
+/// The text of a file on a session's desk.
+/// shortcut: its stamp is its length and no time, so `known` is not read, until D29 reads a file's
+/// modified time.
+pub(crate) async fn read(desk: &Desk, records: &tend_sessions::Sessions, input: SessionsFilesReadInput) -> Result<SessionFileReading, Refusal> {
+    let s = session(&input.id)?;
+    let (root, path) = (root(records, &s), input.path.clone());
+    match desk.read(&s, &RelPath::parse(&input.path)?).await {
+        Ok(text) => {
+            let stamp = SessionFileStamp { size: text.len().into(), modified_ms: 0.into() };
+            Ok(SessionFileReading::Text { root, path, text, stamp })
+        }
+        Err(refused) if missing(records, &s, &refused) => Ok(SessionFileReading::Missing { root, path }),
+        Err(refused) => Err(refused),
+    }
+}
+
+/// The person writes a file whole on a session's desk.
+pub(crate) async fn write(desk: &Desk, input: FileWrite) -> Result<Done, Refusal> {
+    desk.write(&input.session, &RelPath::parse(&input.path)?, input.text.into()).await?;
+    Ok(Done::new("written", input.path))
+}
+
+/// A session shows the person a file on its own desk.
+/// shortcut: a board, shape or element is refused, until D21 reveals a board's part.
+pub(crate) async fn reveal(desk: &Desk, caller: &SessionId, input: SessionsRevealInput) -> Result<Empty, Refusal> {
+    if session(&input.id)? != *caller {
+        return Err(refusal(RefusalKind::Denied, format!("{caller} reveals only on its own desk")));
+    }
+    let Some(file) = input.file else { return Err(crate::unwired("revealing a board waits on D21")) };
+    done(desk.reveal(caller, &RelPath::parse(&file)?).await).map(|_| Empty {})
+}

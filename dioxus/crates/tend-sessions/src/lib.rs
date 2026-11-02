@@ -20,6 +20,7 @@ use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
 use tend_programs::{Credential, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
+use tend_repo::{Branch, Remote};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
 use tend_terminal::{PaneFault, Terminal};
@@ -45,7 +46,13 @@ pub struct Parts {
     pub turns: Arc<dyn TurnEvents>,
     /// Where each session's launch folder is, one per session by its id.
     pub launches: PathBuf,
+    /// The repository each spawn checks out a worktree of.
+    pub repositories: Repositories,
 }
+
+/// The repository a session of a scarf in a garden works in, as R2 reads it from the scarf's
+/// `repository` setting: none while it names none.
+pub type Repositories = Arc<dyn Fn(&ScarfId, &GardenId) -> Result<Option<Remote>, Refusal> + Send + Sync>;
 
 /// A session to start: what it wears, where it works, the hand that starts it (a session starts
 /// it as its child), what it runs on (as D6's `resolve_spawn` takes it), what it is asked, none
@@ -123,6 +130,8 @@ pub enum Refused {
     Ended(SessionId),
     /// D6 holds the start, in these words.
     Held(Refusal),
+    /// The worktree its scarf's repository names could not be checked out, in these words.
+    Worktree(Refusal),
     Invalid(String),
     Unwritten(String),
 }
@@ -132,7 +141,7 @@ pub enum Refused {
 impl From<Refused> for Refusal {
     fn from(refused: Refused) -> Refusal {
         let (kind, why) = match refused {
-            Refused::Held(refusal) => return refusal,
+            Refused::Held(refusal) | Refused::Worktree(refusal) => return refusal,
             Refused::Invalid(why) => (RefusalKind::Invalid, why),
             Refused::NoSession(r) => (RefusalKind::Unknown { closest: Vec::new() }, format!("no session {} is live", r.as_str())),
             Refused::Ended(id) => (RefusalKind::Gone, format!("{id} has ended")),
@@ -213,6 +222,7 @@ pub struct Sessions {
     terminal: Arc<dyn Terminal>,
     turns: Arc<dyn TurnEvents>,
     launches: PathBuf,
+    repositories: Repositories,
     roster: watch::Sender<Arc<Roster>>,
 }
 
@@ -274,8 +284,9 @@ fn worktree_of(record: &Record) -> Option<Worktree> {
 impl Sessions {
     /// The sessions the state document holds.
     pub fn new(parts: Parts) -> Sessions {
-        let Parts { world, writer, machine, worktrees, models, terminal, turns, launches } = parts;
-        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, roster: watch::Sender::new(Arc::default()) };
+        let Parts { world, writer, machine, worktrees, models, terminal, turns, launches, repositories } = parts;
+        let roster = watch::Sender::new(Arc::default());
+        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, repositories, roster };
         sessions.publish();
         sessions
     }
@@ -343,9 +354,22 @@ impl Sessions {
     }
 
     /// Starts a session on the route D6 resolves for it, in its parent's tree from the moment this
-    /// answers.
+    /// answers, holding a worktree of the repository its scarf names in its garden, on a branch
+    /// named for it; a spawn whose worktree cannot be checked out ends.
     pub async fn spawn(&self, s: SpawnSpec) -> Result<SessionId, Refused> {
         let route = self.models.resolve_spawn(&s.scarf, s.program.clone(), s.credential.clone()).map_err(Refused::Held)?;
+        let remote = (self.repositories)(&s.scarf, &s.garden).map_err(Refused::Worktree)?;
+        let id = self.record(s, route).await?;
+        let Some(remote) = remote else { return Ok(id) };
+        let branch = Branch::parse(id.as_str()).map_err(|error| Refused::Invalid(error.to_string()))?;
+        if let Err(refusal) = self.checkout(&id, CheckoutSpec { remote, branch }).await {
+            self.end(&id, EndReason::Quit { last_words: Some(refusal.why.clone()) }).await;
+            return Err(Refused::Worktree(refusal));
+        }
+        Ok(id)
+    }
+
+    async fn record(&self, s: SpawnSpec, route: Route) -> Result<SessionId, Refused> {
         let id = SessionId::parse(format!("s-{}", self.w.ids.mint())).map_err(|error| Refused::Unwritten(error.to_string()))?;
         let born = self.w.clock.wall();
         let parent = match &s.by {

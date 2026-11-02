@@ -84,6 +84,21 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<BoardsFilter>();
     added.visit::<AsksUndo>();
     added.visit::<SessionsHoldings>();
+    added.visit::<tend_wire::next::TemplatesList>();
+    added.visit::<tend_wire::next::GardensList>();
+    added.visit::<tend_wire::next::ScarvesList>();
+    added.visit::<tend_wire::next::TendiesList>();
+    added.visit::<tend_wire::next::TendiesStart>();
+    added.visit::<tend_wire::next::TendiesPress>();
+    added.visit::<tend_wire::next::TendiesStop>();
+    added.visit::<tend_wire::next::SessionsState>();
+    added.visit::<tend_wire::next::SessionsLanded>();
+    added.visit::<tend_wire::next::BoardsDrawn>();
+    added.visit::<tend_wire::next::BoardsPresence>();
+    added.visit::<tend_wire::next::AsksList>();
+    added.visit::<tend_wire::next::AsksAnswer>();
+    added.visit::<tend_wire::next::RefusalsList>();
+    added.visit::<tend_wire::next::FilesWrite>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
 
@@ -97,7 +112,22 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("boards.saveFilter", true),
             ("boards.filter", true),
             ("asks.undo", true),
-            ("sessions.holdings", true)
+            ("sessions.holdings", true),
+            ("templates.list", true),
+            ("gardens.list", true),
+            ("scarves.list", true),
+            ("tendies.list", true),
+            ("tendies.start", true),
+            ("tendies.press", true),
+            ("tendies.stop", true),
+            ("sessions.state", true),
+            ("sessions.landed", true),
+            ("boards.drawn", true),
+            ("boards.presence", true),
+            ("asks.list", true),
+            ("asks.answer", true),
+            ("refusals.list", true),
+            ("files.write", true),
         ]
     );
     let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();

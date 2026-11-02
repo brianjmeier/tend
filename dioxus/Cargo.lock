@@ -6878,6 +6878,7 @@ dependencies = [
  "tend-client",
  "tend-diagnostics",
  "tend-files",
+ "tend-gardens",
  "tend-gate",
  "tend-git",
  "tend-handover",

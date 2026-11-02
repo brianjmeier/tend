@@ -105,6 +105,7 @@ async fn sessions(w: &World, writer: Arc<Writer>, turns: Arc<dyn TurnEvents>) ->
         terminal: Arc::new(FakeTerminal::default()),
         turns,
         launches: std::path::PathBuf::from("/data/launches"),
+        repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
     }))
 }
 

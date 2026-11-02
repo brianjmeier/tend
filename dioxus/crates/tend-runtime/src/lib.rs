@@ -17,7 +17,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tend_repo::Repo;
 use tend_sdk::world::World;
-use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, RuleId, SessionLookup, ToolId, Verbs, Words};
+use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, Refusal, RefusalKind, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words};
 
 pub use runs::RunId;
 pub use tables::{RuleTable, ToolTable};
@@ -65,6 +65,19 @@ impl Runtime {
     pub fn cx(&self, caller: Caller) -> Cx {
         let store = self.inner.scarf_store(&caller.scarf);
         self.inner.cx(caller, None, store)
+    }
+
+    /// The context `caller` acts in, as `cx` gives it, wearing a scarf compiled in; one wearing a
+    /// scarf this runtime does not hold is refused `Unknown`, naming the closest.
+    ///
+    /// # Errors
+    /// The refusal, with no context made.
+    pub fn wear(&self, caller: &Caller) -> Result<Cx, Refusal> {
+        if !self.inner.rules.holds(&caller.scarf) {
+            let closest = tend_sdk::wire::closest(caller.scarf.as_str(), self.inner.rules.scarves().map(ScarfId::as_str));
+            return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no scarf {} is compiled in", caller.scarf) });
+        }
+        Ok(self.cx(caller.clone()))
     }
 
     /// Ends the run where it waits; it answers `Gone`. Says whether the run was still going.
