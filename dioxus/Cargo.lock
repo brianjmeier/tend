@@ -6767,11 +6767,14 @@ dependencies = [
  "tend-mail",
  "tend-models",
  "tend-programs",
+ "tend-registry",
  "tend-repo",
+ "tend-runtime",
  "tend-sdk",
  "tend-serve",
  "tend-sessions",
  "tend-state",
+ "tend-tendies",
  "tend-terminal",
  "tend-turns",
  "tend-wire",
@@ -7334,11 +7337,13 @@ name = "tend-tendies"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "serde",
  "serde_json",
  "tend-registry",
  "tend-repo",
  "tend-runtime",
  "tend-sdk",
+ "tend-state",
  "tokio",
 ]
 

@@ -4,6 +4,7 @@
 //! its times read against the clock. These run D24 over the real D3 runtime and D4 registry with
 //! `tend_sdk::testing`'s fake ports and a manual clock.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs,
 use tend_sdk::wire::{Answered, AnsweredBy, AskId, GardenId, RefusalKind, ScarfId, TendyId, TendyState};
 use tend_sdk::world::Clock;
 use tend_sdk::{Answer, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, Rule, Scarf, Verdict, World};
+use tend_state::Writer;
 use tend_tendies::{Parts, Tendies};
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -68,8 +70,9 @@ impl Bench {
         };
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
-        let parts =
-            Parts { world: w.world.clone(), runtime, book, roster: roster.watch(), machine: mac(), home: GardenId::parse("home").unwrap(), every: EVERY };
+        let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
+        let home = GardenId::parse("home").unwrap();
+        let parts = Parts { world: w.world.clone(), writer, runtime, book, roster: roster.watch(), machine: mac(), home, every: EVERY };
         let tendies = Arc::new(Tendies::new(parts));
         let running = tendies.clone();
         let runner = tokio::spawn(async move { running.run().await });

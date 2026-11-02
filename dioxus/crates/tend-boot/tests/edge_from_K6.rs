@@ -6,6 +6,8 @@
 //! `Parts::revive` over the writer the handover took. The real D11, D5 and D26 over C3's in-memory
 //! files and a manual clock that never moves; one `FakeProgram` per relaunch.
 
+mod support;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -151,6 +153,7 @@ impl Phases for NewDaemon {
 
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival> {
         async move {
+            let tendies = support::tendies(&self.world, writer.clone(), Vec::new());
             let sessions = Arc::new(Sessions::new(Parts {
                 world: self.world.clone(),
                 writer,
@@ -166,7 +169,7 @@ impl Phases for NewDaemon {
             let mail = Arc::new(Mail::new(sessions.clone(), self.conversations.clone(), linked, self.world.clone()));
             *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _links: links, follower });
             settle().await;
-            Revival { sessions, conversations: self.conversations.clone(), relaunch: self.relauncher.clone() }
+            Revival { sessions, conversations: self.conversations.clone(), relaunch: self.relauncher.clone(), tendies }
         }
         .boxed()
     }

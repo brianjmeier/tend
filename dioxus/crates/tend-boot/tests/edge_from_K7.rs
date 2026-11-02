@@ -4,6 +4,8 @@
 //! newcomer's `Booted`, driven as D34's `Parts`, revives them over the real D11 and D5. D1 on
 //! in-memory files, D15 on `FakeRepo`, C6's `FakeTerminal`, a manual clock.
 
+mod support;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -260,12 +262,13 @@ impl Phases for NewPhases {
     }
 
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival> {
+        let tendies = support::tendies(&self.machine.world, writer.clone(), Vec::new());
         let sessions = self.machine.sessions(writer, Arc::new(self.conversations.clone()));
         let following = sessions.clone();
         *self.follower.lock().unwrap() = Some(tokio::spawn(async move { following.follow().await }));
         let _ = self.sessions.set(sessions.clone());
         let relaunch: Arc<dyn Relaunch> = self.relaunch.clone();
-        ready(Revival { sessions, conversations: self.conversations.clone(), relaunch }).boxed()
+        ready(Revival { sessions, conversations: self.conversations.clone(), relaunch, tendies }).boxed()
     }
 
     fn serve(&self) -> BoxFuture<'_, ()> {

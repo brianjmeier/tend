@@ -1111,3 +1111,22 @@ cherry-picked. One conflict, in `owners/K6.md` (K6's notes on K8 and on K11 both
 **Gates (whole workspace).** fmt, clippy, test (3069 passed, 0 failed, 12 ignored), boundaries,
 leaks, scarf-diff and edge-tests origin/main, traceability D31 D27 D26. All pass. D31 is size M, so
 no mutants. Not wired into R2.
+
+## Step 4 follow-up, item 4: code Tendies survive a handover (D24 `revive`, D32 calls it)
+
+K8's open finding from land:K8:1. D24 keeps a `tendies` part in the state document over the writer
+(`Parts` gains `writer`): each Tendy's scarf and, once it stopped, when. `start` records it (and
+drops a stopped record of the same scarf it supersedes); the person's new `stop(t)` and the second
+crash record the stop. `revive()` reads the record and brings back each Tendy that ran, as the same
+id hearing `Started`, lists each stopped one as stopped, and leaves out one already here or whose
+scarf is no longer a code-only scarf compiled in; a second call brings back none. D32's `Revival`
+gains `tendies`, and the revive calls `revive()` once after the sessions are back, before release.
+Tests first: D24's
+`after_a_handover_the_tendies_that_ran_run_again_as_themselves_and_the_ones_the_person_stopped_stay_stopped`,
+D32's
+`after_a_handover_the_code_tendies_that_ran_run_again_as_themselves_and_the_one_the_person_stopped_stays_stopped`.
+The three D24 test beds and the three D32 compose sites (K6's and K7's edge files among them) take
+the writer and the Tendies; D32's tests build theirs in `tests/support`. Cards: D24 says it keeps
+the record and offers `stop` and `revive`, and depends on D1; D32 says it calls `revive`.
+Gates (whole workspace): fmt, clippy, test (3071 passed, 0 failed, 12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability D24 D32. All pass. Not wired into R2.

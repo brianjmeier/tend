@@ -14,6 +14,7 @@ tend-programs.workspace = true
 tend-sdk.workspace = true
 tend-sessions.workspace = true
 tend-state.workspace = true
+tend-tendies.workspace = true
 tend-turns.workspace = true
 tracing.workspace = true
 
@@ -22,7 +23,9 @@ tempfile.workspace = true
 tend-link.workspace = true
 tend-mail.workspace = true
 tend-models.workspace = true
+tend-registry.workspace = true
 tend-repo.workspace = true
+tend-runtime.workspace = true
 tend-serve.workspace = true
 tend-terminal.workspace = true
 tend-wire.workspace = true

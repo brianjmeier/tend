@@ -3,6 +3,7 @@
 //! shutdown as D3 ends them) and from D4's registry (the scarves a Tendy may wear).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
@@ -17,6 +18,7 @@ use tend_runtime::{Ports, RUN_DEADLINE, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::wire::{ActionId, GardenId, ScarfId, TendyId, TendyState};
 use tend_sdk::{Answer, Caller, Condition, Cx, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Rule, Scarf, Tool, Verdict, Waits};
+use tend_state::Writer;
 use tend_tendies::{Cursor, LogKind, Parts, Tendies};
 
 fn mac() -> MachineId {
@@ -111,7 +113,7 @@ struct Bed {
 /// The Tendies over D3's real runtime and D4's real registry, built from the same tools and
 /// scarves, on a fake world, admitting every call but those `admit` is told to refuse and judging
 /// each with `judge`.
-fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed {
+async fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed {
     let fake = FakeWorld::new();
     let admit = Arc::new(FakeAdmit::default());
     let roster = FakeRoster::new(Vec::new());
@@ -126,8 +128,10 @@ fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed 
     let toolsets = || if tools.is_empty() { Vec::new() } else { vec![fixture::toolset(tools.clone())] };
     let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
     let book = Arc::new(Registry::new(toolsets(), scarves).unwrap());
+    let writer = Arc::new(Writer::open(Path::new("/data/state"), &fake.world).await.unwrap().0);
     let tendies = Tendies::new(Parts {
         world: fake.world.clone(),
+        writer,
         runtime: runtime.clone(),
         book,
         roster: roster.watch(),
@@ -184,7 +188,7 @@ fn run<T>(test: impl Future<Output = T>) -> T {
 fn a_tendys_rule_calls_a_tool_as_the_tendy_start_named_wearing_its_scarf_in_home() {
     run(async {
         let (tool, reached) = names_its_caller();
-        let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(allow()));
+        let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(allow())).await;
         let t = bed.start("watcher").await;
 
         let pressed = bed.tendies.press(&t, &button("look")).await;
@@ -199,7 +203,7 @@ fn a_tendys_tool_call_the_gate_refuses_never_reaches_its_tool() {
     run(async {
         let (tool, reached) = names_its_caller();
         let refuse = Verdict::Refuse { reason: "not from a Tendy".to_owned(), by: Hand::Person };
-        let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(refuse));
+        let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(refuse)).await;
         let t = bed.start("watcher").await;
 
         let pressed = bed.tendies.press(&t, &button("look")).await;
@@ -214,7 +218,7 @@ fn a_tendys_tool_call_the_gate_refuses_never_reaches_its_tool() {
 fn a_tendys_tool_call_admission_refuses_never_reaches_its_tool() {
     run(async {
         let (tool, reached) = names_its_caller();
-        let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(allow()));
+        let bed = bed(vec![tool], vec![code_scarf("watcher", &["probe.who"], vec![calls_probe()])], FakeJudge::answering(allow())).await;
         bed.admit.refuse("probe.who".parse().unwrap(), Refusal { kind: RefusalKind::Denied, why: "the scarf does not pick it".to_owned() });
         let t = bed.start("watcher").await;
 
@@ -228,7 +232,7 @@ fn a_tendys_tool_call_admission_refuses_never_reaches_its_tool() {
 #[test]
 fn a_tendy_answers_its_start_once_its_rules_heard_started_as_its_own_hand() {
     run(async {
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
 
         let t = bed.start("keeper").await;
 
@@ -241,7 +245,7 @@ fn a_tendy_answers_its_start_once_its_rules_heard_started_as_its_own_hand() {
 fn a_rule_that_panics_restarts_its_tendy_once_as_the_same_hand_over_the_same_store_and_a_second_stops_it() {
     run(async {
         let crashes = on_press(|_| async { wheel_comes_off() }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), crashes])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), crashes])], FakeJudge::answering(allow())).await;
         let t = bed.start("keeper").await;
 
         let first = bed.tendies.press(&t, &button("go")).await;
@@ -269,7 +273,7 @@ fn a_rule_that_hands_on_a_real_tools_panic_fails_and_never_restarts_its_tendy() 
     run(async {
         let tool = fixture::tool("probe.boom", |_, _| async { tool_wheel_comes_off() }.boxed());
         let hands_on = on_press(|cx| async move { Outcome::from(cx.call(&"probe.boom".parse().unwrap(), json!({})).await) }.boxed());
-        let bed = bed(vec![tool], vec![code_scarf("keeper", &["probe.boom"], vec![counts_starts(), hands_on])], FakeJudge::answering(allow()));
+        let bed = bed(vec![tool], vec![code_scarf("keeper", &["probe.boom"], vec![counts_starts(), hands_on])], FakeJudge::answering(allow())).await;
         let t = bed.start("keeper").await;
 
         for _ in 0..3 {
@@ -288,7 +292,7 @@ fn a_rule_that_hands_on_a_real_tools_panic_fails_and_never_restarts_its_tendy() 
 fn a_run_d3_cancels_at_its_deadline_is_a_failure_never_a_restart() {
     run(async {
         let waits = on_press(|_| async { pending::<Outcome>().await }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow())).await;
         let t = bed.start("keeper").await;
 
         for _ in 0..2 {
@@ -311,7 +315,7 @@ fn a_run_d3_cancels_at_its_deadline_is_a_failure_never_a_restart() {
 fn a_shutdown_that_lets_go_of_a_tendys_run_neither_restarts_nor_faults_it() {
     run(async {
         let waits = on_press(|_| async { pending::<Outcome>().await }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow())).await;
         let t = bed.start("keeper").await;
 
         let go = button("go");
@@ -332,7 +336,7 @@ fn a_tendy_stopped_by_its_crashes_leaves_another_tendys_rules_running() {
     run(async {
         let crashes = on_press(|_| async { wheel_comes_off() }.boxed());
         let settles = on_press(|_| async { Outcome::Settled }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![crashes]), code_scarf("other", &[], vec![settles])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![crashes]), code_scarf("other", &[], vec![settles])], FakeJudge::answering(allow())).await;
         let (keeper, other) = (bed.start("keeper").await, bed.start("other").await);
 
         bed.tendies.press(&keeper, &button("go")).await;
@@ -354,7 +358,7 @@ fn a_press_answers_as_d3_ended_its_run_queued_on_a_park_and_done_on_a_settle() {
             async move { Outcome::Parked(parked) }.boxed()
         });
         let settles = on_press(|_| async { Outcome::Settled }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("waiter", &[], vec![parks]), code_scarf("doer", &[], vec![settles])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("waiter", &[], vec![parks]), code_scarf("doer", &[], vec![settles])], FakeJudge::answering(allow())).await;
         let (waiter, doer) = (bed.start("waiter").await, bed.start("doer").await);
 
         assert_eq!(bed.tendies.press(&waiter, &button("go")).await, Answer::Queued(condition));
@@ -365,7 +369,7 @@ fn a_press_answers_as_d3_ended_its_run_queued_on_a_park_and_done_on_a_settle() {
 #[test]
 fn start_refuses_an_agent_scarf_the_registry_holds() {
     run(async {
-        let bed = bed(Vec::new(), vec![fixture::scarf("talker", &[], Vec::new())], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![fixture::scarf("talker", &[], Vec::new())], FakeJudge::answering(allow())).await;
 
         let started = bed.tendies.start(&scarf_id("talker"), &mac()).await;
 
@@ -376,7 +380,7 @@ fn start_refuses_an_agent_scarf_the_registry_holds() {
 #[test]
 fn start_refuses_a_scarf_the_registry_lacks_as_unknown_and_starts_nothing() {
     run(async {
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
 
         let started = bed.tendies.start(&scarf_id("keepr"), &mac()).await;
 
@@ -388,7 +392,7 @@ fn start_refuses_a_scarf_the_registry_lacks_as_unknown_and_starts_nothing() {
 #[test]
 fn a_second_start_of_a_scarf_whose_tendy_runs_starts_no_second_tendy_over_its_scarfs_one_store() {
     run(async {
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow()));
+        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
         let first = bed.start("keeper").await;
 
         let again = bed.tendies.start(&scarf_id("keeper"), &mac()).await;

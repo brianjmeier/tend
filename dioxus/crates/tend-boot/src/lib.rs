@@ -11,7 +11,8 @@
 //! continue through D5's delivery like any words (KI-C), and its turn moves it back to working, so
 //! mail held meanwhile queues behind it; a resting one is revived to rest. A handed-off one keeps
 //! its state. A session that cannot relaunch waits stopped, with its reason in the log, and the next
-//! boot returns it to the same state.
+//! boot returns it to the same state. Once the sessions are back, D24 revives the code Tendies that
+//! ran, as themselves, and keeps the ones the person stopped stopped.
 
 use std::sync::Arc;
 
@@ -22,6 +23,7 @@ use tend_programs::LaunchRefusal;
 use tend_sdk::{Hand, SessionId, SessionLookup, SessionRef};
 use tend_sessions::{Event, SessionState, Sessions};
 use tend_state::Writer;
+use tend_tendies::Tendies;
 use tend_turns::{Conversations, Delivered, Delivery, When};
 
 pub use tend_handover::{HandoverFault as BootFault, Health, Revived, Running};
@@ -53,6 +55,7 @@ pub struct Revival {
     pub sessions: Arc<Sessions>,
     pub conversations: Conversations,
     pub relaunch: Arc<dyn Relaunch>,
+    pub tendies: Arc<Tendies>,
 }
 
 /// A daemon's phases, as its own boot and a handover to it run them.
@@ -105,8 +108,8 @@ pub async fn boot(parts: BootParts) -> Result<Running, BootFault> {
     Ok(Running { writer, revived, serving, standing })
 }
 
-/// Stops every live session in one pass, serves the composed parts, then brings each session back
-/// to the state it was stopped from.
+/// Stops every live session in one pass, serves the composed parts, brings each session back to
+/// the state it was stopped from, then the code Tendies.
 async fn revive(phases: &dyn Phases, r: &Revival) -> Revived {
     let ids: Vec<SessionId> = r.sessions.watch().borrow().entries.iter().map(|entry| entry.id.clone()).collect();
     for id in &ids {
@@ -117,7 +120,8 @@ async fn revive(phases: &dyn Phases, r: &Revival) -> Revived {
     for id in &ids {
         sessions += usize::from(back(r, id).await);
     }
-    tracing::info!(sessions, "revived");
+    let tendies = r.tendies.revive().await;
+    tracing::info!(sessions, tendies, "revived");
     Revived { sessions }
 }
 

@@ -4,7 +4,8 @@
 //! as `SessionChanged` (never one it missed), the person's presses and the answers to its asks. A
 //! run that fails is a warning in its log and an outage while failures last, never a restart; a
 //! run that crashes gets one restart, with the same id and its scarf's store, and a second crash
-//! stops the Tendy for good.
+//! stops the Tendy for good, as the person's stop does. Which Tendies run here, and which stopped,
+//! is kept over the state writer, so the daemon after a handover revives the same ones.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -12,19 +13,25 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::{join_all, pending};
+use serde::{Deserialize, Serialize};
 use tend_runtime::Runtime;
 use tend_sdk::wire::{ActionId, Answered, AskId, At, CodeTendy, GardenId, ScarfId, TendyId, TendyState, closest};
 use tend_sdk::world::Instant;
 use tend_sdk::{
     Answer, Caller, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Roster, RuleId, ScarfBook, SessionId, Value, WorkState, World,
 };
+use tend_state::{Change, Key, Writer};
 use tokio::sync::{Notify, watch};
+
+/// The part of the state document that records the Tendies run here.
+const KEPT: &str = "tendies";
 
 /// What R2 hands the Tendies: the runtime that runs their rules, the scarves it compiled, D11's
 /// roster (loaded before any Tendy starts), this machine, Home's garden, which every code Tendy
-/// runs in, and the cadence every Tendy ticks on.
+/// runs in, the cadence every Tendy ticks on, and the state writer that keeps which Tendies run.
 pub struct Parts {
     pub world: World,
+    pub writer: Arc<Writer>,
     pub runtime: Runtime,
     pub book: Arc<dyn ScarfBook>,
     pub roster: watch::Receiver<Arc<Roster>>,
@@ -67,7 +74,20 @@ struct Tendy {
     log: Vec<LogRow>,
 }
 
+/// A Tendy as the state document keeps it for the next daemon.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Kept {
+    scarf: ScarfId,
+    stopped: Option<At>,
+}
+
+type Record = BTreeMap<TendyId, Kept>;
+
 impl Tendy {
+    fn new(scarf: ScarfId, next_tick: Instant, stopped: Option<At>, first: LogRow) -> Tendy {
+        Tendy { scarf, next_tick, restarted: false, restarting: None, stopped, asks: BTreeMap::new(), outage: None, failing: BTreeSet::new(), log: vec![first] }
+    }
+
     fn note(&mut self, at: At, kind: LogKind, words: String) {
         self.log.push(LogRow { at, kind, words });
     }
@@ -99,6 +119,7 @@ fn changes(seen: &BTreeMap<SessionId, WorkState>, now: &BTreeMap<SessionId, Work
 
 pub struct Tendies {
     w: World,
+    writer: Arc<Writer>,
     runtime: Runtime,
     book: Arc<dyn ScarfBook>,
     roster: watch::Receiver<Arc<Roster>>,
@@ -111,8 +132,8 @@ pub struct Tendies {
 
 impl Tendies {
     pub fn new(parts: Parts) -> Tendies {
-        let Parts { world, runtime, book, roster, machine, home, every } = parts;
-        Tendies { w: world, runtime, book, roster, machine, home, every, tendies: Mutex::default(), started: Notify::new() }
+        let Parts { world, writer, runtime, book, roster, machine, home, every } = parts;
+        Tendies { w: world, writer, runtime, book, roster, machine, home, every, tendies: Mutex::default(), started: Notify::new() }
     }
 
     fn lock(&self) -> MutexGuard<'_, BTreeMap<TendyId, Tendy>> {
@@ -155,23 +176,106 @@ impl Tendies {
             let id =
                 TendyId::parse(format!("t-{}", self.w.ids.mint().as_str())).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
             let started = LogRow { at: self.w.clock.wall(), kind: LogKind::Did, words: format!("started, wearing {scarf}") };
-            let tendy = Tendy {
-                scarf: scarf.clone(),
-                next_tick: self.w.clock.now() + self.every,
-                restarted: false,
-                restarting: None,
-                stopped: None,
-                asks: BTreeMap::new(),
-                outage: None,
-                failing: BTreeSet::new(),
-                log: vec![started],
-            };
-            tendies.insert(id.clone(), tendy);
+            tendies.insert(id.clone(), Tendy::new(scarf.clone(), self.w.clock.now() + self.every, None, started));
             id
         };
+        self.keep(&id, |record| {
+            record.retain(|_, kept| kept.scarf != *scarf);
+            record.insert(id.clone(), Kept { scarf: scarf.clone(), stopped: None });
+        })
+        .await;
         self.started.notify_one();
         self.deliver(&id, Event::Started).await;
         Ok(id)
+    }
+
+    /// The person stops the Tendy: its rules hear nothing more, and the daemon after a handover
+    /// keeps it stopped.
+    pub async fn stop(&self, t: &TendyId) -> Answer {
+        let now = self.w.clock.wall();
+        let stopped = {
+            let mut tendies = self.lock();
+            let closest = closest(t.as_str(), tendies.keys().map(TendyId::as_str));
+            match tendies.get_mut(t) {
+                None => Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no Tendy {t} runs here") }),
+                Some(tendy) if tendy.stopped.is_some() => Err(Refusal { kind: RefusalKind::Gone, why: format!("{t} has stopped") }),
+                Some(tendy) => {
+                    tendy.note(now, LogKind::Did, "you stopped it".to_owned());
+                    (tendy.stopped, tendy.restarting) = (Some(now), None);
+                    Ok(())
+                }
+            }
+        };
+        if let Err(refusal) = stopped {
+            return Answer::Refused(refusal);
+        }
+        self.keep_stopped(t, now).await;
+        Answer::Done(Done::new("stopped", t.as_str()))
+    }
+
+    /// Brings back each Tendy the state document says ran here, as the same Tendy hearing
+    /// `Started`, and lists each stopped one as stopped; one already here, or whose scarf is no
+    /// longer a code-only scarf compiled in, is left out. Answers how many run again.
+    pub async fn revive(&self) -> usize {
+        let record: Record = Key::parse(KEPT)
+            .ok()
+            .and_then(|key| self.writer.watch().borrow().get::<Record>(&key).ok().flatten())
+            .map(|record| (*record).clone())
+            .unwrap_or_default();
+        let (at, next_tick) = (self.w.clock.wall(), self.w.clock.now() + self.every);
+        let again: Vec<TendyId> = {
+            let mut tendies = self.lock();
+            record
+                .into_iter()
+                .filter_map(|(id, Kept { scarf, stopped })| {
+                    if tendies.contains_key(&id) || !self.book.scarf(&scarf).is_some_and(|worn| worn.code_only) {
+                        return None;
+                    }
+                    let words = match stopped {
+                        Some(_) => format!("kept stopped, wearing {scarf}, across a handover"),
+                        None => format!("started again, wearing {scarf}, after a handover"),
+                    };
+                    tendies.insert(id.clone(), Tendy::new(scarf, next_tick, stopped, LogRow { at, kind: LogKind::Did, words }));
+                    stopped.is_none().then_some(id)
+                })
+                .collect()
+        };
+        self.started.notify_one();
+        join_all(again.iter().map(|t| self.deliver(t, Event::Started))).await;
+        again.len()
+    }
+
+    /// Changes the state document's record of the Tendies in one commit; a commit that fails is a
+    /// warning in `t`'s log.
+    async fn keep(&self, t: &TendyId, f: impl FnOnce(&mut Record)) {
+        let Ok(key) = Key::parse(KEPT) else { return };
+        let mut failed = None;
+        let committed = self
+            .writer
+            .commit(|doc| {
+                let mut record: Record = doc.get::<Record>(&key).ok().flatten().map(|record| (*record).clone()).unwrap_or_default();
+                f(&mut record);
+                match doc.put(key, record) {
+                    Ok(()) => Change::Write,
+                    Err(error) => {
+                        failed = Some(error.to_string());
+                        Change::Discard
+                    }
+                }
+            })
+            .await;
+        if let Some(why) = failed.or_else(|| committed.err().map(|fault| fault.to_string())) {
+            self.note(t, LogKind::Warning, format!("not kept for the next daemon: {why}"));
+        }
+    }
+
+    async fn keep_stopped(&self, t: &TendyId, at: At) {
+        self.keep(t, |record| {
+            if let Some(kept) = record.get_mut(t) {
+                kept.stopped = Some(at);
+            }
+        })
+        .await;
     }
 
     /// The Tendy's state, none for a Tendy this daemon never started.
@@ -324,6 +428,8 @@ impl Tendies {
         };
         if restart {
             Box::pin(self.deliver(t, Event::Started)).await;
+        } else {
+            self.keep_stopped(t, now).await;
         }
     }
 

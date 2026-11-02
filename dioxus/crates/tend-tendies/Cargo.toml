@@ -9,8 +9,10 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+serde.workspace = true
 tend-runtime.workspace = true
 tend-sdk.workspace = true
+tend-state.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

@@ -1749,13 +1749,13 @@ pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, 
 
 #### D24 `tendies` · core · M · wave 3
 
-Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop (counting runs that `Crashed`, never runs that `Failed`). Its rules act as `Hand::Tendy(id)`, so its asks are its own (`Asker::Tendy`): waiting on one is its `WaitingOnYou` state, the ask shows in Home's asks, and the person's answer wakes its rules (`Event::Answered`).
+Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop (counting runs that `Crashed`, never runs that `Failed`). Its rules act as `Hand::Tendy(id)`, so its asks are its own (`Asker::Tendy`): waiting on one is its `WaitingOnYou` state, the ask shows in Home's asks, and the person's answer wakes its rules (`Event::Answered`). It keeps which Tendies run here, and which stopped (the person's stop or the second crash), over the state writer, and offers `revive()`: the daemon after a handover brings back each one that ran, as the same Tendy hearing `Started`, and keeps each stopped one stopped (D32 calls it once, before release).
 
 ```rust
-pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &MachineId) -> TendyId; pub fn state(&self, t: &TendyId) -> TendyState; pub fn log(&self, t: &TendyId, from: Cursor) -> Vec<LogRow>; pub async fn press(&self, t: &TendyId, b: &ButtonId) -> Answer; }
+pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &MachineId) -> TendyId; pub fn state(&self, t: &TendyId) -> TendyState; pub fn log(&self, t: &TendyId, from: Cursor) -> Vec<LogRow>; pub async fn press(&self, t: &TendyId, b: &ButtonId) -> Answer; pub async fn stop(&self, t: &TendyId) -> Answer; pub async fn revive(&self) -> usize; }
 ```
 
-- `crates/tend-tendies` · depends on D3, D4, D11
+- `crates/tend-tendies` · depends on D1, D3, D4, D11
 - Owner: K7 · reviewed by K3, K8, K10, K12, K13
 - Adapters and fakes: Fixture scarves; manual clock.
 - Ports: `D/stations/station-health-watch.ts:98`, `renderer/shell/station-history-menu.tsx:29` · rows rebuild-hosting (health), dec-history
@@ -1892,7 +1892,7 @@ pub async fn take_over(from: &OldDaemon, writer: WriterClaim, sock: SocketClaim,
 
 #### D32 `boot` · core · M · wave 4
 
-Boot in written phases (hosting ready, revive, release), and the `Parts` that D34's handover drives: revive brings back every session from its record, so after a handover (every scarf update is one) every agent restarts and returns to its prior state.
+Boot in written phases (hosting ready, revive, release), and the `Parts` that D34's handover drives: revive brings back every session from its record, so after a handover (every scarf update is one) every agent restarts and returns to its prior state, and then calls D24's `revive` once, so the code Tendies that ran run again and the stopped ones stay stopped.
 
 ```rust
 pub async fn boot(parts: BootParts) -> Result<Running, BootFault>;   impl handover::Parts for Booted { /* health, revive, release */ }

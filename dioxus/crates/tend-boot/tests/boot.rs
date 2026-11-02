@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
+mod support;
+
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tempfile::TempDir;
@@ -24,9 +26,10 @@ use tend_sdk::{Answer, Brief, Hand, SessionRef};
 use tend_serve::{BuildId, Server, Speakers};
 use tend_sessions::{EndReason, Event, Parts, SessionState, Sessions, SpawnSpec};
 use tend_state::{OpenRefusal, Writer};
+use tend_tendies::Tendies;
 use tend_terminal::FakeTerminal;
 use tend_turns::{Conversations, Launcher, Turns};
-use tend_wire::next::{GardenId, RoleName, ScarfId, SessionId};
+use tend_wire::next::{GardenId, RoleName, ScarfId, SessionId, TendyState};
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{FakeWorld, MachineId, Script, World};
 use tokio::sync::{oneshot, watch};
@@ -267,6 +270,7 @@ struct Newcomer {
     launched_at_release: Mutex<Option<Vec<usize>>>,
     /// Each session's state when the composed parts were first served.
     states_when_served: Mutex<Vec<SessionState>>,
+    tendies: Mutex<Option<Arc<Tendies>>>,
 }
 
 impl Newcomer {
@@ -279,6 +283,7 @@ impl Newcomer {
             composed: OnceLock::new(),
             launched_at_release: Mutex::new(None),
             states_when_served: Mutex::default(),
+            tendies: Mutex::default(),
         })
     }
 
@@ -295,6 +300,8 @@ impl Phases for Newcomer {
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival> {
         async move {
             let conversations = Conversations::new(self.w.clone(), ROOT, Arc::new(NoSwitch));
+            let tendies = support::tendies(&self.w, writer.clone(), code_scarves());
+            *self.tendies.lock().unwrap() = Some(tendies.clone());
             let sessions = sessions(&self.w, writer, Arc::new(conversations.clone())).await;
             let following = sessions.clone();
             tokio::spawn(async move { following.follow().await });
@@ -302,7 +309,7 @@ impl Phases for Newcomer {
             let mail = Mail::new(sessions.clone(), conversations.clone(), linked, self.w.clone());
             let relaunch = Arc::new(Relauncher { programs: self.programs.clone(), conversations: conversations.clone(), kept: Mutex::default() });
             *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _relaunch: relaunch.clone(), _links: links });
-            Revival { sessions, conversations, relaunch }
+            Revival { sessions, conversations, relaunch, tendies }
         }
         .boxed()
     }
@@ -455,4 +462,28 @@ async fn a_session_ended_before_its_revive_is_skipped_and_the_others_come_back()
 
     assert_eq!(running.revived, Revived { sessions: 1 });
     assert_eq!((newcomer.programs.launches(&ids[0]), newcomer.programs.launches(&ids[1])), (1, 0));
+}
+
+#[tokio::test]
+async fn after_a_handover_the_code_tendies_that_ran_run_again_as_themselves_and_the_one_the_person_stopped_stays_stopped() {
+    let at = install();
+    let writer = Arc::new(at.writer().take().await.unwrap());
+    let earlier = support::tendies(&at.w(), writer.clone(), code_scarves());
+    let mac = MachineId::parse("mac").unwrap();
+    let pantry = earlier.start(&ScarfId::parse("pantry").unwrap(), &mac).await.unwrap();
+    let gate = earlier.start(&ScarfId::parse("gate").unwrap(), &mac).await.unwrap();
+    earlier.stop(&gate).await;
+    drop((earlier, writer));
+    let newcomer = Newcomer::new(&at, Health::Passing, with_programs(&at.fw, &[]));
+
+    boot(BootParts { phases: newcomer.clone(), writer: at.writer(), socket: at.socket() }).await.unwrap();
+
+    let tendies = newcomer.tendies.lock().unwrap().clone().unwrap();
+    assert_eq!(tendies.state(&pantry), Some(TendyState::Working { word: "working".to_owned() }));
+    assert!(matches!(tendies.state(&gate), Some(TendyState::Stopped { .. })), "{:?}", tendies.state(&gate));
+}
+
+/// Two code-only scarves, `pantry` and `gate`, with no rules.
+fn code_scarves() -> Vec<tend_sdk::Scarf> {
+    ["pantry", "gate"].into_iter().map(|name| tend_sdk::Scarf { code_only: true, ..tend_sdk::testing::fixture::scarf(name, &[], Vec::new()) }).collect()
 }

@@ -2,6 +2,7 @@
 //! D24 over the real D3 runtime and D4 registry, fixture scarves, `tend_sdk::testing`'s fake ports
 //! and roster, and a manual clock.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,6 +17,7 @@ use tend_sdk::world::Clock;
 use tend_sdk::{
     Answer, Condition, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RosterEntry, Rule, Scarf, SessionId, Verdict, Waits, WorkState, World,
 };
+use tend_state::Writer;
 use tend_tendies::{Cursor, LogKind, Parts, Tendies};
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -59,6 +61,7 @@ fn settles(_: &Event) -> Outcome {
 
 struct Bench {
     w: FakeWorld,
+    writer: Arc<Writer>,
     roster: FakeRoster,
     tendies: Arc<Tendies>,
     runner: tokio::task::JoinHandle<()>,
@@ -73,6 +76,16 @@ impl Drop for Bench {
 impl Bench {
     async fn new(scarves: Vec<Scarf>) -> Bench {
         let w = World::fake();
+        let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
+        Bench::on(w, writer, scarves).await
+    }
+
+    /// The daemon after a handover: its own world, the same state writer.
+    async fn next(&self, scarves: Vec<Scarf>) -> Bench {
+        Bench::on(World::fake(), self.writer.clone(), scarves).await
+    }
+
+    async fn on(w: FakeWorld, writer: Arc<Writer>, scarves: Vec<Scarf>) -> Bench {
         let roster = FakeRoster::new(Vec::new());
         let ports = Ports {
             admit: Arc::new(FakeAdmit::default()),
@@ -84,13 +97,13 @@ impl Bench {
         };
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
-        let parts =
-            Parts { world: w.world.clone(), runtime, book, roster: roster.watch(), machine: mac(), home: GardenId::parse("home").unwrap(), every: EVERY };
+        let home = GardenId::parse("home").unwrap();
+        let parts = Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), home, every: EVERY };
         let tendies = Arc::new(Tendies::new(parts));
         let running = tendies.clone();
         let runner = tokio::spawn(async move { running.run().await });
         settle().await;
-        Bench { w, roster, tendies, runner }
+        Bench { w, writer, roster, tendies, runner }
     }
 
     async fn start(&self, scarf: &str) -> TendyId {
@@ -414,4 +427,36 @@ async fn the_log_reads_on_from_a_cursor() {
     assert_eq!(after.len(), 1, "{after:?}");
     assert_eq!(after[0].at, bench.w.clock.wall());
     assert_eq!(bench.tendies.log(&t, Cursor(0)).len(), before.len() + 1);
+}
+
+#[tokio::test]
+async fn after_a_handover_the_tendies_that_ran_run_again_as_themselves_and_the_ones_the_person_stopped_stay_stopped() {
+    let heard = Heard::default();
+    let scarves = || {
+        vec![
+            code("pantry", vec![heard.rule("reclaim", &[EventKind::Started], settles)]),
+            code("gate", vec![heard.rule("hold", &[EventKind::Started], settles)]),
+            code("retired", vec![heard.rule("old", &[EventKind::Started], settles)]),
+        ]
+    };
+    let before = Bench::new(scarves()).await;
+    let (pantry, gate, retired) = (before.start("pantry").await, before.start("gate").await, before.start("retired").await);
+    let stopped = before.tendies.stop(&gate).await;
+    let at = before.w.clock.wall();
+    assert!(matches!(stopped, Answer::Done(_)), "{stopped:?}");
+    let again = before.tendies.stop(&gate).await;
+    assert!(matches!(&again, Answer::Refused(Refusal { kind: RefusalKind::Gone, .. })), "{again:?}");
+    let heard_before = heard.all().len();
+
+    let after = before.next(scarves().into_iter().filter(|scarf| scarf.id.as_str() != "retired").collect()).await;
+    let again = after.tendies.revive().await;
+    settle().await;
+
+    assert_eq!(again, 1, "only pantry runs again");
+    assert_eq!(heard.all()[heard_before..], [(Hand::Tendy(pantry.clone()), Event::Started)], "as the same Tendy, from Started");
+    assert_eq!(after.state(&pantry), TendyState::Working { word: "working".to_owned() });
+    assert!(matches!(after.state(&gate), TendyState::Stopped { since } if since == at), "the person's stop stands");
+    assert_eq!(after.tendies.state(&retired), None, "a scarf no longer compiled in brings back no Tendy");
+    assert_eq!(after.tendies.start(&ScarfId::parse("pantry").unwrap(), &mac()).await, Ok(pantry), "and it is the one pantry runs");
+    assert_eq!(after.tendies.revive().await, 0, "a second revive brings back none");
 }
