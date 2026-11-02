@@ -25,7 +25,7 @@ import { gitHubAnswererOf, GITHUB_REQUEST } from "./lib/github-requests";
 import { activationScopeOf } from "./lib/lane-session";
 import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
 import { keeperWorkdir, leaseIoOf, realLeaseFiles } from "./lease-io";
-import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
+import { createWorkerRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/worker-roster";
 import { createRateLimitGate } from "./lib/github-budget";
 import { runChecked } from "./lib/managed-command";
 import { DEFAULT_CHEAP_MODEL, stationPrices } from "./lib/cheap-model";
@@ -161,7 +161,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const stationId = profile.state.stationId("prs");
 	const backlogStationId = profile.state.stationId("backlog");
-	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
+	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, "prs"));
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: (line) => console.warn(`[prs] ${line}`), now });
 	const { within, current } = activationScopeOf<Activation>("PRs");
@@ -170,7 +170,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		(pr) => runChecked(githubRunnerOf(current()), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
 	);
 
-	const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog });
+	const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, upkeep: rosterUpkeepOf(now, "prs") });
 	const leases = leaseIoOf({
 		station: stationId,
 		environment,

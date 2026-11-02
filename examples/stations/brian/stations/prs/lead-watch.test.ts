@@ -53,7 +53,7 @@ const standing = async () => {
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
   remembered.dispose()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   const entry = (slot: string, sessionId: string) => ({ slot, role: "background" as const, origin: { kind: "station" as const, stationId: "prs", goal: slot }, supervisor: null, root: slot, goal: slot, sessionId, workspace: { mode: "foreign" as const }, createdAt: NOW, heard: { input: 0, mail: 0 } })
   await roster.mutate(() => ({ entries: [entry("fix-1", first.id), entry("fix-2", second.id)], result: undefined }))
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })

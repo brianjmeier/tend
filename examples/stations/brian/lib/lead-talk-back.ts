@@ -3,7 +3,7 @@ import type { Tend } from "tend";
 import { leadRefOf, LEADS_KIND } from "./lead-ref";
 import type { RosterEntry } from "./roster-entry";
 import { createTalkBack, type TalkBackFailure } from "./talk-back";
-import { createRosterFile } from "./worker-roster";
+import { createRosterFile, type RosterUpkeep } from "./worker-roster";
 import type { WorkerSession, WorkerTend } from "./worker-tend";
 
 export type StandingLead = { slot: string; station: string; name: string; session: WorkerSession };
@@ -14,8 +14,8 @@ const standingEntryOf = (lead: StandingLead): RosterEntry => ({
 	slot: lead.slot, role: "frontline", origin: { kind: "station", stationId: lead.station, goal: lead.name }, supervisor: null, root: lead.slot, goal: lead.name, sessionId: lead.session.id, workspace: { mode: "foreign" },
 });
 
-export const createLeadTalkBack = ({ root, name }: { root: string; name: string }) => {
-	const roster = createRosterFile({ root, name, catalog: {} });
+export const createLeadTalkBack = ({ root, name, upkeep }: { root: string; name: string; upkeep: RosterUpkeep }) => {
+	const roster = createRosterFile({ root, name, catalog: {}, upkeep });
 	const talkBack = createTalkBack({ roster, noun: "Lead" });
 	return {
 		pass: async (tend: TalkBackTend, leads: readonly StandingLead[], sessions: readonly WorkerSession[]): Promise<TalkBackFailure[]> => {

@@ -25,7 +25,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 const rosterOf = async (entries: RosterEntry[]) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-transfer-"));
 	garbage.push(root);
-	const roster = createWorkerRoster({ root, catalog });
+	const roster = createWorkerRoster({ root, catalog, upkeep: { now: () => 0, warn: () => {} } });
 	await roster.mutate(() => ({ entries, result: undefined }));
 	return roster;
 };

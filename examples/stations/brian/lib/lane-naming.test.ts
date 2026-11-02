@@ -34,7 +34,7 @@ const world = async ({
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lane-naming-"));
 	garbage.push(root);
-	const roster = createWorkerRoster({ root, catalog });
+	const roster = createWorkerRoster({ root, catalog, upkeep: { now: () => 0, warn: () => {} } });
 	const entry: RosterEntry = {
 		slot: "slot-1", sessionId: "sess-1", role: "frontline", origin: { kind: "user" },
 		supervisor: null, root: "slot-1", goal,

@@ -6,6 +6,19 @@ import { ensurePrivateDirectory, PrivateFileTooLarge, readPrivateJson, writePriv
 
 const MAX_LIST_BYTES = 4 * 1_024 * 1_024;
 const RECOVERY_LIST_BYTES = 16 * 1_024 * 1_024;
+const WARN_LIST_BYTES = Math.floor(MAX_LIST_BYTES * 0.75);
+const NAMED_FIELDS = 3;
+
+const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value) ?? "");
+
+export const biggestFields = (items: readonly unknown[], count: number): { field: string; bytes: number }[] => {
+	const totals = new Map<string, number>();
+	for (const item of items) {
+		if (typeof item !== "object" || item === null) continue;
+		for (const [field, value] of Object.entries(item)) totals.set(field, (totals.get(field) ?? 0) + bytesOf(value));
+	}
+	return [...totals].map(([field, bytes]) => ({ field, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, count);
+};
 
 export const listShapeOf =
 	<T>(key: string, item: (value: unknown) => T, identity: (value: T) => string, shapeError: string) =>
@@ -49,6 +62,7 @@ export const privateListOf = <T>({
 	shelve,
 	stateError,
 	shapeError,
+	warn,
 }: {
 	root: string;
 	name: string;
@@ -59,9 +73,24 @@ export const privateListOf = <T>({
 	shelve: (records: unknown[]) => Promise<void>;
 	stateError: string;
 	shapeError: string;
+	warn: (line: string) => void;
 }): PrivateList<T> => {
 	let queue: Promise<unknown> = Promise.resolve();
 	let decoded: { fingerprint: string; items: T[] } | undefined;
+	let warnedNearLimit = false;
+
+	const publish = async (directory: string, published: Record<string, unknown>): Promise<void> => {
+		const bytes = bytesOf(published);
+		await writePrivateJson(directory, name, published);
+		if (bytes <= WARN_LIST_BYTES) {
+			warnedNearLimit = false;
+			return;
+		}
+		if (warnedNearLimit) return;
+		warnedNearLimit = true;
+		const fields = biggestFields(published[key] as unknown[], NAMED_FIELDS).map(({ field, bytes: each }) => `${field} ${each} bytes`).join(", ");
+		warn(`${join(directory, name)} is ${bytes} bytes after compaction, past 75% of its ${MAX_LIST_BYTES}-byte limit; the biggest fields are ${fields}.`);
+	};
 
 	const serialized = <R>(operation: () => Promise<R>): Promise<R> => {
 		const next = queue.then(operation, operation);
@@ -80,9 +109,10 @@ export const privateListOf = <T>({
 			const oversized = decode(await readPrivateJson(path, { maxBytes: RECOVERY_LIST_BYTES, stateError, shapeError }));
 			const { items: shrunk, shelved } = shrink(oversized);
 			const published = { version: 1, [key]: shrunk.map(item) };
-			if (Buffer.byteLength(JSON.stringify(published)) > MAX_LIST_BYTES) throw error;
+			if (bytesOf(published) > MAX_LIST_BYTES) throw error;
 			await shelve(shelved);
-			await writePrivateJson(directory, name, published);
+			warn(`${path} was over its ${MAX_LIST_BYTES}-byte limit; it was compacted to ${bytesOf(published)} bytes and read on.`);
+			await publish(directory, published);
 			return published;
 		}
 	};
@@ -110,7 +140,7 @@ export const privateListOf = <T>({
 				if (JSON.stringify(published) !== JSON.stringify(current)) {
 					decoded = undefined;
 					await shelve(shrunk.shelved);
-					await writePrivateJson(directory, name, { version: 1, [key]: published });
+					await publish(directory, { version: 1, [key]: published });
 				}
 				return result;
 			}),

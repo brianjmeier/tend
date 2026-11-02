@@ -116,6 +116,7 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 		shelve: shelveNothing,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
+		warn: (line) => console.warn(line),
 	});
 
 	const watchInput = {

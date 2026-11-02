@@ -6,6 +6,7 @@ import { BOARD_HELPERS } from "./board-helpers";
 import { USAGE_LIMIT_LINE } from "./usage-limit-guidance";
 import { LEADS_KIND, leadRefOf, RETIRED_STATION_LEADS_KIND, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
+import { rosterUpkeepOf } from "./worker-roster";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
 import { leadMonitorActions } from "./lead-monitors";
 import type { PrHead } from "./monitor-kinds";
@@ -140,7 +141,7 @@ export const createLead = (spec: LeadConfig) => {
 	const refs = () => [leadRefOf(spec.ref)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { ...spec.voice, [spec.ref]: skill } } });
-	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json" });
+	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json", upkeep: rosterUpkeepOf(() => Date.parse(spec.watch.now()), spec.station) });
 	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	const monitors = leadMonitorActions(spec.monitors, leadOf);
 	const open = async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {

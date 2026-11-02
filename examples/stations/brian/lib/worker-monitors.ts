@@ -371,6 +371,7 @@ export const createMonitorStore = ({ root }: { root: string }): MonitorStore => 
 		shelve: shelveNothing,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
+		warn: (line) => console.warn(line),
 	});
 	const mutate: MonitorStore["mutate"] = (change) =>
 		list.mutate((records) => {

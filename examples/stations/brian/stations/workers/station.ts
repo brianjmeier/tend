@@ -89,7 +89,7 @@ import { createDatabases, DATABASE_WAIT_MS, databaseInput, holderReleaseRefusal,
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
-import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
+import { createWorkerRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
@@ -254,7 +254,7 @@ export const createWorkersStation = (
 	});
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const workflowStore = workflowRecords({ root: stateRoot(environment, "workflows") });
-	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, "workers"));
 	const login = profile.identity.login;
 	const prsTarget = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
 	const handToPrs = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, words: HandbackWords) => {
@@ -383,11 +383,11 @@ export const createWorkersStation = (
 		}
 	};
 
-	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog });
-	const standingIn = async (): Promise<DatabaseHolder[]> => {
+	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: rosterUpkeepOf(now, "workers") });
+	const holdersIn = (rosters: readonly (readonly [string, readonly RosterEntry[]])[]): DatabaseHolder[] => {
 		const holders = new Map<string, DatabaseHolder>();
-		for (const [station, held] of [[id, roster], [prsId, prsRoster]] as const) {
-			for (const entry of await held.entries()) {
+		for (const [station, entries] of rosters) {
+			for (const entry of entries) {
 				const workspace = entry.workspace;
 				if (entry.archived !== true && entry.sessionId !== undefined && workspace !== undefined && "cwd" in workspace) {
 					const repository = workspace.mode === "isolated" || workspace.mode === "inherited" ? workspace.repository : undefined;
@@ -399,8 +399,15 @@ export const createWorkersStation = (
 		}
 		return [...holders.values()];
 	};
+	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn([[id, await roster.entries()], [prsId, await prsRoster.entries()]]);
 	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => {
-		const holder = (await standingIn()).find((candidate) => candidate.sessionId === sessionId);
+		const own = holdersIn([[id, await roster.entries()]]).find((candidate) => candidate.sessionId === sessionId);
+		const everywhere = await standingIn().catch((error: unknown) => {
+			if (own === undefined) throw error;
+			console.warn(`[${id}] ${messageOf(error)} The holder of ${sessionId} was read from the Workers roster alone.`);
+			return [own];
+		});
+		const holder = everywhere.find((candidate) => candidate.sessionId === sessionId);
 		if (holder === undefined) return null;
 		if (holder.repository !== undefined) return holder;
 		const repository = await repositoryOfCheckout(profile.execution.workspaceStorage, profile.repositories.catalog, holder.cwd);

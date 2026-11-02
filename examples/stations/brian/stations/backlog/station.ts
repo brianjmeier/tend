@@ -43,7 +43,7 @@ import { createLeadTalkBack } from "./lib/lead-talk-back"
 import { renameSession } from "./lib/session-identity"
 import { inTurnsPerOwner } from "./lib/turns-per-owner"
 import type { WorkerCard } from "./lib/worker-delegation"
-import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { createWorkerRoster, defaultRosterRoot, rosterUpkeepOf, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import type { Mode, Report, SwitchName } from "./memory"
 import type { BacklogDrawLike, FilterClause } from "./presentation"
@@ -165,7 +165,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })
   let hasMovedAsks = false
   const filters = seams.filters ?? ticketScopeFile(join(dirname(settings.statePath), FILTERS_FILE))
-  const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, upkeep: rosterUpkeepOf(now, "backlog") })
   const builders = buildersOf({
     pass: () => current(),
     workers: workersId,
@@ -423,7 +423,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const backlogLeadId = sessions.find((session) => lead.isLead(session))?.id ?? null
     await dueAsks.pass(await store.io.tickets.dueDates(), (project) => projectLeadOf(sessions, project)?.id ?? backlogLeadId, dueBoardOf(tend, sessions, stationId))
   }
-  const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json" })
+  const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json", upkeep: rosterUpkeepOf(now, "backlog") })
   const talkBackOfLeads = (tend: BacklogTend, sessions: StationProps["sessions"]) => leadTalkBack.pass(tend, sessions.flatMap((session) => {
     const project = projectLedBy(session.refs ?? [])
     return project === null ? [] : [{ slot: `project-lead-${project}`, station: stationId, name: session.displayName, session }]

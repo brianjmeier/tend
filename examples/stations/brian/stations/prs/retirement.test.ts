@@ -50,7 +50,7 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
   remembered.dispose()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await roster.mutate(() => ({
     entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, ...(open.clone === undefined ? { workspace: { mode: "foreign" as const } } : { workspace: { mode: "isolated" as const, cwd: open.clone, repository: "monorepo", branch: "brian/fix-1" }, done: { at: NOW, summary: "Reviewed", pr: 1, inputRevision: null } }), createdAt: NOW }],
     result: undefined,

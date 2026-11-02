@@ -66,7 +66,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const stationIo = io()
   const station = createWorkersStation(profile, stationIo, undefined, seams)
   const kit = conversationTestKit()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES, upkeep: { now: stationIo.clock.now, warn: () => {} } })
   const draws: WorkerRegion[] = []
   const cards = new Map<string, WorkerCard>()
   const mail: { id: string; body: string; delivery: "queue" | "steer"; when: "now" | "running"; requestId: string }[] = []
@@ -248,7 +248,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-models-") }
   const profile = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brianjmeier/tend"] }), stationIoFixture().io)
   const station = createWorkersStation(profile, io())
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   const pi = {
     id: "sess-pi", displayName: "Pi", alive: true,
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
@@ -342,7 +342,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   const profile: WorkflowProfile = { ...base, repositories: { default: "repo", allowed: ["repo"], catalog: { repo: { origin, defaultBranch: "main" } } } }
   const station = createWorkersStation(profile, io())
   expect(station.actions?.delegate?.input).toHaveProperty("program")
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, "workers"), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, "workers"), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   const parentId = "sess-pi-parent"
   const parentSlot = "11111111-1111-4111-8111-111111111111"
   await roster.mutate(() => ({ entries: [{
@@ -548,10 +548,26 @@ test("a fixer that moved from PRs to Workers gets its database: its Workers reco
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
   const f = await fixture(profile)
-  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await prs.mutate(() => ({ entries: [f.entry("moved", f.shared.id, { mode: "isolated", cwd: f.checkout, repository: "monorepo", branch: "fix-3889" })], result: undefined }))
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   await asksPantry(f, requests, f.shared.id, f.checkout)
+})
+
+test("a Workers Worker still gets its database while the PRs roster is over its size limit", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: f.stationIo.clock.now, warn: () => {} } })
+  await prs.mutate(() => ({ entries: [f.entry("fixer", "sess-prs-fixer", { mode: "isolated", cwd: f.clone, repository: "tend", branch: "fix" })], result: undefined }))
+  const file = join(defaultRosterRoot(environment, profile.state.namespace("prs")), "roster.json")
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { entries: { goal: string }[] }
+  stored.entries[0]!.goal = "g".repeat(5 * 1_024 * 1_024)
+  writeFileSync(file, JSON.stringify(stored), { mode: 0o600 })
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  await asksPantry(f, requests, f.shared.id, f.checkout)
+  f.tend.requests = requests.handle("workers")
+  await expect(f.invoke("database", { needs: "auth" }, agentCaller("sess-prs-fixer"))).rejects.toThrow(/roster\.json is \d+ bytes; the limit is 4194304 bytes/)
 })
 
 test("a database asked for without saying what it needs is refused before Pantry hears of it", async () => {
@@ -623,7 +639,7 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   const f = await fixture(profile)
   const clone = temp("tend-prs-database-")
   const root = defaultRosterRoot(environment, profile.state.namespace("prs"))
-  const prs = createWorkerRoster({ root, catalog: profile.repositories.catalog })
+  const prs = createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await prs.mutate(() => ({ entries: [{
     slot: "review", sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: "review", goal: "Review it",
     workspace: { mode: "isolated", cwd: clone, repository: "monorepo", branch: "main" }, createdAt: new Date(START).toISOString(),
@@ -635,7 +651,7 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   chmodSync(join(root, "roster.json"), 0o000)
   try {
-    await expect(createWorkerRoster({ root, catalog: profile.repositories.catalog }).entries()).rejects.toThrow("EACCES")
+    await expect(createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } }).entries()).rejects.toThrow("EACCES")
     await requestPass(f, requests, createWorkersStation(profile, io()))
     expect(await writes.of(clone)).toMatchObject({ lease: "a", isLeased: true })
     expect(readFileSync(join(clone, ".env"), "utf8")).toBe(leased)
@@ -1087,7 +1103,7 @@ test("each overview question carries its asker's state and the person's last cha
 
 test("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it on the Worker", async () => {
   const f = await fixture()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES, upkeep: { now: () => 0, warn: () => {} } })
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, agentCaller(f.isolated.id))).rejects.toThrow("pull request")
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, agentCaller(f.unrostered.id))).rejects.toThrow("not a Worker")
@@ -1135,7 +1151,7 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   const { slot } = (settled.outcome as { result: { slot: string } }).result
   expect(typeof slot).toBe("string")
   expect((settled.outcome as { result: unknown }).result).toEqual({ slot })
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES, upkeep: { now: () => 0, warn: () => {} } })
   expect((await roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({
     role: "frontline", origin: { kind: "station", stationId: "backlog", goal: "Build ticket THE-1: the thing." }, supervisor: null,
     launch: { workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, refs: [ref] },
@@ -1189,7 +1205,7 @@ test("a station request for a conversation-only Worker is admitted with no confi
   const outcome = requests.props("backlog").asked[0]!.outcome
   expect(outcome.state).toBe("settled")
   const slot = (outcome as { result: { slot: string } }).result.slot
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   expect((await roster.entries()).find((entry) => entry.slot === slot)?.launch?.workspace).toEqual({ mode: "conversation" })
 })
 
@@ -1227,7 +1243,7 @@ test("a delegate request Workers admitted but never answered — the process dro
   const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }
   await f.station.loop!.run(tendWith(dropped), ctx())
   expect(requests.props("workers").requests.map((request) => request.id)).toEqual(["start-b-wire-a"])
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES, upkeep: { now: () => 0, warn: () => {} } })
   const admitted = (await roster.entries()).filter((entry) => entry.origin.kind === "station")
   expect(admitted.map((entry) => entry.requestId)).toEqual(["start-b-wire-a"])
   await createWorkersStation(work(), io()).loop!.run(tendWith(requests.handle("workers")), ctx())

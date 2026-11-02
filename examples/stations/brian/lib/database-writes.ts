@@ -97,6 +97,7 @@ export const createDatabaseWrites = ({ root }: { root: string }): DatabaseWrites
 		shelve: shelveNothing,
 		stateError: STATE_ERROR,
 		shapeError: SHAPE_ERROR,
+		warn: (line) => console.warn(line),
 	});
 	const without = (items: CloneRecord[], clone: string): CloneRecord[] => items.filter((record) => record.clone !== clone);
 	return {

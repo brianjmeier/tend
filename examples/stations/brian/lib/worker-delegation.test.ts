@@ -290,12 +290,13 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 import { WorkspacePreservedError } from "./managed-workspaces"
 
 const isolated = (slot: string) => ({ mode: "isolated" as const, cwd: `/clones/${slot}`, repository: "tend", branch: "main" })
-const rosterOf = (initial: any[]) => {
+const rosterOf = (initial: any[], archived: any[] = []) => {
 	let entries = initial
 	return {
 		read: () => entries,
 		roster: {
 			entries: async () => entries,
+			archivedOf: async (id: string) => archived.find((entry) => entry.slot === id || entry.sessionId === id),
 			mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => { const next = change(entries); entries = next.entries; return next.result },
 			patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
 		},
@@ -1262,9 +1263,9 @@ test("on a daemon without sessions.landing a delegate naming a program is accept
 	expect(answer).toEqual({ status: "accepted", slot: "slot-1", workerId: "slot-1" })
 })
 
-const recoveryWith = (initial: any[], peerRosters: () => Promise<{ stationId: string; entries: any[] }[]>) => {
+const recoveryWith = (initial: any[], peerRosters: () => Promise<{ stationId: string; entries: any[] }[]>, archived: any[] = []) => {
   const fixture = stationIoFixture()
-  const { roster, read } = rosterOf(initial)
+  const { roster, read } = rosterOf(initial, archived)
   const delegation = createWorkerDelegation({ finishedPrs: "archive", releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters, monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
     roster: roster as never,
     cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
@@ -1290,6 +1291,18 @@ test("a session reads the logs of, then waits on, a returned grandchild whose en
   expect(logged).toMatchObject({ status: "ok", workerId: "c", items: [{ text: "Done; PR #12." }] })
   const waited = await delegation.wait(tend, ctx, { workerId: "c", timeoutMs: 0 }, { kind: "session", sessionId: "sess-a" }, waitTiming().timing)
   expect(waited).toMatchObject({ status: "returned", workerId: "c", sessionId: "sess-c" })
+})
+
+test("a Worker its roster moved out to the archive is still read by its slot", async () => {
+  const { delegation } = recoveryWith([worker("a", "sess-a")], async () => [], [worker("old", "sess-old", { role: "background", supervisor: "sess-a", root: "a", archived: true })])
+  const ctx = { sessions: [glance("sess-a")] } as never
+  const tend = { sessions: {
+    transcript: async () => ({ items: [{ item: { role: "assistant", parts: [{ kind: "text", text: "Merged." }] } }], status: "idle", revision: 2, epoch: 1 }),
+  } } as unknown as WorkerTend
+
+  const logged = await delegation.logs(tend, ctx, { workerId: "old" }, { kind: "session", sessionId: "sess-a" })
+
+  expect(logged).toMatchObject({ status: "ok", workerId: "old", items: [{ text: "Merged." }] })
 })
 
 test("a session outside the tree is refused by name, and an id no roster holds is refused as unknown", async () => {

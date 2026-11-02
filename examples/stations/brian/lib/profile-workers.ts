@@ -28,6 +28,8 @@ import { createMonitorStore, type MonitorStore } from "./worker-monitors";
 import {
 	createCleanupQueue,
 	createWorkerRoster,
+	rosterUpkeepOf,
+	type RosterUpkeep,
 	defaultRosterRoot,
 	type CleanupQueue,
 	type RosterEntry,
@@ -79,8 +81,8 @@ export type ProfileWorkersOptions = {
 	finishedPrs: FinishedPrs;
 };
 
-const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories): Promise<RosterEntry[]> =>
-	(await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries().catch((): RosterEntry[] => [])))).flat();
+const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories, upkeep: RosterUpkeep): Promise<RosterEntry[]> =>
+	(await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog, upkeep }).entries().catch((): RosterEntry[] => [])))).flat();
 
 export const admissionPolicyOf = (profile: WorkflowProfile, machine: ProfileMachine = profile.execution.machine()): WorkerAdmissionPolicy => {
 	return {
@@ -99,10 +101,11 @@ export const createProfileWorkers = (
 ): ProfileWorkers => {
 	const { namespace, environment } = options;
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
-	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog });
+	const upkeep = rosterUpkeepOf(options.now, namespace);
+	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog, upkeep });
 	const sibling = namespace === "prs" ? "workers" : "prs";
 	const siblingRosterRoots = [...new Set([defaultRosterRoot(environment, sibling), defaultRosterRoot(environment, profile.state.namespace(sibling))])].filter((root) => root !== rosterRoot);
-	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot });
+	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot, warn: upkeep.warn });
 	const runnerFor = options.runnerFor ?? profile.execution.commands;
 	const workspaceNamespaceOf = (owner: string) => (workerNamespace: string): string =>
 		profile.state.namespace(
@@ -112,9 +115,9 @@ export const createProfileWorkers = (
 		);
 	const workspaceNamespace = workspaceNamespaceOf(namespace);
 	const cloneNamespace = workspaceNamespace(ISOLATED_NAMESPACE);
-	const peerRosters = async () => [{ stationId: profile.state.stationId(sibling), entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog) }];
+	const peerRosters = async () => [{ stationId: profile.state.stationId(sibling), entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog, upkeep) }];
 	const peersOf = async (): Promise<HandoverPeer[]> => [{
-		entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog),
+		entries: await entriesOf(siblingRosterRoots, profile.repositories.catalog, upkeep),
 		namespace: workspaceNamespaceOf(sibling)(ISOLATED_NAMESPACE),
 	}];
 	const managedWorkspaces = new Map<string, ManagedWorkspaces>();
@@ -179,7 +182,7 @@ export const createProfileWorkers = (
 			now: () => new Date(options.now()).toISOString(),
 			idleClones: options.idleClones,
 			finishedPrs: options.finishedPrs,
-			peerEntries: async () => (await Promise.all(siblingRosterRoots.map((root) => createWorkerRoster({ root, catalog: profile.repositories.catalog }).entries()))).flat(),
+			peerEntries: async () => (await Promise.all(siblingRosterRoots.map((root) => createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep }).entries()))).flat(),
 			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
 			namerFor: (tend) => profile.models.naming(profile.models.cheap(runnerFor(tend), stationPrices(tend, profile.state.stationId(namespace)))),
 			policy: admissionPolicyOf(profile, options.machine),

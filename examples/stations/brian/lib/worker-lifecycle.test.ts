@@ -34,7 +34,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
-	const roster = createWorkerRoster({ root, catalog });
+	const roster = createWorkerRoster({ root, catalog, upkeep: { now: () => 0, warn: () => {} } });
 	await roster.mutate(() => ({ entries, result: undefined }));
 	const onDisk = new Set([...entries.map((each) => each.slot), ...(beside.orphans ?? [])]);
 	const removed: string[] = [];
@@ -88,7 +88,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	} as unknown as ManagedWorkspaces;
 	const asked: string[] = [];
 	const sessionsArchived: string[] = [];
-	const lifecycle = createWorkerLifecycle({ now: () => new Date(fixture.clock.now()).toISOString(), roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog, peerEntries: async () => { if (beside.peers instanceof Error) throw beside.peers; return beside.peers ?? []; }, idleClones: beside.idleClones ?? "reclaim" });
+	const lifecycle = createWorkerLifecycle({ now: () => new Date(fixture.clock.now()).toISOString(), roster, cleanup: createCleanupQueue({ root, warn: () => {} }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog, peerEntries: async () => { if (beside.peers instanceof Error) throw beside.peers; return beside.peers ?? []; }, idleClones: beside.idleClones ?? "reclaim" });
 	const managed = new Set<Promise<unknown>>();
 	const teardowns: Array<() => void | Promise<void>> = [];
 	const tend = {

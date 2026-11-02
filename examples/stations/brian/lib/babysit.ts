@@ -11,7 +11,7 @@ import type { StationRequest } from "tend";
 import { isRecord } from "./decode";
 import { asRequest, carryAsked, type LegacyQueue } from "./legacy-requests";
 import { requestsOf, settleOnce, type Held, type RequestPass } from "./request-pass";
-import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
+import { createWorkerRoster, defaultRosterRoot, type RosterUpkeep, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
 
 export type Babysitter = { sessionId: string; slot: string; checkout: string; clones: HandedClone[] };
@@ -268,16 +268,16 @@ export const registerBabysitter = (roster: WorkerRoster, item: Omit<Handoff, key
 		return { entries: [...entries, item.clones.reduce(takingOver, arriving)], result: undefined };
 	});
 
-const recordedCheckout = async (sessionId: string, source: string, catalog: ManagedRepositories, environment: Readonly<Record<string, string | undefined>>) => {
+const recordedCheckout = async (sessionId: string, source: string, catalog: ManagedRepositories, environment: Readonly<Record<string, string | undefined>>, upkeep: RosterUpkeep) => {
 	const roots = [defaultRosterRoot(environment, source), defaultRosterRoot(environment, "prs")];
-	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog }).entries()))).flat();
+	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog, upkeep }).entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
 	return { entry, checkout: entry.workspace.cwd };
 };
 
-const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]): Promise<Babysitter> => {
-	const { entry, checkout } = await recordedCheckout(sessionId, source, catalog, environment);
+const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRefName: string, source: string, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"], upkeep: RosterUpkeep): Promise<Babysitter> => {
+	const { entry, checkout } = await recordedCheckout(sessionId, source, catalog, environment, upkeep);
 	const runner = commands(tend);
 	if ((await currentBranch(runner, checkout)) !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
 	return { sessionId, slot: entry.slot, checkout, clones: clonesOwnedBy(entry, cloneNamespace) };
@@ -297,7 +297,7 @@ const ownPrOf = (settings: Settings) => (item: unknown): number[] => {
 	return isMine ? [item.number] : [];
 };
 
-export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]) => {
+export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"], upkeep: RosterUpkeep) => {
 	const handoff = createPrBabysitting(stations.prs);
 	let lastReported = new Map<number, string>();
 	return {
@@ -310,12 +310,12 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 					const parsed = JSON.parse(await runChecked(runner, ["gh", "pr", "view", String(prNumber), "--repo", `${settings.owner}/${settings.repo}`, "--json", "number,headRefName,author,state"])) as { number: number; headRefName: string; author: { login: string }; state: string };
 					if (parsed.author.login.toLowerCase() !== settings.me.toLowerCase()) throw new Error("Babysit is only available for your authored PRs.");
 					if (parsed.state !== "OPEN") throw new Error(`Pull request #${prNumber} is ${parsed.state.toLowerCase()}.`);
-					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog, cloneNamespace, environment, commands);
+					return babysitterOf(tend, babysitter, parsed.headRefName, stations.me, catalog, cloneNamespace, environment, commands, upkeep);
 				},
 			});
 		},
 		openPrOf: async (tend: ManagedCommandHost, sessionId: string): Promise<number | null> => {
-			const { checkout } = await recordedCheckout(sessionId, stations.me, catalog, environment);
+			const { checkout } = await recordedCheckout(sessionId, stations.me, catalog, environment, upkeep);
 			const runner = commands(tend, stations.me === stations.prs ? {} : { githubRequests: { to: stations.prs } });
 			const branch = await currentBranch(runner, checkout);
 			if (branch === null || settings.workspaceRepo === "" || branch === managedDefaultBranch(settings.workspaceRepo, catalog)) return null;

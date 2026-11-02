@@ -108,6 +108,7 @@ export type RosterEntry = {
 	/** When this Worker's session was first seen ended on the board, not archived. */
 	endedAt?: string;
 	archived?: boolean;
+	archivedAt?: string;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
 	serviceData?: string[];
 	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };

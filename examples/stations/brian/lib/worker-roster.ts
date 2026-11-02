@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ManagedRepositories } from "./managed-repositories";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import { exactEntry, exactIntent, ROSTER_SHAPE_ERROR } from "./roster-shape";
+import { archivedEntryIn, archivedGoalIn, compactRoster, stampNewlyArchived } from "./roster-compaction";
 
 
 export interface WorkerRoster {
@@ -12,7 +13,12 @@ export interface WorkerRoster {
 	mutate<T>(change: (entries: RosterEntry[]) => { entries: RosterEntry[]; result: T }): Promise<T>;
 	patch(slot: string, change: (entry: RosterEntry) => RosterEntry): Promise<void>;
 	archivedGoalOf(slot: string): Promise<string | undefined>;
+	archivedOf(id: string): Promise<RosterEntry | undefined>;
 }
+
+export type RosterUpkeep = { now: () => number; warn: (line: string) => void };
+
+export const rosterUpkeepOf = (now: () => number, station: string): RosterUpkeep => ({ now, warn: (line) => console.warn(`[${station}] ${line}`) });
 
 export interface CleanupQueue {
 	intents(): Promise<CleanupIntent[]>;
@@ -23,7 +29,7 @@ export interface CleanupQueue {
 
 const ROSTER_FILE = "roster.json";
 const CLEANUP_FILE = "cleanup.json";
-export const ARCHIVED_GOAL_BOUND = 280;
+export { ARCHIVED_GOAL_BOUND } from "./roster-compaction";
 const MAX_ARCHIVE_BYTES = 256 * 1_024 * 1_024;
 const archiveNameOf = (name: string): string => name.replace(/\.json$/, ".archived.jsonl");
 const stateErrorOf = (root: string): string => `The roster at ${root} is not private owned state.`;
@@ -69,29 +75,19 @@ export const createPrivateList = <T>({
 	shelve: (records: unknown[]) => Promise<void>;
 	stateError: string;
 	shapeError?: string;
+	warn: (line: string) => void;
 }): PrivateList<T> => privateListOf({ ...list, shapeError });
-
-const firstLineWithin = (goal: string): string => {
-	const line = goal.split("\n").find((each) => each.trim() !== "") ?? goal.trim();
-	return line.length <= ARCHIVED_GOAL_BOUND ? line : `${line.slice(0, ARCHIVED_GOAL_BOUND - 1)}…`;
-};
-
-const withTrimmedGoals = (entries: RosterEntry[]): { items: RosterEntry[]; shelved: unknown[] } => {
-	const isCut = (entry: RosterEntry): boolean => entry.archived === true && entry.goal.length > ARCHIVED_GOAL_BOUND;
-	return {
-		items: entries.map((entry) => (isCut(entry) ? { ...entry, goal: firstLineWithin(entry.goal) } : entry)),
-		shelved: entries.filter(isCut).map((entry) => ({ slot: entry.slot, sessionId: entry.sessionId ?? null, goal: entry.goal })),
-	};
-};
 
 export const createRosterFile = ({
 	root,
 	name,
 	catalog,
+	upkeep,
 }: {
 	root: string;
 	name: string;
 	catalog: ManagedRepositories;
+	upkeep: RosterUpkeep;
 }): WorkerRoster => {
 	const stateError = stateErrorOf(root);
 	const archive = archiveNameOf(name);
@@ -101,17 +97,19 @@ export const createRosterFile = ({
 		key: "entries",
 		decode: exactRoster(catalog),
 		item: (value) => exactEntry(value, catalog),
-		shrink: withTrimmedGoals,
+		shrink: (entries) => compactRoster(entries, upkeep.now()),
 		shelve: async (records) => {
 			if (records.length > 0) await appendPrivateLines(await ensurePrivateDirectory(root, stateError), archive, records, stateError);
 		},
 		stateError,
+		warn: upkeep.warn,
 	});
 	const mutate: WorkerRoster["mutate"] = (change) =>
 		list.mutate((entries) => {
 			const { entries: next, result } = change(entries);
-			return { items: next, result };
+			return { items: stampNewlyArchived(entries, next, upkeep.now()), result };
 		});
+	const archiveText = (): Promise<string> => readPrivateText(join(root, archive), { maxBytes: MAX_ARCHIVE_BYTES, stateError });
 	return {
 		entries: list.read,
 		mutate,
@@ -120,18 +118,18 @@ export const createRosterFile = ({
 				entries: entries.map((entry) => (entry.slot === slot ? change(entry) : entry)),
 				result: undefined,
 			})),
-		archivedGoalOf: async (slot) => {
-			const text = await readPrivateText(join(root, archive), { maxBytes: MAX_ARCHIVE_BYTES, stateError });
-			const goals = text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { slot: string; goal: string });
-			return goals.filter((record) => record.slot === slot).at(-1)?.goal;
+		archivedGoalOf: async (slot) => archivedGoalIn(await archiveText(), slot),
+		archivedOf: async (id) => {
+			const found = archivedEntryIn(await archiveText(), id);
+			return found === undefined ? undefined : exactEntry(found, catalog);
 		},
 	};
 };
 
-export const createWorkerRoster = ({ root, catalog }: { root: string; catalog: ManagedRepositories }): WorkerRoster =>
-	createRosterFile({ root, name: ROSTER_FILE, catalog });
+export const createWorkerRoster = ({ root, catalog, upkeep }: { root: string; catalog: ManagedRepositories; upkeep: RosterUpkeep }): WorkerRoster =>
+	createRosterFile({ root, name: ROSTER_FILE, catalog, upkeep });
 
-export const createCleanupQueue = ({ root }: { root: string }): CleanupQueue => {
+export const createCleanupQueue = ({ root, warn }: { root: string; warn: (line: string) => void }): CleanupQueue => {
 	const list = createPrivateList({
 		root,
 		name: CLEANUP_FILE,
@@ -141,6 +139,7 @@ export const createCleanupQueue = ({ root }: { root: string }): CleanupQueue => 
 		shrink: keepAll,
 		shelve: shelveNothing,
 		stateError: stateErrorOf(root),
+		warn,
 	});
 	return {
 		intents: list.read,

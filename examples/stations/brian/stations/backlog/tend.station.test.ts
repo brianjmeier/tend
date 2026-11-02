@@ -1096,7 +1096,7 @@ test("a Backlog builder untouched for three days leaves the board; the Backlog l
   const f = await fixture()
   await f.loop()
   const { sessionId: lead } = await f.invoke("lead", {}) as { sessionId: string }
-  const roster = createWorkerRoster({ root: defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("backlog")), catalog: f.profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("backlog")), catalog: f.profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await roster.mutate(() => ({ entries: [{ slot: "spc", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spc", goal: "Spec THE-1", sessionId: f.worker.id, workspace: { mode: "conversation" }, createdAt: new Date(NOW).toISOString() }], result: undefined }))
   f.kit.rest(f.worker.id)
   f.kit.rest(lead)
@@ -1532,7 +1532,7 @@ test("each tick keeps the shared checkout of Backlog's repository warm", async (
 
 test("a spec worker that could not be archived shows on its ticket with Retry, and Retry archives it", async () => {
   const f = await fixture([{ id: "THE-1", status: "inProgress" }])
-  const roster = createWorkerRoster({ root: defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("backlog")), catalog: f.profile.repositories.catalog })
+  const roster = createWorkerRoster({ root: defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("backlog")), catalog: f.profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await roster.mutate(() => ({ entries: [{
     slot: "spc", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spc", goal: "Spec THE-1",
     sessionId: f.worker.id, workspace: { mode: "conversation" }, recipe: { workspace: { mode: "conversation" }, refs: [{ kind: "ticket", id: "THE-1" }] },

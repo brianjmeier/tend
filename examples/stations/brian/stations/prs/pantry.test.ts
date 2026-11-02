@@ -156,7 +156,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	});
 	const slot = "22222222-2222-4222-8222-222222222222";
 	const { checkout } = await workspaces.prepare({ slot, repository: "repo", warmSpare: false });
-	const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog });
+	const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog, upkeep: { now: () => 0, warn: () => {} } });
 	await roster.mutate(() => ({
 		entries: [{ slot, sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace: { mode: "isolated", cwd: checkout, repository: "repo", branch: "main" }, createdAt: new Date(clock.now()).toISOString() }],
 		result: undefined,

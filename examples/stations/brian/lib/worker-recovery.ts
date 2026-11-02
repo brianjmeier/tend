@@ -191,6 +191,8 @@ export const createWorkerRecovery = ({
 			const there = peer.entries.find(named);
 			if (there !== undefined) return { entry: there, standsIn: peer.stationId, members };
 		}
+		const archived = await roster.archivedOf(workerId);
+		if (archived !== undefined) return { entry: archived, standsIn: null, members: [...members, archived] };
 		throw new Error(`No Worker has the id ${workerId}.`);
 	};
 

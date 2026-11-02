@@ -15,7 +15,7 @@ afterEach(async () => {
 const world = async () => {
 	const root = await mkdtemp(join(tmpdir(), "tend-lead-talk-back-"));
 	roots.push(root);
-	const talkBack = createLeadTalkBack({ root, name: "project-lead-talk-back.json" });
+	const talkBack = createLeadTalkBack({ root, name: "project-lead-talk-back.json", upkeep: { now: () => 0, warn: () => {} } });
 	const mailbox: { id: string; revision: number; to: string; from: { kind: "agent"; sessionId: string }; body: string; createdAt: string }[] = [];
 	const sent: { id: string; body: string; tags?: string[] }[] = [];
 	const asked: unknown[] = [];

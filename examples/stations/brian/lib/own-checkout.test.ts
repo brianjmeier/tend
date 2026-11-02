@@ -45,7 +45,7 @@ const harness = async (
 ) => {
 	const root = mkdtempSync(join(tmpdir(), "tend-own-checkout-"));
 	garbage.push(root);
-	const roster = createWorkerRoster({ root, catalog });
+	const roster = createWorkerRoster({ root, catalog, upkeep: { now: () => 0, warn: () => {} } });
 	await roster.mutate(() => ({ entries: [entry(over)], result: undefined }));
 	const asked: { slot: string; repository: string; branch: string }[] = [];
 	const carried: { from: string; to: string }[] = [];
