@@ -1,117 +1,23 @@
 //! Comments on the elements of the pages sessions draw. The person's Send hands each recipient one
-//! letter: the answers drafted to an asker's open asks, or the comments on pages a session drew. A
-//! comment letter goes to that session as one message (D26), and each comment becomes a thread on
-//! the element it anchors to (`#id` or a `data-board-*` attribute, never a shape or a place), kept in
-//! the state document (D1), where the session or the person replies on it and resolves it. An
-//! answer letter is checked against its asker's open asks and answers them all as the person (D27),
-//! or none. Neither letter writes an answer down.
+//! letter (C2's `Letter`): the answers drafted to an asker's open asks, or the comments on pages a
+//! session drew. A comment letter goes to that session as one message (D26), and each comment
+//! becomes a thread on the element it anchors to (`#id` or a `data-board-*` attribute, never a shape
+//! or a place), kept in the state document (D1), where the session or the person replies on it and
+//! resolves it. An answer letter is checked against its asker's open asks and answers them all as
+//! the person (D27), or none. Neither letter writes an answer down.
 
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use tend_asks::{AnswerBody, Asks};
 use tend_boards::{BoardRef, Boards};
 use tend_mail::{Mail, Message};
 use tend_state::{Change, Doc, Key, Writer};
-use tend_view::{Mark, Point, Rect, Reply, Thread};
-use tend_wire::next::{Answer, AskId, Asker, Done, Hand, PageId, Refusal, RefusalKind, SessionId, Subject, ThreadId, closest};
+use tend_wire::next::{
+    Answer, Answering, AskId, Asker, Done, Hand, Letter, Mark, NewComment, Refusal, RefusalKind, Reply, SessionId, Subject, Thread, ThreadId, closest,
+};
 use tend_world::Ids;
 
 const PART: &str = "comments";
-
-/// A comment the person wrote on an element of a page the letter's recipient drew.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NewComment {
-    pub page: PageId,
-    /// `#<id>`, or the element's `data-board-*` attribute as a selector.
-    pub element: String,
-    /// The element's words when the comment was written.
-    pub quote: String,
-    pub body: String,
-    pub mark: Option<Mark>,
-}
-
-/// The person's answer to one open ask: one value per question, in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Answering {
-    pub ask: AskId,
-    pub values: Vec<String>,
-}
-
-/// What one recipient gets from one Send.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Letter {
-    Answers { to: Asker, answers: Vec<Answering> },
-    Comments { to: SessionId, comments: Vec<NewComment> },
-}
-
-/// A thread as the state document keeps it, under its session's part.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Kept {
-    id: ThreadId,
-    page: PageId,
-    element: String,
-    quote: String,
-    body: String,
-    replies: Vec<(Hand, String)>,
-    resolved: bool,
-    mark: Option<Marked>,
-}
-
-/// C8's `Mark` as kept; C8's types carry no serde.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-enum Marked {
-    Arrow([f32; 2], [f32; 2]),
-    Line([f32; 2], [f32; 2]),
-    Ring([f32; 4]),
-    Path(Vec<[f32; 2]>),
-}
-
-fn kept_point(p: Point) -> [f32; 2] {
-    [p.x, p.y]
-}
-
-fn point([x, y]: [f32; 2]) -> Point {
-    Point { x, y }
-}
-
-impl From<&Mark> for Marked {
-    fn from(mark: &Mark) -> Marked {
-        match mark {
-            Mark::Arrow { from, to } => Marked::Arrow(kept_point(*from), kept_point(*to)),
-            Mark::Line { from, to } => Marked::Line(kept_point(*from), kept_point(*to)),
-            Mark::Ring(Rect { x, y, w, h }) => Marked::Ring([*x, *y, *w, *h]),
-            Mark::Path(points) => Marked::Path(points.iter().copied().map(kept_point).collect()),
-        }
-    }
-}
-
-impl From<&Marked> for Mark {
-    fn from(mark: &Marked) -> Mark {
-        match mark {
-            Marked::Arrow(from, to) => Mark::Arrow { from: point(*from), to: point(*to) },
-            Marked::Line(from, to) => Mark::Line { from: point(*from), to: point(*to) },
-            Marked::Ring([x, y, w, h]) => Mark::Ring(Rect { x: *x, y: *y, w: *w, h: *h }),
-            Marked::Path(points) => Mark::Path(points.iter().copied().map(point).collect()),
-        }
-    }
-}
-
-impl Kept {
-    fn thread(&self, session: &SessionId) -> Thread {
-        Thread {
-            id: self.id.clone(),
-            session: session.clone(),
-            page: self.page.clone(),
-            element: self.element.clone(),
-            quote: self.quote.clone(),
-            body: self.body.clone(),
-            replies: self.replies.iter().map(|(from, body)| Reply { from: from.clone(), body: body.clone() }).collect(),
-            resolved: self.resolved,
-            mark: self.mark.as_ref().map(Mark::from),
-        }
-    }
-}
 
 fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
     Answer::Refused(Refusal { kind, why: why.into() })
@@ -137,17 +43,17 @@ fn asker_name(asker: &Asker) -> String {
     }
 }
 
-fn marked_as(mark: &Marked) -> &'static str {
+fn marked_as(mark: &Mark) -> &'static str {
     match mark {
-        Marked::Arrow(..) => "an arrow",
-        Marked::Line(..) => "a line",
-        Marked::Ring(_) => "a ring",
-        Marked::Path(_) => "a stroke",
+        Mark::Arrow { .. } => "an arrow",
+        Mark::Line { .. } => "a line",
+        Mark::Ring(_) => "a ring",
+        Mark::Path(_) => "a stroke",
     }
 }
 
 /// The one message a session gets for the person's comments on its pages.
-fn comment_words(threads: &[Kept]) -> String {
+fn comment_words(threads: &[Thread]) -> String {
     let count = match threads.len() {
         1 => "a comment".to_owned(),
         n => format!("{n} comments"),
@@ -165,8 +71,8 @@ fn key_of(s: &SessionId) -> Option<Key> {
     Key::parse(&format!("{PART}/{s}")).ok()
 }
 
-fn threads_in(doc: &Doc, key: &Key) -> Vec<Kept> {
-    doc.get::<Vec<Kept>>(key).ok().flatten().map(|kept| (*kept).clone()).unwrap_or_default()
+fn threads_in(doc: &Doc, key: &Key) -> Vec<Thread> {
+    doc.get::<Vec<Thread>>(key).ok().flatten().map(|kept| (*kept).clone()).unwrap_or_default()
 }
 
 pub struct Comments {
@@ -239,7 +145,7 @@ impl Comments {
             let Ok(id) = ThreadId::parse(self.ids.mint().to_string()) else {
                 return refused(RefusalKind::Unreachable, "no thread id could be minted");
             };
-            threads.push(Kept { id, page, element, quote, body, replies: Vec::new(), resolved: false, mark: mark.as_ref().map(Marked::from) });
+            threads.push(Thread { id, session: to.clone(), page, element, quote, body, replies: Vec::new(), resolved: false, mark });
         }
         if let Answer::Refused(refusal) = self.mail.send(Hand::Tend, to.clone(), Message::new(comment_words(&threads))).await {
             return Answer::Refused(refusal);
@@ -253,8 +159,8 @@ impl Comments {
 
     /// Replies on `t` as `by`: its session or the person. The person's reply goes to the session.
     pub async fn reply(&self, by: Hand, t: &ThreadId, body: String) -> Answer {
-        let (session, thread) = match self.find(&by, t) {
-            Ok(found) => found,
+        let thread = match self.find(&by, t) {
+            Ok(thread) => thread,
             Err(answer) => return answer,
         };
         if body.trim().is_empty() {
@@ -262,14 +168,14 @@ impl Comments {
         }
         if by == Hand::Person {
             let words = format!("The person replied on thread {t}, on {} of your page {}:\n\n{body}", thread.element, thread.page);
-            if let Answer::Refused(refusal) = self.mail.send(Hand::Tend, session.clone(), Message::new(words)).await {
+            if let Answer::Refused(refusal) = self.mail.send(Hand::Tend, thread.session.clone(), Message::new(words)).await {
                 return Answer::Refused(refusal);
             }
         }
         let replied = self
-            .change(&session, |kept| {
+            .change(&thread.session, |kept| {
                 if let Some(k) = kept.iter_mut().find(|k| k.id == *t) {
-                    k.replies.push((by, body));
+                    k.replies.push(Reply { from: by, body });
                 }
             })
             .await;
@@ -281,12 +187,12 @@ impl Comments {
 
     /// Resolves `t` as `by`: its session or the person. A resolved thread stays resolved.
     pub async fn resolve(&self, by: Hand, t: &ThreadId) -> Answer {
-        let session = match self.find(&by, t) {
-            Ok((session, _)) => session,
+        let thread = match self.find(&by, t) {
+            Ok(thread) => thread,
             Err(answer) => return answer,
         };
         let resolved = self
-            .change(&session, |kept| {
+            .change(&thread.session, |kept| {
                 if let Some(k) = kept.iter_mut().find(|k| k.id == *t) {
                     k.resolved = true;
                 }
@@ -304,29 +210,28 @@ impl Comments {
     pub fn threads(&self, b: &BoardRef) -> Vec<Thread> {
         let Subject::Agent(s) = b else { return Vec::new() };
         let Some(key) = key_of(s) else { return Vec::new() };
-        threads_in(&self.writer.watch().borrow(), &key).iter().map(|kept| kept.thread(s)).collect()
+        threads_in(&self.writer.watch().borrow(), &key)
     }
 
-    /// `t`'s session and thread, when `by` may touch it.
-    fn find(&self, by: &Hand, t: &ThreadId) -> Result<(SessionId, Kept), Answer> {
+    /// Thread `t`, when `by` may touch it: its session or the person.
+    fn find(&self, by: &Hand, t: &ThreadId) -> Result<Thread, Answer> {
         let doc = self.writer.watch().borrow().clone();
         let mut ids = Vec::new();
         for key in doc.keys(PART) {
             let threads = threads_in(&doc, key);
-            let session = key.as_str().strip_prefix(&format!("{PART}/")).and_then(|s| SessionId::parse(s).ok());
-            match (session, threads.iter().find(|k| k.id == *t)) {
-                (Some(session), Some(kept)) if *by == Hand::Person || *by == Hand::Session(session.clone()) => return Ok((session, kept.clone())),
-                (Some(session), Some(_)) => {
+            match threads.iter().find(|k| k.id == *t) {
+                None => ids.extend(threads.iter().map(|k| k.id.to_string())),
+                Some(thread) if *by == Hand::Person || *by == Hand::Session(thread.session.clone()) => return Ok(thread.clone()),
+                Some(Thread { session, .. }) => {
                     return Err(refused(RefusalKind::Denied, format!("{t} is on {session}'s page; only {session} or the person replies on it or resolves it")));
                 }
-                _ => ids.extend(threads.into_iter().map(|k| k.id.to_string())),
             }
         }
         Err(refused(RefusalKind::Unknown { closest: closest(t.as_str(), ids.iter().map(String::as_str)) }, format!("no thread {t} was sent")))
     }
 
     /// Changes `s`'s threads in one commit.
-    async fn change(&self, s: &SessionId, f: impl FnOnce(&mut Vec<Kept>)) -> Result<(), String> {
+    async fn change(&self, s: &SessionId, f: impl FnOnce(&mut Vec<Thread>)) -> Result<(), String> {
         let key = key_of(s).ok_or_else(|| format!("{s}'s threads have no place in the state document"))?;
         let mut failed = None;
         let committed = self

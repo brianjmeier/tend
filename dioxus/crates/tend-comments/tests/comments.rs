@@ -12,7 +12,7 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_asks::{Asks, UNDO};
 use tend_boards::{BoardView, Boards, Fill, Png, Renderer};
-use tend_comments::{Answering, Comments, Letter, NewComment};
+use tend_comments::Comments;
 use tend_mail::Mail;
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Setup};
 use tend_programs::{
@@ -26,10 +26,9 @@ use tend_sessions::{Parts, Sessions, SpawnSpec};
 use tend_state::Writer;
 use tend_templates::Templates;
 use tend_turns::{Conversations, Launcher, Turns};
-use tend_view::{Mark, PageBody, Point, Reply, Thread};
 use tend_wire::next::{
-    Answer, Ask, AskId, AskOption, Asker, GardenId, Hand, PageId, Question, Refusal, RefusalKind, RegionId, ScarfId, SessionId, Subject, TemplateId, ThreadId,
-    Wait,
+    Answer, Answering, Ask, AskId, AskOption, Asker, GardenId, Hand, Letter, Mark, NewComment, PageBody, PageId, Point, Question, Refusal, RefusalKind,
+    RegionId, Reply, ScarfId, SessionId, Subject, TemplateId, Thread, ThreadId, Wait,
 };
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{Clock, FakeWorld, MachineId};

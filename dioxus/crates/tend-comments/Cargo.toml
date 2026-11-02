@@ -8,12 +8,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-serde.workspace = true
 tend-asks.workspace = true
 tend-boards.workspace = true
 tend-mail.workspace = true
 tend-state.workspace = true
-tend-view.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 

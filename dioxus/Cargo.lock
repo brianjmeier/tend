@@ -6824,7 +6824,6 @@ name = "tend-comments"
 version = "0.0.0"
 dependencies = [
  "futures",
- "serde",
  "serde_json",
  "tend-asks",
  "tend-boards",
@@ -6839,7 +6838,6 @@ dependencies = [
  "tend-templates",
  "tend-terminal",
  "tend-turns",
- "tend-view",
  "tend-wire",
  "tend-worktrees",
  "tend-world",
