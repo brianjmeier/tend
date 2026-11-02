@@ -8,7 +8,7 @@ use std::thread;
 use futures::FutureExt;
 use futures::future::ready;
 use serde_json::{Value, json};
-use tend_wire::next::{Answer, Condition, Done, Refusal, RefusalKind, ScarfId};
+use tend_wire::next::{Answer, Condition, Done, Refusal, RefusalKind, ScarfId, Waits};
 use tend_world::{Push, RefName};
 
 use super::{fixture, id, lock};
@@ -39,7 +39,7 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
 /// gave it (KI-3), and a rule whose call waits on what its wearer cannot change parks, never fails
 /// (KI-15), even when it waits inside a named step.
 pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
-    let waiting = Condition { waits_for: "the checker to answer again".to_owned() };
+    let waiting = Condition { waits_for: "the checker to answer again".to_owned(), on: Waits::Gate };
     let queued = waiting.clone();
     let echo = fixture::tool("echo", |_, input| ready(Answer::Done(Done::new("echoed", input))).boxed());
     let gate = fixture::tool("gate.ask", move |_, _| ready(Answer::Queued(queued.clone())).boxed());

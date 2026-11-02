@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use futures::FutureExt;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{Answer, Condition, Cx, Done, Hand, Refusal, RefusalKind};
+use tend_sdk::{Answer, Condition, Cx, Done, Hand, Refusal, RefusalKind, Waits};
 
 fn parse<T: FromStr>(text: &str) -> T
 where
@@ -31,7 +31,7 @@ fn garden() -> (Garden, Cx, Arc<AtomicUsize>) {
     let counted = ran.clone();
     let pressable = fixture::toolset(vec![
         fixture::tool("fake.done", |_, _| async { Answer::Done(Done::new("merged", "pr-1")) }.boxed()),
-        fixture::tool("fake.queued", |_, _| async { Answer::Queued(Condition { waits_for: "CI to finish".to_owned() }) }.boxed()),
+        fixture::tool("fake.queued", |_, _| async { Answer::Queued(Condition { waits_for: "CI to finish".to_owned(), on: Waits::Authored }) }.boxed()),
         fixture::tool("fake.refused", |_, _| {
             async { Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "the PR has a red check".to_owned() }) }.boxed()
         }),

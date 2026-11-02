@@ -19,7 +19,7 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Branch, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, Done, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName,
-    Roster, ScarfId, SessionId, SettingId, SettingValue, Store, StoreFault, Told, ToolId, Toolset, View, Work, run_tool,
+    Roster, ScarfId, SessionId, SettingId, SettingValue, Store, StoreFault, Told, ToolId, Toolset, View, Waits, Work, run_tool,
 };
 
 const PLAN_TOOLS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
@@ -261,7 +261,7 @@ fn a_start_dropped_by_the_runtime_right_after_its_spawn_answered_still_records_i
 
 #[test]
 fn a_claim_the_gate_is_still_deciding_is_not_read_as_held() {
-    let queued = Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned() });
+    let queued = Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned(), on: Waits::Gate });
     let (cx, _) = Runtime::cx(Some(queued.clone()), Hand::Session("session-1".parse().unwrap()));
     assert!(block_on(claim(&cx, &cell("T-1"))).is_err());
     assert_eq!(block_on(settle(&cx, &cell("T-1"), Settle::Done)), queued);

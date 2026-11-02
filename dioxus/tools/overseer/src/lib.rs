@@ -108,7 +108,7 @@ async fn press(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let tool: ToolId = pressed.tool.parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, format!("{} is no tool: {error}", pressed.tool)))?;
     Ok(match cx.call(&tool, pressed.input).await {
         Answer::Done(done) => Answer::Done(done.with("said", format!("{tool} is done."))),
-        Answer::Queued(waits) => Answer::Queued(Condition { waits_for: format!("{tool} is not done yet: it waits for {}", waits.waits_for) }),
+        Answer::Queued(waits) => Answer::Queued(Condition { waits_for: format!("{tool} is not done yet: it waits for {}", waits.waits_for), on: waits.on }),
         Answer::Refused(refused) => Answer::Refused(Refusal { why: format!("{tool} was refused: {}", refused.why), kind: refused.kind }),
     })
 }

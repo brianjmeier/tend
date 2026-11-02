@@ -16,7 +16,7 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Branch, CommitId, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, Toolset, View, Work, run_tool,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, Toolset, View, Waits, Work, run_tool,
 };
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -258,7 +258,7 @@ fn what_the_runtime_answers_a_push_or_squash_reaches_the_caller_unchanged() {
 
 #[test]
 fn a_push_or_squash_the_gate_is_still_deciding_answers_queued_and_never_reaches_the_repository() {
-    let queued = Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned() });
+    let queued = Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned(), on: Waits::Gate });
     let (cx, runtime) = Runtime::cx(Some(queued.clone()), refused(RefusalKind::Unreachable, "unused"));
     assert_eq!(block_on(push(&cx, PushHow { branch: "main".to_owned(), lease: None })), queued);
     assert_eq!(block_on(squash(&cx, SquashHow { base: "main".to_owned(), message: "m".to_owned() })), queued);

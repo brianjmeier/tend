@@ -13,7 +13,9 @@ use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::wire::{ActionId, Answered, AnsweredBy, AskId, CodeTendy, GardenId, RefusalKind, ScarfId, TendyId, TendyState};
 use tend_sdk::world::Clock;
-use tend_sdk::{Answer, Condition, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RosterEntry, Rule, Scarf, SessionId, Verdict, WorkState, World};
+use tend_sdk::{
+    Answer, Condition, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RosterEntry, Rule, Scarf, SessionId, Verdict, Waits, WorkState, World,
+};
 use tend_tendies::{Cursor, LogKind, Parts, Tendies};
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -219,7 +221,7 @@ async fn a_failed_run_is_a_warning_row_and_an_outage_counting_failures_never_a_r
 async fn a_run_that_settles_after_an_outage_brings_the_tendy_back_to_working() {
     let fails_on_start = |event: &Event| match event {
         Event::Started => Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "offline".to_owned() }),
-        _ => Outcome::Parked(Condition { waits_for: "the pool".to_owned() }),
+        _ => Outcome::Parked(Condition { waits_for: "the pool".to_owned(), on: Waits::Authored }),
     };
     let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails_on_start)])]).await;
     let t = bench.start("pantry").await;
@@ -374,7 +376,7 @@ async fn the_listing_holds_every_tendy_this_daemon_started_named_for_its_scarf_w
 #[tokio::test]
 async fn a_press_wakes_the_tendys_rules_as_the_persons_and_answers_how_they_ended() {
     let heard = Heard::default();
-    let parks = |_: &Event| Outcome::Parked(Condition { waits_for: "the pool".to_owned() });
+    let parks = |_: &Event| Outcome::Parked(Condition { waits_for: "the pool".to_owned(), on: Waits::Authored });
     let bench = Bench::new(vec![
         code("pantry", vec![heard.rule("release", &[EventKind::Pressed], settles)]),
         code("tunnels", vec![Heard::default().rule("close", &[EventKind::Pressed], parks)]),
@@ -391,7 +393,7 @@ async fn a_press_wakes_the_tendys_rules_as_the_persons_and_answers_how_they_ende
 
     assert!(matches!(pressed, Answer::Done(_)), "{pressed:?}");
     assert_eq!(heard.all(), vec![(Hand::Tendy(pantry.clone()), Event::Pressed { action: release, input: serde_json::Value::Null, by: Hand::Person })]);
-    assert_eq!(parked, Answer::Queued(Condition { waits_for: "the pool".to_owned() }));
+    assert_eq!(parked, Answer::Queued(Condition { waits_for: "the pool".to_owned(), on: Waits::Authored }));
     assert!(matches!(&unanswered, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{unanswered:?}");
     assert!(
         matches!(&unknown, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest.contains(&pantry.to_string())),

@@ -76,7 +76,9 @@ fn the_scarf_r2_names_answers_the_check_by_its_rules_hand() {
 // traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
 #[test]
 fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_reviewers_hand_and_its_reason() {
-    let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned() })).boxed());
+    let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| {
+        ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned(), on: tend_sdk::Waits::Authored })).boxed()
+    });
     let runtime = checker_over(vec![parks]);
     let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
 
@@ -109,7 +111,9 @@ fn a_verdict_on_a_settled_check_is_gone_and_on_no_check_unknown() {
 
 #[test]
 fn a_check_the_gate_gave_up_on_answers_a_late_verdict_gone_and_an_unknown_one_names_no_waiting_check() {
-    let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned() })).boxed());
+    let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| {
+        ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned(), on: tend_sdk::Waits::Authored })).boxed()
+    });
     let runtime = checker_over(vec![parks]);
     let checker = runtime.checker();
     let mut check = checker.check(gated("check-1"));

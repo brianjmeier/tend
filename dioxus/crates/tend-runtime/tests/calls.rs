@@ -15,7 +15,9 @@ use futures::channel::oneshot;
 use futures::future::{Either, join, pending, ready, select};
 use serde_json::json;
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Allowed, Answer, Condition, Cx, EventKind, Hand, Judgment, Outcome, Quoted, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict};
+use tend_sdk::{
+    Allowed, Answer, Condition, Cx, EventKind, Hand, Judgment, Outcome, Quoted, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict, Waits,
+};
 
 fn count() -> ToolId {
     id("count")
@@ -70,7 +72,7 @@ fn a_call_the_gate_is_still_deciding_parks_on_what_the_gate_waits_for_and_never_
 
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &count(), json!({})));
 
-    assert_eq!(answer, Answer::Queued(Condition { waits_for: "the checker has not answered yet".to_owned() }));
+    assert_eq!(answer, Answer::Queued(Condition { waits_for: "the checker has not answered yet".to_owned(), on: Waits::Gate }));
     assert_eq!(reached.load(Ordering::SeqCst), 0);
 }
 

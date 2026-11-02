@@ -16,7 +16,7 @@ use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RUN_DEADLINE, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::wire::{ActionId, GardenId, ScarfId, TendyId, TendyState};
-use tend_sdk::{Answer, Caller, Condition, Cx, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Rule, Scarf, Tool, Verdict};
+use tend_sdk::{Answer, Caller, Condition, Cx, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, RefusalKind, Rule, Scarf, Tool, Verdict, Waits};
 use tend_tendies::{Cursor, LogKind, Parts, Tendies};
 
 fn mac() -> MachineId {
@@ -347,7 +347,7 @@ fn a_tendy_stopped_by_its_crashes_leaves_another_tendys_rules_running() {
 #[test]
 fn a_press_answers_as_d3_ended_its_run_queued_on_a_park_and_done_on_a_settle() {
     run(async {
-        let condition = Condition { waits_for: "the window to open".to_owned() };
+        let condition = Condition { waits_for: "the window to open".to_owned(), on: Waits::Authored };
         let parked = condition.clone();
         let parks = on_press(move |_| {
             let parked = parked.clone();

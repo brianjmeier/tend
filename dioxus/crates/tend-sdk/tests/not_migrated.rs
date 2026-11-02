@@ -7,7 +7,7 @@ use futures::FutureExt;
 use futures::future::{pending, ready};
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, ToolId};
+use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, ToolId, Waits};
 
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
@@ -73,7 +73,7 @@ async fn a_tool_that_never_answers_is_refused_at_the_deadline() {
 // traces: C5 not "KI-15 parks counted as failures"
 #[test]
 fn an_answer_that_waits_ends_a_run_parked_and_only_a_refusal_ends_one_failed() {
-    let waiting = Condition { waits_for: "the checker to answer again".to_owned() };
+    let waiting = Condition { waits_for: "the checker to answer again".to_owned(), on: Waits::Gate };
     let refusal = Refusal { kind: RefusalKind::Denied, why: "lander does not pick gate.ask".to_owned() };
 
     assert_eq!(Outcome::from(Answer::Queued(waiting.clone())), Outcome::Parked(waiting));
@@ -90,7 +90,7 @@ async fn ask_the_gate(cx: &Cx) -> Result<u64, Answer> {
 // traces: C5 not "KI-15 parks counted as failures"
 #[tokio::test]
 async fn a_rule_whose_typed_call_waits_parks_on_what_the_call_waits_for() {
-    let waiting = Condition { waits_for: "the checker to answer again".to_owned() };
+    let waiting = Condition { waits_for: "the checker to answer again".to_owned(), on: Waits::Gate };
     let queued = waiting.clone();
     let gate = fixture::tool("gate.ask", move |_, _| ready(Answer::Queued(queued.clone())).boxed());
     let land = fixture::rule("land", &[EventKind::Started], |cx, _| {

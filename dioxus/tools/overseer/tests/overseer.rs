@@ -6,7 +6,7 @@ use futures::FutureExt;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
-use tend_sdk::wire::{Condition, Done, Note};
+use tend_sdk::wire::{Condition, Done, Note, Waits};
 use tend_sdk::{Answer, Asker, Cx, Hand, Refusal, RefusalKind, ToolId, View};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
@@ -21,7 +21,7 @@ const OVERSEER: [&str; 5] = ["overseer.stalls", "overseer.press", "overseer.cros
 fn garden() -> (Garden, Cx) {
     let pressed = fixture::toolset(vec![
         fixture::tool("pr.merge", |_, _| async { Answer::Done(Done::new("merged", 42)) }.boxed()),
-        fixture::tool("pr.fix", |_, _| async { Answer::Queued(Condition { waits_for: "a fixer to start".to_owned() }) }.boxed()),
+        fixture::tool("pr.fix", |_, _| async { Answer::Queued(Condition { waits_for: "a fixer to start".to_owned(), on: Waits::Authored }) }.boxed()),
         fixture::tool("pr.push", |_, _| {
             async { Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "an ADR PR is pushed from its desk".to_owned() }) }.boxed()
         }),

@@ -7,7 +7,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use super::{At, CheckId, GardenId, ScarfId, SessionId, TendyId};
+use super::{AskId, At, CheckId, GardenId, ScarfId, SessionId, TendyId};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -73,11 +73,26 @@ pub enum Hand {
     Machine(String),
 }
 
-/// What queued work waits for, in plain words.
+/// What queued work waits for, in plain words, and on what, typed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Condition {
     pub waits_for: String,
+    pub on: Waits,
+}
+
+/// What a queued answer waits on: the person's answer to the ask the daemon minted (its id is how
+/// the asker withdraws it), someone to hold a role, a session to be ready for mail, the same mail
+/// already being delivered, the gate's verdict, or whatever an authored tool or rule names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Waits {
+    Ask(AskId),
+    Role,
+    Session,
+    Delivery,
+    Gate,
+    Authored,
 }
 
 /// Why something cannot run, typed, with the plain words the person reads.

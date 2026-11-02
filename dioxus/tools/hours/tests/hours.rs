@@ -24,7 +24,7 @@ fn garden() -> (Garden, Cx) {
         async move {
             match tool_hours::now(cx).await {
                 Ok(hours) if hours.weekday == jiff::civil::Weekday::Sunday => Outcome::Settled,
-                Ok(_) => Outcome::Parked(tend_sdk::Condition { waits_for: "Sunday".to_owned() }),
+                Ok(_) => Outcome::Parked(tend_sdk::Condition { waits_for: "Sunday".to_owned(), on: tend_sdk::Waits::Authored }),
                 Err(refusal) => Outcome::Failed(refusal),
             }
         }

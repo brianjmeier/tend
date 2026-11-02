@@ -1,6 +1,7 @@
 [
   { "done": { "sent": "3 files" } },
-  { "queued": { "waitsFor": "the reviewer to free a slot" } },
+  { "queued": { "waitsFor": "the reviewer to free a slot", "on": "authored" } },
+  { "queued": { "waitsFor": "the person to answer", "on": { "ask": "ask-7" } } },
   { "refused": { "kind": { "unknown": { "closest": ["quiet-heron", "quiet-hare"] } }, "why": "no session is called quiet-hero" } },
   { "refused": { "kind": "gone", "why": "the session ended at 10:04" } },
   { "refused": { "kind": "denied", "why": "the gate refused it" } },

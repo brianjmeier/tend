@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Answer, At, BoxFuture, Brief, Condition, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId};
+use tend_sdk::{Answer, At, BoxFuture, Brief, Condition, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId, Waits};
 
 use crate::{CellRef, Column, Held, Settle, columns_id};
 
@@ -232,7 +232,9 @@ async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result
         }),
     })?;
     match found {
-        Some(held) if held.starting => return Ok(Answer::Queued(Condition { waits_for: format!("the start already under way on {}", name(cell)) })),
+        Some(held) if held.starting => {
+            return Ok(Answer::Queued(Condition { waits_for: format!("the start already under way on {}", name(cell)), on: Waits::Authored }));
+        }
         Some(held) => return Ok(Answer::Done(Done::new("adopted", whose(&held.holder)))),
         None => {}
     }

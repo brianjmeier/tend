@@ -23,7 +23,7 @@ pub use serde_json::Value;
 pub use tend_wire::next as wire;
 pub use tend_wire::next::{
     Answer, Answered, Ask, AskId, Asker, At, CheckId, Condition, Control, Done, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId,
-    SettingId, Skill, SkillName, TemplateId, TendyId, View, WorkState,
+    SettingId, Skill, SkillName, TemplateId, TendyId, View, Waits, WorkState,
 };
 pub use tend_world as world;
 pub use tend_world::{MachineId, Push, World};

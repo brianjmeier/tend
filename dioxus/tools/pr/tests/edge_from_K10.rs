@@ -20,7 +20,7 @@ use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Branch, Bytes, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Quoted, Refusal, RefusalKind, RegionId, RoleName,
-    Roster, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, View, Work, run_tool,
+    Roster, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, View, Waits, Work, run_tool,
 };
 
 const GRAPHQL: &str = "https://api.github.com/graphql";
@@ -225,7 +225,7 @@ fn not_here<'a>() -> BoxFuture<'a, Answer> {
 
 impl tend_sdk::Host for Deciding {
     fn call<'a>(&'a self, _: &'a Cx, _: &'a ToolId, _: Value) -> BoxFuture<'a, Answer> {
-        ready(Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned() })).boxed()
+        ready(Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned(), on: Waits::Gate })).boxed()
     }
     fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()

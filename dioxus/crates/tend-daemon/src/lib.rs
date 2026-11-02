@@ -44,7 +44,7 @@ use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
 use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem};
 use tend_wire::r#gen::{devices, gateway, memory, permissions, sessions as wire};
-use tend_wire::next::{Condition, GardenId, Refusal, RefusalKind, ScarfId};
+use tend_wire::next::{Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits};
 use tend_world::{Files, Install, MachineId, World};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -359,7 +359,7 @@ impl ComposedVerbs {
             Err(error) => return Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("no ask id could be minted: {error}") }),
         };
         match self.asks.raise(&caller.who, ask) {
-            Ok(id) => Answer::Queued(Condition { waits_for: format!("the person to answer {id}") }),
+            Ok(id) => Answer::Queued(Condition { waits_for: "the person to answer".to_owned(), on: Waits::Ask(id) }),
             Err(refusal) => Answer::Refused(refusal),
         }
     }
@@ -583,7 +583,7 @@ mod tests {
         let withdrawn = r2.verbs.act(&mine, Verb::Withdraw { ask: id.clone(), why: "the person said nightly in chat".to_owned() }).await;
 
         assert!(
-            matches!(&raised, Answer::Queued(waits) if waits.waits_for.contains(id.as_str())),
+            matches!(&raised, Answer::Queued(Condition { on: Waits::Ask(minted), .. }) if *minted == id),
             "an ask raised does not wait on the person, naming its id: {raised:?}"
         );
         assert_eq!(open, vec![(id.clone(), tend_sdk::Asker::Session(asker.clone()))], "D27 does not hold the raised ask as its caller's");

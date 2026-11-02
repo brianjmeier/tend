@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_link::{Link, Links, Request};
 use tend_programs::{BoxFuture, Hand, SessionId, TurnEvent, TurnEvents};
-use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, closest};
+use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, Waits, closest};
 use tend_sdk::{Roster, RosterEntry, SessionLookup, SessionRef, WorkState};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tend_world::World;
@@ -107,7 +107,7 @@ fn waiting(wait: WaitReason) -> &'static str {
 fn answer(to: &SessionId, readiness: Readiness) -> Answer {
     match readiness {
         Readiness::Ready => Answer::Done(Done::new("mailed", to.as_str())),
-        Readiness::Wait(wait) => Answer::Queued(Condition { waits_for: format!("{to} {}", waiting(wait)) }),
+        Readiness::Wait(wait) => Answer::Queued(Condition { waits_for: format!("{to} {}", waiting(wait)), on: Waits::Session }),
         Readiness::Gone(GoneReason::Ended) => refused(RefusalKind::Gone, format!("{to} has ended; mail to it is not delivered")),
         Readiness::Gone(GoneReason::ProgramEnded) => refused(RefusalKind::Gone, format!("{to}'s program has ended; mail to it is not delivered")),
     }
@@ -160,7 +160,7 @@ impl Mail {
             return refused(RefusalKind::Unreachable, format!("{} is not hosted on this machine", entry.id));
         }
         if !lock(&self.arriving).insert(key.clone()) {
-            return Answer::Queued(Condition { waits_for: "the same mail, sent before, to be delivered".to_owned() });
+            return Answer::Queued(Condition { waits_for: "the same mail, sent before, to be delivered".to_owned(), on: Waits::Delivery });
         }
         let hex: String = key.bytes().map(|b| format!("{b:02x}")).collect();
         let receipt = self.conversations.folder(&entry.id).join(format!("{hex}.mail"));

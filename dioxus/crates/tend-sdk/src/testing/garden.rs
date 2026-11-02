@@ -12,7 +12,7 @@ use futures::future::{join_all, ready};
 use serde_json::Value;
 use tend_wire::next::{
     Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Setting,
-    SettingId, View, WorkState, closest,
+    SettingId, View, Waits, WorkState, closest,
 };
 use tend_world::{Branch, FakeWorld, MachineId, Push};
 
@@ -336,7 +336,7 @@ impl Grounds {
     fn hand_off_now(&self, cx: &Cx, garden: GardenId, to: RoleName, work: Work) -> Answer {
         let mut state = lock(&self.state);
         let Some((scarf, reached)) = state.roles.get(&garden).and_then(|bound| bound.get(&to)).cloned() else {
-            return Answer::Queued(Condition { waits_for: format!("someone to hold the {to} role in {garden}") });
+            return Answer::Queued(Condition { waits_for: format!("someone to hold the {to} role in {garden}"), on: Waits::Role });
         };
         if let Err(refusal) = self.brief(&mut state, &scarf, &work.brief) {
             return Answer::Refused(refusal);
@@ -443,8 +443,9 @@ impl Host for Grounds {
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
         let mut state = lock(&self.state);
         state.open_asks.insert(ask.id.clone(), cx.caller().who.clone());
+        let on = Waits::Ask(ask.id.clone());
         state.record.asks.push(ask);
-        ready(Answer::Queued(Condition { waits_for: "the person to answer".to_owned() })).boxed()
+        ready(Answer::Queued(Condition { waits_for: "the person to answer".to_owned(), on })).boxed()
     }
 
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer> {

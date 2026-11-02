@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::wire::{CheckId, Condition, Done, IdError};
+use tend_sdk::wire::{CheckId, Condition, Done, IdError, Waits};
 use tend_sdk::{
     Answer, BoxFuture, Brief, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Settle, Tool, ToolId, Toolset,
     ToolsetId, Work,
@@ -254,7 +254,10 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
                     waiting.reached = reached;
                 }
             }
-            Ok(Answer::Queued(Condition { waits_for: format!("the Safety reviewer of {about} to answer {question}; the answer arrives by mail") }))
+            Ok(Answer::Queued(Condition {
+                waits_for: format!("the Safety reviewer of {about} to answer {question}; the answer arrives by mail"),
+                on: Waits::Authored,
+            }))
         }
     }
 }

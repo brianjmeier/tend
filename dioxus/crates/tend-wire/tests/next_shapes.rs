@@ -15,7 +15,7 @@ use tend_wire::next::{
     Fill, Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks,
     Mark, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal, RefusalKind,
     RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject, Template, TendyId,
-    Thread, ThreadId, Until, View, WorkState, closest,
+    Thread, ThreadId, Until, View, Waits, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -292,7 +292,7 @@ fn a_done_answer_names_what_happened_and_one_that_says_nothing_does_not_decode()
 #[test]
 fn an_answer_reads_as_its_done_and_one_that_waits_or_was_refused_comes_back_whole() {
     let done = Done::new("landed", 1);
-    let waits = Answer::Queued(Condition { waits_for: "the checker to answer again".to_owned() });
+    let waits = Answer::Queued(Condition { waits_for: "the checker to answer again".to_owned(), on: Waits::Gate });
     let refused = Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "lander does not pick gate.ask".to_owned() });
 
     assert_eq!(Answer::Done(done.clone()).into_done(), Ok(done));

@@ -11,7 +11,7 @@ use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::{
-    Answer, At, BoxFuture, Condition, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, SettingId, TOOL_DEADLINE, Tool, ToolId, Toolset, ToolsetId,
+    Answer, At, BoxFuture, Condition, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, SettingId, TOOL_DEADLINE, Tool, ToolId, Toolset, ToolsetId, Waits,
 };
 
 pub use linear::Fault;
@@ -242,7 +242,7 @@ async fn file_now(cx: &Cx, filing: Filing) -> Answer {
     let found = change(cx, |all| match all.iter().find(|other| other.key == filed.key) {
         Some(Filed { ticket: Some(ticket), .. }) => Some(Answer::Done(Done::new("ticket", ticket.clone()))),
         Some(Filed { sending: Some(since), .. }) if now.duration_since(*since).unsigned_abs() < TOOL_DEADLINE => {
-            Some(Answer::Queued(Condition { waits_for: format!("the filing of {} already under way", filed.key) }))
+            Some(Answer::Queued(Condition { waits_for: format!("the filing of {} already under way", filed.key), on: Waits::Authored }))
         }
         _ => {
             all.retain(|other| other.key != filed.key);

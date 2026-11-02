@@ -14,7 +14,7 @@ use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Branch, CommitId, World};
 use tend_sdk::{
     Answer, Ask, AskId, Asker, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, Report,
-    RoleName, Roster, ScarfId, Schema, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, View, Work,
+    RoleName, Roster, ScarfId, Schema, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, View, Waits, Work,
 };
 use unblock::{Holder, ItemId, Rung, StuckReason, WorkRef, step};
 
@@ -127,7 +127,7 @@ fn not_here<'a>() -> BoxFuture<'a, Answer> {
 
 impl tend_sdk::Host for Deciding {
     fn call<'a>(&'a self, _: &'a Cx, _: &'a ToolId, _: Value) -> BoxFuture<'a, Answer> {
-        ready(Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned() })).boxed()
+        ready(Answer::Queued(Condition { waits_for: "the safety check to answer".to_owned(), on: Waits::Gate })).boxed()
     }
     fn hand_off<'a>(&'a self, _: &'a Cx, _: GardenId, _: RoleName, _: Work) -> BoxFuture<'a, Answer> {
         not_here()

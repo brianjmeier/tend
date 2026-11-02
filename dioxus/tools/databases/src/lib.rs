@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::wire::{Condition, Control, Done};
+use tend_sdk::wire::{Condition, Control, Done, Waits};
 use tend_sdk::{
     Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId, WorkState,
 };
@@ -368,11 +368,13 @@ async fn database_now(cx: &Cx, req: DbRequest) -> Result<Answer, Refusal> {
         }
         StackState::Seeding | StackState::Starting => Answer::Queued(Condition {
             waits_for: format!("seeding {} under lease {}: Pantry is starting and seeding it; ready arrives by mail", req.name, stack.lease.0),
+            on: Waits::Authored,
         }),
         StackState::InLine { place, running } => {
             let holders: Vec<String> = running.iter().map(|h| format!("{} since {})", named(&roster, &h.holder), h.since)).collect();
             Answer::Queued(Condition {
                 waits_for: format!("another database to stop, {} in line under lease {}; running for {}", ordinal(place), stack.lease.0, holders.join(", ")),
+                on: Waits::Authored,
             })
         }
     })

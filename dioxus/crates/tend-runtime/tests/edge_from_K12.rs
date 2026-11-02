@@ -17,7 +17,7 @@ use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::{
     Answer, Brief, Caller, Condition, Control, Cx, Done, Hand, Judgment, MachineId, Push, Refusal, RefusalKind, RosterEntry, Scarf, SettingDecl, TOOL_DEADLINE,
-    Tool, ToolId, Toolset, Verb, Verdict, WorkState,
+    Tool, ToolId, Toolset, Verb, Verdict, Waits, WorkState,
 };
 
 fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
@@ -187,7 +187,7 @@ fn a_call_the_gate_is_still_deciding_is_queued_and_the_tool_never_runs() {
 fn a_tools_own_refusal_and_queue_reach_the_caller_unchanged() {
     let edge = Edge::allowing();
     let rested = Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "The forge's budget rests until 10:15".to_owned() });
-    let parked = Answer::Queued(Condition { waits_for: "CI on #7".to_owned() });
+    let parked = Answer::Queued(Condition { waits_for: "CI on #7".to_owned(), on: Waits::Authored });
     let (pulls, _) = counted("forge.pulls", rested.clone());
     let (step, _) = counted("unblock.step", parked.clone());
     let rt = edge.runtime(vec![fixture::toolset(vec![pulls]), fixture::toolset(vec![step])], vec![builder()]);

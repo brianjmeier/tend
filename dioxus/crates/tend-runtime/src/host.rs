@@ -14,7 +14,7 @@ use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment,
     MonitorId, MonitorSpec, Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store,
-    StoreFault, Told, ToolId, Verb, Verdict, View, Work, run_tool,
+    StoreFault, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -93,7 +93,7 @@ impl Inner {
             Judgment::Verdict(Verdict::Allow { reason, by, words }) => Allowed { reason, by, words },
             Judgment::Verdict(Verdict::Refuse { reason, .. }) => return refused(RefusalKind::Denied, reason),
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
-            Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why }),
+            Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why, on: Waits::Gate }),
         };
         let store = self.store(format!("toolset:{set}"));
         let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone()).for_call(store, allowed);

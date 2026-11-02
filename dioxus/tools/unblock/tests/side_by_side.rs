@@ -15,7 +15,7 @@ use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::{Branch, CommitId, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Condition, Cx, GardenId, Hand, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
-    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, View, Work,
+    ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, Told, ToolId, View, Waits, Work,
 };
 use unblock::{Holder, ItemId, Rung, StuckReason, WorkRef};
 
@@ -47,6 +47,7 @@ impl tend_sdk::Host for Asks {
     }
     fn ask<'a>(&'a self, _: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
         let mut asked = self.asked.lock().unwrap();
+        let id = ask.id.clone();
         asked.push(ask);
         let refused = self.refuse_first && asked.len() == 1;
         drop(asked);
@@ -56,7 +57,7 @@ impl tend_sdk::Host for Asks {
                 return Poll::Ready(Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "the person's devices are away".to_owned() }));
             }
             if yielded {
-                return Poll::Ready(Answer::Queued(Condition { waits_for: "the person to answer".to_owned() }));
+                return Poll::Ready(Answer::Queued(Condition { waits_for: "the person to answer".to_owned(), on: Waits::Ask(id.clone()) }));
             }
             yielded = true;
             task.waker().wake_by_ref();

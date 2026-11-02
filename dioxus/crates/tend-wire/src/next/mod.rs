@@ -13,7 +13,7 @@ pub mod state;
 pub mod template;
 pub mod view;
 
-pub use answer::{Answer, Condition, Done, Hand, MachineFault, MachineReason, Refusal, RefusalKind, RefusalRecord, RefusedKind, closest};
+pub use answer::{Answer, Condition, Done, Hand, MachineFault, MachineReason, Refusal, RefusalKind, RefusalRecord, RefusedKind, Waits, closest};
 pub use ask::{Answered, AnsweredBy, Ask, AskOption, Asker, Question, Wait, Whole};
 pub use comment::{Answering, Letter, Mark, NewComment, Point, Rect, Reply, Thread};
 pub use garden::{CodeTendy, Garden, ScarfInfo, Skill, TendyState};
