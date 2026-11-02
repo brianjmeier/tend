@@ -4,7 +4,9 @@ use std::process::{Command, ExitCode};
 
 use xtask::{boundaries, history, leaks, traceability, workspace};
 
-const USAGE: &str = "usage: cargo xtask boundaries | leaks | scarf-diff <base> | traceability [<module>...] | edge-tests [<base>]";
+const USAGE: &str = "usage: cargo xtask boundaries | leaks | scarf-diff <base> | traceability [<module>...] | edge-tests [<base>] | linux";
+/// The devbox's target: what `linux` builds tend-daemon and tend-helper for.
+const LINUX: &str = "x86_64-unknown-linux-gnu";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -18,6 +20,7 @@ fn main() -> ExitCode {
         },
         Some("traceability") => trace(&root, &args[1..]),
         Some("edge-tests") => edge_tests(&root, args.get(1).map_or("origin/main", String::as_str)),
+        Some("linux") => linux(&root),
         _ => Err(USAGE.to_owned()),
     };
     match found {
@@ -34,6 +37,27 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// Cross-builds the two binaries a devbox runs with cargo-zigbuild (zig links them against the
+/// glibc there), both from mise.toml, and prints where they are.
+fn linux(root: &Path) -> Result<Vec<String>, String> {
+    let built = Command::new("cargo")
+        .args(["zigbuild", "--release", "--target", LINUX, "-p", "tend-daemon", "-p", "tend-helper"])
+        .current_dir(root)
+        .status()
+        .map_err(|error| format!("cargo zigbuild: {error} (run it under `mise exec --`)"))?;
+    if !built.success() {
+        return Err(format!("cargo zigbuild for {LINUX} failed: {built}"));
+    }
+    let target = Command::new("cargo").args(["metadata", "--format-version", "1", "--no-deps"]).current_dir(root).output();
+    let target = target.map_err(|error| format!("cargo metadata: {error}"))?.stdout;
+    let target = String::from_utf8_lossy(&target);
+    let target = target.split("\"target_directory\":\"").nth(1).and_then(|rest| rest.split('"').next()).ok_or("cargo metadata names no target directory")?;
+    for binary in ["tend-daemon", "tend-helper"] {
+        println!("{}", Path::new(target).join(LINUX).join("release").join(binary).display());
+    }
+    Ok(Vec::new())
 }
 
 fn repo_of(root: &Path) -> PathBuf {
