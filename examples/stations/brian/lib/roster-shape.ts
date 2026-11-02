@@ -361,12 +361,12 @@ const exactBatch = (value: unknown): WorkerBatch => {
 
 const isRole = (value: unknown): value is WorkerRole => value === "frontline" || value === "background";
 
+const REQUIRED_FIELDS = ["slot", "role", "origin", "supervisor", "root", "goal"] as const;
+const OPTIONAL_FIELDS = [...NESTED_FIELDS, ...TEXT_FIELDS, ...COUNT_FIELDS, ...FLAG_FIELDS, ...RETIRED_FIELDS] as const;
+const KNOWN_FIELDS: ReadonlySet<string> = new Set([...REQUIRED_FIELDS, ...OPTIONAL_FIELDS]);
+
 export const exactEntry = (value: unknown, catalog: ManagedRepositories): RosterEntry => {
-	const record = exactly(
-		value,
-		["slot", "role", "origin", "supervisor", "root", "goal"],
-		[...NESTED_FIELDS, ...TEXT_FIELDS, ...COUNT_FIELDS, ...FLAG_FIELDS, ...RETIRED_FIELDS],
-	);
+	const record = exactly(value, REQUIRED_FIELDS, OPTIONAL_FIELDS);
 	if (!isRole(record.role)) return shape();
 	if (record.workspace === undefined && record.launch === undefined) return shape();
 	return {
@@ -400,6 +400,21 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "tickets", (value) => (Array.isArray(value) ? value.map(text) : shape())),
 		...optional(record, "batch", exactBatch),
 	};
+};
+
+const unknownFieldsNamed = new Set<string>();
+
+const nameUnknownField = (field: string, warn: (line: string) => void): void => {
+	if (unknownFieldsNamed.has(field)) return;
+	unknownFieldsNamed.add(field);
+	warn(`Another station's roster carries "${field}", a field this copy of the station doesn't know yet; it reads on without it.`);
+};
+
+export const foreignEntry = (value: unknown, catalog: ManagedRepositories, warn: (line: string) => void): RosterEntry => {
+	if (!isRecord(value)) return shape();
+	const present = Object.entries(value);
+	for (const [field] of present) if (!KNOWN_FIELDS.has(field)) nameUnknownField(field, warn);
+	return exactEntry(Object.fromEntries(present.filter(([field]) => KNOWN_FIELDS.has(field))), catalog);
 };
 
 const isCleanupReason = (value: unknown): boolean => value === "archive" || value === "kill" || value === "delete";

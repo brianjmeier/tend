@@ -27,6 +27,7 @@ import { stateRoot, validNamespace } from "./private-state";
 import { createMonitorStore, type MonitorStore } from "./worker-monitors";
 import {
 	createCleanupQueue,
+	createForeignRoster,
 	createWorkerRoster,
 	rosterUpkeepOf,
 	type RosterUpkeep,
@@ -83,7 +84,7 @@ export type ProfileWorkersOptions = {
 };
 
 const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories, upkeep: RosterUpkeep): Promise<RosterEntry[]> =>
-	(await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog, upkeep }).entries().catch((): RosterEntry[] => [])))).flat();
+	(await Promise.all(roots.map((root) => createForeignRoster({ root, catalog, warn: upkeep.warn }).entries().catch((): RosterEntry[] => [])))).flat();
 
 export const admissionPolicyOf = (profile: WorkflowProfile, machine: ProfileMachine = profile.execution.machine()): WorkerAdmissionPolicy => {
 	return {
@@ -184,7 +185,7 @@ export const createProfileWorkers = (
 			idleClones: options.idleClones,
 			finishedPrs: options.finishedPrs,
 			checksRestedWork: options.checksRestedWork,
-			peerEntries: async () => (await Promise.all(siblingRosterRoots.map((root) => createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep }).entries()))).flat(),
+			peerEntries: async () => (await Promise.all(siblingRosterRoots.map((root) => createForeignRoster({ root, catalog: profile.repositories.catalog, warn: upkeep.warn }).entries()))).flat(),
 			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
 			namerFor: (tend) => profile.models.naming(profile.models.cheap(runnerFor(tend), stationPrices(tend, profile.state.stationId(namespace)))),
 			policy: admissionPolicyOf(profile, options.machine),

@@ -1,10 +1,10 @@
-import { keepAll, listShapeOf, privateListOf, shelveNothing, type PrivateList } from "./private-list";
+import { keepAll, listShapeOf, privateListOf, privateListReaderOf, shelveNothing, type PrivateList } from "./private-list";
 import { appendPrivateLines, ensurePrivateDirectory, stateRoot } from "./private-state";
 import { readPrivateText } from "./private-text";
 import { join } from "node:path";
 import type { ManagedRepositories } from "./managed-repositories";
 import type { CleanupIntent, RosterEntry } from "./roster-entry";
-import { exactEntry, exactIntent, ROSTER_SHAPE_ERROR } from "./roster-shape";
+import { exactEntry, exactIntent, foreignEntry, ROSTER_SHAPE_ERROR } from "./roster-shape";
 import { archivedEntryIn, archivedGoalIn, compactRoster, stampNewlyArchived } from "./roster-compaction";
 
 
@@ -15,6 +15,8 @@ export interface WorkerRoster {
 	archivedGoalOf(slot: string): Promise<string | undefined>;
 	archivedOf(id: string): Promise<RosterEntry | undefined>;
 }
+
+export type ForeignRoster = Pick<WorkerRoster, "entries">;
 
 export type RosterUpkeep = { now: () => number; warn: (line: string) => void };
 
@@ -130,6 +132,17 @@ export const createRosterFile = ({
 
 export const createWorkerRoster = ({ root, catalog, upkeep }: { root: string; catalog: ManagedRepositories; upkeep: RosterUpkeep }): WorkerRoster =>
 	createRosterFile({ root, name: ROSTER_FILE, catalog, upkeep });
+
+export const createForeignRoster = ({ root, catalog, warn }: { root: string; catalog: ManagedRepositories; warn: (line: string) => void }): ForeignRoster => {
+	const list = privateListReaderOf({
+		root,
+		name: ROSTER_FILE,
+		decode: listShapeOf("entries", (value) => foreignEntry(value, catalog, warn), (entry) => entry.slot, ROSTER_SHAPE_ERROR),
+		stateError: stateErrorOf(root),
+		shapeError: ROSTER_SHAPE_ERROR,
+	});
+	return { entries: list.read };
+};
 
 export const createCleanupQueue = ({ root, warn }: { root: string; warn: (line: string) => void }): CleanupQueue => {
 	const list = createPrivateList({

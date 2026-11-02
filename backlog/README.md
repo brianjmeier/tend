@@ -485,6 +485,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-330 — A read the checker allows after its call stopped waiting runs and mails its answer, and late allowances collapse into one mail](upkeep/issues/330-a-late-allowed-read-runs-and-late-outcomes-collapse.md) | bug | done |
 | [UPK-331 — Small tickets queue to one sequential Worker and one PR, agents can compact themselves, and each Worker records its tickets](upkeep/issues/331-small-tickets-queue-to-one-batch-worker.md) | bug | done |
 | [UPK-332 — The Mac reconnects to a healthy machine by itself, a hung connect attempt is bounded, and Retry connection starts a new attempt](upkeep/issues/332-the-mac-reconnects-to-a-healthy-machine-by-itself.md) | bug | done |
+| [UPK-333 — A station reading another station's roster survives fields it doesn't know yet](upkeep/issues/333-a-station-reading-another-stations-roster-survives-fields-it-doesnt-know.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

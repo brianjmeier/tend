@@ -1,8 +1,8 @@
 import { lstat } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { exactKeys, isRecord } from "./decode";
-import { ensurePrivateDirectory, PrivateFileTooLarge, readPrivateJson, writePrivateJson } from "./private-state";
+import { assertPrivateDirectory, ensurePrivateDirectory, PrivateFileTooLarge, readPrivateJson, writePrivateJson } from "./private-state";
 
 const MAX_LIST_BYTES = 4 * 1_024 * 1_024;
 const RECOVERY_LIST_BYTES = 16 * 1_024 * 1_024;
@@ -50,6 +50,34 @@ const fingerprintOf = async (path: string): Promise<string | undefined> => {
 	} catch {
 		return undefined;
 	}
+};
+
+export const privateListReaderOf = <T>({
+	root,
+	name,
+	decode,
+	stateError,
+	shapeError,
+}: {
+	root: string;
+	name: string;
+	decode: (value: unknown) => T[];
+	stateError: string;
+	shapeError: string;
+}): Pick<PrivateList<T>, "read"> => {
+	let decoded: { fingerprint: string; items: T[] } | undefined;
+	return {
+		read: async (): Promise<T[]> => {
+			const path = join(root, name);
+			const fingerprint = await fingerprintOf(path);
+			if (fingerprint !== undefined) await assertPrivateDirectory(resolve(root), stateError);
+			if (decoded !== undefined && decoded.fingerprint === fingerprint) return [...decoded.items];
+			const parsed = await readPrivateJson(path, { maxBytes: MAX_LIST_BYTES, stateError, shapeError });
+			const items = parsed === undefined ? [] : decode(parsed);
+			decoded = fingerprint === undefined ? undefined : { fingerprint, items };
+			return [...items];
+		},
+	};
 };
 
 export const privateListOf = <T>({

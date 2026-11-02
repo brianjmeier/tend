@@ -94,7 +94,7 @@ import { createDatabases, DATABASE_WAIT_MS, databaseInput, holderReleaseRefusal,
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
-import { createWorkerRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/worker-roster";
+import { createForeignRoster, defaultRosterRoot, rosterUpkeepOf } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
@@ -395,7 +395,7 @@ export const createWorkersStation = (
 		}
 	};
 
-	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: rosterUpkeepOf(now, "workers") });
+	const prsRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "workers").warn });
 	const holdersIn = (rosters: readonly (readonly [string, readonly RosterEntry[]])[]): DatabaseHolder[] => {
 		const holders = new Map<string, DatabaseHolder>();
 		for (const [station, entries] of rosters) {

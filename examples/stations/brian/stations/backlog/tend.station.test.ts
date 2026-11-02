@@ -2504,3 +2504,14 @@ test("a retry of a Worker Backlog never started changes nothing: the builder it 
   await expect(f.report("sess-stray")).rejects.toThrow("No current Backlog assignment belongs to this session.")
   expect(await f.report("sess-builder")).toEqual({ accepted: true })
 })
+
+test("a Backlog pass completes on a Workers roster where one entry carries a field Backlog doesn't know yet", async () => {
+  const f = await fixture()
+  const root = defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("workers"))
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  const roster = JSON.stringify({ version: 1, entries: [{ slot: "one", role: "background", origin: { kind: "user" }, supervisor: null, root: "one", goal: "One", sessionId: "sess-one", workspace: { mode: "foreign" }, fieldFromTheFutureBacklog: 1 }] })
+  writeFileSync(join(root, "roster.json"), roster, { mode: 0o600 })
+  await f.loop()
+  expect(f.draws.length).toBeGreaterThan(0)
+  expect(readFileSync(join(root, "roster.json"), "utf8")).toBe(roster)
+})

@@ -11,7 +11,7 @@ import type { StationRequest } from "tend";
 import { isRecord } from "./decode";
 import { asRequest, carryAsked, type LegacyQueue } from "./legacy-requests";
 import { requestsOf, settleOnce, type Held, type RequestPass } from "./request-pass";
-import { createWorkerRoster, defaultRosterRoot, type RosterUpkeep, type WorkerRoster } from "./worker-roster";
+import { createForeignRoster, createWorkerRoster, defaultRosterRoot, type RosterUpkeep, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
 
 export type Babysitter = { sessionId: string; slot: string; checkout: string; clones: HandedClone[] };
@@ -269,8 +269,9 @@ export const registerBabysitter = (roster: WorkerRoster, item: Omit<Handoff, key
 	});
 
 const recordedCheckout = async (sessionId: string, source: string, catalog: ManagedRepositories, environment: Readonly<Record<string, string | undefined>>, upkeep: RosterUpkeep) => {
-	const roots = [defaultRosterRoot(environment, source), defaultRosterRoot(environment, "prs")];
-	const entries = (await Promise.all(roots.map((root) => createWorkerRoster({ root, catalog, upkeep }).entries()))).flat();
+	const own = createWorkerRoster({ root: defaultRosterRoot(environment, source), catalog, upkeep });
+	const prs = source === "prs" ? own : createForeignRoster({ root: defaultRosterRoot(environment, "prs"), catalog, warn: upkeep.warn });
+	const entries = (await Promise.all([own, prs].map((roster) => roster.entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
 	return { entry, checkout: entry.workspace.cwd };

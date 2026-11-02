@@ -554,6 +554,26 @@ test("a fixer that moved from PRs to Workers gets its database: its Workers reco
   await asksPantry(f, requests, f.shared.id, f.checkout)
 })
 
+test("a Worker's database call still resolves a PRs fixer whose record carries a field Workers doesn't know yet", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const root = defaultRosterRoot(environment, profile.state.namespace("prs"))
+  const prs = createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep: { now: f.stationIo.clock.now, warn: () => {} } })
+  await prs.mutate(() => ({ entries: [f.entry("fixer", "sess-prs-fixer", { mode: "isolated", cwd: f.clone, repository: "tend", branch: "fix" })], result: undefined }))
+  const file = join(root, "roster.json")
+  const stored = JSON.parse(readFileSync(file, "utf8")) as { entries: Record<string, unknown>[] }
+  stored.entries[0]!.fieldFromTheFutureWorkers = 1
+  const carrying = JSON.stringify(stored)
+  writeFileSync(file, carrying, { mode: 0o600 })
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  await asksPantry(f, requests, f.shared.id, f.checkout)
+  f.tend.requests = requests.handle("workers")
+  const asked = await f.invoke("database", { needs: "auth" }, agentCaller("sess-prs-fixer")).then(() => "answered", (error: Error) => error.message)
+  expect(asked).not.toContain("not valid Workers state")
+  expect(readFileSync(file, "utf8")).toBe(carrying)
+})
+
 test("a Workers Worker still gets its database while the PRs roster is over its size limit", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
