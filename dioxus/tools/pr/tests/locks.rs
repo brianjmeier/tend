@@ -41,11 +41,12 @@ fn a_gated_pr_stays_a_draft_and_does_not_merge_until_its_check_passes() {
     });
     let agent = garden.wear_as(&"builder".parse().unwrap(), Hand::Session(setter)).unwrap();
     done(block_on(pr::set_gate(&agent, &pr_ref(), "attack", "attack-round")));
+    let tend = garden.wear_as(&"builder".parse().unwrap(), Hand::Tend).unwrap();
     let drifted = PrFacts { auto_merge: true, ..approved() };
     answer(world, Method::Post, GRAPHQL, graphql_ok());
     answer(world, Method::Post, GRAPHQL, graphql_ok());
 
-    let kept = block_on(pr::keep_rules(&agent, &pr_ref(), Some((&drifted, &[])))).unwrap();
+    let kept = block_on(pr::keep_rules(&tend, &pr_ref(), Some((&drifted, &[])))).unwrap();
     shows(world, &approved());
     let merge = refused(block_on(pr::merge(&agent, &pr_ref(), MergeHow::Squash)));
     shows(world, &PrFacts { draft: true, ..approved() });

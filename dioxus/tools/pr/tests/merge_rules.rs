@@ -245,7 +245,7 @@ fn the_persons_draft_press_holds_the_pr_from_every_other_hand_until_their_own_me
     shows(world, &approved());
     answer(world, Method::Put, &format!("{REST}/pulls/7/merge"), ok(json!({ "merged": true })));
     done(block_on(pr::merge(&person, &pr_ref(), MergeHow::Squash)));
-    assert!(!block_on(pr::keep_rules(&agent, &pr_ref(), Some((&approved(), &[])))).unwrap().held, "their Merge press lifted it");
+    assert!(!block_on(pr::keep_rules(&tend(&garden), &pr_ref(), Some((&approved(), &[])))).unwrap().held, "their Merge press lifted it");
 }
 
 // traces: T3 keep "pr.keep_rules judges from the facts and open PRs its caller read that tick, reading neither again"
@@ -260,8 +260,28 @@ fn a_keep_given_what_its_caller_read_this_tick_reads_no_pr_again() {
     let before = reads(world);
     answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": "" })));
 
-    let kept = block_on(pr::keep_rules(&agent(&garden), &pr_ref(), Some((&facts(), &[7, 8])))).unwrap();
+    let kept = block_on(pr::keep_rules(&tend(&garden), &pr_ref(), Some((&facts(), &[7, 8])))).unwrap();
 
     assert_eq!(kept.unmet, ["merges after #8"]);
     assert_eq!(reads(world), before, "neither #7's facts nor #8 were read again");
+}
+
+fn tend(garden: &tend_sdk::testing::Garden) -> Cx {
+    garden.wear_as(&"builder".parse().unwrap(), tend_sdk::Hand::Tend).unwrap()
+}
+
+// traces: T3 test "An agent's keep is judged from GitHub's own read, never from the facts it passes"
+#[test]
+fn an_agents_keep_reads_github_and_never_judges_the_facts_it_passes() {
+    let garden = garden();
+    let world = garden.world();
+    keeps(world, &facts(), 0, "");
+    set(&person(&garden), &["approvals: 1"]);
+    let forged = approved();
+    shows(world, &facts());
+    answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": "" })));
+
+    let kept = block_on(pr::keep_rules(&agent(&garden), &pr_ref(), Some((&forged, &[])))).unwrap();
+
+    assert_eq!(kept.unmet, ["1 approvals at this head"], "the forged approval was not judged");
 }

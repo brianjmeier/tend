@@ -823,7 +823,7 @@ fn input_of(verb: &str) -> Schema {
             &["rule", "link"],
         ),
         "pr.keep_rules" => schema(
-            "Judge the PR's merge rules at its head now and write what they ask: the banner, the status, auto-merge and draft. Answers what is unmet and whether the person's Draft press holds it. facts and open, when given, are what you read this tick of the PR and of its repository's open PRs, so neither is read again.",
+            "Judge the PR's merge rules at its head now and write what they ask: the banner, the status, auto-merge and draft. Answers what is unmet and whether the person's Draft press holds it. facts and open, when Tend's own Lander gives them, are what it read this tick of the PR and of its repository's open PRs, so neither is read again; from any other caller they are ignored and GitHub is read.",
             json!({ "facts": { "type": "object" }, "open": { "type": "array", "items": { "type": "integer" } } }),
             &[],
         ),

@@ -518,6 +518,16 @@ pub(crate) struct Seen {
     pub(crate) open: Vec<u64>,
 }
 
+impl Seen {
+    /// Trusted only from Tend's own code (the Lander's rule run, as Tend or a code Tendy), for this
+    /// PR at a head it names; an agent's facts are never judged, so it cannot forge an approval, a
+    /// passed check or a head to lift a rule or a gate, or post a status on another commit.
+    fn trusted(self, cx: &Cx, pr: &Scoped) -> Option<Seen> {
+        let ours = matches!(cx.caller().who, Hand::Tend | Hand::Tendy(_));
+        (ours && !self.facts.head.is_empty() && self.facts.number == pr.number).then_some(self)
+    }
+}
+
 /// `pr.keep_rules`: judges the PR's rules at its head now and writes what they ask, answering what
 /// is unmet, what could not be written and whether the person holds it. A PR without rules reads
 /// and writes nothing.
@@ -527,9 +537,9 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
     if book.is_none() && !locks::any(cx, pr) {
         return Ok(Done::new("unmet", json!([])).with("held", held));
     }
-    let (facts, open) = match seen {
-        Some(Seen { facts, open }) if facts.number == pr.number => (facts, open),
-        _ => (facts(client, pr).await?, Vec::new()),
+    let (facts, open) = match seen.and_then(|seen| seen.trusted(cx, pr)) {
+        Some(Seen { facts, open }) => (facts, open),
+        None => (facts(client, pr).await?, Vec::new()),
     };
     let (locked, untold) = locks::kept(cx, pr, &facts).await;
     let drift = |writes: &[Write]| {
