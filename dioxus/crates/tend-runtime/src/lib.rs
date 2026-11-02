@@ -11,6 +11,7 @@ mod host;
 mod runs;
 mod tables;
 
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -78,6 +79,14 @@ impl Runtime {
             return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no scarf {} is compiled in", caller.scarf) });
         }
         Ok(self.cx(caller.clone()))
+    }
+
+    /// Runs `work` as one listed run named `what`, as a call is: a cancel or the shutdown drops it
+    /// where it waits, with every call it waits on, and it answers `Gone`; a panic answers
+    /// `Unreachable`, logged once.
+    pub async fn run(&self, what: String, work: impl Future<Output = Answer>) -> Answer {
+        let panicked = |why| Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why });
+        self.inner.runs.scoped(&self.inner.world, what, None, panicked, |_| work).await.unwrap_or_else(Answer::Refused)
     }
 
     /// Ends the run where it waits; it answers `Gone`. Says whether the run was still going.

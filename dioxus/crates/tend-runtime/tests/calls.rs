@@ -236,6 +236,29 @@ fn a_tool_whose_caller_cancels_stops_where_it_waits_and_acts_no_more() {
     acts_no_more(&left);
 }
 
+// traces: D3 keep "Work R2 hands the runtime to run (a workflow's pass, a call it forwards to another machine) is one listed run"
+// traces: D3 not "KI-7 and KI-D: opt-in cancellation"
+#[test]
+fn work_handed_to_the_runtime_is_one_listed_run_whose_cancel_ends_it_gone_with_the_calls_it_waits_on() {
+    let left = Arc::default();
+    let bed = bed(vec![hangs(&left)], vec![scarf("worker", &["hangs"], vec![])], FakeJudge::answering(allow()));
+    let cx = bed.runtime.cx(caller("s-1", "worker"));
+    let work = bed.runtime.run("a workflow of s-1".to_owned(), async move { cx.call(&id("hangs"), json!({})).await });
+    let cancel = async {
+        yield_now().await;
+        let runs = bed.runtime.runs();
+        assert_eq!(runs.len(), 2, "the work and the call it waits on are each a run: {runs:?}");
+        let (work, _) = runs.iter().find(|(_, what)| what.starts_with("a workflow of s-1")).unwrap();
+        assert!(bed.runtime.cancel(work));
+    };
+
+    let (answer, ()) = run(join(work, cancel));
+
+    assert_eq!(kind(&answer), &RefusalKind::Gone);
+    assert!(bed.runtime.runs().is_empty(), "the call outlived the work it ran in");
+    acts_no_more(&left);
+}
+
 // traces: D3 keep "the tool's scope aborts on the caller's cancel as well as on shutdown"
 // traces: D3 not "KI-7 and KI-D: opt-in cancellation"
 #[test]

@@ -22,7 +22,7 @@ use crate::runs::{Live, Runs, lock};
 use crate::{Ports, RUN_DEADLINE, RuleTable, ToolTable};
 
 pub(crate) struct Inner {
-    world: World,
+    pub(crate) world: World,
     tools: ToolTable,
     pub(crate) rules: RuleTable,
     ports: Ports,
