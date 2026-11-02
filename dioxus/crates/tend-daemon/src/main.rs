@@ -121,7 +121,8 @@ fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, Stri
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
-    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(repo), far).map_err(|error| error.to_string())
+    let terminal = tend_zellij::terminal(world.clone());
+    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(repo), Arc::new(terminal), far).map_err(|error| error.to_string())
 }
 
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's

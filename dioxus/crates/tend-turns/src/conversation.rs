@@ -512,6 +512,9 @@ impl Conversation {
             let mut row = assembler::row(n, (ConversationItemRole::User, ConversationPart::Text { text: shown.to_owned() }), at);
             row.said = said_by(&d.from, shown);
             row.preview = (shown.len() < d.words.len()).then(|| omitted(&d.words[shown.len()..]));
+            if row.preview.is_some() && d.from == Hand::Person {
+                transcript.whole.insert(n, d.words.clone());
+            }
             transcript.rows.push(row);
             n
         };

@@ -18,7 +18,10 @@ pub const WIRED: &[ModuleId] = &[
     ModuleId("D4"),
     ModuleId("D5"),
     ModuleId("D8"),
+    ModuleId("D6"),
     ModuleId("D10"),
+    ModuleId("D11"),
+    ModuleId("D15"),
     ModuleId("D16"),
     ModuleId("D17"),
     ModuleId("D19"),
@@ -66,7 +69,8 @@ impl Harness for R2 {
         async move {
             let (pipe, machine) = (fakes.pipe, fakes.machine.clone());
             let far: tend_daemon::TakeLanes = Box::new(move || Ok(pipe.serve(&machine)));
-            let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), Arc::new(fakes.repo), far)
+            let (repo, terminal) = (Arc::new(fakes.repo), Arc::new(fakes.terminal));
+            let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), repo, terminal, far)
                 .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
             let credential = tend_daemon::app_credential(&install);
             let daemon = tend_daemon::compose(w.clone(), install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));

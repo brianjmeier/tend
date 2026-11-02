@@ -33,6 +33,7 @@ tend-git.workspace = true
 tend-link.workspace = true
 tend-machines.workspace = true
 tend-mail.workspace = true
+tend-models.workspace = true
 tend-monitors.workspace = true
 tend-phone.workspace = true
 tend-programs.workspace = true
@@ -41,11 +42,15 @@ tend-repo.workspace = true
 tend-runtime.workspace = true
 tend-sdk.workspace = true
 tend-serve.workspace = true
+tend-sessions.workspace = true
 tend-ssh-iap.workspace = true
 tend-state.workspace = true
+tend-terminal.workspace = true
 tend-turns.workspace = true
 tend-wire.workspace = true
 tend-world = { workspace = true, features = ["real"] }
+tend-worktrees.workspace = true
+tend-zellij.workspace = true
 thiserror.workspace = true
 tickets.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal", "io-std"] }

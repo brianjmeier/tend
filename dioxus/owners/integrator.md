@@ -1147,3 +1147,84 @@ Gates (whole workspace): fmt, clippy, test (3073 passed, 0 failed, 12 ignored), 
 scarf-diff and edge-tests origin/main, traceability D11 D32. All pass. Mutants: D11 is size L;
 `cargo mutants --in-diff` over tend-sessions (tested by tend-sessions and tend-boot) finds 14: 11
 caught, 3 unviable, none missed.
+
+## Wiring plan
+
+What arms each C9 scenario, one slice at a time; every slice arms at least one. A gap is a missing
+piece or contract question, with its smallest fix; where a gap has real options, the lean is named
+and nothing waits on it.
+
+1. **D11 (with D6 and D15) → `tools_follow_a_move`. Landed (below).** Gaps closed: D15's root
+   refused C9's `.tmpXXXX` installs (C9 and R2's tests name their temp folders `tend-…`); no card
+   owned `sessions.move` (D11 `wear`; lean taken: the scarf worn is D11's record); the spawn ignored
+   its station (R2 wears the station's scarf, refusing one not compiled in or code-only); the
+   `tools`/`call` steps were owed (C9 finds a session's launch by its folder's name);
+   `sessions.await` was unserved (R2 answers `alive`). The move targets the tracer's station, not
+   `reviewer`: the real reviewer's `pr.*` tools refuse an empty input, so a judged call could not
+   tell admission from input.
+   Open, production: on Linux `Install::for_home` puts `data_dir` under `~/.local/share`, so D15's
+   root refuses `<data_dir>/worktrees` and R2 fails to compose. Options: (a) C3's `Install` names a
+   worktree root without a dot (`~/tend-worktrees/<bundle>` on Linux, `<data_dir>/worktrees` on
+   macOS); (b) D15 refuses only dot segments below the root. Lean (a): D15's Must keep stays as
+   devbox report 57 has it. The binary runs `--under <dir>` today, so nothing breaks until boot
+   (D32) takes the real `Install`.
+2. **D26 and an agent's mail → `stop_during_mail_delivery`.** Gap: no compiled toolset gives an
+   agent `mail` or `ask`, so the `mail` and `raise_ask` steps are owed. Options: (a) a
+   `tools/messages` toolset whose tools call `cx.mail` and `cx.ask`, listed in `catalog`; (b) D2
+   serves them as base tools. Lean (a), so D19 admits them like any tool. R2 also serves
+   `sessions.abort` (D5's stop) and `sessions.await` `running`/`resting` from D11's roster states.
+3. **D27 → `ask_answered_from_home_across_two_daemons` and `long_text_travels`.** Gaps: R2 serves
+   `sessions.openAsks` and `sessions.answerAsk`; `long_text_travels` raises and answers an ask, so
+   its `needs` (D26, D5) miss D27. Smallest fix: add D27 to them, in C9's code and its card bullet.
+4. **D7 → `mail_to_a_session_that_is_not_there`.** Gaps: R2 serves `logs.groups` and routes D26's
+   refusals into D7's groups, and serves `sessions.delete` for the person (D11 `end`).
+5. **D32 → `revive_and_move_through_delivery`.** Gaps: R2 composes D32's `Phases` over D11, D5 and
+   D26 and serves `sessions.rest` and `sessions.revive`. The `launch_inputs` step is owed, because no
+   card names where a session's launch inputs are kept; lean: D11's record names its launch folder,
+   which R2's launcher writes today. A move's words go through D5 as a delivery (KI-C), which `wear`
+   does not do; lean: `sessions.move` calls `wear`, then delivers the move's words through D5.
+6. **D34 (with D32) → `handover_mid_turn` and the real-process lane.** Gaps: the `logged` step needs
+   slice 4's log read. `Daemon`'s drop must let the writer go before a newcomer opens it: `run` now
+   awaits its tasks, a plain drop does not.
+7. **D21 and D29 → `end_frees_everything`.** Gap: no C2 procedure reads a session's board fills and
+   given files, so the `holdings` step is owed. Options: (a) `sessions.show` answers its holdings;
+   (b) the step counts fills on the board stream and files through D29's list. Lean (a). Also, no
+   card says which remote a spawn checks out (the scenario expects a worktree); lean: the scarf's
+   repository setting (D13), so this slice may take slice 9's D13 first.
+8. **D30 (with a test scarf) → `cancel_table`.** Gap: the `hold`, `cancel` and `settled` steps need
+   a scarf whose hooks hold until cancelled. Lean: C9's harness compiles one into its parts beside
+   the tracer's, never into `catalog`.
+9. **D13, D14, D20, D24, D33 and boards' `saveFilter`/`filter` → `c2_round_trip`.** Gaps: none of
+   their procedures is registered on R2's server. D33's `Workflows::new` needs a `Wear`
+   (`Fn(&Caller) -> Result<Cx, Refusal>`), which only D3's runtime can build; smallest fix:
+   `Runtime::wear(&Caller)`. `SERVED` lists each fixture's procedure as it is registered.
+
+Across slices: D11's `Refused` becomes C2's `Refusal` in two places (R2's launcher and D20's
+gardens), and the two differ; smallest fix, `impl From<Refused> for Refusal` in tend-sessions.
+`Verb::Start { once: Some(_) }` stays refused until D11 keeps the key, which its card has and its
+code does not.
+
+## Wiring slice 1: D11 wired into R2, `tools_follow_a_move` armed (2026-11-01)
+
+**Wired.** R2 composes D11 on D1's writer, D6 (`Models` on an empty setup and catalog) and D15
+(`<data_dir>/worktrees` on the parts' repo), and spawns `follow()`. D11 is the roster and session
+lookup that D19, D23, D26, D27, D28 and the runtime read. `Verb::Start` without a key goes to D11's
+spawn as a `SpawnSpec` with the caller as `by`; `Verb::End` goes to `cancel`. `Words::told` is
+D11's `brief(id)` and D5's new `Turns::person_lines()`. `src/sessions.rs` stays as R2's launcher
+beside D11 (the plan, credential, `Turns` and board), marked `shortcut:`. New: D11 `wear`, D5
+`person_lines`, R2 serving `sessions.move` and `sessions.await` (`alive`), and `Parts` carrying the
+terminal (zellij in the binary, C6's fake in C9) instead of one scarf for all. Tests first: D11's
+`a_live_session_wears_the_scarf_it_moves_to_in_the_roster_at_once_and_an_ended_one_moves_nowhere`,
+D5's
+`the_persons_lines_read_whole_oldest_first_each_with_the_agent_message_it_answered_and_never_mail`,
+R2's
+`a_session_wears_its_stations_scarf_a_move_changes_what_it_calls_as_and_no_session_wears_a_scarf_not_compiled_in`.
+Cards: D5 and D11 name `person_lines` and `wear`; R2's names the station's scarf and the move.
+
+**C9.** `WIRED` gains D6, D11 and D15. `tools_follow_a_move` is armed and passes; `tracer` spawns on
+the tracer's station; `MOVED_TO` is the tracer's station; the `tools` and `call` steps call as the
+session. C9's card bullet "Unarmed until D19 lands" is now stale; no card line was added to C9.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (0 failed, 12 ignored), boundaries,
+leaks, scarf-diff and edge-tests origin/main, traceability D5 D11 D15 D6 and the workspace run. All
+pass. Acceptance: `tracer` and `tools_follow_a_move` armed and passing; nine wait.

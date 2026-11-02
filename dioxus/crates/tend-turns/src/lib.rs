@@ -8,7 +8,7 @@
 mod assembler;
 mod conversation;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -17,7 +17,8 @@ use futures::channel::{mpsc, oneshot};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{BoxFuture, Hand, LaunchRefusal, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent, TurnEvents, World};
-use tend_wire::r#gen::types::ConversationTranscriptRow;
+use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationTranscriptRow};
+use tend_world::At;
 use tokio::sync::mpsc::{UnboundedSender, WeakUnboundedSender, unbounded_channel};
 
 pub use assembler::assemble;
@@ -119,11 +120,33 @@ pub struct TranscriptPage {
     pub draft: Option<String>,
 }
 
+/// One line the person said, whole, with the agent message it answered when one came between it
+/// and the line before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonLine {
+    pub line: String,
+    pub answered: Option<String>,
+    pub at: At,
+}
+
 /// What every handle on a conversation reads without asking its task.
 #[derive(Default)]
 struct Transcript {
     rows: Vec<Row>,
     draft: Option<String>,
+    /// The person's words whole, by row, where the row shows only their preview.
+    /// shortcut: kept in memory, so a long line of a conversation read back from disk reads as its
+    /// preview, until a row keeps where its whole words are attached.
+    whole: BTreeMap<usize, String>,
+}
+
+/// A row's text parts, joined.
+fn text(row: &Row) -> String {
+    let texts = row.item.parts.iter().filter_map(|part| match part {
+        ConversationPart::Text { text } => Some(text.as_str()),
+        _ => None,
+    });
+    texts.collect::<Vec<_>>().join("\n")
 }
 
 type Listener = mpsc::UnboundedSender<(SessionId, TurnEvent)>;
@@ -257,5 +280,26 @@ impl Turns {
             Cursor::After(row) => (row.saturating_add(1).min(total), row.saturating_add(1).saturating_add(PAGE).min(total)),
         };
         TranscriptPage { rows: transcript.rows[from..to].to_vec(), older: from > 0, newer: to < total, draft: transcript.draft.clone() }
+    }
+
+    /// Each line the person said, oldest first, for C5's `Words`: mail, agent text and notes are
+    /// never a line.
+    pub fn person_lines(&self) -> Vec<PersonLine> {
+        let transcript = lock(&self.transcript);
+        let mut lines = Vec::new();
+        let mut answered: Option<&Row> = None;
+        for (n, row) in transcript.rows.iter().enumerate() {
+            match row.item.role {
+                ConversationItemRole::Agent if row.item.parts.iter().any(|part| matches!(part, ConversationPart::Text { .. })) => answered = Some(row),
+                ConversationItemRole::User if row.said.is_none() => {
+                    if let Some(at) = row.item.at.as_deref().and_then(|at| at.parse().ok()) {
+                        let line = transcript.whole.get(&n).cloned().unwrap_or_else(|| text(row));
+                        lines.push(PersonLine { line, answered: answered.take().map(text), at });
+                    }
+                }
+                _ => {}
+            }
+        }
+        lines
     }
 }

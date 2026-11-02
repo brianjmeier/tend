@@ -406,6 +406,20 @@ impl Sessions {
         .await
     }
 
+    /// Moves a live session to `scarf` in its garden: what it wears from the next read of the
+    /// roster, so its tool list and every call it makes after are that scarf's.
+    pub async fn wear(&self, id: &SessionId, scarf: ScarfId) -> Result<(), Refused> {
+        self.write(|doc| {
+            let Some(mut record) = live(doc, id)? else {
+                return Err(if has_ended(doc, id) { Refused::Ended(id.clone()) } else { Refused::NoSession(SessionRef::from(id)) });
+            };
+            record.scarf = scarf;
+            doc.put(kept::live(id)?, record)?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Moves the session by `event` from the state it was in at `read` (its `version`), through
     /// `TABLE`, in one compare-and-swap; a refusal changes nothing.
     pub async fn apply(&self, id: &SessionId, read: u64, event: Event) -> Result<SessionState, Refused> {

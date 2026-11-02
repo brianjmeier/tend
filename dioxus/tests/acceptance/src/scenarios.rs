@@ -7,7 +7,6 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::json;
-use tend_client::McpPosted;
 use tend_programs::record::Traffic;
 use tend_programs::{Delivery, LaunchPlan, Mode, Program, ProgramEvent, Resume, Step};
 use tend_repo::{Remote, Repo};
@@ -196,8 +195,9 @@ fn c2_round_trip<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     .boxed()
 }
 
-/// The station a scenario moves a session to, away from `builder`.
-const MOVED_TO: &str = "reviewer";
+/// The station a scenario moves a session to, away from `builder`: the tracer's, whose one tool runs
+/// on any input, so a call made after the move answers as it is judged.
+const MOVED_TO: &str = "tracer";
 
 pub const TOOLS_FOLLOW_A_MOVE: Scenario =
     Scenario { name: "tools_follow_a_move", groups: &[KiGroup("4")], needs: &[ModuleId("D11"), ModuleId("D19"), ModuleId("D2")], run: tools_follow_a_move };
@@ -354,7 +354,7 @@ const ECHO: &str = "tracer_echo";
 fn tracer<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     async move {
         let person = d.client(0);
-        let session = steps::spawn(&person, "tracer").await;
+        let session = steps::spawn_on(&person, "tracer", "tracer").await;
         let mut board = person.board().await.unwrap_or_else(|error| panic!("the board stream: {error}"));
         let shown = board.next().await.unwrap_or_else(|error| panic!("the board stream: {error}"));
         let listed = shown.into_iter().flat_map(|board| &board.stations).flat_map(|station| &station.sessions).any(|shown| shown.id == session.as_str());
@@ -369,12 +369,12 @@ fn tracer<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
 
         let launched = d.program(0).launches();
         let [plan] = launched.as_slice() else { panic!("one session, one launch: {launched:?}") };
-        let agent = as_agent(plan);
-        let listed = mcp(&agent, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
+        let agent = steps::as_agent(plan);
+        let listed = steps::mcp(&agent, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
         let names: Vec<&str> = listed["result"]["tools"].as_array().into_iter().flatten().filter_map(|tool| tool["name"].as_str()).collect();
         assert_eq!(names, [ECHO], "the session is served the tracer's tool");
         let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": ECHO, "arguments": { "said": "ping" } } });
-        let answer = mcp(&agent, called).await;
+        let answer = steps::mcp(&agent, called).await;
         let text = answer["result"]["content"][0]["text"].as_str().unwrap_or_default();
         assert_eq!(answer["result"]["isError"], json!(false), "the call is admitted, allowed and run: {answer}");
         assert!(text.contains("ping"), "the tool's answer comes back to the agent: {answer}");
@@ -394,21 +394,6 @@ async fn transcript_once(person: &tend_client::Client, s: &SessionId, shows: imp
         rows = steps::transcript(person, s).await;
     }
     panic!("{s}'s transcript never showed what the scenario waits for: {rows:?}")
-}
-
-/// The client the session's helper holds: on the socket and with the credential its launch hands it.
-fn as_agent(plan: &LaunchPlan) -> tend_client::Client {
-    let socket = plan.mcp.args.iter().skip_while(|arg| *arg != "--socket").nth(1).unwrap_or_else(|| panic!("the helper names no socket: {plan:?}"));
-    let credential = plan.mcp.env.get("TEND_SESSION_TOKEN").unwrap_or_else(|| panic!("the launch hands the helper no credential: {plan:?}"));
-    tend_client::Client::for_session(socket, credential).unwrap_or_else(|error| panic!("{error}"))
-}
-
-/// One MCP message, as the helper relays it, and the daemon's answer.
-async fn mcp(agent: &tend_client::Client, message: serde_json::Value) -> serde_json::Value {
-    match agent.mcp(&message.to_string()).await {
-        Ok(McpPosted::Answer(answer)) => serde_json::from_str(&answer).unwrap_or_else(|error| panic!("{answer}: {error}")),
-        posted => panic!("{message} was not answered: {posted:?}"),
-    }
 }
 
 /// The named scenarios, in the order of the card.

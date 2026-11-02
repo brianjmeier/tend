@@ -9,8 +9,10 @@
 //! machines open to this one, D16 keeps the `Links` every reader of another machine gets and serves
 //! this machine's memory floor, D17 serves `gateway.*` and `devices.*`, D23 runs the monitors a
 //! session adds, D26 takes every mail a tool or rule sends and the home mail other machines forward,
-//! D27 keeps the asks a tool or rule raises and serves this machine's open ones to the others, and
-//! `catalog` lists every compiled toolset and scarf.
+//! D27 keeps the asks a tool or rule raises and serves this machine's open ones to the others, D11
+//! keeps every session's record (on D1's writer, D6's routes and D15's worktrees) and is the roster
+//! and session lookup every reader gets, with its starts, ends, moves and briefs, and `catalog`
+//! lists every compiled toolset and scarf.
 
 mod catalog;
 mod far;
@@ -30,6 +32,7 @@ use tend_gate::Gate;
 use tend_link::FarEnds;
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
+use tend_models::{Catalog, Catalogs, Models, Setup};
 use tend_monitors::Monitors;
 use tend_phone::{DeviceId, Gateway};
 use tend_programs::Program;
@@ -37,19 +40,22 @@ use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{
-    Answer, Caller, Checker, Done, GatedCall, Hand, McpTools, MonitorId, MonitorSpec, Roster, Scarf, SessionId, SessionLookup, Told, ToolId, ToolListing,
-    Toolset, Verb, Verbs, Verdict, Words,
+    Answer, Caller, Checker, Done, GatedCall, Hand, McpTools, MonitorId, MonitorSpec, Roster, Scarf, SessionId, SessionLookup, ToolId, ToolListing, Toolset,
+    Verb, Verbs, Verdict,
 };
 use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
+use tend_terminal::Terminal;
+use tend_turns::Conversations;
 use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem};
 use tend_wire::r#gen::{devices, gateway, memory, permissions, sessions as wire};
 use tend_wire::next::{Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits};
+use tend_worktrees::{Root, Worktrees};
 use tend_world::{Files, Install, MachineId, World};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::sessions::Sessions;
+use crate::sessions::{NoSwitch, Sessions};
 
 /// What a daemon is composed on besides its world and install: the binary hands the real ones
 /// (and the tracer's stand-ins), C9's harness hands fakes.
@@ -61,11 +67,12 @@ pub struct Parts {
     pub program: Arc<dyn Program>,
     /// The helper inside the app bundle, by absolute path: every launch's MCP server and hook.
     pub helper: PathBuf,
-    /// What every session wears and where it sits.
-    /// shortcut: one scarf and garden for all, until D11 records each session's own.
-    pub scarf: ScarfId,
+    /// Where every session sits; each wears the scarf of the station it is spawned on.
+    /// shortcut: one garden for all, until a station names its garden.
     pub garden: GardenId,
     pub repo: Arc<dyn Repo>,
+    /// The terminal host every session's pane runs under: zellij, or C6's fake.
+    pub terminal: Arc<dyn Terminal>,
     pub toolsets: Vec<Toolset>,
     pub scarves: Vec<Scarf>,
     /// The scarf whose rules answer the gate's judge events; none while no scarf judges.
@@ -95,6 +102,10 @@ pub enum ComposeFault {
     State(OpenRefusal),
     #[error("the lanes other machines open: {0}")]
     Lanes(std::io::Error),
+    #[error("the models' record: {0}")]
+    Models(std::io::Error),
+    #[error("the worktree root: {0}")]
+    Worktrees(String),
 }
 
 /// Where the daemon on `install` keeps the credential the person's app sends: a file only the
@@ -119,11 +130,13 @@ pub struct Daemon {
     serving: JoinHandle<Result<(), ServeFault>>,
     /// D10's far end: every lane another machine opened, let go of when this ends.
     far: JoinHandle<()>,
+    /// D11 following every conversation's turns.
+    following: JoinHandle<()>,
     files: Arc<dyn Files>,
     credential: PathBuf,
-    /// The state document's one writer: its lock is the daemon's while it runs.
-    /// shortcut: held, not read, until D11 and D13 keep their records through it.
-    _state: Writer,
+    /// The state document's one writer, which D11 keeps its records through: its lock is the
+    /// daemon's while it runs.
+    _state: Arc<Writer>,
 }
 
 impl Daemon {
@@ -141,6 +154,9 @@ impl Daemon {
         };
         self.serving.abort();
         self.far.abort();
+        self.following.abort();
+        // The tasks hold D11, which holds the writer: each is dropped before the writer's lock is let go.
+        let _ = tokio::join!(&mut self.serving, &mut self.far, &mut self.following);
         let removed = self.files.remove(&self.credential).await.map_err(ComposeFault::Credential);
         served.and(removed)
     }
@@ -150,6 +166,7 @@ impl Drop for Daemon {
     fn drop(&mut self) {
         self.serving.abort();
         self.far.abort();
+        self.following.abort();
     }
 }
 
@@ -161,13 +178,20 @@ impl Drop for Daemon {
 /// cannot be written, or the socket cannot be bound.
 pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon, ComposeFault> {
     let (state, _doc) = Writer::open(&install.state_dir(), &w).await.map_err(ComposeFault::State)?;
+    let state = Arc::new(state);
     let app = w.ids.mint().to_string();
     let credential = app_credential(&install);
     w.files.write_private(&credential, app.clone().into()).await.map_err(ComposeFault::Credential)?;
     let files = w.files.clone();
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
-    let sessions = Sessions::new(w.clone(), &install, &parts);
-    let roster = sessions.watch();
+    let (conversations, records) = records(&w, &install, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), state.clone()).await?;
+    let records = Arc::new(records);
+    let following = {
+        let records = records.clone();
+        tokio::spawn(async move { records.follow().await })
+    };
+    let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone());
+    let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
     let gate = Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone());
     let admit = Admission::new(roster.clone(), book.clone());
@@ -177,13 +201,13 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     // shortcut: no machine is added, so every session mails as hosted here, until the person's
     // machines and their `Pipe`s (P7) reach R2.
     let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to, watch::channel(None).1));
-    let mail = Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links.clone(), w.clone()));
+    let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
     // shortcut: no code Tendy runs yet (D24), so none raises an ask and an answer D27 hands a code
     // Tendy's rules goes nowhere, until R2 wires D24 and hands this receiver on as `Event::Answered`.
     let (tendies, _answered) = mpsc::unbounded_channel();
-    let asks = Arc::new(Asks::new(sessions.clone(), sessions.conversations(), links, tendies, w.clone()));
+    let asks = Arc::new(Asks::new(records.clone(), conversations, links, tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
-    let monitors = Arc::new(Monitors::new(sessions.clone(), tools.clone(), mail.clone(), w.clone()));
+    let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), w.clone()));
     // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
     // pairs and lists phones but no phone reaches `door`.
     let phones = Gateway::new(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app: app.clone() }, install.ports.gateway);
@@ -191,10 +215,10 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let ports = Ports {
         admit: Arc::new(admit),
         judge: Arc::new(gate),
-        sessions: sessions.clone(),
+        sessions: records.clone(),
         repo: parts.repo,
-        verbs: Arc::new(ComposedVerbs { mail: mail.clone(), asks: asks.clone(), monitors, w: w.clone() }),
-        words: Arc::new(Untold),
+        verbs: Arc::new(ComposedVerbs { sessions: sessions.clone(), mail: mail.clone(), asks: asks.clone(), monitors, w: w.clone() }),
+        words: sessions.clone(),
     };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
     let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), rules, ports);
@@ -224,6 +248,13 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     });
     let s = sessions.clone();
     server.handle::<wire::Transcript>(move |input| futures::future::ready(s.transcript(&input)));
+    let s = sessions.clone();
+    server.handle::<wire::Move>(move |input| {
+        let s = s.clone();
+        async move { s.move_to(input).await }
+    });
+    let s = sessions.clone();
+    server.handle::<wire::Await>(move |input| futures::future::ready(s.awaited(&input)));
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
     });
@@ -245,7 +276,46 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     // shortcut: the lanes are the home machine's, until D16 names the machine that starts this daemon.
     let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(far::Forwarded { sessions, mail, asks })));
-    Ok(Daemon { serving: tokio::spawn(serving), far, files, credential, _state: state })
+    Ok(Daemon { serving: tokio::spawn(serving), far, following, files, credential, _state: state })
+}
+
+/// This install's conversations (D5), and D11 following their turns: its records in the state
+/// document `state`, its routes from D6 and its worktrees from D15 in the install's data folder, its
+/// panes on `terminal`. It takes the parts it reads, not `Parts`, whose lanes are not `Sync`.
+pub(crate) async fn records(
+    w: &World,
+    install: &Install,
+    machine: MachineId,
+    repo: Arc<dyn Repo>,
+    terminal: Arc<dyn Terminal>,
+    state: Arc<Writer>,
+) -> Result<(Conversations, tend_sessions::Sessions), ComposeFault> {
+    let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), Arc::new(NoSwitch));
+    // shortcut: Home's routing setup is empty, so a start that names its program runs on its own
+    // credential, and the catalog lists no models, until D13 holds Home's settings and Pi's
+    // catalog is read.
+    let models = Models::open(w.clone(), install.data_dir.join("models.json"), Setup::default(), Arc::new(NoCatalog));
+    let models = models.await.map_err(ComposeFault::Models)?;
+    let root = Root::parse(&install.data_dir.join("worktrees")).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
+    let records = tend_sessions::Sessions::new(tend_sessions::Parts {
+        world: w.clone(),
+        writer: state,
+        machine,
+        worktrees: Arc::new(Worktrees::new(repo, root)),
+        models: Arc::new(models),
+        terminal,
+        turns: Arc::new(conversations.clone()),
+    });
+    Ok((conversations, records))
+}
+
+/// Pi's model catalog, which no read fills yet.
+struct NoCatalog;
+
+impl Catalogs for NoCatalog {
+    fn read(&self) -> BoxFuture<'_, Result<Catalog, String>> {
+        futures::future::ready(Ok(Catalog::default())).boxed()
+    }
 }
 
 /// D17's procedures, each answered with the gateway as it is after the press.
@@ -270,7 +340,7 @@ fn serve_phones(server: &mut Server, phones: &Gateway) {
     server.handle::<gateway::Rekey>(move |_| futures::future::ready(Ok(g.rekey())));
 }
 
-fn unwired(what: &str) -> Refusal {
+pub(crate) fn unwired(what: &str) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why: format!("not wired yet: {what}") }
 }
 
@@ -341,10 +411,11 @@ impl McpTools for SessionTools {
     }
 }
 
-/// Each verb handed to the module that owns it, as the caller's hand: mail to D26, asks and their
-/// withdrawals to D27, and a session's monitors added, listed and removed to D23. The rest wait on
-/// their owners: hand-offs (D20), starts and ends (D11) and draws (D21).
+/// Each verb handed to the module that owns it, as the caller's hand: starts and ends to D11, mail
+/// to D26, asks and their withdrawals to D27, and a session's monitors added, listed and removed to
+/// D23. The rest wait on their owners: hand-offs (D20) and draws (D21).
 struct ComposedVerbs {
+    sessions: Arc<Sessions>,
     mail: Arc<Mail>,
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
@@ -395,9 +466,10 @@ impl Verbs for ComposedVerbs {
             Verb::Withdraw { ask, why } => return futures::future::ready(self.asks.withdraw(&ask, why, &caller.who)).boxed(),
             Verb::Monitor(m) => return self.monitor(caller, m).boxed(),
             Verb::Unmonitor { monitor } => return futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
+            Verb::Start { scarf, brief, once: None } => return self.sessions.start(caller, scarf, brief).boxed(),
+            Verb::End { session, why } => return async move { self.sessions.end(caller, &session, why).await }.boxed(),
             Verb::HandOff { .. } => "a hand-off waits on D20",
-            Verb::Start { .. } => "a start waits on D11",
-            Verb::End { .. } => "an end waits on D11",
+            Verb::Start { once: Some(_), .. } => "a start under a key waits on D11 keeping its key",
             Verb::Draw { .. } => "a draw waits on D21",
         };
         futures::future::ready(Answer::Refused(unwired(owner))).boxed()
@@ -412,28 +484,25 @@ impl Verbs for ComposedVerbs {
     }
 }
 
-/// What a session was told: the brief its record keeps (D11) and the person's lines in its
-/// conversation (D5), which R2 does not compose yet.
-struct Untold;
-
-impl Words for Untold {
-    fn told(&self, _session: &SessionId) -> BoxFuture<'_, Result<Told, Refusal>> {
-        futures::future::ready(Err(unwired("what a session was told waits on D11 and D5"))).boxed()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use tend_programs::{Capabilities, FakeProgram};
     use tend_repo::FakeRepo;
+    use tend_terminal::FakeTerminal;
 
     use super::*;
 
     fn parts(w: &World, far: TakeLanes) -> Parts {
-        let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone());
-        tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap()
+        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()));
+        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
+        tracer::parts("test", MachineId::parse("mac").unwrap(), program, PathBuf::from("/helper"), repo, terminal, far).unwrap()
+    }
+
+    /// A folder for an install, named without a dot: D15's worktree root under it has no dot-folder.
+    fn folder() -> tempfile::TempDir {
+        tempfile::Builder::new().prefix("tend-").tempdir().unwrap()
     }
 
     fn no_lanes() -> TakeLanes {
@@ -442,7 +511,7 @@ mod tests {
 
     #[tokio::test]
     async fn each_start_writes_a_fresh_app_credential_and_a_stop_removes_it() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = folder();
         let fake = World::fake();
         let install = Install::under(dir.path());
         let compose_once = || compose(fake.world.clone(), install.clone(), parts(&fake.world, no_lanes()));
@@ -461,7 +530,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_second_daemon_on_a_running_install_is_refused_and_leaves_the_first_ones_credential() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = folder();
         let fake = World::fake();
         let install = Install::under(dir.path());
         let compose_once = |far: TakeLanes| compose(fake.world.clone(), install.clone(), parts(&fake.world, far));
@@ -490,21 +559,26 @@ mod tests {
     }
 
     impl Composed {
-        fn new() -> Composed {
-            let dir = tempfile::tempdir().unwrap();
+        async fn new() -> Composed {
+            let dir = folder();
             let fake = World::fake();
-            let parts = parts(&fake.world, no_lanes());
-            let sessions = Sessions::new(fake.world.clone(), &Install::under(dir.path()), &parts);
-            let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let w = fake.world.clone();
-            let mail = Arc::new(Mail::new(sessions.clone(), sessions.conversations(), links.clone(), w.clone()));
-            let asks = Arc::new(Asks::new(sessions.clone(), sessions.conversations(), links, mpsc::unbounded_channel().0, w.clone()));
-            let monitors = Arc::new(Monitors::new(sessions.clone(), Arc::new(LateTools::default()), mail.clone(), w.clone()));
-            Composed { _dir: dir, fake, parts, sessions, verbs: ComposedVerbs { mail, asks, monitors, w } }
+            let parts = parts(&w, no_lanes());
+            let install = Install::under(dir.path());
+            let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
+            let held = records(&w, &install, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), Arc::new(state));
+            let (conversations, records) = held.await.unwrap();
+            let records = Arc::new(records);
+            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone());
+            let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
+            let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
+            let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
+            let monitors = Arc::new(Monitors::new(records, Arc::new(LateTools::default()), mail.clone(), w.clone()));
+            Composed { _dir: dir, fake, parts, sessions: sessions.clone(), verbs: ComposedVerbs { sessions, mail, asks, monitors, w } }
         }
 
         fn caller(&self, who: Hand) -> Caller {
-            Caller { who, scarf: self.parts.scarf.clone(), garden: self.parts.garden.clone() }
+            Caller { who, scarf: ScarfId::from_static("builder"), garden: self.parts.garden.clone() }
         }
 
         async fn spawn(&self, name: &str) -> SessionId {
@@ -561,7 +635,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_tool_or_rule_mailing_an_address_no_session_holds_hears_d26_refuse_it_as_unknown() {
-        let r2 = Composed::new();
+        let r2 = Composed::new().await;
         let caller = r2.caller(Hand::Session(SessionId::parse("sender").unwrap()));
 
         let mailed = r2.verbs.act(&caller, Verb::Mail { to: SessionId::parse("nobody").unwrap(), body: "the webhook is ready".to_owned() }).await;
@@ -571,7 +645,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_ask_a_tool_or_rule_raises_reaches_d27_waits_on_the_person_and_only_its_asker_withdraws_it() {
-        let r2 = Composed::new();
+        let r2 = Composed::new().await;
         let asker = r2.spawn("asker").await;
         let ask = r2.ask("ask-refunds", &asker);
         let (mine, other) = (r2.caller(Hand::Session(asker.clone())), r2.caller(Hand::Session(SessionId::parse("bystander").unwrap())));
@@ -595,7 +669,7 @@ mod tests {
     // traces: D27 keep "the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held"
     #[tokio::test]
     async fn an_ask_r2_raises_is_its_callers_under_an_id_the_daemon_mints_whatever_the_ask_names() {
-        let r2 = Composed::new();
+        let r2 = Composed::new().await;
         let (asker, other) = (r2.spawn("asker").await, r2.spawn("other").await);
         let (mine, theirs) = (r2.caller(Hand::Session(asker.clone())), r2.caller(Hand::Session(other.clone())));
         r2.verbs.act(&mine, Verb::Ask(r2.ask("ask-refunds", &asker))).await;
@@ -612,7 +686,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_sessions_monitor_reaches_d23_is_listed_as_its_own_and_only_it_removes_it() {
-        let r2 = Composed::new();
+        let r2 = Composed::new().await;
         let (owner, other) = (r2.spawn("owner").await, r2.spawn("other").await);
         let (mine, theirs) = (r2.caller(Hand::Session(owner.clone())), r2.caller(Hand::Session(other)));
         let spec = MonitorSpec {
@@ -639,7 +713,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_monitor_whose_owner_no_session_is_refused_and_a_code_tendys_waits_on_d24() {
-        let r2 = Composed::new();
+        let r2 = Composed::new().await;
         let woken = r2.spawn("woken").await;
         let spec =
             MonitorSpec { when: tend_sdk::When::Every(std::time::Duration::from_mins(5)), then: tend_sdk::Then::Wake { to: woken, body: "check".to_owned() } };

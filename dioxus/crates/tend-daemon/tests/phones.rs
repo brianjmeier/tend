@@ -19,13 +19,13 @@ struct Home {
 }
 
 async fn home() -> Home {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
     let fake = World::fake();
     let install = Install::under(dir.path());
     let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
-    let parts =
-        tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap();
+    let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(tend_terminal::FakeTerminal::default()));
+    let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), repo, terminal, far).unwrap();
     let daemon = compose(fake.world.clone(), install.clone(), parts).await.unwrap();
     let app = fake.world.files.read(&app_credential(&install)).await.unwrap();
     let person = Client::for_app(install.socket.clone(), &String::from_utf8_lossy(&app)).unwrap();

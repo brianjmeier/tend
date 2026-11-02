@@ -587,6 +587,23 @@ async fn a_revive_returns_a_session_the_daemon_stopped_to_the_state_it_was_stopp
     assert_eq!((bench.view(&handed).stopped_from, bench.view(&handed).handed_to), (None, Some(RoleName::parse("reviewer").unwrap())));
 }
 
+#[tokio::test]
+async fn a_live_session_wears_the_scarf_it_moves_to_in_the_roster_at_once_and_an_ended_one_moves_nowhere() {
+    let bench = Bench::new().await;
+    let (moved, ended) = (bench.spawn(coder("move")).await, bench.spawn(coder("go")).await);
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+
+    let worn = bench.sessions.wear(&moved, scarf("reviewer")).await;
+    let after_end = bench.sessions.wear(&ended, scarf("reviewer")).await;
+    let nobody = bench.sessions.wear(&SessionId::parse("s-nobody").unwrap(), scarf("reviewer")).await;
+
+    assert_eq!(worn, Ok(()));
+    assert_eq!(bench.sessions.find(&SessionRef::from(&moved)).map(|entry| (entry.scarf, entry.garden)), Some((scarf("reviewer"), garden("home"))));
+    assert_eq!(after_end, Err(Refused::Ended(ended.clone())));
+    assert_eq!(bench.view(&ended).scarf, scarf("coder"));
+    assert!(matches!(nobody, Err(Refused::NoSession(_))), "{nobody:?}");
+}
+
 // traces: D11 not "KI-24: four reclamation paths and per-station sweeps after the fact"
 #[tokio::test]
 async fn an_orphan_worktree_is_freed_by_the_one_sweep_and_a_live_sessions_is_kept() {

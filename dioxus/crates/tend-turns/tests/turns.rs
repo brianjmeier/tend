@@ -1228,3 +1228,23 @@ async fn a_switch_that_lands_while_the_prior_program_runs_a_turn_of_its_own_puts
     assert_eq!(turns.deliver(person("carry on")).await, Delivered::Started);
     assert_eq!(next.deliveries().iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["carry on"]);
 }
+
+#[tokio::test]
+async fn the_persons_lines_read_whole_oldest_first_each_with_the_agent_message_it_answered_and_never_mail() {
+    let b = bench();
+    let program = b.program(Capabilities::default());
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    let long = format!("the ledger {}", "x".repeat(1 << 20));
+
+    program.play(vec![Step::Say("Which ledger?".to_owned())]);
+    turns.deliver(person("refund the order")).await;
+    settle().await;
+    turns.deliver(said("the webhook is ready", mail_from(), When::Queue)).await;
+    settle().await;
+    turns.deliver(person(&long)).await;
+    settle().await;
+
+    let at = tend_world::Clock::wall(&b.fake.clock);
+    let lines: Vec<_> = turns.person_lines().into_iter().map(|line| (line.line, line.answered, line.at)).collect();
+    assert_eq!(lines, [("refund the order".to_owned(), None, at), (long, Some("Which ledger?".to_owned()), at)]);
+}

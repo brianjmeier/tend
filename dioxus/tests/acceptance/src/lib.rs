@@ -132,7 +132,8 @@ impl Daemons<'_> {
     }
 
     fn on<'h>(h: &'h dyn Harness, machines: &[&str]) -> Daemons<'h> {
-        let sockets = tempfile::tempdir().unwrap_or_else(|error| panic!("a folder for the daemons' sockets: {error}"));
+        // Named without a dot, so no install path has a dot-folder segment D15's worktree root refuses.
+        let sockets = tempfile::Builder::new().prefix("tend-").tempdir().unwrap_or_else(|error| panic!("a folder for the daemons' sockets: {error}"));
         let clock = ManualClock::starting_at(FakeWorld::START);
         let ids = Arc::new(SeqIds::default());
         let random = Arc::new(SeededRandom::new(0));

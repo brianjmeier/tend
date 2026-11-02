@@ -8,7 +8,9 @@ use std::fmt::Display;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tend_client::Client;
+use serde_json::json;
+use tend_client::{Client, McpPosted};
+use tend_programs::LaunchPlan;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, types};
 use tend_wire::next::{Answer, SessionId};
@@ -193,13 +195,38 @@ pub async fn raise_ask(_d: &Daemons<'_>, _from: &SessionId, _question: &str) -> 
 }
 
 /// The tools `s`'s program is served now, by name, as its MCP client lists them.
-pub async fn tools(_d: &Daemons<'_>, _s: &SessionId) -> Vec<String> {
-    owed("tools", AGENT_CALL)
+pub async fn tools(d: &Daemons<'_>, s: &SessionId) -> Vec<String> {
+    let listed = mcp(&as_agent(&launch_of(d, s)), json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
+    listed["result"]["tools"].as_array().into_iter().flatten().filter_map(|tool| tool["name"].as_str().map(str::to_owned)).collect()
 }
 
-/// `s`'s agent calls `tool`, and hears the daemon's answer.
-pub async fn call(_d: &Daemons<'_>, _s: &SessionId, _tool: &str) -> Answer {
-    owed("call", AGENT_CALL)
+/// `s`'s agent calls `tool` with no input, and hears the daemon's answer.
+pub async fn call(d: &Daemons<'_>, s: &SessionId, tool: &str) -> Answer {
+    let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": {} } });
+    let answer = mcp(&as_agent(&launch_of(d, s)), called).await;
+    serde_json::from_value(answer["result"]["structuredContent"].clone()).unwrap_or_else(|error| panic!("{tool}'s answer is not an Answer: {answer}: {error}"))
+}
+
+/// The launch of `s` on daemon 0: the one whose conversation's folder is named for it.
+fn launch_of(d: &Daemons<'_>, s: &SessionId) -> LaunchPlan {
+    let launched = d.program(0).launches();
+    let named = launched.iter().find(|plan| plan.folder.file_name().is_some_and(|name| name == s.as_str()));
+    named.cloned().unwrap_or_else(|| panic!("no launch of {s}: {launched:?}"))
+}
+
+/// The client the session's helper holds: on the socket and with the credential its launch hands it.
+pub fn as_agent(plan: &LaunchPlan) -> Client {
+    let socket = plan.mcp.args.iter().skip_while(|arg| *arg != "--socket").nth(1).unwrap_or_else(|| panic!("the helper names no socket: {plan:?}"));
+    let credential = plan.mcp.env.get("TEND_SESSION_TOKEN").unwrap_or_else(|| panic!("the launch hands the helper no credential: {plan:?}"));
+    Client::for_session(socket, credential).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// One MCP message, as the helper relays it, and the daemon's answer.
+pub async fn mcp(agent: &Client, message: serde_json::Value) -> serde_json::Value {
+    match agent.mcp(&message.to_string()).await {
+        Ok(McpPosted::Answer(answer)) => serde_json::from_str(&answer).unwrap_or_else(|error| panic!("{answer}: {error}")),
+        posted => panic!("{message} was not answered: {posted:?}"),
+    }
 }
 
 /// The files on its daemon's machine a launch of `s` reads, which Tend writes before it launches.

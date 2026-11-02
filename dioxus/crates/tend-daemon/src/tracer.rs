@@ -1,6 +1,6 @@
 //! shortcut: the tracer's stand-ins for what later waves build: one tool that echoes its input
-//! (until `tools/*` land), the scarf and garden every session wears, which picks it (until D11
-//! records each session's own and `scarves/*` land), and a judging scarf whose rule allows every
+//! (until `tools/*` land), the `tracer` scarf a session spawned on the `tracer` station wears, which
+//! picks it, the garden every session sits in (until a station names its garden), and a judging scarf whose rule allows every
 //! call the gate asks about (until the runtime reads the person's settings, D13, so S17 finds its
 //! shared rules file: named today, S17 fails every gated call closed). The binary and C9's harness
 //! both compose on `parts`, so the tracer runs the same daemon either way.
@@ -15,6 +15,7 @@ use tend_programs::Program;
 use tend_repo::Repo;
 use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settle, Tool, ToolId, Toolset, ToolsetId};
 use tend_serve::BuildId;
+use tend_terminal::Terminal;
 use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
 
@@ -73,12 +74,20 @@ fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Ru
 }
 
 /// A daemon of `build` on `machine`, whose sessions run `program` with `helper` as their MCP server
-/// and hook, push through `repo`, and take the lanes other machines open with `far`; it holds the
-/// tracer's stand-ins beside every compiled toolset and scarf.
+/// and hook, push through `repo`, hold their panes on `terminal`, and take the lanes other machines
+/// open with `far`; it holds the tracer's stand-ins beside every compiled toolset and scarf.
 ///
 /// # Errors
 /// When `build` is not a build id; the tracer's own ids pass the id grammar.
-pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper: PathBuf, repo: Arc<dyn Repo>, far: TakeLanes) -> Result<Parts, IdError> {
+pub fn parts(
+    build: &str,
+    machine: MachineId,
+    program: Arc<dyn Program>,
+    helper: PathBuf,
+    repo: Arc<dyn Repo>,
+    terminal: Arc<dyn Terminal>,
+    far: TakeLanes,
+) -> Result<Parts, IdError> {
     let echo = ToolId::parse(ECHO)?;
     let tracer = ScarfId::parse("tracer")?;
     let gate = ScarfId::parse(GATE)?;
@@ -94,9 +103,9 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
         machine,
         program,
         helper,
-        scarf: tracer,
         garden: GardenId::parse("tracer")?,
         repo,
+        terminal,
         toolsets,
         scarves,
         judging: Some(gate),
