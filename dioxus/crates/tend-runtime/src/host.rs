@@ -17,6 +17,7 @@ use tend_sdk::{
     StoreFault, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
+use crate::automations::{Again, HeldWrites, Origin, Switch};
 use crate::checker::Checks;
 use crate::runs::{Live, Runs, lock};
 use crate::{Ports, RUN_DEADLINE, RuleTable, ToolTable};
@@ -25,13 +26,15 @@ pub(crate) struct Inner {
     pub(crate) world: World,
     tools: ToolTable,
     pub(crate) rules: RuleTable,
-    ports: Ports,
+    pub(crate) ports: Ports,
     pub(crate) runs: Runs,
     pub(crate) checks: Mutex<Checks>,
     // shortcut: stores live in memory and die with the daemon, so a toolset's is keyed by its place in the list; on the state document (D1) a toolset needs a name.
     stores: Mutex<BTreeMap<String, Arc<MemStore>>>,
     /// The person's settings as a garden sees them, once the daemon hands them over.
     pub(crate) chosen: OnceLock<Chosen>,
+    /// Whether Tend may act on its own, and the work it held while it may not.
+    pub(crate) automations: Arc<Switch>,
 }
 
 /// The person's settings (D13), as `garden` sees setting `id`.
@@ -53,7 +56,17 @@ fn who(hand: &Hand) -> &str {
 
 impl Inner {
     pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Inner {
-        Inner { world, tools, rules, ports, runs: Runs::default(), checks: Mutex::default(), stores: Mutex::default(), chosen: OnceLock::new() }
+        Inner {
+            world,
+            tools,
+            rules,
+            ports,
+            runs: Runs::default(),
+            checks: Mutex::default(),
+            stores: Mutex::default(),
+            chosen: OnceLock::new(),
+            automations: Arc::default(),
+        }
     }
 
     fn store(&self, scope: String) -> Arc<MemStore> {
@@ -64,19 +77,25 @@ impl Inner {
         self.store(format!("scarf:{scarf}"))
     }
 
-    /// The context `caller` acts in over `store`; inside `run`, its verbs are that run's steps.
-    pub(crate) fn cx(self: &Arc<Self>, caller: Caller, run: Option<Arc<Live>>, store: Arc<MemStore>) -> Cx {
-        Cx::new(Arc::new(RunHost { inner: self.clone(), run }), caller, self.world.clone(), store)
+    /// The context `caller` acts in over `store`, for `origin`; inside `run`, its verbs are that
+    /// run's steps. One of Tend's own writes out through HTTP that holds its writes while
+    /// automations are off.
+    pub(crate) fn cx(self: &Arc<Self>, caller: Caller, run: Option<Arc<Live>>, store: Arc<MemStore>, origin: Origin) -> Cx {
+        let mut world = self.world.clone();
+        if let Origin::Own(_) = origin {
+            world.http = Arc::new(HeldWrites { http: world.http.clone(), switch: self.automations.clone(), origin: origin.clone() });
+        }
+        Cx::new(Arc::new(RunHost { inner: self.clone(), run, origin }), caller, world, store)
     }
 
-    pub(crate) async fn call(self: &Arc<Self>, caller: Caller, tool: &ToolId, input: Value) -> Answer {
+    pub(crate) async fn call(self: &Arc<Self>, caller: Caller, tool: &ToolId, input: Value, origin: Origin) -> Answer {
         let what = format!("call of {tool} by {}", who(&caller.who));
         let panicked = |why| refused(RefusalKind::Unreachable, why);
-        let ran = self.runs.scoped(&self.world, what, None, panicked, |live| self.call_in(live, Call { caller, tool: tool.clone(), input })).await;
+        let ran = self.runs.scoped(&self.world, what, None, panicked, |live| self.call_in(live, Call { caller, tool: tool.clone(), input }, origin)).await;
         ran.unwrap_or_else(Answer::Refused)
     }
 
-    async fn call_in(self: &Arc<Self>, live: Arc<Live>, call: Call) -> Answer {
+    async fn call_in(self: &Arc<Self>, live: Arc<Live>, call: Call, origin: Origin) -> Answer {
         let admitted = match self.ports.admit.admit(&call) {
             Ok(admitted) => admitted,
             Err(refusal) => return Answer::Refused(refusal),
@@ -101,19 +120,20 @@ impl Inner {
             Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why, on: Waits::Gate }),
         };
         let store = self.store(format!("toolset:{set}"));
-        let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone()).for_call(store, allowed);
+        let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone(), origin).for_call(store, allowed);
         run_tool(tool.as_ref(), &cx, call.input).await
     }
 
     pub(crate) async fn emit(self: &Arc<Self>, to: &Caller, e: Event) -> Vec<(RuleId, Outcome)> {
         let rules = self.rules.waking(&to.scarf, e.kind());
+        let origin = Origin::of_run(to, &e);
         join_all(rules.into_iter().map(|rule| {
             let what = format!("rule {} of {} on {:?}", rule.id(), to.scarf, e.kind());
-            let (e, id) = (e.clone(), rule.id());
+            let (e, id, origin) = (e.clone(), rule.id(), origin.clone());
             async move {
                 let ran = self.runs.scoped(&self.world, what, Some(RUN_DEADLINE), Outcome::Crashed, |live| async move {
                     let store = self.scarf_store(&to.scarf);
-                    let (cx, _open) = self.cx(to.clone(), Some(live), store.clone()).for_run(store);
+                    let (cx, _open) = self.cx(to.clone(), Some(live), store.clone(), origin).for_run(store);
                     rule.run(&cx, e).await
                 });
                 (id, ran.await.unwrap_or_else(Outcome::Failed))
@@ -139,11 +159,12 @@ impl Inner {
     }
 }
 
-/// The host of one context: the runtime, and the run the context acts in, whose steps its verbs
-/// name.
+/// The host of one context: the runtime, the run the context acts in, whose steps its verbs
+/// name, and whom it acts for.
 struct RunHost {
     inner: Arc<Inner>,
     run: Option<Arc<Live>>,
+    origin: Origin,
 }
 
 impl RunHost {
@@ -155,7 +176,15 @@ impl RunHost {
         }
     }
 
+    /// Hands `verb` on as the step `name`. A start, hand-off or mail, which starts or wakes an
+    /// agent, is held while automations are off when this context acts on Tend's own.
     fn hand_on<'a>(&'a self, cx: &'a Cx, name: String, verb: Verb) -> BoxFuture<'a, Answer> {
+        if matches!(verb, Verb::Start { .. } | Verb::HandOff { .. } | Verb::Mail { .. }) {
+            let what = || format!("{}: {name}", who(&cx.caller().who));
+            if let Some(waits) = self.inner.automations.hold(&self.origin, what, || Some(Again::Act(cx.caller().clone(), verb.clone()))) {
+                return ready(Answer::Queued(waits)).boxed();
+            }
+        }
         self.stepped(name, self.inner.ports.verbs.act(cx.caller(), verb))
     }
 
@@ -191,6 +220,9 @@ impl RunHost {
         if p.to != own {
             return refused(RefusalKind::Denied, format!("{} may push only {}, never {}", who(&cx.caller().who), own.as_str(), p.to.as_str()));
         }
+        if let Some(waits) = self.inner.automations.hold(&self.origin, || format!("{}: pushing to {}", who(&cx.caller().who), p.to.as_str()), || None) {
+            return Answer::Queued(waits);
+        }
         match self.inner.ports.repo.push(&worktree, &p).await {
             Ok(()) => Answer::Done(Done::new("pushed", p.to.as_str())),
             Err(fault) => refused_by_repo(fault),
@@ -223,7 +255,7 @@ fn refused_by_repo(fault: RepoFault) -> Answer {
 
 impl Host for RunHost {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer> {
-        self.stepped(format!("calling {tool}"), self.inner.call(cx.caller().clone(), tool, input))
+        self.stepped(format!("calling {tool}"), self.inner.call(cx.caller().clone(), tool, input, self.origin.clone()))
     }
 
     fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {

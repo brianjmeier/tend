@@ -12,10 +12,12 @@ use serde_json::{Value, json};
 use tend_daemon::tracer;
 use tend_link::Pipe;
 use tend_sdk::testing::fixture;
-use tend_sdk::{Answer, Cx, Done, Event, EventKind, Gated, Hand, MonitorSpec, Outcome, Refusal, RefusalKind, Scarf, ScarfId, Settle, Then, ToolId, When};
+use tend_sdk::{
+    Answer, Brief, Cx, Done, Event, EventKind, Gated, Hand, MonitorSpec, Outcome, Refusal, RefusalKind, Scarf, ScarfId, Settle, Then, ToolId, When,
+};
 use tend_world::{Bytes, Install, World};
 
-use crate::steps::{HOLD, HOLDER};
+use crate::steps::{HOLD, HOLDER, REVIEW, REVIEWED, REVIEWS};
 use crate::{DaemonHandle, Fakes, Harness, ModuleId};
 
 pub const WIRED: &[ModuleId] = &[
@@ -176,5 +178,19 @@ fn hold_in(mut parts: tend_daemon::Parts) -> tend_daemon::Parts {
     parts.scarves.push(Scarf { code_only: true, ..fixture::scarf(HOLD, &[], rules) });
     parts.scarves.push(fixture::scarf(HOLDER, &picks, Vec::new()));
     parts.judging = Some(ScarfId::from_static(HOLD));
+    let review = fixture::rule("review", &[EventKind::Tick], |cx, _| {
+        async move {
+            let answer = cx.start_once("o/r#7", &ScarfId::from_static("tracer"), Brief::new(REVIEW)).await;
+            let said = match &answer {
+                Answer::Done(_) => "started".to_owned(),
+                Answer::Queued(waits) => waits.waits_for.clone(),
+                Answer::Refused(refusal) => refusal.why.clone(),
+            };
+            let _ = cx.world().files.write_atomic(Path::new(REVIEWED), Bytes::from(said)).await;
+            answer.into()
+        }
+        .boxed()
+    });
+    parts.scarves.push(Scarf { code_only: true, ..fixture::scarf(REVIEWS, &[], vec![review]) });
     parts
 }

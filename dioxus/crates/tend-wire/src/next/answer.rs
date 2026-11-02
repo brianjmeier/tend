@@ -83,7 +83,8 @@ pub struct Condition {
 
 /// What a queued answer waits on: the person's answer to the ask the daemon minted (its id is how
 /// the asker withdraws it), someone to hold a role, a session to be ready for mail, the same mail
-/// already being delivered, the gate's verdict, or whatever an authored tool or rule names.
+/// already being delivered, the gate's verdict, the person turning automations on (work Tend would
+/// do on its own, held while they are off), or whatever an authored tool or rule names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Waits {
@@ -92,6 +93,7 @@ pub enum Waits {
     Session,
     Delivery,
     Gate,
+    Automations,
     Authored,
 }
 

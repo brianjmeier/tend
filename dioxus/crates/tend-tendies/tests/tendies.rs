@@ -98,6 +98,7 @@ impl Bench {
             verbs: verbs.clone(),
         };
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
+        runtime.automate(tokio::sync::watch::channel(true).1);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let home = GardenId::parse("home").unwrap();
         let parts = Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), home, every: EVERY };

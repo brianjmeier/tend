@@ -538,6 +538,59 @@ async fn transcript_once(person: &tend_client::Client, s: &SessionId, shows: imp
     answered_once(|| steps::transcript(person, s), shows).await
 }
 
+pub const AUTOMATIONS_OFF_START_NOTHING: Scenario = Scenario {
+    name: "automations_off_start_nothing",
+    groups: &[],
+    needs: &[ModuleId("D3"), ModuleId("D13"), ModuleId("D24"), ModuleId("R2")],
+    run: automations_off_start_nothing,
+};
+
+/// How often a code Tendy ticks (R2's `every`).
+const TICKS_EVERY: Duration = Duration::from_secs(60);
+
+/// How many sessions were started on the stand-in's review brief.
+fn reviews(d: &Daemons<'_>) -> usize {
+    d.program(0).deliveries().iter().filter(|delivery| delivery.text.contains(steps::REVIEW)).count()
+}
+
+/// What the stand-in's last start answered, once it has ticked.
+async fn review_answered(d: &Daemons<'_>) -> Option<String> {
+    d.world(0).files.read(Path::new(steps::REVIEWED)).await.map(|said| String::from_utf8_lossy(&said).into_owned()).ok()
+}
+
+/// Brian's ruling (2026-11-02): automations stay off on the Rust daemon while the TS daemon reviews
+/// and fixes the same pull requests. A station that would start a review on each tick starts
+/// nothing while Home's switch is off, written down as off; turned on, the held review starts once.
+fn automations_off_start_nothing<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let listed = person.call::<next::SettingsList>(&NoInput {}).await.unwrap_or_else(|error| panic!("settings.list: {error}"));
+        let switch = listed.iter().find(|listed| listed.setting.id.as_str() == "automations.run").map(|listed| (listed.setting.value.clone(), listed.chosen));
+        assert_eq!(switch, Some((json!("off"), true)), "Settings shows the switch written down as off: {listed:?}");
+        steps::start_tendy(d, steps::REVIEWS).await;
+        // Each look passes a second on the clock, so the Tendy's tick comes, and reads its Tendies
+        // over the wire, so the daemon's tasks run between looks.
+        let looked = || async {
+            d.clock().advance(Duration::from_secs(1));
+            person.call::<next::TendiesList>(&NoInput {}).await.unwrap_or_else(|error| panic!("tendies.list: {error}"));
+            review_answered(d).await
+        };
+        let held = answered_once(looked, Option::is_some).await;
+        assert_eq!(held.as_deref(), Some("Automations are off"), "the tick that would review is held");
+        assert_eq!(reviews(d), 0, "while automations are off, it starts nothing");
+
+        steps::configure(&person, "automations", "run", json!("on")).await;
+        answered_once(looked, |said| said.as_deref() == Some("started")).await;
+        assert_eq!(reviews(d), 1, "turned on, the held review starts");
+        d.clock().advance(TICKS_EVERY);
+        for _ in 0..10 {
+            person.call::<next::TendiesList>(&NoInput {}).await.unwrap_or_else(|error| panic!("tendies.list: {error}"));
+        }
+        assert_eq!(reviews(d), 1, "once, however often it ticks again");
+    }
+    .boxed()
+}
+
 /// The named scenarios, in the order of the card.
 pub const ALL: &[&Scenario] = &[
     &STOP_DURING_MAIL_DELIVERY,
@@ -552,6 +605,7 @@ pub const ALL: &[&Scenario] = &[
     &MAIL_BOTH_WAYS_BETWEEN_MACHINES,
     &REVIVE_AND_MOVE_THROUGH_DELIVERY,
     &TRACER,
+    &AUTOMATIONS_OFF_START_NOTHING,
 ];
 
 /// The real-process lane's modules: R2's binary, the helper, boot and the handover.

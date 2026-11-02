@@ -5,7 +5,10 @@
 //! fills C5's `Checker`: the gate's question goes to the scarf R2 names to answer judge events.
 //! The verbs other modules own go to the ports R2 hands in: pushes to the repository from the
 //! pusher's worktree, everything else to `Verbs`; what a session was told comes from `Words`.
+//! While automations are off, what Tend would start, wake or write out on its own is held
+//! (`automations`) until the person turns them on.
 
+pub mod automations;
 mod checker;
 mod host;
 mod runs;
@@ -19,6 +22,9 @@ use serde_json::Value;
 use tend_repo::Repo;
 use tend_sdk::world::World;
 use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, Refusal, RefusalKind, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words};
+use tokio::sync::watch;
+
+use crate::automations::{Again, Origin};
 
 pub use host::Chosen;
 pub use runs::RunId;
@@ -53,9 +59,11 @@ impl Runtime {
     }
 
     /// Admits the call, has the gate judge it, then runs its tool as the caller owner state names
-    /// now. A refusal at any step ends the call there.
+    /// now. A refusal at any step ends the call there. A code Tendy's or Tend's call acts on Tend's
+    /// own, everyone else's for the person.
     pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer {
-        self.inner.call(caller, tool, input).await
+        let origin = Origin::of(&caller.who);
+        self.inner.call(caller, tool, input, origin).await
     }
 
     /// Runs every rule of `to`'s scarf that wakes on `e`, side by side, and answers how each ended.
@@ -66,7 +74,8 @@ impl Runtime {
     /// The context `caller` acts in outside any run, over its scarf's store.
     pub fn cx(&self, caller: Caller) -> Cx {
         let store = self.inner.scarf_store(&caller.scarf);
-        self.inner.cx(caller, None, store)
+        let origin = Origin::of(&caller.who);
+        self.inner.cx(caller, None, store, origin)
     }
 
     /// The context `caller` acts in, as `cx` gives it, wearing a scarf compiled in; one wearing a
@@ -117,5 +126,26 @@ impl Runtime {
     /// each reads its declared default. Handed over once: a second hand-over is ignored.
     pub fn read_settings(&self, chosen: Chosen) {
         let _ = self.inner.chosen.set(chosen);
+    }
+
+    /// Whether Tend may act on its own from now on, as R2 resolves Home's `automations.run`;
+    /// before it, automations are off. Handed over once: a second hand-over is ignored.
+    pub fn automate(&self, on: watch::Receiver<bool>) {
+        self.inner.automations.hand_over(on);
+    }
+
+    /// Lets go of the work held while automations were off, once they are on: each rule that held
+    /// work runs again on the event that woke it, and each verb held outside a run acts as it was
+    /// asked. Answers how many went.
+    pub async fn let_go(&self) -> usize {
+        let again = self.inner.automations.let_go();
+        let count = again.len();
+        for again in again {
+            match again {
+                Again::Rerun(to, e) => drop(self.inner.emit(&to, e).await),
+                Again::Act(caller, verb) => drop(self.inner.ports.verbs.act(&caller, verb).await),
+            }
+        }
+        count
     }
 }

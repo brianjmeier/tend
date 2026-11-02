@@ -7237,6 +7237,7 @@ dependencies = [
  "serde_json",
  "tend-repo",
  "tend-sdk",
+ "tokio",
  "tracing",
  "tracing-subscriber",
 ]

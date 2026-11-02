@@ -482,6 +482,37 @@ struct Composed {
     saved: Arc<Saved>,
     /// How the machines Home names are linked.
     linking: Linking,
+    /// Home's automations switch as written, which the runtime and the monitors read.
+    automations: watch::Sender<bool>,
+}
+
+impl Composed {
+    /// Hands Home's automations switch on as now written; once it is on, what the runtime held goes.
+    fn automate(&self) {
+        let on = automations_on(&self.settings, &self.garden);
+        self.automations.send_replace(on);
+        if on {
+            let runtime = self.tools.runtime.clone();
+            tokio::spawn(async move { runtime.let_go().await });
+        }
+    }
+}
+
+/// Whether Home's `automations.run` is written on.
+fn automations_on(settings: &Settings, garden: &GardenId) -> bool {
+    settings.read::<serde_json::Value>(garden, &tend_runtime::automations::SETTING).is_ok_and(|value| tend_runtime::automations::is_on(&value))
+}
+
+/// Writes Home's automations switch down as off when the person has not chosen it, so Settings
+/// shows the choice and no code default stands in for it (Brian, 2026-11-02: off until the TS
+/// daemon is retired, as it already acts on the same pull requests).
+async fn write_automations_down(settings: &Settings, garden: &GardenId) {
+    let id = tend_runtime::automations::SETTING;
+    if settings.value(garden, &id).is_some_and(|value| value.chosen.is_none())
+        && let Answer::Refused(refusal) = settings.write(Scope::Home, &id, &[], serde_json::json!("off")).await
+    {
+        tracing::warn!(why = refusal.why, "{id} was not written down as off");
+    }
 }
 
 /// The daemon's boot phases (D32's `Phases`): hosting is ready, the parts are composed over the
@@ -627,6 +658,8 @@ async fn answers_to(tendies: Arc<Tendies>, mut answered: mpsc::UnboundedReceiver
 async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival, mpsc::UnboundedReceiver<(TendyId, Answered)>) {
     let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
+    write_automations_down(&settings, &parts.garden).await;
+    let automations = watch::Sender::new(automations_on(&settings, &parts.garden));
     let opened_models = opened.models.clone();
     let homes = parts.programs.iter().filter_map(|program| program.home().map(|kind| (program.name(), kind))).collect();
     let accounts = Arc::new(SignIns::new(w.clone(), opened_models.clone(), install.data_dir.join("accounts"), homes));
@@ -653,7 +686,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let (tendies, answered) = mpsc::unbounded_channel();
     let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
-    let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), w.clone()));
+    let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), automations.subscribe(), w.clone()));
     let code_tendies = Arc::new(OnceLock::new());
     let verbs = ComposedVerbs {
         sessions: sessions.clone(),
@@ -673,6 +706,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     checker.0.get_or_init(|| Arc::downgrade(&asked));
     let chosen = settings.clone();
     runtime.read_settings(Arc::new(move |garden: &GardenId, id: &SettingId| chosen.value(garden, id)));
+    runtime.automate(automations.subscribe());
     let isolate = Arc::new(Isolate::new(w.clone(), records.clone()));
     let saved = Arc::new(Saved::new(isolate.clone(), writer.clone()));
     late_code.serve(saved.clone());
@@ -718,6 +752,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         workflows,
         saved,
         linking,
+        automations,
     };
     (composed, revival, answered)
 }
@@ -828,10 +863,13 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<wire::Show, _, _>(&mut server, |c, input| async move { shown(&c.records, &input.id) });
     served.handle::<SessionsHoldings, _, _>(&mut server, |c, input| async move { holdings(&c.records, &input.session) });
     served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
-        let machines = input.name == "machines";
+        let (machines, automations) = (input.name == "machines", input.name == "automations");
         let configured = configure(&c.settings, input).await;
         if machines {
             c.linking.link(&c.settings, &c.garden);
+        }
+        if automations {
+            c.automate();
         }
         configured
     });
@@ -1734,7 +1772,7 @@ mod tests {
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
-            let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), w.clone()));
+            let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), watch::channel(true).1, w.clone()));
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();
             let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
             let boards = boards_on(&state, &records, &Arc::new(Templates::new(state.clone())), &book);

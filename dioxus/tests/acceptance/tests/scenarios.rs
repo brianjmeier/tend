@@ -71,3 +71,9 @@ fn revive_and_move_through_delivery() {
 fn mail_both_ways_between_machines() {
     check(&scenarios::MAIL_BOTH_WAYS_BETWEEN_MACHINES, Daemons::two);
 }
+
+// traces: D3 test "automations_off_start_nothing"
+#[test]
+fn automations_off_start_nothing() {
+    check(&scenarios::AUTOMATIONS_OFF_START_NOTHING, Daemons::one);
+}

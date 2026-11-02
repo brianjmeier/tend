@@ -285,6 +285,20 @@ pub const HOLD: &str = "hold";
 /// The cancel table's agent scarf, whose tools hold.
 pub const HOLDER: &str = "holder";
 
+/// A code Tendy standing in for a pull request's station: each tick it would start a session whose
+/// brief is `REVIEW`, once, and writes what its start answered at `REVIEWED`.
+pub const REVIEWS: &str = "reviews";
+pub const REVIEWED: &str = "/reviews/answered";
+/// The brief `REVIEWS` starts its session on.
+pub const REVIEW: &str = "Review o/r#7.";
+
+/// The person starts the code Tendy wearing `scarf` on Home's machine.
+pub async fn start_tendy(d: &Daemons<'_>, scarf: &'static str) {
+    let start = TendyStart { scarf: ScarfId::from_static(scarf), machine: d.machine(0).to_string() };
+    let answer = d.client(0).call::<TendiesStart>(&start).await.unwrap_or_else(|error| refused("tendies.start", error));
+    assert!(matches!(answer, Answer::Done(_)), "the person starts the {scarf} Tendy: {answer:?}");
+}
+
 /// A hook the cancel table holds: the runs it is, each on its daemon by its id, the first the one
 /// the person cancels, and the folder its writes go to on whichever daemon runs it.
 pub struct Hook {

@@ -66,6 +66,7 @@ struct Daemon {
     conversations: Conversations,
     turns: Mutex<BTreeMap<SessionId, Turns>>,
     tools: Arc<FakeMcpTools>,
+    automations: watch::Sender<bool>,
     monitors: Monitors,
 }
 
@@ -78,9 +79,10 @@ impl Daemon {
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
         let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
         let tools = Arc::new(FakeMcpTools::new(ToolListing::default()));
-        let monitors = Monitors::new(sessions, tools.clone(), mail, world.clone());
+        let (automations, on) = watch::channel(true);
+        let monitors = Monitors::new(sessions, tools.clone(), mail, on, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
-        Daemon { fake, program, roster, conversations, turns: Mutex::default(), tools, monitors }
+        Daemon { fake, program, roster, conversations, turns: Mutex::default(), tools, automations, monitors }
     }
 
     /// A session wearing `scarf` in `garden`, its program running and resting.
@@ -284,6 +286,42 @@ async fn a_monitor_at_a_moment_wakes_once_then_is_gone() {
     assert_eq!(d.monitors.list(&owner), Vec::new(), "a monitor at a moment ends once it fired");
     d.pass(Duration::from_secs(3600 * 24)).await;
     assert_eq!(d.handed("the hour is up"), 1);
+}
+
+// traces: D23 keep "While automations are off, a monitor's wake waits"
+#[tokio::test]
+async fn a_wake_while_automations_are_off_waits_and_goes_once_when_they_are_on() {
+    let d = Daemon::new();
+    d.automations.send_replace(false);
+    let owner = d.session("s-owner", "builder", "home").await;
+    let at = d.fake.clock.wall().checked_add(Duration::from_secs(60)).unwrap();
+
+    d.monitors.add(&owner, MonitorSpec { when: When::At(at), then: wake(&owner, "the hour is up") }).await.unwrap();
+    d.pass(Duration::from_secs(3600)).await;
+    assert_eq!(d.handed("the hour is up"), 0, "nothing wakes while automations are off");
+
+    d.automations.send_replace(true);
+    settle().await;
+    assert_eq!(d.handed("the hour is up"), 1, "the held wake goes once they are on");
+}
+
+#[tokio::test]
+async fn a_schedule_held_while_automations_are_off_wakes_once_when_they_are_on_then_each_period() {
+    let d = Daemon::new();
+    d.automations.send_replace(false);
+    let owner = d.session("s-owner", "builder", "home").await;
+
+    d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
+    for _ in 0..5 {
+        d.pass(EVERY).await;
+    }
+    assert_eq!(d.handed("time to look"), 0);
+
+    d.automations.send_replace(true);
+    settle().await;
+    assert_eq!(d.handed("time to look"), 1, "the periods that went by are one wake, not five");
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("time to look"), 2);
 }
 
 #[tokio::test]

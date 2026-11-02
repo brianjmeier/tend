@@ -3,7 +3,8 @@
 //! monitor's owner, so it goes through that owner's admission and gate like any of its calls; its
 //! first one runs when the monitor is added, with no answer before it (KI-E), so a check refused
 //! then is refused to its author. A wake is mail from the owner, through D26, to a session the owner
-//! may mail, which is checked when the monitor is added. A monitor ends with its owner.
+//! may mail, which is checked when the monitor is added. A monitor ends with its owner. A wake
+//! is Tend acting on its own: while automations are off it waits, and goes once they are on.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -13,6 +14,7 @@ use tend_mail::{Mail, Message};
 use tend_sdk::wire::closest;
 use tend_sdk::world::{At, Instant};
 use tend_sdk::{Answer, Hand, McpTools, MonitorId, MonitorSpec, Refusal, RefusalKind, SessionId, SessionLookup, SessionRef, Then, When, World};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 /// shortcut: monitors live in memory, so a daemon restart drops them; keep them beside the owner's
@@ -29,6 +31,8 @@ struct Parts {
     sessions: Arc<dyn SessionLookup>,
     tools: Arc<dyn McpTools>,
     mail: Arc<Mail>,
+    /// Whether automations are on, as R2 resolves Home's `automations.run`.
+    automations: watch::Receiver<bool>,
     w: World,
 }
 
@@ -53,6 +57,15 @@ fn invalid(why: impl Into<String>) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why: why.into() }
 }
 
+/// `next`, moved on past the periods that went by while a wake waited for automations, so they
+/// are skipped, not run one by one.
+fn caught_up(mut next: Instant, every: Duration, now: Instant) -> Instant {
+    while next + every <= now {
+        next = next + every;
+    }
+    next
+}
+
 /// Whether a check's answer is news: with no answer before it, the first is none.
 fn changed(previous: Option<&Answer>, now: &Answer) -> bool {
     previous.is_some_and(|previous| previous != now)
@@ -60,8 +73,8 @@ fn changed(previous: Option<&Answer>, now: &Answer) -> bool {
 
 impl Monitors {
     /// `tools` runs each check as its owner (R2's, through admission and the gate); `mail` delivers
-    /// each wake.
-    pub fn new(sessions: Arc<dyn SessionLookup>, tools: Arc<dyn McpTools>, mail: Arc<Mail>, w: World) -> Monitors {
+    /// each wake, once `automations` is on.
+    pub fn new(sessions: Arc<dyn SessionLookup>, tools: Arc<dyn McpTools>, mail: Arc<Mail>, automations: watch::Receiver<bool>, w: World) -> Monitors {
         let live: Arc<Table> = Arc::default();
         let (table, mut roster) = (Arc::downgrade(&live), sessions.watch());
         // Ends the monitors of owners the roster no longer lists, until these monitors are gone.
@@ -72,7 +85,7 @@ impl Monitors {
                 lock(&table).retain(|_, monitor| now.get(&monitor.owner).is_some());
             }
         });
-        Monitors { parts: Arc::new(Parts { sessions, tools, mail, w }), live }
+        Monitors { parts: Arc::new(Parts { sessions, tools, mail, automations, w }), live }
     }
 
     /// Adds `m` for `owner`. Refused when the roster does not list `owner` or the session it wakes,
@@ -164,6 +177,7 @@ impl Parts {
                 if !self.wake(&id, &owner, &to, &body).await {
                     break;
                 }
+                next = caught_up(next, every, self.w.clock.now());
             },
             When::Check { every, tool, input } => {
                 let mut told = false;
@@ -181,6 +195,7 @@ impl Parts {
                             if changed(previous.as_ref(), &answer) && !self.wake(&id, &owner, &to, &body).await {
                                 break;
                             }
+                            next = caught_up(next, every, self.w.clock.now());
                             previous = Some(answer);
                         }
                     }
@@ -192,9 +207,12 @@ impl Parts {
         }
     }
 
-    /// Mails `body` to `to` from the owner. A wake refused tells the owner why; one whose session
-    /// has gone answers false, since the monitor can wake no one again.
+    /// Mails `body` to `to` from the owner, once automations are on. A wake refused tells the owner
+    /// why; one whose session has gone answers false, since the monitor can wake no one again.
     async fn wake(&self, id: &MonitorId, owner: &SessionId, to: &SessionId, body: &str) -> bool {
+        if self.automations.clone().wait_for(|on| *on).await.is_err() {
+            return false;
+        }
         match self.mail.send(Hand::Session(owner.clone()), to.clone(), Message::new(body)).await {
             Answer::Refused(refusal) => {
                 self.tell(owner, &format!("Monitor {id} fired, but could not wake {to}: {}.", refusal.why)).await;
