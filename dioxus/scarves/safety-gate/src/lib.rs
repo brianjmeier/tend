@@ -301,10 +301,9 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
         return Ok(refuse(BRIAN_CHOOSES));
     }
     let classified = tool_safety_rules::classify_call(cx, call).await?;
-    if classified.tier == Tier::Deny {
-        return Ok(refuse(classified.reason));
-    }
-    if let Some(judged) = off_hours(cx, call).await? {
+    if classified.tier != Tier::Deny
+        && let Some(judged) = off_hours(cx, call).await?
+    {
         return Ok(judged);
     }
     Ok(match (classified.tier, &call.gated) {
