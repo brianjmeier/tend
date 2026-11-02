@@ -50,9 +50,11 @@ pub enum OpenAsk {
 
 enum State {
     Open,
-    /// Answered; `sent` once it went to its asker, after which Undo is over.
+    /// Answered by `by`, the one hand that can take it back; `sent` once it went to its asker,
+    /// after which Undo is over.
     Answered {
         answered: Answered,
+        by: Hand,
         sent: bool,
     },
     Withdrawn {
@@ -156,7 +158,7 @@ impl Asks {
             Err(answer) => return answer,
         };
         kept.round += 1;
-        kept.state = State::Answered { answered: answered.clone(), sent: false };
+        kept.state = State::Answered { answered: answered.clone(), by: by.clone(), sent: false };
         let send = inner.clone().send(id.clone(), kept.round, by, inner.w.clock.now() + UNDO);
         drop(asks);
         tokio::spawn(send);
@@ -194,7 +196,7 @@ impl Asks {
             for answered in checked {
                 let Some(kept) = asks.get_mut(&answered.ask) else { continue };
                 kept.round += 1;
-                kept.state = State::Answered { answered: answered.clone(), sent: true };
+                kept.state = State::Answered { answered: answered.clone(), by: by.clone(), sent: true };
                 sent.push((kept.ask.clone(), answered));
             }
             sent
@@ -223,13 +225,17 @@ impl Asks {
         Answer::Done(Done::new("withdrawn", id.as_str()))
     }
 
-    /// Takes the answer back while Undo lasts; the ask is open again.
-    pub fn undo(&self, id: &AskId) -> Answer {
+    /// Takes the answer back while Undo lasts, as `by`, the hand that gave it; the ask is open
+    /// again. Any other hand is refused `Denied`.
+    pub fn undo(&self, id: &AskId, by: &Hand) -> Answer {
         let now = self.inner.w.clock.wall();
         let mut asks = lock(&self.inner.asks);
         match asks.get_mut(id) {
             Some(kept) => match &kept.state {
-                State::Answered { answered, sent: false } if now < answered.undo_until => {
+                State::Answered { by: answerer, .. } if answerer != by => {
+                    refused(RefusalKind::Denied, format!("the answer to {id} is its answerer's to take back"))
+                }
+                State::Answered { answered, sent: false, .. } if now < answered.undo_until => {
                     kept.state = State::Open;
                     Answer::Done(Done::new("undone", id.as_str()))
                 }
@@ -325,7 +331,7 @@ impl Inner {
         let sent = {
             let mut asks = lock(&self.asks);
             let Some(kept) = asks.get_mut(&id).filter(|kept| kept.round == round) else { return };
-            let State::Answered { answered, sent } = &mut kept.state else { return };
+            let State::Answered { answered, sent, .. } = &mut kept.state else { return };
             *sent = true;
             (kept.ask.clone(), answered.clone())
         };

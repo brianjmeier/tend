@@ -123,17 +123,17 @@ pub(crate) async fn answer_here(asks: &Asks, input: SessionsAnswerAskInput, by: 
     }
 }
 
-/// Takes the person's answer to the ask `input` names back while its Undo lasts: here, or on the
-/// first linked machine that raised it.
-pub(crate) async fn undo(asks: &Asks, links: &Links, input: UndoOf) -> Result<Done, Refusal> {
-    let mut undone = asks.undo(&input.ask);
+/// Takes `by`'s answer to the ask `input` names back while its Undo lasts: here, or on the first
+/// linked machine that raised it. D27 refuses any hand but the one that answered.
+pub(crate) async fn undo(asks: &Asks, links: &Links, input: UndoOf, by: Hand) -> Result<Done, Refusal> {
+    let mut undone = asks.undo(&input.ask, &by);
     let input = serde_json::to_value(&input).map_err(|error| invalid(error.to_string()))?;
     let links: Vec<_> = links.borrow().values().cloned().collect();
     for link in links {
         if !matches!(&undone, Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. })) {
             break;
         }
-        let far = link.request(&Hand::Person, Request { procedure: AsksUndo::NAME.to_owned(), input: input.clone() }).await;
+        let far = link.request(&by, Request { procedure: AsksUndo::NAME.to_owned(), input: input.clone() }).await;
         if let Ok(Ok(far)) = far.map(serde_json::from_value::<Answer>) {
             undone = far;
         }

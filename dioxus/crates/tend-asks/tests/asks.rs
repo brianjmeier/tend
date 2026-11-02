@@ -233,7 +233,7 @@ async fn an_answer_undone_in_time_never_reaches_the_asker_and_the_ask_is_open_ag
     d.answer("ask-1", "Files", Hand::Person).await;
 
     d.pass(UNDO / 2).await;
-    let undone = d.asks.undo(&ask_id("ask-1"));
+    let undone = d.asks.undo(&ask_id("ask-1"), &Hand::Person);
     d.pass(UNDO * 2).await;
 
     assert!(matches!(undone, Answer::Done(_)), "{undone:?}");
@@ -245,6 +245,23 @@ async fn an_answer_undone_in_time_never_reaches_the_asker_and_the_ask_is_open_ag
     assert_eq!(d.handed("Files"), 0);
 }
 
+// traces: D27 keep "only the hand that answered takes its answer back"
+#[tokio::test]
+async fn an_undo_from_any_hand_but_the_one_that_answered_is_denied_and_the_answer_still_goes() {
+    let d = Daemon::new("home");
+    let asker = d.session("s-asker").await;
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
+    d.answer("ask-1", "Files", Hand::Person).await;
+
+    let by_asker = d.asks.undo(&ask_id("ask-1"), &Hand::Session(asker));
+    let by_tendy = d.asks.undo(&ask_id("ask-1"), &Hand::Tendy(TendyId::parse("upkeep").unwrap()));
+    d.pass(UNDO * 2).await;
+
+    assert_eq!(kind(&by_asker), Some(&RefusalKind::Denied), "{by_asker:?}");
+    assert_eq!(kind(&by_tendy), Some(&RefusalKind::Denied), "{by_tendy:?}");
+    assert_eq!(d.handed("Files"), 1, "a refused undo leaves the answer to go");
+}
+
 #[tokio::test]
 async fn an_answer_undone_and_given_again_waits_out_its_own_undo() {
     let d = Daemon::new("home");
@@ -253,7 +270,7 @@ async fn an_answer_undone_and_given_again_waits_out_its_own_undo() {
     d.answer("ask-1", "Files", Hand::Person).await;
 
     d.pass(UNDO / 2).await;
-    d.asks.undo(&ask_id("ask-1"));
+    d.asks.undo(&ask_id("ask-1"), &Hand::Person);
     d.answer("ask-1", "Postgres", Hand::Person).await;
     d.pass(UNDO / 2).await;
     assert_eq!(d.handed("Postgres"), 0, "the later answer still has its own Undo");
@@ -271,7 +288,7 @@ async fn undo_is_over_the_moment_its_time_is_up() {
     d.answer("ask-1", "Files", Hand::Person).await;
 
     d.fake.clock.advance(UNDO);
-    let undone = d.asks.undo(&ask_id("ask-1"));
+    let undone = d.asks.undo(&ask_id("ask-1"), &Hand::Person);
     settle().await;
 
     assert_eq!(kind(&undone), Some(&RefusalKind::Gone), "{undone:?}");
@@ -289,7 +306,7 @@ async fn an_answered_ask_stays_answered_whoever_presses_after_it() {
     let again = d.answer("ask-1", "Postgres", Hand::Person).await;
     let withdrawn = d.asks.withdraw(&ask_id("ask-1"), "no longer needed".to_owned(), &Hand::Session(asker));
     d.pass(UNDO).await;
-    let undone = d.asks.undo(&ask_id("ask-1"));
+    let undone = d.asks.undo(&ask_id("ask-1"), &Hand::Person);
 
     assert_eq!(kind(&again), Some(&RefusalKind::Gone), "{again:?}");
     assert_eq!(kind(&withdrawn), Some(&RefusalKind::Gone), "{withdrawn:?}");
@@ -474,7 +491,7 @@ async fn answers_given_all_at_once_reach_their_asker_at_once_as_one_message_and_
     assert!(answered.iter().all(|a| a.undo_until == a.at), "a Send's drafts were its Undo");
     let both = d.program.deliveries().iter().filter(|d| d.text.contains("→ Files") && d.text.contains("→ Postgres")).count();
     assert_eq!(both, 1, "the asker reads both answers in one message, with no wait");
-    assert_eq!(kind(&d.asks.undo(&ask_id("ask-1"))), Some(&RefusalKind::Gone));
+    assert_eq!(kind(&d.asks.undo(&ask_id("ask-1"), &Hand::Person)), Some(&RefusalKind::Gone));
     d.pass(UNDO * 2).await;
     assert_eq!(d.handed("→ Files"), 1, "and never again");
     assert_eq!(d.open_here(), Vec::<AskId>::new());

@@ -204,7 +204,7 @@ async fn undo_before_undo_until_brings_the_same_ask_back_whole_and_nothing_reach
     home.press("ask-1", "Postgres").await;
 
     home.pass(UNDO / 2).await;
-    let undone = home.asks.undo(&ask_id("ask-1"));
+    let undone = home.asks.undo(&ask_id("ask-1"), &Hand::Person);
     home.pass(UNDO * 3).await;
 
     assert!(matches!(undone, Answer::Done(_)), "{undone:?}");
@@ -221,7 +221,7 @@ async fn an_undo_at_undo_until_is_refused_with_a_why_and_the_ask_stays_answered(
     let wait = Duration::try_from(until.duration_since(home.fake.clock.wall())).unwrap();
 
     home.pass(wait).await;
-    let late = home.asks.undo(&ask_id("ask-1"));
+    let late = home.asks.undo(&ask_id("ask-1"), &Hand::Person);
 
     let (_, why) = refusal(&late);
     assert!(!why.trim().is_empty(), "A9 shows D27's why");
@@ -235,7 +235,7 @@ async fn undo_on_an_ask_nobody_answered_is_refused_and_leaves_it_open() {
     let asker = home.session("s-asker").await;
     home.raise("ask-1", asker);
 
-    let undone = home.asks.undo(&ask_id("ask-1"));
+    let undone = home.asks.undo(&ask_id("ask-1"), &Hand::Person);
 
     let (_, why) = refusal(&undone);
     assert!(!why.trim().is_empty());

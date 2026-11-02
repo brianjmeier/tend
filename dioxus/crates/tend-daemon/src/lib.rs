@@ -307,7 +307,7 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let a = asks.clone();
     server.handle::<AsksUndo>(move |input| {
         let (a, links) = (a.clone(), links.clone());
-        async move { asks::undo(&a, &links, input).await }
+        async move { asks::undo(&a, &links, input, Hand::Person).await }
     });
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
@@ -833,17 +833,19 @@ mod tests {
             values: vec!["Nightly".to_owned()],
             source: SessionsAnswerAskInputSource { kind: SessionsAnswerAskInputSourceKind::Widget, board: None, revision: None },
         };
-        let undo = || asks::undo(&r2.verbs.asks, &links, tend_wire::next::UndoOf { ask: ask.clone() });
+        let undo = |by: Hand| asks::undo(&r2.verbs.asks, &links, tend_wire::next::UndoOf { ask: ask.clone() }, by);
 
         asks::answer(&r2.verbs.asks, &links, input.clone(), Hand::Person).await.unwrap();
         let answered = r2.verbs.asks.here().len();
-        let undone = undo().await;
+        let by_asker = undo(Hand::Session(asker.clone())).await;
+        let undone = undo(Hand::Person).await;
         let reopened = r2.verbs.asks.here().len();
         asks::answer(&r2.verbs.asks, &links, input, Hand::Person).await.unwrap();
         r2.fake.clock.advance(tend_asks::UNDO + std::time::Duration::from_secs(1));
-        let late = undo().await;
+        let late = undo(Hand::Person).await;
 
         assert_eq!(answered, 0, "an answered ask is still open");
+        assert_eq!(by_asker.err().map(|refusal| refusal.kind), Some(RefusalKind::Denied), "a hand that did not answer took the answer back");
         assert!(undone.is_ok(), "an undo while it lasts was refused: {undone:?}");
         assert_eq!(reopened, 1, "an undone answer left its ask closed");
         assert_eq!(late.err().map(|refusal| refusal.kind), Some(RefusalKind::Gone), "an answer past its Undo was taken back");

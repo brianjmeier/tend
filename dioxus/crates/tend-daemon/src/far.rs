@@ -40,7 +40,7 @@ impl Served for Forwarded {
                 OPEN => serde_json::to_value(asks.here()).map_err(|error| format!("{OPEN} answered what it cannot write: {error}")),
                 AsksUndo::NAME => {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;
-                    serde_json::to_value(asks.undo(&undo.ask)).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
+                    serde_json::to_value(asks.undo(&undo.ask, &by)).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
                 }
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,

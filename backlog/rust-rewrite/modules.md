@@ -1785,7 +1785,7 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`. `answer_all` answers a Send's letter to one asker: it checks every ask and body first, answers them all in one change, and delivers them at once as one message, with no Undo window (the Send's drafts were the Undo).
 
 ```rust
-pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub async fn answer_all(&self, to: &Asker, answers: Vec<Answering>, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
+pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub async fn answer_all(&self, to: &Asker, answers: Vec<Answering>, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
 ```
 
 - `crates/tend-asks` · depends on D11, D5, D10
@@ -1794,6 +1794,7 @@ pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn 
 - Ports: `C:473-602`, `D/sessions/session-asks.ts:42`, `sign-in-asks.ts:37`, `open-asks.ts`, `packages/protocol/src/open-asks-wire.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, dec-answer-by, dec-undo
 - Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
 - Must keep: An ask field with a display cap (an option's label, its consequence) is clipped at a character boundary by its constructor, the full text kept in the option's `whole` (C2); a capped field never refuses the ask (reports 100, 101).
+- Must keep: only the hand that answered takes its answer back: an answer keeps the hand that gave it, and `undo` refuses any other hand `Denied`, here or forwarded from another machine.
 - Must keep: An ask's asker is the caller, never what the ask says: `raise` takes the caller's hand and sets the asker from it, and the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held.
 - Test: An ask whose option label and consequence run past their caps is raised, shows clipped text, and keeps the full text (reports 100, 101).
 - Must not migrate: KI-26: a press that silently does nothing when the asker is gone; asks left open after the condition that raised them cleared (UPK-194)
