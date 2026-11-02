@@ -5,7 +5,7 @@ use std::fmt::Write;
 use std::path::{Component, Path};
 
 use serde_json::{Value, json};
-use tend_programs::home::{HomeKind, Shared};
+use tend_programs::home::{HomeKind, Shared, SignIn};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer, Resume};
 use tend_world::Random;
 
@@ -41,6 +41,7 @@ pub(crate) const HOME: HomeKind = HomeKind {
         "mcp-needs-auth-cache.json",
         "daemon*",
     ]),
+    sign_in: Some(SignIn { login: &["claude", "auth", "login"], device: false, status: &["claude", "auth", "status"], signed_out: r#""loggedIn": false"# }),
 };
 
 /// The program as the helper's `hook` job knows it.

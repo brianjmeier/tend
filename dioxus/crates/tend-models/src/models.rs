@@ -80,6 +80,10 @@ struct State {
     landings: BTreeMap<SessionId, Landing>,
     held: BTreeMap<ScarfId, String>,
     catalog: Catalog,
+    /// The account homes Tend added on this machine, each also among `setup.credentials`.
+    added: Vec<Account>,
+    /// When each spent account that is not signed out is next tried.
+    tries: Vec<(Account, At)>,
 }
 
 pub struct Models {
@@ -103,14 +107,27 @@ impl Models {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Kept::default(),
             Err(error) => return Err(error),
         };
+        let mut setup = setup;
+        let kept_accounts: Vec<CredentialSetup> = kept.accounts.into_iter().map(CredentialSetup::from).collect();
+        let added: Vec<Account> = kept_accounts.iter().map(|kept| kept.account.clone()).collect();
+        setup.credentials.retain(|known| !added.contains(&known.account));
+        setup.credentials.extend(kept_accounts);
+        let ledger: Vec<Mark> = kept.marks.into_iter().map(Mark::from).collect();
+        let now = world.clock.wall();
+        let mut tries = Vec::new();
+        for mark in ledger.iter().filter(|mark| mark.window.as_str() != SIGNED_OUT) {
+            try_from(&mut tries, mark, now);
+        }
         let state = State {
             setup,
-            ledger: kept.marks.into_iter().map(Mark::from).collect(),
+            ledger,
             pins: kept.pins,
             retries: kept.retries,
             landings: kept.landings,
             held: BTreeMap::new(),
             catalog: Catalog::default(),
+            added,
+            tries,
         };
         Ok(Models { world, file, catalogs, state: Mutex::new(state), keeping: futures::lock::Mutex::new(()) })
     }
@@ -128,6 +145,7 @@ impl Models {
                 pins: state.pins.clone(),
                 retries: state.retries.clone(),
                 landings: state.landings.clone(),
+                accounts: state.setup.credentials.iter().filter(|known| state.added.contains(&known.account)).map(KeptAccount::from).collect(),
             }
         };
         let bytes = serde_json::to_vec(&kept).map_err(io::Error::other)?;
@@ -200,6 +218,10 @@ impl Models {
             let mut state = self.state();
             let resets = state.setup.credentials.iter().find(|known| &known.account == account).map(|known| known.resets.clone()).unwrap_or_default();
             let Some(mark) = mark_of(account, reason, now, &resets) else { return Ok(()) };
+            match mark.window.as_str() == SIGNED_OUT {
+                true => state.tries.retain(|(tried, _)| tried != account),
+                false => try_from(&mut state.tries, &mark, now),
+            }
             let mut ledger = Ledger { at: now, marks: std::mem::take(&mut state.ledger) };
             ledger.mark(mark);
             state.ledger = ledger.marks;
@@ -220,13 +242,110 @@ impl Models {
             Retry::At(at) if at > ledger.at => Some(at),
             _ => None,
         });
-        retries.chain(ledger.next_end()).min()
+        let tries = state.tries.iter().map(|(_, at)| *at);
+        retries.chain(ledger.next_end()).chain(tries).min()
     }
 
     /// A sign-in clears what its credential's sign-out marked.
     pub async fn signed_in(&self, account: &Account) -> io::Result<()> {
-        self.state().ledger.retain(|mark| !(&mark.account == account && mark.window.as_str() == "signed_out"));
+        self.state().ledger.retain(|mark| !(&mark.account == account && mark.window.as_str() == SIGNED_OUT));
         self.keep().await
+    }
+
+    /// Whether `account` is marked signed out.
+    pub fn is_signed_out(&self, account: &Account) -> bool {
+        self.state().ledger.iter().any(|mark| &mark.account == account && mark.window.as_str() == SIGNED_OUT)
+    }
+
+    /// Adds the account home `name` of `program` as a credential this machine has, so a rung naming
+    /// it is walked; one already added is refused.
+    pub async fn add_account(&self, program: ProgramName, name: CredentialName) -> io::Result<Answer> {
+        let account = Account { program, credential: Credential::Home(name.clone()) };
+        {
+            let mut state = self.state();
+            if state.added.contains(&account) {
+                let why = format!("{} already has an account named {}.", account.program, name.as_str());
+                return Ok(Answer::Refused(refused(RefusalKind::Invalid, why)));
+            }
+            state.added.push(account.clone());
+            if !state.setup.credentials.iter().any(|known| known.account == account) {
+                state.setup.credentials.push(CredentialSetup::of(&account));
+            }
+            state.held.clear();
+        }
+        self.keep().await?;
+        Ok(Answer::Done(Done::new("added", name.as_str()).with("program", account.program.as_str())))
+    }
+
+    /// Removes an account home Tend added: no rung walks it again, and its marks go with it.
+    pub async fn remove_account(&self, account: &Account) -> io::Result<Answer> {
+        {
+            let mut state = self.state();
+            if !state.added.contains(account) {
+                let why = format!("{} has no account {} that Tend added.", account.program, words_of(&account.credential));
+                return Ok(Answer::Refused(refused(RefusalKind::Unknown { closest: Vec::new() }, why)));
+            }
+            state.added.retain(|added| added != account);
+            state.setup.credentials.retain(|known| &known.account != account);
+            state.ledger.retain(|mark| &mark.account != account);
+            state.tries.retain(|(tried, _)| tried != account);
+        }
+        self.keep().await?;
+        Ok(Answer::Done(Done::new("removed", words_of(&account.credential)).with("program", account.program.as_str())))
+    }
+
+    /// Declares the daily resets of an account home Tend added, in place of those it had: a spend
+    /// on one of their windows the provider names no reset for frees at it.
+    pub async fn schedule(&self, account: &Account, resets: Vec<Reset>) -> io::Result<Answer> {
+        {
+            let mut state = self.state();
+            let added = state.added.contains(account);
+            let Some(setup) = state.setup.credentials.iter_mut().find(|known| added && &known.account == account) else {
+                let why = format!("Only an account Tend added declares when it resets; {} has no account {}.", account.program, words_of(&account.credential));
+                return Ok(Answer::Refused(refused(RefusalKind::Invalid, why)));
+            };
+            setup.resets = resets;
+        }
+        self.keep().await?;
+        Ok(Answer::Done(Done::new("scheduled", words_of(&account.credential)).with("program", account.program.as_str())))
+    }
+
+    /// The account homes Tend added, each with whether it is signed out, the window it is spent on
+    /// and when it is next tried.
+    pub fn added(&self) -> Vec<AddedAccount> {
+        let at = self.world.clock.wall();
+        let state = self.state();
+        let active = |mark: &&Mark| mark.until.is_none_or(|until| until > at);
+        let row = |account: &Account| {
+            let marks = || state.ledger.iter().filter(|mark| &mark.account == account).filter(active);
+            let signed_out = marks().any(|mark| mark.window.as_str() == SIGNED_OUT);
+            let spent = marks().filter(|mark| mark.window.as_str() != SIGNED_OUT).max_by_key(|mark| mark.until.unwrap_or(At::MAX)).cloned();
+            let tried = state.tries.iter().find(|(tried, _)| tried == account).map(|(_, at)| *at);
+            let next_try = tried.or_else(|| spent.as_ref().and_then(|mark| mark.until)).filter(|_| !signed_out);
+            let resets = state.setup.credentials.iter().find(|known| &known.account == account).map(|known| known.resets.clone()).unwrap_or_default();
+            AddedAccount { account: account.clone(), signed_out, spent, next_try, resets }
+        };
+        state.added.iter().map(row).collect()
+    }
+
+    /// Tries every spent account whose try is due: its spent marks are lifted, so the ladder walks
+    /// it again and the next turn on it is the try; one still spent is marked again by its refusal,
+    /// which sets its next try one cadence on.
+    /// shortcut: the try is the next real turn on the account, not a probe turn of its own (TS's
+    /// `agent-probes.ts`), until a program offers a one-shot probe.
+    pub async fn try_spent(&self) -> io::Result<Vec<Account>> {
+        let now = self.world.clock.wall();
+        let due: Vec<Account> = {
+            let mut state = self.state();
+            let due: Vec<Account> = state.tries.iter().filter(|(_, at)| *at <= now).map(|(account, _)| account.clone()).collect();
+            state.tries.retain(|(account, _)| !due.contains(account));
+            state.ledger.retain(|mark| !(due.contains(&mark.account) && mark.window.as_str() != SIGNED_OUT));
+            due
+        };
+        if !due.is_empty() {
+            self.keep().await?;
+        }
+        Ok(due)
     }
 
     /// Where `session` of `scarf` runs next: on the ladder it is pinned to, else its scarf's, inside
@@ -427,6 +546,45 @@ impl Models {
     }
 }
 
+/// How often a spent account is tried while it stays spent.
+pub const TRY_EVERY: Duration = Duration::from_mins(15);
+
+/// The window a signed-out credential's mark is kept under.
+const SIGNED_OUT: &str = "signed_out";
+
+/// An account home Tend added, as Settings lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedAccount {
+    pub account: Account,
+    pub signed_out: bool,
+    /// Of the windows it is spent on, the one that frees last.
+    pub spent: Option<Mark>,
+    pub next_try: Option<At>,
+    pub resets: Vec<Reset>,
+}
+
+impl CredentialSetup {
+    fn of(account: &Account) -> CredentialSetup {
+        CredentialSetup { account: account.clone(), resets: Vec::new() }
+    }
+}
+
+fn words_of(credential: &Credential) -> &str {
+    match credential {
+        Credential::Home(name) | Credential::Tag(name) => name.as_str(),
+        Credential::Own => "own",
+    }
+}
+
+/// A spent account whose mark names no end is tried one cadence from `now`, unless a try is set
+/// already; one with a reset is tried at it, its mark's own end on the one timer.
+fn try_from(tries: &mut Vec<(Account, At)>, mark: &Mark, now: At) {
+    if mark.until.is_some() || tries.iter().any(|(tried, _)| tried == &mark.account) {
+        return;
+    }
+    tries.push((mark.account.clone(), now.checked_add(TRY_EVERY).unwrap_or(At::MAX)));
+}
+
 fn choice(route: &Route) -> ModelChoice {
     let model = route.model.clone().unwrap_or_else(|| ModelId::parse("default").unwrap_or_else(|_| unreachable!("a literal that passes the id grammar")));
     ModelChoice { program: route.program.clone(), model }
@@ -439,6 +597,48 @@ struct Kept {
     pins: BTreeMap<SessionId, Pinned>,
     retries: BTreeMap<SessionId, RetryRecord>,
     landings: BTreeMap<SessionId, Landing>,
+    #[serde(default)]
+    accounts: Vec<KeptAccount>,
+}
+
+/// An added account home, kept by program and name with the daily resets it declares.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeptAccount {
+    program: ProgramName,
+    name: CredentialName,
+    #[serde(default)]
+    resets: Vec<KeptReset>,
+}
+
+/// A declared reset: its window, the time of day and the zone by its IANA name.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeptReset {
+    window: WindowName,
+    at: jiff::civil::Time,
+    zone: String,
+}
+
+impl From<&CredentialSetup> for KeptAccount {
+    fn from(setup: &CredentialSetup) -> KeptAccount {
+        let name = match &setup.account.credential {
+            Credential::Home(name) | Credential::Tag(name) => name.clone(),
+            Credential::Own => unreachable!("only an account home is added"),
+        };
+        let resets =
+            setup.resets.iter().map(|reset| KeptReset { window: reset.window.clone(), at: reset.at, zone: reset.zone.iana_name().unwrap_or("UTC").to_owned() });
+        KeptAccount { program: setup.account.program.clone(), name, resets: resets.collect() }
+    }
+}
+
+impl From<KeptAccount> for CredentialSetup {
+    fn from(kept: KeptAccount) -> CredentialSetup {
+        let account = Account { program: kept.program, credential: Credential::Home(kept.name) };
+        let resets =
+            kept.resets.into_iter().filter_map(|reset| Some(Reset { window: reset.window, at: reset.at, zone: jiff::tz::TimeZone::get(&reset.zone).ok()? }));
+        CredentialSetup { account, resets: resets.collect() }
+    }
 }
 
 #[derive(Serialize, Deserialize)]

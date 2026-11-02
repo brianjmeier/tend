@@ -28,12 +28,33 @@ impl Shared {
 }
 
 /// How a program takes a home: the variable naming it, where its primary home sits in the
-/// person's home folder when that variable is unset, and what an account home shares with it.
+/// person's home folder when that variable is unset, what an account home shares with it, and how
+/// one is signed in (none when Tend cannot drive the program's own login).
 #[derive(Debug, Clone, Copy)]
 pub struct HomeKind {
     pub variable: &'static str,
     pub under: &'static str,
     pub shared: Shared,
+    pub sign_in: Option<SignIn>,
+}
+
+/// The program's own login and status, run in an account home: `login` prints an address to open
+/// and, unless `device`, reads back the code the page shows; `status` prints `signed_out` (spaces
+/// aside) for a home that is not signed in.
+#[derive(Debug, Clone, Copy)]
+pub struct SignIn {
+    pub login: &'static [&'static str],
+    pub device: bool,
+    pub status: &'static [&'static str],
+    pub signed_out: &'static str,
+}
+
+impl SignIn {
+    /// Whether `status` printed that the home is signed out.
+    pub fn says_signed_out(&self, printed: &str) -> bool {
+        let squeezed = |text: &str| text.split_whitespace().collect::<String>();
+        squeezed(printed).contains(&squeezed(self.signed_out))
+    }
 }
 
 /// An account home made ready for a launch, and the program's primary home it links to.

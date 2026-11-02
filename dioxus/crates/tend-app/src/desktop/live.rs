@@ -16,11 +16,12 @@ use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
-    ConversationTranscriptRow, NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput,
-    SessionsFilesReadInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
-    SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, StationsConfigureInput,
+    AccountRow, AccountsAddInput, AccountsRemoveInput, AccountsScheduleInput, AccountsSignInBeginInput, AccountsSignInCompleteInput, ConversationTranscriptRow,
+    NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput, SessionsFilesReadInput,
+    SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput,
+    SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, SignInStarted, SignInStatus, StationsConfigureInput,
 };
-use tend_wire::r#gen::{memory, sessions};
+use tend_wire::r#gen::{accounts, memory, sessions};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, GardensList, LinkState, MachinesLinks, ScarvesList, SessionOf,
     SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, UndoOf,
@@ -33,6 +34,7 @@ use crate::catalog::conversation::composer::{Call, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::setting::SettingWrites;
+use crate::catalog::settings::accounts::AccountWrites;
 use crate::catalog::settings::machines::MachineView;
 use crate::catalog::settings::storage::StorageView;
 use crate::catalog::settings::{SectionView, SettingsReads};
@@ -262,11 +264,34 @@ impl SettingsReads for Link {
                 SettingsSection::Storage => {
                     Ok(SectionView::Storage(StorageView { lines: self.call::<SessionsStorage>(&NoInput {}).await?, timings: Vec::new() }))
                 }
-                SettingsSection::Models | SettingsSection::Accounts | SettingsSection::Appearance | SettingsSection::Updates => {
+                SettingsSection::Accounts => Ok(SectionView::Accounts(self.call::<accounts::List>(&NoInput {}).await?)),
+                SettingsSection::Models | SettingsSection::Appearance | SettingsSection::Updates => {
                     Err("This daemon does not serve these settings yet.".to_owned())
                 }
             }
         })
+    }
+}
+
+impl AccountWrites for Link {
+    fn schedule<'a>(&'a self, input: &'a AccountsScheduleInput) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<accounts::Schedule>(input).await.map(drop) })
+    }
+
+    fn add<'a>(&'a self, input: &'a AccountsAddInput) -> Call<'a, AccountRow> {
+        Box::pin(self.call::<accounts::Add>(input))
+    }
+
+    fn remove<'a>(&'a self, input: &'a AccountsRemoveInput) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<accounts::Remove>(input).await.map(drop) })
+    }
+
+    fn begin<'a>(&'a self, input: &'a AccountsSignInBeginInput) -> Call<'a, SignInStarted> {
+        Box::pin(self.call::<accounts::SignInBegin>(input))
+    }
+
+    fn complete<'a>(&'a self, input: &'a AccountsSignInCompleteInput) -> Call<'a, SignInStatus> {
+        Box::pin(self.call::<accounts::SignInComplete>(input))
     }
 }
 

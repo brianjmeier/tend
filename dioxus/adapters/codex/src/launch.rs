@@ -4,7 +4,7 @@
 use std::path::{Component, PathBuf};
 
 use serde_json::{Value, json};
-use tend_programs::home::{HomeKind, Shared};
+use tend_programs::home::{HomeKind, Shared, SignIn};
 use tend_programs::{Credential, LaunchPlan, LaunchRefusal, Resume};
 
 use crate::translate::SERVER;
@@ -17,8 +17,12 @@ pub(crate) const DOOR: &str = "codex";
 
 /// An account home: the person's config and skills, and the threads, so a thread resumes on any
 /// account (26d7e1816); its own sign-in stays its own.
-pub(crate) const HOME: HomeKind =
-    HomeKind { variable: "CODEX_HOME", under: ".codex", shared: Shared::Only(&["config.toml", "skills", "sessions", "archived_sessions"]) };
+pub(crate) const HOME: HomeKind = HomeKind {
+    variable: "CODEX_HOME",
+    under: ".codex",
+    shared: Shared::Only(&["config.toml", "skills", "sessions", "archived_sessions"]),
+    sign_in: Some(SignIn { login: &["codex", "login", "--device-auth"], device: true, status: &["codex", "login", "status"], signed_out: "Not logged in" }),
+};
 
 /// Codex asks before every command it does not know to be safe, and runs in a read-only sandbox, as
 /// today's gated Codex does (spike 7).

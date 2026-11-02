@@ -626,6 +626,25 @@ async fn a_turn_end_moves_a_session_back_home_once_its_rung_frees() {
     assert_eq!(bench.turns.switches(), vec![(id.clone(), second()), (id, first())]);
 }
 
+// traces: D11 keep "D6's one timer wakes every live session: a spent account due a try is tried, and a session off its best rung moves back up without waiting for a turn (8775a4dc3)"
+#[tokio::test]
+async fn d6s_timer_tries_a_spent_rung_and_moves_a_session_back_up_without_a_turn() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }));
+    settle().await;
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+    assert_eq!(bench.view(&id).route, second());
+
+    bench.fake.clock.advance(tend_models::TRY_EVERY);
+    settle().await;
+
+    assert_eq!(bench.view(&id).route, first(), "the try freed the first rung");
+    assert_eq!(bench.turns.switches(), vec![(id.clone(), second()), (id, first())]);
+}
+
 #[tokio::test]
 async fn ending_a_session_has_the_models_forget_it() {
     let bench = Bench::new().await;

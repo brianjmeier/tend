@@ -846,8 +846,30 @@ impl Sessions {
                     Some((id, event)) => switches.extend(self.heard(&id, event).await),
                     None => return,
                 },
+                () = self.next_wake() => switches.extend(self.woken().await),
             }
         }
+    }
+
+    /// Resolves at D6's one timer: the next moment a mark ends, a retry is due or a spent account
+    /// is tried; never while none is ahead.
+    async fn next_wake(&self) {
+        let Some(at) = self.models.next_wake() else { return futures::future::pending().await };
+        let wait = Duration::try_from(at.duration_since(self.w.clock.wall())).unwrap_or(Duration::ZERO);
+        self.w.timers.sleep_until(self.w.clock.now() + wait).await;
+    }
+
+    /// D6's timer fired: every spent account due a try is tried, and every live session is woken,
+    /// so one off its best rung moves back up as that rung frees.
+    async fn woken(&self) -> Vec<BoxFuture<'_, ()>> {
+        if let Err(error) = self.models.try_spent().await {
+            tracing::warn!(%error, "a spent account's try was not kept");
+        }
+        let mut moves = Vec::new();
+        for record in all::<Record>(&self.doc(), kept::LIVE) {
+            moves.extend(self.route(&record, record.route.clone(), RoutingEvent::Wake).await);
+        }
+        moves
     }
 
     /// Takes one event in; a switch it asks for comes back for `follow` to await.

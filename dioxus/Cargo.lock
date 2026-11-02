@@ -7130,6 +7130,7 @@ dependencies = [
  "tend-wire",
  "tend-world",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -54,6 +54,10 @@ pub trait Program: Send + Sync {
     fn own_call(&self, _tool: &str, _input: &serde_json::Value) -> Option<calls::OwnCall> {
         None
     }
+    /// How the program runs in an account home Tend adds; `None` for one that runs on no home.
+    fn home(&self) -> Option<&'static home::HomeKind> {
+        None
+    }
 }
 
 /// What a program can do, as spike 7 found it per program. A port sends its program no request

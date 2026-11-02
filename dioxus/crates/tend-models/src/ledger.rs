@@ -37,6 +37,25 @@ pub struct Reset {
     pub zone: TimeZone,
 }
 
+impl Reset {
+    /// A reset as the person declares it: a window, a time of day `HH:MM` and an IANA zone.
+    ///
+    /// # Errors
+    /// Which of the three does not read, in words.
+    pub fn parse(window: &str, at: &str, zone: &str) -> Result<Reset, String> {
+        let window = WindowName::parse(window).map_err(|_| format!("The window {window:?} must be letters, digits, hyphens or underscores."))?;
+        let time = (at.len() == 5).then(|| at.parse::<Time>().ok()).flatten();
+        let at = time.ok_or_else(|| format!("The reset time {at:?} must be HH:MM, 00:00 to 23:59."))?;
+        let zone = TimeZone::get(zone).map_err(|_| format!("{zone:?} is not a time zone."))?;
+        Ok(Reset { window, at, zone })
+    }
+
+    /// The reset as the person declared it: its window, `HH:MM` and its zone's name.
+    pub fn words(&self) -> (String, String, String) {
+        (self.window.as_str().to_owned(), self.at.strftime("%H:%M").to_string(), self.zone.iana_name().unwrap_or("UTC").to_owned())
+    }
+}
+
 /// A spent window: `until` is when it frees, `None` when only a probe or a sign-in can tell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {

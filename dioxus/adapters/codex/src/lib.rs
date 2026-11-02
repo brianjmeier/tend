@@ -54,6 +54,10 @@ impl Codex {
 }
 
 impl Program for Codex {
+    fn home(&self) -> Option<&'static tend_programs::home::HomeKind> {
+        Some(&launch::HOME)
+    }
+
     fn name(&self) -> ProgramName {
         ProgramName::parse("codex").unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"))
     }

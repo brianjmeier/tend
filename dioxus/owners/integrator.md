@@ -1938,6 +1938,77 @@ Skipped (simplify): deriving each tool's schema from its serde input struct (11 
 `additionalProperties: false` beside one; the general fix for the next undeclared field) and
 validating input against the declared schema in the tool host, quoting it on every refusal.
 
+## Accounts: add one in Settings, sign it in, a rung names it (2026-11-02, agent C)
+
+Ported from `apps/daemon/src/conversations/agent-accounts.ts`, `packages/tend/src/program-accounts.ts`
+and `packages/renderer/src/shell/AccountSettings.tsx` (05895b88a, 8775a4dc3, b4bf611a5, d711ea5a8).
+
+- **C6.** `home::HomeKind` gains `sign_in: Option<SignIn>` (the program's login, whether it is a
+  device sign-in, its status command and what that prints when signed out), and `Program::home()`
+  (default `None`) names it. Claude Code: `claude auth login` / `claude auth status`
+  (`"loggedIn": false`); Codex: `codex login --device-auth` / `codex login status` (`Not logged in`);
+  Pi: none yet (shortcut: TS drove Pi's in-session `/login` through a helper it wrote).
+- **D6.** `Models` keeps the accounts Tend added (`models.json`'s `accounts`, each with its declared
+  resets) as credentials this machine has, so a rung naming one is walked from the moment it is
+  added, and passed over again once removed. `SignIns` makes each home in
+  `<data>/accounts/<program>/<name>` (C6's `home::prepare`), runs the login there and offers the
+  address it prints, hands the code back, frees the account on exit 0 and says the login's own last
+  line otherwise (addresses hidden), and runs the status command to mark the home signed out or in.
+  A spent account with no reported reset is tried every 15 minutes (its marks lifted on D6's one
+  timer, so the next turn on it is the try; shortcut: no probe turn of its own); one with a reset is
+  tried at it. A signed-out account waits for a sign-in.
+- **D11.** `follow` sleeps on D6's `next_wake`: at it, due tries are lifted and every live session
+  gets `RoutingEvent::Wake`, so a session off its best rung moves back up without a turn.
+- **R2.** Serves `accounts.list` (each added home's status read then, never on a timer),
+  `accounts.add`, `accounts.remove`, `accounts.schedule`, `accounts.signIn.begin|complete|status`,
+  this machine's only.
+- **A20/R1.** Settings › Accounts reads `accounts.list` and draws each account's state ("Signed out
+  · sign in to use it again", "Spent (weekly) · frees at … · tried again at …", "Signed in"), a
+  "→ Sign in" press for one signed out or not known, the sign-in page's link and a code field,
+  "✕ Remove", and an "＋ Add account" form (Claude Code, Codex, Pi). The live link provides
+  `AccountWrites`.
+
+**No real turn on an added account.** TS's flow signs an added home in with a new login: its own
+`.credentials.json` and `.claude.json` stay its own, and on macOS Claude Code keeps the sign-in in
+the Keychain under a name drawn from `CLAUDE_CONFIG_DIR`, so a fresh home has none. The only TS path
+without a new login is adopting the default home, which Rust's `own` credential already is. One
+finding, read-only (`claude auth status` with `CLAUDE*`/`ANTHROPIC*` unset): an empty home says
+`"loggedIn": false`, but a home linked the way `home::prepare` links it says `"loggedIn": true`
+(`oauth_token`) before any login, because the linked `~/.claude/settings.json` carries an `env`
+block with `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL`. So on this Mac an added Claude Code home
+runs on that settings token, not on its own sign-in, until `settings.json` stops being shared or its
+`env` auth keys are left out. TS shares `settings.json` the same way. Brian decides; nothing was
+changed.
+
+**Brian's steps to prove it tomorrow** (a throwaway `U`, nothing in `~/.config/tend`):
+
+1. From `dioxus/`: `mise exec -- cargo build -p tend-daemon -p tend-helper -p tend-app --features tend-app/desktop`.
+2. Terminal 1, with the agent rules' env stripped:
+   `env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u CLAUDE_CONFIG_DIR "$BIN/tend-daemon" --under /tmp/tend-accounts`
+   (`BIN` as in "Running the app locally"; also unset any other `CLAUDE*`, `*API_KEY`, `LITELLM*`).
+3. Terminal 2: `"$BIN/tend-app" --under /tmp/tend-accounts`. Open Settings › Accounts.
+4. Pick Claude Code, name `work`, press "＋ Add account". `/tmp/tend-accounts/accounts/claude-code/work`
+   now links `~/.claude` but for its sign-in files. Because of the finding above, decide first:
+   to test the account's own sign-in, remove the link `/tmp/tend-accounts/accounts/claude-code/work/settings.json`
+   (it is only that home's link; `~/.claude` is untouched) and reopen Settings › Accounts: the row says
+   "Signed out · sign in to use it again".
+5. Press "→ Sign in", open "↗ Open the sign-in page", sign in with the account you want, paste the
+   code it shows, press "✓ Finish sign-in". The row says "Signed in.". (This logs that home in only;
+   `~/.claude`'s own sign-in is untouched.)
+6. Settings › Agents › `models.agents`:
+   `[{"program":"claude-code","credential":{"home":"work"}},{"program":"claude-code","credential":"own"}]`.
+   Stop the daemon (Ctrl-C) and start it again: the ladder is read at compose.
+7. "＋ New agent", say something. It runs with `CLAUDE_CONFIG_DIR=/tmp/tend-accounts/accounts/claude-code/work`
+   (`ps eww -o command= $(pgrep -f 'claude -p') | tr ' ' '\n' | grep CLAUDE_CONFIG_DIR`).
+8. Stop the daemon; `pgrep -fl 'claude -p'` prints nothing.
+
+**Left.** The sign-in ask (D27): a signed-out account raises no ask yet, as Rust's asks have no Tend
+raiser, secret answer or sign-in link; the signed-out mark that rereads when the asks change
+(d540c2f2d) waits on it. A resume that finds no conversation starting fresh once (26d7e1816's rest,
+D5/D11): Claude Code's "No conversation found" goes to stderr, which the pipe drops. Pi's sign-in.
+"Try it now" (`accounts.probe`). Another machine's accounts. A written `models.agents` reaching D6
+without a restart.
+
 ## Owed by R2
 
 - **The rest of a remote session's verbs.** `sessions.await`, `.move`, `.show`, `.landed`,

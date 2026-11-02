@@ -50,6 +50,7 @@ mod root {
     use crate::catalog::header::SessionVerbs;
     use crate::catalog::setting::SettingWrites;
     use crate::catalog::settings::SettingsReads;
+    use crate::catalog::settings::accounts::AccountWrites;
     use crate::options::Options;
     use crate::windows::{Layout, Opening, Window, save_layout};
 
@@ -179,6 +180,7 @@ mod root {
         use_context_provider(|| shared.clone() as Rc<dyn SessionVerbs>);
         use_context_provider(|| shared.clone() as Rc<dyn Starts>);
         use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
+        use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
         use_context_provider(|| shared as Rc<dyn SettingWrites>);
         let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
         use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);

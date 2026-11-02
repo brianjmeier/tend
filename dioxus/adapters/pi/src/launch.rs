@@ -22,7 +22,10 @@ pub(crate) const PATIENCE_MS: u64 = 150_000;
 
 /// An account home: the person's `~/.pi/agent` linked in but for the account's own sign-in and
 /// sessions (46bf7fb12).
-pub(crate) const HOME: HomeKind = HomeKind { variable: "PI_CODING_AGENT_DIR", under: ".pi/agent", shared: Shared::AllExcept(&["auth.json", "sessions"]) };
+/// shortcut: no sign-in, as Pi's `/login` runs only inside its own session (TS drove it through a
+/// helper it wrote, `tend-pi-sign-in`); a Pi home is signed in by running `pi` in it, until that helper is ported.
+pub(crate) const HOME: HomeKind =
+    HomeKind { variable: "PI_CODING_AGENT_DIR", under: ".pi/agent", shared: Shared::AllExcept(&["auth.json", "sessions"]), sign_in: None };
 
 /// Where Pi reads which LiteLLM key tag a launch runs on.
 pub(crate) const TAG_VARIABLE: &str = "LITELLM_KEY_TAG";

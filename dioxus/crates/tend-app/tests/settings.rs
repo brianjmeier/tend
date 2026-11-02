@@ -11,12 +11,15 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::setting::{Change, Setting, SettingProps, SettingView, SettingWrites, Writing, json as parse_json, write};
-use tend_app::catalog::settings::accounts::{AccountWrites, Accounts, AccountsProps, declare, reset_words, with_reset};
+use tend_app::catalog::settings::accounts::{AccountWrites, Accounts, AccountsProps, declare, reset_words, sign_in_words, state_words, with_reset};
 use tend_app::catalog::settings::agents::by_owner;
 use tend_app::catalog::settings::models::{FenceView, LadderView, Models, ModelsProps, ModelsView};
 use tend_app::catalog::settings::{SettingsSection, SettingsSectionProps};
 use tend_view::{BoardPath, Data};
-use tend_wire::r#gen::types::{AccountRow, AccountsListAnswer, AccountsScheduleInput, CredentialAvailability};
+use tend_wire::r#gen::types::{
+    AccountRow, AccountsAddInput, AccountsListAnswer, AccountsRemoveInput, AccountsScheduleInput, AccountsSignInBeginInput, AccountsSignInCompleteInput,
+    CredentialAvailability, SignInStarted, SignInStatus,
+};
 use tend_wire::next::{Control, Setting as SettingEntry, SettingsSection as Section};
 
 fn setting(id: &str, label: &str, value: Value, control: Control) -> SettingEntry {
@@ -63,6 +66,22 @@ impl AccountWrites for Daemon {
     fn schedule<'a>(&'a self, input: &'a AccountsScheduleInput) -> Call<'a, ()> {
         self.scheduled.borrow_mut().push(input.clone());
         Box::pin(async move { self.answer.clone() })
+    }
+
+    fn add<'a>(&'a self, _input: &'a AccountsAddInput) -> Call<'a, AccountRow> {
+        Box::pin(async move { self.answer.clone().map(|()| work()) })
+    }
+
+    fn remove<'a>(&'a self, _input: &'a AccountsRemoveInput) -> Call<'a, ()> {
+        Box::pin(async move { self.answer.clone() })
+    }
+
+    fn begin<'a>(&'a self, _input: &'a AccountsSignInBeginInput) -> Call<'a, SignInStarted> {
+        Box::pin(async move { self.answer.clone().map(|()| SignInStarted { key: "k".to_owned(), url: "https://claude.ai/oauth".to_owned(), user_code: None }) })
+    }
+
+    fn complete<'a>(&'a self, _input: &'a AccountsSignInCompleteInput) -> Call<'a, SignInStatus> {
+        Box::pin(async move { self.answer.clone().map(|()| SignInStatus::SignedIn {}) })
     }
 }
 
@@ -252,8 +271,43 @@ fn an_account_shows_each_declared_reset_in_words() {
     let page = render(Accounts, AccountsProps { hosts: hosts() }, BoardPath::home());
 
     let account = page.with("data-account")[0];
-    assert_eq!(account.attr("data-account"), Some("claude-code · work"));
+    assert_eq!(account.attr("data-account"), Some("Claude Code · work"));
     assert!(account.words().contains("five-hour resets daily at 04:00 (Europe/Zurich)"), "{}", account.words());
+}
+
+fn row(value: Value) -> AccountRow {
+    serde_json::from_value(value).unwrap()
+}
+
+// traces: A20 keep "Settings › Accounts adds an account home for Claude Code, Codex or Pi, signs one signed out in through its program's own login, removes one, and says when a spent one is tried again (05895b88a, 8775a4dc3)"
+#[test]
+fn an_account_says_signed_out_or_spent_until_when_and_when_it_is_tried_again_and_offers_its_sign_in() {
+    let signed_out = row(json!({ "program": "claude-code", "name": "work", "state": "signed-out", "availability": [],
+        "exhausted": { "window": "signed_out", "until": null } }));
+    let spent = row(json!({ "program": "codex", "name": "spare", "state": "signed-in", "availability": [],
+        "exhausted": { "window": "weekly", "until": "2026-11-03T09:00:00Z" }, "nextTry": "2026-11-02T10:15:00Z" }));
+    assert_eq!(state_words(&signed_out), "Signed out · sign in to use it again");
+    assert_eq!(state_words(&spent), "Spent (weekly) · frees at Nov 3 09:00 UTC · tried again at Nov 2 10:15 UTC");
+    assert_eq!(state_words(&work()), "Signed in");
+    assert_eq!(sign_in_words(&SignInStatus::Failed { detail: "invalid code".to_owned() }).unwrap(), "The sign-in failed: invalid code");
+    assert_eq!(sign_in_words(&SignInStatus::Pending {}), None);
+
+    let hosts = AccountsListAnswer {
+        hosts: vec![tend_wire::r#gen::types::AccountsListAnswerHostsItem { machine: "mac".to_owned(), local: true, accounts: vec![signed_out, spent] }],
+        unreachable: Vec::new(),
+    };
+    let daemon = Rc::new(Daemon::taking());
+    let page = render_in(Accounts, AccountsProps { hosts }, Data::fixture(), BoardPath::home(), |dom| {
+        dom.provide_root_context(daemon.clone() as Rc<dyn AccountWrites>);
+    });
+    let accounts = page.with("data-account");
+    assert_eq!(accounts.iter().map(|account| account.attr("data-account").unwrap()).collect::<Vec<_>>(), ["Claude Code · work", "Codex · spare"]);
+    assert_eq!(accounts[0].with("data-sign-in").len(), 1, "a signed-out account offers its sign-in");
+    assert!(accounts[1].with("data-sign-in").is_empty(), "a signed-in one does not");
+    let adding = page.with("data-add-account")[0];
+    let programs: Vec<String> = adding.tagged("option").into_iter().map(El::words).collect();
+    assert_eq!(programs, ["Claude Code", "Codex", "Pi"]);
+    assert!(adding.tagged("button")[0].words().contains("Add account"));
 }
 
 // traces: A20 not "KI-28: a press with no daemon verb"

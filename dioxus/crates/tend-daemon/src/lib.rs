@@ -23,6 +23,7 @@
 //! listed runs, which `runs.list` and `runs.cancel` serve, and `catalog` lists every compiled
 //! toolset and scarf.
 
+mod accounts;
 mod asks;
 mod catalog;
 mod far;
@@ -55,6 +56,7 @@ use tend_isolate::Isolate;
 use tend_link::{FarEnds, LinkCredential, Links, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
+use tend_models::sign_in::SignIns;
 use tend_models::{Catalog, Catalogs, Models, Setup};
 use tend_monitors::Monitors;
 use tend_phone::{DeviceId, Gateway};
@@ -80,7 +82,7 @@ use tend_wire::r#gen::types::{
     MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict, SessionsRevealInput, SpawnAnswer,
     StationsConfigureInput,
 };
-use tend_wire::r#gen::{devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
+use tend_wire::r#gen::{accounts as account_wire, devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
 use tend_wire::next::{
     self as next, Answered, AsksUndo, Condition, Fill, GardenId, HoldLine, Holdings, Refusal, RefusalKind, ScarfId, SessionsHoldings, TendyId, Waits, WorkState,
 };
@@ -457,6 +459,8 @@ struct Composed {
     /// The one garden every session sits in.
     garden: GardenId,
     models: Arc<Models>,
+    /// The account homes Tend added here, and their sign-ins (D6).
+    accounts: Arc<SignIns>,
     book: Arc<Registry>,
     templates: Arc<Templates>,
     /// D20, or why the standing gardens could not be written.
@@ -606,6 +610,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     let opened_models = opened.models.clone();
+    let homes = parts.programs.iter().filter_map(|program| program.home().map(|kind| (program.name(), kind))).collect();
+    let accounts = Arc::new(SignIns::new(w.clone(), opened_models.clone(), install.data_dir.join("accounts"), homes));
     let (conversations, records) = records_on(w, install, opened, &parts, writer.clone(), &settings);
     let records = Arc::new(records);
     let cut_off = working(&records).len();
@@ -682,6 +688,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         here: parts.machine,
         garden: parts.garden,
         models: opened_models,
+        accounts,
         book,
         templates,
         gardens,
@@ -821,6 +828,23 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
     served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links)) });
     served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });
+    served.handle::<account_wire::List, _, _>(&mut server, |c, _| async move { accounts::list(&c.here, &c.accounts, &c.models).await });
+    served.handle::<account_wire::Add, _, _>(&mut server, |c, input| async move {
+        accounts::add(&c.accounts, &c.models, accounts::account(&c.here, &input.machine, &input.program, &input.name)?).await
+    });
+    served.handle::<account_wire::Remove, _, _>(&mut server, |c, input| async move {
+        accounts::remove(&c.accounts, &accounts::account(&c.here, &input.machine, &input.program, &input.name)?).await.map(|()| Empty {})
+    });
+    served.handle::<account_wire::Schedule, _, _>(&mut server, |c, input| async move {
+        accounts::schedule(&c.models, &accounts::account(&c.here, &input.machine, &input.program, &input.name)?, &input.availability).await
+    });
+    served.handle::<account_wire::SignInBegin, _, _>(&mut server, |c, input| async move {
+        c.accounts.begin(&accounts::account(&c.here, &input.machine, &input.program, &input.name)?).await.map(accounts::started)
+    });
+    served.handle::<account_wire::SignInComplete, _, _>(&mut server, |c, input| async move {
+        c.accounts.complete(&input.key, &input.code).await.map(accounts::status)
+    });
+    served.handle::<account_wire::SignInStatus, _, _>(&mut server, |c, input| async move { c.accounts.status(&input.key).map(accounts::status) });
     served.handle_on_host::<next::SessionsState, _, _>(
         &mut server,
         |input| input.session.to_string(),
