@@ -1212,31 +1212,19 @@ and nothing waits on it.
    gap (a relaunch carries its spawn's skills and works in the worktree it holds). Open: a spawn's
    own `cwd` is not kept. Closed in slice 9: every spawn, D20's among them, checks out in D11's
    spawn; D29's tree, read, write and reveal are served.
-8. **D30 (with a test scarf) → `cancel_table`. Not landed (2026-11-02): it needs slice 9 and a D10
-   change first, so it moves after slice 9.** The lean stays: C9's harness compiles a scarf whose
-   hooks hold until dropped (counting their writes) into its parts beside the tracer's, never into
-   `catalog`. What else the table needs, read from main at 1b6c0269a:
-   - No place in R2 runs saved code: `code.run` names a saved script and no module keeps one, and
-     D30's one caller is D33's workflows, whose `Workflows::new` waits on `Runtime::wear` (slice 9).
-     So D30 is wired with D33.
-   - Health runs, actions and rule passes are code Tendies' (D24's ticks, `press` and events); D24 is
-     composed for the revive, but no Tendy starts until R2 serves its verbs (slice 9). The
-     scenario's `needs` named neither; they now name D24 and D33, so it cannot arm before them.
-   - A forwarded call carries no cancel across the link: D10's lane has no cancel frame (`ToFar` is
-     `Call`, `Ping`, `From`), so the near end forgets a dropped call and the far end runs it on, as
-     reports 182 and 183 had it. Fix in D10 (K9's): a `Cancel { id }` frame whose far end drops that
-     call's future.
-   - No cancel reaches a run through the wire: D3's `Runtime::cancel` and `runs` are served by no
-     procedure. Options: (a) C2 `runs.list` and `runs.cancel`, the person's; (b) each hook cancelled
-     through its own owner (a session's abort, a monitor's removal, a Tendy's stop). Lean (a): one
-     cancel for every kind is what the table proves.
+8. **D30 and D33 (with a test scarf) → `cancel_table`. Landed (below).** Every lean taken: C9's
+   harness compiles the test scarves into its parts beside the tracer's, never into `catalog`; D10's
+   lane gained `Cancel { id }`; C2 gained `runs.list` and `runs.cancel` (lean (a)), over D3's runs.
+   Open: only `tendies.start` is a forwarded call listed as a run; the other forwards (mail's
+   deliver, asks' open, answer and undo) still call `link.request` unlisted, so `runs.cancel` does
+   not reach them (one forward helper beside the runtime would); a workflow's `agent()` steps are
+   refused until D11 keeps a start's key (`Verb::Start { once }`).
 9. **D13, D14, D20, D24, D33 and boards' `saveFilter`/`filter` → `c2_round_trip`. Landed (below).**
    Gaps closed: no C2 procedure answered most fixtures, so C2 gained fifteen (`templates.list`,
    `gardens.list`, `scarves.list`, `tendies.*`, `sessions.state`, `sessions.landed`,
    `boards.drawn`, `boards.presence`, `asks.list`, `asks.answer`, `refusals.list`, `files.write`);
-   D2 serves the update hold; `Runtime::wear`. Open: D33 is not composed (no procedure or verb
-   runs a workflow; it comes with D30 in slice 8); `Verb::HandOff` still waits (R2 must launch or
-   mail the holder D20 resolves).
+   D2 serves the update hold; `Runtime::wear`. Closed in slice 8: D33 is composed with D30, and
+   `Verb::HandOff` launches or mails the holder D20 resolves.
 
 Across slices: D11's `Refused` became C2's `Refusal` in two places (R2's launcher and D20's
 gardens) that differed. Landed (b0321fdec): `impl From<Refused> for Refusal` in tend-sessions, used
@@ -1560,7 +1548,6 @@ D34; D33 not composed (nothing reaches it); `Verb::HandOff` left waiting.
 (the session the scenario spawns, which asks once, and its machine). `c2_round_trip` is armed and
 passes.
 
-
 ## R1 wired to R2: the desktop app works against its daemon (2026-11-02)
 
 **Wired.** The desktop root mounts the first window of A4's saved layout (`Window`, each pane the
@@ -1623,3 +1610,61 @@ words came back as a turn. Stop the daemon with Ctrl-C (it lets go of its writer
 A browser cannot reach the daemon: tend-client speaks over a unix socket and the web build is
 wasm, so `dx serve --platform web` (from `crates/tend-app`) draws C8's fixture
 `Data`, never a live daemon. QA the live app in the desktop window.
+
+## Wiring slice 8: D30 and D33 wired into R2, `cancel_table` armed (2026-11-02)
+
+**D10 (K9's crate).** A request dropped before its answer sends `Cancel { id }` on the control lane,
+and the far end drops that call's run where it waits (an `AbortHandle` beside each running call),
+answering it to no one; the link stays up. Test first: D10's
+`a_call_its_caller_drops_is_let_go_at_the_far_end_and_the_link_still_answers` (failed without the
+frame). D10's card names the frame and a Must keep.
+
+**D3 (K10's crate).** `Runtime::run(what, work)` lists work R2 hands in as one run, as a call is: a
+cancel or the shutdown drops it with every call it waits on, answering `Gone`. Test first:
+`work_handed_to_the_runtime_is_one_listed_run_whose_cancel_ends_it_gone_with_the_calls_it_waits_on`.
+D3's card names `run`, `runs` and `cancel` as built, and a Must keep.
+
+**C2.** `runs.list` (`RunLine { run, what }`), `runs.cancel` (`RunOf`, answering `Done`),
+`workflows.run` (`WorkflowRun { source, args }`, the calling session's own, answering D33's
+`Answer`) and `workflows.view` (`RunOf` → `WorkflowShape`). Test first: `next_shapes`' list.
+
+**Wired.** R2 composes D30's `Isolate` on D11's lookup and D33's `Workflows` on the writer, the
+build as its versions and D3's `wear`. `workflows.run` records the run and resumes it as one listed
+run (`workflow <run> of <session>`); `workflows.view` maps D33's view. `runs.list` and `runs.cancel`
+serve D3's runs (a cancel finds the run by its id among the live ones, as `tend_world::Id` has no
+parse). `tendies.start` for another machine is forwarded over that machine's link as one listed run
+(lean, the smallest forwarded call with a real use: D24 refuses another machine's start, "its own
+daemon starts it"), and the far end serves it; a machine this one does not link to is refused
+`Unreachable` (was `Invalid`). `Verb::HandOff` asks D20's `resolve`: a holder it started or replaced
+is launched from its record, one it revived relaunches on its conversation, each with the work's
+brief as its first words from the hand that handed it on, and one it reached is mailed the brief;
+the answer is D20's (`handedTo`, `reached`, `how`). Test first:
+`a_hand_off_launches_the_holder_d20_starts_with_the_work_as_its_first_words_and_mails_the_holder_it_reaches`.
+It failed a second way first: D20 spawns name no program, and R2's D6 setup was empty, so every D20
+start was refused "No ladder serves the scarf". Lean (smallest): until D13 holds Home's routing, R2's
+D6 setup is one ladder serving every compiled scarf with the parts' one program on its own sign-in
+(`one_program`, `shortcut:`). R2's card line names all of it.
+
+**C9.** `WIRED` gains D30 and D33. The harness compiles `hold` (code-only: a rule pass on
+`Started`, a health run on `Tick`, an action on `Pressed`, and the judging of a call of
+`hold.judged`, allowing every other call as the tracer's gate did, which it replaces as the judging
+scarf) and `holder` (an agent's: `hold.call`, `hold.isolate`, `hold.check` hold, `hold.judged`
+answers, `hold.monitor` adds a monitor checking `hold.check`). A hook holds once per hook and store,
+writing a file a second into `/holds/<hook>/` of its daemon's files. The steps start each kind
+over the wire, find its run(s) in `runs.list`, cancel the first with `runs.cancel`, and `settled`
+reads every daemon's runs and writes; the forwarded call's hook is Home's forwarding run and the
+devbox's rule pass, so the far end's end is checked. The acceptance crate depends on `tend-sdk` for
+the scarves; the shape test allows it in the manifest only (scenario files still reach only the
+wire and fakes). The owed-steps test went with the last owed step. Checked by breaking D10's
+`Cancel`: `cancel_table` then fails on the forwarded call. No card line was added to C9.
+
+Simplify pass (four reviewers): far end's `tendies.start` through `run::<P>`; `run_workflow` with
+`?`; one `run_of` with a clock step (the health run's tick) and one `tools_call` envelope. Skipped:
+a typed forward on `Link` shared by every forwarder and a structured `RunLine` (both cross owners'
+crates; named above as open); a `WorkflowOf` input apart from `RunOf`; `opened` taking `&Parts`
+(the compose future must not hold `&Parts` across an await, as `Parts` is not `Sync`).
+
+**Gates (whole workspace).** fmt, clippy -D warnings (and acceptance with `real-process`), test,
+boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (whole workspace). All
+pass. Acceptance: every scenario is armed and passes, `cancel_table` among them, and the
+real-process lane runs.

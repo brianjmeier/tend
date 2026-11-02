@@ -1,6 +1,7 @@
 //! The far end of every link to this machine (D10's `Served`): a session verb another machine
 //! forwards here runs here, on the sessions this daemon holds, the open asks here are read and
-//! answered (an answer undone while its Undo lasts), and the board streams from a revision.
+//! answered (an answer undone while its Undo lasts), a code Tendy another machine's person starts
+//! here starts, and the board streams from a revision.
 //! The procedures are the ones the server registers for the person's app; a refusal crosses in its
 //! own words.
 
@@ -14,9 +15,10 @@ use tend_asks::{Asks, OPEN};
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{DELIVER, Mail};
 use tend_serve::Snapshot;
+use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
-use tend_wire::next::{AsksUndo, Hand, Refusal, UndoOf};
+use tend_wire::next::{AsksUndo, Hand, Refusal, TendiesStart, UndoOf};
 use tokio::sync::watch;
 
 use crate::sessions::Sessions;
@@ -27,13 +29,15 @@ pub(crate) struct Forwarded {
     pub(crate) mail: Arc<Mail>,
     /// D27, whose open asks here another machine's Home collects.
     pub(crate) asks: Arc<Asks>,
+    /// D24, which starts the code Tendies another machine's person starts here.
+    pub(crate) tendies: Arc<Tendies>,
 }
 
 impl Served for Forwarded {
     // shortcut: the session verbs take no hand yet, so `by` reaches only mail and answers, until D11's verbs
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
-        let (s, mail, asks) = (self.sessions.clone(), self.mail.clone(), self.asks.clone());
+        let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -42,6 +46,7 @@ impl Served for Forwarded {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;
                     serde_json::to_value(asks.undo(&undo.ask, &by)).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
                 }
+                TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input).await) }).await,
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,

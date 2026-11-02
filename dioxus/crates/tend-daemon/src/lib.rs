@@ -17,13 +17,16 @@
 //! machine's open ones to the others and the person's open asks, answers (each held for its Undo)
 //! and undos across every machine this one links to, D11 keeps every session's record (on D1's
 //! writer, D6's routes and D15's worktrees) and is the roster and session lookup every reader gets,
-//! with its starts, ends, moves, rests, revives and briefs, and `catalog` lists every compiled
+//! with its starts, ends, moves, rests, revives and briefs, D20 resolves every hand-off's holder,
+//! which R2 launches or mails, D33 runs a session's workflows in D30's isolate, each pass one of D3's
+//! listed runs, which `runs.list` and `runs.cancel` serve, and `catalog` lists every compiled
 //! toolset and scarf.
 
 mod asks;
 mod catalog;
 mod far;
 mod reads;
+mod runs;
 mod sessions;
 pub mod tracer;
 
@@ -43,9 +46,10 @@ use tend_boards::{BoardView, Boards, Png, Renderer};
 use tend_boot::{BootFault, BootParts, Booted, Health, Phases, Revival, boot};
 use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
 use tend_files::Desk;
-use tend_gardens::Gardens;
+use tend_gardens::{Gardens, Resolved};
 use tend_gate::Gate;
 use tend_handover::{HandoverFault, OldDaemon, SocketClaim, Standing, WriterClaim, take_over};
+use tend_isolate::Isolate;
 use tend_link::{FarEnds, Links, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
@@ -77,6 +81,7 @@ use tend_wire::r#gen::{devices, files, gateway, logs, memory, permissions, sessi
 use tend_wire::next::{
     self as next, Answered, AsksUndo, Condition, Fill, GardenId, HoldLine, Holdings, Refusal, RefusalKind, ScarfId, SessionsHoldings, TendyId, Waits, WorkState,
 };
+use tend_workflows::Workflows;
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{CommitId, Files, Install, MachineId, World};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -298,7 +303,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
     let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?;
-    let opened = opened(&w, &install).await?;
+    let opened = opened(&w, &install, one_program(&parts)).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
     let (late, served) = watch::channel(None);
@@ -346,7 +351,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let ends = lanes().map_err(ComposeFault::Lanes)?;
     // shortcut: the lanes are the home machine's, until D16 names the machine that starts this daemon.
     let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
-    let forwarded = far::Forwarded { sessions: composed.sessions.clone(), mail: composed.mail.clone(), asks: composed.asks.clone() };
+    let forwarded =
+        far::Forwarded { sessions: composed.sessions.clone(), mail: composed.mail.clone(), asks: composed.asks.clone(), tendies: composed.tendies.clone() };
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(forwarded)));
     drop(composed);
     let tasks = std::mem::take(&mut *lock(&booting.tasks));
@@ -391,6 +397,8 @@ struct Composed {
     tendies: Arc<Tendies>,
     boards: Arc<Boards>,
     gate: Arc<Gate>,
+    /// D33's workflows, each run in D30's isolate as its own session.
+    workflows: Arc<Workflows>,
 }
 
 /// The daemon's boot phases (D32's `Phases`): hosting is ready, the parts are composed over the
@@ -504,6 +512,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         asks: asks.clone(),
         monitors,
         boards: boards.clone(),
+        gardens: gardens.clone(),
         tendies: code_tendies.clone(),
         w: w.clone(),
     };
@@ -512,6 +521,10 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports);
     let asked = runtime.checker();
     checker.0.get_or_init(|| Arc::downgrade(&asked));
+    let isolate = Arc::new(Isolate::new(w.clone(), records.clone()));
+    let wearing = runtime.clone();
+    let wear: tend_workflows::Wear = Arc::new(move |caller: &Caller| wearing.wear(caller));
+    let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));
     let code = Arc::new(Tendies::new(tend_tendies::Parts {
         world: w.clone(),
         writer,
@@ -546,6 +559,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         tendies: code,
         boards,
         gate,
+        workflows,
     };
     (composed, revival, answered)
 }
@@ -651,7 +665,20 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { c.gardens.as_ref().map(|gardens| gardens.list()).map_err(Clone::clone) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
-    served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move { Ok(reads::start_tendy(&c.tendies, input).await) });
+    served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
+        Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input).await)
+    });
+    served.handle::<next::RunsList, _, _>(&mut server, |c, _| async move { Ok(runs::list(&c.tools.runtime)) });
+    served.handle::<next::RunsCancel, _, _>(&mut server, |c, input| async move { runs::cancel(&c.tools.runtime, input) });
+    served.handle::<next::WorkflowsView, _, _>(&mut server, |c, input| async move { runs::view(&c.workflows, &input) });
+    let running = served.clone();
+    server.handle_as::<next::WorkflowsRun>(move |caller: SessionId, input: next::WorkflowRun| {
+        let running = running.clone();
+        async move {
+            let c = running.ready().await?;
+            Ok(runs::run_workflow(&c.tools.runtime, &c.workflows, &caller, c.sessions.caller(&caller), input).await)
+        }
+    });
     served.handle::<next::TendiesPress, _, _>(&mut server, |c, input| async move { Ok(c.tendies.press(&input.tendy, &input.action).await) });
     served.handle::<next::TendiesStop, _, _>(&mut server, |c, input| async move { Ok(c.tendies.stop(&input.tendy).await) });
     served.handle::<next::BoardsDrawn, _, _>(&mut server, |c, input| async move { Ok(reads::drawn(&c.boards, &input.board)) });
@@ -792,15 +819,29 @@ pub(crate) struct Opened {
     root: Root,
 }
 
-pub(crate) async fn opened(w: &World, install: &Install) -> Result<Opened, ComposeFault> {
+pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result<Opened, ComposeFault> {
     let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), Arc::new(NoSwitch));
-    // shortcut: Home's routing setup is empty, so a start that names its program runs on its own
-    // credential, and the catalog lists no models, until D13 holds Home's settings and Pi's
-    // catalog is read.
-    let models = Models::open(w.clone(), install.data_dir.join("models.json"), Setup::default(), Arc::new(NoCatalog));
+    // shortcut: Home's routing setup is one ladder serving every compiled scarf with the parts'
+    // one program on its own sign-in, so a start that names no program (D20's) runs on it, and the
+    // catalog lists no models, until D13 holds Home's settings and Pi's catalog is read.
+    let models = Models::open(w.clone(), install.data_dir.join("models.json"), setup, Arc::new(NoCatalog));
     let models = Arc::new(models.await.map_err(ComposeFault::Models)?);
     let root = Root::parse(&install.worktrees).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
     Ok(Opened { conversations, models, root })
+}
+
+/// One ladder serving every compiled scarf with the parts' one program on its own sign-in.
+pub(crate) fn one_program(parts: &Parts) -> Setup {
+    let route = tend_models::Route { program: parts.program.name(), credential: tend_models::Credential::Own, model: None, effort: None };
+    let ladder = tend_models::Ladder {
+        name: tend_models::LadderName::from_static("one-program"),
+        rungs: vec![route.clone()],
+        rules: tend_models::LadderRules { return_on_reset: false },
+        on_refusal: None,
+        serves: parts.scarves.iter().map(|scarf| scarf.id.clone()).collect(),
+    };
+    let account = tend_models::CredentialSetup { account: tend_models::Account::of(&route), resets: Vec::new() };
+    Setup { credentials: vec![account], ladders: vec![ladder], fences: BTreeMap::new() }
 }
 
 /// This install's conversations, and D11 following their turns: its records in the state document
@@ -978,7 +1019,8 @@ impl McpTools for SessionTools {
 
 /// Each verb handed to the module that owns it, as the caller's hand: starts and ends to D11, mail
 /// to D26 (each refusal logged in D7's groups), asks and their withdrawals to D27, a session's
-/// monitors added, listed and removed to D23, and its draws to D21. Hand-offs wait on D20.
+/// monitors added, listed and removed to D23, its draws to D21, and hand-offs to the holder D20
+/// resolves.
 struct ComposedVerbs {
     sessions: Arc<Sessions>,
     mail: Arc<Mail>,
@@ -986,6 +1028,8 @@ struct ComposedVerbs {
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
     boards: Arc<Boards>,
+    /// D20, which resolves who a hand-off reaches, or why the standing gardens could not be written.
+    gardens: Result<Arc<Gardens>, Refusal>,
     /// D24, set once it is composed over the runtime these verbs serve, and held weakly: the
     /// Tendies hold the runtime, which holds these verbs.
     tendies: Arc<OnceLock<Weak<Tendies>>>,
@@ -1029,6 +1073,30 @@ impl ComposedVerbs {
             }
             Err(refusal) => Answer::Refused(refusal),
         }
+    }
+
+    /// Hands `work` to the holder of `to` in `garden`, as D20 resolves it: one it started or
+    /// revived is launched here with the work's brief as its first words, one it reached is mailed
+    /// the brief; the answer names the holder and how.
+    async fn hand_off(&self, caller: &Caller, garden: GardenId, to: tend_sdk::RoleName, work: tend_sdk::Work) -> Answer {
+        let gardens = match &self.gardens {
+            Ok(gardens) => gardens,
+            Err(refusal) => return Answer::Refused(refusal.clone()),
+        };
+        let resolved = match gardens.resolve(&garden, &to, &work.brief).await {
+            Ok(resolved) => resolved,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        let holder = resolved.holder().clone();
+        let taken = match &resolved {
+            Resolved::Reached(_) => match self.mail(caller, holder, work.brief.text).await {
+                Answer::Refused(refusal) => Err(refusal),
+                Answer::Done(_) | Answer::Queued(_) => Ok(()),
+            },
+            Resolved::Revived(_) => self.sessions.take_up(&holder, &work.brief, &caller.who, true).await,
+            Resolved::Started(_) | Resolved::Replaced { .. } => self.sessions.take_up(&holder, &work.brief, &caller.who, false).await,
+        };
+        taken.map_or_else(Answer::Refused, |()| resolved.answer(&to))
     }
 
     fn tendies(&self) -> Option<Arc<Tendies>> {
@@ -1078,7 +1146,7 @@ impl Verbs for ComposedVerbs {
             Verb::Start { scarf, brief, once: None } => return self.sessions.start(caller, scarf, brief).boxed(),
             Verb::End { session, why } => return async move { self.sessions.end(caller, &session, why).await }.boxed(),
             Verb::Draw { region, view } => return self.draw(caller, region, view).boxed(),
-            Verb::HandOff { .. } => "a hand-off waits on R2 launching or mailing the holder D20 resolves",
+            Verb::HandOff { garden, to, work } => return self.hand_off(caller, garden, to, work).boxed(),
             Verb::Start { once: Some(_), .. } => "a start under a key waits on D11 keeping its key",
         };
         futures::future::ready(Answer::Refused(unwired(owner))).boxed()
@@ -1266,7 +1334,7 @@ mod tests {
             let parts = parts(&w, no_lanes());
             let install = Install::under(dir.path());
             let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
-            let opened = opened(&w, &install).await.unwrap();
+            let opened = opened(&w, &install, one_program(&parts)).await.unwrap();
             let state = Arc::new(state);
             let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
             let (conversations, records) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
@@ -1280,7 +1348,9 @@ mod tests {
             let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
             let boards = boards_on(&state, &records, &Arc::new(Templates::new(state.clone())), &book);
             let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
-            let verbs = ComposedVerbs { sessions: sessions.clone(), mail, diagnostics, asks, monitors, boards, tendies: Arc::new(OnceLock::new()), w };
+            let shared = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
+            let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), shared).await.map(Arc::new);
+            let verbs = ComposedVerbs { sessions: sessions.clone(), mail, diagnostics, asks, monitors, boards, gardens, tendies: Arc::new(OnceLock::new()), w };
             Composed { _dir: dir, fake, parts, records, sessions, settings, desk, verbs }
         }
 
@@ -1338,6 +1408,39 @@ mod tests {
             Answer::Refused(refusal) => Some(&refusal.kind),
             Answer::Done(_) | Answer::Queued(_) => None,
         }
+    }
+
+    fn handed(answer: &Answer) -> (String, String) {
+        let Answer::Done(done) = answer else { panic!("the hand-off was not done: {answer:?}") };
+        let field = |name: &str| done.fields().get(name).and_then(Value::as_str).unwrap_or_default().to_owned();
+        (field("reached"), field("how"))
+    }
+
+    #[tokio::test]
+    async fn a_hand_off_launches_the_holder_d20_starts_with_the_work_as_its_first_words_and_mails_the_holder_it_reaches() {
+        let r2 = Composed::new().await;
+        let sender = r2.spawn("sender").await;
+        let (garden, role, builder) = (GardenId::parse("refunds").unwrap(), tend_sdk::RoleName::parse("reviewer").unwrap(), ScarfId::from_static("builder"));
+        let new = tend_gardens::NewGarden {
+            id: garden.clone(),
+            name: "Refunds".to_owned(),
+            goal: "refunds go out".to_owned(),
+            end_condition: "refunds ship".to_owned(),
+            scarves: Vec::new(),
+            roles: [(role.clone(), builder)].into(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let caller = r2.caller(Hand::Session(sender.clone()));
+        let work = |text: &str| tend_sdk::Work { title: "refunds".to_owned(), brief: tend_sdk::Brief::new(text), report: None };
+
+        let first = r2.verbs.act(&caller, Verb::HandOff { garden: garden.clone(), to: role.clone(), work: work("read the refund webhook") }).await;
+        let (holder, how) = handed(&first);
+        let holder = SessionId::parse(holder).unwrap();
+        let second = r2.verbs.act(&caller, Verb::HandOff { garden, to: role, work: work("and its retries") }).await;
+
+        assert_eq!(how, "started", "{first:?}");
+        assert!(r2.sessions.caller(&holder).is_some(), "the holder D20 started was not launched");
+        assert_eq!(handed(&second), (holder.to_string(), "reached".to_owned()), "the second hand-off did not reach the holder");
     }
 
     #[tokio::test]
@@ -1530,7 +1633,7 @@ mod tests {
         let listed = person.call::<next::TendiesList>(&tend_wire::r#gen::types::NoInput {}).await.unwrap();
 
         assert_eq!(again, started, "a second start of the same scarf started another Tendy");
-        assert_eq!(refused_as(&elsewhere), Some(&RefusalKind::Invalid), "this daemon started a Tendy on another machine: {elsewhere:?}");
+        assert_eq!(refused_as(&elsewhere), Some(&RefusalKind::Unreachable), "a Tendy started on a machine this one does not link to: {elsewhere:?}");
         assert_eq!(refused_as(&worn), Some(&RefusalKind::Invalid), "a scarf agents wear started as a code Tendy: {worn:?}");
         assert!(matches!(stopped, Answer::Done(_)), "{stopped:?}");
         assert!(matches!(listed.as_slice(), [one] if one.id == tendy && matches!(one.state, next::TendyState::Stopped { .. })), "{listed:?}");

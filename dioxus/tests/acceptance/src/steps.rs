@@ -1,29 +1,28 @@
 //! The verbs scenarios speak. The person's are today's procedures, called as the app calls them. A
 //! handover composes a newcomer through the scenario's harness. An agent's own calls (tools, mail,
-//! asks) go to the MCP endpoint as its session, with the credential its launch carries. The steps
-//! nothing lets a scenario make yet fail, naming what they wait on, so arming a scenario shows what
-//! it still needs.
+//! asks) go to the MCP endpoint as its session, with the credential its launch carries. The cancel
+//! table's hooks hold in the test scarves the harness compiles in.
 
 use std::fmt::Display;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde_json::json;
 use tend_client::{Client, McpPosted};
 use tend_programs::LaunchPlan;
+use tend_wire::Procedure;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, stations, types};
-use tend_wire::next::{Answer, Condition, HoldingsOf, SessionId, SessionsHoldings, Waits};
+use tend_wire::next::{
+    ActionId, Answer, Condition, HoldingsOf, RunLine, RunOf, RunsCancel, RunsList, ScarfId, SessionId, SessionsHoldings, TendiesList, TendiesPress,
+    TendiesStart, TendyPress, TendyStart, Waits, WorkflowRun, WorkflowsRun,
+};
 use tend_world::{Bytes, Exit, Files, Output, Script};
 
 use crate::{Daemons, PROGRAM};
 
 fn refused(procedure: &str, error: impl Display) -> ! {
     panic!("{procedure}: {error}")
-}
-
-fn owed(step: &str, until: &str) -> ! {
-    panic!("the {step} step waits on {until} (contract lane)")
 }
 
 /// The station a scenario's sessions start on.
@@ -214,10 +213,14 @@ pub async fn call(d: &Daemons<'_>, s: &SessionId, tool: &str) -> Answer {
     call_with(d, s, tool, json!({})).await
 }
 
+/// The MCP message calling `tool` with `arguments`.
+fn tools_call(tool: &str, arguments: serde_json::Value) -> serde_json::Value {
+    json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })
+}
+
 /// `s`'s agent calls `tool` with `arguments`, and hears the daemon's answer.
 async fn call_with(d: &Daemons<'_>, s: &SessionId, tool: &str, arguments: serde_json::Value) -> Answer {
-    let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": arguments } });
-    let answer = mcp(&as_agent(&launch_of(d, s)), called).await;
+    let answer = mcp(&as_agent(&launch_of(d, s)), tools_call(tool, arguments)).await;
     serde_json::from_value(answer["result"]["structuredContent"].clone()).unwrap_or_else(|error| panic!("{tool}'s answer is not an Answer: {answer}: {error}"))
 }
 
@@ -260,18 +263,134 @@ pub async fn launch_inputs(d: &Daemons<'_>, s: &SessionId) -> Vec<PathBuf> {
 /// The hook kinds cancellation must reach, each as a scarf or a call runs it.
 pub const HOOK_KINDS: &[&str] = &["rule pass", "health run", "action", "judge", "core call", "forwarded call", "isolate run", "monitor check"];
 
-/// Starts a hook of `kind` that holds until cancelled; answers how to name it to `cancel`.
-pub async fn hold(_d: &Daemons<'_>, _kind: &str) -> String {
-    owed("hold", "a test scarf whose hooks hold until cancelled (D4's registry)")
+/// The cancel table's code-only scarf, whose Tendy's rules hold, and which judges every call; the
+/// harness compiles it in.
+pub const HOLD: &str = "hold";
+/// The cancel table's agent scarf, whose tools hold.
+pub const HOLDER: &str = "holder";
+
+/// A hook the cancel table holds: the runs it is, each on its daemon by its id, the first the one
+/// the person cancels, and the folder its writes go to on whichever daemon runs it.
+pub struct Hook {
+    runs: Vec<(usize, String)>,
+    writes: &'static str,
 }
 
-pub async fn cancel(_d: &Daemons<'_>, _hook: &str) {
-    owed("cancel", "a test scarf whose hooks hold until cancelled (D4's registry)")
+/// No time passes between looks for a run.
+const NOW: std::time::Duration = std::time::Duration::ZERO;
+/// Time passing between looks for a run a Tendy's tick starts.
+const TICK: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Every run daemon `at` holds now: its id, and what it is.
+async fn runs(d: &Daemons<'_>, at: usize) -> Vec<RunLine> {
+    d.client(at).call::<RunsList>(&types::NoInput {}).await.unwrap_or_else(|error| refused("runs.list", error))
 }
 
-/// Whether the hook has ended, and how many writes it made since it started.
-pub async fn settled(_d: &Daemons<'_>, _hook: &str) -> (bool, usize) {
-    owed("settled", "a test scarf whose hooks hold until cancelled (D4's registry)")
+/// The run on daemon `at` whose words begin `what`, once it runs: `wait` passes on the clock
+/// between looks.
+async fn run_of(d: &Daemons<'_>, at: usize, what: &str, wait: std::time::Duration) -> String {
+    for _ in 0..1000 {
+        if let Some(line) = runs(d, at).await.into_iter().find(|line| line.what.starts_with(what)) {
+            return line.run;
+        }
+        d.clock().advance(wait);
+        tokio::task::yield_now().await;
+    }
+    panic!("daemon {at} runs nothing that is {what}: {:?}", runs(d, at).await.iter().map(|line| &line.what).collect::<Vec<_>>())
+}
+
+/// Calls `P` with `input` on a task of its own, since it answers only once its hook ends.
+fn meanwhile<P: Procedure + 'static>(client: Client, input: P::Input)
+where
+    P::Input: Send + Sync + 'static,
+    P::Output: Send,
+{
+    tokio::spawn(async move { drop(client.call::<P>(&input).await) });
+}
+
+/// `s`'s agent calls `tool`, on a task of its own.
+fn calls_meanwhile(d: &Daemons<'_>, s: &SessionId, tool: &str) {
+    let (agent, called) = (as_agent(&launch_of(d, s)), tools_call(tool, json!({})));
+    tokio::spawn(async move { drop(agent.mcp(&called.to_string()).await) });
+}
+
+/// Starts the cancel table's Tendy on daemon `on`'s machine, from Home, on a task of its own.
+fn tendy_meanwhile(d: &Daemons<'_>, on: usize) {
+    let start = TendyStart { scarf: ScarfId::from_static(HOLD), machine: d.machine(on).to_string() };
+    meanwhile::<TendiesStart>(d.client(0), start);
+}
+
+/// Starts a hook of `kind` on Home that holds until cancelled, and answers it once it runs.
+pub async fn hold(d: &Daemons<'_>, kind: &str) -> Hook {
+    let hook = |runs: Vec<(usize, String)>, writes| Hook { runs, writes };
+    match kind {
+        "rule pass" => {
+            tendy_meanwhile(d, 0);
+            hook(vec![(0, run_of(d, 0, "rule pass of hold", NOW).await)], "pass")
+        }
+        "health run" => hook(vec![(0, run_of(d, 0, "rule health of hold", TICK).await)], "health"),
+        "action" => {
+            let tendies = d.client(0).call::<TendiesList>(&types::NoInput {}).await.unwrap_or_else(|error| refused("tendies.list", error));
+            let tendy = tendies.into_iter().find(|tendy| tendy.scarf.as_str() == HOLD).unwrap_or_else(|| panic!("no {HOLD} Tendy runs"));
+            meanwhile::<TendiesPress>(d.client(0), TendyPress { tendy: tendy.id, action: ActionId::from_static("hold") });
+            hook(vec![(0, run_of(d, 0, "rule action of hold", NOW).await)], "action")
+        }
+        "judge" => {
+            let s = spawn_on(&d.client(0), HOLDER, "judged").await;
+            calls_meanwhile(d, &s, "hold_judged");
+            hook(vec![(0, run_of(d, 0, "rule judge of hold", NOW).await)], "judge")
+        }
+        "core call" => {
+            let s = spawn_on(&d.client(0), HOLDER, "caller").await;
+            calls_meanwhile(d, &s, "hold_call");
+            hook(vec![(0, run_of(d, 0, "call of hold.call", NOW).await)], "call")
+        }
+        "forwarded call" => {
+            tendy_meanwhile(d, 1);
+            let near = run_of(d, 0, "tendies.start of hold forwarded", NOW).await;
+            hook(vec![(0, near), (1, run_of(d, 1, "rule pass of hold", NOW).await)], "pass")
+        }
+        "isolate run" => {
+            let s = spawn_on(&d.client(0), HOLDER, "scripted").await;
+            let script = WorkflowRun { source: "const meta = {\"phases\": []};\nawait call(\"hold.isolate\", {});".to_owned(), args: json!({}) };
+            meanwhile::<WorkflowsRun>(as_agent(&launch_of(d, &s)), script);
+            let pass = run_of(d, 0, "workflow ", NOW).await;
+            hook(vec![(0, pass), (0, run_of(d, 0, "call of hold.isolate", NOW).await)], "isolate")
+        }
+        "monitor check" => {
+            let s = spawn_on(&d.client(0), HOLDER, "watcher").await;
+            calls_meanwhile(d, &s, "hold_monitor");
+            hook(vec![(0, run_of(d, 0, "call of hold.check", NOW).await)], "check")
+        }
+        other => panic!("the cancel table holds no {other}"),
+    }
+}
+
+/// The person cancels the hook's first run.
+pub async fn cancel(d: &Daemons<'_>, hook: &Hook) {
+    let (at, run) = &hook.runs[0];
+    d.client(*at).call::<RunsCancel>(&RunOf { run: run.clone() }).await.unwrap_or_else(|error| refused("runs.cancel", error));
+}
+
+/// Whether every run of the hook has ended, and how many writes its hook made on every daemon.
+pub async fn settled(d: &Daemons<'_>, hook: &Hook) -> (bool, usize) {
+    let mut ended = false;
+    for _ in 0..100 {
+        let mut live = Vec::new();
+        for at in 0..d.daemons.len() {
+            live.extend(runs(d, at).await.into_iter().map(|line| (at, line.run)));
+        }
+        ended = hook.runs.iter().all(|run| !live.contains(run));
+        if ended {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    let mut writes = 0;
+    for daemon in &d.daemons {
+        writes += daemon.on.world.files.list(&Path::new("/holds").join(hook.writes)).await.map_or(0, |written| written.len());
+    }
+    (ended, writes)
 }
 
 /// Daemon `at` hands over to a newcomer of the same build, composed through the scenario's harness on

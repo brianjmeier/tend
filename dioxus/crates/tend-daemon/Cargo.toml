@@ -36,6 +36,7 @@ tend-gardens.workspace = true
 tend-gate.workspace = true
 tend-git.workspace = true
 tend-handover.workspace = true
+tend-isolate.workspace = true
 tend-link.workspace = true
 tend-machines.workspace = true
 tend-mail.workspace = true
@@ -57,6 +58,7 @@ tend-terminal.workspace = true
 tend-tendies.workspace = true
 tend-turns.workspace = true
 tend-wire.workspace = true
+tend-workflows.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 tend-worktrees.workspace = true
 tend-zellij.workspace = true

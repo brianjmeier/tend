@@ -20,6 +20,7 @@ tend-daemon.workspace = true
 tend-link.workspace = true
 tend-programs.workspace = true
 tend-repo.workspace = true
+tend-sdk.workspace = true
 tend-terminal.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true

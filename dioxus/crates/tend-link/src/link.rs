@@ -104,11 +104,20 @@ impl From<LinkFault> for MachineReason {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum ToFar {
-    Call { id: String, procedure: String, input: Value, person: bool },
+    Call {
+        id: String,
+        procedure: String,
+        input: Value,
+        person: bool,
+    },
     /// The near end let go of the call: the far end drops its run where it waits.
-    Cancel { id: String },
+    Cancel {
+        id: String,
+    },
     Ping,
-    From { revision: Revision },
+    From {
+        revision: Revision,
+    },
 }
 
 #[derive(Serialize, Deserialize)]

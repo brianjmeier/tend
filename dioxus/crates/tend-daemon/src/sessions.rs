@@ -161,6 +161,19 @@ impl Sessions {
         }
     }
 
+    /// A hand-off's holder D20 started or revived: launched from its record, on its conversation
+    /// when revived, its first words the work's brief, from the hand that handed it on.
+    pub(crate) async fn take_up(&self, holder: &SessionId, brief: &Brief, from: &Hand, revived: bool) -> Result<(), Refusal> {
+        let turns = if revived {
+            self.relaunch(holder).await.map_err(launch_refused)?;
+            self.turns(holder.as_str())?
+        } else {
+            self.open(holder, None, None).await?
+        };
+        prompted(turns.deliver(Delivery { words: brief.text.clone(), from: from.clone(), when: When::Queue }).await)?;
+        Ok(())
+    }
+
     /// C5's `Verb::End`: D11 ends `session` for the hand that started it, and its conversation and
     /// credential go with it.
     pub(crate) async fn end(&self, caller: &Caller, session: &SessionId, why: String) -> Answer {
@@ -507,7 +520,7 @@ mod tests {
     use tend_wire::next::SettingId;
 
     use super::*;
-    use crate::{TakeLanes, opened, records_on, tracer};
+    use crate::{TakeLanes, one_program, opened, records_on, tracer};
 
     /// Sessions on a fake program, which tells what it was launched with, kept by D11.
     async fn spawning() -> (Arc<Sessions>, Arc<FakeProgram>) {
@@ -530,7 +543,7 @@ mod tests {
         let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
         let state = Arc::new(state);
         let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
-        let opened = opened(&w, &install).await.unwrap();
+        let opened = opened(&w, &install, one_program(&parts)).await.unwrap();
         let (conversations, records) = records_on(&w, &install, opened, &parts, state, &settings);
         (Sessions::new(w, &install, &parts, conversations, Arc::new(records), empty_board()), program, fake, settings)
     }
