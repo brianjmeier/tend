@@ -40,14 +40,15 @@ struct Pr {
     fork: bool,
     /// How GitHub ties the author to the repository.
     association: &'static str,
+    draft: bool,
 }
 
 fn red(n: u64) -> Pr {
-    Pr { n, approved: false, ci: "FAILURE", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER" }
+    Pr { n, approved: false, ci: "FAILURE", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER", draft: false }
 }
 
 fn landable(n: u64) -> Pr {
-    Pr { n, approved: true, ci: "SUCCESS", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER" }
+    Pr { n, approved: true, ci: "SUCCESS", mergeable: "MERGEABLE", base: None, version: 1, fork: false, association: "MEMBER", draft: false }
 }
 
 fn detail(pr: &Pr) -> HttpResponse {
@@ -58,7 +59,7 @@ fn detail(pr: &Pr) -> HttpResponse {
         "id": format!("PR_{}", pr.n), "number": pr.n, "title": format!("PR {}", pr.n), "url": format!("https://github.com/o/r/pull/{}", pr.n),
         "author": { "__typename": "User", "login": "brian" }, "authorAssociation": pr.association, "isCrossRepository": pr.fork, "labels": { "nodes": [] },
         "headRefOid": head(pr.n, pr.version), "headRefName": branch(pr.n), "baseRefName": pr.base.map_or_else(|| "main".to_owned(), branch), "baseRefOid": head(1000, 1),
-        "isDraft": false, "mergeable": pr.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
+        "isDraft": pr.draft, "mergeable": pr.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": { "state": pr.ci } } }] },
         "reviewRequests": { "nodes": [] }, "reviews": { "pageInfo": page, "nodes": reviews }, "timelineItems": { "pageInfo": page, "nodes": [] },
         "comments": { "nodes": [] }, "reviewThreads": { "nodes": [] },
@@ -73,6 +74,16 @@ fn detail(pr: &Pr) -> HttpResponse {
 /// PR's detail (`None` for a read that fails) and, for a PR that may land, the merge's own read and
 /// the merge.
 fn github_shows(garden: &Garden, prs: &[Option<Pr>]) {
+    github_lists(garden, prs);
+    let http = &garden.world().http;
+    for pr in prs.iter().flatten().filter(|pr| pr.approved && pr.ci == "SUCCESS" && !pr.draft) {
+        http.respond(Method::Post, GRAPHQL, Ok(detail(pr)));
+        http.respond(Method::Put, format!("https://api.github.com/repos/o/r/pulls/{}/merge", pr.n), Ok(ok(200, json!({ "merged": true }))));
+    }
+}
+
+/// GitHub answers the reads of one tick 11 minutes after the last: the list and each PR's detail.
+fn github_lists(garden: &Garden, prs: &[Option<Pr>]) {
     garden.world().clock.advance(Duration::from_secs(11 * 60));
     let http = &garden.world().http;
     let listed: Vec<Value> = prs
@@ -88,10 +99,6 @@ fn github_shows(garden: &Garden, prs: &[Option<Pr>]) {
     for pr in prs {
         http.respond(Method::Post, GRAPHQL, Ok(pr.as_ref().map_or_else(|| ok(502, json!({})), detail)));
     }
-    for pr in prs.iter().flatten().filter(|pr| pr.approved && pr.ci == "SUCCESS") {
-        http.respond(Method::Post, GRAPHQL, Ok(detail(pr)));
-        http.respond(Method::Put, format!("https://api.github.com/repos/o/r/pulls/{}/merge", pr.n), Ok(ok(200, json!({ "merged": true }))));
-    }
 }
 
 /// Places `prs` of `o/r` in `garden`, as Home's GitHub Tendy does.
@@ -106,7 +113,7 @@ fn garden() -> (Garden, SessionId) {
     let builder = fixture::scarf("builder", &["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"], Vec::new());
     let reviewer = fixture::scarf("reviewer", &["pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_review"], Vec::new());
     let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
-    let garden = Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place"], Vec::new())]);
+    let garden = Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules"], Vec::new())]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     let fixer = garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
@@ -358,4 +365,58 @@ fn a_forks_branch_never_joins_a_stack_so_no_builder_is_told_to_restack_onto_it()
 
     let mails: Vec<String> = garden.record().mails.iter().map(|mail| mail.body.clone()).collect();
     assert_eq!(mails, vec![format!("PR o/r#2 moved to {}: rebase o/r#3 onto it.", head(2, 2))], "a fork's PR 1 moved, and no Builder was told");
+}
+
+/// GitHub answers T3's keep of `pr`'s merge rules: its facts, `mutations` writes, its body as
+/// `body`, the banner's edit and the status post.
+fn github_keeps(garden: &Garden, pr: &Pr, mutations: usize, body: &str) {
+    let http = &garden.world().http;
+    let rest = format!("https://api.github.com/repos/o/r/pulls/{}", pr.n);
+    http.respond(Method::Post, GRAPHQL, Ok(detail(pr)));
+    for _ in 0..mutations {
+        http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": {} }))));
+    }
+    http.respond(Method::Get, &rest, Ok(ok(200, json!({ "body": body }))));
+    http.respond(Method::Patch, &rest, Ok(ok(200, json!({}))));
+    http.respond(Method::Post, format!("https://api.github.com/repos/o/r/statuses/{}", head(pr.n, pr.version)), Ok(ok(200, json!({}))));
+}
+
+fn sent(garden: &Garden, method: Method, url: &str) -> Vec<Value> {
+    garden.world().http.sent().iter().filter(|sent| sent.method == method && sent.url == url).map(|sent| serde_json::from_slice(&sent.body).unwrap()).collect()
+}
+
+// traces: S6 keep "The Lander keeps each placed PR's merge rules every tick"
+// traces: S6 test "A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with the rule's status pending"
+#[test]
+fn a_landable_pr_waits_on_its_merge_rules_and_lands_once_the_person_clears_them() {
+    let (garden, _) = garden();
+    let person = garden.wear_as(&ScarfId::from_static("home"), Hand::Person).unwrap();
+    let at = pr::PrRef { repo: "o/r".to_owned(), number: 7 };
+    let statuses = format!("https://api.github.com/repos/o/r/statuses/{}", head(7, 1));
+    block_on(pr::merge_rules(&person, &at, &["note: wait for the launch".to_owned()])).into_done().unwrap();
+
+    github_lists(&garden, &[Some(landable(7))]);
+    github_keeps(&garden, &landable(7), 1, "The change.");
+    tick(&garden);
+
+    assert_eq!(merges(&garden), 0, "the note holds it");
+    assert_eq!(sent(&garden, Method::Post, &statuses)[0]["state"], "pending");
+    let wrote = |mutation: &str| sent(&garden, Method::Post, GRAPHQL).iter().filter(|sent| sent["query"].as_str().unwrap().contains(mutation)).count();
+    assert_eq!(wrote("convertPullRequestToDraft"), 1, "an approved PR with a rule unmet goes back to draft");
+
+    block_on(pr::merge_rules(&person, &at, &[])).into_done().unwrap();
+    let held = Pr { draft: true, ..landable(7) };
+    github_lists(&garden, &[Some(held.clone())]);
+    github_keeps(&garden, &held, 1, "<!-- tend:merge-rules -->\n- [ ] note\n<!-- /tend:merge-rules -->\n\nThe change.");
+    tick(&garden);
+
+    assert_eq!(wrote("markPullRequestReadyForReview"), 1, "Tend readies the draft it made");
+    assert_eq!(sent(&garden, Method::Post, &statuses).last().unwrap()["state"], "success");
+    let patched = sent(&garden, Method::Patch, "https://api.github.com/repos/o/r/pulls/7");
+    assert_eq!(patched.last().unwrap()["body"], "The change.", "the banner leaves with the rules");
+
+    github_shows(&garden, &[Some(landable(7))]);
+    tick(&garden);
+
+    assert_eq!(merges(&garden), 1, "the rules are gone and Tend readied its draft, so it lands");
 }

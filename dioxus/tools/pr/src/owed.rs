@@ -104,10 +104,10 @@ pub(crate) fn approved(pr: &PrFacts, rulings: &Rulings) -> bool {
     opinions(pr, rulings).iter().any(|review| review.state == ReviewState::Approved && !review.by.bot)
 }
 
-/// An approval of the PR's head from someone other than its author, never a bot's or one Tend's
-/// login wrote.
-fn approved_at_head(pr: &PrFacts, rulings: &Rulings) -> bool {
-    opinions(pr, rulings).iter().any(|review| review.state == ReviewState::Approved && !review.by.bot && !pr.tends(&review.by) && at_head(pr, review))
+/// Who approves the PR's head: anyone but its author, never a bot or Tend's own login.
+pub(crate) fn approvers_at_head(pr: &PrFacts, rulings: &Rulings) -> Vec<String> {
+    let approves = |review: &&Review| review.state == ReviewState::Approved && !review.by.bot && !pr.tends(&review.by) && at_head(pr, review);
+    opinions(pr, rulings).into_iter().filter(approves).map(|review| review.by.login.clone()).collect()
 }
 
 /// A change request stands, whatever head it was made on, until its reviewer approves later or a
@@ -186,7 +186,7 @@ pub fn gates(pr: &PrFacts, rulings: &Rulings) -> GateReport {
     let adr = pr.labels.iter().any(|label| label == ADR_LABEL);
     let green = pr.ci == Some(Ci::Green);
     let land = [
-        (!approved_at_head(pr, rulings), Gate::Approval),
+        (approvers_at_head(pr, rulings).is_empty(), Gate::Approval),
         (change_request_stands(pr, rulings), Gate::ChangesRequested),
         (!green, Gate::Ci),
         (pr.mergeable == Mergeable::Conflicting, Gate::Conflict),

@@ -1,6 +1,7 @@
 //! The Lander, the code Tendy that wears a garden's PR rules. Each tick it reads the open PRs of
 //! every managed repository with PRs placed in its own garden (T3's `pr.placed`), one item at a
-//! time, and acts on those placed PRs alone, and only on a trusted one (`pr::trusted`): lands one that meets every gate, in the person's
+//! time, and acts on those placed PRs alone, and only on a trusted one (`pr::trusted`): keeps its
+//! merge rules (T3's `pr.keep_rules`) and lands one that meets every gate and rule, in the person's
 //! working hours; asks the Reviewer for its self-review once, as it opens; hands what it owes to
 //! the Builder, once per set of obligations; and tells the Builder fixing a stacked PR to restack,
 //! bottom-up, once per head the PR below moves to. A Builder that stalls on a fix climbs the
@@ -58,12 +59,28 @@ async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Optio
     }
 }
 
+/// What the PR's merge rules leave unmet once T3 keeps them this tick; a keep that failed holds
+/// the PR too.
+async fn unmet_rules(cx: &Cx, at: &PrRef) -> Vec<String> {
+    match pr::keep_rules(cx, at).await {
+        Ok(kept) => {
+            for trouble in &kept.troubles {
+                tracing::warn!("lander: {}#{}: merge rules: {trouble}", at.repo, at.number);
+            }
+            kept.unmet
+        }
+        Err(answer) => vec![format!("its merge rules were not kept: {}", why(&answer))],
+    }
+}
+
 /// What one PR's tick does; an error troubles this PR alone.
 async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrFacts) -> Result<(), String> {
+    let held = unmet_rules(cx, &at).await;
     if pr::gates(pr, rulings).land.is_empty() {
-        return match working {
-            true => pr::merge(cx, &at, MergeHow::Squash).await.into_done().map(drop).map_err(|answer| format!("it did not land: {}", why(&answer))),
-            false => Ok(()),
+        return match (working, held.is_empty()) {
+            (true, true) => pr::merge(cx, &at, MergeHow::Squash).await.into_done().map(drop).map_err(|answer| format!("it did not land: {}", why(&answer))),
+            (_, false) => Err(format!("its merge rules hold it: {}", held.join("; "))),
+            (false, true) => Ok(()),
         };
     }
     if cx.store().get(&key(REVIEWED, &at)).is_none() {
@@ -234,13 +251,14 @@ impl Rule for LanderRule {
     }
 }
 
-const TOOLS: [ToolId; 7] = [
+const TOOLS: [ToolId; 8] = [
     ToolId::from_static("hours.now"),
     ToolId::from_static("github.pulls"),
     ToolId::from_static("pr.placed"),
     ToolId::from_static("pr.merge"),
     ToolId::from_static("pr.gates"),
     ToolId::from_static("pr.owes"),
+    ToolId::from_static("pr.keep_rules"),
     ToolId::from_static("unblock.step"),
 ];
 

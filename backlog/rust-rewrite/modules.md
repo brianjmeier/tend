@@ -1990,10 +1990,10 @@ pub fn client(cx: &Cx) -> Client;   // GraphQL and REST over World::http, every 
 
 #### T3 `pr` · tool · L · wave 2
 
-PR verbs any scarf picks: find, view, diff, logs, edit, reply, review, merge, close, request review, dismiss, attach, claim, and the progress comment edited in place; each scoped from owner state. Plus what a PR owes and whether it may land (`pr.owes`, `pr.gates`): obligations, eligibility, the gates, the ADR gate, stacked drafts staying drafts. The gates are pure functions over `PrFacts`; the PR rulings are declared settings, tested as a set.
+PR verbs any scarf picks: find, view, diff, logs, edit, reply, review, merge, close, request review, dismiss, attach, claim, and the progress comment edited in place; each scoped from owner state. Plus what a PR owes and whether it may land (`pr.owes`, `pr.gates`): obligations, eligibility, the gates, the ADR gate, stacked drafts staying drafts, and the merge rules (`pr.merge_rules`, `pr.rule_met`, `pr.keep_rules`). The gates are pure functions over `PrFacts`; the PR rulings are declared settings, tested as a set.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools pr.find pr.view pr.diff pr.logs pr.edit pr.reply pr.review pr.merge pr.close pr.request_review pr.dismiss pr.attach pr.claim pr.progress pr.owes pr.gates; settings: the PR rulings (KI-18)
+pub fn toolset() -> Toolset;   // tools pr.find pr.view pr.diff pr.logs pr.edit pr.reply pr.review pr.merge pr.close pr.request_review pr.dismiss pr.attach pr.claim pr.progress pr.owes pr.gates pr.merge_rules pr.rule_met pr.keep_rules; settings: the PR rulings (KI-18)
 pub async fn merge(cx: &Cx, pr: &PrRef, how: MergeHow) -> Answer;   // one typed wrapper per verb, each through Cx::call
 pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFacts, rulings: &Rulings) -> GateReport;   // pure; pr.owes and pr.gates read the rulings and call these
 ```
@@ -2002,7 +2002,7 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 - Owner: K12 · reviewed by K10
 - Used by: S3 `github`, S6 `lander`, S8 `builder`, S9 `reviewer`, S10 `scout`
 - Adapters and fakes: GitHub fixtures recorded by C5's `Recorder` in a real-lane run, replayed over a scripted `World::http` through T2's client; fixture `PrFacts` from T2 for the gates, the rulings tested as a set. The hand-back names the recording run.
-- Ports: `stations/prs/station.ts:429` actions, `prs/facts.ts:353`, `prs/run-comment.ts:6`, `prs/obligations.ts:53`, `B/lib/pr-gates.ts`, `B/lib/prs-settings.ts:7-40` · rows dec-prs (verbs), fix-pr-stack (claims, progress comments, drafts), fix-pr-fix (owed), dec-pr-settings
+- Ports: `stations/prs/station.ts:429` actions, `prs/facts.ts:353`, `prs/run-comment.ts:6`, `prs/obligations.ts:53`, `B/lib/pr-gates.ts`, `B/lib/prs-settings.ts:7-40`, `B/lib/merge-rules.ts`, `prs/merge-rules.ts`, `prs/leases.ts` (`rulesHoldOf`) · rows dec-prs (verbs), fix-pr-stack (claims, progress comments, drafts), fix-pr-fix (owed), dec-pr-settings
 - Must keep: While a PR has an approval from someone other than its author, its commented reviews, standalone comments and threads owe nothing and go to follow-ups; change requests, red CI, conflicts, promotion, a refused rebase and an asked fix still owe (adce76ccc, UPK-214).
 - Must keep: A draft GitHub reports CONFLICTING, neither promoted nor asked to fix, owes only its conflict (d83e05c85, UPK-204).
 - Must keep: A review bot's standalone comment, failure reply or not, never makes a fix owed; only its formal reviews and inline threads count; the bot nudge only posts a comment (report 44).
@@ -2011,6 +2011,19 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 - Must keep: Tend never counts its own hand toward its gates: an approval or a dismissal made through Tend's token (an agent's `pr.review` or `pr.dismiss`) does not satisfy the land gate, so an agent can review and answer, but never vouch for its own landing.
 - Must keep: Tend's own hand is told by who acted, never by what Tend wrote down: the land gate reads the login of Tend's token from GitHub and ignores every approval that login wrote and every dismissal it made (the dismissal event's actor), however it was made and whether or not Tend's call saw an answer, so a lost reply never turns Tend's approval into a person's.
 - Must keep: A posted `pr.review` deletes its caller's progress comment and forgets it, so the next line opens a new one (bcfcc8f82).
+
+Merge rules (`tools/pr/src/rules.rs`), kept per PR in the toolset's store, never on a lease:
+
+- Must keep: Merge rules hold a PR from merging until every rule holds: `after: #<pr>`, `preview`, `testRecord`, `approvals: <n>` (the last three only at the current head, so a new head unmeets them; `pr.rule_met` records a preview or test record with its comment link) and `note: <text>`. While one is unmet, a keep (`pr.keep_rules`) heads the body with one banner block, posts `tend/merge-rules` pending at the head, turns auto-merge off and puts an approved PR back to draft; once all hold it readies the draft it made, turns auto-merge on again and posts success (eeb329f39).
+- Must keep: `pr.merge`, and a ready press on the draft the rules hold, judge at-head rules against the head GitHub shows at the press and count them unmet until a keep judged that head, the person's press included; T3 has no auto-merge verb, so these two presses carry 53bec6d78's auto-merge and ready guard.
+- Test: While a rule is unmet, a keep posts `tend/merge-rules` pending at the head, heads the body with the banner, turns auto-merge off and puts an approved PR back to draft (eeb329f39).
+- Test: Once every rule holds, a keep marks the draft it made ready, turns auto-merge on again and posts success (eeb329f39).
+- Test: `pr.merge` and a ready press on the draft the rules hold refuse while a rule is unmet, naming it, the person's press too (eeb329f39).
+- Test: A merge press judges at-head rules at the head GitHub shows at the press: a preview met at the old head counts unmet after a push no keep has judged (53bec6d78).
+- Test: Only the person or whoever set a rule removes it, and only the person clears a note (eeb329f39).
+- Test: A rule met is recorded only with a link into that PR, and only for a rule the PR has (eeb329f39).
+- Test: An after rule holds once the PR it names merged, and approvals count only at the head, never Tend's own (eeb329f39).
+- Test: A PR without rules keeps nothing: no read, no write.
 - Test: An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval (adce76ccc, UPK-214).
 - Test: A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186).
 - Test: Text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192).
@@ -2251,6 +2264,8 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Adapters and fakes: Fake garden running the real tools over recorded GitHub fixtures; the rulings tested as a set.
 - Ports: `prs/lanes.ts`, `prs/rules.ts`, `prs/reviewer-rule.ts:29` · rows fix-pr-review (settings), dec-prs (Lander)
 - Must keep: Only a trusted PR reaches an agent: one from the repository itself, never a fork, by an author GitHub names OWNER, MEMBER or COLLABORATOR; any other PR is left on the board unplaced.
+- Must keep: The Lander keeps each placed PR's merge rules every tick through T3's `pr.keep_rules` and never merges a PR whose rules are unmet or could not be kept (eeb329f39).
+- Test: A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with the rule's status pending; once the person clears the rule the banner leaves, Tend readies its draft and it lands (eeb329f39).
 - Must not migrate: Leases; revise requests; the lead; KI-3 empty presses
 
 #### S8 `builder` · scarf · S · wave 3

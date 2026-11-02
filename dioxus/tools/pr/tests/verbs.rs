@@ -111,6 +111,9 @@ fn every_verb(pr: &PrRef) -> Vec<(&'static str, Value)> {
         ("pr.report_fix", json!({ "pr": pr, "outcome": "pushed", "why": "w" })),
         ("pr.report_review", json!({ "pr": pr, "outcome": "reviewed", "why": "w" })),
         ("pr.report_judgment", json!({ "pr": pr, "outcome": "answered", "why": "w" })),
+        ("pr.merge_rules", json!({ "pr": pr, "rules": ["preview"] })),
+        ("pr.rule_met", json!({ "pr": pr, "rule": "preview", "link": "https://github.com/o/r/pull/7#issuecomment-1" })),
+        ("pr.keep_rules", json!({ "pr": pr })),
         ("pr.place", json!({ "repo": pr.repo, "garden": "garden", "read": [pr.number], "skipped": [] })),
         ("pr.placed", json!({ "repo": pr.repo })),
     ]

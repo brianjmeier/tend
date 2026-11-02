@@ -123,7 +123,7 @@ pub fn detail(f: &PrFacts) -> HttpResponse {
         "id": f.id, "number": f.number, "title": f.title, "url": f.url, "author": author_json(&f.author), "authorAssociation": f.association, "isCrossRepository": f.fork,
         "labels": { "nodes": f.labels.iter().map(|name| json!({ "name": name })).collect::<Vec<_>>() },
         "headRefOid": f.head, "headRefName": f.head_ref, "baseRefName": f.base_ref, "baseRefOid": f.base_head,
-        "isDraft": f.draft, "mergeable": f.mergeable, "mergeQueueEntry": null, "autoMergeRequest": null,
+        "isDraft": f.draft, "mergeable": f.mergeable, "mergeQueueEntry": null, "autoMergeRequest": f.auto_merge.then(|| json!({ "enabledAt": "2026-01-01T00:00:00Z" })),
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": ci } }] },
         "reviewRequests": { "nodes": [] },
         "reviews": { "pageInfo": page, "nodes": f.reviews.iter().map(|r| json!({ "id": r.id, "author": author_json(&r.by), "state": r.state, "body": r.body, "commit": { "oid": r.head } })).collect::<Vec<_>>() },

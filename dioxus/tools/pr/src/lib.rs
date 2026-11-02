@@ -8,6 +8,7 @@
 pub mod brief;
 mod owed;
 mod report;
+mod rules;
 mod rulings;
 mod text;
 mod verbs;
@@ -20,11 +21,12 @@ use tend_sdk::{Allowed, Answer, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind
 
 pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes, trusted};
 pub use report::{FixOutcome, JudgmentOutcome, ReviewOutcome};
+pub use rules::{MERGE_RULES_CHECK, ProofKind};
 pub use rulings::Rulings;
 pub use text::{BODY_AT_MOST, clip, tail};
 
 /// Every verb this toolset adds to T2's.
-pub const VERBS: [&str; 21] = [
+pub const VERBS: [&str; 24] = [
     "pr.find",
     "pr.view",
     "pr.diff",
@@ -44,6 +46,9 @@ pub const VERBS: [&str; 21] = [
     "pr.report_fix",
     "pr.report_review",
     "pr.report_judgment",
+    "pr.merge_rules",
+    "pr.rule_met",
+    "pr.keep_rules",
     "pr.place",
     "pr.placed",
 ];
@@ -203,6 +208,32 @@ pub async fn report_review(cx: &Cx, pr: &PrRef, outcome: ReviewOutcome, why: &st
 /// Files the caller's answer to a judgment on the PR.
 pub async fn report_judgment(cx: &Cx, pr: &PrRef, outcome: JudgmentOutcome, why: &str) -> Answer {
     call(cx, "pr.report_judgment", json!({ "pr": pr, "outcome": outcome, "why": why })).await
+}
+
+/// Sets every rule the PR must meet before it merges (`after: #<pr>`, `preview`, `testRecord`,
+/// `approvals: <n>`, `note: <text>`), replacing the ones it has, and keeps them at once.
+pub async fn merge_rules(cx: &Cx, pr: &PrRef, rules: &[String]) -> Answer {
+    call(cx, "pr.merge_rules", json!({ "pr": pr, "rules": rules })).await
+}
+
+/// Records the PR's preview or test-record rule met at its current head, with the comment showing it.
+pub async fn rule_met(cx: &Cx, pr: &PrRef, rule: ProofKind, link: &str) -> Answer {
+    call(cx, "pr.rule_met", json!({ "pr": pr, "rule": rule, "link": link })).await
+}
+
+/// What a keep of a PR's merge rules left: the rules unmet, and the writes it could not make.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Kept {
+    pub unmet: Vec<String>,
+    #[serde(default)]
+    pub troubles: Vec<String>,
+}
+
+/// Judges the PR's merge rules at its head now and writes what they ask.
+pub async fn keep_rules(cx: &Cx, pr: &PrRef) -> Result<Kept, Answer> {
+    let done = call(cx, "pr.keep_rules", json!({ "pr": pr })).await.into_done()?;
+    serde_json::from_value(Value::Object(done.fields().clone()))
+        .map_err(|error| Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("the kept merge rules did not read: {error}") }))
 }
 
 fn numbers(answer: Answer) -> Result<Vec<u64>, Answer> {

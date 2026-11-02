@@ -11,6 +11,7 @@ use tend_sdk::{Answer, At, BoxFuture, Cx, Done, GardenId, Hand, Refusal, Refusal
 
 use crate::brief;
 use crate::report::{Filed, ReportIn, outcomes};
+use crate::rules::{self, MERGE_RULES_CHECK, ProofKind, RULE_KINDS};
 use crate::{
     BODY_AT_MOST, Edit, FindQuery, FixOutcome, Gate, JudgmentOutcome, MergeHow, PrRef, PrState, ReviewOutcome, Rulings, Standing, Verdict, clip, gates, owes,
     reviewer_source, tail,
@@ -21,7 +22,7 @@ const LOG_TAIL: usize = 20_000;
 
 pub(crate) struct Verb(pub(crate) ToolId);
 
-fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
+pub(crate) fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
     Answer::Refused(Refusal { kind, why: why.into() })
 }
 
@@ -38,18 +39,18 @@ fn parse<T: DeserializeOwned>(verb: &str, input: Value) -> Result<T, Answer> {
 }
 
 /// A PR in a repository the person manages: the only thing a verb acts on.
-struct Scoped {
-    owner: String,
-    name: String,
-    number: u64,
+pub(crate) struct Scoped {
+    pub(crate) owner: String,
+    pub(crate) name: String,
+    pub(crate) number: u64,
 }
 
 impl Scoped {
-    fn path(&self, rest: &str) -> String {
+    pub(crate) fn path(&self, rest: &str) -> String {
         format!("/repos/{}/{}{rest}", self.owner, self.name)
     }
 
-    fn pull(&self, rest: &str) -> String {
+    pub(crate) fn pull(&self, rest: &str) -> String {
         self.path(&format!("/pulls/{}{rest}", self.number))
     }
 
@@ -57,7 +58,7 @@ impl Scoped {
         self.path(&format!("/issues/{}{rest}", self.number))
     }
 
-    fn key(&self, kind: &str) -> String {
+    pub(crate) fn key(&self, kind: &str) -> String {
         format!("{kind}:{}/{}#{}", self.owner, self.name, self.number)
     }
 }
@@ -81,7 +82,7 @@ fn scope(rulings: &Rulings, pr: &PrRef) -> Result<Scoped, Answer> {
     Ok(Scoped { owner, name, number: pr.number })
 }
 
-async fn facts(client: &Client, pr: &Scoped) -> Result<PrFacts, Answer> {
+pub(crate) async fn facts(client: &Client, pr: &Scoped) -> Result<PrFacts, Answer> {
     match github::pull(client, &pr.owner, &pr.name, pr.number).await {
         Ok(Some(facts)) => Ok(facts),
         Ok(None) => Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("{}/{} has no PR #{}", pr.owner, pr.name, pr.number))),
@@ -89,15 +90,15 @@ async fn facts(client: &Client, pr: &Scoped) -> Result<PrFacts, Answer> {
     }
 }
 
-async fn rest(client: &Client, method: Method, path: &str, body: Option<Value>) -> Result<Value, Answer> {
+pub(crate) async fn rest(client: &Client, method: Method, path: &str, body: Option<Value>) -> Result<Value, Answer> {
     client.rest(method, path, body).await.map_err(|error| fault(&error))
 }
 
-async fn graphql(client: &Client, query: &str, variables: Value) -> Result<Value, Answer> {
+pub(crate) async fn graphql(client: &Client, query: &str, variables: Value) -> Result<Value, Answer> {
     client.graphql(query, variables).await.map_err(|error| fault(&error))
 }
 
-fn hand_words(hand: &Hand) -> String {
+pub(crate) fn hand_words(hand: &Hand) -> String {
     match hand {
         Hand::Person => "the person".to_owned(),
         Hand::Session(session) => format!("session {session}"),
@@ -215,6 +216,21 @@ struct OwesIn {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct MergeRulesIn {
+    pr: PrRef,
+    rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleMetIn {
+    pr: PrRef,
+    rule: ProofKind,
+    link: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PlaceIn {
     repo: String,
     garden: GardenId,
@@ -273,8 +289,8 @@ const FIND: &str = "query($owner: String!, $name: String!, $states: [PullRequest
     }
   }
 }";
-const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }";
-const DRAFT: &str = "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { clientMutationId } }";
+pub(crate) const READY: &str = "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }";
+pub(crate) const DRAFT: &str = "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { clientMutationId } }";
 const THREAD_REPLY: &str = "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { clientMutationId } }";
 const RESOLVE: &str = "mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { clientMutationId } }";
 const DISMISS: &str =
@@ -307,6 +323,9 @@ async fn edit(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Resu
         let unmet = blocking(gates(&facts, rulings).ready, &cx.caller().who);
         if ready && !unmet.is_empty() {
             return Err(gate_refusal(pr.number, "leave draft, so it stays one", &unmet));
+        }
+        if let Some(why) = ready.then(|| rules::ready_refusal(cx, &pr, &facts.head)).flatten() {
+            return Err(refused(RefusalKind::Denied, why));
         }
         graphql(client, if ready { READY } else { DRAFT }, json!({ "id": facts.id })).await?;
     }
@@ -342,6 +361,9 @@ async fn merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Res
     let unmet = blocking(gates(&facts, rulings).land, &cx.caller().who);
     if !unmet.is_empty() {
         return Err(gate_refusal(pr.number, "land yet", &unmet));
+    }
+    if let Some(why) = rules::merge_refusal(cx, &pr, &facts.head) {
+        return Err(refused(RefusalKind::Denied, why));
     }
     let body = json!({ "merge_method": how, "sha": facts.head });
     rest(client, Method::Put, &pr.pull("/merge"), Some(body)).await?;
@@ -607,6 +629,15 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
         "pr.report_review" => held(cx, input.clone(), report::<ReviewOutcome>(cx, &rulings, verb, input)?).await,
         "pr.report_judgment" => report::<JudgmentOutcome>(cx, &rulings, verb, input),
+        "pr.merge_rules" => {
+            let MergeRulesIn { pr, rules } = parse(verb, input)?;
+            rules::set(cx, &rulings, &client, &scope(&rulings, &pr)?, &rules).await
+        }
+        "pr.rule_met" => {
+            let RuleMetIn { pr, rule, link } = parse(verb, input)?;
+            rules::met(cx, &rulings, &client, &scope(&rulings, &pr)?, rule, &link).await
+        }
+        "pr.keep_rules" => rules::keep(cx, &rulings, &client, &on(input)?).await,
         "pr.place" => place(cx, &rulings, input),
         "pr.placed" => placed(cx, &rulings, input),
         "pr.owes" => {
@@ -702,6 +733,23 @@ fn input_of(verb: &str) -> Schema {
             &[],
         ),
         "pr.gates" => schema("What the PR does not meet yet to land, and to leave draft.", json!({}), &[]),
+        "pr.merge_rules" => schema(
+            &format!(
+                "Set every rule the PR must meet before it merges, beyond approvals and checks, replacing the ones it has: any of {RULE_KINDS}. preview, testRecord and approvals count only at the current head, so a new head unmeets them. An empty list clears them. Tend keeps a banner at the top of its description listing each rule as met or unmet, posts the {MERGE_RULES_CHECK} commit status, refuses to merge it or mark Tend's draft ready while a rule is unmet, turns auto-merge off and puts it back to draft once approved with a rule unmet, and marks it ready and turns auto-merge on again once every rule holds. Only the person or whoever set a rule removes it; only the person clears a note."
+            ),
+            json!({ "rules": { "type": "array", "items": text } }),
+            &["rules"],
+        ),
+        "pr.rule_met" => schema(
+            "Record that the PR's preview or testRecord merge rule is met at its current head, with the PR comment that shows it, like https://github.com/owner/repo/pull/7#issuecomment-123. A new head unmeets it again.",
+            json!({ "rule": { "enum": ["preview", "testRecord"] }, "link": text }),
+            &["rule", "link"],
+        ),
+        "pr.keep_rules" => schema(
+            "Judge the PR's merge rules at its head now and write what they ask: the banner, the status, auto-merge and draft. Answers what is unmet.",
+            json!({}),
+            &[],
+        ),
         "pr.place" => Schema(json!({
             "type": "object",
             "description": "Place a managed repository's open PRs in a garden: those read this tick, and those skipped this tick where they were placed before; every other PR leaves it. Answers the PRs new to it.",
@@ -747,8 +795,8 @@ mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
     use super::{
-        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, LogsIn, MergeIn, On, OwesIn, PlaceIn, PlacedIn, Progress, ProgressIn, ReplyIn, ReviewIn, ReviewersIn,
-        TOOL_DEADLINE,
+        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn, Progress, ProgressIn, ReplyIn,
+        ReviewIn, ReviewersIn, RuleMetIn, TOOL_DEADLINE,
     };
     use crate::report::ReportIn;
     use crate::{FindQuery, FixOutcome, JudgmentOutcome, ReviewOutcome, toolset};
@@ -776,6 +824,9 @@ mod tests {
             ("pr.report_fix", input::<ReportIn<FixOutcome>>()),
             ("pr.report_review", input::<ReportIn<ReviewOutcome>>()),
             ("pr.report_judgment", input::<ReportIn<JudgmentOutcome>>()),
+            ("pr.merge_rules", input::<MergeRulesIn>()),
+            ("pr.rule_met", input::<RuleMetIn>()),
+            ("pr.keep_rules", input::<On>()),
             ("pr.place", input::<PlaceIn>()),
             ("pr.placed", input::<PlacedIn>()),
         ];
