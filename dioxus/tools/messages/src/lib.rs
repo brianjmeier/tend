@@ -145,6 +145,8 @@ impl Tool for AskTool {
 struct WithdrawInput {
     ask: AskId,
     why: String,
+    #[serde(rename = "answeredElsewhere", default)]
+    answered_elsewhere: Option<String>,
 }
 
 struct WithdrawTool;
@@ -157,17 +159,17 @@ impl Tool for WithdrawTool {
     fn input(&self) -> Schema {
         Schema(json!({
             "type": "object",
-            "properties": { "ask": { "type": "string" }, "why": { "type": "string" } },
+            "properties": { "ask": { "type": "string" }, "why": { "type": "string" }, "answeredElsewhere": { "type": "string" } },
             "required": ["ask", "why"],
             "additionalProperties": false,
-            "description": "Closes an ask of yours that no longer needs the person, such as one they answered in chat, saying why.",
+            "description": "Close an open question that no longer needs the person, saying why: yours, or another session's that was answered another way or went stale. Its asker hears from you who closed it and why. Pass answeredElsewhere when the person already answered in chat or elsewhere: the asker hears what you say they answered.",
         }))
     }
 
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
         Box::pin(async move {
             match decode::<WithdrawInput>(input) {
-                Ok(WithdrawInput { ask, why }) => cx.withdraw(&ask, why).await,
+                Ok(WithdrawInput { ask, why, answered_elsewhere }) => cx.close(&ask, why, answered_elsewhere).await,
                 Err(refusal) => Answer::Refused(refusal),
             }
         })

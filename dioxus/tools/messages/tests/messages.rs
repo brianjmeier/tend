@@ -83,3 +83,18 @@ fn an_agent_withdraws_its_own_ask_saying_why_and_a_withdrawal_with_no_reason_is_
     assert_eq!(refused_as(&unsaid), Some(&RefusalKind::Invalid), "{unsaid:?}");
     assert!(matches!(withdrawn, Answer::Done(_)), "{withdrawn:?}");
 }
+
+// traces: T15 keep "another session's that went stale or was answered elsewhere"
+#[test]
+fn an_agent_closes_another_sessions_ask_answered_elsewhere_passing_the_answer_on() {
+    let garden = garden();
+    let receiver = garden.wear_as(&ScarfId::from_static("builder"), Hand::Session(SessionId::from_static("s-receiver"))).unwrap();
+    let question = json!({ "question": "Should refunds go out nightly?", "options": [] });
+    call(&receiver, "messages.ask", json!({ "context": "refunds", "questions": [question], "wait": "blocks" }));
+    let ask = garden.record().asks[0].id.clone();
+
+    let closed = call(&sender(&garden), "messages.withdraw", json!({ "ask": ask, "why": "the person said nightly in chat", "answeredElsewhere": "Nightly" }));
+
+    assert!(matches!(closed, Answer::Done(_)), "{closed:?}");
+    assert_eq!(garden.record().closes, [(ask, "the person said nightly in chat".to_owned(), Some("Nightly".to_owned()))]);
+}
