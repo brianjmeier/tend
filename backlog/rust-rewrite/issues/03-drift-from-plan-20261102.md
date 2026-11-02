@@ -15,6 +15,18 @@ Tick each off here with its commit.
 ### 1. Foundation
 - [ ] Gardens are real: create, confirm, delete; per-garden settings and lifecycle; no `gardens.list`-only surface; New garden.
 - [ ] Upkeep is an ordinary garden with reach over every machine; no `KEEPER` in core.
+  Slices for the two boxes above (each lands alone, gates green; tools and scarves push apart from core):
+  1. `gardens.create` and `gardens.end` on the person's credential alone: New garden, Confirm and close, Delete garden. The id comes from the name.
+  2. End met and suggestions in D20: `Garden.endMet` with its why, `endCondition` optional, `gardens.keepOpen`, `gardens.suggestions`, `gardens.accept`, `gardens.dismiss`, and two verbs an agent reaches. An agent can suggest and say the end is met; only the person's credential creates or closes.
+  3. Tools: `overseer.suggest_garden`, `overseer.end_met`, picked by the Home scarf.
+  4. Per-garden settings: `gardens.settings` (what a garden reads, what it changed) and `settings.write` at Home or a garden. A setting Tend reads for all of Home is refused in a garden.
+  5. Per-garden lifecycle: the sweep reads each garden's archive and idle windows; no daemon "one garden".
+  6. Sessions and code Tendies sit in a named garden: `sessions.spawnOn` and `tendies.start` name it, the board stream groups by it, and ending a garden stops its Tendies.
+  7. Reach: a read of every machine's code Tendies and log groups, and the tool `overseer.machines`.
+  8. Upkeep scarf: `upkeep.outages` hands each new outage on any machine to its own garden's `keeper` role, once. Its scarves pick `overseer.machines`.
+  9. `KEEPER`, `tell_keeper` and `outages.rs` leave core; `keeper` joins the leak list; D20, D24 and S19 cards follow the ruling.
+
+  Upkeep is not seeded: only the person starts a garden, so a fresh install has no Upkeep until it is created. No C9 scenario: gardens answer no known-issues group, and C9 takes no new card lines. Tests sit in `tend-gardens` and `tend-daemon`.
 - [ ] State survives restart and handover: scarf stores, asks, monitors, mail outbox, pairing, memory floor.
 - [ ] Code Tendies start at boot and from the app (`tendies.start`, `tendies.press`, `Actions` provider); a code Tendy can draw (`tend-daemon/src/lib.rs:1409`).
 - [ ] The Home Tendy starts (`home_tendy` is only set in `tend-view/src/fixture.rs:102`).
