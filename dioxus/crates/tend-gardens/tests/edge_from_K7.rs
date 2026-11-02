@@ -170,7 +170,7 @@ impl Bench {
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
         let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
-        let gardens = Gardens::open(writer, sessions.clone(), book, vec![scarf("steward")]).await.unwrap();
+        let gardens = Gardens::open(writer, sessions.clone(), book, vec![scarf("steward")], BTreeMap::new()).await.unwrap();
         Bench { _fake: fake, disk, sessions, gardens }
     }
 

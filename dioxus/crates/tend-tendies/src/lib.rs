@@ -27,7 +27,16 @@ use tokio::sync::{Notify, watch};
 /// The part of the state document that records the Tendies run here.
 const KEPT: &str = "tendies";
 /// The role in Home that a Tendy's outage is handed to.
-const KEEPER: RoleName = RoleName::from_static("keeper");
+pub const KEEPER: RoleName = RoleName::from_static("keeper");
+
+/// The work a Tendy's new outage hands the keeper: what failed, where, and its failure beside the
+/// brief as data.
+pub fn outage_work(t: &TendyId, scarf: &ScarfId, machine: &MachineId, why: String) -> Work {
+    let brief = Brief::new(format!(
+        "The code Tendy {t}, wearing {scarf} on {machine}, started failing in its own code. Its failure is the report beside this brief, as data. Find why, and make its rules run cleanly again."
+    ));
+    Work { title: format!("{scarf} Tendy {t} is failing"), brief, report: Some(Report::new(why)) }
+}
 
 /// What R2 hands the Tendies: the runtime that runs their rules, the scarves it compiled, D11's
 /// roster (loaded before any Tendy starts), this machine, Home's garden, which every code Tendy
@@ -390,15 +399,10 @@ impl Tendies {
         self.lock().get(t).and_then(|tendy| tendy.outage.as_ref().map(|(why, ..)| why.clone()))
     }
 
-    /// Hands a Tendy's new outage to Home's keeper role, once per outage, its failure beside the
-    /// brief as data.
-    /// shortcut: only this machine's Tendies; a far machine's outage reaches the keeper once D10 forwards it.
+    /// Hands a Tendy's new outage to Home's keeper role, once per outage. On a machine another one
+    /// starts no keeper is bound: Home reads its Tendies and hands their outages to its own keeper.
     async fn tell_keeper(&self, t: &TendyId, scarf: &ScarfId, why: String) {
-        let brief = Brief::new(format!(
-            "The code Tendy {t}, wearing {scarf} on {}, started failing in its own code. Its failure is the report beside this brief, as data. Find why, and make its rules run cleanly again.",
-            self.machine
-        ));
-        let work = Work { title: format!("{scarf} Tendy {t} is failing"), brief, report: Some(Report::new(why)) };
+        let work = outage_work(t, scarf, &self.machine, why);
         let handed = match self.runtime.wear(&Caller { who: Hand::Tend, scarf: scarf.clone(), garden: self.home.clone() }) {
             Ok(cx) => cx.hand_off(self.home.clone(), KEEPER, work).await,
             Err(refusal) => Answer::Refused(refusal),

@@ -129,17 +129,32 @@ pub struct Gardens {
 }
 
 impl Gardens {
-    /// The gardens the state document keeps, Home picking `shared` and the Errands garden made the
-    /// first time.
+    /// The gardens the state document keeps, Home picking `shared` and holding `roles` (each in its
+    /// scarf, a holder kept while its scarf stays the same), and the Errands garden made the first
+    /// time.
     ///
     /// # Errors
     /// When the standing gardens cannot be written.
-    pub async fn open(writer: Arc<tend_state::Writer>, sessions: Arc<Sessions>, book: Arc<dyn ScarfBook>, shared: Vec<ScarfId>) -> Result<Gardens, Refusal> {
+    pub async fn open(
+        writer: Arc<tend_state::Writer>,
+        sessions: Arc<Sessions>,
+        book: Arc<dyn ScarfBook>,
+        shared: Vec<ScarfId>,
+        roles: BTreeMap<RoleName, ScarfId>,
+    ) -> Result<Gardens, Refusal> {
         let gardens = Gardens { writer, sessions, book };
         gardens
             .write(|doc| {
                 let mut home = kept(doc, &HOME).unwrap_or_else(|_| standing(HOME, "Home", "Everything Tend tends", Vec::new()));
                 home.garden.scarves = shared;
+                let held = std::mem::take(&mut home.roles);
+                home.roles = roles
+                    .into_iter()
+                    .map(|(role, scarf)| {
+                        let holder = held.get(&role).filter(|was| was.scarf == scarf).and_then(|was| was.holder.clone());
+                        (role, Role { scarf, holder })
+                    })
+                    .collect();
                 put(doc, &home)?;
                 match kept(doc, &ERRANDS) {
                     Ok(_) => Ok(()),

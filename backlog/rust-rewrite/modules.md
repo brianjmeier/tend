@@ -1773,6 +1773,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Ports: `lib/delegate-requests.ts:10`, `stations/workers/station.ts:829` (one-off Workers) · rows fix-errands, drop-new-station, dec-handoff, drop-requests-panel
 - Must keep: A start from a new-agent draft is finished once its first message is delivered; the answer carries the session whose board opens (bac3089d0, UPK-216).
 - Test: A hand-off whose resolved holder is gone (not archived) drops that holder from every binding naming it and resolves again, starting a new holder under the same role; an archived holder is revived; the answer says which (64ba05134).
+- Must keep: Home holds the standing roles R2 names at open, each in its scarf, its holder kept across a restart while its scarf stays the same; a role R2 no longer names is dropped. R2 names Home's `keeper` (S19's `keeper()`) on the person's own machine and none on a machine another one starts.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 
 #### D21 `boards` · core · M · wave 3
@@ -1820,6 +1821,7 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 - Adapters and fakes: Fixture scarves; manual clock.
 - Ports: `D/stations/station-health-watch.ts:98`, `renderer/shell/station-history-menu.tsx:29` · rows rebuild-hosting (health), dec-history
 - Must keep: A Tendy entering an outage hands its failure to Home's keeper role once per outage, the failure beside the brief as the work's report (d585ef92e).
+- Must keep: A Tendy outage on any machine reaches Home's keeper, once per outage: Home reads each linked machine's `tendies.list` and hands each new outage to its own `keeper` role, as it hands this machine's; a machine another one starts binds no keeper of its own.
 - Must not migrate: Restart forever with backoff
 
 #### D26 `mail` · core · M · wave 2

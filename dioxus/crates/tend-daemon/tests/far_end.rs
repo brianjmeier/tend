@@ -424,3 +424,38 @@ async fn the_persons_show_move_await_holdings_landing_and_desk_write_on_a_devbox
     assert!(landed.is_ok(), "Home did not read the devbox session's landing: {landed:?}");
     assert!(format!("{written:?}").contains("works in no worktree"), "Home did not write on the devbox session's desk: {written:?}");
 }
+
+// traces: D24 keep "A Tendy outage on any machine reaches Home's keeper"
+#[tokio::test]
+async fn a_code_tendy_failing_on_the_devbox_is_handed_to_homes_keeper_who_holds_the_keeper_role() {
+    let h = home().await;
+    let on = StationsConfigureInput { name: "automations".to_owned(), values: BTreeMap::from([("run".to_owned(), json!("on"))]) };
+    h.person.call::<stations::Configure>(&on).await.unwrap();
+    let start = json!({ "scarf": "upkeep", "machine": "devbox" });
+    let started = h.reached.link.request(&Hand::Person, ask("tendies.start", start)).await.unwrap();
+    // No session runs anywhere before the outage, so the one that starts is the keeper.
+    let keepers = async || {
+        let mut board = h.person.board().await.unwrap();
+        let snapshot = board.next().await.unwrap().expect("Home's board ended");
+        snapshot.stations.iter().flat_map(|station| station.sessions.iter().map(|row| row.machine.clone())).collect::<Vec<_>>()
+    };
+    let before = keepers().await;
+
+    // Upkeep with no folder set fails on its tick: an outage on the devbox. Home reads it within a minute.
+    for _ in 0..3 {
+        h.reached.fake.clock.advance(std::time::Duration::from_secs(61));
+        for _ in 0..2_000 {
+            tokio::task::yield_now().await;
+        }
+    }
+    let after = eventually(async || {
+        let keepers = keepers().await;
+        (!keepers.is_empty()).then_some(keepers)
+    })
+    .await;
+
+    assert!(started.get("done").is_some(), "the devbox did not start Upkeep: {started}");
+    assert!(before.is_empty(), "a keeper held the role before anything failed: {before:?}");
+    assert_eq!(after.len(), 1, "the devbox's outage was not handed to one keeper on Home: {after:?}");
+    assert_eq!(after[0], "home", "the keeper started on the devbox, not on Home");
+}

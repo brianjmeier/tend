@@ -24,7 +24,7 @@ use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsState, TendiesStart, UndoOf,
+    AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsState, TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -64,6 +64,9 @@ impl Served for Forwarded {
                 AsksUndo::NAME => {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;
                     serde_json::to_value(asks.undo(&undo.ask, &by)).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
+                }
+                TendiesList::NAME => {
+                    serde_json::to_value(tendies.list()).map_err(|error| format!("{} answered what it cannot write: {error}", TendiesList::NAME))
                 }
                 TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input, &by).await) }).await,
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,

@@ -5,6 +5,7 @@
 //! harness keeps. The binary and C9's harness both compose on `parts`, so the tracer runs the same
 //! daemon either way.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use tend_repo::Repo;
 use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settle, Tool, ToolId, Toolset, ToolsetId};
 use tend_serve::BuildId;
 use tend_terminal::Terminal;
-use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
+use tend_wire::next::{Answer, Done, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
 
 use crate::{Parts, TakeLanes, catalog};
@@ -108,7 +109,9 @@ pub fn parts(
         machine,
         programs,
         helper,
-        garden: GardenId::parse("tracer")?,
+        // The one garden is Home, so a hand-off to one of Home's standing roles resolves there.
+        garden: tend_gardens::HOME,
+        roles: BTreeMap::from([(tend_tendies::KEEPER, scarf_upkeep::keeper().id)]),
         repo,
         terminal,
         toolsets,

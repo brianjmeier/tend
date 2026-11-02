@@ -17,7 +17,7 @@ use tend_sdk::{Brief, Scarf, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Event, Parts, SessionState, Sessions};
 use tend_state::Writer;
 use tend_terminal::FakeTerminal;
-use tend_wire::next::{Answer, GardenId, Hand, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
+use tend_wire::next::{Answer, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{BoxFuture, Clock, FakeWorld, MachineId};
 
@@ -104,13 +104,13 @@ impl Bench {
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
         let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
-        let gardens = Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")]).await.unwrap();
+        let gardens = Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")], BTreeMap::new()).await.unwrap();
         Bench { fake, writer, sessions, book, gardens }
     }
 
     /// The gardens again on the same document, as after a restart.
     async fn reopened(&self) -> Gardens {
-        Gardens::open(self.writer.clone(), self.sessions.clone(), self.book.clone(), vec![scarf("steward")]).await.unwrap()
+        Gardens::open(self.writer.clone(), self.sessions.clone(), self.book.clone(), vec![scarf("steward")], BTreeMap::new()).await.unwrap()
     }
 
     /// `billing`, picking the coder and the mender, its `mender` role held in the mender scarf and its
@@ -189,6 +189,23 @@ async fn a_draft_in_a_scarf_its_garden_does_not_pick_is_refused_naming_what_it_p
         matches!(bench.gardens.start(&billing, &scarf("steward"), work("steward it"), Hand::Person).await, Answer::Done(_)),
         "Home's shared scarves serve every garden"
     );
+}
+
+// traces: D20 keep "Home holds the standing roles R2 names"
+#[tokio::test]
+async fn a_hand_off_to_a_standing_role_of_home_starts_its_holder_who_holds_it_across_a_restart() {
+    let bench = Bench::new().await;
+    let roles = || BTreeMap::from([(role("keeper"), scarf("steward"))]);
+    let gardens = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], roles()).await.unwrap();
+
+    let first = gardens.resolve(&HOME, &role("keeper"), &work("Pantry is failing")).await.unwrap();
+    let again = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], roles()).await.unwrap();
+    let second = again.resolve(&HOME, &role("keeper"), &work("Pantry is failing again")).await.unwrap();
+    let unbound = bench.reopened().await.resolve(&HOME, &role("keeper"), &work("anyone?")).await;
+
+    let Resolved::Started(holder) = first else { panic!("{first:?}") };
+    assert_eq!(second, Resolved::Reached(holder), "the keeper's holder was not kept across a restart");
+    assert!(matches!(unbound, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "a role R2 no longer names was kept: {unbound:?}");
 }
 
 // traces: D20 test "A hand-off whose resolved holder is gone (not archived) drops that holder from every binding naming it and resolves again, starting a new holder under the same role"

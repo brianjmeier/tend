@@ -37,6 +37,7 @@ pub fn scarves() -> Vec<Scarf> {
         scarf_spec_writer::scarf(),
         scarf_tunnels::scarf(),
         scarf_upkeep::scarf(),
+        scarf_upkeep::keeper(),
     ]
 }
 
