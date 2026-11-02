@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::channel::{mpsc, oneshot};
-use futures::future::{BoxFuture, Either, pending, select};
+use futures::future::{AbortHandle, Abortable, BoxFuture, Either, pending, select};
 use futures::stream::{self, BoxStream, FuturesUnordered};
 use futures::{FutureExt, StreamExt};
 use serde::de::DeserializeOwned;
@@ -105,6 +105,8 @@ impl From<LinkFault> for MachineReason {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum ToFar {
     Call { id: String, procedure: String, input: Value, person: bool },
+    /// The near end let go of the call: the far end drops its run where it waits.
+    Cancel { id: String },
     Ping,
     From { revision: Revision },
 }
@@ -150,6 +152,21 @@ type Answer = oneshot::Sender<Result<Value, MachineReason>>;
 enum Ask {
     Call { id: String, line: Bytes, answer: Answer },
     GaveUp { id: String },
+    Cancel { id: String },
+}
+
+/// Cancels its call at the far end when the request is dropped before it is answered.
+struct Asked<'a> {
+    asks: &'a mpsc::UnboundedSender<Ask>,
+    id: Option<String>,
+}
+
+impl Drop for Asked<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            let _ = self.asks.unbounded_send(Ask::Cancel { id });
+        }
+    }
 }
 
 /// The link to one machine. Dropping it ends the actor and its connections.
@@ -193,7 +210,8 @@ impl Link {
     /// Runs `r` on the machine, asked by `by` on this one: the far end learns only whether `by` is
     /// the person. A call made while the machine cannot be reached fails at once; one in flight
     /// across a reconnect is sent again under its id; one unanswered past `DEADLINE` fails
-    /// `Deadline` and probes the link.
+    /// `Deadline` and probes the link. Dropping the request before its answer cancels the call:
+    /// the far end drops its run where it waits.
     pub async fn request(&self, by: &Hand, Request { procedure, input }: Request) -> Result<Value, MachineFault> {
         let started = self.w.clock.now();
         let id = self.w.ids.mint().as_str().to_owned();
@@ -203,7 +221,10 @@ impl Link {
         if self.asks.unbounded_send(Ask::Call { id: id.clone(), line: call, answer }).is_err() {
             return Err(fault(MachineReason::Unreachable));
         }
-        match select(answered, self.w.timers.sleep_until(started + DEADLINE)).await {
+        let mut asked = Asked { asks: &self.asks, id: Some(id.clone()) };
+        let ended = select(answered, self.w.timers.sleep_until(started + DEADLINE)).await;
+        asked.id = None;
+        match ended {
             Either::Left((Ok(Ok(output)), _)) => Ok(output),
             Either::Left((Ok(Err(reason)), _)) => Err(fault(reason)),
             Either::Left((Err(_), _)) => Err(fault(MachineReason::Unreachable)),
@@ -303,6 +324,11 @@ impl Actor {
             match event {
                 Event::Ask(None) => return,
                 Event::Ask(Some(Ask::Call { id, line, answer })) => self.call(id, line, answer).await,
+                Event::Ask(Some(Ask::Cancel { id })) => {
+                    if self.pending.remove(&id).is_some() {
+                        self.send(line(&ToFar::Cancel { id })).await;
+                    }
+                }
                 Event::Ask(Some(Ask::GaveUp { id })) => {
                     self.pending.remove(&id);
                     if self.probe.is_none() {
@@ -415,7 +441,8 @@ pub trait Served: Send + Sync + 'static {
 }
 
 enum Kept {
-    Running(Vec<mpsc::UnboundedSender<Bytes>>),
+    /// Every lane waiting on the run's answer, and how to drop the run.
+    Running(Vec<mpsc::UnboundedSender<Bytes>>, AbortHandle),
     Done(Bytes),
 }
 
@@ -461,14 +488,22 @@ async fn control(Channel { incoming, mut outgoing }: Channel, from: MachineId, s
                 Some(ToFar::Call { id, procedure, input, person }) => match lock(&calls).by_id.entry(id.clone()) {
                     Entry::Occupied(mut kept) => match kept.get_mut() {
                         Kept::Done(answer) => drop(to_near.unbounded_send(answer.clone())),
-                        Kept::Running(waiting) => waiting.push(to_near.clone()),
+                        Kept::Running(waiting, _) => waiting.push(to_near.clone()),
                     },
                     Entry::Vacant(slot) => {
-                        slot.insert(Kept::Running(vec![to_near.clone()]));
+                        let (stop, stopped) = AbortHandle::new_pair();
+                        slot.insert(Kept::Running(vec![to_near.clone()], stop));
                         let by = if person { Hand::Person } else { Hand::Machine(from.as_str().to_owned()) };
-                        runs.push(run(id, served.call(by, Request { procedure, input }), calls.clone()));
+                        runs.push(run(id, Abortable::new(served.call(by, Request { procedure, input }), stopped), calls.clone()));
                     }
                 },
+                Some(ToFar::Cancel { id }) => {
+                    let mut held = lock(&calls);
+                    if let Some(Kept::Running(_, stop)) = held.by_id.get(&id) {
+                        stop.abort();
+                        held.by_id.remove(&id);
+                    }
+                }
                 Some(ToFar::From { .. }) => {}
             },
             Some(bytes) = answers.next() => drop(outgoing.send(bytes).await),
@@ -477,15 +512,17 @@ async fn control(Channel { incoming, mut outgoing }: Channel, from: MachineId, s
     }
 }
 
-async fn run(id: String, call: BoxFuture<'static, Result<Value, String>>, calls: Arc<Mutex<Calls>>) {
-    let answer = match call.await {
+/// Runs one call and answers every lane waiting on it; a cancelled run answers none.
+async fn run(id: String, call: Abortable<BoxFuture<'static, Result<Value, String>>>, calls: Arc<Mutex<Calls>>) {
+    let Ok(answered) = call.await else { return };
+    let answer = match answered {
         Ok(output) => line(&FromFar::Answer { id: id.clone(), output }),
         Err(why) => line(&FromFar::Refused { id: id.clone(), why }),
     };
     let waiting = {
         let mut held = lock(&calls);
         let waiting = match held.by_id.insert(id.clone(), Kept::Done(answer.clone())) {
-            Some(Kept::Running(waiting)) => waiting,
+            Some(Kept::Running(waiting, _)) => waiting,
             _ => Vec::new(),
         };
         held.done.push_back(id);

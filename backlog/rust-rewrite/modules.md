@@ -1566,7 +1566,7 @@ async fn mcp(socket: &Path) -> !   // stdio MCP <-> the daemon's MCP endpoint (D
 
 #### D10 `link` · core · M · wave 1
 
-One connection actor per machine: liveness from bytes and pings, never from a slow request; lanes; named states; streams resumed from a revision; calls forwarded to another machine carry request ids, so a retry after a reconnect is safe. Request ids live here and nowhere else.
+One connection actor per machine: liveness from bytes and pings, never from a slow request; lanes; named states; streams resumed from a revision; calls forwarded to another machine carry request ids, so a retry after a reconnect is safe, and a call its caller drops is cancelled at the far end (a `Cancel { id }` frame on the control lane). Request ids live here and nowhere else.
 
 ```rust
 pub struct Link; impl Link { pub fn start(m: MachineId, pipe: Arc<dyn Pipe>, w: World) -> Link; pub fn state(&self) -> watch::Receiver<LinkState>; pub async fn request(&self, by: &Hand, r: Request) -> Result<Value, MachineFault>; pub fn stream(&self, from: Revision) -> BoxStream<'_, Frame>; }   // `by`: whose hand asks, on this machine; the far end learns only whether it is the person's
@@ -1582,6 +1582,7 @@ pub struct LinkCredential; impl LinkCredential { pub fn mint(w: &World) -> LinkC
 - Must keep: A `MachineFault` crosses the wire with machine id, reason and wait; the answer names that machine and the procedure (d01c5d09a).
 - Must keep: A lane is served only after it proves the link's credential: one per daemon start, kept in memory on both ends and carried over the ssh channel, never written to a file a session can read, and compared in constant time before any channel is handed out; a peer of the same user that cannot prove it (a session's process) is dropped. A call's id counts once per authenticated link, never across links.
 - Must keep: A forwarded call acts as the machine that sent it, never as the person: it reaches a verb as that machine's hand, and only what the person did on that machine, as that machine's daemon vouches over the authenticated link, counts as the person.
+- Must keep: A request dropped before its answer sends `Cancel { id }`, and the far end drops that call's run where it waits and answers it to no one; the link stays up (reports 182, 183).
 - Test: A request timeout with the link answering leaves the machine connected, with no redial; an unanswered probe redials once; eight concurrent timeouts send one probe (UPK-227).
 - Must not migrate: KI-6: deadline-miss counters that retire the link; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222); a slow request marking the machine reconnecting (UPK-227)
 

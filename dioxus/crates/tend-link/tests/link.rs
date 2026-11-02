@@ -27,10 +27,12 @@ fn laptop() -> MachineId {
 
 /// The machine at the far end: `echo` answers its input, `slow` never answers, `once` runs when the
 /// test lets it and counts its runs, `count` counts its runs and answers how many, `whose` answers
-/// the hand the call runs as, `refuse` refuses; frames are what `board` holds past `from`.
+/// the hand the call runs as, `refuse` refuses, `hold` counts its runs and never answers, counting
+/// in `dropped` each one the far end lets go of; frames are what `board` holds past `from`.
 #[derive(Clone)]
 struct Remote {
     runs: Arc<Mutex<u32>>,
+    dropped: Arc<Mutex<u32>>,
     go: Arc<Notify>,
     board: watch::Sender<Vec<Frame>>,
     asked_from: Arc<Mutex<Vec<Revision>>>,
@@ -38,7 +40,7 @@ struct Remote {
 
 impl Remote {
     fn new() -> Remote {
-        Remote { runs: Arc::default(), go: Arc::default(), board: watch::channel(Vec::new()).0, asked_from: Arc::default() }
+        Remote { runs: Arc::default(), dropped: Arc::default(), go: Arc::default(), board: watch::channel(Vec::new()).0, asked_from: Arc::default() }
     }
 
     fn show(&self, revision: u64) {
@@ -64,6 +66,11 @@ impl Served for Remote {
                     Ok(json!("ran"))
                 }
                 "refuse" => Err("no such session".to_owned()),
+                "hold" => {
+                    *remote.runs.lock().unwrap() += 1;
+                    let _held = Held(remote.dropped.clone());
+                    futures::future::pending().await
+                }
                 _ => futures::future::pending().await,
             }
         }
@@ -87,6 +94,15 @@ impl Served for Remote {
             }
         }
         .boxed()
+    }
+}
+
+/// Counts its run as let go when the far end drops it.
+struct Held(Arc<Mutex<u32>>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap() += 1;
     }
 }
 
@@ -337,6 +353,21 @@ async fn a_call_in_flight_when_the_connection_drops_is_sent_again_and_runs_once(
 
     assert_eq!(answered, Ok(json!("ran")));
     assert_eq!(*b.remote.runs.lock().unwrap(), 1);
+}
+
+// traces: D10 keep "A request dropped before its answer sends Cancel { id }, and the far end drops that call's run where it waits"
+#[tokio::test]
+async fn a_call_its_caller_drops_is_let_go_at_the_far_end_and_the_link_still_answers() {
+    let b = Bench::up().await;
+    let held = b.link.request(&Hand::Tend, ask("hold", json!({}))).boxed();
+    let running = b.until(|b| *b.remote.runs.lock().unwrap() == 1).boxed();
+    drop(futures::future::select(held, running).await);
+
+    b.until(|b| *b.remote.dropped.lock().unwrap() == 1).await;
+    let answered = b.link.request(&Hand::Tend, ask("echo", json!("still here"))).await;
+
+    assert_eq!(answered, Ok(json!("still here")));
+    assert_eq!(b.controls(), 1, "a cancel redials nothing");
 }
 
 #[tokio::test]
