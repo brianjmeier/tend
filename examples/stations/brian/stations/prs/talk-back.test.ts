@@ -8,6 +8,7 @@ import { dirname, join } from "node:path"
 import type { ActionProps, StationProps, Tend } from "tend"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { LEAD_NAME } from "./lead"
+import { leadPolicyOf } from "./lib/lead"
 import { settingsOf } from "./lib/prs-settings"
 import { askBrianForReviewers, wordsVerdict } from "./lib/reviewer-requests"
 import type { WorkerCard } from "./lib/worker-delegation"
@@ -191,4 +192,12 @@ test("the PRs lead's catalogue lists actions.prs.releaseLease, and its release o
   await run("reassignLease", { pr: 1, to: "prs" }, { kind: "user" })
   await run("askLease", { pr: 1, why: "I fix the review thread on #1." }, agentCaller(asker.id))
   expect(await run("releaseLease", { pr: 1 }, agentCaller(s.lead.id))).toEqual({ pr: 1, holder: agentCaller(asker.id).callsign })
+})
+
+test("the PRs lead's lease and reviewer calls carry its Brian's-word policy, as reassignLease does", async () => {
+  const s = await standing()
+  const station = s.open()
+  for (const action of ["reassignLease", "releaseLease", "delegateLease", "leases", "requestReview"]) {
+    expect(station.actions![action]!.policy).toEqual({ callerRef: "prs-lead", words: leadPolicyOf(LEAD_NAME) })
+  }
 })
