@@ -15,7 +15,7 @@ fn tokens(sheet: &str) -> Vec<(&str, &str)> {
     let (mut found, mut block, mut depth) = (Vec::new(), "", 0usize);
     for line in sheet.lines().map(str::trim).filter(|line| !line.is_empty()) {
         if depth == 0 && line.ends_with('{') {
-            block = line.trim_end_matches('{').trim();
+            block = line.trim_end_matches('{').trim().trim_end_matches(" static");
         } else if depth > 0 && copied(block) && line != "}" {
             found.push((block, line));
         }

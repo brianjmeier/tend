@@ -36,6 +36,12 @@ impl Turns for NoDaemon {
     }
 }
 
+/// Its own component so the sheet is read once, not on every render of the root.
+#[component]
+fn Sheet() -> Element {
+    rsx! { document::Style { "{crate::sheet::SHEET}" } }
+}
+
 #[component]
 pub fn App() -> Element {
     let clock = use_hook(|| ManualClock::starting_at(NOW));
@@ -61,6 +67,7 @@ pub fn App() -> Element {
     let states: Vec<_> = data.agents.iter().map(|agent| agent.state.clone()).collect();
     let working = roll_up(&states).working;
     rsx! {
+        Sheet {}
         Route { board, asks, working }
     }
 }

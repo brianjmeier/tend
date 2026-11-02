@@ -14,4 +14,5 @@ the installed app's daemon. How to run it against an isolated daemon, and its se
 ```sh
 mise exec -- cargo test -p tend-app
 mise exec -- cargo check -p tend-app --features web --target wasm32-unknown-unknown
+mise exec -- cargo test -p tend-app --features desktop --test sheet_window   # a real window; needs a screen
 ```

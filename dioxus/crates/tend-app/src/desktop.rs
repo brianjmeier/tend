@@ -86,6 +86,7 @@ mod root {
       boards: document.querySelectorAll('[data-board]').length,
       regions: document.querySelectorAll('[data-region]').length,
       faces: document.querySelectorAll('[data-view="face"]').length,
+      ink: getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim(),
       unreached: document.querySelector('[data-daemon-line]')?.textContent ?? null,
       answers: document.querySelectorAll('[data-turn="agent"]').length,
       said: [...document.querySelectorAll('[data-turn]')].map((turn) => turn.textContent),
@@ -290,7 +291,8 @@ mod root {
         let rendered = read().await;
         let count = |key: &str| rendered.as_ref().ok().and_then(|r| r[key].as_u64()).unwrap_or(0);
         let shown = say.as_deref().is_none_or(|words| rendered.as_ref().is_ok_and(|r| answered(r, words, before)));
-        let passed = count("boards") > 0 && !data.peek().agents.is_empty() && shown;
+        let styled = rendered.as_ref().ok().and_then(|r| r["ink"].as_str()).is_some_and(|ink| !ink.is_empty());
+        let passed = count("boards") > 0 && !data.peek().agents.is_empty() && shown && styled;
         match &rendered {
             Ok(rendered) => println!("SELF-CHECK {rendered}"),
             Err(error) => println!("SELF-CHECK could not read the page: {error}"),

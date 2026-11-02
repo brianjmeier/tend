@@ -8,6 +8,7 @@ pub mod options;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pairing;
 pub mod palette;
+pub mod sheet;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updater;
 pub mod windows;

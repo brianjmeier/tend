@@ -1,7 +1,7 @@
-/* Tend's tokens for the Dioxus app, compiled by dx's Tailwind v4 step. Everything between the copy
+/* Tend's tokens for the Dioxus app, compiled by `build.rs`. Everything between the copy
    markers is the kit's token layer, verbatim; `tokens_match_kit` fails when it drifts. Change the
    kit first, then copy again. */
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @source "./src";
 
 @font-face {
@@ -20,8 +20,25 @@
   src: url("/assets/fonts/geist-latin.woff2") format("woff2");
 }
 
+/* The page itself, as the kit's base layer paints it. */
+@layer base {
+  :root {
+    color-scheme: light;
+    font-synthesis: weight;
+  }
+  :root[data-appearance="dark"] {
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
 /* copied from packages/kit/src/design-system.css */
-@theme {
+@theme static {
   --spacing: 4px;
 
   --text-pane-title: 14.5px;

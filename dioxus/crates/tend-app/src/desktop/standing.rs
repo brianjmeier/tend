@@ -44,14 +44,25 @@ pub fn appearance(settings: &[ListedSetting]) -> String {
     chosen.and_then(Value::as_str).unwrap_or("dark").to_owned()
 }
 
-/// The script that shows the page in `mode`, quoted as a JSON string so no setting runs as code;
-/// the system's appearance when it is `system`.
+/// Every page's first script: paints `data-appearance` before the page shows, dark until the setting
+/// is read, and while the mode is `system` follows the system as it changes.
+pub const APPEARANCE_SCRIPT: &str = r"
+const system = matchMedia('(prefers-color-scheme: dark)');
+let mode = 'dark';
+const paint = () => {
+  document.documentElement.dataset.appearance = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
+};
+system.addEventListener('change', paint);
+window.tendAppearance = (chosen) => {
+  mode = chosen;
+  paint();
+};
+paint();
+";
+
+/// The script that shows the page in `mode`, quoted as a JSON string so no setting runs as code.
 pub fn shows(mode: &str) -> String {
-    let resolved = match mode {
-        "system" => "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'".to_owned(),
-        other => Value::from(other).to_string(),
-    };
-    format!("document.documentElement.dataset.appearance = {resolved}; return true;")
+    format!("window.tendAppearance({}); return true;", Value::from(mode))
 }
 
 /// Follows Home's appearance for the app's life: each change shows at once, read every
@@ -86,10 +97,9 @@ mod tests {
     }
 
     #[test]
-    fn the_page_shows_the_chosen_appearance_and_the_systems_when_it_is_system() {
+    fn the_page_is_told_the_chosen_appearance_as_a_quoted_string() {
         assert_eq!(appearance(&[mode(json!("light"))]), "light");
         assert_eq!(appearance(&[]), "dark");
-        assert!(shows("light").contains("= \"light\""));
-        assert!(shows("system").contains("prefers-color-scheme: dark"));
+        assert!(shows("light").contains("(\"light\")"));
     }
 }

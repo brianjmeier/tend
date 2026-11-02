@@ -91,20 +91,27 @@ pub async fn claim(install: &Install, files: &dyn Files) -> io::Result<Launch> {
 }
 
 #[cfg(feature = "desktop")]
-pub use window::{chrome, come_forward, desktop_config};
+pub use window::{chrome, come_forward, desktop_config, sheeted};
 
 #[cfg(feature = "desktop")]
 mod window {
+    use std::borrow::Cow;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::sync::Arc;
 
     use dioxus::desktop::tao::event::{Event, WindowEvent};
     use dioxus::desktop::tao::window::Window;
+    use dioxus::desktop::wry::http::Response;
+    use dioxus::desktop::wry::http::header::{CONTENT_TYPE, HeaderValue};
     use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour};
     use tend_world::{Files, Install};
 
     use super::{Arrivals, Frame, SMALLEST, save_frame, saved_frame};
+    use crate::desktop::standing::APPEARANCE_SCRIPT;
+    use crate::sheet::SHEET;
+
+    const SHEET_SCHEME: &str = "tend-sheet";
 
     /// Where the traffic lights sit, as the TS shell placed them beside its top bar.
     #[cfg(target_os = "macos")]
@@ -119,8 +126,7 @@ mod window {
         let shown: Rc<RefCell<Option<Arc<Window>>>> = Rc::default();
         let held = shown.clone();
         let install = install.clone();
-        Config::new()
-            .with_window(window)
+        sheeted(window)
             .with_close_behaviour(WindowCloseBehaviour::WindowHides)
             .with_on_window(move |window, _| *held.borrow_mut() = Some(window))
             .with_custom_event_handler(move |event, _| {
@@ -131,6 +137,18 @@ mod window {
                     _ => {}
                 }
             })
+    }
+
+    /// A window's config with the page's head: the sheet, and its appearance before it shows. Every
+    /// window starts here; it is on no page otherwise. The sheet is served by link because Dioxus
+    /// copies the head for each request the page makes, each event included.
+    pub fn sheeted(window: WindowBuilder) -> Config {
+        let head = format!(r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><script>{APPEARANCE_SCRIPT}</script>"#);
+        Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, _| {
+            let mut sheet = Response::new(Cow::Borrowed(SHEET.as_bytes()));
+            sheet.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/css"));
+            sheet
+        })
     }
 
     /// Every Tend window's chrome: titled Tend, never smaller than the board lays out in, with the

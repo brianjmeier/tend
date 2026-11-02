@@ -10,12 +10,12 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use dioxus::desktop::tao::event::{Event, WindowEvent};
-use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour, use_window, use_wry_event_handler, window};
+use dioxus::desktop::{LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour, use_window, use_wry_event_handler, window};
 use dioxus::prelude::*;
 use tend_world::World;
 use tokio::sync::watch;
 
-use super::shell::chrome;
+use super::shell::{chrome, sheeted};
 use super::{App, Shell};
 use crate::options::Options;
 use crate::windows::{Layout, Piece, WindowId, save_layout};
@@ -89,7 +89,7 @@ pub fn use_windows(world: &World, shell: &Shell, options: &Options) -> Drawn {
                 .with_root_context(shell.clone())
                 .with_root_context(keeping.clone())
                 .with_root_context(Opened(other));
-            let _ = window().new_window(dom, Config::new().with_window(beside_this_window()).with_close_behaviour(WindowCloseBehaviour::WindowCloses));
+            let _ = window().new_window(dom, sheeted(beside_this_window()).with_close_behaviour(WindowCloseBehaviour::WindowCloses));
         }
         if let Some(id) = id
             && now.window(id).is_none()
