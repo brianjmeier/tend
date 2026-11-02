@@ -30,6 +30,7 @@ mod far;
 mod linking;
 mod lookup;
 mod outages;
+mod person;
 mod reads;
 mod runs;
 mod sessions;
@@ -927,6 +928,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::CommentsResolve, _, _>(&mut server, |c, input| async move { reads::done(c.comments.resolve(Hand::Person, &input.thread).await) });
     served.handle::<next::CommentsThreads, _, _>(&mut server, |c, input| async move { Ok(c.comments.threads(&input.board)) });
     served.handle::<next::RefusalsList, _, _>(&mut server, |c, _| async move { Ok(reads::refusals(&c.gate)) });
+    person::serve(&mut server, served);
     served.handle_on_host::<wire::FilesList, _, _>(
         &mut server,
         |input| input.id.clone(),

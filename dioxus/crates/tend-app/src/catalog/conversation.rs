@@ -11,7 +11,7 @@ use tend_wire::next::Conversation;
 
 use self::composer::{Call, ComposerPorts};
 use self::rows::{RowView, Rows, rows_of};
-use super::terminal::Terminal;
+use super::terminal::{TakenOver, Terminal};
 
 /// How often the app reads the daemon again: an open conversation's rows and the boards' data.
 /// shortcut: read on a timer and on no event, until the daemon streams what changed.
@@ -28,8 +28,11 @@ pub trait Transcripts {
 /// has taken it over.
 #[component]
 pub fn ShowConversation(entry: Conversation) -> Element {
-    let mut taken = use_signal(|| false);
+    let alone = use_signal(TakenOver::default);
+    let mut taken_over = try_use_context::<Signal<TakenOver>>().unwrap_or(alone);
     let session = entry.session;
+    let taken = taken_over.read().holds(&session);
+    let toggled = session.clone();
     let transcripts = try_use_context::<Rc<dyn Transcripts>>();
     let ports = try_use_context::<ComposerPorts>();
     let mut rows = use_signal(Vec::<RowView>::new);
@@ -60,8 +63,8 @@ pub fn ShowConversation(entry: Conversation) -> Element {
     });
     rsx! {
         div { "data-view": "conversation",
-            button { r#type: "button", onclick: move |_| taken.toggle(), if taken() { "Back to chat" } else { "Take over" } }
-            if taken() {
+            button { r#type: "button", onclick: move |_| taken_over.write().toggle(&toggled), if taken { "Back to chat" } else { "Take over" } }
+            if taken {
                 Terminal { key: "{session}", session }
             } else {
                 Rows { session: session.clone(), rows: rows() }

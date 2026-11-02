@@ -117,6 +117,10 @@ pub struct SessionView {
     pub launch: PathBuf,
     /// The skills it was spawned with, which every launch of it carries.
     pub skills: Vec<Skill>,
+    /// The name the person reads: its callsign until a rename names it.
+    pub display_name: String,
+    /// What a rename of it names: moves on with every rename that lands.
+    pub identity_revision: u64,
 }
 
 impl SessionView {
@@ -475,6 +479,8 @@ impl Sessions {
                 ending: None,
                 resume: None,
                 skills: s.skills,
+                display_name: None,
+                identity_revision: 0,
             };
             doc.put(kept::live(&id)?, record)?;
             Ok(Spawned::Started(id.clone()))
@@ -510,6 +516,8 @@ impl Sessions {
             resume: record.resume.clone().map(ResumeToken),
             launch: self.launches.join(record.id.as_str()),
             skills: record.skills.clone(),
+            display_name: record.display_name.clone().unwrap_or_else(|| record.callsign.clone()),
+            identity_revision: record.identity_revision,
         })
     }
 
@@ -532,6 +540,33 @@ impl Sessions {
             record.callsign = to.to_owned();
             doc.put(kept::live(id)?, record)?;
             Ok(())
+        })
+        .await
+    }
+
+    /// Names a live session `display_name` for the person, from the identity revision `expected`
+    /// it was read at, and answers the revision it now stands at. When another rename landed first
+    /// it is refused, naming the revision and name that stand (TS `IdentityRevisionMoved`).
+    pub async fn rename_identity(&self, id: &SessionId, expected: u64, display_name: &str) -> Result<u64, Refused> {
+        let display_name = display_name.trim();
+        if display_name.is_empty() {
+            return Err(Refused::Invalid("a session's name is not empty".to_owned()));
+        }
+        self.write(|doc| {
+            let Some(mut record) = live(doc, id)? else {
+                return Err(if has_ended(doc, id) { Refused::Ended(id.clone()) } else { Refused::NoSession(SessionRef::from(id)) });
+            };
+            if record.identity_revision != expected {
+                let (now, name) = (record.identity_revision, record.display_name.as_deref().unwrap_or(&record.callsign));
+                return Err(Refused::Invalid(format!(
+                    "Someone renamed {id} just now, to {name}: expected identity revision {expected}, current {now}. Read it again and rename from revision {now}."
+                )));
+            }
+            record.display_name = Some(display_name.to_owned());
+            record.identity_revision += 1;
+            let revision = record.identity_revision;
+            doc.put(kept::live(id)?, record)?;
+            Ok(revision)
         })
         .await
     }

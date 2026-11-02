@@ -622,6 +622,53 @@ fn comments_reach_their_agent<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     .boxed()
 }
 
+pub const THE_HEADERS_VERBS_REACH_THE_SESSION: Scenario = Scenario {
+    name: "the_headers_verbs_reach_the_session",
+    groups: &[KiGroup("4")],
+    needs: &[ModuleId("D11"), ModuleId("D6"), ModuleId("D2")],
+    run: the_headers_verbs_reach_the_session,
+};
+
+/// What the person's header reads of `s`.
+async fn hosting(person: &tend_client::Client, s: &SessionId) -> next::SessionHosting {
+    person.call::<next::SessionsHosting>(&next::SessionOf { session: s.clone() }).await.unwrap_or_else(|error| panic!("sessions.hosting: {error}"))
+}
+
+fn the_headers_verbs_reach_the_session<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let s = steps::spawn(&person, "header").await;
+        steps::until(&person, &s, Until::Alive).await;
+        let read = hosting(&person, &s).await;
+        assert!(read.alive && read.pinned.is_none() && read.identity_revision == 0, "{read:?}");
+        assert_eq!(read.ladders, ["agents"], "the header offers the ladders the scarf's fence lets a pin name");
+
+        let renamed = |name: &str, revision: u64| tend_wire::r#gen::types::SessionsRenameInput {
+            id: s.to_string(),
+            expected_identity_revision: revision.into(),
+            display_name: name.to_owned(),
+            subtitle: None,
+            refs: None,
+        };
+        person.call::<sessions::Rename>(&renamed("Refund builder", 0)).await.unwrap_or_else(|error| panic!("sessions.rename: {error}"));
+        let stale = person.call::<sessions::Rename>(&renamed("Someone else's", 0)).await;
+        assert!(stale.is_err(), "a rename from a stale revision landed");
+        let read = hosting(&person, &s).await;
+        assert_eq!((read.display_name.as_str(), read.identity_revision), ("Refund builder", 1));
+
+        let pin = tend_wire::r#gen::types::SessionsPinInput { id: s.to_string(), ladder: "agents".to_owned() };
+        person.call::<sessions::Pin>(&pin).await.unwrap_or_else(|error| panic!("sessions.pin: {error}"));
+        assert_eq!(hosting(&person, &s).await.pinned.as_deref(), Some("agents"));
+        let unpin = tend_wire::r#gen::types::SessionsAbortInput { id: s.to_string() };
+        person.call::<sessions::Unpin>(&unpin).await.unwrap_or_else(|error| panic!("sessions.unpin: {error}"));
+        assert_eq!(hosting(&person, &s).await.pinned, None);
+
+        steps::move_to(&person, &s, MOVED_TO).await;
+        assert_eq!(hosting(&person, &s).await.scarf.as_str(), MOVED_TO, "the header reads the scarf the move put on it");
+    }
+    .boxed()
+}
+
 /// The named scenarios, in the order of the card.
 pub const ALL: &[&Scenario] = &[
     &STOP_DURING_MAIL_DELIVERY,
@@ -638,6 +685,7 @@ pub const ALL: &[&Scenario] = &[
     &REVIVE_AND_MOVE_THROUGH_DELIVERY,
     &TRACER,
     &AUTOMATIONS_OFF_START_NOTHING,
+    &THE_HEADERS_VERBS_REACH_THE_SESSION,
 ];
 
 /// The real-process lane's modules: R2's binary, the helper, boot and the handover.

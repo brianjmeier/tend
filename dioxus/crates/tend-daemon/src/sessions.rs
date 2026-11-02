@@ -280,6 +280,11 @@ impl Sessions {
         }
     }
 
+    /// Whether session `s`'s program runs here.
+    pub(crate) fn alive(&self, s: &SessionId) -> bool {
+        lock(&self.live).contains_key(s)
+    }
+
     /// Whether session `s`'s launch waits for memory.
     pub(crate) fn waits_for_memory(&self, s: &SessionId) -> bool {
         lock(&self.waiting).contains_key(s)
@@ -587,12 +592,13 @@ impl Sessions {
     /// The board the app follows: the sessions here, then each linked machine's.
     /// shortcut: the board is today's station-shaped stream the POC app decodes, until A2 fills
     /// C2's garden board from D21; every machine's sessions sit in this daemon's one garden.
-    fn publish(&self) {
+    pub(crate) fn publish(&self) {
         let waiting = lock(&self.waiting).clone();
         let row = |id: &SessionId, name: &str, program: ProgramName, status: Option<&str>| {
             let memory = waiting.get(id).map(|since| json!({ "since": since }));
+            let renamed = self.records.get(&SessionRef::from(id)).filter(|view| view.identity_revision > 0).map(|view| view.display_name);
             json!({
-                "id": id, "callsign": name, "displayName": name, "subtitle": null, "alive": status.is_some(),
+                "id": id, "callsign": name, "displayName": renamed.as_deref().unwrap_or(name), "subtitle": null, "alive": status.is_some(),
                 "machine": self.machine.to_string(),
                 "conversation": { "status": status.unwrap_or("idle"), "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null, "waitingForMemory": memory },
             })

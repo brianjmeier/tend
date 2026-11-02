@@ -1641,6 +1641,7 @@ pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start un
 - Must keep: The lifecycle diagram in the docs is drawn from the table by a snapshot test, so it cannot go stale.
 - Must keep: a session's record names its launch folder, where the files its program reads at launch are kept: its own, by its id, under the launches root R2 hands in, so a relaunch after a rest or a handover writes them where the last launch did.
 - Must keep: A minted or renamed callsign never starts with `s-`, so `Roster::find` can never read a callsign as a session id.
+- Must keep: A rename names the session for the person from the identity revision it was read at (`rename_identity`, served as `sessions.rename`): its display name, its callsign until then, and `identityRevision`, which moves on with each rename that lands; one from a stale read is refused naming the name and revision that stand, and the callsign never changes (TS `IdentityRevisionMoved`).
 - Must keep: An ended session leaves the live document at once: the document keeps one slim row per ended session (id, callsign, scarf, garden, dates), and the rest of its record lives in that session's own part, read only when someone opens it. Ending or sweeping a session writes its own part and row, never the others' (R-359).
 - Test: A delegated child is in its supervisor's tree from the moment the delegate answers: the supervisor reads its state, transcript and report and can cancel it, whatever scarf the child wears; a child that ends without reporting reaches the supervisor as ended without a report, with its last words (devbox reports 46, 47, 51, 53).
 - Test: Every pair of state and event not in the table is refused as an illegal transition and changes nothing; two racing transitions from one state leave exactly one applied and the other answered as a conflict.
@@ -1876,6 +1877,7 @@ pub struct Gate; impl Gate { pub fn new(checker: Arc<dyn Checker>, roster: watch
 - Ports: `D/permissions/call-gate.ts:103-351`, `gated-asks.ts:24`, `gated-sessions.ts`, `D/sessions/session-host.ts:1386-1536` · rows dec-safety (gate half), dec-gate-asks
 - Must keep: A repeat refusal and the refusal count hold only within one stretch of the person's words: a call refused before the person's next message in that session is judged again after it (devbox report 31).
 - Must keep: A verdict counts only in the stretch of the person's words it was judged in: when the person speaks, every pass from an earlier stretch (a late allow, an allow-once) is dropped, and a call joins a check still being decided only when that check began in the current stretch; otherwise the checker is asked again.
+- Must keep: A refused call the person dismisses stays in the journal, marked dismissed; only the person dismisses, and only a refused call (`dismiss`, served as `refusals.dismiss`).
 - Must not migrate: The PR lease check; the lead's own word
 
 #### D29 `files` · core · S · wave 3

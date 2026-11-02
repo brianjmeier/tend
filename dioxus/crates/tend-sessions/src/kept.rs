@@ -80,6 +80,12 @@ pub(crate) struct Record {
     pub(crate) ending: Option<EndReason>,
     pub(crate) resume: Option<String>,
     pub(crate) skills: Vec<Skill>,
+    /// The name the person reads, once a rename gave it one; its callsign until then.
+    #[serde(default)]
+    pub(crate) display_name: Option<String>,
+    /// Moves on with every rename that lands, so a rename from a stale read is refused.
+    #[serde(default)]
+    pub(crate) identity_revision: u64,
 }
 
 /// An ended session as the live document keeps it.

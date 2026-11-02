@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ActionId, Answer, Answered, Answering, Ask, AskId, CodeTendy, Done, Garden, Hand, Landing, Letter, LinkState, PageBody, PageId, RefusalRecord, RegionId,
-    ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
+    ActionId, Answer, Answered, Answering, Ask, AskId, CheckId, CodeTendy, Done, Garden, Hand, Landing, Letter, LinkState, PageBody, PageId, RefusalRecord,
+    RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
 };
 use crate::Procedure;
 use crate::r#gen::types::{NoInput, SavedCode, SessionsSpawnInput, SpawnAnswer};
@@ -105,6 +105,27 @@ pub struct Holdings {
 #[serde(deny_unknown_fields)]
 pub struct SessionOf {
     pub session: SessionId,
+}
+
+/// A session as its header shows it: the name the person reads and the identity revision a
+/// `sessions.rename` of it names, whether its program runs, the scarf it wears, the ladder it is
+/// pinned to and the ladders its scarf's fence lets a pin name (D11, D6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionHosting {
+    pub display_name: String,
+    pub identity_revision: u64,
+    pub alive: bool,
+    pub scarf: ScarfId,
+    pub pinned: Option<String>,
+    pub ladders: Vec<String>,
+}
+
+/// The refused call a dismiss is about, by its check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckOf {
+    pub check: CheckId,
 }
 
 /// The board a read is about, by the subject it opens on.
@@ -365,6 +386,16 @@ procedure!(
 procedure!(
     /// `refusals.list`: each command or call the safety gate refused, newest first (D28).
     RefusalsList, "refusals.list", NoInput, Vec<RefusalRecord>
+);
+procedure!(
+    /// `refusals.dismiss`: the person dismisses a refused call; `refusals.list` keeps it, marked
+    /// dismissed (D28).
+    RefusalsDismiss, "refusals.dismiss", CheckOf, Done
+);
+procedure!(
+    /// `sessions.hosting`: what a session's header shows of it: its name and identity revision,
+    /// whether it runs, its scarf, its pin and the ladders it may be pinned to (D11, D6).
+    SessionsHosting, "sessions.hosting", SessionOf, SessionHosting
 );
 procedure!(
     /// `files.write`: the person writes a file whole on a session's desk, making its folders (D29).

@@ -3,6 +3,7 @@
 //! size go back in the order they were made. Leaving the terminal lets the attachment go, and the
 //! program keeps running for its session.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -14,6 +15,25 @@ use tend_view::{Data, SessionId};
 use tend_wire::next::Terminal as TerminalEntry;
 
 use super::conversation::composer::Call;
+
+/// The sessions the person has taken over: each one's board shows its terminal in place of its
+/// chat. The root provides it as a `Signal<TakenOver>`, so the header's Take over and the chat's
+/// share it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TakenOver(BTreeSet<SessionId>);
+
+impl TakenOver {
+    pub fn holds(&self, session: &SessionId) -> bool {
+        self.0.contains(session)
+    }
+
+    /// Takes `session` over, or gives it back when it is taken.
+    pub fn toggle(&mut self, session: &SessionId) {
+        if !self.0.remove(session) {
+            self.0.insert(session.clone());
+        }
+    }
+}
 
 /// What the app sends a taken-over session.
 #[derive(Debug, Clone, PartialEq, Eq)]

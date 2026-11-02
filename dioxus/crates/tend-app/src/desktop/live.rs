@@ -18,14 +18,16 @@ use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
     AccountRow, AccountsAddInput, AccountsRemoveInput, AccountsScheduleInput, AccountsSignInBeginInput, AccountsSignInCompleteInput, ConversationTranscriptRow,
     NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput, SessionsFilesReadInput,
-    SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput,
-    SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, SignInStarted, SignInStatus, StationsConfigureInput,
+    SessionsMoveInput, SessionsPinInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRenameInput, SessionsRestInput, SessionsReviveInput,
+    SessionsReviveInputThen, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, SignInStarted,
+    SignInStatus, StationsConfigureInput,
 };
 use tend_wire::r#gen::{accounts, memory, sessions};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionOf, SessionsRevealed,
-    SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, ThreadOf, UndoOf,
+    CommentsThreads, Control, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting, SessionOf,
+    SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList,
+    TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::{Clock, Timers};
 
@@ -222,9 +224,21 @@ impl SessionVerbs for Link {
                     self.call::<sessions::Revive>(&revive()).await.map(drop)
                 }
                 Verb::End => self.call::<sessions::Delete>(&SessionsAbortInput { id }).await.map(drop),
-                Verb::TakeOver | Verb::Rename(_) | Verb::Pin(_) | Verb::Unpin => Err("This daemon does not serve that yet.".to_owned()),
+                Verb::Rename { name, revision } => {
+                    let input =
+                        SessionsRenameInput { id, expected_identity_revision: (*revision).into(), display_name: name.clone(), subtitle: None, refs: None };
+                    self.call::<sessions::Rename>(&input).await.map(drop)
+                }
+                Verb::Move(scarf) => self.call::<sessions::Move>(&SessionsMoveInput { id, station_id: scarf.to_string() }).await.map(drop),
+                Verb::Pin(ladder) => self.call::<sessions::Pin>(&SessionsPinInput { id, ladder: ladder.clone() }).await.map(drop),
+                Verb::Unpin => self.call::<sessions::Unpin>(&SessionsAbortInput { id }).await.map(drop),
+                Verb::TakeOver => Err("Take over opens the session's terminal on its board.".to_owned()),
             }
         })
+    }
+
+    fn hosting<'a>(&'a self, session: &'a SessionId) -> Call<'a, SessionHosting> {
+        Box::pin(async move { self.call::<SessionsHosting>(&SessionOf { session: session.clone() }).await })
     }
 }
 

@@ -53,6 +53,8 @@ pub struct Check {
     pub gated: Gated,
     pub verdict: Verdict,
     pub decided: Decided,
+    /// The person dismissed this refusal; the journal keeps it.
+    pub dismissed: bool,
 }
 
 type Pending = Shared<BoxFuture<'static, Verdict>>;
@@ -130,7 +132,7 @@ fn waiting(what: &str) -> Judgment {
 
 impl State {
     fn record(&mut self, call: &GatedCall, verdict: Verdict, decided: Decided) {
-        let check = Check { id: call.check.clone(), at: call.at, caller: call.caller.clone(), gated: call.gated.clone(), verdict, decided };
+        let check = Check { id: call.check.clone(), at: call.at, caller: call.caller.clone(), gated: call.gated.clone(), verdict, decided, dismissed: false };
         self.journal.push_front(check);
         while self.journal.len() > JOURNAL_SIZE {
             if let Some(dropped) = self.journal.pop_back() {
@@ -319,6 +321,22 @@ impl Gate {
         held.refused.retain(|gated| gated != &entry.gated);
         held.passes.push(Pass { gated: entry.gated, until: None, reason: ALLOWED_ONCE.to_owned(), by, words: None, decided: Decided::Once });
         Answer::Done(Done::new("allowedOnce", check.as_str()))
+    }
+
+    /// Marks the refused call `check` dismissed; the journal keeps it. Only the person dismisses.
+    pub fn dismiss(&self, check: &CheckId, by: Hand) -> Answer {
+        if by != Hand::Person {
+            return refused(RefusalKind::Denied, "only the person dismisses a refused call");
+        }
+        let mut state = lock(&self.state);
+        let Some(entry) = state.journal.iter_mut().find(|entry| &entry.id == check) else {
+            return refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no check {check} is in the journal"));
+        };
+        if !matches!(entry.verdict, Verdict::Refuse { .. } | Verdict::Unavailable { .. }) {
+            return refused(RefusalKind::Invalid, format!("check {check} was not refused"));
+        }
+        entry.dismissed = true;
+        Answer::Done(Done::new("dismissed", check.as_str()))
     }
 
     /// Every journalled check, newest first.

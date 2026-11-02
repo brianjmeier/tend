@@ -233,6 +233,56 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
 }
 
 #[tokio::test]
+async fn the_header_renames_from_the_revision_it_read_moves_pins_and_unpins_and_reads_what_hosts_the_session() {
+    let asked = Asked::default();
+    let (renames, moves, pins, unpins) = (asked.clone(), asked.clone(), asked.clone(), asked.clone());
+    let live = daemon(move |server| {
+        server.handle::<sessions::Rename>(move |input: tend_wire::r#gen::types::SessionsRenameInput| {
+            renames.note("sessions.rename", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+        server.handle::<sessions::Move>(move |input: tend_wire::r#gen::types::SessionsMoveInput| {
+            moves.note("sessions.move", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+        server.handle::<sessions::Pin>(move |input: tend_wire::r#gen::types::SessionsPinInput| {
+            pins.note("sessions.pin", &input);
+            futures::future::ready(Ok(Empty {}))
+        });
+        server.handle::<sessions::Unpin>(move |input: SessionsAbortInput| {
+            unpins.note("sessions.unpin", &input);
+            futures::future::ready(Err(refused("That session is not pinned.")))
+        });
+        server.handle::<tend_wire::next::SessionsHosting>(|input: SessionOf| {
+            futures::future::ready(Ok(tend_wire::next::SessionHosting {
+                display_name: format!("{} renamed", input.session),
+                identity_revision: 4,
+                alive: true,
+                scarf: ScarfId::parse("builder").unwrap(),
+                pinned: Some("agents".to_owned()),
+                ladders: vec!["agents".to_owned()],
+            }))
+        });
+    })
+    .await;
+    let wren = session("s-new-wren");
+
+    live.link.press(&wren, &Verb::Rename { name: "Refund builder".to_owned(), revision: 4 }).await.unwrap();
+    live.link.press(&wren, &Verb::Move(ScarfId::parse("checker").unwrap())).await.unwrap();
+    live.link.press(&wren, &Verb::Pin("agents".to_owned())).await.unwrap();
+    let unpinned = live.link.press(&wren, &Verb::Unpin).await;
+    let hosting = live.link.hosting(&wren).await.unwrap();
+
+    let calls = asked.all();
+    assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.rename", "sessions.move", "sessions.pin", "sessions.unpin"]);
+    assert_eq!(calls[0].1, json!({ "id": "s-new-wren", "expectedIdentityRevision": 4, "displayName": "Refund builder" }));
+    assert_eq!(calls[1].1, json!({ "id": "s-new-wren", "stationId": "checker" }));
+    assert_eq!(calls[2].1, json!({ "id": "s-new-wren", "ladder": "agents" }));
+    assert_eq!(unpinned, Err("That session is not pinned.".to_owned()), "the daemon's refusal reaches the header in its words");
+    assert_eq!((hosting.display_name.as_str(), hosting.identity_revision), ("s-new-wren renamed", 4));
+}
+
+#[tokio::test]
 async fn a_new_agent_on_a_linked_machine_is_spawned_there_and_new_agent_offers_each_linked_machine() {
     let asked = Asked::default();
     let spawns = asked.clone();

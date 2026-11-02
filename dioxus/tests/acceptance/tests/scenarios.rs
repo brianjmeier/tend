@@ -83,3 +83,9 @@ fn automations_off_start_nothing() {
 fn comments_reach_their_agent() {
     check(&scenarios::COMMENTS_REACH_THEIR_AGENT, Daemons::one);
 }
+
+// traces: D11 keep "A rename names the session for the person from the identity revision it was read at"
+#[test]
+fn the_headers_verbs_reach_the_session() {
+    check(&scenarios::THE_HEADERS_VERBS_REACH_THE_SESSION, Daemons::one);
+}

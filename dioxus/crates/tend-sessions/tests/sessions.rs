@@ -427,6 +427,26 @@ async fn a_minted_or_renamed_callsign_never_starts_with_s_dash_so_find_never_rea
     assert_eq!(bench.sessions.find(&SessionRef::from(&ids[1])).map(|entry| entry.id), Some(ids[1].clone()));
 }
 
+// traces: D11 keep "A rename names the session for the person from the identity revision it was read at"
+#[tokio::test]
+async fn a_rename_names_the_session_for_the_person_from_the_revision_it_read_and_one_from_a_stale_read_is_refused_naming_what_stands() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    let callsign = bench.view(&id).callsign;
+    assert_eq!((bench.view(&id).display_name, bench.view(&id).identity_revision), (callsign.clone(), 0), "an unnamed session reads as its callsign");
+
+    let renamed = bench.sessions.rename_identity(&id, 0, "Refund builder").await;
+    let stale = bench.sessions.rename_identity(&id, 0, "Someone else's name").await;
+    let empty = bench.sessions.rename_identity(&id, 1, "  ").await;
+
+    assert_eq!(renamed, Ok(1));
+    assert!(matches!(&stale, Err(Refused::Invalid(why)) if why.contains("Refund builder") && why.contains("current 1")), "{stale:?}");
+    assert!(matches!(empty, Err(Refused::Invalid(_))), "{empty:?}");
+    let view = bench.view(&id);
+    assert_eq!((view.display_name.as_str(), view.identity_revision, view.callsign), ("Refund builder", 1, callsign), "a rename keeps the callsign");
+    assert_eq!(bench.sessions.rename_identity(&id, 1, "Refund lander").await, Ok(2));
+}
+
 // traces: D11 keep "An ended session leaves the live document at once"
 #[tokio::test]
 async fn an_ended_session_leaves_the_roster_at_once_and_its_record_is_read_when_opened() {

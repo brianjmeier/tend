@@ -84,6 +84,10 @@ impl SessionVerbs for Refusing {
     fn press<'a>(&'a self, _session: &'a SessionId, _verb: &'a Verb) -> Call<'a, ()> {
         refused()
     }
+
+    fn hosting<'a>(&'a self, _session: &'a SessionId) -> Call<'a, tend_wire::next::SessionHosting> {
+        refused()
+    }
 }
 
 impl DeskFiles for Refusing {

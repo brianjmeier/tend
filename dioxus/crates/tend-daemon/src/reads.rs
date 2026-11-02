@@ -172,7 +172,7 @@ pub(crate) fn refusals(gate: &Gate) -> Vec<RefusalRecord> {
             subject,
             reason,
             at: check.at,
-            dismissed: false,
+            dismissed: check.dismissed,
         })
     });
     refused.collect()

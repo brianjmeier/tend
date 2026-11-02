@@ -98,6 +98,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::AsksList>();
     added.visit::<tend_wire::next::AsksAnswer>();
     added.visit::<tend_wire::next::RefusalsList>();
+    added.visit::<tend_wire::next::RefusalsDismiss>();
+    added.visit::<tend_wire::next::SessionsHosting>();
     added.visit::<tend_wire::next::FilesWrite>();
     added.visit::<tend_wire::next::SessionsRevealed>();
     added.visit::<tend_wire::next::RunsList>();
@@ -139,6 +141,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("asks.list", true),
             ("asks.answer", true),
             ("refusals.list", true),
+            ("refusals.dismiss", true),
+            ("sessions.hosting", true),
             ("files.write", true),
             ("sessions.revealed", true),
             ("runs.list", true),

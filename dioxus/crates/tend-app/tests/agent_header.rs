@@ -13,10 +13,11 @@ use tend_app::catalog::code_tendy::{LogKind, LogRow, TendyLog, TendyLogProps};
 use tend_app::catalog::code_tendy::{ShowLog, ShowLogProps};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::header::{
-    Download, Header, HeaderProps, HeaderView, Hosting, Life, Pin, SessionVerbs, ShowHeader, ShowHeaderProps, Verb, life_presses, press,
+    Download, Header, HeaderProps, HeaderView, Hosting, Life, Pin, SessionVerbs, ShowHeader, ShowHeaderProps, Station, Verb, life_presses, press,
 };
 use tend_app::catalog::press::{Actions, Pressing, ShowPress, ShowPressProps, run};
 use tend_view::{At, BoardPath, Data, SessionId};
+use tend_wire::next::SessionHosting;
 use tend_wire::next::{ActionId, Press};
 
 fn session() -> SessionId {
@@ -28,7 +29,7 @@ fn header(life: Life, pin: Pin) -> HeaderView {
         session: session(),
         callsign: "bold-finch".to_owned(),
         word: "building".to_owned(),
-        hosting: Some(Hosting { life, pin }),
+        hosting: Some(Hosting { life, pin, name: "bold-finch".to_owned(), revision: 0, moves: Vec::new() }),
         downloads: vec![Download { name: "report.pdf".to_owned(), href: "tend://downloads/report.pdf".to_owned() }],
     }
 }
@@ -47,6 +48,10 @@ impl SessionVerbs for Daemon {
             self.pressed.borrow_mut().push((session.clone(), verb.clone()));
             self.refuse.clone().map_or(Ok(()), Err)
         })
+    }
+
+    fn hosting<'a>(&'a self, _session: &'a SessionId) -> Call<'a, SessionHosting> {
+        Box::pin(async move { Err("not read here".to_owned()) })
     }
 }
 
@@ -152,7 +157,48 @@ fn a_header_press_reaches_the_daemon_for_this_session_and_answers_its_refusal_in
 
     assert_eq!(refused.as_deref(), Some("the devbox is unreachable"));
     assert_eq!(*daemon.pressed.borrow(), [(session(), Verb::Pin("careful".to_owned()))]);
-    assert_eq!(block_on(press(&Daemon::default(), &session(), &Verb::Rename("calm-finch".to_owned()))), None);
+    assert_eq!(block_on(press(&Daemon::default(), &session(), &Verb::Rename { name: "calm-finch".to_owned(), revision: 3 })), None);
+}
+
+fn served(alive: bool, pinned: Option<&str>) -> SessionHosting {
+    SessionHosting {
+        display_name: "Refund builder".to_owned(),
+        identity_revision: 2,
+        alive,
+        scarf: "builder".parse().unwrap(),
+        pinned: pinned.map(str::to_owned),
+        ladders: vec!["agents".to_owned(), "careful".to_owned()],
+    }
+}
+
+#[test]
+fn the_header_reads_its_life_pin_name_and_the_stations_it_can_move_to_from_what_the_daemon_hosts() {
+    let data = Data::fixture();
+
+    let running = Hosting::of(served(true, None), &data);
+    let resting = Hosting::of(served(false, Some("careful")), &data);
+
+    assert_eq!((running.life, running.name.as_str(), running.revision), (Life::Running, "Refund builder", 2));
+    assert_eq!(running.pin, Pin::Unpinned { ladders: vec!["agents".to_owned(), "careful".to_owned()] });
+    assert_eq!((resting.life, resting.pin), (Life::Resting, Pin::Pinned { ladder: "careful".to_owned() }));
+    let moves: Vec<&str> = running.moves.iter().map(|station| station.scarf.as_str()).collect();
+    assert_eq!(moves, ["home", "checker", "spec-writer"], "every agent scarf but the one it wears, never a code-only one");
+}
+
+#[test]
+fn a_renamed_agent_shows_its_name_beside_its_callsign_and_offers_a_move_to_each_station() {
+    let mut view = header(Life::Running, Pin::Unpinned { ladders: Vec::new() });
+    if let Some(hosting) = view.hosting.as_mut() {
+        hosting.name = "Refund builder".to_owned();
+        hosting.moves = vec![Station { scarf: "checker".parse().unwrap(), name: "Checker".to_owned() }];
+    }
+
+    let page = connected(view);
+
+    assert_eq!(page.with("data-display-name")[0].words(), "Refund builder");
+    assert_eq!(page.with("data-rename")[0].tagged("input")[0].attr("value"), Some("Refund builder"), "a rename starts from the name the person reads");
+    let menu = &page.with("data-move")[0];
+    assert_eq!((menu.tagged("summary")[0].words(), menu.tagged("button")[0].words()), ("Move".to_owned(), "Checker".to_owned()));
 }
 
 fn at(text: &str) -> At {

@@ -606,3 +606,21 @@ fn a_call_after_the_person_spoke_does_not_join_a_check_begun_before() {
     bed.checker.answer(&now, refuse("no"));
     assert!(matches!(again.as_mut().now_or_never(), Some(Judgment::Verdict(Verdict::Refuse { .. }))));
 }
+
+// traces: D28 keep "A refused call the person dismisses stays in the journal, marked dismissed; only the person dismisses, and only a refused call"
+#[test]
+fn a_refused_call_the_person_dismisses_stays_in_the_journal_marked_dismissed_and_only_the_person_dismisses_a_refused_one() {
+    let refusing = bed(FakeChecker::answering(refuse("no")));
+    refusing.judge(refusing.call("s-1", "shred /dev/disk0"));
+    let refused = refusing.last().id;
+
+    assert_eq!(refusal_kind(&refusing.gate.dismiss(&refused, Hand::Session(id("s-1")))), &RefusalKind::Denied);
+    assert!(!refusing.last().dismissed);
+    assert_eq!(refusing.gate.dismiss(&refused, Hand::Person), Answer::Done(Done::new("dismissed", refused.as_str())));
+    assert!(refusing.last().dismissed, "the dismissed refusal left the journal or was not marked");
+    assert!(matches!(refusal_kind(&refusing.gate.dismiss(&id("check-404"), Hand::Person)), RefusalKind::Unknown { .. }));
+
+    let allowed = bed(FakeChecker::answering(allow()));
+    allowed.judge(allowed.call("s-1", "ls"));
+    assert_eq!(refusal_kind(&allowed.gate.dismiss(&allowed.last().id, Hand::Person)), &RefusalKind::Invalid);
+}
