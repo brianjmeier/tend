@@ -1,0 +1,1069 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Tend Gardens (Copy)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Caveat:wght@600&display=swap">
+<style>
+/* Layout: an app mockup. Every screen is a board: a template places regions, each region one kit component. Each template is one desktop window (1200px, own scroller) with its phone stacking and short decision notes beneath. Tokens are copied from packages/kit/src/design-system.css; scarves use the kit's six station slots as a ring under the plain Tendy (gardens-build-plan §3). */
+:root{
+  --paper:#fffefd; --card:#fffefd; --turn:#f0edf2; --chip:#f2eef4; --hover:#f8f5f9; --selected:#f2edf6;
+  --ink:#292430; --muted:#6e6676; --faint:#6e6676; --line:#e7e2e9; --line-strong:#c7bccf; --input-line:#958aa0; --dot:#e4dee8;
+  --accent:#786384; --accent-text:#68547e; --accent-wash:#efebf5; --accent-fg:#ffffff;
+  --control:#ddd3e8; --control-hover:#d2c5df; --control-ink:#51405e;
+  --green:#3d7653; --green-wash:#edf3ed; --amber:#8f641e; --amber-wash:#f7f0e4; --red:#a64743; --red-wash:#f6e8e6;
+  --st1:#668644; --st2:#7a6fb1; --st3:#9d712d; --st4:#ac606d; --st5:#238b8b; --st6:#4280b2;
+  --st1w:#edf1e9; --st2w:#efebf5; --st3w:#f4eee4; --st4w:#f4e9eb; --st5w:#e5f4f3; --st6w:#e8f1fb;
+  --board-ink:#292430; --board-accent:#7a5c92; --board-green:#3d7653; --board-amber:#8f641e;
+  --shadow-card:0 1px 2px rgb(41 36 48 / 5%); --shadow-pop:0 12px 32px rgb(41 36 48 / 14%), 0 0 0 1px rgb(41 36 48 / 6%);
+  --desk:#ece8ef;
+  --sans:"Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --hand:"Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#26222b; --card:#2b2730; --turn:#36303d; --chip:#36303d; --hover:#2c2731; --selected:#352c3e;
+  --ink:#f0ebf2; --muted:#c2b9cb; --faint:#a9a0b1; --line:#3f3846; --line-strong:#5e5366; --input-line:#82758c; --dot:#38323f;
+  --accent:#c4aed8; --accent-text:#cdbfe1; --accent-wash:#2f2939; --accent-fg:#1d1a21;
+  --control:#5e4a68; --control-hover:#6b5576; --control-ink:#f1e7f6;
+  --green:#9fcaa5; --green-wash:#1f2e24; --amber:#d9bf86; --amber-wash:#33291a; --red:#eaa9a5; --red-wash:#3a2324;
+  --st1:#a2c580; --st2:#b6adf3; --st3:#ddae6c; --st4:#ef9ca9; --st5:#5ecbcb; --st6:#7fbef3;
+  --st1w:#283024; --st2w:#2f2939; --st3w:#33291d; --st4w:#37262a; --st5w:#193131; --st6w:#212e3b;
+  --board-ink:#f0ebf2; --board-accent:#c6a9de; --board-green:#9fcaa5; --board-amber:#d9bf86;
+  --shadow-card:none; --shadow-pop:0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(240 235 242 / 11%);
+  --desk:#1d1a21; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#26222b; --card:#2b2730; --turn:#36303d; --chip:#36303d; --hover:#2c2731; --selected:#352c3e;
+  --ink:#f0ebf2; --muted:#c2b9cb; --faint:#a9a0b1; --line:#3f3846; --line-strong:#5e5366; --input-line:#82758c; --dot:#38323f;
+  --accent:#c4aed8; --accent-text:#cdbfe1; --accent-wash:#2f2939; --accent-fg:#1d1a21;
+  --control:#5e4a68; --control-hover:#6b5576; --control-ink:#f1e7f6;
+  --green:#9fcaa5; --green-wash:#1f2e24; --amber:#d9bf86; --amber-wash:#33291a; --red:#eaa9a5; --red-wash:#3a2324;
+  --st1:#a2c580; --st2:#b6adf3; --st3:#ddae6c; --st4:#ef9ca9; --st5:#5ecbcb; --st6:#7fbef3;
+  --st1w:#283024; --st2w:#2f2939; --st3w:#33291d; --st4w:#37262a; --st5w:#193131; --st6w:#212e3b;
+  --board-ink:#f0ebf2; --board-accent:#c6a9de; --board-green:#9fcaa5; --board-amber:#d9bf86;
+  --shadow-card:none; --shadow-pop:0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(240 235 242 / 11%);
+  --desk:#1d1a21; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--desk);color:var(--ink);font:13.5px/1.5 var(--sans);-webkit-font-smoothing:antialiased;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 72px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--desk)}
+h1,h2,h3,h4,h5,p{margin:0}
+h1,h2{text-wrap:balance;font-weight:600;letter-spacing:-.015em}
+b,strong{font-weight:600}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.page{max-width:1240px;margin:0 auto}
+svg.i{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mono{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.grow{flex:1;min-width:0}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+
+/* page chrome */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:8;background:var(--desk);display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-block:12px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}
+.brand img{width:30px;height:auto}
+.wordmark{font-family:var(--hand);font-size:24px;font-weight:600;color:var(--control-ink);line-height:1}
+.brand .t{font-weight:600;font-size:14.5px}
+.jump{display:inline-flex;flex-wrap:wrap;gap:3px;background:var(--chip);padding:3px;border-radius:9px}
+.jump a{color:var(--muted);text-decoration:none;font-weight:500;padding:4px 11px;border-radius:6px}
+.jump a:hover{background:var(--hover);color:var(--ink)}
+.intro{padding-block:28px 6px;display:grid;gap:8px;max-width:78ch}
+.intro h1{font-size:28px}
+.intro p{color:var(--muted);font-size:14.5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.screen-sec{padding-block:40px 0;display:grid;gap:16px;scroll-margin-top:70px}
+.screen-sec>header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.screen-sec h2{font-size:20px}
+.screen-sec>header p{color:var(--muted)}
+.scroller{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 2px 10px}
+.under{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:760px){.under{grid-template-columns:minmax(0,1fr)}.under>.phone-wrap{overflow-x:auto}}
+.notes{display:grid;gap:10px;max-width:60ch}
+.dec{display:grid;gap:10px}
+.dec ol{list-style:none;padding:0;margin:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.dec li{display:grid;gap:6px;align-content:start;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;scroll-margin-top:70px}
+.dec .dtop{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dec .id{font-family:var(--mono,ui-monospace,monospace);font-size:12px;color:var(--muted)}
+.dec h4{font-size:13.5px;flex:1;min-width:0}
+.dec p{color:var(--muted);font-size:13px}
+.dec .by{font-size:12px;color:var(--green);font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.dec .by::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green)}
+.dec .by.open{color:var(--amber)}
+.dec .by.open::before{background:var(--amber)}
+.dec p.q{color:var(--ink,inherit);font-size:13px}
+.dec p.rec b{color:var(--ink,inherit);font-weight:600}
+.dec .area{font-size:12px;color:var(--muted)}
+.dec a.on{font-size:12px;color:var(--accent-text)}
+.face.rh{--ring:var(--muted)}
+.chip.code{font-family:var(--mono);font-size:10.5px}
+.how{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:6px}
+@media (max-width:760px){.how{grid-template-columns:1fr 1fr}}
+.how>div{display:grid;gap:4px;align-content:start;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:0}
+.how b{font-size:15px;display:flex;align-items:center;gap:8px}
+.how p{color:var(--muted);font-size:13px}
+.ct-log{overflow:auto;padding:14px 22px;display:grid;gap:0;align-content:start;font-family:var(--mono);font-size:12px}
+.ct-log .ln{display:grid;grid-template-columns:58px minmax(0,1fr);gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}
+.ct-log .ln time{color:var(--muted)}
+.ct-log .ln.warn{color:var(--amber)}
+.ct-log .ln.ok span{color:var(--green)}
+.ct-list{display:grid;gap:5px;margin:0;padding-left:16px;font-size:12.5px}
+.ct-list li::marker{color:var(--muted)}
+.codecard{display:grid;gap:8px;padding:10px 12px;background:var(--amber-wash)}
+a.press{text-decoration:none}
+.note-d{display:grid;gap:3px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.note-d h4{font-size:13.5px;display:flex;align-items:center;gap:7px}
+.note-d h4::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.note-d p{color:var(--muted);font-size:13px}
+.statebar{display:inline-flex;gap:3px;background:var(--chip);padding:3px;border-radius:9px;justify-self:start}
+.statebar button{border:0;background:transparent;color:var(--muted);border-radius:6px;padding:4px 11px;cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.statebar button[aria-pressed="true"]{background:var(--control);color:var(--control-ink)}
+
+/* boards: a template places regions; every region wears this one frame */
+.regions{flex:1;min-height:0;padding:14px;display:grid;gap:12px;align-content:start;align-items:start;background-color:var(--paper);background-image:radial-gradient(var(--dot) 1px,transparent 1.3px);background-size:20px 20px}
+.col{display:grid;gap:12px;align-content:start;min-width:0}
+.reg{background:var(--card);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.reg>header{display:flex;align-items:center;gap:8px;min-height:32px;padding:5px 12px;border-bottom:1px solid var(--line);background:var(--turn);flex:none}
+.reg>header h3{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reg>header .n{font:11px var(--mono);color:var(--muted);background:var(--chip);border-radius:999px;padding:0 6px}
+.reg>.rb{padding:10px 12px;display:grid;gap:9px;align-content:start;min-width:0}
+.reg>.rb.flush{padding:0;gap:0}
+.reg.ask-reg{border-color:var(--amber)}
+.reg .plan{border:0;border-radius:0}
+.reg.foot{flex-direction:row;align-items:stretch;border-radius:0;border-width:1px 0 0;box-shadow:none;flex:none}
+.reg.foot>header{border-bottom:0;border-right:1px solid var(--line)}
+.reg.foot>.rb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;flex:1;font-size:12px;color:var(--muted);padding:6px 12px}
+.reg.foot b{color:var(--ink);font-weight:500}
+.phone .reg>.rb{padding:9px 11px}
+.prow-t{display:grid;gap:6px;padding:9px 10px;border:1px solid var(--line);border-radius:8px}
+.tpls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;scroll-margin-top:70px;margin-top:14px}
+@media (max-width:760px){.tpls{grid-template-columns:1fr 1fr}}
+.tplcard{display:grid;gap:6px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none;min-width:0}
+.tplcard:hover{background:var(--hover)}
+.wf{display:grid;gap:3px;height:92px}
+.wf i{font:normal 10px/1.3 var(--sans);border:1px solid var(--line-strong);border-radius:3px;background:var(--turn);color:var(--muted);padding:2px 4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+
+/* kit parts */
+.press{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:6px;min-height:28px;padding:3px 10px;background:var(--control);color:var(--control-ink);font-weight:500;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.press:hover{background:var(--control-hover)}
+.press.quiet{background:var(--card);border-color:var(--line-strong)} .press.quiet:hover{background:var(--hover)}
+.press.ghost{background:transparent} .press.ghost:hover{background:var(--hover)}
+.press.sm{min-height:24px;font-size:12px;padding:2px 8px}
+.press.lg{min-height:36px;font-size:14px;padding:6px 14px;border-radius:8px}
+.icon-press{width:28px;height:28px;display:inline-grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.icon-press:hover{background:var(--hover)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;line-height:1.35;padding:1px 7px;border-radius:5px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.chip.accent{background:var(--accent-wash);color:var(--accent-text)}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;white-space:nowrap;color:var(--muted)}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.st.ok{color:var(--green)} .st.you{color:var(--amber)} .st.stall{color:var(--red)} .st.quiet{color:var(--muted)} .st.done{color:var(--muted)}
+.st.work::before{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-card)}
+.k{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.prog{height:4px;border-radius:999px;background:var(--line);overflow:hidden}
+.prog>i{display:block;height:100%;background:var(--control-ink);border-radius:999px}
+.timeleft{position:relative;height:2px;border-radius:999px;background:var(--line);overflow:hidden}
+.timeleft>i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.seg{display:flex;gap:2px}
+.seg i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.seg i.d{background:var(--green)} .seg i.w{background:var(--control-ink)} .seg i.y{background:var(--amber)} .seg i.s{background:var(--red)}
+.input{display:flex;align-items:center;gap:8px;border:1px solid var(--input-line);border-radius:6px;background:var(--card);padding:5px 9px;color:var(--muted);min-height:30px}
+.select{display:inline-flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);padding:3px 8px;min-height:28px;min-width:180px;color:var(--ink)}
+.switch{width:30px;height:18px;border-radius:999px;background:var(--line-strong);position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--paper);box-shadow:0 1px 2px rgb(0 0 0/20%)}
+.switch.on{background:var(--accent)} .switch.on::after{left:14px}
+.check{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--line-strong);display:inline-grid;place-items:center;flex:none;color:var(--accent-fg)}
+.check.on{background:var(--accent);border-color:var(--accent)}
+.check svg.i{width:10px;height:10px;stroke-width:3}
+
+/* faces: the plain Tendy, its scarf as a slot-coloured ring underfoot */
+.face{position:relative;display:inline-block;width:30px;height:32px;flex:none;--ring:var(--line-strong)}
+.face::before{content:"";position:absolute;left:2px;right:2px;bottom:0;height:9px;border-radius:50%;border:2.5px solid var(--ring)}
+.face::after{content:"";position:absolute;inset:0 0 2px;background:url(face-quiet.png) center bottom/contain no-repeat}
+.face.work::after{background-image:url(face-working.png)} .face.you::after{background-image:url(face-attentive.png)} .face.done::after{background-image:url(face-presenting.png)}
+.face.lg{width:46px;height:49px} .face.lg::before{height:12px;border-width:3px}
+.face.xl{width:64px;height:68px} .face.xl::before{height:15px;border-width:3.5px}
+.face.r1{--ring:var(--st1)} .face.r2{--ring:var(--st2)} .face.r3{--ring:var(--st3)} .face.r4{--ring:var(--st4)} .face.r5{--ring:var(--st5)} .face.r6{--ring:var(--st6)}
+.face.dash::before{border-style:dashed}
+.face>b{position:absolute;top:1px;right:-1px;width:9px;height:9px;border-radius:50%;border:2px solid var(--card);z-index:1}
+.face>b.you{background:var(--amber)} .face>b.stall{background:var(--red)}
+.faces{display:flex;align-items:flex-end;gap:4px;flex-wrap:wrap}
+
+/* desktop window */
+.win{position:relative;width:1200px;background:var(--paper);border:1px solid var(--line-strong);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-pop);display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px 0 14px;border-bottom:1px solid var(--line);background:var(--turn);flex:none}
+.lights{display:flex;gap:7px;margin-right:4px}.lights i{width:12px;height:12px;border-radius:50%;background:var(--line-strong)}
+.crumbs{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;min-width:0}
+.crumbs a{color:var(--muted);text-decoration:none;font-weight:400}
+.crumbs b{color:var(--ink)}
+.crumbs .sep{opacity:.6}
+.search{display:flex;align-items:center;gap:8px;width:260px;height:28px;border-radius:7px;border:1px solid var(--line-strong);background:var(--card);padding:0 8px;color:var(--muted);font-size:12.5px;margin-left:auto}
+.search kbd{margin-left:auto;font:11px var(--mono);color:var(--faint)}
+.bar .facts{display:flex;align-items:center;gap:14px}
+.bar .facts a{text-decoration:none}
+.clock{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px}
+
+.tendy{width:60px;height:64px;flex:none;border:0;padding:0;background:var(--strip,url(tendy-quiet-canonical.png)) no-repeat;background-size:1440px 64px;background-position:calc(var(--f,0) * -60px) 0;filter:drop-shadow(0 4px 6px rgb(41 36 48 / 18%));cursor:pointer;border-radius:10px;transition:transform 160ms cubic-bezier(.23,1,.32,1)}
+.tendy.attentive{--strip:url(tendy-attentive-canonical.png)}
+.tendy.sm{width:45px;height:48px;background-size:1080px 48px;background-position:calc(var(--f,0) * -45px) 0;cursor:default}
+@media (hover:hover) and (pointer:fine){.tendy:hover{transform:translateY(-2px)}}
+
+/* home map */
+.isl{padding:12px 14px;display:grid;gap:9px;color:inherit;text-decoration:none;min-width:0}
+a.askmini{color:inherit;text-decoration:none}
+.isl h4{font-size:14.5px;font-weight:600}
+.isl .meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.isl.new{border-style:dashed;background:transparent;box-shadow:none}
+.standup ol{margin:0;padding-left:18px;display:grid;gap:4px}
+.standup li{font-size:13px}
+.by{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11.5px}
+.by img{width:16px;height:auto}
+.hrow{display:flex;align-items:center;gap:8px;font-size:12.5px;color:inherit;text-decoration:none;min-width:0}
+.askmini{padding:11px 12px 12px;display:grid;gap:7px;position:relative;overflow:hidden}
+.askmini .q{font-weight:600;font-size:13px;line-height:1.4}
+.askmini .tl{position:absolute;left:0;right:0;bottom:0;height:2px;background:transparent}
+.askmini .tl>i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+.opt{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);padding:7px 10px;cursor:pointer;box-shadow:var(--shadow-card);text-align:left;width:100%}
+.opt:hover{background:var(--hover)}
+.opt .radio{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--line-strong);flex:none;margin-top:2px}
+.opt .l{font:11px var(--mono);color:var(--faint);margin-right:6px}
+.opt .t{font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:6px}
+.opt .b{display:block;color:var(--muted);font-size:12.5px;line-height:1.45;margin-top:1px}
+.opt.chosen{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
+.opt.chosen .radio{background:var(--accent);border-color:var(--accent)}
+.opt.faded{opacity:.6}
+
+/* plan board */
+.plan{display:grid;grid-template-columns:230px repeat(6,minmax(0,1fr));border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--card)}
+.plan>div{padding:8px 10px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px;min-height:50px;font-size:12.5px;min-width:0}
+.plan>div:nth-child(7n){border-right:0}
+.plan .h{min-height:34px;background:var(--turn);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.plan .tk{display:grid;gap:1px;align-content:center;font-weight:600;font-size:13px;position:sticky;left:0;background:var(--card)}
+.plan .tk small{font:400 11px var(--mono);color:var(--muted)}
+.plan .c-done{color:var(--muted)}
+.plan .c-done::before{content:"";width:13px;height:13px;flex:none;background:var(--green);-webkit-mask:var(--tick) center/contain no-repeat;mask:var(--tick) center/contain no-repeat}
+.plan .c-wait{color:var(--faint);font-size:12px}
+.plan .c-you{background:var(--amber-wash)}
+.plan .c-stall{background:var(--red-wash)}
+.plan .c-sel{box-shadow:inset 0 0 0 2px var(--accent)}
+.plan .last>div,.plan>div.last{border-bottom:0}
+.cellw{display:grid;gap:0;line-height:1.3;min-width:0}
+.cellw small{color:var(--muted);font-size:11.5px}
+.notecard{padding:11px 13px;display:grid;gap:6px;font-size:12.5px}
+.notecard.tendy-note{background:var(--accent-wash);border-color:transparent}
+:root{--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")}
+
+/* agent */
+.turn{font-size:13.5px;line-height:1.6;max-width:94%}
+.turn.user{background:var(--turn);border-radius:10px;padding:9px 13px;justify-self:end;max-width:80%}
+.turn small{display:block;color:var(--muted);font-size:11.5px;margin-bottom:2px}
+.tool{display:flex;align-items:center;gap:8px;font:12px var(--mono);color:var(--muted);padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.tool .ok{color:var(--green)}
+.composer{margin:8px 14px 14px;border:1px solid var(--line-strong);border-radius:11px;background:var(--card);padding:9px 10px 8px;display:grid;gap:8px}
+.composer .text{color:var(--muted);min-height:34px;font-size:13.5px}
+.composer .foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:7px}
+.inline-note{margin:0 14px;padding:10px 12px;border-radius:8px;display:grid;gap:6px;font-size:12.5px}
+.inline-note.done{background:var(--turn)}
+.ladder{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ladder .rung{border:1.5px solid var(--board-ink);border-radius:6px;padding:6px 10px;background:var(--card);font-size:12px;display:grid;line-height:1.3;text-align:center}
+.ladder .rung small{color:var(--muted)}
+.ladder .rung.dl{border-color:var(--board-amber);color:var(--board-amber)}
+.ladder .arr{color:var(--muted)}
+.by-drawn{font-size:11px;color:var(--muted)}
+[data-agent-state="work"] [data-when]:not([data-when~="work"]),[data-agent-state="stall"] [data-when]:not([data-when~="stall"]),[data-agent-state="you"] [data-when]:not([data-when~="you"]),[data-agent-state="done"] [data-when]:not([data-when~="done"]){display:none!important}
+
+.ctx{font-size:14.5px;line-height:1.6}
+.ctx p+p{margin-top:8px}
+.waitline{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:var(--amber-wash);color:var(--amber);font-weight:500;font-size:12.5px}
+.waitline.assume{background:var(--turn);color:var(--muted)}
+.qtitle{font-size:15px;font-weight:600}
+.own{display:grid;gap:6px}
+.textarea{border:1px solid var(--input-line);border-radius:8px;background:var(--card);padding:8px 10px;min-height:58px;color:var(--muted);font-size:13px}
+.tl.gone{background:var(--line-strong)}
+.answered{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);position:relative;overflow:hidden}
+.answered .tl{position:absolute;left:0;right:0;bottom:0;height:2px}
+.answered .tl>i{position:absolute;inset:0 auto 0 0;background:var(--accent)}
+
+/* settings */
+.setrow{display:flex;align-items:center;gap:10px;min-height:32px;padding-block:2px;border-top:1px solid var(--line)}
+.setrow:first-of-type{border-top:0}
+.setrow .lab{flex:1;min-width:0;display:grid}
+.setrow .lab small{color:var(--muted);font-size:12px}
+
+/* phone */
+.phone-wrap{display:flex;gap:24px;align-items:flex-start}
+.phone{position:relative;width:340px;height:720px;border:9px solid #1f1b24;border-radius:46px;background:var(--paper);overflow:hidden;flex:none;box-shadow:var(--shadow-pop);display:flex;flex-direction:column}
+.phone .sb{height:40px;display:flex;align-items:center;justify-content:space-between;padding:6px 26px 0;font-size:13px;font-weight:600;flex:none;font-variant-numeric:tabular-nums}
+.phone .sb .isl-notch{width:96px;height:26px;border-radius:999px;background:#1f1b24}
+.phone .ph{display:flex;align-items:center;gap:8px;padding:6px 16px 10px;flex:none}
+.phone .ph h2{font-size:22px;letter-spacing:-.02em}
+.phone .pb{flex:1;overflow-y:auto;scrollbar-width:none;grid-auto-rows:max-content;padding:4px 14px 14px;display:grid;gap:10px;align-content:start;position:relative}
+.phone .opt{padding:10px 12px;min-height:44px}
+.phone .opt .t{font-size:14px}
+.phone .press{min-height:36px;font-size:14px;border-radius:8px;padding:6px 14px}
+@media (prefers-reduced-motion:reduce){.tendy{transition:none}.st.work::before{animation:none}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-board" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+</svg>
+
+<div class="page">
+
+
+<div class="top">
+  <div class="brand"><img src="tendy-hero.png" alt="" width="30" height="40"><span class="wordmark">Tend</span><span class="t">Gardens</span></div>
+  <nav class="jump" aria-label="Boards"><a href="#templates">Templates</a><a href="#home">Home</a><a href="#garden">Garden</a><a href="#agent">Agent</a><a href="#code">Code Tendy</a><a href="#settings">Settings</a><a href="#decisions">Decisions</a></nav>
+</div>
+
+<div class="intro">
+  <h1>Tend, by garden</h1>
+  <p>Every screen in Tend is a board: a fitted grid of regions placed by a template, each region one component from the kit. Templates are your config, kept in the daemon; Home's ships with Tend and doesn't change. Five templates are shown below, each on the desktop and stacked on the phone. They all use made-up work from one morning, Tuesday 27 October at 10:42, and show the four states: working, stalled, waiting on you, and done.</p>
+  <div class="legend">
+    <span><span class="st ok work">working</span></span>
+    <span><span class="st stall">stalled</span></span>
+    <span><span class="st you">waiting on you</span></span>
+    <span><span class="st done">done</span></span>
+    <span><span class="face r4"></span>Spec writer</span>
+    <span><span class="face r3"></span>Reviewer</span>
+    <span><span class="face r2"></span>Builder</span>
+    <span><span class="face r1"></span>Scout</span>
+    <span><span class="face r6 dash"></span>garden-only</span>
+  </div>
+  <div class="how" id="how" aria-label="How Tend works">
+    <div><b><span class="face"></span>Tendy</b><p>An agent with judgment you can talk to, or code that only follows rules.</p></div>
+    <div><b><span class="face r2"></span>Scarf</b><p>A set of tools and rules. Either kind of Tendy can wear one.</p></div>
+    <div><b><svg class="i"><use href="#i-grid"/></svg>Garden</b><p>Tools, rules, and the Tendies wearing its scarves.</p></div>
+    <div><b><img src="tendy-hero.png" alt="" width="18" height="24">Home</b><p>The top garden. Its shared scarves serve every garden.</p></div>
+    <div><b><svg class="i"><use href="#i-board"/></svg>Board</b><p>Every screen. A template places its regions; each region is one component.</p></div>
+  </div>
+</div>
+<div class="tpls" id="templates" aria-label="Templates">
+    <a class="tplcard" href="#home"><b>Home</b><span class="wf" style="grid-template-columns:1fr 1.5fr 1.2fr;grid-template-areas:'a g k' 'b g c' 'f f f'"><i style="grid-area:a">Stand-up</i><i style="grid-area:b">Code Tendies</i><i style="grid-area:g">Gardens</i><i style="grid-area:k">Asks</i><i style="grid-area:c">Tendy</i><i style="grid-area:f">Settings</i></span></a>
+    <a class="tplcard" href="#garden"><b>Garden</b><span class="wf" style="grid-template-columns:2fr 1fr;grid-template-areas:'a a' 'p r' 'n r'"><i style="grid-area:a">Goal</i><i style="grid-area:p">Plan</i><i style="grid-area:r">Scarves</i><i style="grid-area:n">Notes</i></span></a>
+    <a class="tplcard" href="#agent"><b>Agent</b><span class="wf" style="grid-template-columns:1.1fr 1fr;grid-template-areas:'s s' 'k c' 'd c'"><i style="grid-area:s">State</i><i style="grid-area:k">Ask</i><i style="grid-area:d">Its regions</i><i style="grid-area:c">Chat</i></span></a>
+    <a class="tplcard" href="#code"><b>Code Tendy</b><span class="wf" style="grid-template-columns:1.6fr 1fr;grid-template-areas:'s b' 'l r'"><i style="grid-area:s">State</i><i style="grid-area:b">Buttons</i><i style="grid-area:l">Log</i><i style="grid-area:r">Scarf</i></span></a>
+    <a class="tplcard" href="#settings"><b>Settings</b><span class="wf" style="grid-template-columns:1fr 1fr"><i>Programs</i><i>Models</i><i>Shared scarves</i><i>Phone</i><i>Integrations</i><i>Your hours</i><i style="grid-column:1/-1">Base scarves</i></span></a>
+</div>
+
+<!-- ============ HOME ============ -->
+<section class="screen-sec" id="home">
+  <header><span class="eyebrow">Template 1</span><h2>Home</h2><p>Ships with Tend and doesn't change. It holds the most.</p></header>
+  <div class="scroller">
+    <div class="win">
+      <div class="bar">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <nav class="crumbs" aria-label="Path"><b>Home</b></nav>
+        <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
+        <div class="facts"><a class="st you" href="#home-asks">4 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
+      </div>
+      <div class="regions" style="grid-template-columns:300px minmax(0,1fr) 340px">
+        <div class="col">
+          <div class="reg">
+            <header><h3>Stand-up</h3></header>
+            <div class="rb standup">
+              <div class="by"><img src="tendy-hero.png" alt="" width="16" height="21">Drawn by Tendy at 09:00</div>
+              <ol>
+                <li>Ship "Retry webhook deliveries", PR #418, fix round 3.</li>
+                <li>Answer the QR pairing fallback, asked 09:12.</li>
+                <li>Docs site met its end condition overnight. Confirm it.</li>
+              </ol>
+              <div class="k" style="margin-top:4px">Overnight</div>
+              <p class="muted" style="font-size:12.5px">7 agents finished and 2 PRs merged. I restarted one silent agent in Billing and merged a duplicate ticket into BIL-36.</p>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Code Tendies</h3></header>
+            <div class="rb">
+              <a class="hrow" href="#code"><span class="grow ell"><b>Pantry</b> <span style="color:var(--amber)">· disk 94%, new leases paused</span></span></a>
+              <a class="hrow" href="#code"><span class="grow ell"><b>Tunnels</b> <span class="muted">· 2 open, both held by agents</span></span></a>
+              <a class="hrow" href="#code"><span class="grow ell"><b>GitHub</b> <span class="muted">· 3,160 of 5,000 calls left this hour</span></span></a>
+              <a class="hrow" href="#code"><span class="grow ell"><b>Safety gate</b> <span class="muted">· 41 calls judged today · 2 refused</span></span></a>
+            </div>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="reg">
+            <header><h3>Gardens</h3><span class="n">5</span></header>
+            <div class="rb" style="grid-template-columns:1fr 1fr;gap:10px">
+              <a class="card isl" href="#garden">
+                <div class="between"><h4>Billing rewrite</h4><span class="st ok work">on track</span></div>
+                <div class="faces"><span class="face r4 work"></span><span class="face r3 work"></span><span class="face r3 work"></span><span class="face r2 work"></span><span class="face r2 work"></span></div>
+                <div class="seg"><i class="d"></i><i class="d"></i><i class="w"></i><i class="w"></i><i class="y"></i><i class="s"></i></div>
+                <div class="meta"><span>2 of 6 shipped · 3 PRs open</span></div>
+              </a>
+              <div class="card isl">
+                <div class="between"><h4>Phone pairing</h4><span class="st you">2 asks</span></div>
+                <div class="faces"><span class="face r2 you"><b class="you"></b></span><span class="face r3 work"></span><span class="face r6 dash work"></span></div>
+                <div class="seg"><i class="d"></i><i class="y"></i><i class="w"></i><i></i></div>
+                <div class="meta"><span>1 of 4 shipped · 1 PR open</span></div>
+              </div>
+              <div class="card isl">
+                <div class="between"><h4>Upkeep</h4><span class="st stall">1 stalled</span></div>
+                <div class="faces"><span class="face r2"><b class="stall"></b></span><span class="face r2 work"></span></div>
+                <p class="muted" style="font-size:12.5px">Tendy is restarting "Fallback switch-back". Silent 18 min.</p>
+                <div class="meta"><span>ongoing · no end set</span></div>
+              </div>
+              <div class="card isl">
+                <div class="between"><h4>Reviews</h4><span class="st ok work">2 in review</span></div>
+                <div class="faces"><span class="face r3 work"></span><span class="face r3"></span></div>
+                <p class="muted" style="font-size:12.5px">#3977 in review · #3961 waits on its author.</p>
+                <div class="meta"><span>ongoing · no end set</span></div>
+              </div>
+              <div class="card isl">
+                <div class="between"><h4>Docs site</h4><span class="st done">end met</span></div>
+                <div class="faces"><span class="face r4 done"></span></div>
+                <p style="font-size:12.5px">Ends when search ships. <span class="muted">Search shipped at 06:10.</span></p>
+                <div class="row"><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Confirm and close</span><span class="press sm ghost">Keep it open</span></div>
+              </div>
+              <div class="card isl new">
+                <div class="row"><span class="press quiet"><svg class="i"><use href="#i-plus"/></svg>New garden</span></div>
+                <p class="muted" style="font-size:12.5px">Tendy suggests "Docs search v2": 3 tickets drafted from your notes on Monday.</p>
+                <div class="row"><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Create it</span><span class="press sm ghost"><svg class="i"><use href="#i-x"/></svg>Not now</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Tendy</h3></header>
+            <div class="rb">
+              <div class="row" style="align-items:flex-end"><span class="tendy sm attentive" role="img" aria-label="Tendy"></span><div class="turn"><small>Tendy · 10:40</small>Two asks need you before lunch. The pairing one blocks a builder; the CSV one doesn't.</div></div>
+              <div class="turn user">What's Upkeep doing?</div>
+              <div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38. If it is silent again I will bring it to you.</div>
+              <div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><span class="press sm"><svg class="i"><use href="#i-send"/></svg>Send</span></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="reg" id="home-asks">
+            <header><h3>Asks</h3><span class="n">4</span></header>
+            <div class="rb">
+              <div class="card codecard">
+                <div class="row"><span class="grow ell" style="font-size:12px"><b>Pantry</b> <span class="muted">· Home</span></span><span class="chip code">code</span></div>
+                <div class="q" style="font-size:12.5px;font-weight:600">Devbox disk 94% full. New leases are paused.</div>
+                <div class="row"><span class="press sm"><svg class="i"><use href="#i-trash"/></svg>Clear 6 old clones</span><a class="press sm quiet" href="#code"><svg class="i"><use href="#i-open"/></svg>Open Pantry</a></div>
+              </div>
+              <div class="k">Waits for you</div>
+              <div class="card askmini">
+                <div class="row"><span class="face r2 you" style="width:24px;height:26px"></span><span class="grow ell" style="font-size:12px"><b>amber-lion</b> <span class="muted">· Builder · Phone pairing</span></span><span class="mono muted">09:12</span></div>
+                <div class="q">QR scan fails on the guest wifi. Fall back to a 6-digit code, or show an error?</div>
+                <div role="radiogroup" aria-label="QR scan fallback" style="display:grid;gap:6px">
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">A</span>6-digit code<span class="chip accent">lean</span></span></span></button>
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">B</span>Show an error</span></span></button>
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">C</span>Both: the error with a "Use a code" press</span></span></button>
+                </div>
+                <div class="between"><span class="muted" style="font-size:11.5px">Answer by 13:00</span><span class="press sm ghost"><svg class="i"><use href="#i-open"/></svg>Open amber-lion</span></div>
+                <div class="tl"><i style="width:62%"></i></div>
+              </div>
+              <a class="card askmini" href="#agent">
+                <div class="row"><span class="face r2 you" style="width:24px;height:26px"></span><span class="grow ell" style="font-size:12px"><b>tidal-wren</b> <span class="muted">· Builder · Billing rewrite</span></span><span class="mono muted">10:31</span></div>
+                <div class="q">Make the cap a setting per endpoint, or per plan?</div>
+                <div class="tl"><i style="width:70%"></i></div>
+              </a>
+              <div class="card askmini" id="ask-expired">
+                <div class="row"><span class="face r2 you" style="width:24px;height:26px"><b class="you"></b></span><span class="grow ell" style="font-size:12px"><b>Builder</b> <span class="muted">· Upkeep</span></span><span class="mono muted">08:50</span></div>
+                <div class="q">Rotate the relay signing key now, or at the next release?</div>
+                <span style="font-size:11.5px;color:var(--amber)">Answer by 09:30 passed · still waits · Tendy raised it once</span>
+                <div class="tl gone"></div>
+              </div>
+              <div class="k">Carries on with a guess</div>
+              <div class="card askmini">
+                <div class="row"><span class="face r4 you" style="width:24px;height:26px"></span><span class="grow ell" style="font-size:12px"><b>Spec writer</b> <span class="muted">· Billing rewrite</span></span><span class="mono muted">10:02</span></div>
+                <div class="q">Legacy CSV export had 3 users last month. Drop it in this rewrite?</div>
+                <div role="radiogroup" aria-label="CSV export" style="display:grid;gap:6px">
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span class="t"><span class="l">A</span>Drop it</span></button>
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span class="t"><span class="l">B</span>Keep it, own ticket</span></button>
+                </div>
+                <span class="muted" style="font-size:11.5px">Keeps it until you answer</span>
+                <div class="tl"><i style="width:24%"></i></div>
+              </div>
+              <div class="answered"><div class="row"><span class="face r6 dash" style="width:24px;height:26px"></span><span class="grow ell"><b>Relay only, or LAN as well?</b></span><span class="press sm ghost"><svg class="i"><use href="#i-undo"/></svg>Undo</span></div><span class="st ok">You chose relay only</span><div class="tl"><i style="width:35%"></i></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="reg foot">
+        <header><h3>Settings</h3></header>
+        <div class="rb"><span><b>Main</b> 71% of window · resets 14:00</span><span><b>Fallback</b> ready</span><span><b>Devbox</b> connected</span><span><b>Phone</b> paired · seen 3m ago</span><span><b>Your hours</b> 08:30–19:00</span><a class="press sm quiet" href="#settings" style="margin-left:auto"><svg class="i"><use href="#i-gear"/></svg>Open Settings</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="sb"><span>10:42</span><span class="isl-notch"></span><span>87%</span></div>
+        <div class="ph"><h2 class="grow">Home</h2><span class="st you">4 asks</span></div>
+        <div class="pb">
+          <div class="reg">
+            <header><h3>Asks</h3><span class="n">4</span></header>
+            <div class="rb">
+              <div class="card codecard"><div class="row"><span class="face rh you" style="width:24px;height:26px"><b class="you"></b></span><b class="grow">Pantry</b><span class="chip code">code</span></div><span style="font-size:13px">Disk 94%. New leases are paused.</span><span class="press sm" style="justify-self:start"><svg class="i"><use href="#i-trash"/></svg>Clear 6 old clones</span></div>
+              <div class="card askmini">
+                <div class="row"><span class="face r2 you" style="width:24px;height:26px"></span><span class="grow ell" style="font-size:12px"><b>amber-lion</b> <span class="muted">· Phone pairing</span></span></div>
+                <div class="q">QR scan fails on the guest wifi. Fall back to a 6-digit code, or show an error?</div>
+                <div role="radiogroup" aria-label="QR scan fallback" style="display:grid;gap:6px">
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span class="t"><span class="l">A</span>6-digit code<span class="chip accent">lean</span></span></button>
+                  <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span class="t"><span class="l">B</span>Show an error</span></button>
+                </div>
+                <div class="tl"><i style="width:62%"></i></div>
+              </div>
+              <div class="card askmini"><div class="q" style="font-size:12.5px">Rotate the relay signing key now, or at the next release?</div><span class="st you" style="font-size:11.5px">09:30 passed · still waits</span><div class="tl gone"></div></div>
+              <span class="muted" style="font-size:12.5px">2 more: tidal-wren, Spec writer</span>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Stand-up</h3></header>
+            <div class="rb standup"><ol><li>Ship "Retry webhook deliveries".</li><li>Answer the QR pairing fallback.</li><li>Confirm Docs site.</li></ol></div>
+          </div>
+          <div class="reg">
+            <header><h3>Gardens</h3><span class="n">5</span></header>
+            <div class="rb">
+              <div class="between"><b>Phone pairing</b><span class="st you">2 asks</span></div>
+              <div class="between"><b>Billing rewrite</b><span class="st ok work">on track</span></div>
+              <div class="between"><b>Upkeep</b><span class="st stall">1 stalled</span></div>
+              <div class="between"><b>Reviews</b><span class="st ok work">2 in review</span></div>
+              <div class="between"><b>Docs site</b><span class="st done">end met</span></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Code Tendies</h3></header>
+            <div class="rb"><div class="between"><b>Pantry</b><span class="st you">disk 94%</span></div><div class="between"><b>Tunnels</b><span class="st ok">2 open</span></div><div class="between"><b>GitHub</b><span class="st ok">in sync</span></div><div class="between"><b>Safety gate</b><span class="st ok">on</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Tendy</h3></header>
+            <div class="rb"><div class="turn"><small>Tendy · 10:41</small>I restarted the Upkeep builder at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Settings</h3></header>
+            <div class="rb" style="font-size:12.5px"><span><b>Main</b> 71% · <b>Devbox</b> connected</span><a class="press sm quiet" href="#settings" style="justify-self:start"><svg class="i"><use href="#i-gear"/></svg>Open Settings</a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note-d"><h4>Home's template ships with Tend</h4><p>It doesn't change. Every other template is your config, kept in the daemon. All of them use the same regions; nothing in Tend branches on Home.</p></div>
+      <div class="note-d"><h4>Asks collect here</h4><p>Each ask lives on its agent's board. Home's asks region ranks them across gardens. Answer in place, or open the agent.</p></div>
+      <div class="note-d"><h4>Two kinds of wait</h4><p>An ask either blocks the agent or carries on with a stated guess. The region groups them that way.</p></div>
+      <div class="note-d"><h4>Past its time, still waiting</h4><p>"Rotate the relay signing key" passed its 09:30 answer-by. Nothing was decided for you: the bar has run out, the builder still waits, and Tendy raised it once (D9).</p></div>
+      <div class="note-d"><h4>Undo while it stands</h4><p>An answer you just gave keeps an Undo until its bar runs out. A new ask simply joins the region.</p></div>
+      <div class="note-d"><h4>Tendy is a region</h4><p>Tendy's chat sits on Home like any other region. It wears no scarf at Home.</p></div>
+      <div class="note-d"><h4>Only you start a garden</h4><p>Tendy can suggest one: "Create it" or "Not now". A garden with an end condition shows "end met" and waits for you to confirm.</p></div>
+      <div class="note-d"><h4>Code Tendies always show</h4><p>Pantry, Tunnels, GitHub and the Safety gate each keep one line of state. When one needs you, its fix also comes up in the asks region. "14 working" counts none of them.</p></div>
+      <div class="note-d"><h4>Settings along the foot</h4><p>One line of health. Open Settings when it says something is wrong.</p></div>
+      <div class="note-d"><h4>Phone: asks first</h4><p>The same regions in one column, asks at the top.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ GARDEN ============ -->
+<section class="screen-sec" id="garden">
+  <header><span class="eyebrow">Template 2</span><h2>Garden</h2><p>Its regions come from the garden's scarves.</p></header>
+  <div class="scroller">
+    <div class="win">
+      <div class="bar">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Billing rewrite</b></nav>
+        <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
+        <div class="facts"><a class="st you" href="#home-asks">4 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
+      </div>
+      <div class="regions" style="grid-template-columns:minmax(0,1fr) 270px;grid-template-areas:'goal goal' 'plan roster' 'notes roster'">
+        <div class="reg" style="grid-area:goal">
+          <header><h3>Goal</h3></header>
+          <div class="rb" style="grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:18px">
+            <div><h2 style="font-size:19px">Billing rewrite</h2><p class="muted">Move every plan to the new billing service. Ends when new billing is live for all plans.</p></div>
+            <div style="display:grid;gap:4px;justify-items:end"><span class="st ok work">on track</span><span class="muted mono">2 of 6 shipped</span></div>
+            <span class="press sm quiet"><svg class="i"><use href="#i-trash"/></svg>Delete garden</span>
+          </div>
+        </div>
+        <div class="reg" style="grid-area:plan">
+          <header><h3>Plan</h3><span class="n">6</span></header>
+          <div class="rb flush">
+            <div class="plan" role="grid" aria-label="Plan">
+              <div class="h">Ticket</div><div class="h">Spec</div><div class="h">Spec review</div><div class="h">Build</div><div class="h">Self-review</div><div class="h">Review</div><div class="h">Land</div>
+
+              <div class="tk">Retry webhook deliveries<small>BIL-31 · PR #418</small></div><div class="c-done">done</div><div class="c-done">done</div><div class="c-sel"><a href="#agent" class="row" style="color:inherit;text-decoration:none"><span class="face r2 work"></span><span class="cellw"><span>fixing round 3</span><small>tidal-wren</small></span></a></div><div class="c-done">done</div><div class="c-done">2 rounds</div><div class="c-wait">·</div>
+
+              <div class="tk">Proration on plan change<small>BIL-33 · PR #421</small></div><div class="c-done">done</div><div class="c-done">done</div><div class="c-done">done</div><div><span class="face r3 work"></span><span class="cellw"><span>reading</span><small>quiet-heron</small></span></div><div class="c-wait">·</div><div class="c-wait">·</div>
+
+              <div class="tk">CSV export decision<small>BIL-34</small></div><div class="c-you"><span class="face r4 you"><b class="you"></b></span><span class="cellw"><span class="st you">asked you</span><small>10:02</small></span></div><div class="c-wait">·</div><div class="c-wait">·</div><div class="c-wait">·</div><div class="c-wait">·</div><div class="c-wait">·</div>
+
+              <div class="tk">Tax rounding follow-up<small>BIL-36 · from #418</small></div><div class="c-done">done</div><div><span class="face r3 work"></span><span class="cellw"><span>reading</span><small>pale-lynx</small></span></div><div class="c-wait">waits for review</div><div class="c-wait">·</div><div class="c-wait">·</div><div class="c-wait">·</div>
+
+              <div class="tk">Invoice PDF layout<small>BIL-29 · PR #402</small></div><div class="c-done">done</div><div class="c-done">done</div><div class="c-done">done</div><div class="c-done">done</div><div class="c-done">1 round</div><div><span class="face rh done"></span><span class="cellw"><span>landed</span><small>Lander</small></span></div>
+
+              <div class="tk last">Dunning emails<small>BIL-38</small></div><div class="c-stall last"><span class="face r4"><b class="stall"></b></span><span class="cellw"><span class="st stall">silent 18 min</span><small>Tendy restarting</small></span></div><div class="c-wait last">·</div><div class="c-wait last">waits for spec</div><div class="c-wait last">·</div><div class="c-wait last">·</div><div class="c-wait last">·</div>
+            </div>
+          </div>
+        </div>
+        <div class="reg" style="grid-area:notes">
+          <header><h3>Notes</h3><span class="n">2</span></header>
+          <div class="rb" style="grid-template-columns:1fr 1fr">
+            <div class="card notecard tendy-note"><div class="by"><img src="tendy-hero.png" alt="" width="16" height="21">Tendy stepped in · 10:05</div><p>A builder proposed "Round tax per line item". The plan flagged it as a close match to BIL-36, so I merged it there and added the builder's notes to the spec.</p></div>
+            <div class="card notecard"><div class="k">Refused by the plan · 10:20</div><p>A second builder on BIL-31 while tidal-wren fixes round 3. One agent per ticket and step. tidal-wren holds it.</p></div>
+          </div>
+        </div>
+        <div class="reg" style="grid-area:roster">
+          <header><h3>Scarves</h3><span class="n">5</span></header>
+          <div class="rb">
+            <div class="row"><span class="face r4"></span><span class="grow">Spec writer</span><span class="muted mono">2</span></div>
+            <div class="row"><span class="face r3"></span><span class="grow">Reviewer</span><span class="muted mono">2</span></div>
+            <div class="row"><span class="face r2"></span><span class="grow">Builder</span><span class="muted mono">1</span></div>
+            <div class="row"><span class="face r6 dash"></span><span class="grow">Migration checker</span><span class="chip">garden-only</span></div>
+            <div class="row"><span class="grow">Lander</span><span class="chip code">code</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="sb"><span>10:42</span><span class="isl-notch"></span><span>87%</span></div>
+        <div class="ph"><a class="icon-press" href="#home" aria-label="Back to Home"><svg class="i"><use href="#i-left"/></svg></a><h2 class="grow" style="font-size:19px">Billing rewrite</h2></div>
+        <div class="pb">
+          <div class="reg">
+            <header><h3>Goal</h3></header>
+            <div class="rb"><p style="font-size:13px">Move every plan to the new billing service.</p><div class="between"><span class="st ok work">on track</span><span class="muted mono">2 of 6 shipped</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Plan</h3><span class="n">6</span></header>
+            <div class="rb">
+              <div class="prow-t"><div class="between"><b>Retry webhook deliveries</b><span class="face r2 work"></span></div><div class="seg"><i class="d"></i><i class="d"></i><i class="w"></i><i class="d"></i><i class="d"></i><i></i></div><span class="muted" style="font-size:12.5px">Build · fixing round 3 · PR #418</span></div>
+              <div class="prow-t" style="background:var(--amber-wash)"><div class="between"><b>CSV export decision</b><span class="face r4 you"><b class="you"></b></span></div><div class="seg"><i class="y"></i><i></i><i></i><i></i><i></i><i></i></div><span class="st you">asked you · Spec</span></div>
+              <div class="prow-t" style="background:var(--red-wash)"><div class="between"><b>Dunning emails</b><span class="face r4"><b class="stall"></b></span></div><div class="seg"><i class="s"></i><i></i><i></i><i></i><i></i><i></i></div><span class="st stall">silent 18 min · Tendy restarting</span></div>
+              <div class="prow-t"><div class="between"><b>Proration on plan change</b><span class="face r3 work"></span></div><div class="seg"><i class="d"></i><i class="d"></i><i class="d"></i><i class="w"></i><i></i><i></i></div><span class="muted" style="font-size:12.5px">Self-review · reading</span></div>
+              <div class="prow-t" style="opacity:.75"><div class="between"><b>Invoice PDF layout</b><span class="st done">landed</span></div><div class="seg"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></div></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Notes</h3><span class="n">2</span></header>
+            <div class="rb"><div class="card notecard tendy-note"><div class="by"><img src="tendy-hero.png" alt="" width="16" height="21">Tendy stepped in · 10:05</div><p>Merged "Round tax per line item" into BIL-36.</p></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Scarves</h3><span class="n">5</span></header>
+            <div class="rb"><div class="faces"><span class="face r4"></span><span class="face r3"></span><span class="face r2"></span><span class="face r6 dash"></span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note-d"><h4>The template is your config</h4><p>The Garden template lives in the daemon, and you can change it. The plan, the scarves list and the notes fill from the garden's scarves. Tendy lives on Home, so there is no chat here.</p></div>
+      <div class="note-d"><h4>No lead agent</h4><p>Code runs the plan. It allows one agent per ticket and step, starts the next step when one hands off, and turns 15 minutes of silence into a stall.</p></div>
+      <div class="note-d"><h4>A cell holds one face</h4><p>The face is the agent holding that step, wearing its scarf. A finished cell has no face. Press a face to open that agent's board.</p></div>
+      <div class="note-d"><h4>The Lander is a code Tendy</h4><p>It wears the Lander scarf in the Land column: it merges a PR once review and CI pass. It needs no judgment, so its board has no chat.</p></div>
+      <div class="note-d"><h4>Tendy steps in, visibly</h4><p>Merges, restarts and cross-garden work appear as Tendy's notes, in its own colour.</p></div>
+      <div class="note-d"><h4>Garden-only scarves are dashed</h4><p>"Migration checker" belongs to this garden alone. You promote it to a base scarf in Settings.</p></div>
+      <div class="note-d"><h4>Phone: the plan becomes rows</h4><p>Each ticket is one row; its steps become a track of segments, and the holder's face sits at the right.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ AGENT ============ -->
+<section class="screen-sec" id="agent" data-agent-state="work">
+  <header><span class="eyebrow">Template 3</span><h2>Agent</h2><p>Chat beside the regions the agent adds. Pick a state.</p></header>
+  <div class="statebar" role="group" aria-label="Agent state">
+    <button aria-pressed="true" data-agent="work"><span class="st ok"></span>Working</button>
+    <button aria-pressed="false" data-agent="stall"><span class="st stall"></span>Stalled</button>
+    <button aria-pressed="false" data-agent="you"><span class="st you"></span>Waiting on you</button>
+    <button aria-pressed="false" data-agent="done"><span class="st done"></span>Done</button>
+  </div>
+  <div class="scroller">
+    <div class="win">
+      <div class="bar">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><a href="#garden">Billing rewrite</a><span class="sep">›</span><b>tidal-wren</b></nav>
+        <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
+        <div class="facts"><a class="st you" href="#home-asks">4 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
+      </div>
+      <div class="regions" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:'state state' 'left chat'">
+        <div class="reg" style="grid-area:state">
+          <header><h3>State</h3></header>
+          <div class="rb" style="grid-template-columns:auto minmax(0,1fr) 150px auto;align-items:center;gap:14px">
+            <span><span class="face lg r2 work" data-when="work"></span><span class="face lg r2" data-when="stall"><b class="stall"></b></span><span class="face lg r2 you" data-when="you"><b class="you"></b></span><span class="face lg r2 done" data-when="done"></span></span>
+            <div>
+              <h2 style="font-size:17px;display:flex;align-items:center;gap:8px">tidal-wren <span class="chip">Builder</span></h2>
+              <div class="row" style="gap:12px;margin-top:2px;flex-wrap:wrap">
+                <span class="st ok work" data-when="work">fixing round 3 · last step 40s ago</span>
+                <span class="st stall" data-when="stall">silent 18 min · Tendy restarted it at 10:38</span>
+                <span class="st you" data-when="you">waiting on you since 10:31</span>
+                <span class="st done" data-when="done">handed to review at 10:48</span>
+                <span class="muted" style="font-size:12px">"Retry webhook deliveries" · PR #418 · devbox · frontier model</span>
+              </div>
+            </div>
+            <div style="display:grid;gap:4px"><div class="between"><span class="muted" style="font-size:11.5px">context</span><span class="mono muted">58%</span></div><div class="prog"><i style="width:58%"></i></div></div>
+            <div class="row">
+              <span class="press quiet" data-when="work you"><svg class="i"><use href="#i-hand"/></svg>Take over</span>
+              <span class="press" data-when="stall"><svg class="i"><use href="#i-hand"/></svg>Take over</span>
+              <span class="press quiet" data-when="stall"><svg class="i"><use href="#i-restart"/></svg>Restart now</span>
+              <span class="press quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span>
+            </div>
+          </div>
+        </div>
+        <div class="col" style="grid-area:left">
+          <div class="reg ask-reg" data-when="you">
+            <header><h3>Asks you</h3></header>
+            <div class="rb">
+              <div class="waitline"><span class="st you"></span>It waits for your answer. Answer by 12:00.</div>
+              <div class="timeleft"><i style="width:70%"></i></div>
+              <p class="ctx" style="font-size:13.5px">You asked for a cap per endpoint at 10:20. Billing also groups endpoints by plan, so one setting per plan would cover most customers with less to set.</p>
+              <div class="qtitle">Make the cap a setting per endpoint, or per plan?</div>
+              <div role="radiogroup" aria-label="Retry cap" style="display:grid;gap:6px">
+                <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">A</span>Per endpoint<span class="chip accent">lean</span></span><span class="b">Matches what you asked at 10:20.</span></span></button>
+                <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span><span class="t"><span class="l">B</span>Per plan</span><span class="b">One setting for every endpoint on a plan.</span></span></button>
+              </div>
+              <div class="own"><div class="textarea">Or answer in your own words…</div><div class="row"><span class="grow"></span><span class="press"><svg class="i"><use href="#i-send"/></svg>Send answer</span></div></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Retry ladder, as built</h3></header>
+            <div class="rb">
+              <div class="by-drawn">added by tidal-wren</div>
+              <div class="ladder"><span class="rung">try 1<small>1 s</small></span><span class="arr">→</span><span class="rung">try 2<small>2 s</small></span><span class="arr">→</span><span class="rung">try 3<small>4 s</small></span><span class="arr">→</span><span class="rung">… try 8<small>2 min</small></span><span class="arr">→</span><span class="rung dl">dead-letter<small>queue exists</small></span></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Findings from review round 2</h3><span class="n">3</span></header>
+            <div class="rb">
+              <div class="by-drawn">added by tidal-wren</div>
+              <div class="row"><span class="check on"><svg class="i"><use href="#i-check"/></svg></span>Backoff resets after a successful delivery</div>
+              <div class="row"><span class="check on"><svg class="i"><use href="#i-check"/></svg></span>Cap retries at 8, then dead-letter</div>
+              <div class="row"><span class="check" data-when="work stall you"></span><span class="check on" data-when="done"><svg class="i"><use href="#i-check"/></svg></span>Tests pass a fake clock, no real sleeps</div>
+              <div class="between" style="margin-top:4px"><span class="mono muted">+142 −38 · 4 files</span><span class="st ok" data-when="work you done">31 tests pass</span><span class="st stall" data-when="stall">CI not run</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="reg" style="grid-area:chat">
+          <header><h3>Chat</h3></header>
+          <div class="rb" style="gap:12px">
+            <div class="turn"><small>tidal-wren · 10:12</small>Round 2 asked for a cap. I'm capping at 8 attempts and sending the rest to the dead-letter queue, which already exists.</div>
+            <div class="tool"><span class="ok">✓</span>bun test webhooks/ · 31 pass</div>
+            <div class="turn user">Make the cap a setting per endpoint.</div>
+            <div class="turn"><small>tidal-wren · 10:24</small>Done. The default stays 8, and each endpoint can override it.</div>
+            <div class="turn" data-when="work"><small>tidal-wren · 10:41</small>Replacing the last sleep in the test with the injected clock.</div>
+            <div class="turn" data-when="you"><small>tidal-wren · 10:31</small>One question before I go on; it's on this board.</div>
+            <div class="turn" data-when="done"><small>tidal-wren · 10:48</small>All three findings are fixed and CI is green. Handing to review.</div>
+            <div class="inline-note done grid" data-when="done" style="margin:0"><span class="st done">Handed to review</span><p class="muted">The plan started a reviewer, quiet-heron. This chat is now read-only.</p></div>
+            <div class="composer" data-when="work stall you" style="margin:0"><div class="text">Message tidal-wren</div><div class="foot"><span class="chip">frontier model</span><span class="grow"></span><span class="press sm"><svg class="i"><use href="#i-send"/></svg>Send</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="sb"><span>10:42</span><span class="isl-notch"></span><span>87%</span></div>
+        <div class="ph"><a class="icon-press" href="#garden" aria-label="Back to Billing rewrite"><svg class="i"><use href="#i-left"/></svg></a><h2 class="grow" style="font-size:19px">tidal-wren</h2></div>
+        <div class="pb">
+          <div class="reg">
+            <header><h3>State</h3></header>
+            <div class="rb">
+              <div class="row"><span class="face r2 work" data-when="work"></span><span class="face r2" data-when="stall"><b class="stall"></b></span><span class="face r2 you" data-when="you"><b class="you"></b></span><span class="face r2 done" data-when="done"></span><span class="grow"><span class="st ok work" data-when="work">fixing round 3</span><span class="st stall" data-when="stall">silent 18 min</span><span class="st you" data-when="you">waiting on you</span><span class="st done" data-when="done">handed to review</span></span><span class="chip">Builder</span></div>
+              <div class="row"><span class="press sm quiet" data-when="work you"><svg class="i"><use href="#i-hand"/></svg>Take over</span><span class="press sm" data-when="stall"><svg class="i"><use href="#i-hand"/></svg>Take over</span><span class="press sm quiet" data-when="stall"><svg class="i"><use href="#i-restart"/></svg>Restart now</span><span class="press sm quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span></div>
+            </div>
+          </div>
+          <div class="reg ask-reg" data-when="you">
+            <header><h3>Asks you</h3></header>
+            <div class="rb">
+              <div class="waitline" style="font-size:12px"><span class="st you"></span>Waits for you · by 12:00</div>
+              <b style="font-size:15px;line-height:1.35">Make the cap a setting per endpoint, or per plan?</b>
+              <div role="radiogroup" aria-label="Retry cap" style="display:grid;gap:6px">
+                <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span class="t"><span class="l">A</span>Per endpoint<span class="chip accent">lean</span></span></button>
+                <button class="opt" role="radio" aria-checked="false"><span class="radio"></span><span class="t"><span class="l">B</span>Per plan</span></button>
+              </div>
+              <div class="timeleft"><i style="width:70%"></i></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Chat</h3></header>
+            <div class="rb" style="gap:10px">
+              <div class="turn user">Make the cap a setting per endpoint.</div>
+              <div class="turn"><small>tidal-wren · 10:24</small>Done. The default stays 8.</div>
+              <div class="turn" data-when="work"><small>tidal-wren · 10:41</small>Replacing the last sleep with the injected clock.</div>
+              <div class="turn" data-when="done"><small>tidal-wren · 10:48</small>Handing to review.</div>
+              <div class="composer" data-when="work stall you" style="margin:0"><div class="text">Message tidal-wren</div></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Retry ladder, as built</h3></header>
+            <div class="rb"><div class="ladder"><span class="rung">try 1<small>1 s</small></span><span class="arr">→</span><span class="rung">… try 8<small>2 min</small></span><span class="arr">→</span><span class="rung dl">dead-letter</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Findings from review round 2</h3><span class="n">3</span></header>
+            <div class="rb"><div class="row"><span class="check on"><svg class="i"><use href="#i-check"/></svg></span>Backoff resets</div><div class="row"><span class="check on"><svg class="i"><use href="#i-check"/></svg></span>Cap at 8</div><div class="row"><span class="check" data-when="work stall you"></span><span class="check on" data-when="done"><svg class="i"><use href="#i-check"/></svg></span>Fake clock in tests</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note-d"><h4>A scarf is a role</h4><p>tidal-wren wears the Builder scarf: its tools and its rules. Fixing review findings is a skill the Builder uses, so there is no Fixer scarf. Until the tinted scarf art exists, the scarf colour is the ring under the plain Tendy.</p></div>
+      <div class="note-d"><h4>Chat is one region</h4><p>The composer sends to tidal-wren itself. Take over when you want the work in your own hands.</p></div>
+      <div class="note-d"><h4>Agents add regions to be checked</h4><p>An agent's own regions sit in its board's grid like any other. tidal-wren added the retry ladder it built and the findings it closed.</p></div>
+      <div class="note-d"><h4>Answer where it is read</h4><p>An ask is a card region on the asking agent's board, with its context and its options. Home's asks region shows the same ask.</p></div>
+      <div class="note-d"><h4>The four states</h4><p>Working: the composer is live. Stalled: Tendy is restarting it and Take over leads. Waiting on you: the ask card comes up first. Done: the chat is read-only and the next step has started.</p></div>
+      <div class="note-d"><h4>Phone: state, ask, chat, its regions</h4><p>The same regions in one column. Pick a state above and the phone follows.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CODE TENDY ============ -->
+<section class="screen-sec" id="code">
+  <header><span class="eyebrow">Template 4</span><h2>Code Tendy</h2><p>Pantry here; Tunnels, GitHub, the Safety gate and a garden's Lander use the same template. No chat.</p></header>
+  <div class="scroller">
+    <div class="win">
+      <div class="bar">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Pantry</b></nav>
+        <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
+        <div class="facts"><a class="st you" href="#home-asks">4 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
+      </div>
+      <div class="regions" style="grid-template-columns:minmax(0,1fr) 340px">
+        <div class="reg">
+          <header><h3>State</h3></header>
+          <div class="rb">
+            <div class="row" style="gap:12px"><span class="face lg rh you"><b class="you"></b></span><div class="grow"><div class="row"><h2 style="font-size:19px">Pantry</h2><span class="chip code">code</span></div><div class="st you" style="font-size:12.5px">waiting on you · devbox disk 94%, new leases paused</div></div></div>
+            <div class="setrow"><span class="lab">Leases</span><span class="mono">14 live</span></div>
+            <div class="setrow"><span class="lab">Devbox disk</span><span class="mono" style="color:var(--amber)">94%</span></div>
+            <div class="prog"><i style="width:94%;background:var(--amber)"></i></div>
+            <div class="setrow"><span class="lab">Old clones</span><span class="mono">6 · 31 GB</span></div>
+          </div>
+        </div>
+        <div class="reg">
+          <header><h3>Buttons</h3></header>
+          <div class="rb">
+            <span class="press" style="justify-self:start"><svg class="i"><use href="#i-trash"/></svg>Clear 6 old clones</span>
+            <span class="press quiet" style="justify-self:start"><svg class="i"><use href="#i-restart"/></svg>Resume leases</span>
+            <span class="press quiet" style="justify-self:start"><svg class="i"><use href="#i-pause"/></svg>Pause Pantry</span>
+          </div>
+        </div>
+        <div class="reg">
+          <header><h3>Log</h3></header>
+          <div class="rb flush"><div class="ct-log" aria-label="Pantry log"><div class="ln warn"><time>10:42</time><span>Disk 94%. New leases paused.</span></div><div class="ln"><time>10:41</time><span>Lease for amber-lion renewed, 2 h.</span></div><div class="ln warn"><time>10:36</time><span>Disk 91%. Over 90%; asking Brian.</span></div><div class="ln"><time>10:30</time><span>Seeded lease pale-lynx from main · env file written.</span></div><div class="ln ok"><time>10:12</time><span>Cleared 2 expired clones · <span>freed 9 GB</span></span></div><div class="ln"><time>09:58</time><span>Lease tidal-wren renewed, 2 h.</span></div><div class="ln"><time>09:40</time><span>Seeded lease quiet-heron from main.</span></div><div class="ln ok"><time>09:00</time><span>Morning check · <span>14 leases, all healthy</span></span></div></div></div>
+        </div>
+        <div class="reg">
+          <header><h3>Pantry scarf</h3></header>
+          <div class="rb">
+            <span class="muted" style="font-size:12px">Home · shared</span>
+            <div class="k" style="font-size:10.5px">Tools</div>
+            <ul class="ct-list"><li>Seed a lease from main</li><li>Renew or end a lease</li><li>Clear expired clones</li><li>Read devbox disk</li></ul>
+            <div class="k" style="font-size:10.5px">Rules</div>
+            <ul class="ct-list"><li>One lease per agent</li><li>Leases end after 2 h without a renewal</li><li>Over 90% disk: pause new leases and ask Brian</li></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="sb"><span>10:42</span><span class="isl-notch"></span><span>87%</span></div>
+        <div class="ph"><a class="icon-press" href="#home" aria-label="Back to Home"><svg class="i"><use href="#i-left"/></svg></a><h2 class="grow" style="font-size:19px">Pantry</h2></div>
+        <div class="pb">
+          <div class="reg">
+            <header><h3>State</h3></header>
+            <div class="rb"><div class="row"><span class="face rh you"><b class="you"></b></span><span class="st you grow">waiting on you · disk 94%</span><span class="chip code">code</span></div><div class="prog"><i style="width:94%;background:var(--amber)"></i></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Buttons</h3></header>
+            <div class="rb"><div class="row" style="flex-wrap:wrap"><span class="press sm"><svg class="i"><use href="#i-trash"/></svg>Clear 6 old clones</span><span class="press sm quiet"><svg class="i"><use href="#i-restart"/></svg>Resume leases</span><span class="press sm quiet"><svg class="i"><use href="#i-pause"/></svg>Pause Pantry</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Log</h3></header>
+            <div class="rb flush"><div class="ct-log" style="padding:6px 12px;font-size:11.5px"><div class="ln warn"><time>10:42</time><span>Disk 94%. New leases paused.</span></div><div class="ln"><time>10:41</time><span>Lease for amber-lion renewed, 2 h.</span></div><div class="ln warn"><time>10:36</time><span>Disk 91%. Over 90%; asking Brian.</span></div><div class="ln ok"><time>10:12</time><span>Cleared 2 expired clones · <span>freed 9 GB</span></span></div></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Pantry scarf</h3></header>
+            <div class="rb"><ul class="ct-list"><li>Seed, renew or end a lease</li><li>Clear expired clones</li><li>Over 90% disk: pause new leases and ask Brian</li></ul></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note-d"><h4>Same sprite, no chat</h4><p>A code Tendy looks like any Tendy. It follows rules and has no judgment, so its board shows what it did and what you can press, never a composer.</p></div>
+      <div class="note-d"><h4>The scarf says what it may do</h4><p>The Pantry scarf lists its tools and its rules. The rule it hit, "over 90% disk: pause and ask", is why it is waiting on you.</p></div>
+      <div class="note-d"><h4>Buttons are its whole interface</h4><p>Clear the clones and Pantry resumes leases by itself. Pause stops it until you resume it.</p></div>
+      <div class="note-d"><h4>Questions go to Tendy</h4><p>To ask why something happened, talk to Tendy on Home; it reads Pantry's log.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="screen-sec" id="settings">
+  <header><span class="eyebrow">Template 5</span><h2>Settings</h2><p>Opened from Home's foot. Each section is a region.</p></header>
+  <div class="scroller">
+    <div class="win">
+      <div class="bar">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Settings</b></nav>
+        <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
+        <div class="facts"><a class="st you" href="#home-asks">4 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
+      </div>
+      <div class="regions" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="reg">
+          <header><h3>Agent programs</h3></header>
+          <div class="rb">
+            <div style="display:grid;gap:5px"><div class="between"><span><b>Main</b> · subscription</span><span class="mono muted">71% of window</span></div><div class="prog"><i style="width:71%"></i></div><span class="muted" style="font-size:12px">Resets at 14:00.</span></div>
+            <div class="setrow"><div class="lab"><span><b>Fallback</b> · API gateway</span><small>Takes over at 95% and switches back at reset. 31% of last month's sessions ran here.</small></div><span class="switch on" role="switch" aria-checked="true" aria-label="Fallback"></span></div>
+          </div>
+        </div>
+        <div class="reg">
+          <header><h3>Models</h3></header>
+          <div class="rb">
+            <div class="setrow"><span class="lab">Builder</span><span class="select">Frontier A<svg class="i"><use href="#i-right"/></svg></span></div>
+            <div class="setrow"><span class="lab">Reviewer</span><span class="select">Frontier B<svg class="i"><use href="#i-right"/></svg></span></div>
+            <div class="setrow"><span class="lab">Scout</span><span class="select">Cheap 1, then Cheap 2<svg class="i"><use href="#i-right"/></svg></span></div>
+            <div class="setrow"><span class="lab">Tendy</span><span class="select">Frontier A<svg class="i"><use href="#i-right"/></svg></span></div>
+          </div>
+        </div>
+        <div class="reg">
+          <header><h3>Home's shared scarves</h3><span class="n">5</span></header>
+          <div class="rb">
+            <div class="setrow"><div class="lab"><b>Pantry</b><small>Devbox leases and clones</small></div><span class="chip code">code</span><span class="st you">disk 94%</span></div>
+            <div class="setrow"><div class="lab"><b>Tunnels</b><small>This Mac to the cloud devbox · 2 reconnects today</small></div><span class="chip code">code</span><span class="st ok">connected</span></div>
+            <div class="setrow"><div class="lab"><b>GitHub</b><small>PRs, CI and review state</small></div><span class="chip code">code</span><span class="st ok">in sync</span></div>
+            <div class="setrow"><div class="lab"><b>Safety gate</b><small>Allows or refuses each command by rule</small></div><span class="chip code">code</span><span class="st ok">on</span></div>
+            <div class="setrow"><div class="lab"><b>Safety reviewer</b><small>Judges what the gate's rules can't settle</small></div><span class="chip">agent</span><span class="st ok">on</span></div>
+          </div>
+        </div>
+        <div class="col">
+          <div class="reg">
+            <header><h3>Phone</h3></header>
+            <div class="rb">
+              <div class="setrow"><span style="color:var(--muted)"><svg class="i" style="width:18px;height:18px"><use href="#i-phone"/></svg></span><div class="lab"><b>Brian's iPhone</b><small>Through the relay · same version as this Mac · seen 3m ago</small></div><span class="st ok">paired</span></div>
+              <div class="row"><span class="press quiet"><svg class="i"><use href="#i-qr"/></svg>Pair another phone</span></div>
+            </div>
+          </div>
+          <div class="reg">
+            <header><h3>Integrations</h3></header>
+            <div class="rb">
+              <div class="setrow"><span class="lab">Issue tracker</span><span class="st ok">connected</span></div>
+              <div class="setrow"><span class="lab">Code host, CI, review bot</span><span class="st ok">connected</span></div>
+              <div class="setrow"><span class="lab">Team chat</span><span class="st ok">connected</span></div>
+              <div class="setrow"><div class="lab"><span>Cloud previews</span><small>Sign-in expires in 2 days.</small></div><span class="press sm"><svg class="i"><use href="#i-restart"/></svg>Sign in again</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="reg">
+          <header><h3>Your hours</h3></header>
+          <div class="rb">
+            <div class="setrow"><span class="lab">Weekdays</span><span class="select" style="min-width:130px">08:30 – 19:00<svg class="i"><use href="#i-right"/></svg></span></div>
+            <div class="setrow"><span class="lab">Weekends</span><span class="select" style="min-width:130px">Away<svg class="i"><use href="#i-right"/></svg></span></div>
+          </div>
+        </div>
+        <div class="reg" style="grid-column:1/-1">
+          <header><h3>Base scarves</h3><span class="n">4</span></header>
+          <div class="rb">
+            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r4"></span><b>Spec writer</b><span class="muted" style="font-size:12px">Hands to review</span></div>
+              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r3"></span><b>Reviewer</b><span class="muted" style="font-size:12px">Hands findings to the Builder</span></div>
+              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r2"></span><b>Builder</b><span class="muted" style="font-size:12px">Hands to review</span></div>
+              <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r1"></span><b>Scout</b><span class="muted" style="font-size:12px">Hands to the asker</span></div>
+            </div>
+            <div class="setrow" style="border-top:1px solid var(--line);padding-top:8px"><span class="face r6 dash"></span><div class="lab"><b>Migration checker</b><small>From Billing rewrite. Suggested by a reviewer: 9 jobs, 0 refused. Changes from Reviewer: adds a rollback check.</small></div><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Make it a base scarf</span><span class="press sm quiet"><svg class="i"><use href="#i-x"/></svg>Keep it in Billing</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="under">
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="sb"><span>10:42</span><span class="isl-notch"></span><span>87%</span></div>
+        <div class="ph"><a class="icon-press" href="#home" aria-label="Back to Home"><svg class="i"><use href="#i-left"/></svg></a><h2 class="grow" style="font-size:19px">Settings</h2><span class="st ok">all connected</span></div>
+        <div class="pb">
+          <div class="reg">
+            <header><h3>Agent programs</h3></header>
+            <div class="rb"><div class="between"><b>Main · subscription</b><span class="mono muted">71%</span></div><div class="prog"><i style="width:71%"></i></div><div class="setrow"><span class="lab">Fallback</span><span class="switch on" role="switch" aria-checked="true" aria-label="Fallback"></span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Models</h3></header>
+            <div class="rb"><div class="setrow"><span class="lab">Builder</span><span class="mono muted">Frontier A</span></div><div class="setrow"><span class="lab">Reviewer</span><span class="mono muted">Frontier B</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Home's shared scarves</h3><span class="n">5</span></header>
+            <div class="rb"><div class="setrow"><span class="lab">Pantry</span><span class="st you">disk 94%</span></div><div class="setrow"><span class="lab">Tunnels</span><span class="st ok">connected</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Phone</h3></header>
+            <div class="rb"><div class="setrow"><span class="lab">Brian's iPhone</span><span class="st ok">paired</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Integrations</h3></header>
+            <div class="rb"><div class="setrow"><span class="lab">Cloud previews</span><span class="st you">sign in again</span></div></div>
+          </div>
+          <div class="reg">
+            <header><h3>Base scarves</h3><span class="n">4</span></header>
+            <div class="rb"><div class="row"><span class="face r6 dash"></span><b class="grow">Migration checker</b></div><div class="row"><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Make it base</span><span class="press sm quiet"><svg class="i"><use href="#i-x"/></svg>Keep in Billing</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <div class="note-d"><h4>Settings is a board</h4><p>Its template is your config, like every template but Home's. It opens from the foot of Home. Each section is a region of settings rows, like any other region.</p></div>
+      <div class="note-d"><h4>Settings belong to no garden</h4><p>Agent programs, models, Home's shared scarves, the phone, integrations, your hours and base scarves are shared by every garden.</p></div>
+      <div class="note-d"><h4>The phone can do everything</h4><p>The same regions in one column. Pairing another phone opens a QR code on the Mac.</p></div>
+      <div class="note-d"><h4>A garden's scarf becomes a base scarf</h4><p>You or an agent suggests it; you approve. The card shows how it differs from the scarf it came from and how its jobs went.</p></div>
+      <div class="note-d"><h4>Scarf colours are label slots</h4><p>Each scarf takes one of the kit's six station colours, handed out like labels. The colours already pass contrast in both appearances.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen-sec dec" id="decisions">
+  <header><span class="eyebrow">D1–D19 · P · S · R</span><h2>Decisions (all decided)</h2><p>Each one links to the board it shapes.</p></header>
+  <ol><li id="d1"><div class="dtop"><span class="id">D1</span><h4>Tokens</h4><span class="by">Decided by Brian</span></div><p>Copy the kit's Tailwind token layer into the Dioxus app, with a drift test that fails when the two disagree.</p><a class="on" href="#home">Shown on: Every board</a></li><li id="d2"><div class="dtop"><span class="id">D2</span><h4>Scarf colours</h4><span class="by">Decided by Brian</span></div><p>The kit's existing station colour slots, handed out like labels: rose Spec writer, ochre Reviewer, lavender Builder, sage Scout.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="d3"><div class="dtop"><span class="id">D3</span><h4>The scarf on the sprite</h4><span class="by">Decided by Brian</span></div><p>Retire the bundle's “colour never represents a role” rule. Draw a scarf-mask atlas tinted at runtime (a proper teal one included). Until then, the ring under the plain Tendy stands in.</p><a class="on" href="#agent">Shown on: Agent</a></li><li id="d4"><div class="dtop"><span class="id">D4</span><h4>Gardens have no colour</h4><span class="by">Decided by Brian</span></div><p>Tendy wears no scarf at Home or inside a garden; only agents wear scarves.</p><a class="on" href="#home">Shown on: Home</a></li><li id="d5"><div class="dtop"><span class="id">D5</span><h4>Where gardens live</h4><span class="by">Decided by Brian</span></div><p>Replaced by the model (D10). A garden's plan board is drawn by rules its code Tendy wears, such as the Lander; tickets and steps are not Tend concepts.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="d6"><div class="dtop"><span class="id">D6</span><h4>Fitted grids, no dragging</h4><span class="by">Decided by Brian</span></div><p>Every board is a fitted grid of regions. Templates are your config, kept in the daemon; Home's ships with Tend and doesn't change. Code and Tendy fill the regions.</p><a class="on" href="#templates">Shown on: Templates</a></li><li id="d7"><div class="dtop"><span class="id">D7</span><h4>Talking to Tendy</h4><span class="by">Decided by Brian</span></div><p>Not something Tend solves. The OS's own dictation, on macOS and the phone, types into the composer. No voice button anywhere.</p><a class="on" href="#home">Shown on: Home</a></li><li id="d8"><div class="dtop"><span class="id">D8</span><h4>Build order</h4><span class="by">Decided by Brian</span></div><p>Start now. Today's stations stand in for gardens until the daemon supports them.</p><a class="on" href="#home">Shown on: Home</a></li><li id="d9"><div class="dtop"><span class="id">D9</span><h4>Answer-by time</h4><span class="by">Decided by Brian</span></div><p>A new field on an ask, shown as the TimeLeft bar. It only informs: when it passes nothing is decided, the agent stays blocked, and Tendy raises it to you once.</p><a class="on" href="#ask-expired">Shown on: Home, an ask past its time</a></li><li id="d10"><div class="dtop"><span class="id">D10</span><h4>The model</h4><span class="by">Decided by Brian</span></div><p>A Tendy is an agent (judgment, chat) or code (rules only). A scarf is a set of tools and rules either kind can wear. A garden is tools, rules and the Tendies wearing its scarves. Home is the top garden; its shared scarves serve every garden.</p><a class="on" href="#how">Shown on: How Tend works</a></li><li id="d11"><div class="dtop"><span class="id">D11</span><h4>Code Tendies share the sprite</h4><span class="by">Decided by Brian</span></div><p>Pantry, Tunnels, GitHub, the Safety gate and the Lander look like any Tendy.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="d12"><div class="dtop"><span class="id">D12</span><h4>Log and buttons, no chat</h4><span class="by">Decided by Brian</span></div><p>A code Tendy's board has its log, its buttons, its scarf and its state. There is no chat region.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="d13"><div class="dtop"><span class="id">D13</span><h4>Code Tendies have a place on Home</h4><span class="by">Decided by Brian</span></div><p>Home's code Tendies always sit in their own region on Home, with one line of state each. They are left out of the agent count; one that needs you also comes up in the asks region.</p><a class="on" href="#home">Shown on: Home</a></li><li id="d14"><div class="dtop"><span class="id">D14</span><h4>Tend hosts every Tendy</h4><span class="by">Decided by Brian</span></div><p>Tend runs every Tendy and owns the gate every tool call passes. A crash gets one restart, then it stops; a stopped Safety gate is a Tend-wide outage at once.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="d15"><div class="dtop"><span class="id">D15</span><h4>Settings are set once, in Home</h4><span class="by">Decided by Brian</span></div><p>Settings are your buttons, on one Settings board opened from the foot of Home. Every new garden starts with Home's settings and changes only what differs; nothing is set again per garden.</p><a class="on" href="#settings">Shown on: Settings</a></li><li id="d16"><div class="dtop"><span class="id">D16</span><h4>Rules aren't fenced to a garden</h4><span class="by">Decided by Brian</span></div><p>There is no one-writer rule and no PR leases. When an agent needs work done in another garden, it goes through the Home Tendy.</p><a class="on" href="#home">Shown on: Home</a></li><li id="d17"><div class="dtop"><span class="id">D17</span><h4>One scarf per Tendy</h4><span class="by">Decided by Brian</span></div><p>Tools are general. Home has every tool, and a scarf combines any of them. Code Tendies wear a grey ring.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="p8"><div class="dtop"><span class="id">P8</span><h4>Does Pantry ever ask you?</h4><span class="by">Decided by Brian</span></div><p>Never. Agents get refusals, and you see Pantry on Home and open its board for the log and buttons.</p><a class="on" href="#home">Shown on: Home</a></li><li id="s2"><div class="dtop"><span class="id">S2</span><h4>Refusals in your asks</h4><span class="by">Decided by Brian</span></div><p>Not in your asks. A refusal shows in that agent's chat and in the Safety gate's log.</p><a class="on" href="#home">Shown on: Home</a></li><li id="s5"><div class="dtop"><span class="id">S5</span><h4>The Safety reviewer's model</h4><span class="by">Decided by Brian</span></div><p>No price ceiling. Like any scarf, the Safety reviewer names a ladder in Settings › Models. When a rung's limit is spent or it refuses, the reviewer moves to the next free rung, and moves back up when a better one frees.</p><a class="on" href="#settings">Shown on: Settings</a></li><li id="r7"><div class="dtop"><span class="id">R7</span><h4>Self-review findings</h4><span class="by">Decided by Brian</span></div><p>The Builder who wrote it. The Reviewer messages the Builder directly; it's agent to agent inside the garden, with no handing the worker to PRs, because the garden is the boundary.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="d18"><div class="dtop"><span class="id">D18</span><h4>No Fixer scarf</h4><span class="by">Decided by Brian</span></div><p>Fixing is a skill, not a scarf. A reviewer talks to the Builder directly and the row goes back to Build; the Fix column is gone.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="d19"><div class="dtop"><span class="id">D19</span><h4>All UI is on a board</h4><span class="by">Decided by Brian</span></div><p>There is one kind of screen. A template places regions, and each region is one kit component: cards, grid, list, log, chat, buttons, ask card, settings rows. Templates are your config, kept in the daemon. Home's ships with Tend, doesn't change and holds the most, but it is a template, not a special case. Every board is a fitted grid, and what an agent draws is a region in it. Chat is a region, an ask is a card region on its agent's board, Settings is its own board, and the phone stacks the same regions in one column.</p><a class="on" href="#templates">Shown on: Templates</a></li><li id="p2"><div class="dtop"><span class="id">P2</span><h4>Who gets databases</h4><span class="by">Decided by Brian</span></div><p>Every agent in every garden. Code refuses where the checkout has no <code>supabase/</code> folder.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="p3"><div class="dtop"><span class="id">P3</span><h4>How long a tunnel lives</h4><span class="by">Decided by Brian</span></div><p>When the agent that opened it ends. Your own tunnels stay until you close them.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="p4"><div class="dtop"><span class="id">P4</span><h4>Stalled agents keep their database</h4><span class="by">Decided by Brian</span></div><p>No. Only resting or ending gives it back; a stall is the Home Tendy's to sort out.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="p5"><div class="dtop"><span class="id">P5</span><h4>Paused databases</h4><span class="by">Decided by Brian</span></div><p>A day, with a Keep button, as today.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="p6"><div class="dtop"><span class="id">P6</span><h4>Copying your setup to the devbox</h4><span class="by">Decided by Brian</span></div><p>In the devbox machine's settings. Clashes go to the Home Tendy.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="p7"><div class="dtop"><span class="id">P7</span><h4>Old Pantry leftovers</h4><span class="by">Decided by Brian</span></div><p>Drop them. Start fresh and require Supabase CLI 2.17 or newer.</p><a class="on" href="#code">Shown on: Code Tendy</a></li><li id="s3"><div class="dtop"><span class="id">S3</span><h4>Where safety rules apply</h4><span class="by">Decided by Brian</span></div><p>One rule set, narrowed per repo. The garden and scarf only inform the reviewer. Add per-garden tightening when one first needs it.</p><a class="on" href="#settings">Shown on: Settings</a></li><li id="s4"><div class="dtop"><span class="id">S4</span><h4>The lead's own word</h4><span class="by">Decided by Brian</span></div><p>Drop it. There are no leads.</p><a class="on" href="#settings">Shown on: Settings</a></li><li id="r1"><div class="dtop"><span class="id">R1</span><h4>Where PRs live</h4><span class="by">Decided by Brian</span></div><p>Each feature garden holds its own, plus a Reviews garden and a My PRs garden.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="r3"><div class="dtop"><span class="id">R3</span><h4>PR board columns</h4><span class="by">Decided by Brian</span></div><p>Yes: Self-review (an agent) and Review (waiting on others), and Shipped becomes Land.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="r4"><div class="dtop"><span class="id">R4</span><h4>Auto per step</h4><span class="by">Decided by Brian</span></div><p>An Auto on/off switch on each step column, starting from today's switches as Home settings.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="r5"><div class="dtop"><span class="id">R5</span><h4>Stray PR comments</h4><span class="by">Decided by Brian</span></div><p>A Scout agent, instead of today's cheap one-shot model call.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="r6"><div class="dtop"><span class="id">R6</span><h4>When work counts as stalled</h4><span class="by">Decided by Brian</span></div><p>Yes: 15 minutes with a 2-hour ceiling. The Lander nudges first; the last nudge goes to the Home Tendy.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="r9"><div class="dtop"><span class="id">R9</span><h4>Flake and follow-up tickets</h4><span class="by">Decided by Brian</span></div><p>As rows: flakes to the garden you name in settings, follow-ups to the PR's own garden.</p><a class="on" href="#garden">Shown on: Garden</a></li><li id="r10"><div class="dtop"><span class="id">R10</span><h4>Old PR stations</h4><span class="by">Decided by Brian</span></div><p>Yes, once the Reviews garden ships.</p><a class="on" href="#garden">Shown on: Garden</a></li></ol>
+</section>
+
+</div>
+
+<script>
+(function(){
+  document.querySelectorAll('[data-agent]').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.getElementById('agent').setAttribute('data-agent-state',b.getAttribute('data-agent'));
+      document.querySelectorAll('[data-agent]').forEach(function(o){o.setAttribute('aria-pressed',o===b?'true':'false');});
+    });
+  });
+  document.querySelectorAll('[role="radiogroup"]').forEach(function(g){
+    g.querySelectorAll('.opt').forEach(function(o){
+      o.addEventListener('click',function(){
+        g.querySelectorAll('.opt').forEach(function(x){var on=x===o;x.classList.toggle('chosen',on);x.classList.toggle('faded',!on);x.setAttribute('aria-checked',on?'true':'false');});
+      });
+    });
+  });
+  var QUIET=[900,43,43,43,43,43,43,43,43,43,43,43,43,43,43,43,43,42,42,42,42,42,42,1100];
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var f=0;
+  (function step(){
+    f=(f+1)%QUIET.length;
+    document.querySelectorAll('.tendy').forEach(function(el){el.style.setProperty('--f',f);});
+    setTimeout(step,QUIET[f]);
+  })();
+})();
+</script>
+
+</body></html>
