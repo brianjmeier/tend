@@ -16,7 +16,7 @@ import type { SessionPeerRef } from "tend"
 import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import type { FiledAs } from "./lib/item-shapes"
 import { pick, pickAll } from "./lib/rules-engine/rules"
-import { isWaitingForMemory, troubleOf, type Failure, type Trouble } from "./lib/lanes/memory"
+import { isUnresolvedEffect, isWaitingForMemory, troubleOf, type Failure, type Trouble } from "./lib/lanes/memory"
 import { stationTroubleHeadline, stationTroubleOf } from "./lib/lanes/station-trouble"
 import { isParkedAt, waitingWordOf } from "./lib/lanes/parking"
 import { LEAD_NAME } from "./lead-ref"
@@ -87,6 +87,8 @@ export type Row = {
   isReviewPublic: boolean; session: Session | null; instruction: string | null
   /** A fixer stands on the board and none is already on its way: Send to Workers would move it. */
   canSendToWorkers: boolean
+  /** Lanes whose last write was cut off before Tend recorded whether it ran: each takes a Settle press. */
+  settleLanes: readonly string[]
   /** A fixer sent to Workers: leaving once it rests, or gone, and who sent it and why. */
   departure: (Departure & { left: boolean }) | null
   whyNot: { fix: string[]; review: string[] }
@@ -612,6 +614,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     gates,
     question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction === null ? null : memory.instruction.text,
     canSendToWorkers: conversationOf(memory.sessions.fix) !== null && departure?.sessionId !== memory.sessions.fix?.id,
+    settleLanes: [...new Set(Object.values(memory.uncertainEffects).filter(isUnresolvedEffect).map((claim) => claim.lane))],
     departure: departure === null ? null : { ...departure, left: departure.left === true || memory.sessions.fix?.id !== departure.sessionId },
     whyNot: {
       fix: [...(fix.outstanding.length === 0 ? ["nothing owed"] : []), ...refusalsOf(fixLane, pr, me)],

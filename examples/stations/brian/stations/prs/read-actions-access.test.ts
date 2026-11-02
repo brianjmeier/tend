@@ -3,6 +3,7 @@ import { expect, test } from "bun:test"
 import { PR_SESSION_ACTIONS } from "./lib/worker-capabilities"
 import station from "./tend.station"
 import { WRITE_ACTIONS } from "./writes"
+import { LEAD_ACTIONS } from "./lead"
 
 test("every pull request read is offered to every session", () => {
   for (const name of ["find", "view", "diff", "checkLogs"]) {
@@ -23,4 +24,14 @@ test("reassigning a lease is Brian's press, which a lead may make on his word", 
   const action = station.actions!.reassignLease!
   expect(action.access).toBe("user")
   expect(action.delegable).toBe(true)
+})
+
+test("settling a cut-off write is Brian's press, which only the lead may make on his word: no other session holds it", () => {
+  const action = station.actions!.settleEffect!
+  expect(action.access).toBe("user")
+  expect(action.delegable).toBe(true)
+  expect(action.policy).toMatchObject({ callerRef: expect.any(String) })
+  expect<readonly string[]>(LEAD_ACTIONS).toContain("settleEffect")
+  expect<readonly string[]>(PR_SESSION_ACTIONS).not.toContain("settleEffect")
+  expect(Object.keys(action.input ?? {}).sort()).toEqual(["lane", "outcome", "pr", "reason"])
 })

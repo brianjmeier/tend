@@ -41,6 +41,7 @@ export const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMuted && row.press !== "unmute" ? [VERB.unmute(row.number)] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [VERB.stop(row.number)] : []),
 	...(row.canSendToWorkers ? [VERB.toWorkers(row.number)] : []),
+	...row.settleLanes.flatMap((lane) => [VERB.settle(row.number, lane, "never-ran"), VERB.settle(row.number, lane, "ran")]),
 ];
 
 const autoMergeVerbOf = (row: Row): Verb => {

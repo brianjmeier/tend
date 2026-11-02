@@ -72,3 +72,10 @@ export const projectDeskInput = { ...projectInput, tickets: { type: "string", en
 export const projectThreadInput = { ...projectInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const
 export const projectLeadInput = { ...projectInput, words: { type: "string", description: "The person's words to the project's lead." } } as const
 export const backfillFollowupsInput = { dryRun: { type: "boolean", optional: true, description: "true (the default): list what would change and write nothing. false: retitle and relate them in Linear." } } as const
+
+export const settleEffectInput = {
+  ...idInput,
+  lane: { type: "string", description: "The lane whose write was cut off, as the refusal names it: spec, spec-review, start." },
+  outcome: { type: "string", enum: ["never-ran", "ran"], description: "never-ran: it did not happen, so the lane may start again. ran: it happened, so Tend accepts it and does not run it again." },
+  reason: { type: "string", description: "Why you know, in a sentence kept with the settlement." },
+} as const

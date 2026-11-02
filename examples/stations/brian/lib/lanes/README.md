@@ -220,7 +220,7 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   **Effects verify themselves.** At the end of every pass each uncertain
   effect (a report whose settlement or follow-up was cut off, a manual write
   whose answer was lost) is checked on its subject's ladder through the
-  station's `verify(subject, {id, effect}, io)` → `absent · unknown`. The
+  station's `verify(subject, {id, effect}, io, neverRan)` → `absent · unknown`. The
   hook settles a claim it finds landed itself. Otherwise the store frees an
   `absent` report to be read again (its settled assignment then acknowledges
   it), or retracts an `absent` write so its lane may run again. It keeps an
@@ -228,6 +228,19 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   checks again on the ladder. A claim the hook can never check throws
   `CannotRetry` and is handed on at once. With no hook every check is
   `unknown`: the store never guesses that a write reached its source.
+  `neverRan()` answers true when no session on the roster carries the
+  claim's report or assignment and the subject's stamp is still the
+  assignment's: a hook calls it only for claims that start a worker (PRs:
+  worker reports, never a GitHub post or a handoff to Workers, whose sessions
+  leave the roster). A claim Tend cannot settle is settled by hand:
+  `settleEffect(key, lane, {outcome: never-ran · ran, by, reason})` retracts
+  or retries it (`never-ran`) or accepts it without running it again (`ran`),
+  and warns who settled it and why. Every refusal it causes names the
+  station's `settleCall` and the Settle press on the row, with the claim id
+  and its age (`claimedAt`; a claim from an older file reads as from before
+  Tend kept claim times). A report claim left `processing` or `committed`
+  for over 30 minutes with no session holding it becomes `effect` trouble at
+  once, so it reaches the lead instead of blocking the lane silently.
   `absent` means "read it again", so a station returns it only when running
   the same report's settlement twice is safe. A re-read report whose
   assignment already settled is refused at admission and only acknowledged.

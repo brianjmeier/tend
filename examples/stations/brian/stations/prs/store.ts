@@ -19,7 +19,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
+import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
@@ -1143,7 +1143,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       },
     },
     settle: (pr, report, filed, io) => settleChecked(pr, report, filed, io),
-    verify: (pr, uncertain) => verifyUncertain(pr, uncertain),
+    verify: (pr, uncertain, _io, neverRan) => verifyUncertain(pr, uncertain, neverRan),
+    settleCall: (n, lane) => `actions.prs.settleEffect({ pr: ${n}, lane: '${lane}', outcome: 'never-ran' })`,
     onStuck: stuckToLead(STATION, stuckPr),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
@@ -1540,19 +1541,20 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const verifyManual = async (n: number, id: string, lane: LaneName): Promise<Verified> => {
+  const verifyManual = async (n: number, id: string, lane: LaneName, neverRan: () => Promise<boolean>): Promise<Verified> => {
     if (handoffClaimsOf(core.memoryOf(n)).some((claim) => manualEffectKey(claim.effectId) === id)) return "unknown"
-    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub.`)
+    if (await neverRan()) return "absent"
+    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub. Settle it with actions.prs.settleEffect({ pr: ${n}, lane: '${lane}', outcome: 'never-ran' }) or the Settle press on its row.`)
   }
-  const verifyReport = async (n: number, id: string, claim: Uncertain<LaneName>["effect"]): Promise<Verified> => {
+  const verifyReport = async (n: number, id: string, claim: Uncertain<LaneName>["effect"], neverRan: () => Promise<boolean>): Promise<Verified> => {
     const session = core.memoryOf(n).sessions[claim.lane]
     const pending = session === undefined || claim.kind !== "report" || session.id !== claim.sessionId ? null : await io.reports.peek?.(session)
-    if (pending?.id === id) return "absent"
-    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled.`)
+    if (pending?.id === id || await neverRan()) return "absent"
+    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled. Settle it with actions.prs.settleEffect({ pr: ${n}, lane: '${claim.lane}', outcome: 'never-ran' }) or the Settle press on its row.`)
   }
-  const verifyUncertain = async (pr: PullRequest, uncertain: Uncertain<LaneName>): Promise<Verified> => {
+  const verifyUncertain = async (pr: PullRequest, uncertain: Uncertain<LaneName>, neverRan: () => Promise<boolean>): Promise<Verified> => {
     const n = pr.gh.number
-    if (uncertain.effect.lane !== "review") return uncertain.effect.kind === "manual" ? verifyManual(n, uncertain.id, uncertain.effect.lane) : verifyReport(n, uncertain.id, uncertain.effect)
+    if (uncertain.effect.lane !== "review") return uncertain.effect.kind === "manual" ? verifyManual(n, uncertain.id, uncertain.effect.lane, neverRan) : verifyReport(n, uncertain.id, uncertain.effect, neverRan)
     if (uncertainReview(n)?.key !== uncertain.id || core.restingUntil() !== null) return "unknown"
     freshRead ??= readAllPages()
     const facts = await freshRead.catch((error: unknown) => { if (error instanceof Resting) return null; throw new Error(`Tend could not read GitHub to check the interrupted post: ${messageOf(error)}`) })
@@ -1909,6 +1911,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     squash,
     adopt,
     toWorkers,
+    settleEffect: (n: number, lane: string, settling: Settling) => core.settleEffect(n, lane, settling),
     refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,
   }

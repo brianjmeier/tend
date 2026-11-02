@@ -59,6 +59,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   const refusalsBySubject = new Map<string, Error>()
   let afterSettleError: Error | null = null
   let verdict: Verified = "unknown"
+  let startsAreChecked = false
   let checks = 0
   const handedOn: string[] = []
   let handOffRefusal: Error | null = null
@@ -156,6 +157,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     io, source, lanes: identityLane ? [lane, identity] : [lane], switches: ["working"] as const,
     state: { name: "test", version: 5, keyOf: String },
     ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },
+    settleCall: (key, lane) => `actions.test.settleEffect({ id: '${key}', lane: '${lane}', outcome: 'never-ran' })`,
     settle: async (subject, report, filed): Promise<Outcome<null, Name>> => {
       settling?.()
       settling = null
@@ -181,10 +183,10 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     pace: { afterAct },
     keepsConversations,
     afterSettle: async () => { followUps += 1; if (afterSettleError !== null) throw afterSettleError },
-    verify: async () => {
+    verify: async (_subject, _uncertain, _io, neverRan) => {
       checks += 1
       if (verifyRefusal !== null) throw verifyRefusal
-      return verdict
+      return startsAreChecked && await neverRan() ? "absent" : verdict
     },
     onStuck: async (subject, trouble) => {
       if (handOffRefusal !== null) throw handOffRefusal
@@ -221,6 +223,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     refuseStops: (why: string | null) => { stopRefusal = why },
     stops: () => stops,
     verifyAs: (next: Verified) => { verdict = next },
+    checkStarts: () => { startsAreChecked = true },
     checks: () => checks,
     handedOn: () => [...handedOn],
     refuseHandOff: (error: Error | null) => { handOffRefusal = error },
@@ -985,8 +988,8 @@ describe("lane runtime commits and assignments", () => {
     expect(store.memoryOf("one").actionError).toContain("next pass")
     await store.write("one", { ...store.memoryOf("one"), actionError: null })
     expect(store.memoryOf("one").actionError).toContain("next pass")
-    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("reconciliation")
-    await expect(store.actions.press("one", "fix", { text: "Try A again", by: "user" })).rejects.toThrow("reconciliation")
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("Tend can't tell whether it ran")
+    await expect(store.actions.press("one", "fix", { text: "Try A again", by: "user" })).rejects.toThrow("Tend can't tell whether it ran")
     expect(setup.starts()).toBe(2)
     const b = store.read().engine.assignments.find(({ route }) => route === "two:fix")!
     setup.report({ kind: "done", assignmentId: b.id }, "b-report", "worker-two")
@@ -1069,7 +1072,7 @@ describe("lane runtime commits and assignments", () => {
     const restarted = setup.create()
     await restarted.load()
     await restarted.refresh()
-    await expect(restarted.perform("one", "fix", setup.lane.work)).rejects.toThrow("reconciliation")
+    await expect(restarted.perform("one", "fix", setup.lane.work)).rejects.toThrow("Tend can't tell whether it ran")
     expect(restarted.memoryOf("one").uncertainEffects.interrupted).toMatchObject({ status: "committed" })
     expect(setup.effects()).toBe(0)
   })
@@ -1604,7 +1607,7 @@ describe("lane runtime commits and assignments", () => {
     const [effectId] = Object.keys(store.memoryOf("one").uncertainEffects).map((key) => key.slice("manual:".length))
     const assignment = store.read().engine.assignments[0]!
     expect(store.memoryOf("one").reserved.fix).toBe(assignment.id)
-    await expect(store.actions.press("one", "fix", { text: "Try again", by: "user" })).rejects.toThrow("reconciliation")
+    await expect(store.actions.press("one", "fix", { text: "Try again", by: "user" })).rejects.toThrow("Tend can't tell whether it ran")
     await store.retract("one", "fix", effectId!)
     expect(store.memoryOf("one").uncertainEffects).toEqual({})
     expect(store.memoryOf("one").reserved.fix).toBeUndefined()
@@ -2226,4 +2229,131 @@ test("a refusal before the first read says nothing was queued and when the next 
   const now = Date.parse("2026-10-20T19:05:00Z")
   expect(seededRefusal(now + 9 * 60_000 + 1, now)).toBe("Refused, nothing was queued: this board has not read its source since Tend restarted. Its next read is due at 19:14 UTC (in 10 min); ask again after it.")
   expect(seededRefusal(null, now)).toBe("Refused, nothing was queued: this board has not read its source since Tend restarted. Its next read is due within a minute; ask again after it.")
+})
+
+describe("a cut-off write is settled by Tend when it can tell, and by the person or a lead when it cannot", () => {
+  const interrupted = async (setup: ReturnType<typeof fixture>) => {
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.effect("one", "fix", { ...noted("head-a", "complete"), run: async () => { throw new Error("response lost") } })).rejects.toThrow("response lost")
+    const [key] = Object.keys(store.memoryOf("one").uncertainEffects)
+    return { store, key: key! }
+  }
+  const committedReport = async (setup: ReturnType<typeof fixture>, claimedAt: number | null = null) => {
+    const { assignment } = await start(setup)
+    const persisted = JSON.parse(setup.file()!) as { memories: Record<string, Record<string, unknown>> }
+    persisted.memories.one!.uncertainEffects = { interrupted: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: assignment.id, status: "committed", ...(claimedAt === null ? {} : { claimedAt }) } }
+    setup.seedFile(JSON.stringify(persisted))
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    return restarted
+  }
+
+  test("a start no session holds, at an unchanged head, is settled as never ran on the next pass, and the next call starts a worker", async () => {
+    const setup = fixture()
+    setup.checkStarts()
+    const { store } = await interrupted(setup)
+    setup.setRoster([])
+    await store.tick()
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    await store.perform("one", "fix", setup.lane.work)
+    expect(setup.starts()).toBe(1)
+  })
+
+  test("a start still held by a session, or at a moved head, stays for the check to decide", async () => {
+    const held = fixture()
+    held.checkStarts()
+    const { store, key } = await interrupted(held)
+    await held.create().load()
+    const assignmentId = store.read().engine.assignments[0]!.id
+    await store.update("one", (memory) => ({ ...memory, lastAssignments: { worker: { lane: "fix", assignmentId, head: "head-a" } } }))
+    held.setRoster([session("worker")])
+    await store.tick()
+    expect(store.memoryOf("one").uncertainEffects[key]).toMatchObject({ status: "uncertain" })
+
+    const moved = fixture()
+    moved.checkStarts()
+    const second = await interrupted(moved)
+    moved.setRoster([])
+    moved.setFacts([{ id: "one", scope: "head-b", ids: ["A"] }])
+    await second.store.refresh()
+    await second.store.tick()
+    expect(second.store.memoryOf("one").uncertainEffects[second.key]).toMatchObject({ status: "uncertain" })
+  })
+
+  test("a write the check can verify still settles on its own", async () => {
+    const setup = fixture()
+    const { store } = await interrupted(setup)
+    setup.setRoster([session("worker")])
+    setup.verifyAs("absent")
+    await store.tick()
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+  })
+
+  test("the refusal names the settle action and the press, with the claim and its age", async () => {
+    const setup = fixture()
+    const { store, key } = await interrupted(setup)
+    setup.now(100 + 12 * 60_000)
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow(`one's last fix write was cut off and Tend can't tell whether it ran (claim ${key}, 12 min old). Settle it with actions.test.settleEffect({ id: 'one', lane: 'fix', outcome: 'never-ran' }) or the Settle press on its row.`)
+  })
+
+  test("never-ran drops the claim and lets the lane start again; the settler and reason are recorded", async () => {
+    const setup = fixture()
+    const { store } = await interrupted(setup)
+    const says = await store.settleEffect("one", "fix", { outcome: "never-ran", by: "sage-yak on Brian's word", reason: "the devbox froze before the start" })
+    expect(says).toBe("one's fix write is settled: it never ran, so the lane may start again.")
+    expect(setup.warnings()).toContain("sage-yak on Brian's word settled one's fix write: it never ran. Reason: the devbox froze before the start")
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    await store.perform("one", "fix", setup.lane.work)
+    expect(setup.starts()).toBe(1)
+  })
+
+  test("ran accepts the claim without running it again", async () => {
+    const setup = fixture()
+    const { store, key } = await interrupted(setup)
+    const assignment = store.read().engine.assignments[0]!
+    expect(await store.settleEffect("one", "fix", { outcome: "ran", by: "Brian", reason: "I saw it land" })).toBe("one's fix write is settled: it ran.")
+    expect(store.memoryOf("one").uncertainEffects[key]).toMatchObject({ status: "resolved" })
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("assigned")
+  })
+
+  test("a report cut off mid-settle: never-ran settles it again, ran acknowledges it without settling", async () => {
+    const retried = fixture()
+    const again = await committedReport(retried)
+    const assignmentId = again.read().engine.assignments.at(-1)!.id
+    retried.report({ kind: "done", assignmentId }, "interrupted")
+    await again.settleEffect("one", "fix", { outcome: "never-ran", by: "Brian", reason: "it did not post" })
+    await again.tick()
+    expect(retried.effects()).toBe(1)
+
+    const accepted = fixture()
+    const kept = await committedReport(accepted)
+    accepted.report({ kind: "done", assignmentId: kept.read().engine.assignments.at(-1)!.id }, "interrupted")
+    await kept.settleEffect("one", "fix", { outcome: "ran", by: "Brian", reason: "it posted" })
+    await kept.tick()
+    expect(accepted.effects()).toBe(0)
+    expect(accepted.pendingReportIds()).toEqual([])
+    expect(kept.memoryOf("one").uncertainEffects).toEqual({})
+  })
+
+  test("there is nothing to settle on a lane with no cut-off write", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.settleEffect("one", "fix", { outcome: "never-ran", by: "Brian", reason: "checking" })).rejects.toThrow("one has no cut-off fix write to settle.")
+  })
+
+  test("a cut-off write nobody holds for over 30 minutes reaches the lead once, naming the way to settle it", async () => {
+    const setup = fixture()
+    const store = await committedReport(setup, 100)
+    setup.setRoster([])
+    await store.tick()
+    expect(setup.handedOn()).toEqual([])
+    setup.now(100 + 31 * 60_000)
+    await store.tick()
+    await store.tick()
+    expect(setup.handedOn()).toHaveLength(1)
+    expect(setup.handedOn()[0]).toContain("actions.test.settleEffect({ id: 'one', lane: 'fix', outcome: 'never-ran' })")
+  })
 })

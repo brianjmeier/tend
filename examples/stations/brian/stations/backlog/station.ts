@@ -4,7 +4,8 @@ import { dirname, join } from "node:path"
 
 import { isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, inspectInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, inspectInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, settleEffectInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import type { SettleOutcome } from "./lib/lanes/store"
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -83,6 +84,7 @@ const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   spec: "Spec a ticket",
   start: "Start a builder on a ticket",
+  settleEffect: "Settle a write Tend lost track of",
   open: "Tell the builder to open its PR",
   post: "Post what waits on a ticket",
   newTicket: "New ticket…",
@@ -714,6 +716,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Start this ticket: Workers is asked for a builder on the next tick. A ticket in Next or Later moves to In progress first.",
         input: wordsInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.start(input.id, saidOf(input.instruction ?? null, speakerOf(ctx.caller)))),
+      },
+      settleEffect: {
+        description: "Settle a write on this ticket that was cut off before Tend recorded whether it ran. never-ran lets the lane start again; ran accepts it and does not run it again. Example: actions.backlog.settleEffect({ id: 'THE-4335', lane: 'start', outcome: 'never-ran', reason: 'the status never changed in Linear' }).",
+        input: settleEffectInput, access: "user", delegable: true,
+        run: press<InferActionInput<typeof settleEffectInput>>((standing, input, ctx) => standing.actions.settleEffect(input.id, input.lane, { outcome: input.outcome as SettleOutcome, by: ctx.caller.kind === "agent" ? `${ctx.caller.callsign} on Brian's word` : "Brian", reason: input.reason })),
       },
       open: {
         description: "Open the pull request the builder holds: it is told to open it, and files done.",

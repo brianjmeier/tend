@@ -60,6 +60,7 @@ import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "./lib/merge-rules";
 import { writeActionsOf } from "./write-actions";
+import { SETTLE_OUTCOMES, type SettleOutcome } from "./lib/lanes/store";
 import { repliesAs } from "./reply-outcome";
 import { progressInput, REVIEW_STEPS } from "./run-comment";
 
@@ -109,6 +110,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	ruleMet: "Record that a merge rule is met at this head",
 	decideLease: "Decide who holds a contested pull request lease",
 	reassignLease: "Give a pull request's lease to a session or to Pull Requests",
+	settleEffect: "Settle a write Tend lost track of",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
@@ -286,6 +288,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const reviewerRuleInput = {
 		logins: { type: "array", items: "string", description: "The GitHub logins to request as reviewers, such as [\"tarun\"]." },
 		project: { type: "string", optional: true, description: "A Linear project id from Backlog's index: only PRs filed under it. Leave out for all your PRs." },
+	} as const;
+	const settleEffectInput = {
+		...prInput,
+		lane: { type: "string", description: "The lane whose write was cut off, as the refusal names it: fix, self-review, review…" },
+		outcome: { type: "string", enum: [...SETTLE_OUTCOMES], description: "never-ran: it did not happen, so the lane may start again. ran: it happened, so Tend accepts it and does not run it again." },
+		reason: { type: "string", description: "Why you know, in a sentence kept with the settlement." },
 	} as const;
 	const reassignLeaseInput = { ...prInput, to: { type: "string", description: "The session id to give the lease to, or prs for Pull Requests." } } as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
@@ -660,6 +668,16 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: reassignLeaseInput, access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof reassignLeaseInput>, ctx: ActionProps) =>
 					handed<InferActionInput<typeof reassignLeaseInput>>(asHand, (standing, pressed, hand) => standing.leases.reassign(pressed.pr, actorOf(ctx.caller, hand), pressed.to))(tend, input, ctx),
+			},
+			settleEffect: {
+				description: "Settle a write on this pull request that was cut off before Tend recorded whether it ran, such as a worker start lost to a crash. never-ran lets the lane start again; ran accepts it and does not run it again. Brian's press; a lead makes it only on his word. Example: actions.prs.settleEffect({ pr: 3902, lane: 'fix', outcome: 'never-ran', reason: 'the start crashed before a session existed' }).",
+				input: settleEffectInput, access: "user", delegable: true,
+				run: (tend, input: InferActionInput<typeof settleEffectInput>, ctx: ActionProps) =>
+					handed<InferActionInput<typeof settleEffectInput>>(asHand, (standing, pressed, hand) => {
+						if (hand.kind !== "user") throw new Error("Settling a cut-off write is Brian's call: a lead makes it only on his word.");
+						const by = ctx.caller.kind === "agent" ? `${ctx.caller.callsign} on Brian's word` : "Brian";
+						return standing.actions.settleEffect(pressed.pr, pressed.lane, { outcome: pressed.outcome as SettleOutcome, by, reason: pressed.reason });
+					})(tend, input, ctx),
 			},
 			decideLease: {
 				description: "Settle a contested pull request lease, as the project's lock keeper or as Brian: grant it to an asker, transfer it to another session, or deny the asks.",

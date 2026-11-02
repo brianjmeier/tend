@@ -121,7 +121,7 @@ describe("today's file", () => {
       sessions: { fix: session("worker") },
       bindings: { fix: { sessionId: "worker", assignmentId: begun.assignment.id, phase: "running" } },
       uncertainEffects: {
-        report: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id, status: "acknowledging" },
+        report: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id, status: "acknowledging", claimedAt: 40 },
       },
     }
     const text = encodeState(5, new Map([[1, memory]]), { fixing: "on", reviewing: "off" }, begun.state)
@@ -132,7 +132,7 @@ describe("today's file", () => {
     const ambiguous: Memory<null, Lane> = {
       ...memory,
       uncertainEffects: {
-        report: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id, status: "committed" },
+        report: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id, status: "committed", claimedAt: null },
       },
     }
     const committedText = encodeState(5, new Map([[1, ambiguous]]), { fixing: "on", reviewing: "off" }, begun.state)

@@ -4,6 +4,7 @@ import { createIntents } from "tend/kit";
 
 import { asDrawn, controlOf, projectionOf, rowKey } from "./intents";
 import { placed, VERB, type Decision, type Row } from "./view";
+import { hoverVerbsOf } from "./verbs";
 
 const row = (overrides: Partial<Row> = {}): Row => ({
 	number: 42,
@@ -50,6 +51,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	session: null,
 	instruction: null,
 	canSendToWorkers: false,
+	settleLanes: [],
 	departure: null,
 	whyNot: { fix: ["not yours"], review: [] },
 	why: [],
@@ -397,3 +399,12 @@ describe("optimistic PR work", () => {
 		});
 	});
 });
+
+test("a row whose last fix write was cut off offers both Settle presses, carrying the person's reason", () => {
+	const settles = hoverVerbsOf(row({ number: 3902, settleLanes: ["fix"] })).filter((verb) => verb.action === "settleEffect")
+	expect(settles.map((verb) => [verb.label, verb.input])).toEqual([
+		["Settle fix: it never ran", { pr: 3902, lane: "fix", outcome: "never-ran", reason: "Brian settled it from the PRs page." }],
+		["Settle fix: it ran", { pr: 3902, lane: "fix", outcome: "ran", reason: "Brian settled it from the PRs page." }],
+	])
+	expect(hoverVerbsOf(row({ number: 3902 })).some((verb) => verb.action === "settleEffect")).toBe(false)
+})

@@ -25,7 +25,7 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with and wears no shared leads ref, and holds every PR press and the three reads, never a worker's report or babysit", () => {
 		expect(prsLead("prs", WATCH, NO_MONITORS).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
-		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mergeRules", "mute", "overview", "post", "push", "reassignLease", "rebase", "refile", "refresh", "resolveCodeRabbit", "review", "reviewing", "ruleMet", "send", "set-draft", "setReviewerRule", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
+		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mergeRules", "mute", "overview", "post", "push", "reassignLease", "rebase", "refile", "refresh", "resolveCodeRabbit", "review", "reviewing", "ruleMet", "send", "set-draft", "setReviewerRule", "settleEffect", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
 		expect(prsLead("prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});
 

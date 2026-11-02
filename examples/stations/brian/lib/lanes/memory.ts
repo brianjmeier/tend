@@ -40,8 +40,8 @@ export type LastAssignment<L extends string = string> = { lane: L; assignmentId:
 export type HeldBinding = { sessionId: string; assignmentId: string; phase: "ready" | "drafted" }
 export type EffectIntent = { readonly kind: string; readonly payload: string }
 export type UncertainEffect<L extends string> =
-  | { kind: "report"; lane: L; sessionId: string; assignmentId: string | null; status: "processing" | "committed" | "uncertain" | "acknowledging" }
-  | { kind: "manual"; lane: L; assignmentId: string; created: boolean; status: "uncertain" | "resolved"; intent: EffectIntent | null }
+  | { kind: "report"; lane: L; sessionId: string; assignmentId: string | null; status: "processing" | "committed" | "uncertain" | "acknowledging"; claimedAt: number | null }
+  | { kind: "manual"; lane: L; assignmentId: string; created: boolean; status: "uncertain" | "resolved"; intent: EffectIntent | null; claimedAt: number | null }
 
 export const isUnresolvedEffect = <L extends string>(effect: UncertainEffect<L>): boolean => effect.status === "uncertain" || (effect.kind === "report" && (effect.status === "processing" || effect.status === "committed"))
 
@@ -359,6 +359,7 @@ const uncertainIn = (value: unknown): value is UncertainEffect<string> => {
   if (typeof value !== "object" || value === null) return false
   const claim = value as Record<string, unknown>
   if (typeof claim.lane !== "string" || claim.lane.length === 0 || typeof claim.assignmentId !== "string" && claim.assignmentId !== null) return false
+  if (claim.claimedAt !== undefined && claim.claimedAt !== null && typeof claim.claimedAt !== "number") return false
   if (claim.kind === "manual") {
     if (claim.status !== "uncertain" && claim.status !== "resolved") return false
     const intent = claim.intent
@@ -376,6 +377,7 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
+  memory.uncertainEffects = Object.fromEntries(Object.entries(memory.uncertainEffects).map(([id, claim]) => [id, { ...claim, claimedAt: claim.claimedAt ?? null }]))
   if (!Array.isArray(memory.unledgered) || !memory.unledgered.every((record) => isRecord(record) && typeof record.lane === "string" && typeof record.stamp === "string")) throw new Error("Invalid unledgered landings")
   if (!isRecord(memory.lastAssignments) || !Object.values(memory.lastAssignments).every((last) => isRecord(last) && typeof last.lane === "string" && typeof last.assignmentId === "string" && typeof last.head === "string")) throw new Error("Invalid last assignments")
   if (!Array.isArray(memory.unstopped) || !memory.unstopped.every((session) => isRecord(session) && typeof session.id === "string")) throw new Error("Invalid sessions still to stop")

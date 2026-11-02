@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
-import { ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -31,8 +31,18 @@ export const seededRefusal = (nextReadAt: number | null, now: number): string =>
 }
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
 export class UncertainEffect extends Error {
-  constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
+  constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string, why: string) { super(why) }
 }
+export type SettleOutcome = "never-ran" | "ran"
+export const SETTLE_OUTCOMES: readonly SettleOutcome[] = ["never-ran", "ran"]
+export type Settling = { outcome: SettleOutcome; by: string; reason: string }
+const UNHELD_LINE_MS = 30 * 60_000
+const ageWords = (claimedAt: number | null, now: number): string => {
+  if (claimedAt === null) return "from before Tend kept claim times"
+  const minutes = Math.max(0, Math.floor((now - claimedAt) / 60_000))
+  return minutes < 120 ? `${minutes} min old` : `${Math.floor(minutes / 60)} h old`
+}
+const claimNoun = (claim: UncertainClaim<string>): string => (claim.kind === "report" ? "report" : "write")
 export class SettlementNotApplied extends Error {}
 export class CannotRetry extends Refusal {}
 const CANNOT_RETRY_ADVICE = "Retrying cannot fix it."
@@ -106,7 +116,8 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   handoff?: Handoff<S, L>
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L, C>, io: Io) => Promise<void>
   afterSettle?: (key: K, lane: L, outcome: Outcome<D, L, C>) => Promise<void>
-  verify?: (subject: S, uncertain: Uncertain<L>, io: Io) => Promise<Verified>
+  verify?: (subject: S, uncertain: Uncertain<L>, io: Io, neverRan: () => Promise<boolean>) => Promise<Verified>
+  settleCall: (key: K, lane: L) => string
   onStuck?: (subject: S | null, trouble: Trouble<L>, io: Io) => Promise<void>
   keepsConversations?: boolean
   watch: PassWatch
@@ -173,6 +184,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const activeReportSettlements = new Set<string>()
   const unresolvedEffect = (memory: Memory<D, L, C>): string | null => Object.entries(memory.uncertainEffects).find(([id, effect]) =>
     isUnresolvedEffect(effect) && !(effect.kind === "report" && effect.status === "committed" && activeReportSettlements.has(id)))?.[0] ?? null
+  const settleWords = (key: K, lane: L) => `Settle it with ${spec.settleCall(key, lane)} or the Settle press on its row.`
+  const refusalOf = (key: K, memory: Memory<D, L, C>, envelopeId: string): string => {
+    const claim = memory.uncertainEffects[envelopeId]
+    if (claim === undefined) return `${source.label(key)} has a cut-off write Tend can't find (claim ${envelopeId}).`
+    return `${source.label(key)}'s last ${claim.lane} ${claimNoun(claim)} was cut off and Tend can't tell whether it ran (claim ${envelopeId}, ${ageWords(claim.claimedAt, io.now())}). ${settleWords(key, claim.lane)}`
+  }
+  const uncertainIn = (key: K, laneName: L, memory: Memory<D, L, C>, envelopeId: string) => new UncertainEffect(key, laneName, envelopeId, refusalOf(key, memory, envelopeId))
   const sameIntent = (recorded: EffectIntent | null, expected: EffectIntent): boolean => recorded !== null && recorded.kind === expected.kind && recorded.payload === expected.payload
   const resumable = (memory: Memory<D, L, C>, lane: L, engine: Ledger): Assignment | null => {
     const session = memory.sessions[lane]
@@ -556,7 +574,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           return effect?.kind === "report" ? [{ owner, effect }] : []
         })[0]
         if (claimed?.owner === key && claimed.effect.status === "acknowledging" && claimed.effect.lane === lane && claimed.effect.sessionId === session.id) return ackOnly
-        if (claimed !== undefined) throw new UncertainEffect(claimed.owner, claimed.effect.lane, envelopeId)
+        if (claimed !== undefined) throw uncertainIn(claimed.owner, claimed.effect.lane, memoryOf(claimed.owner), envelopeId)
       }
       const standing = subjectOf(key)
       if (standing === undefined) return null
@@ -578,7 +596,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           if (assignment !== null) execution = { kind: "assignment", assignment }
         }
       }
-      if (envelopeId !== null) await update(key, (memory) => ({ ...memory, uncertainEffects: { ...memory.uncertainEffects, [envelopeId]: { kind: "report", lane, sessionId: session.id, assignmentId: assignment?.id ?? null, status: "processing" } } }))
+      if (envelopeId !== null) await update(key, (memory) => ({ ...memory, uncertainEffects: { ...memory.uncertainEffects, [envelopeId]: { kind: "report", lane, sessionId: session.id, assignmentId: assignment?.id ?? null, status: "processing", claimedAt: io.now() } } }))
       let settled: Outcome<D, L, C>
       try { settled = await spec.settle(standing, report, { lane, session, execution }, io) }
       catch (error) {
@@ -900,7 +918,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
         const memory = memoryIn(current, key)
         const uncertain = unresolvedEffect(memory)
-        if (uncertain !== null) throw new UncertainEffect(key, laneName, uncertain)
+        if (uncertain !== null) throw uncertainIn(key, laneName, memory, uncertain)
         if (spec.accounting.kind === "identity") return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
         const pending = standingAssignment(current.engine, memory.reserved[laneName]) ?? resumable(memory, laneName, current.engine)
         if (pending !== null) return { next: current, result: { subject, execution: { kind: "assignment", assignment: pending } as Execution } }
@@ -969,9 +987,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
     const { memory, engine, assignment, created } = effectAssignment(subject, memoryIn(current, key), current.engine, lane, work)
     const uncertain = unresolvedEffect(memory)
-    if (uncertain !== null) throw new UncertainEffect(key, lane, uncertain)
+    if (uncertain !== null) throw uncertainIn(key, lane, memory, uncertain)
     const effectId = `${String(key)}:${lane}:${assignment.id}:${Object.values(memory.uncertainEffects).filter((claim) => claim.kind === "manual").length + 1}`
-    const claim = { kind: "manual" as const, lane, assignmentId: assignment.id, created, status: "uncertain" as const, intent: work.intent(effectId) }
+    const claim = { kind: "manual" as const, lane, assignmentId: assignment.id, created, status: "uncertain" as const, intent: work.intent(effectId), claimedAt: io.now() }
     const claimed = { ...memory, uncertainEffects: { ...memory.uncertainEffects, [manualEffectKey(effectId)]: claim } }
     return { next: withSubjectMemory({ ...current, engine }, key, claimed), result: effectId }
   }
@@ -1142,29 +1160,81 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const uncertainOf = (memory: Memory<D, L, C>): Uncertain<L>[] =>
     Object.entries(memory.uncertainEffects).filter(([, effect]) => effect.status === "uncertain").map(([id, effect]) => ({ id, effect }))
+  const holdersOf = (memory: Memory<D, L, C>, claim: UncertainClaim<L>): string[] => [
+    ...(claim.kind === "report" ? [claim.sessionId] : []),
+    ...Object.entries(memory.lastAssignments).filter(([, last]) => last.assignmentId === claim.assignmentId).map(([sessionId]) => sessionId),
+    ...[...Object.values<ExecutionBinding | undefined>(memory.bindings), ...Object.values<HeldBinding | undefined>(memory.heldBindings)].flatMap((bound) => (bound !== undefined && bound.assignmentId === claim.assignmentId ? [bound.sessionId] : [])),
+  ]
+  const isHeld = (memory: Memory<D, L, C>, claim: UncertainClaim<L>, roster: readonly Session[]): boolean => {
+    const holders = holdersOf(memory, claim)
+    return roster.some((session) => holders.includes(session.id))
+  }
+  const headOf = (memory: Memory<D, L, C>, claim: UncertainClaim<L>): Stamp | null => {
+    const assignment = claim.assignmentId === null ? undefined : state.engine.assignments.find((entry) => entry.id === claim.assignmentId)
+    if (assignment !== undefined) return assignment.scope
+    return claim.kind === "report" ? memory.lastAssignments[claim.sessionId]?.head ?? null : null
+  }
+  const hasNeverRun = async (subject: S, claim: UncertainClaim<L>): Promise<boolean> => {
+    const memory = memoryOf(source.keyOf(subject))
+    if (restingUntil() !== null || headOf(memory, claim) !== source.stampOf(subject)) return false
+    return !isHeld(memory, claim, await io.roster())
+  }
   const verifyEffect = async (subject: S, uncertain: Uncertain<L>): Promise<void> => {
     const key = source.keyOf(subject)
     const { id, effect: claim } = uncertain
-    const verdict = spec.verify === undefined ? "unknown" : await spec.verify(subject, uncertain, io)
+    const verdict = spec.verify === undefined ? "unknown" : await spec.verify(subject, uncertain, io, () => hasNeverRun(subject, claim))
     if (!isUnsettled(key, id)) return
     if (verdict === "unknown") {
       const cause = memoryOf(key).troubles.find((trouble) => trouble.kind !== "effect" && trouble.lane === claim.lane)
       const began = cause === undefined ? "" : ` after ${cause.why}`
-      throw new Error(`Tend cannot tell whether ${source.label(key)}'s ${claim.lane} ${claim.kind === "report" ? "report" : "write"} reached its source${began}; it checks again.`)
+      throw new Error(`Tend cannot tell whether ${source.label(key)}'s ${claim.lane} ${claimNoun(claim)} reached its source${began}; it checks again. ${settleWords(key, claim.lane)}`)
     }
     if (claim.kind === "manual") await retract(key, claim.lane, manualEffectId(id))
     else await reconcileReport(key, claim.lane, id, { kind: "retry-if-uncertain" })
     await update(key, (memory) => (memory.actionError === UNCERTAIN_WORD && unresolvedEffect(memory) === null ? { ...memory, actionError: null } : memory))
   }
+  const unresolvedOf = (memory: Memory<D, L, C>): Uncertain<L>[] =>
+    Object.entries(memory.uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect)).map(([id, effect]) => ({ id, effect }))
+  const lineUnheld = async (subject: S): Promise<void> => {
+    const key = source.keyOf(subject)
+    const memory = memoryOf(key)
+    const stale = unresolvedOf(memory).filter(({ effect }) => effect.status !== "uncertain" && (effect.claimedAt === null || io.now() - effect.claimedAt > UNHELD_LINE_MS) && troubleOf(memory, "effect", effect.lane) === undefined)
+    if (stale.length === 0) return
+    const roster = await io.roster()
+    for (const { id, effect } of stale.filter((each) => !isHeld(memory, each.effect, roster))) await noteTrouble(key, { kind: "effect", lane: effect.lane, why: refusalOf(key, memory, id), retryable: false })
+  }
   const verifyEffects = async () => {
     for (const subject of state.subjects) {
       const key = source.keyOf(subject)
-      const uncertain = uncertainOf(memoryOf(key))
-      const settled = memoryOf(key).troubles.filter((trouble) => trouble.kind === "effect" && !uncertain.some((each) => each.effect.lane === trouble.lane))
+      const unresolved = unresolvedOf(memoryOf(key))
+      const settled = memoryOf(key).troubles.filter((trouble) => trouble.kind === "effect" && !unresolved.some((each) => each.effect.lane === trouble.lane))
       for (const trouble of settled) await clearTrouble(key, "effect", trouble.lane)
-      const checked = inFlight.has(key) ? [] : uncertain
+      const checked = inFlight.has(key) ? [] : uncertainOf(memoryOf(key))
       for (const each of checked) await guarded(key, "effect", each.effect.lane, () => verifyEffect(subject, each), "clears")
+      if (!inFlight.has(key)) await lineUnheld(subject)
     }
+  }
+
+  const settleEffect = async (key: K, lane: string, settling: Settling): Promise<string> => {
+    const claims = unresolvedOf(memoryOf(key)).filter(({ effect }) => effect.lane === lane)
+    const label = source.label(key)
+    if (claims.length === 0) throw new Refusal(`${label} has no cut-off ${lane} write to settle.`)
+    const noun = claimNoun(claims[0]!.effect)
+    for (const { id, effect } of claims) {
+      if (settling.outcome === "never-ran" && effect.kind === "manual") await retract(key, effect.lane, manualEffectId(id))
+      else if (settling.outcome === "never-ran") await reconcileReport(key, effect.lane, id, { kind: "retry" })
+      else if (effect.kind === "manual") await update(key, (memory) => ({ ...memory, uncertainEffects: { ...memory.uncertainEffects, [id]: { ...effect, status: "resolved" } } }))
+      else {
+        await update(key, (memory) => ({ ...memory, uncertainEffects: { ...memory.uncertainEffects, [id]: { ...effect, status: "acknowledging" } } }))
+        await acknowledgeReport(key, effect.lane, effect.sessionId, id, true)
+      }
+    }
+    await update(key, (memory) => (memory.actionError === UNCERTAIN_WORD && unresolvedEffect(memory) === null ? { ...memory, actionError: null } : memory))
+    await clearTrouble(key, "effect", claims[0]!.effect.lane)
+    const ran = settling.outcome === "ran" ? "it ran" : "it never ran"
+    io.warn(`${settling.by} settled ${label}'s ${lane} ${noun}: ${ran}. Reason: ${settling.reason}`)
+    quicken()
+    return settling.outcome === "ran" ? `${label}'s ${lane} ${noun} is settled: it ran.` : `${label}'s ${lane} ${noun} is settled: it never ran, so the lane may start again.`
   }
 
   const isTroubleStanding = (memory: Memory<D, L, C>, stamp: Stamp, trouble: Trouble<L>): boolean => {
@@ -1275,7 +1345,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: true } | { kind: "waiting"; why: string }>((current) => {
       const memory = memoryIn(current, key)
       const uncertain = unresolvedEffect(memory)
-      if (uncertain !== null) throw new UncertainEffect(key, laneName, uncertain)
+      if (uncertain !== null) throw uncertainIn(key, laneName, memory, uncertain)
       const subject = subjectIn(current, key)
       const undoes = how.undoes === true ? laneName : null
       const wake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff)
@@ -1494,7 +1564,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, perform, effect, settle, retract,
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, perform, effect, settle, retract, settleEffect,
     step: (key: K, lane: L, work: () => Promise<void>, success: "clears" | "keeps") => guarded(key, "station", lane, work, success),
     fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: false }),
     clear: (key: K, lane: L) => clearTrouble(key, "station", lane),
