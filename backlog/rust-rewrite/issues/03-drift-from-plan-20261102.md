@@ -34,7 +34,8 @@ Tick each off here with its commit.
 - [ ] Direct `Cx::verdict` limited to a scarf that picks the verdict tool (`tend-runtime/src/host.rs:332`).
 
 ### 2. Stylesheet
-- [ ] Compile and load `tend-app/tailwind.css`, set `data-appearance`, load fonts, commit the design page's sprites.
+- [x] Compile and load `tend-app/tailwind.css`, set `data-appearance`, load fonts (96d2c4837).
+- [ ] Commit the design page's sprites. They are only in the artifact `EAW5MnpqBA9wCD6bz8WUKU` (with its `mini-*.png`, `tendy-quiet-teal.png`), whose files the artifact tools refuse to serve because others have written to it. Brian has to export them.
 
 ### 3. Screens, smallest first, a real-window screenshot for each
 - [ ] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out.
