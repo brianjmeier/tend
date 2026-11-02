@@ -950,6 +950,7 @@ pub struct Layout { pub windows: Vec<WindowLayout> }   pub struct WindowLayout {
 - Ports: `renderer/shell/PaneTree.tsx:224`, `kit/panes.tsx:14`, `renderer/app/DetachedBoardWindow.tsx:75` (rebuilt so every window is equal) · rows rebuild-windows
 - Manual lane checklist: Drag a tab to a second window and back; drag a split pane out into a new window; quit and relaunch with two windows, three tabs and a split, and every window, tab and split comes back where it was.
 - Must not migrate: A detached window that can hold only one tab; the tab strip snapping back to the active tab while scrolled (report 50)
+- On screen (R1, `desktop/open_windows.rs`): every layout window is a dioxus window drawn by the same root with its own daemon hold, as each TS window ran its own client; the layout and the dragged piece are shared through a `watch` channel; a window opens 120 points beside its opener at 960×720 (`besideThisWindow`); its close button drops it from the layout, quitting drops nothing; the palette's "New window" opens one on Home. Left: a window's frame is not kept; the launched window hides (A6) rather than closes when the layout drops it.
 
 #### A8 `home-regions` · core · M · wave 2
 
