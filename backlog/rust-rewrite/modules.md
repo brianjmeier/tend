@@ -1778,10 +1778,10 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 
 #### D27 `asks` · core · M · wave 3
 
-Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
+Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`. `answer_all` answers a Send's letter to one asker: it checks every ask and body first, answers them all in one change, and delivers them at once as one message, with no Undo window (the Send's drafts were the Undo).
 
 ```rust
-pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
+pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub async fn answer_all(&self, to: &Asker, answers: Vec<Answering>, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
 ```
 
 - `crates/tend-asks` · depends on D11, D5, D10

@@ -1064,3 +1064,16 @@ none missed.
 - D32's card lists D24 and D26 as dependencies; D32 needs neither at build time (K8's note).
 - A handed-off session is still never marked `StoppedByDaemon`, so mail meeting one before its
   relaunch is refused `Unreachable` (needs D11 to return a revive to `stopped_from`; K7 offered it).
+
+## Step 4 follow-up, item 1: D27 answers a Send's letter all at once (`Asks::answer_all`)
+
+K6's offer from K11's review. `answer_all(to: &Asker, answers: Vec<Answering>, by)` checks every
+ask (open, `to`'s, named once) and every body before it changes anything, answers them all under
+one lock with `undo_until == at`, and hands them to `to` at once: a session reads them as one
+message, a code Tendy's rules get each. `answer` and the post-Undo `send` share the same checks
+(`stamped`) and delivery (`hand`). Tests first:
+`answers_given_all_at_once_reach_their_asker_at_once_as_one_message_and_cannot_be_undone`,
+`answers_given_all_at_once_answer_none_when_one_ask_is_not_the_askers_open_one_or_one_body_does_not_fit`,
+`answers_given_all_at_once_to_a_code_tendy_reach_its_rules_at_once_each_its_own`. D27's card names
+`answer_all`. Gates (whole workspace): fmt, clippy, test (3035 passed, 0 failed, 12 ignored),
+boundaries, leaks, scarf-diff and edge-tests origin/main, traceability D27. All pass.
