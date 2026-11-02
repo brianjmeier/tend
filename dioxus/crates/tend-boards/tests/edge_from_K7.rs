@@ -124,6 +124,7 @@ impl Bench {
             program: None,
             credential: None,
             brief: Some(Brief::new("draw")),
+            skills: Vec::new(),
         };
         self.sessions.spawn(spec).await.unwrap()
     }

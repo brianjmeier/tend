@@ -41,6 +41,7 @@ fn wearing(scarf: &str, by: Hand, brief: Option<&str>) -> SpawnSpec {
         program: Some(ProgramName::parse("claude-code").unwrap()),
         credential: Some(Credential::Own),
         brief: brief.map(Brief::new),
+        skills: Vec::new(),
     }
 }
 

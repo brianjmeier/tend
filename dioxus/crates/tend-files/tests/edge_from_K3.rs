@@ -67,6 +67,7 @@ impl Bench {
             program: Some(ProgramName::parse("claude-code").unwrap()),
             credential: Some(Credential::Own),
             brief: None,
+            skills: Vec::new(),
         };
         let id = self.sessions.spawn(spec).await.unwrap();
         let at = self.dir.path().join("worktrees").join(id.as_str());

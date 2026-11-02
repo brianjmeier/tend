@@ -14,8 +14,8 @@ use tend_wire::next::{
     Answer, Answered, Answering, Ask, AskId, AskOption, Asker, AsksUndo, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done,
     Face, Fill, Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason,
     MachinesLinks, Mark, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal,
-    RefusalKind, RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject,
-    Template, TendyId, Thread, ThreadId, Until, View, Waits, WorkState, closest,
+    RefusalKind, RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsHoldings, SessionsStorage, Setting, SettingId, SettingsList, SkillName,
+    StorageLine, Subject, Template, TendyId, Thread, ThreadId, Until, View, Waits, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -83,6 +83,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<BoardsSaveFilter>();
     added.visit::<BoardsFilter>();
     added.visit::<AsksUndo>();
+    added.visit::<SessionsHoldings>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
 
@@ -95,7 +96,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("memory.configure", true),
             ("boards.saveFilter", true),
             ("boards.filter", true),
-            ("asks.undo", true)
+            ("asks.undo", true),
+            ("sessions.holdings", true)
         ]
     );
     let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();

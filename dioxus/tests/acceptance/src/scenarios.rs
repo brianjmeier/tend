@@ -85,13 +85,14 @@ fn end_frees_everything<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let person = d.client(0);
         let remote = Remote::parse("git@example.com:tend/refunds.git").unwrap_or_else(|error| panic!("{error}"));
         d.repo().serve(&remote);
+        steps::configure(&person, steps::BUILDER, "repository", remote.as_str()).await;
         let s = steps::spawn(&person, "builder").await;
         let clone = d.repo().ensure(&remote).await.unwrap_or_else(|error| panic!("{error:?}"));
         let worktrees = d.repo().worktrees(&clone).await.unwrap_or_else(|error| panic!("{error:?}"));
-        let (worktree, _) = worktrees.first().unwrap_or_else(|| panic!("{s} holds no worktree"));
+        let (worktree, branch) = worktrees.first().unwrap_or_else(|| panic!("{s} holds no worktree"));
         let unsent = d.repo().commit(worktree).unwrap_or_else(|error| panic!("{error:?}"));
         steps::end(&person, &s).await;
-        let archive = RefName::parse(&format!("refs/tend/archive/{s}")).unwrap_or_else(|error| panic!("{error}"));
+        let archive = RefName::parse(&format!("refs/tend/archive/{s}/{branch}")).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(d.repo().tip(&remote, &archive), Some(unsent), "unpushed work is archived before the worktree goes");
         assert_eq!(d.repo().worktrees(&clone).await.map(|left| left.len()), Ok(0), "the worktree is removed");
         assert!(d.world(0).processes.live().is_empty(), "the process group is killed");

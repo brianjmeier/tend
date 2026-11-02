@@ -71,6 +71,7 @@ impl Bench {
             program: Some(ProgramName::parse("claude-code").unwrap()),
             credential: Some(Credential::Own),
             brief: None,
+            skills: Vec::new(),
         };
         self.sessions.spawn(spec).await.unwrap()
     }
@@ -244,9 +245,9 @@ async fn a_given_file_is_copied_held_in_the_sessions_record_and_freed_when_it_en
 
     let given = bench.desk.give(&id, &made).await;
 
-    assert!(matches!(&given, Answer::Done(done) if done.fields().get("given").and_then(|v| v.as_str()) == Some("sheet.csv")), "{given:?}");
     let held = bench.given(&id);
     assert_eq!(held.iter().map(|g| (g.name.as_str(), g.bytes)).collect::<Vec<_>>(), vec![("sheet.csv", 8)]);
+    assert_eq!(given.as_ref(), Ok(&held[0]), "the answer is not the copy its record holds");
     assert!(held[0].path.starts_with(bench.path("given")), "{:?}", held[0].path);
     std::fs::write(&made, "changed after it was given").unwrap();
     assert_eq!(std::fs::read_to_string(&held[0].path).unwrap(), "hours,9\n");
@@ -273,13 +274,7 @@ async fn only_a_live_session_gives_a_file_and_never_a_folder_or_a_relative_path(
         bench.desk.give(&ended, &made).await,
     ];
 
-    let kinds: Vec<Option<RefusalKind>> = answers
-        .iter()
-        .map(|answer| match answer {
-            Answer::Refused(refusal) => Some(refusal.kind.clone()),
-            _ => None,
-        })
-        .collect();
+    let kinds: Vec<Option<RefusalKind>> = answers.iter().map(|answer| answer.as_ref().err().map(|refusal| refusal.kind.clone())).collect();
     assert_eq!(kinds, vec![Some(RefusalKind::Invalid), Some(RefusalKind::Invalid), Some(RefusalKind::Invalid), Some(RefusalKind::Gone)]);
     assert_eq!(bench.given(&live), Vec::new());
     assert!(!bench.path("given").exists() || std::fs::read_dir(bench.path("given")).unwrap().count() == 0, "a refused file was staged");
@@ -346,5 +341,5 @@ async fn a_folder_tend_cannot_list_is_still_refused_as_a_folder_when_given() {
     let given = bench.desk.give(&id, &locked).await;
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    assert!(matches!(&given, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid && refusal.why.contains("zip it first")), "{given:?}");
+    assert!(matches!(&given, Err(refusal) if refusal.kind == RefusalKind::Invalid && refusal.why.contains("zip it first")), "{given:?}");
 }

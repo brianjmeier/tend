@@ -13,9 +13,11 @@ use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_boot::{CONTINUE, Relaunch};
 use tend_programs::{Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents};
+use tend_repo::{Branch, Remote};
 use tend_sdk::{Answer, Brief, Caller, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
-use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec};
+use tend_sessions::{EndReason, Ended, Holding, Refused, SessionView, SpawnSpec};
+use tend_settings::Settings;
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
@@ -23,7 +25,8 @@ use tend_wire::r#gen::types::{
     SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput,
     SessionsTranscriptInputRead, SpawnAnswer,
 };
-use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState, closest};
+use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, SettingId, WorkState, closest};
+use tend_worktrees::CheckoutSpec;
 use tend_world::{Install, MachineId, World};
 use tokio::sync::watch;
 
@@ -60,6 +63,8 @@ pub(crate) struct Sessions {
     conversations: Conversations,
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
+    /// D13: the repository each scarf's sessions check out, as Home or their garden chose it.
+    settings: Arc<Settings>,
     live: Mutex<BTreeMap<SessionId, Live>>,
     board: watch::Sender<Snapshot>,
 }
@@ -71,6 +76,7 @@ impl Sessions {
         parts: &Parts,
         conversations: Conversations,
         records: Arc<tend_sessions::Sessions>,
+        settings: Arc<Settings>,
         board: watch::Sender<Snapshot>,
     ) -> Arc<Sessions> {
         let events = conversations.subscribe();
@@ -85,6 +91,7 @@ impl Sessions {
             cwd: install.data_dir.clone(),
             conversations,
             records,
+            settings,
             live: Mutex::default(),
             board,
         });
@@ -126,9 +133,10 @@ impl Sessions {
             program: Some(self.program.name()),
             credential: None,
             brief: None,
+            skills,
         };
         let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
-        let turns = self.open(&id, Some(input.display_name), conversation.cwd.map(PathBuf::from), skills).await?;
+        let turns = self.open(&id, Some(input.display_name), conversation.cwd.map(PathBuf::from)).await?;
         if let Some(words) = conversation.prompt {
             prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue }).await)?;
         }
@@ -147,9 +155,10 @@ impl Sessions {
                 program: Some(self.program.name()),
                 credential: None,
                 brief: Some(brief),
+                skills: Vec::new(),
             };
             let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
-            let turns = self.open(&id, None, None, Vec::new()).await?;
+            let turns = self.open(&id, None, None).await?;
             prompted(turns.deliver(Delivery { words, from: caller.who.clone(), when: When::Queue }).await)?;
             Ok::<_, Refusal>(id)
         };
@@ -278,27 +287,47 @@ impl Sessions {
         Ok(Empty {})
     }
 
-    /// Launches the session D11 recorded as `id`, on the route D11 resolved for it, shown as `name`
-    /// or else its callsign; a launch its program refuses ends that record.
-    async fn open(&self, id: &SessionId, name: Option<String>, cwd: Option<PathBuf>, skills: Vec<Skill>) -> Result<Turns, Refusal> {
-        let Some(view) = self.records.get(&SessionRef::from(id)) else {
-            return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended as it started") });
-        };
-        let name = name.unwrap_or_else(|| view.callsign.clone());
-        match self.launch(view, name, cwd, skills, None).await {
-            Ok(turns) => Ok(turns),
-            Err(refused) => {
-                let refusal = launch_refused(refused);
-                self.records.end(id, EndReason::Quit { last_words: Some(refusal.why.clone()) }).await;
-                Err(refusal)
+    /// Launches the session D11 recorded as `id`, in a worktree of the repository its scarf names,
+    /// on the route D11 resolved for it, shown as `name` or else its callsign; a checkout or a
+    /// launch refused ends that record.
+    async fn open(&self, id: &SessionId, name: Option<String>, cwd: Option<PathBuf>) -> Result<Turns, Refusal> {
+        let opened = async {
+            let Some(mut view) = self.records.get(&SessionRef::from(id)) else {
+                return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended as it started") });
+            };
+            if let Some(spec) = self.repository(&view)? {
+                view.holdings.push(Holding::Worktree(self.records.checkout(id, spec).await?));
             }
+            let name = name.unwrap_or_else(|| view.callsign.clone());
+            self.launch(view, name, cwd, None).await.map_err(launch_refused)
+        };
+        let opened = opened.await;
+        if let Err(refusal) = &opened {
+            self.records.end(id, EndReason::Quit { last_words: Some(refusal.why.clone()) }).await;
         }
+        opened
     }
 
-    /// Launches the session `view` reads, in the launch folder its record names, on its route.
-    async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, skills: Vec<Skill>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
+    /// The worktree a session of `view`'s scarf checks out, on a branch named for it: the
+    /// repository its scarf's `repository` setting names in its garden, none while it names none.
+    fn repository(&self, view: &SessionView) -> Result<Option<CheckoutSpec>, Refusal> {
+        let Ok(setting) = SettingId::parse(format!("{}.repository", view.scarf)) else { return Ok(None) };
+        let remote = match self.settings.read::<Option<String>>(&view.garden, &setting) {
+            Ok(Some(remote)) => remote,
+            Ok(None) | Err(Refusal { kind: RefusalKind::Unknown { .. }, .. }) => return Ok(None),
+            Err(refusal) => return Err(refusal),
+        };
+        let remote = Remote::parse(&remote).map_err(|error| invalid(format!("{setting} names no repository: {error}")))?;
+        let branch = Branch::parse(view.id.as_str()).map_err(|error| invalid(error.to_string()))?;
+        Ok(Some(CheckoutSpec { remote, branch }))
+    }
+
+    /// Launches the session `view` reads, in the launch folder its record names, on its route, with
+    /// the skills it was spawned with, working in the worktree it holds, else in `cwd`.
+    async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
         let credential = self.world.ids.mint().to_string();
-        let plan = LaunchPlan { resume, ..self.plan(&credential, cwd, skills, view.route, view.launch) };
+        let worktree = view.worktree().map(|wt| wt.path.clone());
+        let plan = LaunchPlan { resume, ..self.plan(&credential, worktree.or(cwd), view.skills, view.route, view.launch) };
         let running = self.program.launch(plan).await?;
         Ok(self.run(view.id, name, credential, running).await)
     }
@@ -459,16 +488,17 @@ impl Speakers for Sessions {
 }
 
 /// D32's relaunch, and the person's revive: the session's program launches again from its record,
-/// in its launch folder, continuing the conversation its program last named.
-/// shortcut: a relaunch carries no skills and works in the data folder, until D11's record keeps a
-/// spawn's skills and working folder.
+/// in its launch folder, with its skills, in the worktree it holds, continuing the conversation its
+/// program last named.
+/// shortcut: a spawn's own `cwd` is not kept, so a session that holds no worktree relaunches in the
+/// data folder, until an app spawn names a folder of its own.
 impl Relaunch for Sessions {
     fn relaunch(&self, s: &SessionId) -> BoxFuture<'_, Result<(), LaunchRefusal>> {
         let s = s.clone();
         Box::pin(async move {
             let view = self.records.get(&SessionRef::from(&s)).ok_or_else(|| LaunchRefusal::Missing(format!("{s} has no record")))?;
             let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
-            self.launch(view, name, None, Vec::new(), resume).await.map(drop)
+            self.launch(view, name, None, resume).await.map(drop)
         })
     }
 }
@@ -510,14 +540,22 @@ mod tests {
         let w = fake.world.clone();
         let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, w.clone()));
         let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
-        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), repo, terminal, no_lanes).unwrap();
+        let repo = FakeRepo::default();
+        repo.serve(&Remote::parse(REPOSITORY).unwrap());
+        let terminal = Arc::new(FakeTerminal::default());
+        let parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), Arc::new(repo), terminal, no_lanes).unwrap();
         let install = Install::under(Path::new("/tend"));
         let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
+        let state = Arc::new(state);
+        let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
         let opened = opened(&w, &install).await.unwrap();
-        let (conversations, records) = records_on(&w, &install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), Arc::new(state));
-        (Sessions::new(w, &install, &parts, conversations, Arc::new(records), empty_board()), program, fake)
+        let (conversations, records) = records_on(&w, &install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), state);
+        (Sessions::new(w, &install, &parts, conversations, Arc::new(records), settings, empty_board()), program, fake)
     }
+
+    /// The repository a test chooses for the Builder's worktrees, served by every test's repository.
+    const REPOSITORY: &str = "git@example.com:tend/refunds.git";
 
     fn person() -> Caller {
         Caller { who: Hand::Person, scarf: ScarfId::from_static("tracer"), garden: GardenId::from_static("tracer") }
@@ -623,6 +661,32 @@ mod tests {
         assert!(matches!(launched[1].resume, Some(Resume::Continue(_))), "the revive started another conversation: {:?}", launched[1].resume);
         assert_eq!(sessions.speaker(&launched[1].mcp.env[CREDENTIAL]), Some(id.clone()));
         assert!(matches!(live, Err(Refusal { kind: RefusalKind::Invalid, .. })), "a running session was revived: {live:?}");
+    }
+
+    #[tokio::test]
+    async fn a_spawn_whose_scarf_names_a_repository_works_in_a_worktree_of_its_own_and_a_revive_comes_back_there_with_its_skills() {
+        let (sessions, program) = spawning().await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        let chosen = sessions.settings.write(tend_settings::Scope::Home, &SettingId::from_static("builder.repository"), &[], json!(REPOSITORY)).await;
+        let id = spawned(&sessions, with_skill("tend-notes", "Keep notes as you go.")).await;
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        sessions
+            .revive(SessionsReviveInput { id: id.to_string(), then: SessionsReviveInputThen::Words, expected_input_revision: None, refresh: None })
+            .await
+            .unwrap();
+
+        assert!(matches!(chosen, Answer::Done(_)), "{chosen:?}");
+        let holdings = sessions.records.get(&SessionRef::from(&id)).unwrap().holdings;
+        let [Holding::Worktree(wt)] = holdings.as_slice() else { panic!("the session holds no worktree of its own: {holdings:?}") };
+        let launched = program.launches();
+        assert_eq!((wt.remote.as_str(), &launched[0].cwd), (REPOSITORY, &wt.path), "the spawn works outside a worktree of the repository");
+        assert_eq!((&launched[1].cwd, &launched[1].skills), (&launched[0].cwd, &launched[0].skills), "the revive came back elsewhere or with other skills");
     }
 
     #[tokio::test]

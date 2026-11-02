@@ -19,12 +19,12 @@ use futures::StreamExt;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
-use tend_programs::{Credential, ProgramName, ResumeToken, Route, TurnEvent, TurnEvents};
+use tend_programs::{Credential, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
 use tend_terminal::{PaneFault, Terminal};
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState, closest};
-use tend_worktrees::{Released, Worktree, Worktrees};
+use tend_worktrees::{CheckoutRefusal, CheckoutSpec, Released, Worktree, Worktrees};
 use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
 
@@ -48,8 +48,8 @@ pub struct Parts {
 }
 
 /// A session to start: what it wears, where it works, the hand that starts it (a session starts
-/// it as its child), what it runs on (as D6's `resolve_spawn` takes it) and what it is asked, none
-/// when the person starts it.
+/// it as its child), what it runs on (as D6's `resolve_spawn` takes it), what it is asked, none
+/// when the person starts it, and the skills its every launch carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpawnSpec {
     pub scarf: ScarfId,
@@ -58,6 +58,7 @@ pub struct SpawnSpec {
     pub program: Option<ProgramName>,
     pub credential: Option<Credential>,
     pub brief: Option<Brief>,
+    pub skills: Vec<Skill>,
 }
 
 /// A session as anyone reads it.
@@ -91,6 +92,18 @@ pub struct SessionView {
     pub resume: Option<ResumeToken>,
     /// Its launch folder: whatever its program reads at launch as a file is written there.
     pub launch: PathBuf,
+    /// The skills it was spawned with, which every launch of it carries.
+    pub skills: Vec<Skill>,
+}
+
+impl SessionView {
+    /// The worktree it holds, if it holds one.
+    pub fn worktree(&self) -> Option<&Worktree> {
+        self.holdings.iter().find_map(|holding| match holding {
+            Holding::Worktree(wt) => Some(wt),
+            _ => None,
+        })
+    }
 }
 
 /// A change refused: nothing changed.
@@ -369,6 +382,7 @@ impl Sessions {
                 holdings: Vec::new(),
                 ending: None,
                 resume: None,
+                skills: s.skills,
             };
             doc.put(kept::live(&id)?, record)?;
             Ok(id.clone())
@@ -403,6 +417,7 @@ impl Sessions {
             ending: record.ending.clone(),
             resume: record.resume.clone().map(ResumeToken),
             launch: self.launches.join(record.id.as_str()),
+            skills: record.skills.clone(),
         })
     }
 
@@ -498,6 +513,27 @@ impl Sessions {
             Ok(())
         })
         .await
+    }
+
+    /// Checks `spec` out as the live session `id`'s worktree, held in its record so `end` frees it;
+    /// a session that is not live checks out none.
+    pub async fn checkout(&self, id: &SessionId, spec: CheckoutSpec) -> Result<Worktree, Refusal> {
+        let doc = self.doc();
+        if read::<Record>(&doc, kept::live(id), id, "record")?.is_none() {
+            return Err(Self::not_live(&doc, id));
+        }
+        let wt = self.worktrees.checkout(id, spec).await.map_err(|refused| match refused {
+            CheckoutRefusal::BranchHeld { by } => Refusal { kind: RefusalKind::Invalid, why: format!("its branch is checked out for {by}") },
+            CheckoutRefusal::Repo(fault) => Refusal { kind: RefusalKind::Unreachable, why: format!("its worktree could not be checked out: {fault:?}") },
+        })?;
+        if let Err(refused) = self.hold(id, Holding::Worktree(wt.clone())).await {
+            // Fresh, it holds nothing unpushed; one left behind is the sweep's orphan.
+            if let Err(why) = self.free_worktree(&wt).await {
+                tracing::warn!(session = id.as_str(), why, "a worktree no record holds stays until the sweep");
+            }
+            return Err(refused.into());
+        }
+        Ok(wt)
     }
 
     /// Frees one holding, or answers why it stays held: a worktree's unpushed commits go to its

@@ -173,15 +173,9 @@ impl Desk {
     }
 
     /// Gives the person a copy of the file at `from`, an absolute path, held in `s`'s record until
-    /// it ends; a folder, a missing file and a session that is not live are refused.
-    pub async fn give(&self, s: &SessionId, from: &Path) -> Answer {
-        match self.stage(s, from).await {
-            Ok(given) => Answer::Done(Done::new("given", given.name).with("bytes", given.bytes)),
-            Err(refused) => Answer::Refused(refused),
-        }
-    }
-
-    async fn stage(&self, s: &SessionId, from: &Path) -> Result<GivenFile, Refusal> {
+    /// it ends, answering the copy; a folder, a missing file and a session that is not live are
+    /// refused.
+    pub async fn give(&self, s: &SessionId, from: &Path) -> Result<GivenFile, Refusal> {
         self.live(s)?;
         let invalid = |why: String| refusal(RefusalKind::Invalid, why);
         if !from.is_absolute() {

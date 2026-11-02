@@ -107,4 +107,11 @@ mod tests {
             assert_eq!(picks, expected, "the {} scarf picks {picks} of the messages tools", scarf.id);
         }
     }
+
+    #[test]
+    fn every_compiled_setting_and_secret_is_declared_once_inside_its_owners_namespace() {
+        let declared = tend_settings::Declarations::of(&toolsets(), &scarves());
+
+        assert!(declared.is_ok(), "{:?}", declared.err());
+    }
 }

@@ -114,7 +114,10 @@ fn declare(into: &mut BTreeMap<SettingId, Declared>, id: &SettingId, decl: Decla
     }
 }
 
-impl Settings {
+/// What the toolsets and scarves declare, checked, before any writer holds their choices.
+pub struct Declarations(BTreeMap<SettingId, Declared>);
+
+impl Declarations {
     /// The settings and secrets `toolsets` and `scarves` declare, and one fence per scarf.
     ///
     /// # Errors
@@ -123,7 +126,7 @@ impl Settings {
     /// own namespace, or one id is declared twice: no declaration quietly takes over
     /// a fence or another owner's setting, and no load is settled by whichever declaration loaded
     /// first.
-    pub fn new(writer: Arc<Writer>, toolsets: &[Toolset], scarves: &[Scarf]) -> Result<Settings, Refusal> {
+    pub fn of(toolsets: &[Toolset], scarves: &[Scarf]) -> Result<Declarations, Refusal> {
         let mut declared = BTreeMap::new();
         let owners = toolsets
             .iter()
@@ -151,11 +154,27 @@ impl Settings {
                 });
             }
         }
+        Ok(Declarations(declared))
+    }
+}
+
+impl Settings {
+    /// [`Declarations::of`] `toolsets` and `scarves`, with their choices kept by `writer`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Declarations::of`].
+    pub fn new(writer: Arc<Writer>, toolsets: &[Toolset], scarves: &[Scarf]) -> Result<Settings, Refusal> {
+        Ok(Settings::on(writer, Declarations::of(toolsets, scarves)?))
+    }
+
+    /// The `declared` settings, with their choices kept by `writer`.
+    pub fn on(writer: Arc<Writer>, declared: Declarations) -> Settings {
         let doc = writer.watch().borrow().clone();
         for (key, error) in doc.keys("settings").filter_map(|key| doc.get::<Value>(key).err().map(|error| (key, error))) {
             tracing::warn!(key = key.as_str(), %error, "a kept choice could not be read; it is dropped");
         }
-        Ok(Settings { writer, declared })
+        Settings { writer, declared: declared.0 }
     }
 
     /// The setting that holds `scarf`'s fence: the programs it may run, the credential kinds allowed

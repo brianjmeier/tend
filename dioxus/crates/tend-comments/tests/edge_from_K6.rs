@@ -168,6 +168,7 @@ impl Daemon {
             program: None,
             credential: None,
             brief: Some(Brief::new("draw")),
+            skills: Vec::new(),
         };
         let s = self.sessions.spawn(spec).await.unwrap();
         let fill = Fill::Page { page: page(), body: PageBody::Html(PAGE.to_owned()) };

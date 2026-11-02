@@ -32,9 +32,7 @@ fn failures<'a>(runs: Vec<(&'a str, BoxFuture<'a, ()>)>) -> Vec<(&'a str, String
 #[test]
 fn each_step_the_wire_cannot_take_yet_fails_naming_what_it_waits_on() {
     let d = Daemons::one(&Idle);
-    let (person, s): (_, SessionId) = (d.client(0), "s-1".parse().unwrap());
     let owed: Vec<(&str, BoxFuture<'_, ()>)> = vec![
-        ("holdings", steps::holdings(&person, &s).map(drop).boxed()),
         ("hold", steps::hold(&d, "judge").map(drop).boxed()),
         ("cancel", steps::cancel(&d, "judge").boxed()),
         ("settled", steps::settled(&d, "judge").map(drop).boxed()),
@@ -64,6 +62,8 @@ fn a_person_step_its_daemon_does_not_answer_fails_naming_the_procedure_it_called
         ("sessions.rest", steps::rest(&person, &s).boxed()),
         ("sessions.revive", steps::revive(&person, &s).boxed()),
         ("logs.groups", steps::log_groups(&person).map(drop).boxed()),
+        ("sessions.holdings", steps::holdings(&person, &s).map(drop).boxed()),
+        ("stations.configure", steps::configure(&person, "builder", "repository", "git@example.com:tend/refunds.git").boxed()),
     ];
 
     for (procedure, said) in failures(calls) {

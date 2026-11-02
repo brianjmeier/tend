@@ -276,7 +276,7 @@ impl Gardens {
             let names: Vec<&str> = picks.iter().map(ScarfId::as_str).collect();
             return Answer::Refused(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {}", names.join(", "))));
         }
-        let spec = SpawnSpec { scarf: scarf.clone(), garden: g.clone(), by, program: None, credential: None, brief: Some(first) };
+        let spec = SpawnSpec { scarf: scarf.clone(), garden: g.clone(), by, program: None, credential: None, brief: Some(first), skills: Vec::new() };
         match self.sessions.spawn(spec).await {
             Ok(session) => Answer::Done(Done::new("started", session.as_str()).with("opens", session.as_str())),
             Err(r) => Answer::Refused(r.into()),
@@ -316,7 +316,15 @@ impl Gardens {
             })
             .await?;
         }
-        let spec = SpawnSpec { scarf: bound.scarf.clone(), garden: g.clone(), by: Hand::Tend, program: None, credential: None, brief: Some(brief.clone()) };
+        let spec = SpawnSpec {
+            scarf: bound.scarf.clone(),
+            garden: g.clone(),
+            by: Hand::Tend,
+            program: None,
+            credential: None,
+            brief: Some(brief.clone()),
+            skills: Vec::new(),
+        };
         let holder = self.sessions.spawn(spec).await.map_err(Refusal::from)?;
         // shortcut: two hand-offs racing to an empty role each start a holder and the later binding wins; single-flight per role when that shows up.
         self.write(|doc| {

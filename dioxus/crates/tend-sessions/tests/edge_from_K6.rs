@@ -55,7 +55,15 @@ fn second() -> Route {
 
 /// A coder Tend starts in the `home` garden, on the ladder that serves coders.
 fn coder(brief: &str) -> SpawnSpec {
-    SpawnSpec { scarf: scarf("coder"), garden: garden("home"), by: Hand::Tend, program: None, credential: None, brief: Some(Brief::new(brief)) }
+    SpawnSpec {
+        scarf: scarf("coder"),
+        garden: garden("home"),
+        by: Hand::Tend,
+        program: None,
+        credential: None,
+        brief: Some(Brief::new(brief)),
+        skills: Vec::new(),
+    }
 }
 
 /// A coder the person starts: it has no brief.
@@ -72,6 +80,7 @@ fn child_of(parent: &SessionId) -> SpawnSpec {
         program: Some(ProgramName::parse("claude-code").unwrap()),
         credential: Some(Credential::Own),
         brief: Some(Brief::new("read it over")),
+        skills: Vec::new(),
     }
 }
 

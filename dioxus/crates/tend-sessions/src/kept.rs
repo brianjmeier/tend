@@ -9,7 +9,7 @@ use tend_programs::Route;
 use tend_repo::{Branch, Remote};
 use tend_state::{Key, KeyError};
 use tend_terminal::PaneId;
-use tend_wire::next::{Fill, GardenId, Hand, RegionId, RoleName, ScarfId, SessionId};
+use tend_wire::next::{Fill, GardenId, Hand, RegionId, RoleName, ScarfId, SessionId, Skill};
 use tend_worktrees::Worktree;
 use tend_world::{At, GroupId};
 
@@ -76,6 +76,7 @@ pub(crate) struct Record {
     pub(crate) holdings: Vec<KeptHolding>,
     pub(crate) ending: Option<EndReason>,
     pub(crate) resume: Option<String>,
+    pub(crate) skills: Vec<Skill>,
 }
 
 /// An ended session as the live document keeps it.

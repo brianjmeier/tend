@@ -27,7 +27,7 @@ mod sessions;
 pub mod tracer;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
@@ -36,8 +36,10 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_asks::Asks;
+use tend_boards::{BoardView, Boards, Png, Renderer};
 use tend_boot::{BootFault, BootParts, Booted, Health, Phases, Revival, boot};
 use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
+use tend_files::Desk;
 use tend_gate::Gate;
 use tend_handover::{HandoverFault, OldDaemon, SocketClaim, Standing, WriterClaim, take_over};
 use tend_link::{FarEnds, Links, Pipe};
@@ -51,21 +53,24 @@ use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{
-    Answer, Caller, Checker, Done, GatedCall, Hand, McpTools, MonitorId, MonitorSpec, Roster, Scarf, SessionId, SessionLookup, ToolId, ToolListing, Toolset,
-    Verb, Verbs, Verdict,
+    Answer, Caller, Checker, Done, GatedCall, Hand, McpTools, MonitorId, MonitorSpec, RegionId, Roster, Scarf, SessionId, SessionLookup, SessionRef, SettingId,
+    ToolId, ToolListing, Toolset, Verb, Verbs, Verdict, View,
 };
 use tend_serve::{BuildId, ServeFault, Server, Snapshot, Speakers};
+use tend_sessions::Holding;
+use tend_settings::{Declarations, Scope, Settings};
 use tend_state::{OpenRefusal, Writer};
+use tend_templates::Templates;
 use tend_tendies::Tendies;
 use tend_terminal::Terminal;
 use tend_turns::Conversations;
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::{
-    DevicesRevokeInput, GatewayConfigureInput, LogGroupKind, LogSubject, LogsGroupsAnswer, LogsGroupsAnswerHostsItem, MemoryMachinesAnswer,
-    MemoryMachinesAnswerHostsItem,
+    DevicesRevokeInput, Empty, FilesGiveInput, GatewayConfigureInput, GiveReceipt, LogGroupKind, LogSubject, LogsGroupsAnswer, LogsGroupsAnswerHostsItem,
+    MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, StationsConfigureInput,
 };
-use tend_wire::r#gen::{devices, gateway, logs, memory, permissions, sessions as wire};
-use tend_wire::next::{AsksUndo, Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits, WorkState};
+use tend_wire::r#gen::{devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
+use tend_wire::next::{AsksUndo, Condition, Fill, GardenId, Holdings, Refusal, RefusalKind, ScarfId, SessionsHoldings, Waits, WorkState};
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{CommitId, Files, Install, MachineId, World};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -114,6 +119,8 @@ pub enum ComposeFault {
     Stopped(String),
     #[error("the rule table is refused: {}", .0.why)]
     Rules(Refusal),
+    #[error("the declared settings are refused: {}", .0.why)]
+    Settings(Refusal),
     #[error("the compiled tools and scarves clash: {0}")]
     Registry(#[from] Clash),
     #[error("the app's credential: {0}")]
@@ -284,6 +291,7 @@ impl Serving {
 pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Daemon, ComposeFault> {
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
+    let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?;
     let opened = opened(&w, &install).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
@@ -302,7 +310,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let booting = Arc::new(Booting {
         w: w.clone(),
         install: install.clone(),
-        prepared: Mutex::new(Some(Prepared { parts, book, rules, opened, diagnostics: diagnostics.clone(), board, links })),
+        prepared: Mutex::new(Some(Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links })),
         composing: Mutex::default(),
         late,
         tasks: Mutex::default(),
@@ -348,6 +356,7 @@ struct Prepared {
     parts: Parts,
     book: Arc<Registry>,
     rules: RuleTable,
+    declared: Declarations,
     opened: Opened,
     diagnostics: Diagnostics,
     board: watch::Sender<Snapshot>,
@@ -358,6 +367,8 @@ struct Prepared {
 struct Composed {
     sessions: Arc<Sessions>,
     records: Arc<tend_sessions::Sessions>,
+    settings: Arc<Settings>,
+    desk: Arc<Desk>,
     mail: Arc<Mail>,
     asks: Arc<Asks>,
     links: Links,
@@ -431,7 +442,7 @@ fn working(records: &tend_sessions::Sessions) -> Vec<String> {
 
 /// Every module composed over the state writer, and what the revive works over.
 fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival) {
-    let Prepared { parts, book, rules, opened, diagnostics, board, links } = prepared;
+    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links } = prepared;
     let (conversations, records) = records_on(w, install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), writer.clone());
     let records = Arc::new(records);
     let cut_off = working(&records).len();
@@ -439,7 +450,10 @@ fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer
         let words = format!("the last daemon stopped while {cut_off} session(s) worked; each is revived and told to continue");
         diagnostics.log(LogEntry { kind: LogKind::CutOff, reason: "boot", subject: "sessions".to_owned(), words });
     }
-    let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board);
+    let settings = Arc::new(Settings::on(writer.clone(), declared));
+    let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), settings.clone(), board);
+    let boards = boards_on(&writer, &records, &book);
+    let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
     let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
     let gate = Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone());
@@ -451,7 +465,8 @@ fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer
     let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
     let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), w.clone()));
-    let verbs = ComposedVerbs { sessions: sessions.clone(), mail: mail.clone(), diagnostics: diagnostics.clone(), asks: asks.clone(), monitors, w: w.clone() };
+    let verbs =
+        ComposedVerbs { sessions: sessions.clone(), mail: mail.clone(), diagnostics: diagnostics.clone(), asks: asks.clone(), monitors, boards, w: w.clone() };
     let ports =
         Ports { admit: Arc::new(admit), judge: Arc::new(gate), sessions: records.clone(), repo: parts.repo, verbs: Arc::new(verbs), words: sessions.clone() };
     let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports);
@@ -472,7 +487,7 @@ fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer
     let late: Arc<dyn McpTools> = served.clone();
     tools.0.get_or_init(|| Arc::downgrade(&late));
     let revival = Revival { sessions: records.clone(), conversations, relaunch: sessions.clone(), tendies: code };
-    (Composed { sessions, records, mail, asks, links, diagnostics, tools: served, here: parts.machine }, revival)
+    (Composed { sessions, records, settings, desk, mail, asks, links, diagnostics, tools: served, here: parts.machine }, revival)
 }
 
 /// What the procedures are served from: none until the revive serves the composed parts, and what
@@ -553,6 +568,14 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<wire::Delete, _, _>(&mut server, |c, input| async move { c.sessions.delete(input).await });
     served.handle::<wire::Rest, _, _>(&mut server, |c, input| async move { c.sessions.rest(input).await });
     served.handle::<wire::Revive, _, _>(&mut server, |c, input| async move { c.sessions.revive(input).await });
+    served.handle::<wire::Show, _, _>(&mut server, |c, input| async move { shown(&c.records, &input.id) });
+    served.handle::<SessionsHoldings, _, _>(&mut server, |c, input| async move { holdings(&c.records, &input.session) });
+    served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move { configure(&c.settings, input).await });
+    let given = served.clone();
+    server.handle_as::<files::Give>(move |caller: SessionId, input: FilesGiveInput| {
+        let given = given.clone();
+        async move { give(&given.ready().await?.desk, &caller, &input).await }
+    });
     served.handle::<logs::Groups, _, _>(&mut server, |c, _| async move { Ok(log_groups(&c.here, c.diagnostics.groups())) });
     served.handle::<wire::OpenAsks, _, _>(&mut server, |c, _| async move { Ok(asks::open(&c.here, c.asks.open().await, c.records.as_ref())) });
     served.handle::<wire::AnswerAsk, _, _>(&mut server, |c, input| async move { asks::answer(&c.asks, &c.links, input, Hand::Person).await });
@@ -570,6 +593,63 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         futures::future::ready(Ok(MemoryMachinesAnswer { hosts: hosts.into_iter().collect(), unreachable: Vec::new() }))
     });
     server
+}
+
+/// The person's `sessions.show`: every live session is listed already, so it lists nothing new;
+/// one that has ended is gone.
+/// shortcut: no session is spawned unlisted yet, so a live one answers at once, until a spawn's
+/// `unlisted` is kept.
+fn shown(records: &tend_sessions::Sessions, id: &str) -> Result<Empty, Refusal> {
+    let gone = Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") };
+    match records.find(&SessionRef::new(id)) {
+        Some(_) => Ok(Empty {}),
+        None if records.ended(&SessionRef::new(id)) => Err(gone),
+        None => Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("no session {id}") }),
+    }
+}
+
+/// How many board fills and given files the record of `s`, live or ended, still holds.
+fn holdings(records: &tend_sessions::Sessions, s: &SessionId) -> Result<Holdings, Refusal> {
+    let view =
+        records.get(&SessionRef::from(s)).ok_or_else(|| Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("no session {s}") })?;
+    let count = |held: fn(&Holding) -> bool| u32::try_from(view.holdings.iter().filter(|holding| held(holding)).count()).unwrap_or(u32::MAX);
+    Ok(Holdings { fills: count(|holding| matches!(holding, Holding::Fill(..))), files: count(|holding| matches!(holding, Holding::File(_))) })
+}
+
+/// `stations.configure`: Home's choice of each setting the station's scarf declares, by its name
+/// inside the scarf (`repository` is `builder.repository`), each through D13's one write.
+async fn configure(settings: &Settings, input: StationsConfigureInput) -> Result<Empty, Refusal> {
+    for (name, value) in input.values {
+        let id = SettingId::parse(format!("{}.{name}", input.name)).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
+        if let Answer::Refused(refusal) = settings.write(Scope::Home, &id, &[], value).await {
+            return Err(refusal);
+        }
+    }
+    Ok(Empty {})
+}
+
+/// A session's `files.give`, through D29: the person gets a copy, held in its record until it ends.
+async fn give(desk: &Desk, caller: &SessionId, input: &FilesGiveInput) -> Result<GiveReceipt, Refusal> {
+    let given = desk.give(caller, Path::new(&input.path)).await?;
+    let id = given.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(GiveReceipt { id, name: given.name, bytes: given.bytes.into() })
+}
+
+/// D21 over the shipped templates (D14) and the scarf book, filling the board of the session that
+/// draws.
+fn boards_on(writer: &Arc<Writer>, records: &Arc<tend_sessions::Sessions>, book: &Arc<Registry>) -> Arc<Boards> {
+    let templates = Arc::new(Templates::new(writer.clone()));
+    Arc::new(Boards::new(writer.clone(), records.clone(), templates, book.clone(), Arc::new(NoRenderer)))
+}
+
+/// The page capture a board is drawn as an image through, which no adapter fills yet.
+/// shortcut: every board image is refused, until A-track's page capture reaches the daemon.
+struct NoRenderer;
+
+impl Renderer for NoRenderer {
+    fn render<'a>(&'a self, _board: &'a BoardView) -> BoxFuture<'a, Result<Png, String>> {
+        futures::future::ready(Err("no page capture reaches this daemon yet".to_owned())).boxed()
+    }
 }
 
 /// What D11 is opened on besides the writer: this install's conversations (D5), its routes (D6)
@@ -751,19 +831,30 @@ impl McpTools for SessionTools {
 }
 
 /// Each verb handed to the module that owns it, as the caller's hand: starts and ends to D11, mail
-/// to D26 (each refusal logged in D7's groups), asks and their withdrawals to D27, and a session's
-/// monitors added, listed and removed to D23. The rest wait on their owners: hand-offs (D20) and
-/// draws (D21).
+/// to D26 (each refusal logged in D7's groups), asks and their withdrawals to D27, a session's
+/// monitors added, listed and removed to D23, and its draws to D21. Hand-offs wait on D20.
 struct ComposedVerbs {
     sessions: Arc<Sessions>,
     mail: Arc<Mail>,
     diagnostics: Diagnostics,
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
+    boards: Arc<Boards>,
     w: World,
 }
 
 impl ComposedVerbs {
+    /// Fills `region` of the caller's own board with `view`, D21 refusing a region its template keeps.
+    async fn draw(&self, caller: &Caller, region: RegionId, view: View) -> Answer {
+        match &caller.who {
+            Hand::Session(s) => self.boards.fill(s, &region, Fill::View(view)).await,
+            Hand::Tendy(_) => Answer::Refused(unwired("a code Tendy's board waits on D24")),
+            Hand::Person | Hand::Tend | Hand::Machine(_) => {
+                Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "only a session draws on its own board".to_owned() })
+            }
+        }
+    }
+
     /// Sends the caller's mail through D26; a refusal is logged under the address it names.
     async fn mail(&self, caller: &Caller, to: SessionId, body: String) -> Answer {
         let address = to.to_string();
@@ -819,9 +910,9 @@ impl Verbs for ComposedVerbs {
             Verb::Unmonitor { monitor } => return futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
             Verb::Start { scarf, brief, once: None } => return self.sessions.start(caller, scarf, brief).boxed(),
             Verb::End { session, why } => return async move { self.sessions.end(caller, &session, why).await }.boxed(),
+            Verb::Draw { region, view } => return self.draw(caller, region, view).boxed(),
             Verb::HandOff { .. } => "a hand-off waits on D20",
             Verb::Start { once: Some(_), .. } => "a start under a key waits on D11 keeping its key",
-            Verb::Draw { .. } => "a draw waits on D21",
         };
         futures::future::ready(Answer::Refused(unwired(owner))).boxed()
     }
@@ -995,6 +1086,8 @@ mod tests {
         parts: Parts,
         records: Arc<tend_sessions::Sessions>,
         sessions: Arc<Sessions>,
+        settings: Arc<Settings>,
+        desk: Arc<Desk>,
         verbs: ComposedVerbs,
     }
 
@@ -1007,15 +1100,21 @@ mod tests {
             let install = Install::under(dir.path());
             let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
             let opened = opened(&w, &install).await.unwrap();
-            let (conversations, records) = records_on(&w, &install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), Arc::new(state));
+            let state = Arc::new(state);
+            let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
+            let (conversations, records) = records_on(&w, &install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), state.clone());
             let records = Arc::new(records);
-            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board());
+            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), settings.clone(), empty_board());
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
             let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), w.clone()));
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();
-            Composed { _dir: dir, fake, parts, records, sessions: sessions.clone(), verbs: ComposedVerbs { sessions, mail, diagnostics, asks, monitors, w } }
+            let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
+            let boards = boards_on(&state, &records, &book);
+            let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
+            let verbs = ComposedVerbs { sessions: sessions.clone(), mail, diagnostics, asks, monitors, boards, w };
+            Composed { _dir: dir, fake, parts, records, sessions, settings, desk, verbs }
         }
 
         fn caller(&self, who: Hand) -> Caller {
@@ -1216,6 +1315,49 @@ mod tests {
         assert!(r2.records.watch().borrow().get(&removed).is_none(), "a deleted session is still on the roster");
         assert_eq!(refused_as(&mailed), Some(&RefusalKind::Gone), "mail to a deleted session is not gone: {mailed:?}");
         assert!(again.is_err(), "a second delete was taken");
+    }
+
+    #[tokio::test]
+    async fn a_sessions_draw_and_the_file_it_gives_are_held_in_its_record_and_its_end_frees_both() {
+        let r2 = Composed::new().await;
+        let (s, other) = (r2.spawn("drawer").await, r2.spawn("other").await);
+        let made = PathBuf::from("/work/sheet.csv");
+        r2.fake.files.write_atomic(&made, "hours,9\n".into()).await.unwrap();
+        let note = |text: &str| tend_sdk::View::Prose(tend_sdk::wire::Prose { markdown: text.to_owned() });
+        let draw = |region: &str| Verb::Draw { region: RegionId::parse(region).unwrap(), view: note("green") };
+
+        let drawn = r2.verbs.act(&r2.caller(Hand::Session(s.clone())), draw("card")).await;
+        let kept = r2.verbs.act(&r2.caller(Hand::Session(s.clone())), draw("nowhere")).await;
+        let by_person = r2.verbs.act(&r2.caller(Hand::Person), draw("card")).await;
+        let given = give(&r2.desk, &s, &FilesGiveInput { path: made.display().to_string(), label: None }).await;
+        let held = holdings(&r2.records, &s);
+        r2.sessions.delete(SessionsAbortInput { id: s.to_string() }).await.unwrap();
+
+        assert!(matches!(drawn, Answer::Done(_)), "{drawn:?}");
+        assert_eq!(refused_as(&kept), Some(&RefusalKind::Invalid), "a region its template keeps was filled: {kept:?}");
+        assert_eq!(refused_as(&by_person), Some(&RefusalKind::Denied), "the person drew on a session's board: {by_person:?}");
+        assert_eq!(given.map(|receipt| receipt.name), Ok("sheet.csv".to_owned()));
+        assert_eq!(held, Ok(Holdings { fills: 1, files: 1 }));
+        assert_eq!(holdings(&r2.records, &s), Ok(Holdings { fills: 0, files: 0 }), "its end left a fill or a file held");
+        assert_eq!(holdings(&r2.records, &other), Ok(Holdings { fills: 0, files: 0 }));
+        assert_eq!(shown(&r2.records, s.as_str()).map_err(|refusal| refusal.kind), Err(RefusalKind::Gone), "an ended session is shown");
+    }
+
+    #[tokio::test]
+    async fn a_stations_configure_writes_homes_choice_of_its_scarfs_setting_and_one_its_scarf_does_not_declare_is_refused() {
+        let r2 = Composed::new().await;
+        let input = |name: &str| StationsConfigureInput {
+            name: "builder".to_owned(),
+            values: BTreeMap::from([(name.to_owned(), Value::from("git@example.com:tend/refunds.git"))]),
+        };
+
+        let chosen = configure(&r2.settings, input("repository")).await;
+        let stray = configure(&r2.settings, input("colour")).await;
+
+        assert_eq!(chosen, Ok(Empty {}));
+        let read = r2.settings.read::<Option<String>>(&r2.parts.garden, &SettingId::from_static("builder.repository"));
+        assert_eq!(read, Ok(Some("git@example.com:tend/refunds.git".to_owned())));
+        assert!(matches!(stray.map_err(|refusal| refusal.kind), Err(RefusalKind::Unknown { .. })), "a setting nothing declares was written");
     }
 
     #[tokio::test]

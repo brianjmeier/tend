@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderName, LadderRules, Models, Pinned, Setup};
-use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, TurnEvent, WindowName};
+use tend_programs::{
+    Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, Skill, SkillName, TurnEvent, WindowName,
+};
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
 use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, SessionState, Sessions, SpawnSpec, TABLE, lifecycle};
@@ -61,7 +63,15 @@ fn after(at: At, by: Duration) -> At {
 
 /// A coder of the `home` garden that Tend started, on the ladder that serves coders.
 fn coder(brief: &str) -> SpawnSpec {
-    SpawnSpec { scarf: scarf("coder"), garden: garden("home"), by: Hand::Tend, program: None, credential: None, brief: Some(Brief::new(brief)) }
+    SpawnSpec {
+        scarf: scarf("coder"),
+        garden: garden("home"),
+        by: Hand::Tend,
+        program: None,
+        credential: None,
+        brief: Some(Brief::new(brief)),
+        skills: Vec::new(),
+    }
 }
 
 /// A reviewer, which no ladder serves, so it names what it runs on.
@@ -73,6 +83,7 @@ fn reviewer(parent: &SessionId) -> SpawnSpec {
         program: Some(ProgramName::parse("claude-code").unwrap()),
         credential: Some(Credential::Own),
         brief: Some(Brief::new("check it")),
+        skills: Vec::new(),
     }
 }
 
@@ -252,6 +263,18 @@ async fn a_sessions_record_names_its_launch_folder_its_own_under_the_launches_ro
 
     assert_eq!(bench.view(&one).launch, PathBuf::from("/data/launches").join(one.as_str()));
     assert_ne!(bench.view(&one).launch, bench.view(&two).launch, "two sessions share a launch folder");
+}
+
+#[tokio::test]
+async fn a_sessions_record_keeps_the_skills_it_was_spawned_with_after_a_restart() {
+    let bench = Bench::new().await;
+    let notes = Skill { name: SkillName::from_static("notes"), body: "Keep notes as you go.".to_owned() };
+    let (skilled, plain) = (bench.spawn(SpawnSpec { skills: vec![notes.clone()], ..coder("build it") }).await, bench.spawn(coder("test it")).await);
+
+    let bench = bench.restart().await;
+
+    assert_eq!(bench.view(&skilled).skills, vec![notes], "a relaunch would carry other skills than its spawn's");
+    assert!(bench.view(&plain).skills.is_empty());
 }
 
 #[tokio::test]
@@ -454,6 +477,21 @@ async fn a_delegated_child_is_in_its_supervisors_tree_from_the_spawn_and_reaches
     assert_eq!(report(&quits), Some((Some(supervisor), Some(EndReason::Quit { last_words: Some("I could not find the file".to_owned()) }))));
     let orphan = bench.sessions.spawn(reviewer(&cancelled)).await;
     assert!(matches!(orphan, Err(Refused::NoSession(_))), "a child of an ended session: {orphan:?}");
+}
+
+#[tokio::test]
+async fn a_live_session_checks_out_its_worktree_into_its_record_and_an_ended_one_checks_out_none() {
+    let bench = Bench::new().await;
+    let (live, ended) = (bench.spawn(coder("work")).await, bench.spawn(coder("done")).await);
+    bench.sessions.end(&ended, EndReason::Reported("done".to_owned())).await;
+    let spec = |branch: &str| CheckoutSpec { remote: remote(), branch: Branch::parse(branch).unwrap() };
+
+    let wt = bench.sessions.checkout(&live, spec("feature")).await.unwrap();
+    let late = bench.sessions.checkout(&ended, spec("late")).await;
+
+    assert_eq!(bench.view(&live).holdings, vec![Holding::Worktree(wt.clone())], "the worktree is not its record's");
+    assert_eq!(late.map_err(|refusal| refusal.kind), Err(RefusalKind::Gone));
+    assert_eq!(bench.worktrees.held().await.unwrap(), vec![wt], "an ended session's checkout left a worktree");
 }
 
 // traces: D11 not "CS-08 leaked processes"

@@ -12,8 +12,8 @@ use serde_json::json;
 use tend_client::{Client, McpPosted};
 use tend_programs::LaunchPlan;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
-use tend_wire::r#gen::{logs, sessions, types};
-use tend_wire::next::{Answer, Condition, SessionId, Waits};
+use tend_wire::r#gen::{logs, sessions, stations, types};
+use tend_wire::next::{Answer, Condition, HoldingsOf, SessionId, SessionsHoldings, Waits};
 use tend_world::{Bytes, Exit, Files, Output, Script};
 
 use crate::{Daemons, PROGRAM};
@@ -178,8 +178,15 @@ fn hook(d: &Daemons<'_>, at: usize) -> PathBuf {
 }
 
 /// How many board fills and given files the daemon still holds for `s`.
-pub async fn holdings(_person: &Client, _s: &SessionId) -> usize {
-    owed("holdings", "a wire read of a session's board fills and given files (D21, D29)")
+pub async fn holdings(person: &Client, s: &SessionId) -> usize {
+    let held = person.call::<SessionsHoldings>(&HoldingsOf { session: s.clone() }).await.unwrap_or_else(|error| refused("sessions.holdings", error));
+    usize::try_from(held.fills + held.files).unwrap_or(usize::MAX)
+}
+
+/// The person chooses, in Home's settings, `value` for the setting `name` of `station`'s scarf.
+pub async fn configure(person: &Client, station: &str, name: &str, value: &str) {
+    let input = types::StationsConfigureInput { name: station.to_owned(), values: [(name.to_owned(), json!(value))].into() };
+    person.call::<stations::Configure>(&input).await.unwrap_or_else(|error| refused("stations.configure", error));
 }
 
 /// `from`'s agent mails `to`, and hears the daemon's answer.

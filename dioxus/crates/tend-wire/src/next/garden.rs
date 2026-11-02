@@ -30,7 +30,8 @@ pub struct ScarfInfo {
 /// A skill a scarf ships (C5's `Scarf.skills`) and a launch carries (C6's `LaunchPlan.skills`): its
 /// body, the whole `SKILL.md`, is written into the conversation's own folder under its name, one
 /// lowercase path segment, so only inside that folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Skill {
     pub name: SkillName,
     pub body: String,

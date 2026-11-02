@@ -1203,11 +1203,15 @@ and nothing waits on it.
    taken: C3's `Install` names `worktrees`, `~/tend-worktrees/<bundle>` off macOS). Open: the wire
    has no warning kind, so cut-off work reads as a `stall` group; a newcomer that reaches a daemon in
    the middle of stopping hears no answer and is refused `NotReleased`.
-7. **D21 and D29 → `end_frees_everything`.** Gap: no C2 procedure reads a session's board fills and
-   given files, so the `holdings` step is owed. Options: (a) `sessions.show` answers its holdings;
-   (b) the step counts fills on the board stream and files through D29's list. Lean (a). Also, no
-   card says which remote a spawn checks out (the scenario expects a worktree); lean: the scarf's
-   repository setting (D13), so this slice may take slice 9's D13 first.
+7. **D21 and D29 (with D13's write) → `end_frees_everything`. Landed (below).** Gaps closed: the
+   `holdings` step reads C2's new `sessions.holdings` (lean (a) in spirit: `sessions.show` is the
+   generated "list an unlisted session", answering `Empty`, which no edit may change, so a procedure
+   of its own counts the fills and given files; `sessions.show` now refuses an ended session
+   `Gone`); a spawn checks out the remote its scarf's `<scarf>.repository` setting names (lean
+   taken), which the person sets through `stations.configure`, the smallest part of D13; the slice-5
+   gap (a relaunch carries its spawn's skills and works in the worktree it holds). Open: gardens'
+   spawns (D20) get no worktree, since R2's launcher resolves the setting, not D11's spawn; a
+   spawn's own `cwd` is not kept; D29's tree, read, write and reveal are not served.
 8. **D30 (with a test scarf) → `cancel_table`.** Gap: the `hold`, `cancel` and `settled` steps need
    a scarf whose hooks hold until cancelled. Lean: C9's harness compiles one into its parts beside
    the tracer's, never into `catalog`.
@@ -1440,3 +1444,54 @@ scenario passes (`tracer`, `tools_follow_a_move`, `stop_during_mail_delivery`,
 `mail_to_a_session_that_is_not_there`, `revive_and_move_through_delivery`, `handover_mid_turn`)
 and the real-process lane runs for real; three wait (`end_frees_everything`, `cancel_table`,
 `c2_round_trip`).
+
+## Wiring slice 7: D21, D29 and D13's write wired into R2, `end_frees_everything` armed (2026-11-02)
+
+**Wired.** R2 composes D13 over the writer, its declarations checked before the boot (D13's new
+`Declarations::of`, then `Settings::on`, so a clash refuses the compose as `ComposeFault::Settings`
+before any writer is taken), D21 over the shipped templates (D14) and the scarf book (`shortcut:` a
+board image is refused until a page capture reaches the daemon), and D29 on `<data_dir>/given`.
+`stations.configure` writes Home's choice of each named setting of the station's scarf
+(`repository` is `builder.repository`) through D13's one write. A spawn or a start whose scarf's
+`repository` names a remote checks it out through D11's new `checkout` (D15's checkout and the
+record's holding in one call, refused `Gone` for a session that is not live), on a branch named for
+the session, and launches in that worktree; a checkout refused ends the record. A session's
+`Verb::Draw` is D21's `fill` on its own board (the person or Tend `Denied`, a code Tendy waits on
+D24), its `files.give` D29's `give` (now answering the typed `GivenFile`), `sessions.holdings` (new
+in C2: `HoldingsOf { session }` → `Holdings { fills, files }`) counts what its record, live or
+ended, still holds, and `sessions.show` refuses an ended session `Gone`.
+
+**The slice 5 gap.** D11's record keeps the skills a spawn names (`SpawnSpec.skills`,
+`SessionView.skills`; C2's `Skill` derives serde for it), and every launch takes its skills from the
+record and its folder from the worktree the record holds (`SessionView::worktree`). Chosen as the
+smallest: the worktree folder was already the record's holding, so only the skills are new state; a
+spawn's own `cwd` is not kept (no Rust app spawn names one), `shortcut:` in R2.
+
+**Two fixes the wiring needed.** The compiled catalog was refused by D13: T3's toolset is GitHub's
+(`github`) extended, but declared its rulings as `pr.*`; they are `github.repositories`,
+`github.review_bots`, `github.trunk` and `github.reviewers` now. The Builder (S8) declares
+`builder.repository` (text, unset). Both landed alone first, since `scarf-diff` refuses scarves and
+tools beside a core crate.
+
+Tests first: D11's `a_sessions_record_keeps_the_skills_it_was_spawned_with_after_a_restart` and
+`a_live_session_checks_out_its_worktree_into_its_record_and_an_ended_one_checks_out_none`; R2's
+`a_spawn_whose_scarf_names_a_repository_works_in_a_worktree_of_its_own_and_a_revive_comes_back_there_with_its_skills`
+(failed on a relaunch with no skills),
+`a_sessions_draw_and_the_file_it_gives_are_held_in_its_record_and_its_end_frees_both`,
+`a_stations_configure_writes_homes_choice_of_its_scarfs_setting_and_one_its_scarf_does_not_declare_is_refused`
+and `every_compiled_setting_and_secret_is_declared_once_inside_its_owners_namespace` (failed on
+`pr.repositories`); C2's procedure list in `next_shapes`. Cards: C2 names `sessions.holdings`, D11
+`checkout` and the kept skills, D13 `Declarations`, D29's give, S8 its setting, R2's line the
+wiring. No card line was added to C9.
+
+**C9.** `WIRED` gains D13, D21 and D29. `end_frees_everything` sets the Builder's repository
+through `stations.configure` before it spawns, and reads the archive ref as D15 names it
+(`refs/tend/archive/<session>/<branch>`, the branch from the worktree); the `holdings` step reads
+`sessions.holdings`. Armed and passing.
+
+Simplify pass (four reviewers): `Desk::give` answers the typed copy (no field round trip in R2),
+`Skill` serializes so the record keeps `Vec<Skill>`, `open` reads the record once,
+`SessionView::worktree`. Skipped: dropping `Settings::new` (every D13 test builds through it);
+D11 owning the checkout at spawn and the live/ended reads behind `sessions.show` and
+`sessions.holdings` (a D11 interface change for what one caller reads); `pr` as a toolset of its own
+(its token is GitHub's secret, which only the declaring toolset reads).

@@ -54,6 +54,7 @@ fn coder(brief: &str) -> SpawnSpec {
         program: None,
         credential: None,
         brief: Some(Brief::new(brief)),
+        skills: Vec::new(),
     }
 }
 

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, Done, LinkState, Setting, Subject};
+use super::{AskId, Done, LinkState, SessionId, Setting, Subject};
 use crate::Procedure;
 use crate::r#gen::types::NoInput;
 
@@ -81,6 +81,22 @@ pub struct UndoOf {
     pub ask: AskId,
 }
 
+/// The session whose holdings are read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoldingsOf {
+    pub session: SessionId,
+}
+
+/// What a session's record holds that the person sees: the board regions it fills and the files it
+/// gave, each freed when it ends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Holdings {
+    pub fills: u32,
+    pub files: u32,
+}
+
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
 /// value always null.
 pub struct SettingsList;
@@ -151,4 +167,15 @@ impl Procedure for AsksUndo {
     const NAME: &'static str = "asks.undo";
     type Input = UndoOf;
     type Output = Done;
+}
+
+/// `sessions.holdings`: what a live or ended session's record still holds of its board fills and
+/// given files; a session no record holds is refused.
+pub struct SessionsHoldings;
+
+impl crate::sealed::Sealed for SessionsHoldings {}
+impl Procedure for SessionsHoldings {
+    const NAME: &'static str = "sessions.holdings";
+    type Input = HoldingsOf;
+    type Output = Holdings;
 }
