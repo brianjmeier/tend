@@ -323,6 +323,23 @@ async fn drafted_answers_answer_every_open_ask_they_name_or_none_of_them() {
     assert_eq!(bench.handed("Which way for ask-2? → Truncate").len(), 1);
 }
 
+// traces: D31 keep "answers to the asker first, then comments"
+#[tokio::test]
+async fn a_sends_answers_reach_the_asker_before_its_comments() {
+    let bench = Bench::new().await;
+    let s = bench.agent().await;
+    let ask = bench.raise(&s, "ask-1");
+
+    bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&ask, "Round")] }).await;
+    bench.send(Letter::Comments { to: s.clone(), comments: vec![comment("#cause", "Round first.")] }).await;
+    bench.pass(UNDO).await;
+
+    let order: Vec<String> = bench.program.deliveries().into_iter().map(|d| d.text).collect();
+    let answer_at = order.iter().position(|text| text.contains("Which way for ask-1? → Round"));
+    let comment_at = order.iter().position(|text| text.contains("Round first."));
+    assert!(answer_at.is_some() && answer_at < comment_at, "{order:?}");
+}
+
 // traces: D31 keep "sign-in and secret answers are never drafted or written down, they send at once"
 #[tokio::test]
 async fn an_answer_a_letter_carries_is_never_written_into_the_state_document() {
@@ -378,7 +395,10 @@ async fn only_the_threads_session_or_the_person_resolves_it_and_it_stays_resolve
 
     assert!(matches!(bench.comments.resolve(Hand::Session(s.clone()), &first).await, Answer::Done(_)));
     assert!(matches!(bench.comments.resolve(Hand::Person, &second).await, Answer::Done(_)));
-    assert!(matches!(bench.comments.resolve(Hand::Person, &second).await, Answer::Done(_)), "resolving again changes nothing");
+    let mut doc = bench.writer.watch();
+    doc.borrow_and_update();
+    assert!(matches!(bench.comments.resolve(Hand::Person, &second).await, Answer::Done(_)));
+    assert!(!doc.has_changed().unwrap(), "resolving again writes nothing");
     assert!(bench.threads(&s).iter().all(|t| t.resolved));
 }
 

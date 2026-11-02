@@ -23,17 +23,11 @@ fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
     Answer::Refused(Refusal { kind, why: why.into() })
 }
 
-/// Whether `element` names an element of a page: `#<id>` or `[data-board-<name>="<value>"]`.
+/// Whether `element` names an element of a page as the app measured it: `#` and the escaped id, or
+/// `[data-board-<name>="<value>"]`.
 fn is_anchor(element: &str) -> bool {
-    let plain = |text: &str| !text.is_empty() && !text.contains(char::is_whitespace);
-    match element.strip_prefix('#') {
-        Some(id) => plain(id),
-        None => element
-            .strip_prefix("[data-board-")
-            .and_then(|rest| rest.strip_suffix("\"]"))
-            .and_then(|rest| rest.split_once("=\""))
-            .is_some_and(|(name, _)| plain(name)),
-    }
+    element.strip_prefix('#').is_some_and(|id| !id.is_empty())
+        || element.strip_prefix("[data-board-").and_then(|rest| rest.strip_suffix("\"]")).is_some_and(|rest| rest.contains("=\""))
 }
 
 fn asker_name(asker: &Asker) -> String {
@@ -108,11 +102,13 @@ impl Comments {
         }
         let mut answered: Vec<AskId> = Vec::new();
         for Answering { ask, values } in answers {
-            if let Answer::Refused(refusal) = self.asks.answer(&ask, AnswerBody { values }, Hand::Person).await {
-                for id in &answered {
-                    self.asks.undo(id);
-                }
-                return Answer::Refused(refusal);
+            if let Answer::Refused(Refusal { kind, why }) = self.asks.answer(&ask, AnswerBody { values }, Hand::Person).await {
+                let stand: Vec<&str> = answered.iter().filter(|id| matches!(self.asks.undo(id), Answer::Refused(_))).map(AskId::as_str).collect();
+                let why = match stand.is_empty() {
+                    true => why,
+                    false => format!("{why}; the answers to {} had already gone and stand", stand.join(", ")),
+                };
+                return Answer::Refused(Refusal { kind, why });
             }
             answered.push(ask);
         }
@@ -151,10 +147,11 @@ impl Comments {
             return Answer::Refused(refusal);
         }
         let ids: Vec<String> = threads.iter().map(|t| t.id.to_string()).collect();
-        if let Err(why) = self.change(&to, |kept| kept.extend(threads)).await {
-            return refused(RefusalKind::Unreachable, format!("{to} has your comments, but their threads were not kept: {why}"));
+        let sent = Done::new("sent", ids.join(", ")).with("to", to.as_str());
+        match self.change(&to, |kept| kept.extend(threads)).await {
+            Ok(()) => Answer::Done(sent),
+            Err(why) => Answer::Done(sent.with("unkept", format!("{to} has your comments, but their threads were not kept: {why}"))),
         }
-        Answer::Done(Done::new("sent", ids.join(", ")).with("to", to.as_str()))
     }
 
     /// Replies on `t` as `by`: its session or the person. The person's reply goes to the session.
