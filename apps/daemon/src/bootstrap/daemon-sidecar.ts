@@ -120,7 +120,7 @@ import { decodeStationHealthListing } from "../../../../packages/protocol/src/st
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 import { createMachineMemory } from "../machines/machine-memory"
-import { realMemoryProbe, realResidentReader } from "../machines/memory-probe"
+import { realMemoryProbe, realProcessLister, realResidentReader, realSystemdUser } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
 import { report as daemonReport } from "../runtime/report"
 import { createHomeMailOutbox, homeMailDelivery, rosterSender, rosterSessions, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
@@ -497,12 +497,17 @@ const boot = bootDaemonWithRollback({
       scope: runtime.scope("services"),
       probe: realMemoryProbe(process.platform),
       resident: realResidentReader(process.platform),
+      systemd: realSystemdUser(process.platform, process.env),
+      processes: realProcessLister(process.platform),
+      randomId: () => crypto.randomUUID(),
+      tell: (sessionId, text) => conversations.tellFromTend(sessionId, text),
       clock: realClock,
       writer,
       report: daemonReport,
     })
+    sessions.wireHeavyCommands(machineMemory.heavy)
     runtime.checkpoint()
-    const conversations = createConversationHost({ memory: machineMemory.starts, randomId: () => crypto.randomUUID(), launchEnvironment, scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: { wait: machineMemory.starts.wait, launch: machineMemory.sessions.launch }, randomId: () => crypto.randomUUID(), launchEnvironment, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
       personPrompted: (sessionId, words) => sessions.personPrompted(sessionId, words),
       toolsListed: (child, abandon) => sessions.whenToolsListed(child, abandon),

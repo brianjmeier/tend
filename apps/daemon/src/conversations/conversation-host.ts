@@ -204,6 +204,7 @@ import { inform, report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
 import type { StartedBy } from "../machines/memory-admission"
 import type { AgentAdmitted, StartMemory } from "../machines/start-memory"
+import type { SessionMemory } from "../machines/session-memory"
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
@@ -1105,6 +1106,11 @@ export type ConversationHost = {
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   markBusyStuck(id: string, reason: ProgramBusyReason): void
   markUnreachableActions(id: string, unreachable: boolean): void
+  /** Shows the conversation waiting for memory while one of its commands
+   *  waits in the machine's memory line. */
+  holdForMemory(id: string, held: boolean): void
+  /** Says something to the running agent in Tend's own voice. */
+  tellFromTend(id: string, text: string): Promise<void>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
@@ -1322,8 +1328,9 @@ export const createConversationHost = (options: {
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it, sized by
-   *  what its program has been seen to use. */
-  memory: Pick<StartMemory, "wait">
+   *  what its program has been seen to use, and launches in its session's
+   *  own memory share. */
+  memory: Pick<StartMemory, "wait"> & Pick<SessionMemory, "launch">
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory, launchEnvironment, startFailed } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
@@ -1737,18 +1744,24 @@ export const createConversationHost = (options: {
   }
 
   const unreachableActions = new Set<string>()
+  const heldForMemory = new Map<string, string>()
 
   const UNREACHABLE_LINE = clipGlanceLine("It can't reach its station's actions: its program lists none of them.")
 
   const unreachableOver = (entry: Running, summary: ConversationSummary): ConversationSummary =>
     unreachableActions.has(entry.sessionId) ? { ...summary, statusLine: UNREACHABLE_LINE } : summary
 
+  const memoryOver = (entry: Running, summary: ConversationSummary): ConversationSummary => {
+    const since = heldForMemory.get(entry.sessionId)
+    return since === undefined ? summary : { ...summary, waitingForMemory: { since } }
+  }
+
   const writeSummary = async (
     entry: Running,
     standing: SummaryStanding,
   ): Promise<void> => {
     const held = entry.heldForAgent
-    const summarized = unreachableOver(entry, stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop)))
+    const summarized = memoryOver(entry, unreachableOver(entry, stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop))))
     const summary = heldSummaryOf(summarized, held)
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
@@ -2272,11 +2285,13 @@ export const createConversationHost = (options: {
     const toolsListed = options.toolsListed({ sessionId: input.sessionId, token: input.token }, abandon.signal)
     let client: TransportClient
     try {
+      const launch = await options.memory.launch(input.sessionId, { executable: input.executable, args: input.args, env: input.env })
+      childScope.own(() => { launch.ended() })
       client = await spawnTransport({
-        executable: input.executable,
-        args: input.args,
+        executable: launch.executable,
+        args: launch.args,
         cwd: input.cwd,
-        env: input.env,
+        env: launch.env,
       }, {
         scope: childScope,
         transport: input.transport,
@@ -2289,6 +2304,7 @@ export const createConversationHost = (options: {
         processGroup: { ledger: processGroupLedger(conversationsDirectory, ledgerId, options.boot) },
         ...(options.replayBudget === undefined ? {} : { replayBudget: options.replayBudget }),
       })
+      launch.running(client.pid())
     } catch (error) {
       try { await childScope.close() }
       catch (cleanup) { throw new AggregateError([error, cleanup], "Conversation startup and cleanup failed.") }
@@ -4028,6 +4044,20 @@ export const createConversationHost = (options: {
     else unreachableActions.delete(id)
     const entry = running.get(id)
     if (entry !== undefined) writeSummaryReported(entry)
+  }
+
+  const holdForMemory = (id: string, held: boolean): void => {
+    if (held === heldForMemory.has(id)) return
+    if (held) heldForMemory.set(id, new Date(now()).toISOString())
+    else heldForMemory.delete(id)
+    const entry = running.get(id)
+    if (entry !== undefined) writeSummaryReported(entry)
+  }
+
+  const tellFromTend = async (id: string, text: string): Promise<void> => {
+    const entry = running.get(id)
+    if (entry === undefined) return
+    await speakInto(id, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue", "now", BY_TEND)
   }
 
   const canSteer = (id: string): boolean => {
@@ -6004,6 +6034,8 @@ export const createConversationHost = (options: {
     deliverMail: admittedStart(deliverMail),
     markBusyStuck,
     markUnreachableActions,
+    holdForMemory,
+    tellFromTend,
     canSteer,
     draft: admitted(draft),
     keepAlive: admitted(setKeepAlive),

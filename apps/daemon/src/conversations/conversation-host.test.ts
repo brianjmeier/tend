@@ -2,6 +2,7 @@ import { plentyOfMemory } from "../test-support/memory"
 import { ALLOW_EVERYTHING } from "./agent-fence"
 import { createMemoryAdmission, GIB, WAITING_RECHECK_MS } from "../machines/memory-admission"
 import { createStartMemory, type StartMemory } from "../machines/start-memory"
+import type { SessionMemory } from "../machines/session-memory"
 import { testIds } from "../test-support/ids"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createMailDelivery, MAIL_READY, MailPutToRest } from "../sessions/mail-delivery"
@@ -374,6 +375,30 @@ test("a turn the program starts on its own tells the host a turn began too", asy
   child.speak({ type: "agent_start" })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the program's own turn")
   expect(turns).toEqual([id])
+})
+
+test("a conversation's program launches in its session's memory share, which ends when the program rests", async () => {
+  const child = controlledPiChild()
+  const launched: string[][] = []
+  const shares: string[] = []
+  const { host } = await world({
+    spawnProcess: (input) => { launched.push([input.executable, ...input.args]); return child.process as never },
+    memory: {
+      wait: plentyOfMemory.wait,
+      launch: async (sessionId, program) => ({
+        executable: "/usr/bin/systemd-run",
+        args: ["--user", "--scope", `--unit=tend-${sessionId}.scope`, "--", program.executable, ...program.args],
+        env: program.env,
+        running: () => { shares.push(`running ${sessionId}`) },
+        ended: () => { shares.push(`ended ${sessionId}`) },
+      }),
+    },
+  })
+  const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "In its share", program: fakeProgram })
+  expect(launched).toHaveLength(1)
+  expect(launched[0]!.slice(0, 5)).toEqual(["/usr/bin/systemd-run", "--user", "--scope", `--unit=tend-${id}.scope`, "--"])
+  await host.rest(id, "person")
+  expect(shares).toEqual([`running ${id}`, `ended ${id}`])
 })
 
 test("a conversation spawned with no prompt starts no turn, and rests with none: its program is sent no prompt and the host hears of no turn", async () => {
@@ -5510,7 +5535,7 @@ describe("a conversation waits for its machine's memory", () => {
     })
     const memory = createStartMemory({ scope: runtime.scope("services"), admission, resident: { read: async () => null }, clock, report: () => {} })
     return {
-      memory,
+      memory: { wait: memory.wait, launch: plentyOfMemory.launch },
       admission,
       frees: async () => { availableBytes = 16 * GIB; await clock.advance(WAITING_RECHECK_MS) },
       dispose: () => runtime.dispose(),
@@ -5557,8 +5582,8 @@ describe("a conversation waits for its machine's memory", () => {
   test("mail that reaches a conversation a revive is still standing up is heard once it starts, not refused as resting", async () => {
     const admitted = Promise.withResolvers<void>()
     const reports: string[] = []
-    let memory: Parameters<typeof createConversationHost>[0]["memory"] = plentyOfMemory
-    const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start) }, report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) } })
+    let memory: Pick<Parameters<typeof createConversationHost>[0]["memory"], "wait"> = plentyOfMemory
+    const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start), launch: plentyOfMemory.launch }, report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) } })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Stands up", program: fakeProgram })
     await host.rest(id, "person")
     memory = { wait: () => admitted.promise.then(() => ({ running: () => {} })) }
@@ -5575,8 +5600,8 @@ describe("a conversation waits for its machine's memory", () => {
 
   test("a revive answers at once while it waits, and the conversation comes back when memory frees", async () => {
     const machine = scarceMemory()
-    let memory: Parameters<typeof createConversationHost>[0]["memory"] = plentyOfMemory
-    const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start) } })
+    let memory: Pick<Parameters<typeof createConversationHost>[0]["memory"], "wait"> = plentyOfMemory
+    const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start), launch: plentyOfMemory.launch } })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Rests", program: fakeProgram })
     await host.rest(id, "person")
     memory = machine.memory
@@ -5650,7 +5675,7 @@ describe("sessions.prompt answers what became of the words", () => {
 describe("a restart continues every turn it cut off, whoever started it", () => {
   const CONTINUED = "You said: Continue the interrupted work."
 
-  const restart = async (directory: string, memory?: Pick<StartMemory, "wait">) => {
+  const restart = async (directory: string, memory?: Pick<StartMemory, "wait"> & Pick<SessionMemory, "launch">) => {
     for (const entry of worlds.splice(0)) {
       await entry.host.stop()
       await entry.writer.close()
@@ -5763,7 +5788,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const cut = (await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Cut", program: fakeProgram, prompt: { message: "sleep", voice: spokenByStation("workers") } })).id
     await until(() => runOf(writer, cut).summary.status === "running" ? true : undefined, "the turn running")
     const waited: string[] = []
-    const rebooted = await restart(directory, { wait: async (start) => { waited.push(start.key); return { running: () => {} } } })
+    const rebooted = await restart(directory, { wait: async (start) => { waited.push(start.key); return { running: () => {} } }, launch: plentyOfMemory.launch })
     expect(rebooted.swept).toEqual({ attempted: [cut], failed: [] })
     expect(waited).toEqual([cut])
     expect(recordOf(rebooted.writer, ended)?.alive).toBe(false)

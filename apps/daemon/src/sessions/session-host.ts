@@ -159,6 +159,7 @@ import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import { CapabilitiesUnsettled, CREDENTIAL_INVALID, isSessionInOtherStation, sessionInOtherStation, sessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus, TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StartedBy } from "../machines/memory-admission"
+import { HEAVY_PATIENCE_MS, type HeavyCommands } from "../machines/heavy-commands"
 
 const startedBy = (withinStationId: string | undefined): StartedBy => withinStationId === undefined ? "person" : "automatic"
 const stopperOf = (withinStationId: string | undefined): TurnStopper => withinStationId === undefined ? "person" : "tend"
@@ -538,6 +539,8 @@ export type ConversationCustody = {
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   markBusyStuck(id: string, reason: ProgramBusyReason): void
   markUnreachableActions(id: string, unreachable: boolean): void
+  holdForMemory(id: string, held: boolean): void
+  tellFromTend(id: string, text: string): Promise<void>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -631,6 +634,9 @@ export type SessionHost = {
   wireFiles(files: Pick<SessionFiles, "kindOf">): void
   /** The machine's file store, where long ask texts are kept. */
   wireMachineFiles(files: MachineFileStore): void
+  /** The machine's memory line its sessions' heavy shell commands wait in
+   *  once the gate allows them. Unwired, they run at once. */
+  wireHeavyCommands(heavy: HeavyCommands): void
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
   verbsFor(stationId: string, lease?: MutationLease): SessionVerbs
   userVerbs(): UserSessionVerbs
@@ -1496,9 +1502,31 @@ export const createSessionHost = (options: {
     return { verdict: answer.verdict, reason: answer.reason, text: answer.verdict === "allowed" ? "" : answer.text, stopsTurn: false }
   }
 
+  let heavyCommands: HeavyCommands | undefined
+
+  const waitForMemory = async (sessionId: string, command: string, stop: AbortSignal | null): Promise<void> => {
+    if (heavyCommands === undefined) return
+    let held = false
+    try {
+      const outcome = await heavyCommands.admit({ sessionId, command, signal: stop, onWaiting: () => {
+        held = true
+        conversationsOr().holdForMemory(sessionId, true)
+      } })
+      if (outcome !== "past-patience") return
+      report(`[tend] "${sessionId}" ran a heavy command without waiting any longer for memory: ${command}`)
+      await conversationsOr().tellFromTend(sessionId, `The machine stayed short of memory for ${String(HEAVY_PATIENCE_MS / 1000)} seconds, so \`${command}\` runs without waiting; it may be stopped if it goes over this session's memory share.`)
+        .catch((error: unknown) => { report(`[tend] "${sessionId}" could not be told its heavy command ran short of memory:`, messageOf(error)) })
+    } finally {
+      if (held) conversationsOr().holdForMemory(sessionId, false)
+    }
+  }
+
   const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest, stop: AbortSignal | null): Promise<ProgramCallAnswer> => {
     if (!gate.covers(request.door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
-    return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd, null, stop)
+    const call = programCallOf(request.door, request.tool, request.input)
+    const answer = await judgeMappedCall(sessionId, request.door, call, request.input, request.cwd, null, stop)
+    if (answer.verdict === "allowed" && call.kind === "shell") await waitForMemory(sessionId, call.subject, stop)
+    return answer
   }
 
   const judgeTendTool = async (sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer> => {
@@ -4509,6 +4537,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     wireFiles: (files) => {
       sessionFiles = files
+    },
+    wireHeavyCommands: (heavy) => {
+      heavyCommands = heavy
     },
     wireMachineFiles: (files) => {
       askTexts = machineAskTexts(files, randomId)
