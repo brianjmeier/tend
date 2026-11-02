@@ -2929,6 +2929,13 @@ pub enum SessionAwaitState {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SessionsCompactInput {
+    pub id: String,
+    pub keep: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SessionsConfigureInput {
     pub id: String,
     pub setting: String,

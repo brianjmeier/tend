@@ -5,6 +5,7 @@
 fix = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
 pr = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
 review = "src/gen is today's wire: grants.mint takes a `review` field"
+ticket = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
 
 [tend-client]
 gcloud = "the manual lane isolates the TS daemon's gcloud config inside a temp home"

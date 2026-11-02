@@ -13,7 +13,7 @@ impl Procedure for AllowOnce {
     type Output = types::PermissionCheck;
 }
 
-/// Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, unavailable), reason and who decided (the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.
+/// Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, or unavailable: the checker could not answer or did not judge the call, which never counts as a refusal), reason and who decided (the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.
 pub struct Checks;
 
 impl crate::sealed::Sealed for Checks {}

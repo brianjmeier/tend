@@ -114,6 +114,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<sessions::Ask>();
     visit.visit::<sessions::AskOpen>();
     visit.visit::<sessions::Await>();
+    visit.visit::<sessions::Compact>();
     visit.visit::<sessions::Configure>();
     visit.visit::<sessions::Delete>();
     visit.visit::<sessions::DeleteArchived>();

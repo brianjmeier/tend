@@ -82,6 +82,16 @@ impl Procedure for Await {
     type Output = types::SessionAwaitAnswer;
 }
 
+/// Compact your own conversation at a natural break, such as after a ticket's commit. It runs when this turn ends, with keep as what the summary must hold; Tend then tells you to carry on with that note. End your turn after calling it. Refused when your program cannot compact or a compaction is already set.
+pub struct Compact;
+
+impl crate::sealed::Sealed for Compact {}
+impl Procedure for Compact {
+    const NAME: &'static str = "sessions.compact";
+    type Input = types::SessionsCompactInput;
+    type Output = types::Empty;
+}
+
 /// One setting change on a conversation, by the id the program described: model, effort, permissionMode, compact (value null) or fork (value: a user item's cursor), or a setting of the program's own. A program change may include targetModel.value so the target program admits that exact model before one durable switch.
 pub struct Configure;
 
