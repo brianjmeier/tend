@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::Bytes;
 use tend_sdk::{
-    Answer, Brief, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, Said, ScarfId, SessionId, ToolId, Verdict, WorkState,
+    Answer, Brief, CallKind, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, Said, ScarfId, SessionId, ToolId, Verdict,
+    WorkState,
 };
 
 fn id<T: std::str::FromStr>(text: &str) -> T
@@ -387,6 +388,24 @@ fn a_programs_own_ask_is_refused_pointing_to_tends_ask() {
         let (check, _) = gate.tool(&agent, native, json!({ "question": "go?" }));
         assert!(gate.refused_with(&check).contains("Ask through Tend"));
     }
+}
+
+#[test]
+fn a_programs_own_slack_send_off_hours_and_its_own_ask_meet_the_rules_a_tend_tool_call_meets() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let own = |tool: &str, input: Value| {
+        let subject = Some(format!("{tool} {input}"));
+        let gated = Gated::Program { tool: tool.to_owned(), input, kind: CallKind::Mcp, subject, cwd: PathBuf::from("/work") };
+        gate.judge(&agent, "worker", gated).0
+    };
+
+    let ask = own("AskUserQuestion", json!({ "question": "go?" }));
+    gate.garden.world().clock.advance(Duration::from_secs(10 * 3600));
+    let send = own("mcp__slack__slack_send_message", json!({ "text": "hi" }));
+
+    assert!(gate.refused_with(&ask).contains("Ask through Tend"));
+    assert!(gate.refused_with(&send).contains("Outside Brian's working hours"));
 }
 
 #[test]

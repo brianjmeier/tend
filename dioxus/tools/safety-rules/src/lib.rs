@@ -1,7 +1,8 @@
 //! Rule matching for the Safety gate, ported from the TS Safety's `stations/safety/rules.ts`: a
 //! gated call classified over the shared rules file (Pi's `permissions.json`: its `bash` lists for
-//! commands, `tend.tend` for Tend's tools), a repository's own rules that only tighten a command, a
-//! shell chain judged link by link, `denyAbsolute` first.
+//! commands, `tend.<kind>` for a program's own tool calls of that kind and `tend.tend` for Tend's
+//! tools), a repository's own rules that only tighten a command, a shell chain judged link by link,
+//! `denyAbsolute` first.
 
 mod shell;
 
@@ -9,18 +10,20 @@ mod shell;
 pub use shell::links;
 
 use std::cmp::Reverse;
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tend_sdk::wire::{CheckId, Control, Done};
 use tend_sdk::world::Bytes;
-use tend_sdk::{Answer, BoxFuture, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
+use tend_sdk::{Answer, BoxFuture, CallKind, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
 const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
 const UNVOUCHED: &str = "Substitution or redirection: a pattern cannot vouch for it.";
+const UNREAD: &str = "The call names what it acts on in a way the rules cannot read.";
 /// Where a repository keeps its own rules, under the call's working directory.
 const OWN_RULES: &str = ".pi/permissions.json";
 
@@ -33,14 +36,17 @@ pub struct Tiers {
     pub deny_absolute: Vec<String>,
 }
 
-/// The rules for a program's own commands and for calls to Tend's tools.
+/// The rules for a program's own commands, for each kind of a program's own tool calls, and for
+/// calls to Tend's tools.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Rules {
     pub commands: Tiers,
+    pub program: BTreeMap<CallKind, Tiers>,
     pub tools: Tiers,
 }
 
 const TIERS: [&str; 4] = ["allow", "deny", "check", "denyAbsolute"];
+const PROGRAM_KINDS: [CallKind; 5] = [CallKind::Edit, CallKind::Read, CallKind::Mcp, CallKind::Web, CallKind::Other];
 const TEND_KINDS: [&str; 6] = ["edit", "read", "mcp", "tend", "web", "other"];
 
 /// A list of non-blank patterns, or `None`.
@@ -87,7 +93,9 @@ impl Rules {
         for kind in TEND_KINDS {
             tiers(tend.get(kind), &format!("tend.{kind}"))?;
         }
-        Ok(Rules { commands, tools: tiers(tend.get("tend"), "tend.tend")? })
+        let program =
+            PROGRAM_KINDS.into_iter().map(|kind| Ok((kind, tiers(tend.get(kind.key()), &format!("tend.{}", kind.key()))?))).collect::<Result<_, String>>()?;
+        Ok(Rules { commands, program, tools: tiers(tend.get("tend"), "tend.tend")? })
     }
 
     /// A repository's own rules, as TS's `withProject` takes them: the deny, check and absolute
@@ -105,7 +113,7 @@ impl Rules {
         list("pushAllowBranches")?;
         Some(Rules {
             commands: Tiers { allow: Vec::new(), deny: list("deny")?, check: list("check")?, deny_absolute: list("denyAbsolute")? },
-            tools: Tiers::default(),
+            ..Rules::default()
         })
     }
 }
@@ -172,41 +180,71 @@ fn unmatched() -> Classified {
     classified(Tier::Check, UNMATCHED)
 }
 
+/// Where a path lands, as TS's `landingOf` takes it: made absolute in `cwd`, `~` and `~/` at its
+/// start the person's `home`, with `.` and `..` taken as written, so no `..` walks a path out of a
+/// pattern that matches it. `None` for `~name`, another account's home, which no rule reads.
+fn landing(path: &str, cwd: &Path, home: &str) -> Option<String> {
+    let path = match path.strip_prefix('~') {
+        Some("") => PathBuf::from(home),
+        Some(rest) => PathBuf::from(format!("{home}/{}", rest.strip_prefix('/')?)),
+        None => cwd.join(path),
+    };
+    let mut landed = PathBuf::from("/");
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                landed.pop();
+            }
+            Component::Normal(part) => landed.push(part),
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
+        }
+    }
+    Some(landed.to_string_lossy().into_owned())
+}
+
 /// What the rules say of `call`. A command is judged link by link: any denied link denies the
 /// chain, any checked link checks it, and only a chain whose every link is allowed is allowed; a
 /// link that substitutes or redirects is never allowed by a pattern. A tool call is judged whole,
 /// as `<tool> <input>`, by the shared rules alone. `home` is what `~/` at a pattern's start stands for.
 pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &str) -> Classified {
-    if let Gated::Tool { tool, input } = &call.gated {
-        return match_of(&rules.tools, &format!("{tool} {input}"), None, home).unwrap_or_else(unmatched);
-    }
-    // A gated call of a shape these rules do not read yet is left to judgment.
-    let Gated::Command { line, cwd } = &call.gated else { return unmatched() };
-    let links = shell::links(line);
-    let verdicts: Vec<(&String, Classified)> = links
-        .iter()
-        .map(|link| {
-            let verdict = stricter(match_of(&rules.commands, link, Some(cwd), home), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd), home)))
-                .unwrap_or_else(unmatched);
-            match verdict.tier == Tier::Allow && shell::unvouchable(link) {
-                true => (link, classified(Tier::Check, UNVOUCHED)),
-                false => (link, verdict),
+    match &call.gated {
+        Gated::Tool { tool, input } => match_of(&rules.tools, &format!("{tool} {input}"), None, home).unwrap_or_else(unmatched),
+        Gated::Program { kind, subject, cwd, .. } => {
+            let subject = match kind {
+                CallKind::Edit | CallKind::Read => subject.as_deref().and_then(|path| landing(path, cwd, home)),
+                _ => subject.clone(),
+            };
+            let Some(subject) = subject else { return classified(Tier::Check, UNREAD) };
+            rules.program.get(kind).and_then(|tiers| match_of(tiers, &subject, Some(cwd), home)).unwrap_or_else(unmatched)
+        }
+        Gated::Command { line, cwd } => {
+            let links = shell::links(line);
+            let verdicts: Vec<(&String, Classified)> = links
+                .iter()
+                .map(|link| {
+                    let verdict = stricter(match_of(&rules.commands, link, Some(cwd), home), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd), home)))
+                        .unwrap_or_else(unmatched);
+                    match verdict.tier == Tier::Allow && shell::unvouchable(link) {
+                        true => (link, classified(Tier::Check, UNVOUCHED)),
+                        false => (link, verdict),
+                    }
+                })
+                .collect();
+            let chained = links.len() > 1;
+            if let Some((link, denied)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Deny) {
+                return match chained {
+                    true => classified(Tier::Deny, format!("{} (segment: {link})", denied.reason)),
+                    false => denied.clone(),
+                };
             }
-        })
-        .collect();
-    let chained = links.len() > 1;
-    if let Some((link, denied)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Deny) {
-        return match chained {
-            true => classified(Tier::Deny, format!("{} (segment: {link})", denied.reason)),
-            false => denied.clone(),
-        };
-    }
-    if let Some((_, checked)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Check) {
-        return checked.clone();
-    }
-    match (chained, verdicts.into_iter().next()) {
-        (false, Some((_, only))) => only,
-        _ => classified(Tier::Allow, "Every link of the chain is allowed."),
+            if let Some((_, checked)) = verdicts.iter().find(|(_, v)| v.tier == Tier::Check) {
+                return checked.clone();
+            }
+            match (chained, verdicts.into_iter().next()) {
+                (false, Some((_, only))) => only,
+                _ => classified(Tier::Allow, "Every link of the chain is allowed."),
+            }
+        }
     }
 }
 

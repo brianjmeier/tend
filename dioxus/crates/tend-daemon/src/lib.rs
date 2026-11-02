@@ -1635,11 +1635,16 @@ mod tests {
         };
 
         let listed = judge("Bash", json!({ "command": "ls -la" })).await;
+        let written = judge("Write", json!({ "file_path": "/work/hello.txt", "content": "hi" })).await;
+        let secret = judge("Write", json!({ "file_path": "/work/.env", "content": "KEY=1" })).await;
         let other_door = session
             .call::<permissions::Judge>(&PermissionsJudgeInput { door: "pi".to_owned(), tool: "bash".to_owned(), input: json!({ "command": "ls" }), cwd: None })
             .await;
 
         assert_eq!((listed.verdict, listed.reason), (ProgramJudgmentVerdict::Allowed, "Matched ls*".to_owned()));
+        assert_eq!((written.verdict, written.reason), (ProgramJudgmentVerdict::Allowed, "Matched {cwd}/*".to_owned()));
+        assert_eq!(secret.verdict, ProgramJudgmentVerdict::Refused);
+        assert!(secret.text.contains("Matched absolute deny */.env"), "{}", secret.text);
         assert!(other_door.is_err(), "a hook spoke for a program the session does not run: {other_door:?}");
         drop(daemon);
     }

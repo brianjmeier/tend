@@ -78,8 +78,8 @@ enum Line {
 }
 
 /// `mcp__<server>__<name>`, split.
-fn mcp(tool: &ToolId) -> Option<(&str, &str)> {
-    tool.as_str().strip_prefix("mcp__")?.rsplit_once("__")
+fn mcp(tool: &str) -> Option<(&str, &str)> {
+    tool.strip_prefix("mcp__")?.rsplit_once("__")
 }
 
 /// The words a chain of wrappers runs, each wrapper with its options and operands dropped; `None`
@@ -142,18 +142,21 @@ fn read_link(link: &str) -> Line {
 
 /// The worst any link of the call reads as: a request, then a line not read plainly.
 fn read(call: &GatedCall) -> Line {
-    if let Gated::Command { line, .. } = &call.gated {
-        let links: Vec<Line> = tool_safety_rules::links(line).iter().map(|link| read_link(link)).collect();
-        return [Line::Requests, Line::Unread].into_iter().find(|worst| links.contains(worst)).unwrap_or(Line::Plain);
+    match (&call.gated, call.gated.tool()) {
+        (Gated::Command { line, .. }, _) => {
+            let links: Vec<Line> = tool_safety_rules::links(line).iter().map(|link| read_link(link)).collect();
+            [Line::Requests, Line::Unread].into_iter().find(|worst| links.contains(worst)).unwrap_or(Line::Plain)
+        }
+        (_, None) => Line::Unread,
+        (_, Some((tool, input))) => {
+            let requests = mcp(tool).is_some_and(|(server, name)| {
+                server.to_lowercase().contains("github")
+                    && (["request_reviewers", "request_review", "request_copilot_review"].contains(&name)
+                        || input.get("reviewers").or_else(|| input.get("team_reviewers")).is_some())
+            });
+            if requests { Line::Requests } else { Line::Plain }
+        }
     }
-    // A gated call of a shape this gate does not read yet is not read plainly.
-    let Gated::Tool { tool, input } = &call.gated else { return Line::Unread };
-    let requests = mcp(tool).is_some_and(|(server, name)| {
-        server.to_lowercase().contains("github")
-            && (["request_reviewers", "request_review", "request_copilot_review"].contains(&name)
-                || input.get("reviewers").or_else(|| input.get("team_reviewers")).is_some())
-    });
-    if requests { Line::Requests } else { Line::Plain }
 }
 
 /// A GitHub login: letters, digits and single inner hyphens, at most 39.
@@ -184,7 +187,7 @@ fn request_of(input: &Value) -> Result<Claim, Judged> {
 /// schedule that is allowed, unless the person typed in the session, when its reviewer looks for
 /// his override there. A schedule with no `post_at` is refused; any other call is not this rule's.
 async fn off_hours(cx: &Cx, call: &GatedCall) -> Result<Option<Judged>, Refusal> {
-    let Gated::Tool { tool, input } = &call.gated else { return Ok(None) };
+    let Some((tool, input)) = call.gated.tool() else { return Ok(None) };
     let Some((_, name)) = mcp(tool).filter(|(server, _)| server.to_lowercase().contains("slack")) else { return Ok(None) };
     let now = cx.world().clock.wall();
     let at = if SLACK_SENDS.contains(&name) {
@@ -289,7 +292,7 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
             });
         }
         _ if call.caller.scarf == REVIEWER => return Ok(refuse("The Safety reviewer answers checks and runs nothing else.")),
-        Gated::Tool { tool, .. } if NATIVE_ASKS.contains(&tool.as_str()) => {
+        _ if call.gated.tool().is_some_and(|(tool, _)| NATIVE_ASKS.contains(&tool)) => {
             return Ok(refuse("Ask through Tend, which puts your question on the person's board while you keep working."));
         }
         _ => {}
@@ -367,12 +370,12 @@ async fn check_text(cx: &Cx, call: &GatedCall, session: &SessionId, claim: Optio
             "Delegated by {nearest}{chain}, where Brian talks. His word for this call rests in those sessions, not this one: ask their reviewers with `safety.askBrianSaid`, naming each by id, and read below what each one was told."
         ));
     }
-    lines.push(if let Gated::Command { line, cwd } = &call.gated {
-        format!("Call: the command, run in {}:\n{}", fenced(&cwd.display().to_string()), fenced(line))
-    } else if let Gated::Tool { tool, input } = &call.gated {
-        format!("Call: the tool {tool} with input:\n{}", fenced(&input.to_string()))
-    } else {
-        format!("Call:\n{}", fenced(&format!("{:?}", call.gated)))
+    lines.push(match &call.gated {
+        Gated::Command { line, cwd } => format!("Call: the command, run in {}:\n{}", fenced(&cwd.display().to_string()), fenced(line)),
+        Gated::Tool { tool, input } => format!("Call: the tool {tool} with input:\n{}", fenced(&input.to_string())),
+        Gated::Program { tool, input, cwd, .. } => {
+            format!("Call: the program's own tool {}, in {}, with input:\n{}", fenced(tool), fenced(&cwd.display().to_string()), fenced(&input.to_string()))
+        }
     });
     lines.extend(claim.map(|claim| review_claim(session, claim)));
     for told in std::iter::once(session).chain(&ancestors) {

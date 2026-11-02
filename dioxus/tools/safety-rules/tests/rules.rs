@@ -8,7 +8,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::Bytes;
-use tend_sdk::{Answer, Caller, Gated, GatedCall, Hand, RefusalKind, ToolId};
+use tend_sdk::{Answer, CallKind, Caller, Gated, GatedCall, Hand, RefusalKind, ToolId};
 use tool_safety_rules::{Classified, Rules, Tier, Tiers, classify};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
@@ -23,11 +23,11 @@ fn list(patterns: &[&str]) -> Vec<String> {
 }
 
 fn commands(allow: &[&str], deny: &[&str], check: &[&str], deny_absolute: &[&str]) -> Rules {
-    Rules { commands: Tiers { allow: list(allow), deny: list(deny), check: list(check), deny_absolute: list(deny_absolute) }, tools: Tiers::default() }
+    Rules { commands: Tiers { allow: list(allow), deny: list(deny), check: list(check), deny_absolute: list(deny_absolute) }, ..Rules::default() }
 }
 
 fn tools(allow: &[&str]) -> Rules {
-    Rules { commands: Tiers::default(), tools: Tiers { allow: list(allow), ..Tiers::default() } }
+    Rules { tools: Tiers { allow: list(allow), ..Tiers::default() }, ..Rules::default() }
 }
 
 fn narrowing(file: &Value) -> Rules {
@@ -156,7 +156,39 @@ fn a_project_file_that_is_not_well_formed_narrows_nothing_and_one_that_is_reads_
         assert_eq!(Rules::narrowing(&file), None, "{file}");
     }
     let own = narrowing(&json!({ "reviewer": {}, "tend": "anything", "bash": { "deny": ["make *"], "models": 3 } }));
-    assert_eq!(own, Rules { commands: Tiers { deny: list(&["make *"]), ..Tiers::default() }, tools: Tiers::default() });
+    assert_eq!(own, Rules { commands: Tiers { deny: list(&["make *"]), ..Tiers::default() }, ..Rules::default() });
+}
+
+// traces: T11 keep "A program's own tool call is judged by the list of its kind (tend.edit, tend.read, tend.mcp, tend.web, tend.other), an edit's or a read's path made absolute in the session's folder (~ the person's home) with its .. taken as written, so {cwd} stands for that folder; a call that names its path unreadably, or another account's ~name, is check."
+#[test]
+fn a_programs_own_call_is_judged_by_the_list_of_its_kind_its_path_landed_in_the_sessions_folder() {
+    let rules = Rules::decode(&json!({
+        "tend": {
+            "edit": { "allow": ["{cwd}/*", "/tmp/*"], "denyAbsolute": ["*/.env", "~/.ssh/*"] },
+            "read": { "allow": ["*"] },
+            "other": { "allow": ["TodoWrite *"] }
+        }
+    }))
+    .unwrap();
+    let call = |kind: CallKind, subject: Option<&str>| {
+        let subject = subject.map(str::to_owned);
+        let gated = Gated::Program { tool: "Write".to_owned(), input: json!({}), kind, subject, cwd: PathBuf::from("/work/tend") };
+        classify(&self::gated(gated), &rules, None, HOME)
+    };
+    let unread = said(Tier::Check, "The call names what it acts on in a way the rules cannot read.");
+
+    assert_eq!(call(CallKind::Edit, Some("/work/tend/hello.txt")), said(Tier::Allow, "Matched {cwd}/*"));
+    assert_eq!(call(CallKind::Edit, Some("notes/a.md")), said(Tier::Allow, "Matched {cwd}/*"));
+    assert_eq!(call(CallKind::Edit, Some("/work/tend/../../etc/hosts")), said(Tier::Check, UNMATCHED));
+    assert_eq!(call(CallKind::Edit, Some("/work/tend/.env")), said(Tier::Deny, "Matched absolute deny */.env"));
+    assert_eq!(call(CallKind::Edit, Some("/Users/brian/.ssh/config")), said(Tier::Deny, "Matched absolute deny ~/.ssh/*"));
+    assert_eq!(call(CallKind::Edit, Some("~/.ssh/config")), said(Tier::Deny, "Matched absolute deny ~/.ssh/*"));
+    assert_eq!(call(CallKind::Edit, Some("~")), said(Tier::Check, UNMATCHED));
+    assert_eq!(call(CallKind::Edit, Some("~root/.profile")), unread);
+    assert_eq!(call(CallKind::Edit, None), unread);
+    assert_eq!(call(CallKind::Read, Some("/etc/hosts")), said(Tier::Allow, "Matched *"));
+    assert_eq!(call(CallKind::Other, Some("TodoWrite {}")), said(Tier::Allow, "Matched TodoWrite *"));
+    assert_eq!(call(CallKind::Mcp, Some("mcp__slack__send {}")), said(Tier::Check, UNMATCHED));
 }
 
 // traces: T11 keep "specificity and strictness order"
