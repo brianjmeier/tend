@@ -90,10 +90,12 @@ pub(crate) struct Sessions {
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
     live: Mutex<BTreeMap<SessionId, Live>>,
-    /// The pages of each session the person rested here, read while no program runs for it.
+    /// The pages of each session the person rested here, read while no program runs for it, and
+    /// the words it still held, which go to it in order when it wakes (c3d832889).
     /// shortcut: kept only for a rest in this daemon's life, so a session resting since before it
-    /// started reads no rows until it is woken, until D5 reads a resting conversation's rows.
-    rested: Mutex<BTreeMap<SessionId, Pages>>,
+    /// started reads no rows until it is woken, and its held words are gone, until D5 keeps a
+    /// resting conversation's rows and held words.
+    rested: Mutex<BTreeMap<SessionId, (Pages, Vec<Delivery>)>>,
     /// Held while a session's program launches, so words that wake it revive it once.
     /// shortcut: one for every session, so a slow launch holds others' wakes and launches, until one
     /// is kept per session.
@@ -287,9 +289,9 @@ impl Sessions {
     /// conversation stay for a revive.
     pub(crate) async fn rest(&self, input: SessionsRestInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
-        self.turns(id.as_str())?.stop(Hand::Person).await;
+        let held = self.turns(id.as_str())?.rest(Hand::Person).await;
         let pages = lock(&self.live).remove(&id).map(|live| live.turns.pages());
-        lock(&self.rested).extend(pages.map(|pages| (id, pages)));
+        lock(&self.rested).extend(pages.map(|pages| (id, (pages, held))));
         self.publish();
         Ok(Empty {})
     }
@@ -376,7 +378,8 @@ impl Sessions {
     /// Launches the session `view` reads, in the launch folder its record names, on its route, with
     /// the skills it was spawned with, working in the worktree it holds, else in `cwd`, else in a folder
     /// of its own.
-    /// A session already running answers its own conversation and launches nothing.
+    /// A session already running answers its own conversation and launches nothing. A rested one gets
+    /// the words it held before any that woke it.
     async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
         let _launching = self.launching.lock().await;
         if let Some(live) = lock(&self.live).get(&view.id) {
@@ -397,9 +400,14 @@ impl Sessions {
         let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
         let running = program.launch(plan).await?;
         let turns = self.conversations.start(view.id.clone(), running).await;
-        lock(&self.rested).remove(&view.id);
-        lock(&self.live).insert(view.id, Live { name, program, cwd, credential, turns: turns.clone(), working: false });
+        let held = lock(&self.rested).remove(&view.id).map(|(_, held)| held).unwrap_or_default();
+        lock(&self.live).insert(view.id.clone(), Live { name, program, cwd, credential, turns: turns.clone(), working: false });
         self.publish();
+        for words in held {
+            if let Delivered::Refused(refusal) = turns.deliver(Delivery { when: When::Queue, ..words }).await {
+                tracing::warn!(session = %view.id, why = %refusal.why, "words held through a rest did not reach the woken session");
+            }
+        }
         Ok(turns)
     }
 
@@ -425,7 +433,7 @@ impl Sessions {
 
     /// The pages of session `id`, running here or rested here.
     fn pages(&self, id: &str) -> Result<Pages, Refusal> {
-        let rested = SessionId::parse(id).ok().and_then(|id| lock(&self.rested).get(&id).cloned());
+        let rested = SessionId::parse(id).ok().and_then(|id| lock(&self.rested).get(&id).map(|(pages, _)| pages.clone()));
         self.turns(id).map(|turns| turns.pages()).or_else(|unknown| rested.ok_or(unknown))
     }
 
@@ -945,6 +953,32 @@ mod tests {
         let (asked, pressed) = (at("which word did I ask you to remember?"), at("one word, please"));
         assert!(asked.len() == 1 && pressed.len() == 1 && asked[0] < pressed[0], "the words did not reach it once each, in order: {said:?}");
         assert_eq!(sessions.speaker(&launched[1].mcp.env[CREDENTIAL]), Some(id.clone()), "the revived session does not speak for its program");
+    }
+
+    // traces: D5 keep "Putting a conversation to rest hands back every word it still held"
+    #[tokio::test]
+    async fn words_a_session_held_when_it_was_rested_reach_it_once_in_order_when_words_wake_it() {
+        let (sessions, program) = spawning().await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        let turns = sessions.turns(id.as_str()).unwrap();
+        turns.stop(Hand::Person).await;
+        let held = turns.deliver(Delivery { words: "the station says carry on".to_owned(), from: Hand::Tend, when: When::Queue }).await;
+        assert!(matches!(held, Delivered::Held(_)), "{held:?}");
+        drop(turns);
+
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        sessions.prompt(said(&id, "are you there?")).await.unwrap();
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+
+        let said: Vec<String> = program.deliveries().into_iter().map(|delivery| delivery.text).collect();
+        let at = |words: &str| said.iter().enumerate().filter(|(_, text)| text.contains(words)).map(|(n, _)| n).collect::<Vec<_>>();
+        let (station, person) = (at("the station says carry on"), at("are you there?"));
+        assert!(station.len() == 1 && person.len() == 1 && station[0] < person[0], "the held words did not reach it once, before the words that woke it: {said:?}");
     }
 
     #[tokio::test]

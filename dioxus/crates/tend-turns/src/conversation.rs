@@ -188,6 +188,12 @@ impl Conversation {
                     let _ = answer.send(delivered);
                 }
                 Next::Command(Some(Command::Stop(by, answer))) => self.stop(by, answer).await,
+                Next::Command(Some(Command::Rest(by, answer))) => {
+                    let held = self.queue.drain(..).collect();
+                    self.stop(by, oneshot::channel().0).await;
+                    let _ = answer.send(held);
+                    return;
+                }
                 Next::Command(Some(Command::Resume(answer))) => {
                     self.stopped = false;
                     self.dispatch().await;

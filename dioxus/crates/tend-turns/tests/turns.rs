@@ -473,6 +473,26 @@ async fn stop_takes_back_the_persons_queued_words_and_keeps_mail_held() {
     assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "held mail does not start a turn after a stop");
 }
 
+// traces: D5 keep "Putting a conversation to rest hands back every word it still held"
+#[tokio::test]
+async fn a_rest_hands_back_every_held_word_in_order_and_refuses_words_after_it() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    let station = said("You were moved here; carry on.", Hand::Tend, When::Queue);
+    let held = [person("and then this"), station, said("mail for you", mail_from(), When::Queue)];
+    for words in held.clone() {
+        assert_eq!(turns.deliver(words).await, Delivered::Queued);
+    }
+
+    let rested = turns.rest(Hand::Person).await;
+
+    assert_eq!(rested, held, "every held word comes back once, oldest first, the person's too");
+    assert!(matches!(turns.deliver(person("still there?")).await, Delivered::Refused(_)), "words after the rest are refused");
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "nothing held went to the rested program");
+}
+
 // traces: D5 not "KI-1: `isStopLatched`"
 #[tokio::test]
 async fn after_a_stop_only_the_persons_words_or_continue_start_a_turn() {

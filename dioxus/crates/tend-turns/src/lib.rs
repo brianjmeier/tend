@@ -154,6 +154,7 @@ type Listener = mpsc::UnboundedSender<(SessionId, TurnEvent)>;
 enum Command {
     Deliver(Delivery, oneshot::Sender<Delivered>),
     Stop(Hand, oneshot::Sender<Stopped>),
+    Rest(Hand, oneshot::Sender<Vec<Delivery>>),
     Resume(oneshot::Sender<()>),
     Switch(Route, oneshot::Sender<Result<(), Refusal>>),
 }
@@ -272,6 +273,13 @@ impl Turns {
 
     pub async fn stop(&self, by: Hand) -> Stopped {
         self.ask(|answer| Command::Stop(by, answer), Stopped { stopping: false, withdrawn: Vec::new() }).await
+    }
+
+    /// Puts the conversation to rest: its turn stops as `by` stops it and its task ends, and every word
+    /// still held comes back, oldest first, for the conversation that wakes it. Words sent after it
+    /// are refused `Gone`, never lost.
+    pub async fn rest(&self, by: Hand) -> Vec<Delivery> {
+        self.ask(|answer| Command::Rest(by, answer), Vec::new()).await
     }
 
     /// Continue: a stopped conversation takes its held words again.
