@@ -59,7 +59,7 @@ impl Served for Forwarded {
                 }
                 TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input, &by).await) }).await,
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
-                wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
+                wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { crate::asks::prompt(&s, &asks, input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
                 wire::Transcript::NAME => run::<wire::Transcript, _>(r.input, |input| async move { s.transcript(&input) }).await,
                 wire::Abort::NAME => run::<wire::Abort, _>(r.input, |input| async move { s.abort(input).await }).await,

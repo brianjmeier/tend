@@ -1622,6 +1622,7 @@ pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start un
 - Test: A delegated child is in its supervisor's tree from the moment the delegate answers: the supervisor reads its state, transcript and report and can cancel it, whatever scarf the child wears; a child that ends without reporting reaches the supervisor as ended without a report, with its last words (devbox reports 46, 47, 51, 53).
 - Test: Every pair of state and event not in the table is refused as an illegal transition and changes nothing; two racing transitions from one state leave exactly one applied and the other answered as a conflict.
 - Test: With 1,000 ended sessions each holding 10 KB of history, ending one more hands `Files::write_atomic` under 20 KB, counted by the fake (R-359).
+- Test: R2 runs the sweep at boot and every hour on the windows Home's `sweep.archive-days` and `sweep.idle-days` settings name (7 and 3 by default): a session resting past the idle window is ended by the next hour's sweep.
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-station sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2

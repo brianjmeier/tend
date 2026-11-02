@@ -509,6 +509,7 @@ impl Phases for Booting {
             let (far, board) = (joined.board(), composed.sessions.clone());
             let mut tasks = lock(&self.tasks);
             tasks.push(tokio::spawn(show_far(far, board)));
+            tasks.push(tokio::spawn(sweep(composed.records.clone(), composed.settings.clone(), composed.garden.clone(), self.w.clone())));
             tasks.push(tokio::spawn(async move { records.follow().await }));
             tasks.push(tokio::spawn(async move { workflows.follow(roster).await }));
             tasks.push(tokio::spawn(async move { joined.follow().await }));
@@ -544,6 +545,43 @@ fn working(records: &tend_sessions::Sessions) -> Vec<String> {
         .filter(|entry| matches!(entry.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
         .map(|entry| entry.id.to_string())
         .collect()
+}
+
+/// The Home settings D11's sweep reads: how many days an archive is kept, and how many days a live
+/// session may rest before the sweep ends it.
+pub const ARCHIVE_DAYS: &str = "sweep.archive-days";
+pub const IDLE_DAYS: &str = "sweep.idle-days";
+/// How often D11's sweep runs, after the one at boot.
+const SWEEP_EVERY: Duration = Duration::from_hours(1);
+
+/// What declares D11's windows as settings, so Settings shows Home's defaults and the person changes
+/// them there.
+pub(crate) fn sweeping() -> Result<Toolset, tend_wire::next::IdError> {
+    let days = |id: &str, label: &str, default: u64| -> Result<tend_sdk::SettingDecl, tend_wire::next::IdError> {
+        Ok(tend_sdk::SettingDecl { id: SettingId::parse(id)?, label: label.to_owned(), default: serde_json::json!(default), control: tend_sdk::Control::Json })
+    };
+    let settings = vec![
+        days(ARCHIVE_DAYS, "Days an ended session's archive is kept", 7)?,
+        days(IDLE_DAYS, "Days a session may rest before it is ended, its work kept", 3)?,
+    ];
+    Ok(Toolset { id: tend_sdk::ToolsetId::parse("sweep")?, tools: Vec::new(), settings, secrets: Vec::new() })
+}
+
+/// D11's sweep at boot and every `SWEEP_EVERY`, on the windows Home's settings name.
+/// shortcut: every garden reads its windows through `garden`, the one garden, until gardens are many.
+async fn sweep(records: Arc<tend_sessions::Sessions>, settings: Arc<Settings>, garden: GardenId, w: World) {
+    loop {
+        let days = |id: &'static str| settings.read::<u64>(&garden, &SettingId::from_static(id)).map(|days| Duration::from_secs(days.saturating_mul(86_400)));
+        match days(ARCHIVE_DAYS).and_then(|home| Ok(tend_sessions::ArchiveWindows { home, gardens: BTreeMap::new(), idle: days(IDLE_DAYS)? })) {
+            Ok(windows) => {
+                if let Some(why) = records.sweep(w.clock.wall(), &windows).await.unread {
+                    tracing::warn!(why, "the sweep freed no orphan worktree");
+                }
+            }
+            Err(refusal) => tracing::warn!(why = refusal.why, "Home's sweep windows are not days; nothing was swept"),
+        }
+        w.timers.sleep_until(w.clock.now() + SWEEP_EVERY).await;
+    }
 }
 
 /// Each linked machine's sessions, on the board here as their machines draw them.
@@ -748,17 +786,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle_on_host::<wire::Prompt, _, _>(
         &mut server,
         |input| input.id.clone(),
-        |c, input| async move {
-            let line = SessionId::parse(&input.id).ok().and_then(|s| c.asks.open_asks_line(&s));
-            let id = input.id.clone();
-            let answer = c.sessions.prompt(input).await?;
-            if let Some(line) = line
-                && let Err(refusal) = c.sessions.tell(&id, line).await
-            {
-                tracing::warn!(session = id, why = refusal.why, "the asker's open asks were not named to it");
-            }
-            Ok(answer)
-        },
+        |c, input| async move { asks::prompt(&c.sessions, &c.asks, input).await },
     );
     served.handle_on_host::<wire::Recall, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.recall(input).await });
     served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input) });

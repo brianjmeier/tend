@@ -12,13 +12,13 @@ use tend_sdk::{Answer, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, Sess
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::r#gen::types::{
-    AskOption, AskQuestion, AskQuestionAnswer, AskRaiser, AskWait, Empty, OpenAskSession, SessionAsk, SessionsAnswerAskInput, SessionsOpenAsksAnswer,
-    SessionsOpenAsksAnswerHostsItem,
+    AskOption, AskQuestion, AskQuestionAnswer, AskRaiser, AskWait, ConversationPromptAnswer, Empty, OpenAskSession, SessionAsk, SessionsAnswerAskInput,
+    SessionsOpenAsksAnswer, SessionsOpenAsksAnswerHostsItem, SessionsPromptInput,
 };
 use tend_wire::next::{AsksUndo, UndoOf};
 use tend_world::MachineId;
 
-use crate::sessions::invalid;
+use crate::sessions::{Sessions, invalid};
 
 /// The open asks `open` reads, by host and asking session; `here` is this machine, whose sessions
 /// `sessions` names. A machine that could not be read is listed with its fault.
@@ -107,6 +107,19 @@ pub(crate) async fn answer(asks: &Asks, links: &Links, input: SessionsAnswerAskI
         Ok(_) => Ok(Empty {}),
         Err(fault) => Err(Refusal { kind: RefusalKind::Machine(fault.clone()), why: fault.to_string() }),
     }
+}
+
+/// The person's words to a session here, then, in Tend's own words, the open asks it raised.
+pub(crate) async fn prompt(sessions: &Sessions, asks: &Asks, input: SessionsPromptInput) -> Result<ConversationPromptAnswer, Refusal> {
+    let line = SessionId::parse(&input.id).ok().and_then(|s| asks.open_asks_line(&s));
+    let id = input.id.clone();
+    let answer = sessions.prompt(input).await?;
+    if let Some(line) = line
+        && let Err(refusal) = sessions.tell(&id, line).await
+    {
+        tracing::warn!(session = id, why = refusal.why, "the asker's open asks were not named to it");
+    }
+    Ok(answer)
 }
 
 /// Answers the ask `input` names on this machine, as `by`: D27 holds the answer for its Undo, then

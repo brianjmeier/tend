@@ -119,7 +119,7 @@ const SSH: &str =
     "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift 2\ncd \"$TEND_FAR_HOME\" || exit 255\nHOME=\"$TEND_FAR_HOME\" exec /bin/sh -c \"$*\"\n";
 
 /// How many times the lane reads the far machine's link before it gives up on it connecting.
-const LINK_READS: usize = 600;
+const LINK_READS: usize = 100_000;
 
 /// Two daemon binaries on this Mac, Home on a temp install and the far machine in a temp home
 /// folder of its own that a stand-in `ssh` reaches: the person adds the far machine in Home's
@@ -170,7 +170,7 @@ pub fn link_two_binaries() {
     assert!(taken.exited(), "the far daemon taken over by hand did not exit cleanly when asked to stop");
 }
 
-/// Waits until Home's link to `machine` connects, reading it again a tenth of a second apart.
+/// Waits until Home's link to `machine` connects, asking Home again as soon as it answers.
 async fn connected(person: &Client, machine: &str) {
     let mut last = None;
     for _ in 0..LINK_READS {
@@ -180,7 +180,6 @@ async fn connected(person: &Client, machine: &str) {
             return;
         }
         last = link;
-        std::thread::sleep(std::time::Duration::from_millis(100));
     }
     panic!("Home's link to {machine} never connected: {last:?}");
 }

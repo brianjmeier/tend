@@ -275,6 +275,23 @@ async fn the_person_reads_and_ends_a_devbox_session_through_home_and_it_then_rea
     assert!(there.is_err(), "the person's end through Home did not end the devbox session");
 }
 
+// traces: D11 test "R2 runs the sweep at boot and every hour"
+#[tokio::test]
+async fn the_daemon_sweeps_every_hour_ending_a_session_resting_past_homes_idle_window() {
+    let h = home().await;
+    let id = h.person.call::<wire::Spawn>(&serde_json::from_value(spawn("idler")).unwrap()).await.unwrap().id;
+    let of = SessionOf { session: SessionId::parse(&id).unwrap() };
+    let idle = StationsConfigureInput { name: "sweep".to_owned(), values: BTreeMap::from([("idle-days".to_owned(), json!(0))]) };
+    h.person.call::<stations::Configure>(&idle).await.unwrap();
+
+    let before = h.person.call::<SessionsState>(&of).await;
+    h.reached.fake.clock.advance(std::time::Duration::from_secs(3_601));
+    let swept = eventually(async || h.person.call::<SessionsState>(&of).await.is_err().then_some(())).await;
+
+    assert!(before.is_ok(), "the session ended before the hour's sweep: {before:?}");
+    assert_eq!(swept, ());
+}
+
 /// Waits, yielding, until `read` answers; what it answered.
 async fn eventually<T>(mut read: impl AsyncFnMut() -> Option<T>) -> T {
     for _ in 0..10_000 {

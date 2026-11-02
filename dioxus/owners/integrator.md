@@ -1843,6 +1843,14 @@ and an ended remote session reading `Gone`.
   `on_host` takes the caller's hand (it hard-coded the person; every caller today is `handle`'s,
   which only the app's credential reaches). A session a linked machine listed and lists no longer
   has ended there: `Joined::ended` and `on_host` answer `Gone`.
+- **D11's sweep runs.** Nothing called `Sessions::sweep`, so the idle rule, archive expiry and
+  orphan-worktree cleanup never ran. R2 declares `sweep.archive-days` (7) and `sweep.idle-days`
+  (3), Home settings in a `sweep` toolset, and runs the sweep at boot and every hour on them (no
+  card named a period). Test first: `the_daemon_sweeps_every_hour_ending_a_session_resting_past_homes_idle_window`.
+- **The open-asks line on the far end.** `far.rs`'s `sessions.prompt` now names the asker's open
+  asks there as Home's does (`asks::prompt`, shared).
+- **`on_host` registration.** `Served::handle_on_host::<P>(id_of, here)` serves each remote-able
+  verb, so a new one is one line here and one `far.rs` arm.
 - **Two binaries on this Mac.** The real-process lane `link_two_binaries`: Home on a temp install,
   the far machine a temp home folder whose `.local/share/dev.tend/current` is the build folder,
   reached by a stand-in `ssh` (drops ssh's options and host, runs the far command from that home).

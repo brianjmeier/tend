@@ -101,6 +101,7 @@ pub fn parts(
     toolsets.extend(catalog::toolsets());
     toolsets.push(crate::routing()?);
     toolsets.push(crate::linked()?);
+    toolsets.push(crate::sweeping()?);
     Ok(Parts {
         build: BuildId::parse(build)?,
         machine,
