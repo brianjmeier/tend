@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ActionId, Answer, Answered, Answering, Ask, AskId, CheckId, CodeTendy, Done, Garden, GardenEnding, Hand, Landing, Letter, LinkState, NewGarden, PageBody,
-    PageId, RefusalRecord, RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
+    ActionId, Answer, Answered, Answering, Ask, AskId, CheckId, CodeTendy, Done, Garden, GardenEnding, GardenOf, GardenSuggestion, Hand, Landing, Letter,
+    LinkState, NewGarden, PageBody, PageId, RefusalRecord, RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId,
+    View, WorkState,
 };
 use crate::Procedure;
 use crate::r#gen::types::{NoInput, SavedCode, SessionsSpawnInput, SpawnAnswer};
@@ -342,6 +343,22 @@ procedure!(
 procedure!(
     /// `gardens.end`: the person closes or deletes a garden, ending every session in it (D20).
     GardensEnd, "gardens.end", GardenEnding, Done
+);
+procedure!(
+    /// `gardens.keepOpen`: the person's "Keep it open" on a garden whose end was said to be met (D20).
+    GardensKeepOpen, "gardens.keepOpen", GardenOf, Done
+);
+procedure!(
+    /// `gardens.suggestions`: the gardens Tendies suggest, waiting for the person (D20).
+    GardensSuggestions, "gardens.suggestions", NoInput, Vec<GardenSuggestion>
+);
+procedure!(
+    /// `gardens.accept`: the person's "Create it": the suggested garden is made (D20).
+    GardensAccept, "gardens.accept", GardenOf, Done
+);
+procedure!(
+    /// `gardens.dismiss`: the person's "Not now": the suggestion goes (D20).
+    GardensDismiss, "gardens.dismiss", GardenOf, Done
 );
 procedure!(
     /// `scarves.list`: every scarf compiled in, agents' and code-only ones alike.

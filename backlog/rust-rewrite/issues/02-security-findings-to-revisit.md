@@ -30,6 +30,7 @@ Brian's own.
 | 13 | `crates/tend-daemon/src/lib.rs` | `Verb::HandOff` reaches any garden's role from any session | Hand-offs by role are the design |
 | 14 | S17 card | Two unbuilt lines were dropped (7ce7250dc): the review-request rule failing closed, and session text reaching the reviewer only as data | Parser hardening |
 | 15 | whole system | No OS sandbox; Safety (semantic) is the boundary | Brian: not now; sandboxing and Safety clash |
+| 16 | `crates/tend-gardens` | "Create it" names the suggestion by garden id, so a dismiss and a fresh suggestion between the person reading and pressing makes the newer one | One waiting suggestion per id already stops the plain swap; a hash token is more than the hole is worth |
 
 ## Taken instead (for reference)
 Caller hands forwarded instead of `Hand::Person` (Tendy starts, far reads); `~` and unreadable

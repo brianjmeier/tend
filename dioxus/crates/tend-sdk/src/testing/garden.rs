@@ -20,8 +20,8 @@ use super::contract::Bench;
 use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
-    Allowed, BoxFuture, Brief, Caller, Cx, Event, Host, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf, ScarfBook,
-    Schema, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
+    Allowed, BoxFuture, Brief, Caller, Cx, Event, GardensCall, Host, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf,
+    ScarfBook, Schema, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -101,6 +101,8 @@ pub struct Record {
     pub verdicts: Vec<(CheckId, Verdict)>,
     /// Each call on the machine's memory floor, by whom, in order.
     pub memory: Vec<(Hand, MemoryCall)>,
+    /// What each hand said of gardens, in order.
+    pub gardens: Vec<(Hand, GardensCall)>,
 }
 
 /// The fake garden every tool and scarf is tested in. Its library holds every tool of the toolsets
@@ -536,6 +538,11 @@ impl Host for Grounds {
         let done = Done::new(if reply.is_some() { "replied" } else { "resolved" }, thread.as_str());
         lock(&self.state).record.comments.push((cx.caller().who.clone(), thread, reply));
         ready(Answer::Done(done)).boxed()
+    }
+
+    fn gardens<'a>(&'a self, cx: &'a Cx, call: GardensCall) -> BoxFuture<'a, Answer> {
+        lock(&self.state).record.gardens.push((cx.caller().who.clone(), call));
+        ready(Answer::Done(Done::new("said", Value::Null))).boxed()
     }
 
     fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {

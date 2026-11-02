@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, At, GardenId, RoleName, ScarfId, SkillName, TendyId};
+use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SkillName, TendyId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -12,9 +12,39 @@ pub struct Garden {
     pub id: GardenId,
     pub name: String,
     pub goal: String,
-    pub end_condition: String,
-    pub end_met: bool,
+    /// When it is done; none for a garden that runs on.
+    pub end_condition: Option<String>,
+    /// Said to be done and waiting for the person: "Confirm and close" or "Keep it open".
+    pub end_met: Option<EndMet>,
     pub scarves: Vec<ScarfId>,
+}
+
+/// That a garden's end condition holds: why, who said so, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndMet {
+    pub why: String,
+    pub by: Hand,
+    pub at: At,
+}
+
+/// A garden a Tendy suggests, waiting for the person's "Create it" or "Not now". `garden` is the id
+/// it would take, and what names the suggestion on the wire.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardenSuggestion {
+    pub garden: GardenId,
+    pub new: NewGarden,
+    pub why: String,
+    pub by: Hand,
+    pub at: At,
+}
+
+/// The garden a verb or read is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardenOf {
+    pub garden: GardenId,
 }
 
 /// A garden the person makes: what it is called and for, when it is done, the scarves it picks
@@ -24,7 +54,7 @@ pub struct Garden {
 pub struct NewGarden {
     pub name: String,
     pub goal: String,
-    pub end_condition: String,
+    pub end_condition: Option<String>,
     pub scarves: Vec<ScarfId>,
     pub roles: BTreeMap<RoleName, ScarfId>,
 }

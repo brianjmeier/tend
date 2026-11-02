@@ -15,6 +15,7 @@ tend-state.workspace = true
 tend-wire.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 futures.workspace = true
 tend-models.workspace = true
 tend-programs.workspace = true

@@ -918,6 +918,10 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
         reads::done(gardens_of(&c)?.end(&input.garden, why).await)
     });
+    served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.keep_open(&input.garden).await) });
+    served.handle::<next::GardensSuggestions, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.suggestions()) });
+    served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.accept(&input.garden).await) });
+    served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
@@ -1474,6 +1478,19 @@ impl ComposedVerbs {
         taken.map_or_else(Answer::Refused, |()| resolved.answer(&to))
     }
 
+    /// What the caller says of gardens, kept for the person: nothing is made or closed here.
+    async fn gardens_call(&self, caller: &Caller, call: tend_sdk::GardensCall) -> Answer {
+        let gardens = match &self.gardens {
+            Ok(gardens) => gardens,
+            Err(refusal) => return Answer::Refused(refusal.clone()),
+        };
+        let at = self.w.clock.wall();
+        match call {
+            tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, why, caller.who.clone(), at).await,
+            tend_sdk::GardensCall::EndMet { garden, why } => gardens.met(&garden, why, caller, at).await,
+        }
+    }
+
     fn tendies(&self) -> Option<Arc<Tendies>> {
         self.tendies.get().and_then(Weak::upgrade)
     }
@@ -1528,6 +1545,7 @@ impl Verbs for ComposedVerbs {
             Verb::Reply { thread, body } => async move { self.comments.reply(caller.who.clone(), &thread, body).await }.boxed(),
             Verb::Resolve { thread } => async move { self.comments.resolve(caller.who.clone(), &thread).await }.boxed(),
             Verb::HandOff { garden, to, work } => self.hand_off(caller, garden, to, work).boxed(),
+            Verb::Gardens(call) => self.gardens_call(caller, call).boxed(),
             Verb::Memory(call) => self.memory(caller, call).boxed(),
         }
     }
@@ -1915,7 +1933,7 @@ mod tests {
         let new = tend_gardens::NewGarden {
             name: "Refunds".to_owned(),
             goal: "refunds go out".to_owned(),
-            end_condition: "refunds ship".to_owned(),
+            end_condition: Some("refunds ship".to_owned()),
             scarves: Vec::new(),
             roles: [(role.clone(), builder)].into(),
         };

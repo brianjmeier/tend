@@ -13,7 +13,7 @@ use tend_wire::next::{
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{Allowed, BoxFuture, Brief, MemoryCall, MonitorId, MonitorSpec, Roster, Settle, Told, ToolId, Work};
+use crate::{Allowed, BoxFuture, Brief, GardensCall, MemoryCall, MonitorId, MonitorSpec, Roster, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +58,11 @@ pub struct SettingValue {
 pub trait Host: Send + Sync {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer>;
     fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
+    /// Says something of gardens for the person; a host that keeps no gardens refuses it.
+    fn gardens<'a>(&'a self, cx: &'a Cx, call: GardensCall) -> BoxFuture<'a, Answer> {
+        let _ = (cx, call);
+        futures::future::ready(refused(RefusalKind::Unreachable, "this host keeps no gardens".to_owned())).boxed()
+    }
     /// Starts `scarf` on `brief`, under the caller's key `once` when given (`Cx::start_once`).
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief, once: Option<&'a str>) -> BoxFuture<'a, Answer>;
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer>;
@@ -217,6 +222,11 @@ impl Cx {
     /// (`handedTo`) and the session the work reached (`reached`).
     pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer {
         self.act(|host| host.hand_off(self, garden, to, work)).await
+    }
+
+    /// Says something of gardens for the person to act on; only the person makes or closes one.
+    pub async fn gardens(&self, call: GardensCall) -> Answer {
+        self.act(|host| host.gardens(self, call)).await
     }
 
     pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer {

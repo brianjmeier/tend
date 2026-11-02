@@ -9,11 +9,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tend_sdk::{Brief, ScarfBook, SessionLookup, SessionRef};
+use tend_sdk::{Brief, Caller, ScarfBook, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
 pub use tend_wire::next::NewGarden;
-use tend_wire::next::{Answer, Done, Garden, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
+use tend_wire::next::{Answer, At, Done, EndMet, Garden, GardenId, GardenSuggestion, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
 
 /// The top garden, whose scarves every garden picks.
 pub const HOME: GardenId = GardenId::from_static("home");
@@ -21,6 +21,7 @@ pub const HOME: GardenId = GardenId::from_static("home");
 pub const ERRANDS: GardenId = GardenId::from_static("errands");
 
 const FOLDER: &str = "gardens";
+const SUGGESTED: &str = "garden-suggestions";
 
 /// Who a hand-off to a role reached, and how.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,19 +94,38 @@ fn id_of(name: &str, goal: &str) -> Result<GardenId, Refusal> {
         .map_err(|_| refused(RefusalKind::Invalid, format!("{name:?} makes no garden id: name it with a letter or digit")))
 }
 
+fn suggestion_key(g: &GardenId) -> Result<Key, Refusal> {
+    Key::parse(&format!("{SUGGESTED}/{g}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
+}
+
 fn every(doc: &Doc) -> impl Iterator<Item = (Key, Kept)> + '_ {
     doc.keys(FOLDER).filter_map(|key| Some((key.clone(), (*doc.get::<Kept>(key).ok()??).clone())))
 }
 
+/// `g` as the document keeps it, or nothing when it keeps none. A garden that does not read is
+/// refused, so that no caller takes it for free and writes over it.
+fn found(doc: &Doc, g: &GardenId) -> Result<Option<Kept>, Refusal> {
+    let read = doc.get::<Kept>(&key(g)?).map_err(|error| refused(RefusalKind::Unreachable, format!("the garden {g} does not read: {error}")))?;
+    Ok(read.map(|kept| (*kept).clone()))
+}
+
 fn kept(doc: &Doc, g: &GardenId) -> Result<Kept, Refusal> {
-    let unread = |why: String| refused(RefusalKind::Unreachable, format!("the garden {g} does not read: {why}"));
-    match doc.get::<Kept>(&key(g)?).map_err(|error| unread(error.to_string()))? {
-        Some(kept) => Ok((*kept).clone()),
-        None => {
-            let closest = closest(g.as_str(), doc.keys(FOLDER).filter_map(|key| key.as_str().strip_prefix("gardens/")));
-            Err(refused(RefusalKind::Unknown { closest }, format!("no garden is called {g}")))
-        }
-    }
+    found(doc, g)?.ok_or_else(|| {
+        let closest = closest(g.as_str(), doc.keys(FOLDER).filter_map(|key| key.as_str().strip_prefix("gardens/")));
+        refused(RefusalKind::Unknown { closest }, format!("no garden is called {g}"))
+    })
+}
+
+fn waiting(doc: &Doc, g: &GardenId) -> Result<Option<GardenSuggestion>, Refusal> {
+    let read = doc.get::<GardenSuggestion>(&suggestion_key(g)?).map_err(|error| refused(RefusalKind::Unreachable, error.to_string()))?;
+    Ok(read.map(|suggestion| (*suggestion).clone()))
+}
+
+fn suggestion(doc: &Doc, g: &GardenId) -> Result<GardenSuggestion, Refusal> {
+    waiting(doc, g)?.ok_or_else(|| {
+        let closest = closest(g.as_str(), doc.keys(SUGGESTED).filter_map(|key| key.as_str().strip_prefix("garden-suggestions/")));
+        refused(RefusalKind::Unknown { closest }, format!("nothing suggests a garden {g}"))
+    })
 }
 
 fn no_role(kept: &Kept, role: &RoleName) -> Refusal {
@@ -117,11 +137,15 @@ fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Refusal> {
     doc.put(key(&kept.garden.id)?, kept).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
 }
 
-fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept {
+fn made(id: GardenId, g: NewGarden) -> Kept {
     Kept {
-        garden: Garden { id, name: name.to_owned(), goal: goal.to_owned(), end_condition: "It never ends".to_owned(), end_met: false, scarves },
-        roles: BTreeMap::new(),
+        garden: Garden { id, name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: None, scarves: g.scarves },
+        roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
     }
+}
+
+fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept {
+    Kept { garden: Garden { id, name: name.to_owned(), goal: goal.to_owned(), end_condition: None, end_met: None, scarves }, roles: BTreeMap::new() }
 }
 
 pub struct Gardens {
@@ -136,7 +160,7 @@ impl Gardens {
     /// time.
     ///
     /// # Errors
-    /// When the standing gardens cannot be written.
+    /// When a standing garden does not read, or they cannot be written.
     pub async fn open(
         writer: Arc<tend_state::Writer>,
         sessions: Arc<Sessions>,
@@ -147,7 +171,7 @@ impl Gardens {
         let gardens = Gardens { writer, sessions, book };
         gardens
             .write(|doc| {
-                let mut home = kept(doc, &HOME).unwrap_or_else(|_| standing(HOME, "Home", "Everything Tend tends", Vec::new()));
+                let mut home = found(doc, &HOME)?.unwrap_or_else(|| standing(HOME, "Home", "Everything Tend tends", Vec::new()));
                 home.garden.scarves = shared;
                 let held = std::mem::take(&mut home.roles);
                 home.roles = roles
@@ -158,9 +182,9 @@ impl Gardens {
                     })
                     .collect();
                 put(doc, &home)?;
-                match kept(doc, &ERRANDS) {
-                    Ok(_) => Ok(()),
-                    Err(_) => put(doc, &standing(ERRANDS, "Errands", "One-off work that needs no garden of its own", Vec::new())),
+                match found(doc, &ERRANDS)? {
+                    Some(_) => Ok(()),
+                    None => put(doc, &standing(ERRANDS, "Errands", "One-off work that needs no garden of its own", Vec::new())),
                 }
             })
             .await?;
@@ -208,35 +232,108 @@ impl Gardens {
         Ok(picks)
     }
 
-    /// Makes a garden under the id its name gives. A name another garden's id takes or that gives no
-    /// id, or a blank goal, is refused `Invalid`, a scarf the registry does not hold `Unknown`, and a
-    /// role held in a scarf the garden does not pick `Invalid`.
-    pub async fn create(&self, g: NewGarden) -> Answer {
-        let id = match id_of(&g.name, &g.goal) {
-            Ok(id) => id,
-            Err(refusal) => return Answer::Refused(refusal),
-        };
+    /// The id `g` would take, once its name, goal, scarves and roles make a garden: a name another
+    /// garden's id takes or that gives no id, or a blank goal, is refused `Invalid`, a scarf the
+    /// registry does not hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`.
+    fn checked(&self, doc: &Doc, g: &NewGarden) -> Result<GardenId, Refusal> {
+        let id = id_of(&g.name, &g.goal)?;
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
-            return Answer::Refused(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
+            return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
         }
-        let home = match kept(&self.doc(), &HOME) {
-            Ok(home) => home.garden.scarves,
-            Err(refusal) => return Answer::Refused(refusal),
-        };
+        let home = kept(doc, &HOME)?.garden.scarves;
         if let Some((role, scarf)) = g.roles.iter().find(|(_, scarf)| !g.scarves.contains(scarf) && !home.contains(scarf)) {
-            return Answer::Refused(refused(RefusalKind::Invalid, format!("the role {role} is held in {scarf}, which {id} does not pick")));
+            return Err(refused(RefusalKind::Invalid, format!("the role {role} is held in {scarf}, which {id} does not pick")));
         }
-        let made = Kept {
-            garden: Garden { id: id.clone(), name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: false, scarves: g.scarves },
-            roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
-        };
-        let written = self
-            .write(|doc| match kept(doc, &id) {
-                Ok(_) => Err(refused(RefusalKind::Invalid, format!("a garden is already called {id}"))),
-                Err(_) => put(doc, &made),
-            })
-            .await;
-        written.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("garden", id.as_str())))
+        if found(doc, &id)?.is_some() {
+            return Err(refused(RefusalKind::Invalid, format!("a garden is already called {id}")));
+        }
+        Ok(id)
+    }
+
+    /// Makes a garden under the id its name gives; what `checked` refuses is refused. Only the
+    /// person's app reaches this: an agent suggests instead.
+    pub async fn create(&self, g: NewGarden) -> Answer {
+        let written = self.write(|doc| {
+            let id = self.checked(doc, &g)?;
+            put(doc, &made(id.clone(), g))?;
+            Ok(id)
+        });
+        written.await.map_or_else(Answer::Refused, |id| Answer::Done(Done::new("garden", id.as_str())))
+    }
+
+    /// Says `g`'s end condition holds, naming why and who, and it waits for the person. Only a hand
+    /// in `g` or in Home says so: any other is refused `Denied`, and a garden with no end to meet
+    /// `Invalid`.
+    pub async fn met(&self, g: &GardenId, why: String, by: &Caller, at: At) -> Answer {
+        if by.garden != *g && by.garden != HOME {
+            return Answer::Refused(refused(RefusalKind::Denied, format!("{} cannot say {g} is done: only {g} or Home can", by.garden)));
+        }
+        let said = self.write(|doc| {
+            let mut garden = kept(doc, g)?;
+            if garden.garden.end_condition.is_none() {
+                return Err(refused(RefusalKind::Invalid, format!("{g} has no end condition to meet")));
+            }
+            garden.garden.end_met = Some(EndMet { why, by: by.who.clone(), at });
+            put(doc, &garden)
+        });
+        said.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("endMet", g.as_str())))
+    }
+
+    /// The person's "Keep it open": `g` runs on, no longer shown as met.
+    pub async fn keep_open(&self, g: &GardenId) -> Answer {
+        let kept_open = self.write(|doc| {
+            let mut garden = kept(doc, g)?;
+            garden.garden.end_met = None;
+            put(doc, &garden)
+        });
+        kept_open.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("keptOpen", g.as_str())))
+    }
+
+    /// Keeps a suggested garden for the person, under the id it would take. While one waits under
+    /// that id another is refused `Invalid`, so the person confirms what they read; what `checked`
+    /// refuses is refused now, not at "Create it".
+    pub async fn suggest(&self, new: NewGarden, why: String, by: Hand, at: At) -> Answer {
+        let kept = self.write(|doc| {
+            let garden = self.checked(doc, &new)?;
+            if waiting(doc, &garden)?.is_some() {
+                return Err(refused(RefusalKind::Invalid, format!("a suggestion of {garden} already waits for the person")));
+            }
+            let id = garden.clone();
+            doc.put(suggestion_key(&id)?, GardenSuggestion { garden, new, why, by, at }).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
+            Ok(id)
+        });
+        kept.await.map_or_else(Answer::Refused, |id| Answer::Done(Done::new("suggested", id.as_str())))
+    }
+
+    /// The suggestions waiting for the person, oldest first.
+    pub fn suggestions(&self) -> Vec<GardenSuggestion> {
+        let doc = self.doc();
+        let mut all: Vec<GardenSuggestion> = doc.keys(SUGGESTED).filter_map(|key| Some((*doc.get::<GardenSuggestion>(key).ok()??).clone())).collect();
+        all.sort_by_key(|suggestion| suggestion.at);
+        all
+    }
+
+    /// The person's "Create it": in one write the suggested garden is made and the suggestion goes.
+    /// One that no longer makes a garden stays, refused in `create`'s words.
+    pub async fn accept(&self, g: &GardenId) -> Answer {
+        let written = self.write(|doc| {
+            let suggested = suggestion(doc, g)?;
+            let id = self.checked(doc, &suggested.new)?;
+            put(doc, &made(id.clone(), suggested.new))?;
+            doc.remove(&suggestion_key(g)?);
+            Ok(id)
+        });
+        written.await.map_or_else(Answer::Refused, |id| Answer::Done(Done::new("garden", id.as_str())))
+    }
+
+    /// The person's "Not now": the suggestion goes.
+    pub async fn dismiss(&self, g: &GardenId) -> Answer {
+        let gone = self.write(|doc| {
+            suggestion(doc, g)?;
+            doc.remove(&suggestion_key(g)?);
+            Ok(())
+        });
+        gone.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("dismissed", g.as_str())))
     }
 
     /// Deletes `g` and ends every session in it, each for `why`. Home and the Errands garden stand:

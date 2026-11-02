@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId, ThreadId, View, WorkState,
+    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, NewGarden, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId, ThreadId, View,
+    WorkState,
 };
 use tend_world::MachineId;
 use tokio::sync::watch;
@@ -360,12 +361,23 @@ pub enum Verb {
     Resolve {
         thread: ThreadId,
     },
+    /// What a Tendy says of gardens, for the person to act on (D20).
+    Gardens(GardensCall),
     Monitor(MonitorSpec),
     Unmonitor {
         monitor: MonitorId,
     },
     /// A start's ask of the machine's memory floor (D16), under the caller's own key.
     Memory(MemoryCall),
+}
+
+/// What a Tendy may say of gardens. Neither makes nor closes one: only the person does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GardensCall {
+    /// Suggests a garden: "Create it" or "Not now".
+    Suggest { new: NewGarden, why: String },
+    /// Says a garden's end condition holds: "Confirm and close" or "Keep it open".
+    EndMet { garden: GardenId, why: String },
 }
 
 /// What a station asks of the machine's memory floor (D16) for one start it keys: TS's

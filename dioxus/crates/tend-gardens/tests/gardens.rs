@@ -13,9 +13,9 @@ use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderNam
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ProgramName, Route};
 use tend_registry::Registry;
 use tend_repo::FakeRepo;
-use tend_sdk::{Brief, Scarf, SessionLookup, SessionRef};
+use tend_sdk::{Brief, Caller, Scarf, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Event, Parts, SessionState, Sessions};
-use tend_state::Writer;
+use tend_state::{Change, Key, Writer};
 use tend_terminal::FakeTerminal;
 use tend_wire::next::{Answer, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
 use tend_worktrees::{Root, Worktrees};
@@ -142,7 +142,7 @@ impl Bench {
 }
 
 fn new_garden(id: &str, scarves: Vec<ScarfId>, roles: BTreeMap<RoleName, ScarfId>) -> NewGarden {
-    NewGarden { name: id.to_owned(), goal: format!("{id} works"), end_condition: "it ships".to_owned(), scarves, roles }
+    NewGarden { name: id.to_owned(), goal: format!("{id} works"), end_condition: Some("it ships".to_owned()), scarves, roles }
 }
 
 fn work(text: &str) -> Brief {
@@ -349,7 +349,7 @@ async fn a_new_gardens_id_comes_from_its_name_and_a_name_or_goal_that_says_nothi
     let named = |name: &str, goal: &str| NewGarden {
         name: name.to_owned(),
         goal: goal.to_owned(),
-        end_condition: "it ships".to_owned(),
+        end_condition: Some("it ships".to_owned()),
         scarves: Vec::new(),
         roles: BTreeMap::new(),
     };
@@ -365,6 +365,156 @@ async fn a_new_gardens_id_comes_from_its_name_and_a_name_or_goal_that_says_nothi
     for refused in [again, blank, no_goal] {
         assert!(matches!(&refused, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{refused:?}");
     }
+}
+
+fn at(text: &str) -> tend_wire::next::At {
+    text.parse().unwrap()
+}
+
+fn in_garden(g: &GardenId) -> Caller {
+    Caller { who: Hand::Session(SessionId::parse("s-tendy").unwrap()), scarf: scarf("coder"), garden: g.clone() }
+}
+
+async fn plant(bench: &Bench, at_key: &str, shape: serde_json::Value) {
+    let key = Key::parse(at_key).unwrap();
+    bench
+        .writer
+        .commit(|doc| {
+            doc.put(key, shape).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+}
+
+fn stored(bench: &Bench, at_key: &str) -> Option<serde_json::Value> {
+    let doc = bench.writer.watch().borrow().clone();
+    doc.get::<serde_json::Value>(&Key::parse(at_key).unwrap()).unwrap().map(|value| (*value).clone())
+}
+
+fn shown(bench: &Bench, g: &GardenId) -> tend_wire::next::Garden {
+    bench.gardens.list().into_iter().find(|garden| garden.id == *g).unwrap()
+}
+
+#[tokio::test]
+async fn a_garden_said_to_be_met_waits_for_the_person_who_may_keep_it_open_and_a_garden_with_no_end_has_none_to_meet() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+
+    let said = bench.gardens.met(&billing, "search shipped".to_owned(), &in_garden(&billing), at("2026-11-02T06:10:00Z")).await;
+    assert!(matches!(said, Answer::Done(_)), "{said:?}");
+    let met = shown(&bench, &billing).end_met.unwrap();
+    assert_eq!((met.why.as_str(), &met.by, met.at), ("search shipped", &in_garden(&billing).who, at("2026-11-02T06:10:00Z")));
+    let kept = bench.gardens.keep_open(&billing).await;
+    let refused = bench.gardens.met(&ERRANDS, "done".to_owned(), &in_garden(&HOME), at("2026-11-02T06:10:00Z")).await;
+
+    assert!(matches!(kept, Answer::Done(_)), "{kept:?}");
+    assert_eq!(shown(&bench, &billing).end_met, None);
+    assert!(matches!(&refused, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{refused:?}");
+}
+
+#[tokio::test]
+async fn only_a_hand_in_the_garden_or_in_home_says_its_end_is_met() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let when = at("2026-11-02T06:10:00Z");
+
+    let elsewhere = bench.gardens.met(&billing, "done".to_owned(), &in_garden(&ERRANDS), when).await;
+    assert!(matches!(&elsewhere, Answer::Refused(r) if r.kind == RefusalKind::Denied), "{elsewhere:?}");
+    assert_eq!(shown(&bench, &billing).end_met, None);
+
+    let from_home = bench.gardens.met(&billing, "done".to_owned(), &in_garden(&HOME), when).await;
+    assert!(matches!(from_home, Answer::Done(_)), "{from_home:?}");
+    assert_eq!(shown(&bench, &billing).end_met.unwrap().by, in_garden(&HOME).who);
+}
+
+#[tokio::test]
+async fn a_garden_that_does_not_read_is_refused_and_never_written_over() {
+    let bench = Bench::new().await;
+    let broken = serde_json::json!({ "garden": { "id": "docs", "bogus": true }, "roles": {} });
+    plant(&bench, "gardens/docs", broken.clone()).await;
+    let new = || new_garden("docs", vec![scarf("coder")], BTreeMap::new());
+
+    let created = bench.gardens.create(new()).await;
+    let suggested = bench.gardens.suggest(new(), "again".to_owned(), Hand::Tend, at("2026-11-02T06:10:00Z")).await;
+
+    assert!(matches!(&created, Answer::Refused(r) if r.kind == RefusalKind::Unreachable), "{created:?}");
+    assert!(matches!(&suggested, Answer::Refused(r) if r.kind == RefusalKind::Unreachable), "{suggested:?}");
+    assert_eq!(stored(&bench, "gardens/docs"), Some(broken));
+}
+
+#[tokio::test]
+async fn opening_stops_at_a_standing_garden_that_does_not_read_and_leaves_it() {
+    let bench = Bench::new().await;
+    let broken = serde_json::json!({ "garden": { "id": "errands", "bogus": true }, "roles": {} });
+    plant(&bench, "gardens/errands", broken.clone()).await;
+
+    let opened = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), Vec::new(), BTreeMap::new()).await;
+
+    assert!(matches!(&opened, Err(r) if r.kind == RefusalKind::Unreachable));
+    assert_eq!(stored(&bench, "gardens/errands"), Some(broken));
+}
+
+#[tokio::test]
+async fn a_garden_kept_before_end_conditions_still_reads() {
+    let bench = Bench::new().await;
+    let old = serde_json::json!({ "garden": { "id": "old", "name": "Old", "goal": "Keeps working", "scarves": [] }, "roles": {} });
+    plant(&bench, "gardens/old", old).await;
+
+    let read = shown(&bench, &garden("old"));
+
+    assert_eq!((read.end_condition, read.end_met), (None, None));
+}
+
+#[tokio::test]
+async fn a_second_suggestion_under_a_waiting_id_leaves_the_one_the_person_read() {
+    let bench = Bench::new().await;
+    let suggest = async |goal: &str| {
+        let new = NewGarden { goal: goal.to_owned(), ..new_garden("docs", vec![scarf("coder")], BTreeMap::new()) };
+        bench.gardens.suggest(new, "why".to_owned(), Hand::Tend, at("2026-11-02T06:10:00Z")).await
+    };
+
+    assert!(matches!(suggest("what the person read").await, Answer::Done(_)));
+    let second = suggest("something else").await;
+    let made = bench.gardens.accept(&garden("docs")).await;
+
+    assert!(matches!(&second, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{second:?}");
+    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    assert_eq!(shown(&bench, &garden("docs")).goal, "what the person read");
+    assert!(bench.gardens.suggestions().is_empty());
+}
+
+// traces: D20 keep "a Tendy may only suggest one"
+#[tokio::test]
+async fn a_suggested_garden_makes_nothing_until_the_person_creates_it_and_not_now_leaves_nothing() {
+    let bench = Bench::new().await;
+    let by = Hand::Session(SessionId::parse("s-tendy").unwrap());
+    let suggest = async |name: &str, by: Hand| {
+        bench
+            .gardens
+            .suggest(new_garden(name, vec![scarf("coder")], BTreeMap::new()), "3 drafts from your notes".to_owned(), by, at("2026-11-02T06:10:00Z"))
+            .await
+    };
+
+    assert!(matches!(suggest("docs", by.clone()).await, Answer::Done(_)));
+    assert!(matches!(suggest("later", by.clone()).await, Answer::Done(_)));
+    let waiting = bench.gardens.suggestions();
+    assert_eq!(waiting.iter().map(|s| s.garden.as_str()).collect::<Vec<_>>(), ["docs", "later"]);
+    assert_eq!((&waiting[0].why, &waiting[0].by), (&"3 drafts from your notes".to_owned(), &by));
+    assert!(!bench.gardens.list().iter().any(|g| g.id == garden("docs")), "a suggestion made a garden");
+
+    let made = bench.gardens.accept(&garden("docs")).await;
+    let left = bench.gardens.dismiss(&garden("later")).await;
+    let nothing = bench.gardens.accept(&garden("later")).await;
+    let taken = suggest("docs", by).await;
+
+    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    assert!(matches!(left, Answer::Done(_)), "{left:?}");
+    assert!(bench.gardens.list().iter().any(|g| g.id == garden("docs")));
+    assert!(!bench.gardens.list().iter().any(|g| g.id == garden("later")));
+    assert!(bench.gardens.suggestions().is_empty());
+    assert!(matches!(&nothing, Answer::Refused(r) if matches!(r.kind, RefusalKind::Unknown { .. })), "{nothing:?}");
+    assert!(matches!(&taken, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{taken:?}");
 }
 
 #[tokio::test]

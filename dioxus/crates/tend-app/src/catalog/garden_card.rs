@@ -30,7 +30,7 @@ impl GardenCardView {
             garden: garden.id.clone(),
             name: garden.name.clone(),
             goal: garden.goal.clone(),
-            end_met: garden.end_met,
+            end_met: garden.end_met.is_some(),
             attention: roll_up(&states),
             roster: agents.into_iter().map(|agent| agent.session.clone()).collect(),
         }

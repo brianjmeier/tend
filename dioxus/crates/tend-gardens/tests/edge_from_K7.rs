@@ -182,7 +182,7 @@ impl Bench {
             .create(NewGarden {
                 name: "billing".to_owned(),
                 goal: "billing works".to_owned(),
-                end_condition: "it ships".to_owned(),
+                end_condition: Some("it ships".to_owned()),
                 scarves: vec![scarf("coder"), scarf("mender")],
                 roles,
             })
