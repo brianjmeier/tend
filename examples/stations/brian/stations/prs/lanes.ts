@@ -94,6 +94,13 @@ export type Io = LaneIo<Report> & {
     /** Squashes the PR's own commits to one carrying its title and body, rebases that onto its base in the station's own clone and force-pushes it. */
     squash: (number: number, target: Omit<SquashTarget, "body">) => Promise<Squashed>
   }
+  /** A PR's one reviewer between rounds: its conversation starts over, and its own clone is put at the round's head. */
+  reviewer: {
+    restart: (session: Session) => Promise<void>
+    resetTo: (checkout: string, branch: string, head: Head) => Promise<void>
+  }
+  /** A line for the station log that is no warning: counts and measures nobody has to act on. */
+  log: (line: string) => void
   /** Files a report as the session it names would. */
   fileReport: (session: Session, report: Report) => Promise<void>
   /** The words of a session's recent turns, oldest first. */
@@ -121,6 +128,8 @@ export type LaneWorld = Io & {
   workflowScope: { refused: (number: number, verb: ScopeVerb, error: unknown) => Promise<boolean> }
   /** The one progress comment each review or fix run keeps on its PR (`./run-comment`). */
   progress: RunComments
+  /** Logs a Worker a lane started anew, with how many the PR has started that day. */
+  workerStarted: (pr: PullRequest, lane: LaneName, session: Session) => void
 }
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
@@ -143,7 +152,12 @@ const rebriefOf = (pr: PullRequest, said: Said | null): string => lines([
   reportCallOf(pr),
 ])
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+const isKnownTo = (pr: PullRequest, session: Session) => Object.values(pr.memory.sessions).some((known) => known?.id === session.id)
+export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => {
+  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+  if (outcome.kind === "started" && !isKnownTo(pr, outcome.session)) io.workerStarted(pr, lane, outcome.session)
+  return outcome
+}
 
 export const AGENT = "tend"
 const NAME = "Tend"
@@ -280,14 +294,22 @@ export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: LaneWorld
 }
 
 const isSameRound = (pr: PullRequest, execution: Execution) => execution.kind === "assignment" && pr.memory.bindings["self-review"]?.assignmentId === execution.assignment.id
-const withNewReviewer = async (pr: PullRequest, io: Io, execution: Execution): Promise<PullRequest> => {
+const withFreshReviewer = async (pr: PullRequest, io: Io, execution: Execution): Promise<PullRequest> => {
   const { "self-review": previous, ...others } = pr.memory.sessions
   if (previous === undefined || isSameRound(pr, execution)) return pr
-  await quietly(io.workers.retire(previous))
-  return { ...pr, memory: { ...pr.memory, sessions: others } }
+  try {
+    if (previous.checkout === "") throw new Error("its clone is not known yet")
+    await io.reviewer.restart(previous)
+    await io.reviewer.resetTo(previous.checkout, pr.gh.headRef, pr.gh.head)
+    return pr
+  } catch (error) {
+    io.warn(`#${pr.gh.number}'s reviewer ${previous.id} could not start over in its clone, so a new reviewer starts: ${messageOf(error)}`)
+    await quietly(io.workers.retire(previous))
+    return { ...pr, memory: { ...pr.memory, sessions: others } }
+  }
 }
 const selfReview = async (pr: PullRequest, io: LaneWorld, execution: Execution): Promise<Outcome> =>
-  startReviewer(inTend, await withNewReviewer(pr, io, execution), io, inTend.brief(pr, io.settings), fresh(), execution)
+  startReviewer(inTend, await withFreshReviewer(pr, io, execution), io, inTend.brief(pr, io.settings), fresh(), execution)
 
 export const giveUpComment = (pr: PullRequest, failure: Failure): string => {
   const said = failure.retryable
@@ -441,7 +463,7 @@ export const cleanupLane: Lane = {
 }
 
 const isGoneOrElsewhere = (error: unknown) => error instanceof Error && /does not exist|belongs to "/.test(error.message)
-const retireUnlessGone = async (io: Io, session: Session) => {
+export const retireUnlessGone = async (io: Io, session: Session) => {
   try { await io.workers.retire(session) }
   catch (error) { if (!isGoneOrElsewhere(error)) throw error }
 }

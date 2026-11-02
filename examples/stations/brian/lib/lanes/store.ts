@@ -1564,6 +1564,18 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       for (const session of running) issueHalt(key, session)
     }),
     adopt:   async (key: K, lane: L, session: Session) => { await update(key, (memory) => presses.adopt(memory, lane, session)) },
+    forget:  (key: K, sessionId: string, why: string) => exclusive(key, async () => {
+      await commit((current) => {
+        const memory = memoryIn(current, key)
+        const bound = sessionsOf(memory).filter(([, session]) => session.id === sessionId).flatMap(([lane]) => memory.bindings[lane] === undefined ? [] : [memory.bindings[lane]!.assignmentId])
+        const engine = bound.reduce((standing, id) => {
+          const assignment = standing.assignments.find((entry) => entry.id === id && entry.status === "assigned")
+          return assignment === undefined ? standing : abandonAssignment(standing, assignment, "closed")
+        }, current.engine)
+        return { next: { ...current, engine }, result: undefined }
+      })
+      await forgetWorker(key, sessionId, why)
+    }),
     reopen:  (key: K, route: string) => commit((current) => {
       const retired = retireHeldAt(memoryIn(current, key), current.engine, route)
       return { next: withSubjectMemory({ ...current, engine: reopen(retired.engine, route) }, key, retired.memory), result: undefined }

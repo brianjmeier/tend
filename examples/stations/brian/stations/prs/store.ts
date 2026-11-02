@@ -11,7 +11,7 @@ import { chainOf, isHeldDraft, MERGE_RULES_CHECK, type Predecessor } from "./lib
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
 import { STATION_TROUBLE_TAG } from "./lib/lead-ref"
@@ -24,7 +24,7 @@ import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, 
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
@@ -463,8 +463,6 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
   return watches
 }
 
-type Side = "author" | "reviewer"
-const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", revise: null, verdict: null, followups: null, rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
 const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
   const side = SIDE_OF_LANE[from]
   if (side === null || side !== SIDE_OF_LANE[to]) return null
@@ -477,6 +475,8 @@ export const QUIET_FIXER_MS = 10 * 60_000
 const QUIET_PUSH_WHY = "the worker didn't report; Tend saw the push"
 const quietQuestionOf = (worker: string, n: number, head: Head): string =>
   `${worker} went quiet without reporting on #${n} at ${short(head)}: start a fresh fixer (press Fix), mark nothing owed (answer here), or park it.`
+const FRESH_FIXER_OPTION: QuestionOption = { label: "Start a fresh fixer", consequence: "This fixer is archived and a new one starts on this head.", press: FRESH_FIXER, guidance: null }
+const isAskingForFreshFixer = (pr: PullRequest | undefined): pr is PullRequest => pr?.memory.question?.options.some((option) => option.press === FRESH_FIXER) === true
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
 export const PRS_SETTLE: SettleTarget = { station: "prs", keyField: "pr" }
 const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
@@ -773,7 +773,15 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
     await changeHandoffs((next) => { next.delete(pr.gh.number) })
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, progress: runComments, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, workflowScope: { refused: scopeRefused }, github: { ...outer.github, comment: acting(toldWhenSilent("comment", outer.github.comment)), post: acting(toldWhenSilent("review", outer.github.post)), autoMerge: acting(toldWhenSilent("auto-merge", outer.github.autoMerge)), updateBranch: acting(toldWhenSilent("rebase", outer.github.updateBranch)), setDraft: outer.github.setDraft && acting(toldWhenSilent("draft change", outer.github.setDraft)), body: outer.github.body && { ...outer.github.body, set: acting(toldWhenSilent("description edit", outer.github.body.set)) }, close: outer.github.close && acting(toldWhenSilent("close", outer.github.close)) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  let startsOn = { day: "", counts: new Map<number, number>() }
+  const workerStarted = (pr: PullRequest, lane: LaneName, session: Session) => {
+    const day = new Date(io.now()).toISOString().slice(0, 10)
+    if (startsOn.day !== day) startsOn = { day, counts: new Map() }
+    const count = (startsOn.counts.get(pr.gh.number) ?? 0) + 1
+    startsOn.counts.set(pr.gh.number, count)
+    io.log(`started Worker ${session.id} for #${pr.gh.number}'s ${lane}: ${count} started for #${pr.gh.number} on ${day}`)
+  }
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, workerStarted, progress: runComments, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, workflowScope: { refused: scopeRefused }, github: { ...outer.github, comment: acting(toldWhenSilent("comment", outer.github.comment)), post: acting(toldWhenSilent("review", outer.github.post)), autoMerge: acting(toldWhenSilent("auto-merge", outer.github.autoMerge)), updateBranch: acting(toldWhenSilent("rebase", outer.github.updateBranch)), setDraft: outer.github.setDraft && acting(toldWhenSilent("draft change", outer.github.setDraft)), body: outer.github.body && { ...outer.github.body, set: acting(toldWhenSilent("description edit", outer.github.body.set)) }, close: outer.github.close && acting(toldWhenSilent("close", outer.github.close)) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -1333,7 +1341,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       const worker = sessionNames.get(session.id) ?? session.id
       const report: Report = hasPushed
         ? { kind: "pushed", head: pr.gh.head, summary: QUIET_PUSH_WHY, why: QUIET_PUSH_WHY, assignmentId: binding.assignmentId }
-        : { kind: "question", question: quietQuestionOf(worker, pr.gh.number, pr.gh.head), options: [], prepared: { kind: "nothing" }, assignmentId: binding.assignmentId }
+        : { kind: "question", question: quietQuestionOf(worker, pr.gh.number, pr.gh.head), options: [FRESH_FIXER_OPTION], prepared: { kind: "nothing" }, assignmentId: binding.assignmentId }
       await io.fileReport(session, report)
     }
   }
@@ -1617,6 +1625,11 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const pr = core.subjectOf(n)
     const picked = pr?.memory.question?.options[option]
     if (pr === undefined || picked === undefined) throw new Error(`#${n} has no open question with that choice: it was answered already.`)
+    if (picked.press === FRESH_FIXER) {
+      if (authority !== "user") throw new Error("Only a person starts a fresh fixer.")
+      await freshFixer(pr)
+      return
+    }
     if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { ...speaker, text: spoken(picked.label) })
     return OPTION_RUNS[picked.press](pr, picked, speaker, authority, spoken)
   }
@@ -1840,6 +1853,16 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const pressAnswer = async (n: number, pressed: Promise<Pressed>) => ({ pr: n, ...(await pressed) })
+  const freshFixer = async (pr: PullRequest) => {
+    const n = pr.gh.number
+    const fixer = pr.memory.sessions.fix
+    if (fixer !== undefined) {
+      await retireUnlessGone(io, fixer)
+      await core.actions.forget(n, fixer.id, "Brian asked for a fresh fixer")
+    }
+    await core.update(n, (memory) => ({ ...memory, question: null }))
+    return pressAnswer(n, core.actions.press(n, "fix"))
+  }
 
   const actions = {
     choose,
@@ -1851,6 +1874,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
+      if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return freshFixer(pr)
       const asks = authority === "user" && words !== null
       const said = saidOf(words, speaker)
       if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)

@@ -1615,6 +1615,22 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 			</TendViewProvider>,
 		);
 
+	test("the desk names the PR's one author Worker and one reviewer, and each opens its conversation", () => {
+		const reviewer = { ...lane, id: "w-review", displayName: "#3260 · self-review" } as Session;
+		const drawn = drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "stopped", sessionId: lane.id } } })] });
+		const row = { ...drawn.rows[0]!, workers: { author: lane.id, reviewer: reviewer.id } };
+		const two = { ...drawn, rows: [row] };
+		const opened: Array<[string, string]> = [];
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: two, sessions: [lane, reviewer] } as unknown as TendViewRuntime["station"] }}>
+				<Desk {...deskProps("3260")} draw={two} stage={{ ...stage, openSession: (id, how) => opened.push([id, how]) }} />
+			</TendViewProvider>,
+		);
+		expect(view.container.querySelector("[data-workers]")?.textContent).toBe("Author: #3300 · fixing the registryReviewer: #3260 · self-review");
+		fireEvent.click(view.getByRole("button", { name: "#3260 · self-review" }));
+		expect(opened).toEqual([["w-review", "replace"]]);
+	});
+
 	test("Send to Workers moves the fixer, and this tab becomes its conversation in Workers", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const opened: Array<[string, string]> = [];

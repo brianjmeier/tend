@@ -412,6 +412,18 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				return task;
 			},
 		},
+		reviewer: {
+			restart: async (session) => {
+				const { tend } = current();
+				if (session.offBoard === true) await restoreOrGone(tend, session.id);
+				await tend.sessions.restart(session.id);
+			},
+			resetTo: async (checkout, branch, head) => {
+				const run = (argv: readonly string[]) => runChecked(world.localRunnerOf(current().tend), argv, { source: "prs.reviewer-reset", cwd: checkout });
+				await run(["git", "fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
+				await run(["git", "checkout", "--force", "-B", branch, head]);
+			},
+		},
 		fileReport: (session, report) => mailbox.file(session.id, report),
 		toWorkers: async (session) => {
 			const { tend, ctx } = current();
@@ -513,5 +525,6 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
 		configuration: () => agentConfigurationOf(current().ctx),
 		warn: (line) => console.warn(`[prs] ${line}`),
+		log: (line) => console.log(`[prs] ${line}`),
 	};
 };

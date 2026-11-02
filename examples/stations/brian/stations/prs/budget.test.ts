@@ -42,12 +42,12 @@ describe("a store reading a budgeted GitHub", () => {
       isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
       lead: { mail: async () => {} },
       sessions: { list: async () => [], stamp: async () => {} },
-      git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
+      git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, reviewer: { restart: async () => {}, resetTo: async () => {} }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
       now: () => nowMs,
       cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
       file: { read: async () => null, write: async () => {}, exists: async () => true },
       github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, compare: async () => { throw new Error("no compare here") }, comment: async () => {}, postComment: async () => 1, editComment: async () => "edited" as const, deleteComment: async () => "deleted" as const, requestReview: async () => {}, dismissReview: async () => {}, setStatus: async () => {} },
-      roster: async () => [], reports: { take: async () => null }, configuration: () => null, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
+      roster: async () => [], reports: { take: async () => null }, configuration: () => null, ledger: { append: async () => {} }, warn: () => {}, log: () => {}, toWorkers: async () => "sent",
       workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
     }
     const store = makeStore(io)

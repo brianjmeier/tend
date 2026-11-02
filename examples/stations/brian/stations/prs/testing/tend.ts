@@ -312,6 +312,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let reportSequence = 0
   const files = new Map<string, string>()
   let spawns = 0
+  const clonesOnBranch = new Map<string, number>()
+  const freshClone = (branch: string): string => {
+    const count = (clonesOnBranch.get(branch) ?? 0) + 1
+    clonesOnBranch.set(branch, count)
+    return count === 1 ? `/clones/${branch}` : `/clones/${branch}-${count}`
+  }
   let whileAnswering: (() => Promise<void>) | null = null
   let whileStarting: (() => Promise<void>) | null = null
   let abortHeld: Promise<void> | null = null
@@ -361,6 +367,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const unlisted = new Set<string>()
   const ledger: LedgerRecord[] = []
   const warnings: string[] = []
+  const logged: string[] = []
+  const reviewerRefusal: { restart: string | null; reset: string | null } = { restart: null, reset: null }
   const timers: { at: number; fire: () => void }[] = []
   const fireDue = () => {
     for (const timer of timers.filter((each) => each.at <= nowMs)) {
@@ -770,7 +778,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           whileStarting = null
           if (meanwhile !== null) await meanwhile()
           spawns += 1
-          const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
+          const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? freshClone(branch) : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
           spawnedRefs.set(session.id, refs)
           worn.set(session.id, refs)
@@ -826,6 +834,17 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         unlisted.delete(session.id)
         roster.delete(session.id)
         shelved.add(session.id)
+      },
+    },
+    reviewer: {
+      restart: async (session) => {
+        if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
+        if (reviewerRefusal.restart !== null) throw new Error(reviewerRefusal.restart)
+        happened.push({ kind: "restarted", session: session.id })
+      },
+      resetTo: async (checkout, branch, head) => {
+        if (reviewerRefusal.reset !== null) throw new Error(reviewerRefusal.reset)
+        happened.push({ kind: "folderReset", checkout, branch, head })
       },
     },
     reports: {
@@ -895,6 +914,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       ledger.push(record)
     } },
     warn: (line) => { warnings.push(line) },
+    log: (line) => { logged.push(line) },
   }
 
   const github = io.github as unknown as Record<string, unknown>
@@ -1218,6 +1238,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     leadMails: (): readonly { body: string; requestId: string }[] => [...leadMails],
     troubles: (): string => [...store.read().memories].flatMap(([pr, memory]) => memory.troubles.map((trouble) => `#${pr} ${trouble.kind}: ${trouble.why}`)).join("\n"),
     warnings: () => warnings,
+    logged: () => logged,
+    reviewerCannotRestart: (why: string) => { reviewerRefusal.restart = why },
+    reviewerFolderCannotReset: (why: string) => { reviewerRefusal.reset = why },
     explain: (pr: number) => store.explain(pr),
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)

@@ -278,11 +278,12 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 				rememberDesk={rememberDesk}
 				name={decision === null ? "Pull request" : "Your call"}
 				side={(seeOnBoard) => decision === null ? (
-					<PlainSide row={row} rows={draw.rows} leaseSessions={draw.leaseSessions} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
+					<PlainSide row={row} rows={draw.rows} sessions={station.sessions} leaseSessions={draw.leaseSessions} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
 				) : (
 					<>
 						<div className="px-[18px] pt-4"><HeldHeader row={row} controls={controls} /></div>
 						<DecisionRail key={`${row.number}:${decision.question}`} row={called} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
+						<div className="px-[18px]"><WorkersLine workers={row.workers} sessions={station.sessions} stage={stage} /></div>
 						{row.lease === null ? null : <div className="px-[18px]"><LeaseLine row={row} lease={row.lease} sessions={draw.leaseSessions} controls={controls} stage={stage} /></div>}
 						<div className="px-[18px] pb-4"><Work row={row} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
 						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /></div> : null}
@@ -315,6 +316,20 @@ function SentToWorkers({ departure, stage }: { readonly departure: NonNullable<R
 		<div role="status" className="mt-4 flex flex-wrap items-center gap-2 text-note text-muted">
 			<span>{departureWord(departure)}</span>
 			{stage.openSession === undefined ? null : <LinkButton className="text-note" onClick={() => stage.openSession?.(departure.sessionId, "replace")}>Open it in Workers</LinkButton>}
+		</div>
+	);
+}
+
+const WORKER_SIDES = [["author", "Author"], ["reviewer", "Reviewer"]] as const;
+
+function WorkersLine({ workers, sessions, stage }: { readonly workers: Row["workers"]; readonly sessions: readonly TendBoardSession[]; readonly stage: Stage }) {
+	const shown = WORKER_SIDES.flatMap(([side, word]) => sessions.filter((session) => session.id === workers[side]).map((session) => ({ word, session })));
+	if (shown.length === 0) return null;
+	return (
+		<div data-workers className="mt-3 flex flex-wrap items-center gap-x-3 text-note text-muted">
+			{shown.map(({ word, session }) => (
+				<span key={word}>{word}: <LinkButton className="text-note" onClick={() => stage.openSession?.(session.id, "replace")}>{session.displayName}</LinkButton></span>
+			))}
 		</div>
 	);
 }
@@ -429,9 +444,10 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	);
 }
 
-function PlainSide({ row, rows, leaseSessions, repository, controls, stage, words, onWords, onExplain, explanation, explaining, explainError }: {
+function PlainSide({ row, rows, sessions, leaseSessions, repository, controls, stage, words, onWords, onExplain, explanation, explaining, explainError }: {
 	readonly row: Row;
 	readonly rows: readonly Row[];
+	readonly sessions: readonly TendBoardSession[];
 	readonly leaseSessions: readonly OtherSession[];
 	readonly repository: string;
 	readonly controls: Controls;
@@ -467,6 +483,7 @@ function PlainSide({ row, rows, leaseSessions, repository, controls, stage, word
 			<StackLinks rows={rows} selected={row} stage={stage} />
 			{row.actionError ? <div className="mt-4"><OutcomeNotice row={row} /></div> : null}
 			{row.departure === null ? null : <SentToWorkers departure={row.departure} stage={stage} />}
+			<WorkersLine workers={row.workers} sessions={sessions} stage={stage} />
 			{row.lease === null ? null : <LeaseLine row={row} lease={row.lease} sessions={leaseSessions} controls={controls} stage={stage} />}
 			{hoverVerbsOf(row).map((verb) => {
 				const failure = failureOf(controls, row.number)(verb);

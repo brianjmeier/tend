@@ -7,7 +7,7 @@ import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type L
 import { droppedWords } from "./auto-merge-drops"
 import { blockedWords, type ScopeVerb } from "./workflow-scope"
 import { isFollowupOfFollowup, PURPOSE, refusedFilingsOf, type Refused } from "./filings"
-import { cardRefusalOf, currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
+import { cardRefusalOf, currentSession, workersOf, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { stationName, type Holder } from "./lib/pr-leases"
 import { listOf } from "./lib/text"
@@ -88,6 +88,8 @@ export type Row = {
   decision: Decision | null
   reviewOnDesk: Review | null
   isReviewPublic: boolean; session: Session | null; instruction: string | null
+  /** The PR's one author Worker and one reviewer, by session id. */
+  workers: { author: string | null; reviewer: string | null }
   /** A fixer stands on the board and none is already on its way: Send to Workers would move it. */
   canSendToWorkers: boolean
   /** Lanes whose last write was cut off before Tend recorded whether it ran: each takes a Settle press. */
@@ -625,7 +627,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates,
-    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction === null ? null : memory.instruction.text,
+    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), workers: workersOf(memory), instruction: memory.instruction === null ? null : memory.instruction.text,
     canSendToWorkers: conversationOf(memory.sessions.fix) !== null && departure?.sessionId !== memory.sessions.fix?.id,
     settleLanes: [...new Set(Object.values(memory.uncertainEffects).filter(isUnresolvedEffect).map((claim) => claim.lane))],
     departure: departure === null ? null : { ...departure, left: departure.left === true || memory.sessions.fix?.id !== departure.sessionId },

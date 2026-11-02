@@ -50,6 +50,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	isReviewPublic: true,
 	session: null,
 	instruction: null,
+	workers: { author: null, reviewer: null },
 	canSendToWorkers: false,
 	settleLanes: [],
 	departure: null,

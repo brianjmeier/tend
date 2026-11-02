@@ -19,6 +19,12 @@ export type Ready = { kind: "ready"; head: string; summary: string; heldFor: Hel
 
 export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const
 export type OptionPress = (typeof OPTION_PRESSES)[number]
+export const FRESH_FIXER = "fresh-fixer"
+export type Side = "author" | "reviewer"
+export const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", revise: "author", verdict: "author", followups: "author", rebase: "author", requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
+const newestOn = (memory: Memory, side: Side): string | null =>
+  Object.entries(memory.sessions).flatMap(([lane, session]) => SIDE_OF_LANE[lane as LaneName] === side && session !== undefined ? [session] : []).sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0]?.id ?? null
+export const workersOf = (memory: Memory): { author: string | null; reviewer: string | null } => ({ author: newestOn(memory, "author"), reviewer: newestOn(memory, "reviewer") })
 export const isOptionPress = (press: string): press is OptionPress => (OPTION_PRESSES as readonly string[]).includes(press)
 export type Armed =
   | { kind: "nothing" }
