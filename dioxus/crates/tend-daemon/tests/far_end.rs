@@ -8,17 +8,18 @@ use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
 use serde_json::{Value, json};
+use tend_client::ClientError;
 use tend_daemon::{Daemon, compose, tracer};
 use tend_link::{FakePipe, Link, LinkCredential, Pipe, Request, Revision};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::{
-    ConversationGlanceStatus, NoInput, SessionsPromptInput as PromptInput, SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput,
-    SessionsAbortInput, SessionsFilesListInput, SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput, StationsConfigureInput,
+    ConversationGlanceStatus, NoInput, SessionsAbortInput, SessionsFilesListInput, SessionsPromptInput as PromptInput,
+    SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput,
+    StationsConfigureInput,
 };
 use tend_wire::r#gen::{sessions as wire, stations};
-use tend_client::ClientError;
 use tend_wire::next::{Hand, MachineFault, MachineReason, MachinesLinks, SessionId, SessionOf, SessionsSpawnOn, SessionsState, SpawnOn};
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 

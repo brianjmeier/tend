@@ -78,6 +78,7 @@ pub(crate) struct Joined {
     /// The board rows each linked machine drew for those sessions when last read.
     shown: Mutex<BTreeMap<MachineId, Vec<Value>>>,
     /// The sessions a linked machine listed once and lists no longer: ended there.
+    /// shortcut: kept until the daemon stops, until D11 answers `ended` for a linked machine's sessions.
     ended: Mutex<Roster>,
     board: watch::Sender<Vec<Value>>,
     joined: watch::Sender<Arc<Roster>>,
@@ -236,10 +237,8 @@ pub(crate) async fn forward<P: Procedure>(link: &Link, by: &Hand, there: &str, i
         serde_json::to_value(input).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("{} takes another input: {error}", P::NAME) })?;
     let output = link.request(by, Request { procedure: P::NAME.to_owned(), input }).await;
     let output = output.map_err(|fault| Refusal { kind: RefusalKind::Machine(fault.clone()), why: fault.to_string() })?;
-    serde_json::from_value(output).map_err(|error| Refusal {
-        kind: RefusalKind::Unreachable,
-        why: format!("{} answered from {there} in words this one cannot read: {error}", P::NAME),
-    })
+    serde_json::from_value(output)
+        .map_err(|error| Refusal { kind: RefusalKind::Unreachable, why: format!("{} answered from {there} in words this one cannot read: {error}", P::NAME) })
 }
 
 #[cfg(test)]
@@ -248,8 +247,8 @@ mod tests {
 
     use std::sync::{Arc, Mutex};
 
-    use futures::{FutureExt, StreamExt};
     use futures::stream::BoxStream;
+    use futures::{FutureExt, StreamExt};
     use serde_json::{Value, json};
     use tend_link::{BoxFuture, FakePipe, Frame, Link, Request, Revision, Served};
     use tend_wire::r#gen::sessions as wire;
@@ -286,6 +285,10 @@ mod tests {
         let _ = super::forward::<wire::Transcript>(&link, &Hand::Tend, "s-far", input()).await;
         let _ = super::forward::<wire::Transcript>(&link, &Hand::Person, "s-far", input()).await;
 
-        assert_eq!(*hands.0.lock().unwrap(), vec![Hand::Machine(home.to_string()), Hand::Person], "a forwarded verb did not reach its host as its caller's hand");
+        assert_eq!(
+            *hands.0.lock().unwrap(),
+            vec![Hand::Machine(home.to_string()), Hand::Person],
+            "a forwarded verb did not reach its host as its caller's hand"
+        );
     }
 }

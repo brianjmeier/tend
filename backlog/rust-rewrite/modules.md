@@ -1676,7 +1676,7 @@ One-shot machine work: provisioning, the remote user service under the Rust app'
 
 ```rust
 pub struct Machines; impl Machines { pub async fn provision(&self, m: &MachineId) -> Answer; pub async fn update(&self, m: &MachineId, to: BuildId) -> Answer; pub async fn files(&self, m: &MachineId) -> MachineFiles; pub fn admit(&self, ask: MemoryAsk) -> Admission;
-                                     pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) -> bool; pub async fn start(&self, m: &MachineId, credential: &LinkCredential) -> Answer; }   // `start` runs the staged build's `start`, which starts its daemon apart from ssh, taking over from one serving there
+                                     pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>); pub fn is_linked(&self, m: &MachineId) -> bool; pub async fn start(&self, m: &MachineId, credential: &LinkCredential) -> Answer; }   // `start` runs the staged build's `start`, which starts its daemon apart from ssh, taking over from one serving there
 pub fn far_command(install: &Install) -> Vec<String>;   // each lane's command there (P7's `SshConfig.remote`)
 ```
 

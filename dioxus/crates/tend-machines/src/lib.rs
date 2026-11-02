@@ -30,7 +30,12 @@ pub type MachineFiles = Result<Vec<MachineFile>, Refusal>;
 /// The command each lane of a link runs on a machine `install`'s daemon started, from that
 /// machine's home folder: the staged build's `link`, which hands the lane to the daemon there.
 pub fn far_command(install: &Install) -> Vec<String> {
-    vec![format!(".local/share/{}/current/tend-daemon", install.bundle_id.as_str()), "link".to_owned()]
+    vec![format!("{}/current/tend-daemon", data_in_home(install)), "link".to_owned()]
+}
+
+/// A machine's data folder for `install`'s bundle, from its home folder.
+fn data_in_home(install: &Install) -> String {
+    format!(".local/share/{}", install.bundle_id.as_str())
 }
 
 pub struct Machines {
@@ -58,8 +63,8 @@ impl Machines {
     }
 
     /// Starts `m`'s link over `pipe`, which runs `m`'s work too; a machine already linked keeps its
-    /// one link and runs its work over the new pipe. Whether `m` was not linked before.
-    pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) -> bool {
+    /// one link and runs its work over the new pipe.
+    pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) {
         lock(&self.pipes).insert(m.clone(), Arc::clone(&pipe));
         self.links.send_if_modified(|links| {
             let fresh = !links.contains_key(&m);
@@ -67,7 +72,12 @@ impl Machines {
                 links.insert(m.clone(), Arc::new(Link::start(m, pipe, self.w.clone())));
             }
             fresh
-        })
+        });
+    }
+
+    /// Whether `m` is linked.
+    pub fn is_linked(&self, m: &MachineId) -> bool {
+        self.links.borrow().contains_key(m)
     }
 
     /// Drops `m`'s link; it ends once the last reader lets its `Arc` go.
@@ -171,11 +181,11 @@ impl Machines {
     }
 
     fn data_line(&self) -> String {
-        format!("set -eu\ndata=\"$HOME/.local/share/{}\"", self.install.bundle_id.as_str())
+        format!("set -eu\ndata=\"$HOME/{}\"", data_in_home(&self.install))
     }
 
     fn service(&self) -> String {
-        let data = format!("%h/.local/share/{}", self.install.bundle_id.as_str());
+        let data = format!("%h/{}", data_in_home(&self.install));
         format!(
             "[Unit]\nDescription=Tend daemon ({bundle})\n\n[Service]\nExecStart={data}/current/tend-daemon\nRestart=on-failure\n\n\
              [Install]\nWantedBy=default.target\n",

@@ -11,13 +11,13 @@ use std::sync::Arc;
 use futures::FutureExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
+use tend_link::{FakePipe, LinkCredential, Pipe};
 use tend_programs::Program;
 use tend_repo::Repo;
 use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settle, Tool, ToolId, Toolset, ToolsetId};
 use tend_serve::BuildId;
 use tend_terminal::Terminal;
 use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
-use tend_link::{FakePipe, LinkCredential, Pipe};
 use tend_world::MachineId;
 
 use crate::{Parts, TakeLanes, catalog};

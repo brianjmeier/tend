@@ -26,9 +26,9 @@ pub use landing::{Landing, LandingReason, ModelChoice, Until};
 pub use procedures::{
     AsksAnswer, AsksList, AsksUndo, BoardFilter, BoardOf, BoardsDrawn, BoardsFilter, BoardsPresence, BoardsSaveFilter, FileWrite, FilesWrite, Filter, FilterOf,
     GardensList, Holdings, HoldingsOf, ListedSetting, MachineLink, MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsList, RunLine, RunOf, RunsCancel,
-    RunsList, ScarvesList, SessionOf, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsState, SessionsStorage, SettingsList, StorageLine,
-    TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress, TendyStart, UndoOf, WorkflowNode, WorkflowNodeState,
-    SessionsSpawnOn, SpawnOn, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
+    RunsList, ScarvesList, SessionOf, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsList,
+    SpawnOn, StorageLine, TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress, TendyStart, UndoOf, WorkflowNode,
+    WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};

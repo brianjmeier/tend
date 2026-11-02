@@ -26,9 +26,9 @@ use tend_wire::r#gen::types::{
     SessionsRestInput, SessionsReviveInput, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SpawnAnswer, StationsConfigureInput,
 };
 use tend_wire::next::{
-    Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, Done, GardensList, ListedSetting, Prose, Refusal,
-    RefusalKind, ScarvesList, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesList, UndoOf,
-    LinkState, MachineLink, MachinesLinks,
+    Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, Done, GardensList, LinkState, ListedSetting, MachineLink,
+    MachinesLinks, Prose, Refusal, RefusalKind, ScarvesList, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList,
+    SettingsSection, SpawnOn, TendiesList, UndoOf,
 };
 use tend_world::FakeWorld;
 use tokio::task::JoinHandle;

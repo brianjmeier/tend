@@ -88,7 +88,7 @@ fn end_frees_everything<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let person = d.client(0);
         let remote = Remote::parse("git@example.com:tend/refunds.git").unwrap_or_else(|error| panic!("{error}"));
         d.repo().serve(&remote);
-        steps::configure(&person, steps::BUILDER, "repository", remote.as_str()).await;
+        steps::configure(&person, steps::BUILDER, "repository", serde_json::json!(remote.as_str())).await;
         let s = steps::spawn(&person, "builder").await;
         let clone = d.repo().ensure(&remote).await.unwrap_or_else(|error| panic!("{error:?}"));
         let worktrees = d.repo().worktrees(&clone).await.unwrap_or_else(|error| panic!("{error:?}"));

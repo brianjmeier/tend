@@ -188,9 +188,15 @@ impl App {
         self.pool
             .spawner()
             .spawn_local(async move {
-                start(&*daemon, &ScarfId::parse("painter").unwrap(), None, words, &mut apply, &move |words| keep.unbounded_send(words).unwrap(), &move |session| {
-                    opened.borrow_mut().push(session)
-                })
+                start(
+                    &*daemon,
+                    &ScarfId::parse("painter").unwrap(),
+                    None,
+                    words,
+                    &mut apply,
+                    &move |words| keep.unbounded_send(words).unwrap(),
+                    &move |session| opened.borrow_mut().push(session),
+                )
                 .await
             })
             .unwrap();

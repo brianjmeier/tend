@@ -50,9 +50,7 @@ async fn spawn_with(person: &Client, station: &str, name: &str, prompt: Option<S
 
 /// The person adds `machine`, reached at the ssh host `host`, in Home's settings.
 pub async fn link(person: &Client, machine: &str, host: &str) {
-    let values = std::collections::BTreeMap::from([("linked".to_owned(), json!({ machine: host }))]);
-    let input = types::StationsConfigureInput { name: "machines".to_owned(), values };
-    person.call::<stations::Configure>(&input).await.unwrap_or_else(|error| refused("stations.configure", error));
+    configure(person, "machines", "linked", json!({ machine: host })).await;
 }
 
 /// A session held by the builder station on `machine`, one the person's daemon links to, with no
@@ -201,8 +199,8 @@ pub async fn holdings(person: &Client, s: &SessionId) -> usize {
 }
 
 /// The person chooses, in Home's settings, `value` for the setting `name` of `station`'s scarf.
-pub async fn configure(person: &Client, station: &str, name: &str, value: &str) {
-    let input = types::StationsConfigureInput { name: station.to_owned(), values: [(name.to_owned(), json!(value))].into() };
+pub async fn configure(person: &Client, station: &str, name: &str, value: serde_json::Value) {
+    let input = types::StationsConfigureInput { name: station.to_owned(), values: [(name.to_owned(), value)].into() };
     person.call::<stations::Configure>(&input).await.unwrap_or_else(|error| refused("stations.configure", error));
 }
 

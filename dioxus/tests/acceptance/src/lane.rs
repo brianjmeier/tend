@@ -115,7 +115,8 @@ pub fn handover_two_binaries() {
 
 /// What stands in for `ssh` on this Mac: it drops ssh's options, the `--` and the host, and runs the
 /// far command from the far machine's home folder, `TEND_FAR_HOME`, as that home's own.
-const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift 2\ncd \"$TEND_FAR_HOME\" || exit 255\nHOME=\"$TEND_FAR_HOME\" exec /bin/sh -c \"$*\"\n";
+const SSH: &str =
+    "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift 2\ncd \"$TEND_FAR_HOME\" || exit 255\nHOME=\"$TEND_FAR_HOME\" exec /bin/sh -c \"$*\"\n";
 
 /// How many times the lane reads the far machine's link before it gives up on it connecting.
 const LINK_READS: usize = 600;

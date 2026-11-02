@@ -322,8 +322,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     for (m, pipe) in std::mem::take(&mut parts.machines) {
         machines.add(m, pipe);
     }
-    let served =
-        Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
+    let served = Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
     let linking = Linking { machines, reach: parts.reach.clone(), credential: LinkCredential::mint(&w) };
     let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking };
     let booting = Arc::new(Booting {
@@ -429,8 +428,9 @@ impl Linking {
                 None
             }
         });
-        let added: Vec<MachineId> = parsed.filter(|(m, host)| self.machines.add(m.clone(), (self.reach)(m, host, &self.credential))).map(|(m, _)| m).collect();
-        for m in added {
+        let unlinked = parsed.filter(|(m, _)| !self.machines.is_linked(m));
+        for (m, host) in unlinked {
+            self.machines.add(m.clone(), (self.reach)(&m, &host, &self.credential));
             let (machines, credential) = (self.machines.clone(), self.credential.clone());
             tokio::spawn(async move {
                 if let Answer::Refused(refusal) = machines.start(&m, &credential).await {
@@ -692,6 +692,26 @@ impl Served {
             async move { run(served.ready().await?, input).await }
         });
     }
+
+    /// Serves `P` to the person's app on the machine that hosts the session `id` names: over its
+    /// link when a linked machine does, else `here`.
+    fn handle_on_host<P, F, Fut>(&self, server: &mut Server, id: fn(&P::Input) -> String, here: F)
+    where
+        P: Procedure + 'static,
+        P::Input: Send,
+        P::Output: Send,
+        F: Fn(Arc<Composed>, P::Input) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<P::Output, Refusal>> + Send + 'static,
+    {
+        let here = Arc::new(here);
+        self.handle::<P, _, _>(server, move |c, input| {
+            let here = here.clone();
+            async move {
+                let session = id(&input);
+                lookup::on_host::<P, _>(&c.joined, &Hand::Person, &session, input, |input| here(c.clone(), input)).await
+            }
+        });
+    }
 }
 
 impl Speakers for Served {
@@ -725,9 +745,10 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     server.mcp(Arc::new(served.clone()));
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
     served.handle::<next::SessionsSpawnOn, _, _>(&mut server, |c, input| async move { spawn_on(&c, input).await });
-    served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Prompt, _>(&c.joined, &Hand::Person, &id, input, |input| async {
+    served.handle_on_host::<wire::Prompt, _, _>(
+        &mut server,
+        |input| input.id.clone(),
+        |c, input| async move {
             let line = SessionId::parse(&input.id).ok().and_then(|s| c.asks.open_asks_line(&s));
             let id = input.id.clone();
             let answer = c.sessions.prompt(input).await?;
@@ -737,40 +758,24 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
                 tracing::warn!(session = id, why = refusal.why, "the asker's open asks were not named to it");
             }
             Ok(answer)
-        })
-        .await
-    });
-    served.handle::<wire::Recall, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Recall, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.recall(input)).await
-    });
-    served.handle::<wire::Transcript, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Transcript, _>(&c.joined, &Hand::Person, &id, input, |input| std::future::ready(c.sessions.transcript(&input))).await
-    });
+        },
+    );
+    served.handle_on_host::<wire::Recall, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.recall(input).await });
+    served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input) });
     served.handle::<wire::Move, _, _>(&mut server, |c, input| async move { c.sessions.move_to(input).await });
     served.handle::<wire::Await, _, _>(&mut server, |c, input| async move { c.sessions.awaited(input).await });
-    served.handle::<wire::Abort, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Abort, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.abort(input)).await
-    });
-    served.handle::<wire::Delete, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Delete, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.delete(input)).await
-    });
-    served.handle::<wire::Rest, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Rest, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.rest(input)).await
-    });
-    served.handle::<wire::Revive, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::Revive, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.revive(input)).await
-    });
+    served.handle_on_host::<wire::Abort, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.abort(input).await });
+    served.handle_on_host::<wire::Delete, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.delete(input).await });
+    served.handle_on_host::<wire::Rest, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.rest(input).await });
+    served.handle_on_host::<wire::Revive, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.revive(input).await });
     served.handle::<wire::Show, _, _>(&mut server, |c, input| async move { shown(&c.records, &input.id) });
     served.handle::<SessionsHoldings, _, _>(&mut server, |c, input| async move { holdings(&c.records, &input.session) });
     served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
+        let machines = input.name == "machines";
         let configured = configure(&c.settings, input).await;
-        c.linking.link(&c.settings, &c.garden);
+        if machines {
+            c.linking.link(&c.settings, &c.garden);
+        }
         configured
     });
     let given = served.clone();
@@ -787,10 +792,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
     served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links)) });
     served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });
-    served.handle::<next::SessionsState, _, _>(&mut server, |c, input| async move {
-        let id = input.session.to_string();
-        lookup::on_host::<next::SessionsState, _>(&c.joined, &Hand::Person, &id, input, |input| std::future::ready(reads::state(&c.records, &input.session))).await
-    });
+    served.handle_on_host::<next::SessionsState, _, _>(
+        &mut server,
+        |input| input.session.to_string(),
+        |c, input| async move { reads::state(&c.records, &input.session) },
+    );
     served.handle::<next::SessionsLanded, _, _>(&mut server, |c, input| async move { reads::landed(&c.records, &c.models, &input.session) });
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { c.gardens.as_ref().map(|gardens| gardens.list()).map_err(Clone::clone) });
@@ -819,14 +825,16 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::BoardsSaveFilter, _, _>(&mut server, |c, input| async move { reads::done(c.boards.save_filter(&input.board, input.filter).await) });
     served.handle::<next::BoardsFilter, _, _>(&mut server, |c, input| async move { Ok(c.boards.filter(&input.board)) });
     served.handle::<next::RefusalsList, _, _>(&mut server, |c, _| async move { Ok(reads::refusals(&c.gate)) });
-    served.handle::<wire::FilesList, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::FilesList, _>(&c.joined, &Hand::Person, &id, input, |input| reads::tree(&c.desk, &c.records, input)).await
-    });
-    served.handle::<wire::FilesRead, _, _>(&mut server, |c, input| async move {
-        let id = input.id.clone();
-        lookup::on_host::<wire::FilesRead, _>(&c.joined, &Hand::Person, &id, input, |input| reads::read(&c.desk, &c.records, input)).await
-    });
+    served.handle_on_host::<wire::FilesList, _, _>(
+        &mut server,
+        |input| input.id.clone(),
+        |c, input| async move { reads::tree(&c.desk, &c.records, input).await },
+    );
+    served.handle_on_host::<wire::FilesRead, _, _>(
+        &mut server,
+        |input| input.id.clone(),
+        |c, input| async move { reads::read(&c.desk, &c.records, input).await },
+    );
     served.handle::<next::FilesWrite, _, _>(&mut server, |c, input| async move { reads::write(&c.desk, input).await });
     let revealed = served.clone();
     server.handle_as::<wire::Reveal>(move |caller: SessionId, input: SessionsRevealInput| {

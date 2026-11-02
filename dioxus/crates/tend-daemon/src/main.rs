@@ -9,8 +9,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use tend_daemon::{Parts, Reach, TakeLanes, compose, link_socket, tracer};
 use tend_git::Git;
 use tend_link::{FarEnds, Lane, LinkCredential, Pipe};
-use tend_ssh_iap::SshConfig;
 use tend_programs::Program;
+use tend_ssh_iap::SshConfig;
 use tend_world::{Install, MachineId, World};
 
 /// The Rust daemon.
@@ -120,10 +120,9 @@ async fn hand_over(install: &Install, lane: Lane) -> Result<(), String> {
 /// The `start` job: starts this binary on the same install apart from ssh (its own process group,
 /// writing to the install's `daemon.log`), handing it the credential this job's input names.
 fn start(under: Option<&Path>, install: &Install) -> Result<(), String> {
-    use std::io::{BufRead, Write};
+    use std::io::Write;
     use std::os::unix::process::CommandExt;
-    let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).map_err(|error| format!("the link's credential: {error}"))?;
+    let credential = handed()?;
     std::fs::create_dir_all(&install.data_dir).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(install.data_dir.join("daemon.log")).map_err(|error| error.to_string())?;
     let mut daemon = std::process::Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
@@ -134,10 +133,10 @@ fn start(under: Option<&Path>, install: &Install) -> Result<(), String> {
     daemon.arg("--link-credential-on-stdin").stdin(std::process::Stdio::piped()).stdout(log).stderr(errors).process_group(0);
     let mut started = daemon.spawn().map_err(|error| format!("the daemon could not start: {error}"))?;
     let mut input = started.stdin.take().ok_or("the daemon started without its input")?;
-    input.write_all(line.as_bytes()).map_err(|error| format!("the daemon did not take the link's credential: {error}"))
+    input.write_all(format!("{}\n", credential.line()).as_bytes()).map_err(|error| format!("the daemon did not take the link's credential: {error}"))
 }
 
-/// The credential `start` hands this daemon on its first input line.
+/// The link's credential on this process's first input line, as D16's start or the `start` job hands it.
 fn handed() -> Result<LinkCredential, String> {
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).map_err(|error| format!("the link's credential: {error}"))?;

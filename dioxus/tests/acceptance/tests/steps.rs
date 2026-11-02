@@ -49,7 +49,7 @@ fn a_person_step_its_daemon_does_not_answer_fails_naming_the_procedure_it_called
         ("sessions.revive", steps::revive(&person, &s).boxed()),
         ("logs.groups", steps::log_groups(&person).map(drop).boxed()),
         ("sessions.holdings", steps::holdings(&person, &s).map(drop).boxed()),
-        ("stations.configure", steps::configure(&person, "builder", "repository", "git@example.com:tend/refunds.git").boxed()),
+        ("stations.configure", steps::configure(&person, "builder", "repository", serde_json::json!("git@example.com:tend/refunds.git")).boxed()),
         ("runs.list", steps::hold(&d, "rule pass").map(drop).boxed()),
     ];
 
