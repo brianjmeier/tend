@@ -481,16 +481,15 @@ impl Host for Grounds {
 
     /// As D27 closes: the raiser's own is a withdrawal; another session closes a session's ask.
     fn close<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String, answered_elsewhere: Option<String>) -> BoxFuture<'a, Answer> {
-        let raiser = lock(&self.state).open_asks.get(ask).cloned();
-        match (raiser, &cx.caller().who) {
-            (Some(raiser), Hand::Session(_)) if raiser != cx.caller().who && matches!(raiser, Hand::Session(_)) => {
-                let mut state = lock(&self.state);
-                state.open_asks.remove(ask);
-                state.record.closes.push((ask.clone(), why, answered_elsewhere));
-                ready(Answer::Done(Done::new("closed", ask.as_str()))).boxed()
-            }
-            _ => self.withdraw(cx, ask, why),
+        let mut state = lock(&self.state);
+        let another = matches!((state.open_asks.get(ask), &cx.caller().who), (Some(Hand::Session(raiser)), Hand::Session(caller)) if raiser != caller);
+        if !another {
+            drop(state);
+            return self.withdraw(cx, ask, why);
         }
+        state.open_asks.remove(ask);
+        state.record.closes.push((ask.clone(), why, answered_elsewhere));
+        ready(Answer::Done(Done::new("closed", ask.as_str()))).boxed()
     }
 
     /// Mail to a session the roster holds, in any garden; one that ended is refused `Gone`, and one
