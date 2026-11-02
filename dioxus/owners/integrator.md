@@ -1197,9 +1197,12 @@ and nothing waits on it.
    gets the build's commit set from R2's build script. Open: a relaunch carries no skills and works
    in the data folder (D11 keeps neither); `refresh` and `expectedInputRevision` are not read; a
    person's revive that cannot launch is refused to the person, not parked with a status line.
-6. **D34 (with D32) → `handover_mid_turn` and the real-process lane.** Gaps: the `logged` step needs
-   slice 4's log read. `Daemon`'s drop must let the writer go before a newcomer opens it: `run` now
-   awaits its tasks, a plain drop does not.
+6. **D34 (with D32) → `handover_mid_turn` and the real-process lane. Landed (below).** Gaps
+   closed: the `logged` step reads `logs.groups`; a dropped `Daemon` lets go of the writer at once
+   (D1's new `Writer::let_go`), and so does a daemon a newcomer asks; Linux's worktree root (lean (a)
+   taken: C3's `Install` names `worktrees`, `~/tend-worktrees/<bundle>` off macOS). Open: the wire
+   has no warning kind, so cut-off work reads as a `stall` group; a newcomer that reaches a daemon in
+   the middle of stopping hears no answer and is refused `NotReleased`.
 7. **D21 and D29 → `end_frees_everything`.** Gap: no C2 procedure reads a session's board fills and
    given files, so the `holdings` step is owed. Options: (a) `sessions.show` answers its holdings;
    (b) the step counts fills on the board stream and files through D29's list. Lean (a). Also, no
@@ -1393,3 +1396,47 @@ C6, C9 and the workspace run). All pass. Acceptance: `tracer`, `tools_follow_a_m
 `stop_during_mail_delivery`, `ask_answered_from_home_across_two_daemons`, `long_text_travels`,
 `mail_to_a_session_that_is_not_there` and `revive_and_move_through_delivery` armed and passing;
 four wait.
+
+## Wiring slice 6: D34 wired into R2, `handover_mid_turn` and `handover_two_binaries` armed (2026-11-02)
+
+**Wired.** R2's compose takes over from the Rust daemon serving on its install through D34's
+`take_over` (over D32's `Booted` on R2's phases) whenever the app's credential is there, and boots
+when no daemon answers (`NoOldDaemon`); a newcomer keeps the app's credential, so the person's app
+reaches it after the swap. A running daemon is one task (`Serving::run`) that ends on the socket's
+fault, a stop, or a newcomer's ask: it ends every task, lets go of the writer and, for a newcomer,
+answers `released` naming the sessions whose turns it cut off; `Daemon::run` then returns without
+removing the credential, so the binary exits. Dropping a `Daemon` lets go of the writer at once
+(lean, smallest of the options: D1's `Writer::let_go`, which frees the lock now, or when a commit in
+flight ends, and refuses every later commit, so tasks still holding the writer never write past
+it). The newcomer's compose logs the work the last daemon cut off as one D7 `CutOff` group (a
+warning; `logs.groups` reads it as `stall`, `shortcut:` until C2 names a warning kind). C3's
+`Install` names `worktrees`: `<data_dir>/worktrees` on macOS and under `Install::under`,
+`~/tend-worktrees/<bundle>` elsewhere, which R2 hands D15. Tests first: D1's
+`a_writer_that_lets_go_frees_the_folder_for_the_next_at_once_and_writes_nothing_after`, C3's
+`every_install_names_its_own_worktree_root_with_no_dot_folder_below_the_home_folder`, R2's
+`a_second_daemon_on_a_running_install_takes_over_keeping_the_apps_credential_and_the_first_stops_without_removing_it`,
+`a_dropped_daemon_lets_go_of_the_state_writer_at_once` (failed without the `let_go` in `Drop`) and
+`a_daemon_on_an_install_whose_writer_another_holds_is_refused_once_its_patience_runs_out_and_takes_nothing`
+(slice 5's refused-second-daemon test, now that a second Rust daemon takes over). Cards: C3 names
+`worktrees` and its keep line; R2's line names the handover. No card line was added to D1, D7, D34
+or C9.
+
+**C9.** `WIRED` gains D34. `logged` counts each group's count, an error or a throw as an error and
+anything else as a warning. `handover_mid_turn` is armed and passes (30 of 30 runs). The lane:
+`check_lane` takes the lane's steps and runs them once it is wired; `lane.rs` runs two
+`tend-daemon` binaries (built beside the test) on one temp install, each step waiting on what a
+daemon says or does: the first serves and holds a session, the second takes over, the first exits
+cleanly, the second serves the session to the same credential, and a `SIGTERM` stops it and takes
+the credential. `cargo build -p tend-daemon -p tend-helper` then `cargo test -p acceptance
+--features real-process` passes, 10 of 10 runs. The shape test exempts `lane.rs` as it does the
+harness (it reaches R2 only as a process). K8's edge test on the unwired lane now runs the armed
+scenario; the `logged` edge test expects the `logs.groups` refusal.
+
+**Gates (whole workspace).** fmt, clippy -D warnings (and acceptance with `real-process`), test
+(3098 passed, 0 failed, 12 ignored), boundaries, leaks, scarf-diff and edge-tests origin/main,
+traceability (C3, D1, D7, D32, D34, C9 and the workspace run). All pass. Acceptance: every armed
+scenario passes (`tracer`, `tools_follow_a_move`, `stop_during_mail_delivery`,
+`ask_answered_from_home_across_two_daemons`, `long_text_travels`,
+`mail_to_a_session_that_is_not_there`, `revive_and_move_through_delivery`, `handover_mid_turn`)
+and the real-process lane runs for real; three wait (`end_frees_everything`, `cancel_table`,
+`c2_round_trip`).

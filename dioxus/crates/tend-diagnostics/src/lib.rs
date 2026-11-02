@@ -63,6 +63,8 @@ pub enum LogKind {
     Stall,
     /// A minute spent over half a core.
     Busy,
+    /// Work a shutdown or a handover cut off: a warning, never an error.
+    CutOff,
 }
 
 /// One thing to log. `reason` is a fixed name (a procedure, a step); what varies goes in `words`.

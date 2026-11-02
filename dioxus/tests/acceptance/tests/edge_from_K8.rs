@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 
 use acceptance::scenarios::{self, HANDOVER_MID_TURN, HANDOVER_TWO_BINARIES};
-use acceptance::{DaemonHandle, Daemons, Fakes, Harness, KiGroup, ModuleId, arm, check, check_lane, steps, waits_on};
+use acceptance::{DaemonHandle, Daemons, Fakes, Harness, KiGroup, ModuleId, arm, check, steps, waits_on};
 use futures::future::BoxFuture;
 use tend_world::{Install, World};
 
@@ -69,9 +69,8 @@ fn the_two_binary_lane_waits_on_boot_and_handover() {
 }
 
 #[test]
-fn an_unwired_handover_scenario_and_lane_pass_without_a_harness() {
+fn the_handover_scenario_runs_on_r2s_harness_once_its_modules_are_wired() {
     check(&HANDOVER_MID_TURN, Daemons::one);
-    check_lane("handover_two_binaries", HANDOVER_TWO_BINARIES);
 }
 
 #[test]
@@ -119,8 +118,8 @@ fn the_hand_over_step_composes_the_newcomer_on_the_old_daemons_machine_and_insta
 }
 
 #[test]
-#[should_panic(expected = "D7")]
-fn the_logged_step_names_the_diagnostics_module_it_waits_on() {
+#[should_panic(expected = "logs.groups")]
+fn the_logged_step_reads_the_log_groups_over_the_wire_and_fails_naming_the_procedure_a_daemon_does_not_answer() {
     let noting = Noting::default();
     let daemons = Daemons::one(&noting);
 

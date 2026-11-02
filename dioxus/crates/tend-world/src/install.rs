@@ -41,6 +41,9 @@ impl fmt::Display for Version {
 pub struct Install {
     pub bundle_id: BundleId,
     pub data_dir: PathBuf,
+    /// Where D15 keeps this install's worktrees: no folder below the home folder starts with a
+    /// dot, so a repository's own ignore rules never match a worktree's paths.
+    pub worktrees: PathBuf,
     pub socket: PathBuf,
     pub ports: Ports,
     pub launchd_label: String,
@@ -73,11 +76,13 @@ impl Install {
     }
 
     fn named(home: &Path, bundle: String, gateway: u16) -> Install {
-        let apps = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" };
-        let data_dir = home.join(apps).join(&bundle);
+        let macos = cfg!(target_os = "macos");
+        let data_dir = home.join(if macos { "Library/Application Support" } else { ".local/share" }).join(&bundle);
+        let worktrees = if macos { data_dir.join("worktrees") } else { home.join("tend-worktrees").join(&bundle) };
         Install {
             socket: data_dir.join(SOCKET),
             data_dir,
+            worktrees,
             ports: Ports { gateway },
             launchd_label: format!("{bundle}.daemon"),
             bundle_id: BundleId(bundle),
@@ -91,6 +96,7 @@ impl Install {
         Install {
             bundle_id: BundleId(BUNDLE.to_owned()),
             data_dir: dir.to_path_buf(),
+            worktrees: dir.join("worktrees"),
             socket: dir.join(SOCKET),
             ports: Ports { gateway: 0 },
             launchd_label: format!("{BUNDLE}.test"),

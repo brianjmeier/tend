@@ -275,7 +275,16 @@ pub async fn hand_over(d: &mut Daemons<'_>, at: usize) {
     d.daemons[at].running = Mutex::new(newcomer);
 }
 
-/// How many warnings and errors daemon `at`'s log groups hold.
-pub async fn logged(_d: &Daemons<'_>, _at: usize) -> (usize, usize) {
-    owed("logged", "a wire read of the log groups (D7)")
+/// How many warnings and errors daemon `at`'s log groups hold, each group by its count: an error or
+/// a throw is an error, anything else a warning.
+pub async fn logged(d: &Daemons<'_>, at: usize) -> (usize, usize) {
+    let count = |group: &types::LogGroup| usize::try_from(group.count.as_u64().unwrap_or_default()).unwrap_or(usize::MAX);
+    let (mut warnings, mut errors) = (0, 0);
+    for group in log_groups(&d.client(at)).await {
+        match group.kind {
+            types::LogGroupKind::Error | types::LogGroupKind::Threw => errors += count(&group),
+            types::LogGroupKind::Git | types::LogGroupKind::Stall => warnings += count(&group),
+        }
+    }
+    (warnings, errors)
 }

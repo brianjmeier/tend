@@ -54,7 +54,8 @@ fn crates_named(text: &str) -> Vec<String> {
 #[test]
 fn scenarios_reach_the_daemon_only_through_the_wire_and_the_fakes() {
     let manifest = fs::read_to_string(here("Cargo.toml")).unwrap();
-    let scenarios = sources().into_iter().filter(|(path, _)| !path.ends_with("src/harness.rs"));
+    // The harness composes R2, and the lane runs R2's binaries as processes.
+    let scenarios = sources().into_iter().filter(|(path, _)| !path.ends_with("src/harness.rs") && !path.ends_with("src/lane.rs"));
 
     let daemon = concat!("tend", "_daemon");
     let depended: Vec<String> = crates_named(&manifest).into_iter().filter(|name| name != daemon).collect();

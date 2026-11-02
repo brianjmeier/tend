@@ -39,6 +39,20 @@ fn the_rust_install_shares_no_path_label_or_port_with_the_ts_app() {
     shares_nothing_with_the_ts_app(&install);
 }
 
+// traces: C3 keep "The install names a worktree root with no dot-folder below the home folder, so D15 takes it on every platform"
+#[test]
+fn every_install_names_its_own_worktree_root_with_no_dot_folder_below_the_home_folder() {
+    let home = Path::new(HOME);
+    let (installed, checkout) = (Install::for_home(home), Install::for_checkout(home, Path::new("/Users/someone/dev/tend")));
+
+    for install in [&installed, &checkout] {
+        let below = install.worktrees.strip_prefix(home).unwrap();
+        assert!(!below.components().any(|part| part.as_os_str().to_string_lossy().starts_with('.')), "{} has a dot-folder", install.worktrees.display());
+    }
+    assert_ne!(installed.worktrees, checkout.worktrees, "two installs share a worktree root");
+    assert!(Install::under(Path::new("/tmp/one-test")).worktrees.starts_with("/tmp/one-test"));
+}
+
 #[test]
 fn a_test_install_keeps_every_path_inside_its_folder_and_asks_for_free_ports() {
     let dir = Path::new("/tmp/one-test");

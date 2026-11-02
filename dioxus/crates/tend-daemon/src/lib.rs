@@ -36,10 +36,10 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_asks::Asks;
-use tend_boot::{BootFault, BootParts, Health, Phases, Revival, boot};
+use tend_boot::{BootFault, BootParts, Booted, Health, Phases, Revival, boot};
 use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
 use tend_gate::Gate;
-use tend_handover::{SocketClaim, Standing, WriterClaim};
+use tend_handover::{HandoverFault, OldDaemon, SocketClaim, Standing, WriterClaim, take_over};
 use tend_link::{FarEnds, Links, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
@@ -65,10 +65,10 @@ use tend_wire::r#gen::types::{
     MemoryMachinesAnswerHostsItem,
 };
 use tend_wire::r#gen::{devices, gateway, logs, memory, permissions, sessions as wire};
-use tend_wire::next::{AsksUndo, Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits};
+use tend_wire::next::{AsksUndo, Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits, WorkState};
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{CommitId, Files, Install, MachineId, World};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::sessions::{NoSwitch, Sessions, empty_board, lock};
@@ -168,64 +168,115 @@ fn this_build() -> Result<BuildInfo, ComposeFault> {
     Ok(BuildInfo::new(head, commits))
 }
 
-/// A composed daemon, serving on its install's socket. Dropping it stops serving; stopping it
-/// through `run` also removes the app's credential.
+/// A composed daemon, serving on its install's socket until it is stopped, dropped, or a newcomer
+/// on its install takes over. Dropping it lets go of the state writer at once and stops serving;
+/// stopping it through `run` also removes the app's credential, which a handover leaves to the
+/// newcomer.
 pub struct Daemon {
-    serving: JoinHandle<Result<(), ServeFault>>,
-    /// D10's far end: every lane another machine opened, let go of when this ends.
-    far: JoinHandle<()>,
-    /// D11 following every conversation's turns, and D7 watching the executor.
-    tasks: Vec<JoinHandle<()>>,
+    running: Option<JoinHandle<Result<Ended, ComposeFault>>>,
+    stop: Option<oneshot::Sender<()>>,
     files: Arc<dyn Files>,
     credential: PathBuf,
-    /// What the boot composed over the state writer, which every procedure is served from.
-    _booted: Arc<Booting>,
-    /// Where the next newcomer asks this daemon to hand over.
-    _standing: Standing,
     /// The state document's one writer, which D11 keeps its records through: its lock is the
     /// daemon's while it runs.
-    _state: Arc<Writer>,
+    state: Arc<Writer>,
+}
+
+/// How a daemon stopped serving.
+enum Ended {
+    Stopped,
+    HandedOver,
 }
 
 impl Daemon {
-    /// Serves until the socket fails or `stop` resolves, then removes the app's credential.
+    /// Serves until the socket fails, `stop` resolves or a newcomer takes over; a stop removes the
+    /// app's credential, a handover leaves it to the newcomer.
     ///
     /// # Errors
     /// The socket's fault, the serving task's end, or a credential that cannot be removed.
     pub async fn run(mut self, stop: impl Future<Output = ()>) -> Result<(), ComposeFault> {
-        let served = tokio::select! {
-            served = &mut self.serving => match served {
-                Ok(served) => served.map_err(ComposeFault::from),
-                Err(error) => Err(ComposeFault::Stopped(error.to_string())),
-            },
-            () = stop => Ok(()),
+        let Some(mut running) = self.running.take() else { return Ok(()) };
+        let ended = tokio::select! {
+            ended = &mut running => ended,
+            () = stop => {
+                self.signal_stop();
+                running.await
+            }
         };
-        self.abort();
-        // The tasks hold D11, which holds the writer: each is dropped before the writer's lock is let go.
-        let _ = (&mut self.serving).await;
-        let _ = (&mut self.far).await;
-        for task in &mut self.tasks {
-            let _ = task.await;
+        match ended.map_err(|error| ComposeFault::Stopped(error.to_string()))? {
+            Ok(Ended::HandedOver) => Ok(()),
+            Ok(Ended::Stopped) => self.files.remove(&self.credential).await.map_err(ComposeFault::Credential),
+            Err(fault) => Err(fault),
         }
-        let removed = self.files.remove(&self.credential).await.map_err(ComposeFault::Credential);
-        served.and(removed)
     }
+}
 
-    fn abort(&self) {
-        self.serving.abort();
-        self.far.abort();
-        self.tasks.iter().for_each(JoinHandle::abort);
+impl Daemon {
+    /// Tells the serving task to stop; it is gone already when nothing hears.
+    fn signal_stop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
     }
 }
 
 impl Drop for Daemon {
     fn drop(&mut self) {
-        self.abort();
+        self.state.let_go();
+        self.signal_stop();
     }
 }
 
-/// Composes a daemon on `w` and `install` and starts serving on the install's socket, through D32's
-/// boot; it answers once every session is back.
+/// What a running daemon holds, until it stops serving.
+struct Serving {
+    serving: JoinHandle<Result<(), ServeFault>>,
+    /// D10's far end: every lane another machine opened, let go of when this ends.
+    far: JoinHandle<()>,
+    /// D11 following every conversation's turns, and D7 watching the executor.
+    tasks: Vec<JoinHandle<()>>,
+    booted: Arc<Booting>,
+    standing: Standing,
+    state: Arc<Writer>,
+}
+
+impl Serving {
+    /// Serves until the socket fails, `stop` comes or a newcomer asks to take over; then ends every
+    /// task, lets go of the writer and, for a newcomer, says so, naming the work it cut off.
+    async fn run(mut self, stop: oneshot::Receiver<()>) -> Result<Ended, ComposeFault> {
+        let (ended, asked) = tokio::select! {
+            served = &mut self.serving => (Err(match served {
+                Ok(served) => served.err().map_or_else(|| ComposeFault::Stopped("the server ended".to_owned()), ComposeFault::from),
+                Err(error) => ComposeFault::Stopped(error.to_string()),
+            }), None),
+            _ = stop => (Ok(Ended::Stopped), None),
+            asked = self.standing.asked() => match asked {
+                Ok(asked) => (Ok(Ended::HandedOver), Some(asked)),
+                Err(error) => (Err(ComposeFault::Stopped(format!("the handover socket stopped: {error}"))), None),
+            },
+        };
+        let cut_off = self.booted.working();
+        self.serving.abort();
+        self.far.abort();
+        self.tasks.iter().for_each(JoinHandle::abort);
+        let _ = (&mut self.serving).await;
+        let _ = (&mut self.far).await;
+        for task in &mut self.tasks {
+            let _ = task.await;
+        }
+        self.state.let_go();
+        drop(self.booted);
+        if let Some(asked) = asked
+            && let Err(error) = asked.released(&cut_off).await
+        {
+            tracing::warn!(%error, "the newcomer hung up before this daemon said it let go");
+        }
+        ended
+    }
+}
+
+/// Composes a daemon on `w` and `install` and starts serving on the install's socket: taking over
+/// from the daemon that runs there (D34), else through D32's boot; it answers once every session is
+/// back.
 ///
 /// # Errors
 /// Another daemon holds the install's state document or it cannot be read, the app's credential
@@ -235,7 +286,6 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
     let opened = opened(&w, &install).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
-    let app = w.ids.mint().to_string();
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
     let (late, served) = watch::channel(None);
     let board = empty_board();
@@ -248,7 +298,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     for (m, pipe) in std::mem::take(&mut parts.machines) {
         machines.add(m, pipe);
     }
-    let server = server(&w, &install, &parts, &app, Served(served), board.subscribe(), machines);
+    let served = Served { composed: served, board: board.subscribe(), machines, build: parts.build.clone(), here: parts.machine.clone() };
     let booting = Arc::new(Booting {
         w: w.clone(),
         install: install.clone(),
@@ -257,14 +307,26 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         late,
         tasks: Mutex::default(),
     });
-    let running = boot(BootParts {
-        phases: booting.clone(),
-        writer: WriterClaim::new(install.state_dir(), w.clone()),
-        // The socket is the machine's own, whatever files the daemon's world holds.
-        socket: SocketClaim::new(install.socket.clone(), server, World::real().files),
-    })
-    .await?;
+    let writer = || WriterClaim::new(install.state_dir(), w.clone());
+    // The socket is the machine's own, whatever files the daemon's world holds.
+    let socket = |app: &str| SocketClaim::new(install.socket.clone(), server(&w, &install, app, &served), World::real().files);
     let credential = app_credential(&install);
+    // A newcomer keeps the credential the person's app holds, so the app reaches it after the swap.
+    let kept = w.files.read(&credential).await.ok().map(|app| String::from_utf8_lossy(&app).into_owned());
+    let taken = match &kept {
+        Some(app) => match take_over(&OldDaemon::on(&install.socket), writer(), socket(app), &Booted::new(booting.clone())).await {
+            Err(HandoverFault::NoOldDaemon { .. }) => None,
+            taken => Some((taken?, app.clone())),
+        },
+        None => None,
+    };
+    let (running, app) = match taken {
+        Some(taken) => taken,
+        None => {
+            let app = w.ids.mint().to_string();
+            (boot(BootParts { phases: booting.clone(), writer: writer(), socket: socket(&app) }).await?, app)
+        }
+    };
     w.files.write_private(&credential, app.into()).await.map_err(ComposeFault::Credential)?;
     let composed = booting.late.borrow().clone().ok_or_else(|| ComposeFault::Stopped("the boot served nothing".to_owned()))?;
     let ends = lanes().map_err(ComposeFault::Lanes)?;
@@ -272,17 +334,12 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
     let forwarded = far::Forwarded { sessions: composed.sessions.clone(), mail: composed.mail.clone(), asks: composed.asks.clone() };
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(forwarded)));
+    drop(composed);
     let tasks = std::mem::take(&mut *lock(&booting.tasks));
-    Ok(Daemon {
-        serving: running.serving,
-        far,
-        tasks,
-        files: w.files.clone(),
-        credential,
-        _booted: booting,
-        _standing: running.standing,
-        _state: running.writer,
-    })
+    let state = running.writer.clone();
+    let serving = Serving { serving: running.serving, far, tasks, booted: booting, standing: running.standing, state: running.writer };
+    let (stop, stopped) = oneshot::channel();
+    Ok(Daemon { running: Some(tokio::spawn(serving.run(stopped))), stop: Some(stop), files: w.files.clone(), credential, state })
 }
 
 /// What the boot composes the daemon from, built before it takes the writer: whatever can refuse
@@ -321,6 +378,13 @@ struct Booting {
     tasks: Mutex<Vec<JoinHandle<()>>>,
 }
 
+impl Booting {
+    /// The sessions served here whose turns run now: the work a handover would cut off.
+    fn working(&self) -> Vec<String> {
+        self.late.borrow().as_ref().map(|composed| working(&composed.records)).unwrap_or_default()
+    }
+}
+
 impl Phases for Booting {
     /// shortcut: hosting is always ready, until a machine the daemon hosts on can be found not to be.
     fn hosting_ready(&self) -> BoxFuture<'_, Health> {
@@ -354,11 +418,27 @@ impl Phases for Booting {
     }
 }
 
+/// The sessions `records` holds whose turns run now.
+fn working(records: &tend_sessions::Sessions) -> Vec<String> {
+    let roster = records.watch().borrow().clone();
+    roster
+        .entries
+        .iter()
+        .filter(|entry| matches!(entry.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
+        .map(|entry| entry.id.to_string())
+        .collect()
+}
+
 /// Every module composed over the state writer, and what the revive works over.
 fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival) {
     let Prepared { parts, book, rules, opened, diagnostics, board, links } = prepared;
     let (conversations, records) = records_on(w, install, opened, parts.machine.clone(), parts.repo.clone(), parts.terminal.clone(), writer.clone());
     let records = Arc::new(records);
+    let cut_off = working(&records).len();
+    if cut_off > 0 {
+        let words = format!("the last daemon stopped while {cut_off} session(s) worked; each is revived and told to continue");
+        diagnostics.log(LogEntry { kind: LogKind::CutOff, reason: "boot", subject: "sessions".to_owned(), words });
+    }
     let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board);
     let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
@@ -395,18 +475,25 @@ fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer
     (Composed { sessions, records, mail, asks, links, diagnostics, tools: served, here: parts.machine }, revival)
 }
 
-/// What the procedures are served from: none until the revive serves the composed parts.
+/// What the procedures are served from: none until the revive serves the composed parts, and what
+/// the server serves before it (this build, the board, this machine's memory).
 #[derive(Clone)]
-struct Served(watch::Receiver<Option<Arc<Composed>>>);
+struct Served {
+    composed: watch::Receiver<Option<Arc<Composed>>>,
+    board: watch::Receiver<Snapshot>,
+    machines: Arc<Machines>,
+    build: BuildId,
+    here: MachineId,
+}
 
 impl Served {
     fn now(&self) -> Option<Arc<Composed>> {
-        self.0.borrow().clone()
+        self.composed.borrow().clone()
     }
 
     /// The composed parts, once they are served.
     async fn ready(mut self) -> Result<Arc<Composed>, Refusal> {
-        let served = self.0.wait_for(Option::is_some).await.map(|composed| composed.clone());
+        let served = self.composed.wait_for(Option::is_some).await.map(|composed| composed.clone());
         served.ok().flatten().ok_or_else(|| Refusal { kind: RefusalKind::Unreachable, why: "the daemon stopped serving".to_owned() })
     }
 
@@ -452,9 +539,9 @@ impl McpTools for Served {
 
 /// The daemon's server: every procedure it serves, each from the composed parts once the revive
 /// serves them, and the board and the MCP endpoint.
-fn server(w: &World, install: &Install, parts: &Parts, app: &str, served: Served, board: watch::Receiver<Snapshot>, machines: Arc<Machines>) -> Server {
-    let mut server = Server::new(parts.build.clone(), app.to_owned(), Arc::new(served.clone()));
-    server.stream(board);
+fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
+    let mut server = Server::new(served.build.clone(), app.to_owned(), Arc::new(served.clone()));
+    server.stream(served.board.clone());
     server.mcp(Arc::new(served.clone()));
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
     served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move { c.sessions.prompt(input).await });
@@ -477,7 +564,7 @@ fn server(w: &World, install: &Install, parts: &Parts, app: &str, served: Served
     // pairs and lists phones but no phone reaches `door`.
     let phones = Gateway::new(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app: app.to_owned() }, install.ports.gateway);
     serve_phones(&mut server, &phones);
-    let here = parts.machine.clone();
+    let (here, machines) = (served.here.clone(), served.machines.clone());
     server.handle::<memory::Machines>(move |_| {
         let hosts = machines.memory().map(|memory| MemoryMachinesAnswerHostsItem { machine: here.to_string(), local: true, memory });
         futures::future::ready(Ok(MemoryMachinesAnswer { hosts: hosts.into_iter().collect(), unreachable: Vec::new() }))
@@ -500,7 +587,7 @@ pub(crate) async fn opened(w: &World, install: &Install) -> Result<Opened, Compo
     // catalog is read.
     let models = Models::open(w.clone(), install.data_dir.join("models.json"), Setup::default(), Arc::new(NoCatalog));
     let models = models.await.map_err(ComposeFault::Models)?;
-    let root = Root::parse(&install.data_dir.join("worktrees")).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
+    let root = Root::parse(&install.worktrees).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
     Ok(Opened { conversations, models, root })
 }
 
@@ -542,7 +629,8 @@ fn log_groups(here: &MachineId, groups: Vec<tend_diagnostics::LogGroup>) -> Logs
             let (first_at, last_at) = (group.first.to_string(), group.last.to_string());
             let kind = match group.kind {
                 LogKind::Fault | LogKind::Refused(_) => LogGroupKind::Error,
-                LogKind::Stall | LogKind::Busy => LogGroupKind::Stall,
+                // shortcut: the wire has no warning kind, so cut-off work reads as a stall, until C2 names one.
+                LogKind::Stall | LogKind::Busy | LogKind::CutOff => LogGroupKind::Stall,
             };
             tend_wire::r#gen::types::LogGroup {
                 key: format!("{:?}/{}/{}", group.kind, group.reason, group.subject),
@@ -794,32 +882,57 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_second_daemon_on_a_running_install_is_refused_and_leaves_the_first_ones_credential() {
+    async fn a_daemon_on_an_install_whose_writer_another_holds_is_refused_once_its_patience_runs_out_and_takes_nothing() {
         let dir = folder();
         let fake = World::fake();
         let install = Install::under(dir.path());
-        let compose_once = |far: TakeLanes| compose(fake.world.clone(), install.clone(), parts(&fake.world, far));
-        let credential = app_credential(&install);
+        let (held, _) = Writer::open(&install.state_dir(), &fake.world).await.unwrap();
+        let took: TakeLanes = Box::new(|| panic!("a daemon refused the install took its lanes"));
 
-        let first = compose_once(no_lanes()).await.unwrap();
-        let minted = fake.world.files.read(&credential).await.unwrap();
-        let took: TakeLanes = Box::new(|| panic!("a daemon refused the install took the running one's lanes"));
-        let mut second = std::pin::pin!(compose_once(took));
+        let mut composing = std::pin::pin!(compose(fake.world.clone(), install.clone(), parts(&fake.world, took)));
         let refused = loop {
-            // The second daemon waits out D34's patience for the writer on the world's clock.
-            if let Some(composed) = (&mut second).now_or_never() {
-                break composed.err().expect("a second daemon composed on a running install");
+            // The daemon waits out D34's patience for the writer on the world's clock.
+            if let Some(composed) = (&mut composing).now_or_never() {
+                break composed.err().expect("a daemon composed on a writer another holds");
             }
             fake.clock.advance(Duration::from_millis(50));
             tokio::task::yield_now().await;
         };
-        assert!(matches!(refused, ComposeFault::State(OpenRefusal::Held { .. })), "refused as {refused}, not as the state writer's holder");
-        assert_eq!(fake.world.files.read(&credential).await.unwrap(), minted, "the refused daemon replaced the running one's credential");
 
-        first.run(async {}).await.unwrap();
-        std::fs::remove_file(&install.socket).unwrap();
-        let after = compose_once(no_lanes()).await.expect("a stopped daemon still holds the state writer");
-        drop(after);
+        assert!(matches!(refused, ComposeFault::State(OpenRefusal::Held { .. })), "refused as {refused}, not as the state writer's holder");
+        assert!(fake.world.files.read(&app_credential(&install)).await.is_err(), "a refused daemon wrote the app's credential");
+        assert!(!install.socket.exists(), "a refused daemon serves the socket");
+        drop(held);
+    }
+
+    #[tokio::test]
+    async fn a_second_daemon_on_a_running_install_takes_over_keeping_the_apps_credential_and_the_first_stops_without_removing_it() {
+        let dir = folder();
+        let fake = World::fake();
+        let install = Install::under(dir.path());
+        let compose_once = || compose(fake.world.clone(), install.clone(), parts(&fake.world, no_lanes()));
+        let credential = app_credential(&install);
+
+        let first = compose_once().await.unwrap();
+        let minted = fake.world.files.read(&credential).await.unwrap();
+        let second = compose_once().await.expect("a newcomer did not take over from the running daemon");
+        let handed = first.run(std::future::pending()).await;
+
+        assert!(handed.is_ok(), "the first daemon did not stop once it handed over: {handed:?}");
+        assert_eq!(fake.world.files.read(&credential).await.unwrap(), minted, "the app's credential changed across the handover");
+        drop(second);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_daemon_lets_go_of_the_state_writer_at_once() {
+        let dir = folder();
+        let fake = World::fake();
+        let install = Install::under(dir.path());
+        let daemon = compose(fake.world.clone(), install.clone(), parts(&fake.world, no_lanes())).await.unwrap();
+
+        drop(daemon);
+
+        assert!(Writer::open(&install.state_dir(), &fake.world).await.is_ok(), "a dropped daemon still holds the state writer");
     }
 
     // traces: D32 test "After a handover every session returns to its prior state: a working session is revived and continues, a resting one stays resting"

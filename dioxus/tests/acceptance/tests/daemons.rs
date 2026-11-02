@@ -247,7 +247,7 @@ fn an_unarmed_scenario_says_what_it_waits_on_past_the_test_capture() {
 }
 
 #[test]
-#[should_panic(expected = "handover_now is armed: write its steps against R2's binary")]
-fn a_real_process_lane_whose_modules_are_all_wired_asks_for_its_steps() {
-    check_lane("handover_now", &[]);
+#[should_panic(expected = "the lane's steps ran")]
+fn a_real_process_lane_whose_modules_are_all_wired_runs_its_steps() {
+    check_lane("handover_now", &[], || panic!("the lane's steps ran"));
 }

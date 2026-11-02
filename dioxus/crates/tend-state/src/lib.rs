@@ -157,6 +157,8 @@ struct Held {
     doc: Arc<Doc>,
     tree: Tree,
     slots: Slots,
+    /// The folder's lock, until the writer lets go.
+    lock: Option<Lock>,
 }
 
 pub struct Writer {
@@ -167,7 +169,7 @@ pub struct Writer {
     held: Mutex<Held>,
     published: watch::Sender<Arc<Doc>>,
     opened: Opened,
-    _lock: Lock,
+    letting_go: std::sync::atomic::AtomicBool,
 }
 
 fn document(dir: &Path, generation: usize) -> PathBuf {
@@ -326,10 +328,10 @@ impl Writer {
             dir: dir.to_path_buf(),
             shelf,
             schema: ours,
-            held: Mutex::new(Held { doc: Arc::new(doc), tree: loaded.tree, slots }),
+            held: Mutex::new(Held { doc: Arc::new(doc), tree: loaded.tree, slots, lock: Some(lock) }),
             published,
             opened: Opened { generation, set_aside, read_schema: loaded.schema },
-            _lock: lock,
+            letting_go: std::sync::atomic::AtomicBool::new(false),
         };
         let climbing = &ladder[(loaded.schema as usize).saturating_sub(1)..];
         let wrote = !climbing.is_empty() || served.is_some();
@@ -351,11 +353,24 @@ impl Writer {
     /// change that is discarded, or that changes nothing, writes nothing and keeps the revision.
     pub async fn commit(&self, f: impl FnOnce(&mut Doc) -> Change) -> Result<Revision, CommitFault> {
         let mut held = self.held.lock().await;
-        let mut next = (*held.doc).clone();
-        if f(&mut next) == Change::Discard || next.touched.is_empty() {
-            return Ok(held.doc.revision);
+        if held.lock.is_none() {
+            return Err(CommitFault(io::Error::other("this writer let go of the state document")));
         }
-        self.write(&mut held, next).await
+        let mut next = (*held.doc).clone();
+        let written = if f(&mut next) == Change::Discard || next.touched.is_empty() { Ok(held.doc.revision) } else { self.write(&mut held, next).await };
+        if self.letting_go.load(std::sync::atomic::Ordering::Acquire) {
+            held.lock = None;
+        }
+        written
+    }
+
+    /// Lets go of the folder's lock, so the next writer opens it at once; a commit in flight
+    /// finishes first and lets go as it ends. Every later commit is refused.
+    pub fn let_go(&self) {
+        self.letting_go.store(true, std::sync::atomic::Ordering::Release);
+        if let Ok(mut held) = self.held.try_lock() {
+            held.lock = None;
+        }
     }
 
     /// The document as of each commit.

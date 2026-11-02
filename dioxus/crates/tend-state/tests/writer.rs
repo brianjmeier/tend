@@ -31,6 +31,26 @@ async fn a_fresh_folder_opens_empty_and_writes_nothing() {
 }
 
 #[tokio::test]
+async fn a_writer_that_lets_go_frees_the_folder_for_the_next_at_once_and_writes_nothing_after() {
+    let d = disk();
+    let (writer, _) = Writer::open(&d.dir, &d.world).await.unwrap();
+    let kept = std::sync::Arc::new(writer);
+    let still_held = kept.clone();
+    put(&kept, "notes/a", json!(1)).await;
+
+    kept.let_go();
+    let (next, doc) = Writer::open(&d.dir, &d.world).await.expect("a writer that let go still holds the folder");
+    let late = still_held.commit(|doc| {
+        doc.put(key("notes/a"), json!(2)).unwrap();
+        Change::Write
+    });
+
+    assert!(late.await.is_err(), "a writer that let go still writes");
+    assert_eq!(value(&doc, "notes/a"), Some(json!(1)));
+    assert_eq!(value(&next.watch().borrow(), "notes/a"), Some(json!(1)));
+}
+
+#[tokio::test]
 async fn a_commit_survives_a_reopen() {
     let d = disk();
     let (writer, _) = Writer::open(&d.dir, &d.world).await.unwrap();

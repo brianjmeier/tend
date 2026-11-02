@@ -4,6 +4,7 @@
 //! waits on, so none is ever ignored.
 
 pub mod harness;
+pub mod lane;
 pub mod scenarios;
 pub mod steps;
 
@@ -232,12 +233,15 @@ pub fn arm(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons<'_>, h: Opt
     }
 }
 
-/// A lane that runs real binaries instead of composed daemons: armed like a scenario, and its steps
-/// are written once R2's binary exists.
-pub fn check_lane(name: &str, needs: &[ModuleId]) {
+/// A lane that runs real binaries instead of composed daemons: armed like a scenario, it runs
+/// `steps` once R2 wires every module it needs, and until then says what it waits on.
+pub fn check_lane(name: &str, needs: &[ModuleId], steps: fn()) {
     let waits = waits_on(needs, harness::WIRED);
-    assert!(!waits.is_empty(), "{name} is armed: write its steps against R2's binary (contract lane)");
-    say(name, &waits);
+    if waits.is_empty() {
+        steps();
+    } else {
+        say(name, &waits);
+    }
 }
 
 fn say(name: &str, waits: &[ModuleId]) {
