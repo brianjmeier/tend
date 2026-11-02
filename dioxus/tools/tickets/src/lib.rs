@@ -174,7 +174,13 @@ impl Tool for Tickets {
             Tickets::File => json!({
                 "type": "object",
                 "description": "File a flake or follow-up ticket; filing the same key again answers the ticket already filed.",
-                "properties": { "key": {}, "kind": { "enum": ["flake", "followUp"] }, "team": {}, "title": {}, "description": {} },
+                "properties": {
+                    "key": { "type": "string" },
+                    "kind": { "enum": ["flake", "followUp"] },
+                    "team": { "type": "string" },
+                    "title": { "type": "string" },
+                    "description": { "type": "string" },
+                },
                 "required": ["key", "kind", "team", "title", "description"],
             }),
         })
@@ -261,4 +267,17 @@ async fn file_now(cx: &Cx, filing: Filing) -> Answer {
         }
     });
     sent.map_or_else(|fault| refused(&fault), |ticket| Answer::Done(Done::new("ticket", ticket)))
+}
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches, no_input};
+
+    use super::{Filing, RowsQuery, toolset};
+
+    #[test]
+    fn every_ticket_tool_declares_the_input_it_decodes() {
+        let inputs = [("tickets.rows", input::<RowsQuery>()), ("tickets.led", no_input()), ("tickets.file", input::<Filing>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
 }

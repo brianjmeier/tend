@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::wire::{AskId, Condition, Done, IdError, Note, Question, Wait};
+use tend_sdk::wire::{AskId, AskOption, Condition, Done, IdError, Note, Question, Wait};
 use tend_sdk::{
     Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset,
     ToolsetId, View, Work,
@@ -53,7 +53,7 @@ struct Stalled {
 struct StallsInput {
     reason: String,
     items: Vec<Stalled>,
-    options: Vec<Value>,
+    options: Vec<AskOption>,
 }
 
 /// One ask per stall reason, listing every item stalled for it, why and what was tried. Items an
@@ -225,7 +225,7 @@ impl Tool for OverseerTool {
                 json!({
                     "reason": text,
                     "items": { "type": "array", "items": { "type": "object", "required": ["item", "why", "tried"], "properties": { "item": text, "why": text, "tried": text } } },
-                    "options": { "type": "array", "items": { "type": "object", "required": ["label", "consequence", "lean"], "properties": { "label": text, "consequence": text, "lean": { "type": "boolean" } } } }
+                    "options": { "type": "array", "items": { "type": "object", "required": ["label", "consequence", "lean"], "properties": { "label": text, "consequence": text, "lean": { "type": "boolean" } }, "additionalProperties": false } }
                 }),
                 json!(["reason", "items", "options"]),
             ),
@@ -246,7 +246,7 @@ impl Tool for OverseerTool {
             ),
             Which::RaiseExpired => (
                 "Raises an ask past its answer-by time to the person, once. The ask stays as it is.",
-                json!({ "ask": text, "session": text, "context": text, "answerBy": text }),
+                json!({ "ask": text, "session": text, "context": text, "answerBy": { "type": "string", "format": "date-time" } }),
                 json!(["ask", "session", "context", "answerBy"]),
             ),
         };
@@ -274,5 +274,24 @@ pub fn toolset() -> Toolset {
         tools: tools.into_iter().map(|which| Arc::new(OverseerTool(which)) as Arc<dyn Tool>).collect(),
         settings: Vec::new(),
         secrets: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{CrossInput, ExpiredInput, NoteInput, PressInput, StallsInput, toolset};
+
+    #[test]
+    fn every_overseer_tool_declares_the_input_it_decodes() {
+        let inputs = [
+            ("overseer.stalls", input::<StallsInput>()),
+            ("overseer.press", input::<PressInput>()),
+            ("overseer.cross_garden", input::<CrossInput>()),
+            ("overseer.note", input::<NoteInput>()),
+            ("overseer.raise_expired", input::<ExpiredInput>()),
+        ];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }
 }

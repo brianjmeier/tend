@@ -244,3 +244,15 @@ async fn detail(cx: &Cx, client: &Client, q: &PullsQuery, number: u64, by: Insta
         Either::Right(((), _)) => Err(Fault::Timeout),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{PullsQuery, toolset};
+
+    #[test]
+    fn github_pulls_declares_the_input_it_decodes() {
+        assert_eq!(input_mismatches(&toolset(), &[("github.pulls", input::<PullsQuery>())]), Vec::<String>::new());
+    }
+}

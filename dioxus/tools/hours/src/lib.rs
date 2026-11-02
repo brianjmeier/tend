@@ -172,3 +172,16 @@ impl Tool for NowTool {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input_mismatches, no_input};
+
+    use super::toolset;
+
+    #[test]
+    fn hours_now_declares_no_input() {
+        let inputs = [("hours.now", no_input())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
+}

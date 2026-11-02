@@ -108,11 +108,39 @@ pub(crate) struct Plan(pub(crate) ToolId);
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", tag = "op", content = "input")]
 enum Op {
-    Claim { cell: CellRef },
-    Settle { cell: CellRef, settle: Settle },
-    Start { cell: CellRef, scarf: ScarfId, brief: String },
-    Rail { column: String },
-    Board { route: String },
+    Claim(ClaimIn),
+    Settle(SettleIn),
+    Start(StartIn),
+    Rail(RailIn),
+    Board(BoardIn),
+}
+
+#[derive(Deserialize)]
+struct ClaimIn {
+    cell: CellRef,
+}
+
+#[derive(Deserialize)]
+struct SettleIn {
+    cell: CellRef,
+    settle: Settle,
+}
+
+#[derive(Deserialize)]
+struct StartIn {
+    cell: CellRef,
+    scarf: ScarfId,
+    brief: String,
+}
+
+#[derive(Deserialize)]
+struct RailIn {
+    column: String,
+}
+
+#[derive(Deserialize)]
+struct BoardIn {
+    route: String,
 }
 
 fn text() -> Value {
@@ -138,7 +166,8 @@ impl Tool for Plan {
             "plan.settle" => ("Settle a plan cell and release its holder.", json!({ "cell": cell, "settle": settle })),
             _ => ("Who holds what on a plan board, and how its cells settled.", json!({ "route": text() })),
         };
-        Schema(json!({ "type": "object", "description": description, "properties": properties }))
+        let required: Vec<&String> = properties.as_object().map(|each| each.keys().collect()).unwrap_or_default();
+        Schema(json!({ "type": "object", "description": description, "properties": properties, "required": required }))
     }
 
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
@@ -149,11 +178,11 @@ impl Tool for Plan {
                 Err(error) => return refused(RefusalKind::Invalid, format!("the plan tools take a cell: {error}")),
             };
             let answer = match op {
-                Op::Claim { cell } => claim(cx, &cell),
-                Op::Settle { cell, settle: how } => settle(cx, &cell, how),
-                Op::Start { cell, scarf, brief } => start(cx, &cell, &scarf, Brief::new(brief)).await,
-                Op::Rail { column } => column_of(cx, &column).map(|set| Answer::Done(Done::new("auto", set.is_some_and(|set| set.auto)))),
-                Op::Board { route } => Ok(Answer::Done(Done::new("board", json!(read(cx, &route))))),
+                Op::Claim(ClaimIn { cell }) => claim(cx, &cell),
+                Op::Settle(SettleIn { cell, settle: how }) => settle(cx, &cell, how),
+                Op::Start(StartIn { cell, scarf, brief }) => start(cx, &cell, &scarf, Brief::new(brief)).await,
+                Op::Rail(RailIn { column }) => column_of(cx, &column).map(|set| Answer::Done(Done::new("auto", set.is_some_and(|set| set.auto)))),
+                Op::Board(BoardIn { route }) => Ok(Answer::Done(Done::new("board", json!(read(cx, &route))))),
             };
             answer.unwrap_or_else(|refusal| refusal)
         }
@@ -255,5 +284,25 @@ async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result
     match (&answer, session) {
         (Answer::Done(_), None) => Err(refused(RefusalKind::Invalid, "the start answered no session".to_owned())),
         _ => Ok(answer),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{BoardIn, ClaimIn, RailIn, SettleIn, StartIn};
+    use crate::toolset;
+
+    #[test]
+    fn every_plan_tool_declares_the_input_it_decodes() {
+        let inputs = [
+            ("plan.start", input::<StartIn>()),
+            ("plan.rail", input::<RailIn>()),
+            ("plan.claim", input::<ClaimIn>()),
+            ("plan.settle", input::<SettleIn>()),
+            ("plan.board", input::<BoardIn>()),
+        ];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }
 }

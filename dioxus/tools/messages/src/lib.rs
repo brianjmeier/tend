@@ -86,6 +86,23 @@ fn ask_of(cx: &Cx, input: Value) -> Result<Ask, Refusal> {
     Ok(Ask { id, from, context, questions, wait, raised_at: now, answer_by })
 }
 
+/// One question of an ask as its schema declares it: at most one option leans.
+fn question() -> Value {
+    let text = json!({ "type": "string" });
+    let option = json!({
+        "type": "object",
+        "properties": { "label": text, "consequence": text, "lean": { "type": "boolean" } },
+        "required": ["label", "consequence", "lean"],
+        "additionalProperties": false,
+    });
+    json!({
+        "type": "object",
+        "properties": { "question": text, "options": { "type": "array", "items": option } },
+        "required": ["question", "options"],
+        "additionalProperties": false,
+    })
+}
+
 struct AskTool;
 
 impl Tool for AskTool {
@@ -98,8 +115,14 @@ impl Tool for AskTool {
             "type": "object",
             "properties": {
                 "context": { "type": "string" },
-                "questions": { "type": "array", "items": { "type": "object" } },
-                "wait": { "description": "\"blocks\", or { \"assumption\": what you carry on assuming }" },
+                "questions": { "type": "array", "items": question() },
+                "wait": {
+                    "description": "\"blocks\", or { \"assumption\": what you carry on assuming }",
+                    "oneOf": [
+                        { "enum": ["blocks"] },
+                        { "type": "object", "properties": { "assumption": { "type": "string" } }, "required": ["assumption"], "additionalProperties": false },
+                    ],
+                },
             },
             "required": ["context", "questions", "wait"],
             "additionalProperties": false,
@@ -148,5 +171,18 @@ impl Tool for WithdrawTool {
                 Err(refusal) => Answer::Refused(refusal),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{AskInput, MailInput, WithdrawInput, toolset};
+
+    #[test]
+    fn every_message_tool_declares_the_input_it_decodes() {
+        let inputs = [("messages.mail", input::<MailInput>()), ("messages.ask", input::<AskInput>()), ("messages.withdraw", input::<WithdrawInput>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }
 }

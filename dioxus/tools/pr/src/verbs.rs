@@ -664,9 +664,9 @@ fn input_of(verb: &str) -> Schema {
             &["change"],
         ),
         "pr.reply" => schema(
-            "Reply on one of the PR's threads by its id from pr.view (resolve: true also resolves it), or with thread null on the PR itself.",
+            "Reply on one of the PR's threads by its id from pr.view (resolve: true also resolves it), or with no thread on the PR itself.",
             json!({ "thread": { "type": ["string", "null"] }, "body": text, "resolve": { "type": "boolean" } }),
-            &["thread", "body", "resolve"],
+            &["body", "resolve"],
         ),
         "pr.review" => schema(
             "Post a review on a PR: approve, comment or requestChanges, with its body.",
@@ -743,7 +743,44 @@ impl Tool for Verb {
 mod tests {
     use std::time::Duration;
 
-    use super::{At, Progress, TOOL_DEADLINE};
+    use github::PullsQuery;
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{
+        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, LogsIn, MergeIn, On, OwesIn, PlaceIn, PlacedIn, Progress, ProgressIn, ReplyIn, ReviewIn, ReviewersIn,
+        TOOL_DEADLINE,
+    };
+    use crate::report::ReportIn;
+    use crate::{FindQuery, FixOutcome, JudgmentOutcome, ReviewOutcome, toolset};
+
+    #[test]
+    fn every_pr_tool_declares_the_input_it_decodes() {
+        let inputs = [
+            ("github.pulls", input::<PullsQuery>()),
+            ("pr.find", input::<FindQuery>()),
+            ("pr.view", input::<On>()),
+            ("pr.diff", input::<DiffIn>()),
+            ("pr.logs", input::<LogsIn>()),
+            ("pr.edit", input::<EditIn>()),
+            ("pr.reply", input::<ReplyIn>()),
+            ("pr.review", input::<ReviewIn>()),
+            ("pr.merge", input::<MergeIn>()),
+            ("pr.close", input::<On>()),
+            ("pr.request_review", input::<ReviewersIn>()),
+            ("pr.dismiss", input::<DismissIn>()),
+            ("pr.attach", input::<AttachIn>()),
+            ("pr.claim", input::<ClaimIn>()),
+            ("pr.progress", input::<ProgressIn>()),
+            ("pr.owes", input::<OwesIn>()),
+            ("pr.gates", input::<On>()),
+            ("pr.report_fix", input::<ReportIn<FixOutcome>>()),
+            ("pr.report_review", input::<ReportIn<ReviewOutcome>>()),
+            ("pr.report_judgment", input::<ReportIn<JudgmentOutcome>>()),
+            ("pr.place", input::<PlaceIn>()),
+            ("pr.placed", input::<PlacedIn>()),
+        ];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
 
     #[test]
     fn a_progress_mark_holds_until_its_writers_deadline_and_is_free_from_then_on() {

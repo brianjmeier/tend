@@ -76,3 +76,16 @@ impl Tool for PushTool {
         .boxed()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{PushHow, squash::SquashHow, toolset};
+
+    #[test]
+    fn push_and_squash_declare_the_input_they_decode() {
+        let inputs = [("push", input::<PushHow>()), ("squash", input::<SquashHow>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
+}

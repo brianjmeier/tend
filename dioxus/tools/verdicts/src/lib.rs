@@ -419,3 +419,16 @@ pub fn toolset() -> Toolset {
         secrets: Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{AnswerInput, AskInput, VerdictInput, toolset};
+
+    #[test]
+    fn every_verdict_tool_declares_the_input_it_decodes() {
+        let inputs = [("safety.verdict", input::<VerdictInput>()), ("safety.askBrianSaid", input::<AskInput>()), ("safety.brianSaid", input::<AnswerInput>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
+}

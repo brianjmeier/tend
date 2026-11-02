@@ -198,3 +198,16 @@ pub fn toolset() -> Toolset {
         secrets: Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches, no_input};
+
+    use super::{PortInput, toolset};
+
+    #[test]
+    fn every_tunnel_tool_declares_the_input_it_decodes() {
+        let inputs = [("tunnel", input::<PortInput>()), ("closeTunnel", input::<PortInput>()), ("tunnels.list", no_input())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
+}

@@ -519,7 +519,16 @@ pub fn toolset() -> Toolset {
 
 #[cfg(test)]
 mod tests {
-    use super::ordinal;
+    use tend_sdk::testing::{input, input_mismatches, no_input};
+
+    use super::{DbRequest, ReleaseInput, ordinal, toolset};
+
+    #[test]
+    fn every_pool_tool_declares_the_input_it_decodes() {
+        let inputs =
+            [("pool.status", no_input()), ("pool.reclaim", no_input()), ("database", input::<DbRequest>()), ("releaseDatabase", input::<ReleaseInput>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
 
     #[test]
     fn a_place_in_line_reads_as_english_ordinals_do() {

@@ -335,3 +335,16 @@ pub fn toolset() -> Toolset {
         secrets: Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{ClassifyInput, toolset};
+
+    #[test]
+    fn safety_classify_declares_the_input_it_decodes() {
+        let inputs = [("safety.classify", input::<ClassifyInput>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
+}

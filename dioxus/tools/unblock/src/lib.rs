@@ -198,6 +198,44 @@ struct Climb {
     asked: Option<AskId>,
 }
 
+/// A `WorkRef` as its schema declares it.
+fn work_ref() -> Value {
+    let commit =
+        json!({ "type": "string", "description": "A commit id: 40 or 64 lowercase hex digits.", "examples": ["0123456789abcdef0123456789abcdef01234567"] });
+    let flag = json!({ "type": "boolean" });
+    let holder = json!({
+        "type": "object",
+        "properties": {
+            "session": { "type": "string" },
+            "running": flag,
+            "reported": flag,
+            "openAsk": flag,
+            "parked": flag,
+            "idleSince": { "type": "string", "format": "date-time" },
+            "briefedAt": commit,
+        },
+        "required": ["session", "running", "reported", "openAsk", "parked", "idleSince", "briefedAt"],
+        "additionalProperties": false,
+    });
+    json!({
+        "type": "object",
+        "properties": { "item": { "type": "string" }, "head": commit, "holder": { "oneOf": [holder, { "type": "null" }] } },
+        "required": ["item", "head"],
+        "additionalProperties": false,
+    })
+}
+
+/// A `StuckReason` as its schema declares it.
+fn stuck_reason() -> Value {
+    let only =
+        |reason: &str| json!({ "type": "object", "properties": { "reason": { "enum": [reason] } }, "required": ["reason"], "additionalProperties": false });
+    json!({ "oneOf": [
+        only("stalled"),
+        { "type": "object", "properties": { "reason": { "enum": ["failed"] }, "why": { "type": "string" } }, "required": ["reason", "why"], "additionalProperties": false },
+        only("quiet"),
+    ] })
+}
+
 struct Step;
 
 impl Tool for Step {
@@ -209,7 +247,7 @@ impl Tool for Step {
         Schema(json!({
             "type": "object",
             "description": "The next rung of the unblock ladder for a stuck work item: abort a stall, retry three times, give it back, then hand it to Home once per head; a quiet holder that pushed nothing asks once.",
-            "properties": { "item": { "type": "object" }, "why": { "type": "object" } },
+            "properties": { "item": work_ref(), "why": stuck_reason() },
             "required": ["item", "why"],
         }))
     }
@@ -240,7 +278,7 @@ impl Tool for Clear {
         Schema(json!({
             "type": "object",
             "description": "Ends the unblock climb of a work item no longer stuck for a reason, or whose rule did what the ladder asked, withdrawing the ladder's ask for it.",
-            "properties": { "item": { "type": "object" }, "why": { "type": "object" }, "cleared": { "enum": ["unstuck", "acted"] } },
+            "properties": { "item": work_ref(), "why": stuck_reason(), "cleared": { "enum": ["unstuck", "acted"] } },
             "required": ["item", "why", "cleared"],
         }))
     }
@@ -447,4 +485,17 @@ fn words(why: &StuckReason) -> String {
 fn context(item: &WorkRef, why: &StuckReason) -> String {
     let holder = item.holder.as_ref().map(|holder| format!(" Its holder is {}.", holder.session)).unwrap_or_default();
     format!("{} at {} is stuck: {}. Nothing on the ladder moved it.{holder}", item.item, item.head, words(why))
+}
+
+#[cfg(test)]
+mod tests {
+    use tend_sdk::testing::{input, input_mismatches};
+
+    use super::{ClearInput, Input, toolset};
+
+    #[test]
+    fn step_and_clear_declare_the_input_they_decode() {
+        let inputs = [("unblock.step", input::<Input>()), ("unblock.clear", input::<ClearInput>())];
+        assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
+    }
 }
