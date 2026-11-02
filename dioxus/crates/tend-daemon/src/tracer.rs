@@ -73,7 +73,7 @@ fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Ru
     Ok(Scarf { id, code_only, tools, rules, skills: Vec::new(), settings: Vec::new(), secrets: Vec::new(), template: TemplateId::parse("agent")? })
 }
 
-/// A daemon of `build` on `machine`, whose sessions run `program` with `helper` as their MCP server
+/// A daemon of `build` on `machine`, whose sessions run `programs` with `helper` as their MCP server
 /// and hook, push through `repo`, hold their panes on `terminal`, and take the lanes other machines
 /// open with `far`; it holds the tracer's stand-ins beside every compiled toolset and scarf.
 ///
@@ -82,7 +82,7 @@ fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Ru
 pub fn parts(
     build: &str,
     machine: MachineId,
-    program: Arc<dyn Program>,
+    programs: Vec<Arc<dyn Program>>,
     helper: PathBuf,
     repo: Arc<dyn Repo>,
     terminal: Arc<dyn Terminal>,
@@ -98,10 +98,11 @@ pub fn parts(
     scarves.extend(catalog::scarves());
     let mut toolsets = vec![Toolset { id: ToolsetId::parse("tracer")?, tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }];
     toolsets.extend(catalog::toolsets());
+    toolsets.push(crate::routing()?);
     Ok(Parts {
         build: BuildId::parse(build)?,
         machine,
-        program,
+        programs,
         helper,
         garden: GardenId::parse("tracer")?,
         repo,

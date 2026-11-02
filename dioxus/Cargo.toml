@@ -127,6 +127,10 @@ tend-wire = { path = "crates/tend-wire" }
 tend-workflows = { path = "crates/tend-workflows" }
 tend-worktrees = { path = "crates/tend-worktrees" }
 tend-zellij = { path = "adapters/zellij" }
+tend-claude-code = { path = "adapters/claude-code" }
+tend-codex = { path = "adapters/codex" }
+tend-opencode = { path = "adapters/opencode" }
+tend-pi = { path = "adapters/pi" }
 tickets = { path = "tools/tickets" }
 unblock = { path = "tools/unblock" }
 # A member that needs the real machine names `features = ["real"]`; only roots, adapter tests and a core

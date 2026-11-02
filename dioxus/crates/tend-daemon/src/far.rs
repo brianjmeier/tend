@@ -18,7 +18,7 @@ use tend_serve::Snapshot;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
-use tend_wire::next::{AsksUndo, Hand, Refusal, TendiesStart, UndoOf};
+use tend_wire::next::{Answer, AsksUndo, Hand, Refusal, RefusalKind, TendiesStart, TendyStart, UndoOf};
 use tokio::sync::watch;
 
 use crate::sessions::Sessions;
@@ -34,7 +34,7 @@ pub(crate) struct Forwarded {
 }
 
 impl Served for Forwarded {
-    // shortcut: the session verbs take no hand yet, so `by` reaches only mail and answers, until D11's verbs
+    // shortcut: the session verbs take no hand yet, so `by` reaches only mail, answers and a code Tendy's start, until D11's verbs
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
@@ -46,7 +46,7 @@ impl Served for Forwarded {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;
                     serde_json::to_value(asks.undo(&undo.ask, &by)).map_err(|error| format!("{} answered what it cannot write: {error}", AsksUndo::NAME))
                 }
-                TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input).await) }).await,
+                TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(start_tendy(&tendies, input, by).await) }).await,
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
@@ -61,6 +61,14 @@ impl Served for Forwarded {
     fn frames(&self, from: Revision) -> BoxStream<'static, Frame> {
         board_past(self.sessions.board(), from)
     }
+}
+
+/// D24's start of a code Tendy another machine forwards: only the person starts one.
+async fn start_tendy(tendies: &Tendies, input: TendyStart, by: Hand) -> Answer {
+    if by != Hand::Person {
+        return Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "only the person starts a code Tendy".to_owned() });
+    }
+    crate::reads::start_tendy(tendies, input).await
 }
 
 async fn run<P: Procedure, F: Future<Output = Result<P::Output, Refusal>>>(input: Value, verb: impl FnOnce(P::Input) -> F) -> Result<Value, String> {

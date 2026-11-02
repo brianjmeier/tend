@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use tend_daemon::{Parts, TakeLanes, compose, link_socket, tracer};
 use tend_git::Git;
 use tend_link::{FarEnds, Lane, LinkCredential};
-use tend_programs::{Capabilities, FakeProgram};
+use tend_programs::Program;
 use tend_world::{Install, MachineId, World};
 
 /// The Rust daemon.
@@ -114,15 +114,22 @@ fn far_ends(world: World, at: &Path) -> std::io::Result<FarEnds> {
     tend_ssh_iap::ends(world, at, move |said: &[u8]| credential.proves(said))
 }
 
-/// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands.
+/// The real machine's parts: P1-P4 for the programs a session runs (each on the route D11 resolves),
+/// P5's zellij for its pane, P6's git for its worktree, and the helper beside this binary.
+/// shortcut: the tracer's stand-ins beside them, until each lands for real.
 fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
-    let program = FakeProgram::new("claude-code".parse().map_err(|error| format!("{error}"))?, Capabilities::default(), world.clone());
+    let programs: Vec<Arc<dyn Program>> = vec![
+        Arc::new(tend_claude_code::program(world.clone())),
+        Arc::new(tend_codex::program(world.clone())),
+        Arc::new(tend_opencode::program(world.clone())),
+        Arc::new(tend_pi::program(world.clone())),
+    ];
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
     let terminal = tend_zellij::terminal(world.clone());
-    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(repo), Arc::new(terminal), far).map_err(|error| error.to_string())
+    tracer::parts(build, machine, programs, helper, Arc::new(repo), Arc::new(terminal), far).map_err(|error| error.to_string())
 }
 
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's

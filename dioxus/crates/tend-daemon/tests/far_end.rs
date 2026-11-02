@@ -37,7 +37,8 @@ async fn reached() -> Reached {
 
 fn parts(fake: &FakeWorld, machine: MachineId, far: tend_daemon::TakeLanes) -> tend_daemon::Parts {
     let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
-    tracer::parts("test", machine, Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()), far).unwrap()
+    tracer::parts("test", machine, vec![Arc::new(program)], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()), far)
+        .unwrap()
 }
 
 fn spawn(name: &str) -> Value {

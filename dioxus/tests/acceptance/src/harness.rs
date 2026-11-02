@@ -91,7 +91,7 @@ impl Harness for R2 {
             let machines = fakes.reaches.into_iter().map(|m| (m, Arc::new(pipe.clone()) as Arc<dyn Pipe>)).collect();
             let far: tend_daemon::TakeLanes = Box::new(move || Ok(pipe.serve(&machine)));
             let (repo, terminal) = (Arc::new(fakes.repo), Arc::new(fakes.terminal));
-            let mut parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), repo, terminal, far)
+            let mut parts = tracer::parts("acceptance", fakes.machine, vec![fakes.program], PathBuf::from(HELPER), repo, terminal, far)
                 .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
             parts.machines = machines;
             let parts = hold_in(parts);

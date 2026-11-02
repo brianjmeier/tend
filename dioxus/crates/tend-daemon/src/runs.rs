@@ -69,7 +69,7 @@ pub(crate) fn view(workflows: &Workflows, input: &RunOf) -> Result<WorkflowShape
 
 /// Starts a code Tendy on the machine `input` names: here through D24, on another machine over its
 /// link, as one listed run here, so the person's cancel ends it there too.
-pub(crate) async fn start_tendy(runtime: &Runtime, tendies: &Tendies, links: &Links, here: &MachineId, input: TendyStart) -> Answer {
+pub(crate) async fn start_tendy(runtime: &Runtime, tendies: &Tendies, links: &Links, here: &MachineId, input: TendyStart, by: Hand) -> Answer {
     let machine = match MachineId::parse(&input.machine) {
         Ok(machine) => machine,
         Err(error) => return refused(RefusalKind::Invalid, error.to_string()),
@@ -85,7 +85,7 @@ pub(crate) async fn start_tendy(runtime: &Runtime, tendies: &Tendies, links: &Li
             Ok(input) => input,
             Err(error) => return refused(RefusalKind::Invalid, error.to_string()),
         };
-        match link.request(&Hand::Person, Request { procedure: TendiesStart::NAME.to_owned(), input }).await {
+        match link.request(&by, Request { procedure: TendiesStart::NAME.to_owned(), input }).await {
             Ok(answer) => serde_json::from_value(answer)
                 .unwrap_or_else(|error| refused(RefusalKind::Invalid, format!("{machine} answered what is not an answer: {error}"))),
             Err(fault) => refused(RefusalKind::Machine(fault.clone()), fault.to_string()),

@@ -1,5 +1,5 @@
 //! shortcut: R2's launcher beside D11, holding what no card gives a module yet: each session's
-//! launch (the one program, its plan and its helper credential), its `Turns` from D5, and the board
+//! launch (the program its route names, its plan and its helper credential), its `Turns` from D5, and the board
 //! the app follows. D11 keeps every session's record, what it wears and the roster every reader
 //! gets; this file goes once a card gives the launch plan to a module.
 
@@ -12,10 +12,12 @@ use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_boot::{CONTINUE, Relaunch};
-use tend_programs::{Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents};
+use tend_programs::{
+    Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents,
+};
 use tend_sdk::{Answer, Brief, Caller, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
-use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec};
+use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec, Spawned};
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
@@ -42,6 +44,7 @@ pub(crate) fn invalid(why: impl Into<String>) -> Refusal {
 
 struct Live {
     name: String,
+    program: ProgramName,
     credential: String,
     turns: Turns,
     working: bool,
@@ -53,10 +56,12 @@ pub(crate) struct Sessions {
     garden: GardenId,
     /// The scarves an agent can wear: every compiled scarf that is not code-only.
     wearable: BTreeSet<ScarfId>,
-    program: Arc<dyn Program>,
+    /// Every program a session may run, by its name.
+    programs: BTreeMap<ProgramName, Arc<dyn Program>>,
     helper: PathBuf,
     socket: PathBuf,
-    cwd: PathBuf,
+    /// Where a session that holds no worktree and names no folder works: a folder of its own here.
+    work: PathBuf,
     conversations: Conversations,
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
@@ -79,10 +84,10 @@ impl Sessions {
             machine: parts.machine.clone(),
             garden: parts.garden.clone(),
             wearable: parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect(),
-            program: parts.program.clone(),
+            programs: parts.programs.iter().map(|program| (program.name(), program.clone())).collect(),
             helper: parts.helper.clone(),
             socket: install.socket.clone(),
-            cwd: install.data_dir.clone(),
+            work: install.data_dir.join("work"),
             conversations,
             records,
             live: Mutex::default(),
@@ -119,15 +124,9 @@ impl Sessions {
         let Some(conversation) = input.conversation else { return Err(invalid("this daemon spawns only conversations so far")) };
         let skills = conversation.skills.unwrap_or_default().into_iter().map(|(name, body)| Ok(Skill { name: SkillName::parse(name)?, body }));
         let skills = skills.collect::<Result<Vec<_>, IdError>>().map_err(|error| invalid(error.to_string()))?;
-        let spec = SpawnSpec {
-            scarf: self.scarf(&input.station_id)?,
-            garden: self.garden.clone(),
-            by: Hand::Person,
-            program: Some(self.program.name()),
-            credential: None,
-            brief: None,
-            skills,
-        };
+        let program = conversation.program.map(ProgramName::parse).transpose().map_err(|error| invalid(error.to_string()))?;
+        let spec =
+            SpawnSpec { scarf: self.scarf(&input.station_id)?, garden: self.garden.clone(), by: Hand::Person, program, credential: None, brief: None, skills };
         let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
         let turns = self.open(&id, Some(input.display_name), conversation.cwd.map(PathBuf::from)).await?;
         if let Some(words) = conversation.prompt {
@@ -137,20 +136,29 @@ impl Sessions {
     }
 
     /// C5's `Verb::Start`: a session of `scarf` in the caller's garden, started by the caller's
-    /// hand, whose first words are `brief`.
-    pub(crate) async fn start(&self, caller: &Caller, scarf: ScarfId, brief: Brief) -> Answer {
+    /// hand, whose first words are `brief`; under the caller's key `once`, a start made again answers
+    /// the session the key started and launches nothing.
+    pub(crate) async fn start(&self, caller: &Caller, scarf: ScarfId, brief: Brief, once: Option<String>) -> Answer {
         let words = brief.text.clone();
         let started = async {
             let spec = SpawnSpec {
                 scarf: self.scarf(scarf.as_str())?,
                 garden: caller.garden.clone(),
                 by: caller.who.clone(),
-                program: Some(self.program.name()),
+                program: None,
                 credential: None,
                 brief: Some(brief),
                 skills: Vec::new(),
             };
-            let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
+            let id = match once {
+                None => self.records.spawn(spec).await,
+                Some(key) => match self.records.spawn_once(spec, &key).await {
+                    Ok(Spawned::Started(id)) => Ok(id),
+                    Ok(Spawned::Already(id)) => return Ok(id),
+                    Err(refused) => Err(refused),
+                },
+            };
+            let id = id.map_err(Refusal::from)?;
             let turns = self.open(&id, None, None).await?;
             prompted(turns.deliver(Delivery { words, from: caller.who.clone(), when: When::Queue }).await)?;
             Ok::<_, Refusal>(id)
@@ -312,31 +320,42 @@ impl Sessions {
     }
 
     /// Launches the session `view` reads, in the launch folder its record names, on its route, with
-    /// the skills it was spawned with, working in the worktree it holds, else in `cwd`.
+    /// the skills it was spawned with, working in the worktree it holds, else in `cwd`, else in a folder
+    /// of its own.
     async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
         let credential = self.world.ids.mint().to_string();
-        let worktree = view.worktree().map(|wt| wt.path.clone());
-        let plan = LaunchPlan { resume, ..self.plan(&credential, worktree.or(cwd), view.skills, view.route, view.launch) };
-        let running = self.program.launch(plan).await?;
-        Ok(self.run(view.id, name, credential, running).await)
+        let program = self.programs.get(&view.route.program).cloned();
+        let program = program.ok_or_else(|| LaunchRefusal::Missing(format!("{} does not run in this daemon", view.route.program)))?;
+        let cwd = match view.worktree().map(|wt| wt.path.clone()).or(cwd) {
+            Some(cwd) => cwd,
+            None => {
+                let own = self.work.join(view.id.as_str());
+                let made = self.world.files.create_dir_all(&own).await;
+                made.map_err(|error| LaunchRefusal::Missing(format!("{} could not be made to work in: {error}", own.display())))?;
+                own
+            }
+        };
+        let plan = LaunchPlan { resume, ..self.plan(&credential, program.can().gated(), cwd, view.skills, view.route, view.launch) };
+        let running = program.launch(plan).await?;
+        Ok(self.run(view.id, name, program.name(), credential, running).await)
     }
 
-    fn plan(&self, credential: &str, cwd: Option<PathBuf>, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
+    fn plan(&self, credential: &str, gated: bool, cwd: PathBuf, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
         let env = BTreeMap::from([(CREDENTIAL.to_owned(), credential.to_owned())]);
         let socket = self.socket.display().to_string();
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
         let (command, args) = helper("mcp");
         let mcp = McpServer { command, args, env: env.clone() };
-        let hook = self.program.can().gated().then(|| {
+        let hook = gated.then(|| {
             let (command, args) = helper("hook");
             Hook { command, args, env }
         });
-        LaunchPlan { cwd: cwd.unwrap_or_else(|| self.cwd.clone()), folder, guidance: Guidance::tend(), skills, route, mcp, hook, resume: None }
+        LaunchPlan { cwd, folder, guidance: Guidance::tend(), skills, route, mcp, hook, resume: None }
     }
 
-    async fn run(&self, id: SessionId, name: String, credential: String, running: Box<dyn Running>) -> Turns {
+    async fn run(&self, id: SessionId, name: String, program: ProgramName, credential: String, running: Box<dyn Running>) -> Turns {
         let turns = self.conversations.start(id.clone(), running).await;
-        lock(&self.live).insert(id, Live { name, credential, turns: turns.clone(), working: false });
+        lock(&self.live).insert(id, Live { name, program, credential, turns: turns.clone(), working: false });
         self.publish();
         turns
     }
@@ -398,14 +417,13 @@ impl Sessions {
     /// C2's garden board from D21.
     fn publish(&self) {
         let live = lock(&self.live);
-        let program = self.program.name().to_string();
         let shown: Vec<Value> = live
             .iter()
             .map(|(id, live)| {
                 json!({
                     "id": id, "callsign": live.name, "displayName": live.name, "subtitle": null, "alive": true,
                     "machine": self.machine.to_string(),
-                    "conversation": { "status": if live.working { "running" } else { "idle" }, "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null },
+                    "conversation": { "status": if live.working { "running" } else { "idle" }, "revision": 0, "epoch": 0, "program": live.program, "statusLine": null, "question": null },
                 })
             })
             .collect();
@@ -520,7 +538,7 @@ mod tests {
     use tend_wire::next::SettingId;
 
     use super::*;
-    use crate::{TakeLanes, one_program, opened, records_on, tracer};
+    use crate::{TakeLanes, opened, own_sign_ins, records_on, tracer};
 
     /// Sessions on a fake program, which tells what it was launched with, kept by D11.
     async fn spawning() -> (Arc<Sessions>, Arc<FakeProgram>) {
@@ -538,14 +556,57 @@ mod tests {
         repo.serve(&Remote::parse(REPOSITORY).unwrap());
         let terminal = Arc::new(FakeTerminal::default());
         let parts =
-            tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), Arc::new(repo), terminal, no_lanes).unwrap();
+            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), Arc::new(repo), terminal, no_lanes)
+                .unwrap();
         let install = Install::under(Path::new("/tend"));
         let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
         let state = Arc::new(state);
         let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
-        let opened = opened(&w, &install, one_program(&parts)).await.unwrap();
-        let (conversations, records) = records_on(&w, &install, opened, &parts, state, &settings);
-        (Sessions::new(w, &install, &parts, conversations, Arc::new(records), empty_board()), program, fake, settings)
+        (launcher(&w, &install, &parts, state, &settings).await, program, fake, settings)
+    }
+
+    /// R2's launcher on `parts`, composed over `state` as the daemon composes it.
+    async fn launcher(w: &World, install: &Install, parts: &Parts, state: Arc<Writer>, settings: &Arc<Settings>) -> Arc<Sessions> {
+        let opened = opened(w, install, own_sign_ins(parts)).await.unwrap();
+        let (conversations, records) = records_on(w, install, opened, parts, state, settings);
+        Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board())
+    }
+
+    #[tokio::test]
+    async fn a_session_naming_no_program_starts_on_the_route_homes_agents_setting_shows_until_home_names_another() {
+        let fake = World::fake();
+        let w = fake.world.clone();
+        let program = |name: &str| Arc::new(FakeProgram::new(name.parse().unwrap(), Capabilities::default(), w.clone()));
+        let (claude, pi) = (program("claude-code"), program("pi"));
+        let programs: Vec<Arc<dyn Program>> = vec![claude.clone(), pi.clone()];
+        let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
+        let parts = tracer::parts(
+            "test",
+            MachineId::parse("mac").unwrap(),
+            programs,
+            PathBuf::from("/helper"),
+            Arc::new(FakeRepo::default()),
+            Arc::new(FakeTerminal::default()),
+            no_lanes,
+        )
+        .unwrap();
+        let install = Install::under(Path::new("/tend"));
+        let state = Arc::new(Writer::open(&install.state_dir(), &w).await.unwrap().0);
+        let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
+        let unnamed = || SessionsSpawnInput {
+            conversation: on("builder", None).conversation.map(|c| SessionsSpawnInputConversation { program: None, ..c }),
+            ..on("builder", None)
+        };
+        let ladder = SettingId::from_static(crate::AGENTS);
+
+        let shown = settings.list(&tend_settings::Scope::Home).into_iter().find(|setting| setting.id == ladder).map(|setting| setting.value);
+        spawned(&*launcher(&w, &install, &parts, state.clone(), &settings).await, unnamed()).await;
+        let chose = settings.write(tend_settings::Scope::Home, &ladder, &[], json!([{ "program": "pi", "credential": "own" }])).await;
+        spawned(&*launcher(&w, &install, &parts, state, &settings).await, unnamed()).await;
+
+        assert_eq!(shown, Some(json!([{ "program": "claude-code", "credential": "own" }])), "Settings does not show the agents' route");
+        assert!(matches!(chose, Answer::Done(_)), "{chose:?}");
+        assert_eq!((claude.launches().len(), pi.launches().len()), (1, 1), "each start ran on another program than Home's setting named");
     }
 
     /// The repository a test chooses for the Builder's worktrees, served by every test's repository.
@@ -587,6 +648,17 @@ mod tests {
 
     async fn spawned(sessions: &Sessions, input: SessionsSpawnInput) -> SessionId {
         SessionId::parse(sessions.spawn(input).await.unwrap().id).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_session_with_no_worktree_or_folder_works_in_a_folder_of_its_own_apart_from_its_launch_folder() {
+        let (sessions, program) = spawning().await;
+
+        let (one, two) = (spawned(&sessions, on("builder", None)).await, spawned(&sessions, on("builder", None)).await);
+
+        let launched = program.launches();
+        assert_eq!(launched.iter().map(|plan| plan.cwd.clone()).collect::<Vec<_>>(), [one, two].map(|id| PathBuf::from("/tend/work").join(id.as_str())));
+        assert!(launched.iter().all(|plan| !plan.folder.starts_with(&plan.cwd) && !plan.cwd.starts_with(&plan.folder)), "{launched:?}");
     }
 
     #[tokio::test]
@@ -708,8 +780,8 @@ mod tests {
         let parent = spawned(&sessions, on("builder", None)).await;
         let caller = Caller { who: Hand::Session(parent), ..person() };
 
-        let code_only = sessions.start(&caller, ScarfId::from_static(tracer::GATE), Brief::new("Judge.")).await;
-        let nowhere = sessions.start(&caller, ScarfId::from_static("nowhere"), Brief::new("Wander.")).await;
+        let code_only = sessions.start(&caller, ScarfId::from_static(tracer::GATE), Brief::new("Judge."), None).await;
+        let nowhere = sessions.start(&caller, ScarfId::from_static("nowhere"), Brief::new("Wander."), None).await;
 
         for started in [&code_only, &nowhere] {
             assert!(matches!(started, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })), "{started:?}");
@@ -723,7 +795,7 @@ mod tests {
         let parent = spawned(&sessions, on("builder", None)).await;
         let caller = Caller { who: Hand::Session(parent.clone()), ..person() };
 
-        let started = sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Read the notes.")).await;
+        let started = sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Read the notes."), None).await;
 
         let Answer::Done(done) = started else { panic!("the start was refused: {started:?}") };
         let child = SessionId::parse(done.fields().get("started").and_then(Value::as_str).unwrap()).unwrap();
@@ -731,6 +803,27 @@ mod tests {
         assert_eq!(sessions.records.brief(&child), Ok(Some(Brief::new("Read the notes."))));
         assert_eq!(program.launches().len(), 2, "the start launched no program");
         assert!(sessions.caller(&child).is_some(), "the started session does not call tools");
+    }
+
+    #[tokio::test]
+    async fn a_start_made_again_under_its_key_answers_the_first_session_and_launches_nothing_more() {
+        let (sessions, program) = spawning().await;
+        let parent = spawned(&sessions, on("builder", None)).await;
+        let caller = Caller { who: Hand::Session(parent), ..person() };
+        let start = || sessions.start(&caller, ScarfId::from_static("tracer"), Brief::new("Read the notes."), Some("notes".to_owned()));
+
+        let (first, again) = (start().await, start().await);
+
+        let Answer::Done(done) = &first else { panic!("the start was refused: {first:?}") };
+        assert_eq!(
+            Some(done),
+            match &again {
+                Answer::Done(done) => Some(done),
+                _ => None,
+            },
+            "the second start answered {again:?}"
+        );
+        assert_eq!(program.launches().len(), 2, "a start made again under its key launched another program");
     }
 
     /// A session whose next turn holds at its first command, on a program gated by the helper, with

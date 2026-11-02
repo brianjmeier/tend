@@ -94,9 +94,8 @@ use crate::sessions::{NoSwitch, Sessions, empty_board, lock};
 pub struct Parts {
     pub build: BuildId,
     pub machine: MachineId,
-    /// The program every session runs.
-    /// shortcut: one program for every session, until P1-P4 land and D11 launches each on its route.
-    pub program: Arc<dyn Program>,
+    /// Every program a session may run, each launched on the route D11 resolves for the session.
+    pub programs: Vec<Arc<dyn Program>>,
     /// The helper inside the app bundle, by absolute path: every launch's MCP server and hook.
     pub helper: PathBuf,
     /// Where every session sits; each wears the scarf of the station it is spawned on.
@@ -303,7 +302,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
     let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?;
-    let opened = opened(&w, &install, one_program(&parts)).await?;
+    let opened = opened(&w, &install, own_sign_ins(&parts)).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
     let (late, served) = watch::channel(None);
@@ -666,7 +665,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
-        Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input).await)
+        Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input, Hand::Person).await)
     });
     served.handle::<next::RunsList, _, _>(&mut server, |c, _| async move { Ok(runs::list(&c.tools.runtime)) });
     served.handle::<next::RunsCancel, _, _>(&mut server, |c, input| async move { runs::cancel(&c.tools.runtime, input) });
@@ -821,27 +820,49 @@ pub(crate) struct Opened {
 
 pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result<Opened, ComposeFault> {
     let conversations = Conversations::new(w.clone(), install.data_dir.join("conversations"), Arc::new(NoSwitch));
-    // shortcut: Home's routing setup is one ladder serving every compiled scarf with the parts'
-    // one program on its own sign-in, so a start that names no program (D20's) runs on it, and the
-    // catalog lists no models, until D13 holds Home's settings and Pi's catalog is read.
+    // shortcut: the catalog lists no models, until Pi's catalog is read.
     let models = Models::open(w.clone(), install.data_dir.join("models.json"), setup, Arc::new(NoCatalog));
     let models = Arc::new(models.await.map_err(ComposeFault::Models)?);
     let root = Root::parse(&install.worktrees).map_err(|error| ComposeFault::Worktrees(format!("{error:?}")))?;
     Ok(Opened { conversations, models, root })
 }
 
-/// One ladder serving every compiled scarf with the parts' one program on its own sign-in.
-pub(crate) fn one_program(parts: &Parts) -> Setup {
-    let route = tend_models::Route { program: parts.program.name(), credential: tend_models::Credential::Own, model: None, effort: None };
-    let ladder = tend_models::Ladder {
-        name: tend_models::LadderName::from_static("one-program"),
-        rungs: vec![route.clone()],
+/// The Home setting that holds every agent's ladder: the route each starts on, then the routes it
+/// falls back through.
+pub const AGENTS: &str = "models.agents";
+
+/// What declares Home's routing as a setting, so Settings shows it and the person changes it there.
+/// shortcut: one ladder serving every agent scarf, read at compose, until D13 holds D6's ladders,
+/// credentials and fences whole and a written ladder reaches D6 without a restart.
+pub(crate) fn routing() -> Result<Toolset, tend_wire::next::IdError> {
+    let agents = tend_sdk::SettingDecl {
+        id: SettingId::parse(AGENTS)?,
+        label: "The route every agent starts on, then each it falls back to".to_owned(),
+        default: serde_json::json!([{ "program": "claude-code", "credential": "own" }]),
+        control: tend_sdk::Control::Json,
+    };
+    Ok(Toolset { id: tend_sdk::ToolsetId::parse("models")?, tools: Vec::new(), settings: vec![agents], secrets: Vec::new() })
+}
+
+/// Every composed program on its own sign-in: the credentials this machine has.
+/// shortcut: no account home or key tag, until D13 holds Home's credentials.
+pub(crate) fn own_sign_ins(parts: &Parts) -> Setup {
+    let own = |program: &Arc<dyn Program>| tend_models::Route { program: program.name(), credential: tend_models::Credential::Own, model: None, effort: None };
+    let credentials =
+        parts.programs.iter().map(|program| tend_models::CredentialSetup { account: tend_models::Account::of(&own(program)), resets: Vec::new() });
+    Setup { credentials: credentials.collect(), ladders: Vec::new(), fences: BTreeMap::new() }
+}
+
+/// Home's agents' ladder, as `AGENTS` holds it, serving every scarf an agent wears.
+fn agents_ladder(parts: &Parts, settings: &Settings) -> Result<tend_models::Ladder, Refusal> {
+    let rungs = settings.read::<Vec<tend_models::Route>>(&parts.garden, &SettingId::from_static(AGENTS))?;
+    Ok(tend_models::Ladder {
+        name: tend_models::LadderName::from_static("agents"),
+        rungs,
         rules: tend_models::LadderRules { return_on_reset: false },
         on_refusal: None,
-        serves: parts.scarves.iter().map(|scarf| scarf.id.clone()).collect(),
-    };
-    let account = tend_models::CredentialSetup { account: tend_models::Account::of(&route), resets: Vec::new() };
-    Setup { credentials: vec![account], ladders: vec![ladder], fences: BTreeMap::new() }
+        serves: parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect(),
+    })
 }
 
 /// This install's conversations, and D11 following their turns: its records in the state document
@@ -855,6 +876,10 @@ pub(crate) fn records_on(
     state: Arc<Writer>,
     settings: &Arc<Settings>,
 ) -> (Conversations, tend_sessions::Sessions) {
+    let served = agents_ladder(parts, settings).map(|ladder| opened.models.write_ladder(ladder));
+    if let Err(refusal) | Ok(Answer::Refused(refusal)) = served {
+        tracing::warn!(why = refusal.why, "Home's {AGENTS} setting serves no agent; every start that names no program is refused until it is changed");
+    }
     let settings = settings.clone();
     let records = tend_sessions::Sessions::new(tend_sessions::Parts {
         world: w.clone(),
@@ -1137,19 +1162,17 @@ impl ComposedVerbs {
 
 impl Verbs for ComposedVerbs {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
-        let owner = match verb {
-            Verb::Mail { to, body } => return self.mail(caller, to, body).boxed(),
-            Verb::Ask(ask) => return futures::future::ready(self.ask(caller, ask)).boxed(),
-            Verb::Withdraw { ask, why } => return futures::future::ready(self.withdraw(caller, &ask, why)).boxed(),
-            Verb::Monitor(m) => return self.monitor(caller, m).boxed(),
-            Verb::Unmonitor { monitor } => return futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
-            Verb::Start { scarf, brief, once: None } => return self.sessions.start(caller, scarf, brief).boxed(),
-            Verb::End { session, why } => return async move { self.sessions.end(caller, &session, why).await }.boxed(),
-            Verb::Draw { region, view } => return self.draw(caller, region, view).boxed(),
-            Verb::HandOff { garden, to, work } => return self.hand_off(caller, garden, to, work).boxed(),
-            Verb::Start { once: Some(_), .. } => "a start under a key waits on D11 keeping its key",
-        };
-        futures::future::ready(Answer::Refused(unwired(owner))).boxed()
+        match verb {
+            Verb::Mail { to, body } => self.mail(caller, to, body).boxed(),
+            Verb::Ask(ask) => futures::future::ready(self.ask(caller, ask)).boxed(),
+            Verb::Withdraw { ask, why } => futures::future::ready(self.withdraw(caller, &ask, why)).boxed(),
+            Verb::Monitor(m) => self.monitor(caller, m).boxed(),
+            Verb::Unmonitor { monitor } => futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
+            Verb::Start { scarf, brief, once } => self.sessions.start(caller, scarf, brief, once).boxed(),
+            Verb::End { session, why } => async move { self.sessions.end(caller, &session, why).await }.boxed(),
+            Verb::Draw { region, view } => self.draw(caller, region, view).boxed(),
+            Verb::HandOff { garden, to, work } => self.hand_off(caller, garden, to, work).boxed(),
+        }
     }
 
     /// A session's monitors that still run; a code Tendy owns none until D24.
@@ -1176,7 +1199,7 @@ mod tests {
     fn parts(w: &World, far: TakeLanes) -> Parts {
         let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()));
         let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        tracer::parts("test", MachineId::parse("mac").unwrap(), program, PathBuf::from("/helper"), repo, terminal, far).unwrap()
+        tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, terminal, far).unwrap()
     }
 
     /// A folder for an install, named without a dot: D15's worktree root under it has no dot-folder.
@@ -1270,7 +1293,8 @@ mod tests {
         let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone()));
         let compose_once = || {
             let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-            let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), program.clone(), PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
+            let parts =
+                tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
             compose(fake.world.clone(), install.clone(), parts)
         };
         let first = compose_once().await.unwrap();
@@ -1334,7 +1358,7 @@ mod tests {
             let parts = parts(&w, no_lanes());
             let install = Install::under(dir.path());
             let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
-            let opened = opened(&w, &install, one_program(&parts)).await.unwrap();
+            let opened = opened(&w, &install, own_sign_ins(&parts)).await.unwrap();
             let state = Arc::new(state);
             let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
             let (conversations, records) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
@@ -1637,6 +1661,31 @@ mod tests {
         assert_eq!(refused_as(&worn), Some(&RefusalKind::Invalid), "a scarf agents wear started as a code Tendy: {worn:?}");
         assert!(matches!(stopped, Answer::Done(_)), "{stopped:?}");
         assert!(matches!(listed.as_slice(), [one] if one.id == tendy && matches!(one.state, next::TendyState::Stopped { .. })), "{listed:?}");
+        drop(daemon);
+    }
+
+    #[tokio::test]
+    async fn another_machine_starts_a_code_tendy_here_only_for_the_person() {
+        let dir = folder();
+        let fake = World::fake();
+        let (pipe, mac) = (tend_link::FakePipe::default(), MachineId::parse("mac").unwrap());
+        let lanes = pipe.serve(&mac);
+        let daemon = compose(fake.world.clone(), Install::under(dir.path()), parts(&fake.world, Box::new(move || Ok(lanes)))).await.unwrap();
+        let link = tend_link::Link::start(mac, Arc::new(pipe), fake.world.clone());
+        let start = |by: Hand| {
+            let input = serde_json::json!({ "scarf": "pantry", "machine": "mac" });
+            let link = &link;
+            async move {
+                serde_json::from_value::<Answer>(link.request(&by, tend_link::Request { procedure: next::TendiesStart::NAME.to_owned(), input }).await.unwrap())
+                    .unwrap()
+            }
+        };
+
+        let by_a_session = start(Hand::Session(SessionId::from_static("s-elsewhere"))).await;
+        let by_the_person = start(Hand::Person).await;
+
+        assert_eq!(refused_as(&by_a_session), Some(&RefusalKind::Denied), "a session's forwarded call started a Tendy: {by_a_session:?}");
+        assert!(matches!(by_the_person, Answer::Done(_)), "{by_the_person:?}");
         drop(daemon);
     }
 
