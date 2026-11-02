@@ -497,7 +497,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const leaseEnvironment = { HOME: "/home/dev" }
   const workerEntries = new Map<string, RosterEntry>()
   const workerLives = new Map<string, WorkerLife>()
-  const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
+  const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, named: { revision: 1, items: 1, at: "2026-10-30T12:00:00.000Z", title: slot }, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
   for (const worker of options.workers ?? []) onBranch(worker.sessionId, worker.slot, worker.branch)
   const told: Told[] = []
   let tellRefusal: string | null = null
@@ -928,7 +928,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }])
   }
 
-  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), isSeeded: standing.isSeeded(), unreadable: null, backlog: "backlog", reviewerRule: standing.reviewers.read(), leaseSessions: standing.leases.alive().map((session) => ({ id: session.id, name: session.name })) })
+  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), isSeeded: standing.isSeeded(), unreadable: null, backlog: "backlog", reviewerRule: standing.reviewers.read(), leaseSessions: standing.leases.candidates().map((session) => ({ id: session.id, name: session.name, title: session.title })) })
   const painted: PrsDraw[] = []
   const stationTend: ReportTend = { board: boards.board, draw: async (draw) => { painted.push(draw) } }
   const reportsAction = reportAction<ReportTend, ReportCalled>({ storeOf: async () => store, drawOf, file: async (session, settled) => { hold(session, settled) } })

@@ -2,9 +2,10 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, filedAsOfTickets, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type HolderLives, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
+import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
-import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
+import type { LeaseCandidate } from "./lease-targets"
+import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
 import { armChains, keepRules, markChain, mergeRuleActions, withWrote } from "./merge-rules"
 import { chainOf, isHeldDraft, MERGE_RULES_CHECK, type Predecessor } from "./lib/merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
@@ -150,14 +151,14 @@ const elsewhereOf = (held: HeldElsewhere | undefined, memory: Memory): HeldElsew
 }
 
 export type Leased = { gates: readonly Gate[]; lease: PrLease | null }
-const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: HolderLives) => {
+const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) => {
   const states = leaseStatesOf(book, lives)
   const chain = chainOf(book.leases)
   return (pr: number): Leased => {
     const lease = leaseOf(book, pr)
     if (lease === null) return { gates: [], lease: null }
     const held: Gate[] = isHeldDraft(lease.rules) ? [{ name: "merge rules", until: { kind: "check", name: MERGE_RULES_CHECK }, setBy: "prs", at: lease.headAt }] : []
-    return { gates: [...lease.gates, ...held], lease: { holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none" } }
+    return { gates: [...lease.gates, ...held], lease: { holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates } }
   }
 }
 
@@ -490,7 +491,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const given = leaseGuarded(unguarded)
   let leaseBook: LeaseBook = EMPTY_BOOK
   let leaseKeepers: KeeperBook = EMPTY_KEEPERS
-  let leaseLives: HolderLives = { alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [] }
+  let leaseLives: LeaseSessions = { alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], candidates: [] }
   const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
     if (draft) await droppingWith(n, "draft")
     await setDraft(n, draft)
@@ -2062,7 +2063,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const decided = await leaseActed.decide(...args)
     core.quicken()
     return decided
-  }, alive: (): readonly SessionHolder[] => leaseLives.alive, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
+  }, alive: (): readonly SessionHolder[] => leaseLives.alive, candidates: (): readonly LeaseCandidate[] => leaseLives.candidates, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
   return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 

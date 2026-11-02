@@ -274,3 +274,45 @@ describe("a lease feed or push log damaged by a cut-off write", () => {
 		expect(warnings).toEqual([]);
 	});
 });
+
+describe("the sessions a lease may be given to", () => {
+	const SESSION_ID = /^(sess-)?[0-9a-f]{8}-[0-9a-f]{4}/;
+	const worker = (sessionId: string, slot: string, over: Partial<RosterEntry> = {}): RosterEntry => ({ slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: "work", sessionId, ...over });
+	const candidatesOver = async (workers: readonly RosterEntry[], own: readonly { id: string; callsign: string; displayName?: string; refs?: { kind: string; id: string }[]; parentId?: string }[]) => {
+		const leases = leaseIoOf({
+			station: "prs",
+			environment: { HOME: "/home/dev" },
+			files: { read: async () => null, write: async () => {}, append: async () => {}, list: async () => [] },
+			workers: async () => workers,
+			life: async () => ({ alive: true, conversation: { status: "running" } }),
+			now: () => 0,
+			own: () => own,
+			send: async () => {},
+			wakeKeeper: async (project) => `sess-keeper-${project}`,
+			git: async () => ({ exitCode: 0, stdout: "0\n" }),
+			warn: () => {},
+		});
+		return (await leases.sessions()).candidates;
+	};
+
+	test("a Worker is named by its callsign and carries its refs and supervisor; one without a callsign or title is left out", async () => {
+		const stork = worker("a94a4973-2b11-4c1f-9d2e-0123456789ab", "e6377c84-7a51-43aa-8f00-0123456789ab", { supervisor: "sess-egret", recipe: { workspace: { mode: "conversation" }, refs: [{ kind: "ticket", id: "THE-6124" }] } });
+		const nameless = worker("b1c2d3e4-0000-4000-8000-0123456789ab", "f0e1d2c3-0000-4000-8000-0123456789ab");
+		const titled = worker("c1c2d3e4-0000-4000-8000-0123456789ab", "d0e1d2c3-0000-4000-8000-0123456789ab", { named: { revision: 1, items: 1, at: "2026-11-02T00:00:00.000Z", title: "Fix the lease menu" } });
+		const candidates = await candidatesOver([stork, nameless, titled], [
+			{ id: stork.sessionId!, callsign: "tawny-stork", displayName: stork.sessionId!, refs: [{ kind: "pr", id: "#4060" }] },
+			{ id: "sess-egret", callsign: "gilded-egret" },
+		]);
+		expect(candidates).toEqual([
+			{ id: stork.sessionId!, name: "tawny-stork", title: null, refs: [{ kind: "pr", id: "#4060" }, { kind: "ticket", id: "THE-6124" }], supervisor: "sess-egret" },
+			{ id: "sess-egret", name: "gilded-egret", title: null, refs: [], supervisor: null },
+			{ id: titled.sessionId!, name: "Fix the lease menu", title: "Fix the lease menu", refs: [], supervisor: null },
+		]);
+		expect(candidates.filter((candidate) => SESSION_ID.test(candidate.name))).toEqual([]);
+	});
+
+	test("an archived Worker is absent, even while its session is still listed", async () => {
+		const archived = worker("sess-heron", "humble-heron", { archived: true });
+		expect(await candidatesOver([archived], [{ id: "sess-heron", callsign: "humble-heron" }])).toEqual([]);
+	});
+});

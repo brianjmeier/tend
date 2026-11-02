@@ -27,6 +27,7 @@ import { stalledWords, stepOf } from "./ladder"
 import type { ReviewerRule } from "./reviewer-rule"
 import { findingsOpenWord } from "./lib/revision-loop"
 import { findingsAtHeadOf } from "./obligations"
+import { leaseTargetsOf, type LeaseTarget } from "./lease-targets"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
@@ -53,7 +54,9 @@ const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
 })
 
 export type LeaseSession = { id: string; name: string }
-export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[]; idleSince: string | null }
+export type OtherSession = LeaseSession & { title: string | null }
+export type { LeaseTarget }
+export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[]; idleSince: string | null; targets: LeaseTarget[] }
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   ticket: TicketKey | null; project: Project | null
@@ -254,7 +257,12 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
   return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.says(pr))
 }
 const leaseHolderOf = (holder: Holder): NonNullable<RowLease["holder"]> => (holder.kind === "session" ? { kind: "session", id: holder.id, name: holder.name } : { kind: "station", name: stationName(holder.id) })
-const leaseOfRow = (pr: PullRequest): RowLease | null => (pr.lease === null ? null : { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks: pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why })), idleSince: pr.lease.idleSince })
+const leaseOfRow = (pr: PullRequest, ticket: TicketKey | null): RowLease | null => {
+  if (pr.lease === null) return null
+  const asks = pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why }))
+  const holder = pr.lease.holder?.kind === "session" ? pr.lease.holder.id : null
+  return { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks, idleSince: pr.lease.idleSince, targets: leaseTargetsOf(pr.lease.sessions, { number: pr.gh.number, ticket, holder, asks }) }
+}
 const leaseSessionOf = (pr: PullRequest): LeaseSession | null => (pr.heldElsewhere?.holder.kind === "session" ? { id: pr.heldElsewhere.holder.id, name: pr.heldElsewhere.holder.name } : null)
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
@@ -563,7 +571,7 @@ export type PrsDraw = {
   unreadable: string | null
   backlog: string
   reviewerRule: ReviewerRule | null
-  leaseSessions: LeaseSession[]
+  leaseSessions: OtherSession[]
 }
 
 /** What files a PR under a project: Backlog's index, the ticket its builder
@@ -606,7 +614,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     ticket, project: projectFiled(filing.index, { refs, ticket }),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), lease: leaseOfRow(pr), actionError: memory.actionError ?? cardRefusalOf(memory),
+    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), lease: leaseOfRow(pr, ticket), actionError: memory.actionError ?? cardRefusalOf(memory),
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,

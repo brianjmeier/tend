@@ -233,7 +233,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			unreadable: null,
 			backlog: backlogStationId,
 			reviewerRule: standing.reviewers.read(),
-			leaseSessions: standing.leases.alive().map((session) => ({ id: session.id, name: session.name })),
+			leaseSessions: standing.leases.candidates().map((session) => ({ id: session.id, name: session.name, title: session.title })),
 		};
 	};
 	const prsFile = join(dirname(settings.statePath), PRS_FILE);

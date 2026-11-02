@@ -5,10 +5,11 @@ import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefus
 import { BECAUSE, FREE_WORDS, heldWaitsWords, holderName, holdWords, isHeldForStation, leaseOf, leaseStatesOf, reconcileLeases, withDelegated, withHold, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, withoutAsksBy, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "./lib/pr-keeper";
 import type { Io } from "./lanes";
+import type { LeaseCandidate } from "./lease-targets";
 import { Refusal } from "./lib/refusal";
 import { isHeldDraft, rulesRefusalOf } from "./lib/merge-rules";
 
-export type LeaseSessions = HolderLives;
+export type LeaseSessions = HolderLives & { candidates: readonly LeaseCandidate[] };
 export type LeaseIo = {
 	station: string;
 	book: () => Promise<LeaseBook>;

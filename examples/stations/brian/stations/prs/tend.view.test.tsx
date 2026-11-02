@@ -1634,9 +1634,9 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		expect(opened).toEqual([["sess-1", "replace"]]);
 	});
 
-	const leasedAs = (lease: Row["lease"]): PrsDraw => {
+	const leasedAs = (lease: Omit<NonNullable<Row["lease"]>, "targets"> | null): PrsDraw => {
 		const drawn = resting();
-		return { ...drawn, leaseSessions: [{ id: "sess-2", name: "plucky-vole" }], rows: drawn.rows.map((row) => ({ ...row, lease })) };
+		return { ...drawn, leaseSessions: [{ id: "sess-2", name: "plucky-vole", title: null }], rows: drawn.rows.map((row) => ({ ...row, lease: lease === null ? null : { targets: [], ...lease } })) };
 	};
 	const station = { kind: "station" as const, name: "Pull Requests" };
 	const asking = { id: "sess-2", name: "plucky-vole", why: "push Pack 3" };
@@ -1662,7 +1662,8 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		const calls: Array<{ action: string; input: object }> = [];
 		const view = deskWith(leasedAs({ holder: station, asks: [], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		openMenu(view.getByRole("button", { name: "Give lease to…" }));
-		fireEvent.click(view.getByRole("menuitem", { name: "plucky-vole" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Other sessions…" }));
+		fireEvent.click(view.getByRole("option", { name: /plucky-vole/ }));
 		const asked = view.getByRole("alertdialog", { name: "Give #3260's lease to plucky-vole?" });
 		fireEvent.click(within(asked).getByRole("button", { name: "Give lease" }));
 		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "sess-2" } }]));
@@ -1673,6 +1674,52 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		fireEvent.click(free.getByRole("menuitem", { name: "Pull Requests" }));
 		fireEvent.click(within(free.getByRole("alertdialog", { name: "Give #3260's lease to Pull Requests?" })).getByRole("button", { name: "Give lease" }));
 		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "prs" } }]));
+	});
+
+	describe("Give lease to… offers the PR's own sessions first, and keeps the rest behind a search", () => {
+		const SESSION_ID = /[0-9a-f]{8}-[0-9a-f]{4}/;
+		const unrelated = Array.from({ length: 80 }, (_, index) => ({ id: `sess-other-${index}`, name: `other-${index}`, title: null }));
+		const offered = (targets: NonNullable<Row["lease"]>["targets"]): PrsDraw => {
+			const drawn = resting();
+			return { ...drawn, leaseSessions: [...unrelated.slice(0, 40), { id: "sess-wren", name: "dusky-wren", title: "Pack 4 schema" }, ...targets.map((target) => ({ id: target.id, name: target.name, title: null })), ...unrelated.slice(40)], rows: drawn.rows.map((row) => ({ ...row, lease: { holder: station, asks: [asking], idleSince: null, targets } })) };
+		};
+		const menuOf = (view: ReturnType<typeof deskWith>) => {
+			openMenu(view.getByRole("button", { name: "Give lease to…" }));
+			return view.getAllByRole("menuitem").map((item) => [...item.querySelectorAll("span")].map((span) => span.textContent).filter((text) => text !== "").join(" — "));
+		};
+		const TARGETS = [
+			{ id: "sess-2", name: "plucky-vole", why: "asks: push Pack 3" },
+			{ id: "sess-stork", name: "tawny-stork", why: "works on #3260" },
+			{ id: "sess-egret", name: "gilded-egret", why: "supervises it" },
+			{ id: "sess-yak", name: "sage-yak", why: "PRs lead" },
+		];
+
+		test("the asker, the PR's Worker, its supervisor, the lead and Pull Requests come first, labelled, then Other sessions…, and nothing reads as a raw id", () => {
+			const view = deskWith({ ...offered(TARGETS), rows: offered(TARGETS).rows.map((row) => ({ ...row, lease: { ...row.lease!, holder: null } })) }, async () => ({}));
+			const items = menuOf(view);
+			expect(items).toEqual(["plucky-vole — asks: push Pack 3", "tawny-stork — works on #3260", "gilded-egret — supervises it", "sage-yak — PRs lead", "Pull Requests", "Other sessions…"]);
+			expect(items.filter((item) => SESSION_ID.test(item))).toEqual([]);
+		});
+
+		test("Other sessions… finds a session by part of its callsign or its title, and gives the lease after the confirm", async () => {
+			const calls: Array<{ action: string; input: object }> = [];
+			const view = deskWith(offered(TARGETS), async (action, input) => { calls.push({ action, input }); return {}; });
+			menuOf(view);
+			fireEvent.click(view.getByRole("menuitem", { name: "Other sessions…" }));
+			const search = view.getByRole("combobox", { name: "Other sessions…" });
+			expect(view.queryByRole("option", { name: /tawny-stork/ })).toBeNull();
+			fireEvent.input(search, { target: { value: "WREN" } });
+			expect(view.getAllByRole("option").map((option) => option.textContent)).toEqual(["dusky-wrenPack 4 schema"]);
+			fireEvent.input(search, { target: { value: "schema" } });
+			fireEvent.click(view.getByRole("option", { name: /dusky-wren/ }));
+			fireEvent.click(within(view.getByRole("alertdialog", { name: "Give #3260's lease to dusky-wren?" })).getByRole("button", { name: "Give lease" }));
+			await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "sess-wren" } }]));
+		});
+
+		test("with no session on the PR, the menu says so and still offers Pull Requests and Other sessions…", () => {
+			const view = deskWith({ ...offered([]), rows: offered([]).rows.map((row) => ({ ...row, lease: { ...row.lease!, holder: null } })) }, async () => ({}));
+			expect(menuOf(view)).toEqual(["No session works on #3260", "Pull Requests", "Other sessions…"]);
+		});
 	});
 
 	test("Grant and Deny settle an open ask with the asker", async () => {

@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Confirm, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
+import { Confirm, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Palette, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
 
 import { DecisionRail, isCounting, ReviewBody } from "./held";
 import { PrRegions, type BoardOwner } from "./regions";
@@ -13,7 +13,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./chips";
 import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
-import type { Decision, Gate, LeaseSession, PrsDraw, Row, RowLease } from "./view";
+import type { Decision, Gate, LeaseSession, OtherSession, PrsDraw, Row, RowLease } from "./view";
 import type { PrExplanation } from "./store";
 import { clockOf } from "./lib/text";
 import { FREE_WORDS } from "./lib/pr-leases";
@@ -335,11 +335,52 @@ function LeaseHolder({ lease, stage }: { readonly lease: RowLease; readonly stag
 }
 
 const PRS_TARGET: LeaseSession = { id: "prs", name: "Pull Requests" };
+const OTHER_SESSIONS = "Other sessions…";
 
-function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Row; readonly lease: RowLease; readonly sessions: readonly LeaseSession[]; readonly controls: Controls; readonly stage: Stage }) {
+function SessionSearch({ sessions, onPick, onCancel }: { readonly sessions: readonly OtherSession[]; readonly onPick: (session: OtherSession) => void; readonly onCancel: () => void }) {
+	const [query, setQuery] = useState("");
+	const needle = query.trim().toLowerCase();
+	const found = sessions.filter((session) => [session.name, session.title ?? ""].some((text) => text.toLowerCase().includes(needle)));
+	return (
+		<div
+			className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-scrim"
+			onClick={onCancel}
+			onKeyDown={(event) => {
+				if (event.key !== "Escape") return;
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
+			}}
+		>
+			<div onClick={(event) => event.stopPropagation()}>
+				<Palette
+					title={OTHER_SESSIONS}
+					placeholder="Search by callsign or title"
+					size="shell"
+					query={query}
+					onQuery={setQuery}
+					sections={[{ rows: found.map((session) => ({ id: `lease-to-${session.id}`, icon: "users", label: session.name, ...(session.title === null || session.title === session.name ? {} : { sub: session.title }), onSelect: () => onPick(session) })) }]}
+					onCancel={onCancel}
+				/>
+			</div>
+		</div>
+	);
+}
+
+function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Row; readonly lease: RowLease; readonly sessions: readonly OtherSession[]; readonly controls: Controls; readonly stage: Stage }) {
 	const [giving, setGiving] = useState<LeaseSession | null>(null);
-	const { holder, asks } = lease;
-	const others = [...(holder?.kind === "station" ? [] : [PRS_TARGET]), ...sessions.filter((session) => holder?.kind !== "session" || session.id !== holder.id)];
+	const [searching, setSearching] = useState(false);
+	const { holder, asks, targets } = lease;
+	const shown = new Set([...targets.map((target) => target.id), ...(holder?.kind === "session" ? [holder.id] : [])]);
+	const rest = sessions.filter((session) => !shown.has(session.id));
+	const relevant: MenuItem[] = targets.length === 0
+		? [{ label: `No session works on #${row.number}`, disabled: true }]
+		: targets.map((target) => ({ label: target.name, fact: target.why, onSelect: () => setGiving(target) }));
+	const items: MenuItem[] = [
+		...relevant,
+		...(holder?.kind === "station" ? [] : [{ label: PRS_TARGET.name, onSelect: () => setGiving(PRS_TARGET) }]),
+		{ label: OTHER_SESSIONS, onSelect: () => setSearching(true) },
+	];
 	const give = (to: LeaseSession) => {
 		const verb = VERB.giveLease(row.number, to.id);
 		controls.run(verbKey(verb, row.number), verb.action, verb.input);
@@ -350,7 +391,8 @@ function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Ro
 			<span data-lease>Lease: <LeaseHolder lease={lease} stage={stage} />{asks.map((ask) => ` · ${ask.name} asks: ${ask.why}`).join("")}</span>
 			{asks.map((ask) => <VerbPress key={ask.id} verb={VERB.grantLease(row.number, ask.name)} pr={row.number} controls={controls} />)}
 			{asks.length === 0 ? null : <VerbPress verb={VERB.denyLease(row.number, asks[0]!.name)} pr={row.number} controls={controls} />}
-			{others.length === 0 ? null : <MenuButton label="Give lease to…" press={{ word: "Give lease to…", kind: "quiet", size: "comfortable" }} items={others.map((session) => ({ label: session.name, onSelect: () => setGiving(session) }))} />}
+			<MenuButton label="Give lease to…" press={{ word: "Give lease to…", kind: "quiet", size: "comfortable" }} items={items} />
+			{searching ? <SessionSearch sessions={rest} onPick={(session) => { setSearching(false); setGiving(session); }} onCancel={() => setSearching(false)} /> : null}
 			{giving === null ? null : (
 				<Confirm title={`Give #${row.number}'s lease to ${giving.name}?`} verb="Give lease" danger={false} onCancel={() => setGiving(null)} onConfirm={() => give(giving)}>
 					<p>Only {giving.name} pushes to #{row.number} then. Everyone involved hears that you gave it.</p>
@@ -390,7 +432,7 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 function PlainSide({ row, rows, leaseSessions, repository, controls, stage, words, onWords, onExplain, explanation, explaining, explainError }: {
 	readonly row: Row;
 	readonly rows: readonly Row[];
-	readonly leaseSessions: readonly LeaseSession[];
+	readonly leaseSessions: readonly OtherSession[];
 	readonly repository: string;
 	readonly controls: Controls;
 	readonly stage: Stage;

@@ -476,6 +476,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-321 — A damaged line in a PR lease feed is skipped and named, so reading leases never fails on it](upkeep/issues/321-a-damaged-lease-feed-line-is-skipped-and-named.md) | bug | done |
 | [UPK-322 — Merge-rule chains run themselves: the station turns auto-merge on for each PR in a chain as its turn comes](upkeep/issues/322-merge-rule-chains-run-themselves.md) | bug | done |
 | [UPK-323 — The PRs lead is granted every action its guidance names, starting with releaseLease](upkeep/issues/323-the-prs-lead-is-granted-every-action-its-guidance-names.md) | bug | done |
+| [UPK-324 — 'Give lease to…' offers the PR's own sessions first, labelled, and keeps the rest behind a search](upkeep/issues/324-give-lease-offers-the-prs-own-sessions-first.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -11,6 +11,7 @@ import { damagedLinesWords, jsonLinesText, onceEach, readJsonLines } from "./lib
 import { stateRoot } from "./lib/private-state";
 import { EXITED_GRACE_MS, hasStopped } from "./lib/session-life";
 import type { LeaseIo, LeaseSessions } from "./leases";
+import type { LeaseCandidate } from "./lease-targets";
 
 export type LeaseFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void>; append(path: string, text: string): Promise<void>; list(directory: string): Promise<string[]> };
 
@@ -84,10 +85,30 @@ const isRunning = (life: NonNullable<WorkerLife>): boolean => RUNNING_STATUSES.i
 type Rostered = RosterEntry & { sessionId: string };
 const isStanding = (standing: WorkerStanding) => standing === "running" || standing === "idle";
 
+export type OwnSession = { id: string; callsign: string; displayName?: string; refs?: readonly { kind: string; id: string }[]; parentId?: string };
+
+const nameOf = (id: string, ...names: readonly (string | null | undefined)[]): string | null => names.find((name): name is string => name !== undefined && name !== null && name !== "" && name !== id) ?? null;
+
+const candidatesOf = (workers: readonly Rostered[], standing: readonly Rostered[], own: readonly OwnSession[]): LeaseCandidate[] => {
+	const entryOf = (id: string) => workers.find((entry) => entry.sessionId === id);
+	const isStood = (id: string) => entryOf(id) === undefined || standing.some((entry) => entry.sessionId === id);
+	const ownCandidates = own.filter((session) => isStood(session.id)).flatMap((session): LeaseCandidate[] => {
+		const entry = entryOf(session.id);
+		const title = nameOf(session.id, entry?.named?.title, session.displayName);
+		const name = nameOf(session.id, session.callsign, title);
+		return name === null ? [] : [{ id: session.id, name, title, refs: [...(session.refs ?? []), ...(entry?.recipe?.refs ?? [])], supervisor: entry?.supervisor ?? session.parentId ?? null }];
+	});
+	const rostered = standing.filter((entry) => !own.some((session) => session.id === entry.sessionId)).flatMap((entry): LeaseCandidate[] => {
+		const title = nameOf(entry.sessionId, entry.named?.title);
+		return title === null ? [] : [{ id: entry.sessionId, name: title, title, refs: entry.recipe?.refs ?? [], supervisor: entry.supervisor }];
+	});
+	return [...ownCandidates, ...rostered];
+};
+
 export const leaseSessionsOf = async (
 	files: Pick<LeaseFiles, "read">,
 	workers: readonly RosterEntry[],
-	own: readonly { id: string; callsign: string }[],
+	own: readonly OwnSession[],
 	standingOf: (sessionId: string) => Promise<WorkerStanding>,
 	idleSinceOf: (sessionId: string) => string,
 	holdings: readonly Holding[],
@@ -132,7 +153,7 @@ export const leaseSessionsOf = async (
 		const branches = [branchOf(entry.workspace), cwd === null ? null : await checkoutBranchOf(files, cwd)];
 		return [...new Set(branches.filter((branch): branch is string => branch !== null))].map((branch) => ({ session: holderOf(entry), branch }));
 	}))).flat();
-	return { alive, exited, idle, archived, onBranches, checkouts };
+	return { alive, exited, idle, archived, onBranches, checkouts, candidates: candidatesOf(withSession, standing, own) };
 };
 
 const withWorkerSessions = (book: LeaseBook, workers: readonly RosterEntry[]): LeaseBook => {
@@ -151,7 +172,7 @@ export const leaseIoOf = (seams: {
 	workers: () => Promise<readonly RosterEntry[]>;
 	life: (sessionId: string) => Promise<WorkerLife>;
 	now: () => number;
-	own: () => readonly { id: string; callsign: string }[];
+	own: () => readonly OwnSession[];
 	send: (to: string, body: string, requestId: string) => Promise<void>;
 	wakeKeeper: LeaseIo["wakeKeeper"];
 	git: LeaseGit;
