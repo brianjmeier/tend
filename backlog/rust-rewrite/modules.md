@@ -1763,10 +1763,10 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 
 #### D26 `mail` · core · M · wave 2
 
-Mail between Tendies, on one machine or across machines (home mail): the address parsed at the edge, readiness as one enum, idempotency keys, long text as an attachment, delivery through `Turns`; mail for a Tendy hosted elsewhere goes over that machine's link in C7's `Links`. Who a Tendy is, where it lives and whether it has ended come from C5's `SessionLookup`, so it starts in wave 2 without D11: an address no live session holds is refused `Gone` when `ended` answers true, a session that ended before this daemon started among them, else `Unknown` with the closest live ids (KI-A). A tool's or a rule's `Cx::mail` reaches it as C5's `Verb::Mail`, which R2 hands to `send` with the caller's hand.
+Mail between Tendies, on one machine or across machines (home mail): the address parsed at the edge, readiness as one enum, idempotency keys, long text as an attachment, delivery through `Turns`; mail for a Tendy hosted elsewhere goes over that machine's link in C7's `Links`. Who a Tendy is, where it lives and whether it has ended come from C5's `SessionLookup`, so it starts in wave 2 without D11: an address no live session holds is refused `Gone` when `ended` answers true, a session that ended before this daemon started among them, else `Unknown` with the closest live ids (KI-A). A tool's or a rule's `Cx::mail` reaches it as C5's `Verb::Mail`, which R2 hands to `send` with the caller's hand. `address` reads an address as `send` would, by id or callsign, so a module that mails (D31) checks it first and refuses with the same words.
 
 ```rust
-pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, w: World) -> Self; pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer; }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
+pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, w: World) -> Self; pub fn address(&self, to: &SessionId) -> Result<SessionId, Refusal>; pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer; }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
 ```
 
 - `crates/tend-mail` · depends on D5, D10

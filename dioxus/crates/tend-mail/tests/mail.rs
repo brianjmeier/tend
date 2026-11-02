@@ -372,6 +372,24 @@ async fn mail_to_a_session_that_ended_before_this_daemon_started_is_refused_as_g
 }
 
 #[tokio::test]
+async fn an_address_reads_as_its_sessions_id_by_id_or_callsign_gone_once_it_ended_else_unknown_with_the_closest_ids() {
+    let d = Daemon::alone("home");
+    let heron = d.session("s-quiet-heron", "quiet-heron").await;
+    let ended = d.session("s-old-crow", "old-crow").await;
+    d.roster.remove(&ended);
+    settle().await;
+
+    assert_eq!(d.mail.address(&heron), Ok(heron.clone()));
+    assert_eq!(d.mail.address(&id("quiet-heron")), Ok(heron.clone()));
+    let gone = d.mail.address(&ended).unwrap_err();
+    assert_eq!(gone.kind, RefusalKind::Gone, "{gone:?}");
+    assert_eq!(Answer::Refused(gone), d.send(&heron, &ended, "the plan is ready").await, "the same refusal mail to it gets");
+    let unknown = d.mail.address(&id("s-quiet")).unwrap_err();
+    assert!(matches!(&unknown.kind, RefusalKind::Unknown { closest } if closest.contains(&heron.to_string())), "{unknown:?}");
+    assert_eq!(d.handed("the plan is ready"), 0);
+}
+
+#[tokio::test]
 async fn mail_reaches_a_session_named_by_its_callsign() {
     let d = Daemon::alone("home");
     let sender = d.session("s-bold-finch", "bold-finch").await;

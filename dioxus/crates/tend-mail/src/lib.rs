@@ -104,12 +104,19 @@ fn waiting(wait: WaitReason) -> &'static str {
     }
 }
 
+fn gone(to: &SessionId, reason: GoneReason) -> Refusal {
+    let why = match reason {
+        GoneReason::Ended => format!("{to} has ended; mail to it is not delivered"),
+        GoneReason::ProgramEnded => format!("{to}'s program has ended; mail to it is not delivered"),
+    };
+    Refusal { kind: RefusalKind::Gone, why }
+}
+
 fn answer(to: &SessionId, readiness: Readiness) -> Answer {
     match readiness {
         Readiness::Ready => Answer::Done(Done::new("mailed", to.as_str())),
         Readiness::Wait(wait) => Answer::Queued(Condition { waits_for: format!("{to} {}", waiting(wait)), on: Waits::Session }),
-        Readiness::Gone(GoneReason::Ended) => refused(RefusalKind::Gone, format!("{to} has ended; mail to it is not delivered")),
-        Readiness::Gone(GoneReason::ProgramEnded) => refused(RefusalKind::Gone, format!("{to}'s program has ended; mail to it is not delivered")),
+        Readiness::Gone(reason) => Answer::Refused(gone(to, reason)),
     }
 }
 
@@ -138,9 +145,18 @@ impl Mail {
         Mail { sessions, conversations, links, w, arriving: Mutex::default(), notes }
     }
 
+    /// The session `to` names, by id or callsign: `Gone` once it has ended, otherwise `Unknown`
+    /// with the live ids closest to it.
+    ///
+    /// # Errors
+    /// The refusal mail to `to` would get.
+    pub fn address(&self, to: &SessionId) -> Result<SessionId, Refusal> {
+        self.sessions.find(&SessionRef::from(to)).map(|entry| entry.id).ok_or_else(|| self.missing(to))
+    }
+
     /// Mails `to`, by id or callsign, wherever it is hosted.
     pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer {
-        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return self.missing(&to) };
+        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return Answer::Refused(self.missing(&to)) };
         let words = format!("Mail from {}:\n\n{}", self.name_of(&from), m.body);
         let link = self.links.borrow().get(&entry.host).cloned();
         match link {
@@ -155,7 +171,7 @@ impl Mail {
             Ok(forwarded) => forwarded,
             Err(error) => return refused(RefusalKind::Invalid, format!("that is not mail: {error}")),
         };
-        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return self.missing(&to) };
+        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return Answer::Refused(self.missing(&to)) };
         if self.links.borrow().contains_key(&entry.host) {
             return refused(RefusalKind::Unreachable, format!("{} is not hosted on this machine", entry.id));
         }
@@ -191,13 +207,13 @@ impl Mail {
 
     /// An address the roster does not list: ended when the sessions' owner says so, else unknown,
     /// with the live sessions closest to it.
-    fn missing(&self, to: &SessionId) -> Answer {
+    fn missing(&self, to: &SessionId) -> Refusal {
         if self.sessions.ended(&SessionRef::from(to)) {
-            return answer(to, Readiness::Gone(GoneReason::Ended));
+            return gone(to, GoneReason::Ended);
         }
         let roster = self.sessions.watch().borrow().clone();
         let closest = closest(to.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
-        refused(RefusalKind::Unknown { closest }, format!("no session is called {to}"))
+        Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no session is called {to}") }
     }
 
     /// Into the conversation here; the person's words are a prompt, never mail (KI-14).

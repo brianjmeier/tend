@@ -1077,3 +1077,14 @@ message, a code Tendy's rules get each. `answer` and the post-Undo `send` share 
 `answers_given_all_at_once_to_a_code_tendy_reach_its_rules_at_once_each_its_own`. D27's card names
 `answer_all`. Gates (whole workspace): fmt, clippy, test (3035 passed, 0 failed, 12 ignored),
 boundaries, leaks, scarf-diff and edge-tests origin/main, traceability D27. All pass.
+
+## Step 4 follow-up, item 2: D26 reads an address on its own (`Mail::address`)
+
+K6's offer from K11's review. `address(&SessionId) -> Result<SessionId, Refusal>` finds the session
+by id or callsign, and is otherwise the refusal `send` gives: `Gone` once it ended, else `Unknown`
+with the closest live ids (`missing` now returns that `Refusal`, and `gone` words both Gone reasons
+once). Test first:
+`an_address_reads_as_its_sessions_id_by_id_or_callsign_gone_once_it_ended_else_unknown_with_the_closest_ids`.
+D26's card names `address`. Gates (whole workspace): fmt, clippy, test (3036 passed, 0 failed,
+12 ignored), boundaries, leaks,
+scarf-diff and edge-tests origin/main, traceability D26. All pass.
