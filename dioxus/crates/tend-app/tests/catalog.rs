@@ -102,7 +102,11 @@ impl DeskFiles for Refusing {
     fn reveals(&self, _session: &SessionId) -> LocalBoxStream<'static, String> {
         Box::pin(futures::stream::empty())
     }
-    fn saved<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<tend_wire::r#gen::types::SavedCode>> {
+    fn saved(&self, _session: &SessionId) -> LocalBoxStream<'static, Result<Vec<tend_wire::r#gen::types::SavedCode>, String>> {
+        Box::pin(futures::stream::empty())
+    }
+
+    fn write<'a>(&'a self, _session: &'a SessionId, _path: &'a str, _text: &'a str) -> Call<'a, ()> {
         refused()
     }
 }

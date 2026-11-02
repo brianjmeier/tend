@@ -25,9 +25,9 @@ use tend_wire::r#gen::types::{
 use tend_wire::r#gen::{accounts, memory, sessions};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting, SessionOf,
-    SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList,
-    TendiesList, ThreadOf, UndoOf,
+    CommentsThreads, Control, FileWrite, FilesWrite, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting,
+    SessionOf, SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn,
+    TemplatesList, TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::{Clock, Timers};
 
@@ -43,7 +43,7 @@ use crate::catalog::settings::machines::{self, MachineView};
 use crate::catalog::settings::storage::StorageView;
 use crate::catalog::settings::{SectionView, SettingsReads};
 
-/// How often an open desk asks which file its agent revealed last.
+/// How often an open desk asks which file its agent revealed last, and what code it saved.
 pub const REVEALS_EVERY: Duration = Duration::from_secs(1);
 
 const NO_DAEMON: &str = "Tend is not connected to its local service yet.";
@@ -290,8 +290,29 @@ impl DeskFiles for Desk {
         })
         .boxed_local()
     }
-    fn saved<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<tend_wire::r#gen::types::SavedCode>> {
-        Box::pin(async move { self.link.call::<CodeHeld>(&SessionOf { session: session.clone() }).await })
+    fn write<'a>(&'a self, session: &'a SessionId, path: &'a str, text: &'a str) -> Call<'a, ()> {
+        Box::pin(async move {
+            let write = FileWrite { session: session.clone(), path: path.to_owned(), text: text.to_owned() };
+            self.link.call::<FilesWrite>(&write).await.map(drop)
+        })
+    }
+
+    /// `code.held`, read every [`REVEALS_EVERY`]: each read that differs from the last.
+    fn saved(&self, session: &SessionId) -> LocalBoxStream<'static, Result<Vec<tend_wire::r#gen::types::SavedCode>, String>> {
+        let (link, clock, timers, of) = (self.link.clone(), self.clock.clone(), self.timers.clone(), SessionOf { session: session.clone() });
+        futures::stream::unfold(None, move |said| {
+            let (link, clock, timers, of) = (link.clone(), clock.clone(), timers.clone(), of.clone());
+            async move {
+                loop {
+                    let read = Some(link.call::<CodeHeld>(&of).await);
+                    if read != said {
+                        return Some((read.clone().unwrap_or_else(|| Ok(Vec::new())), read));
+                    }
+                    timers.sleep_until(clock.now() + REVEALS_EVERY).await;
+                }
+            }
+        })
+        .boxed_local()
     }
 }
 

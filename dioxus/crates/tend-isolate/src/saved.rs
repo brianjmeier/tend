@@ -5,12 +5,14 @@
 //! shelf is the session's alone, kept in the state document so it outlives a handover; the person
 //! reads it whole through `Saved::held`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use futures::FutureExt;
+use futures::channel::oneshot;
 use futures::future::{self, BoxFuture, Either};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -160,10 +162,13 @@ return await program(tools, {args});"#
     ))
 }
 
-/// How a run reaches Tend: each call as the session's own, logged by the Tend tool it named.
+/// How a run reaches Tend: each call as the session's own, logged by the Tend tool it named. Once
+/// Tend stops the session's turn (`stopped`), the refusal that stopped it cuts the run (`cut`).
 struct RunApi {
     cx: Cx,
     log: Mutex<Vec<SavedCodeRunCall>>,
+    stopped: Arc<AtomicBool>,
+    cut: Mutex<Option<oneshot::Sender<Refusal>>>,
 }
 
 impl IsolateApi for RunApi {
@@ -180,6 +185,12 @@ impl IsolateApi for RunApi {
                 _ => tool.to_string(),
             };
             lock(&self.log).push(SavedCodeRunCall { tool: logged, is_error: !matches!(answer, Answer::Done(_)) });
+            if let (Answer::Refused(block), true) = (&answer, self.stopped.load(Ordering::Acquire))
+                && let Some(cut) = lock(&self.cut).take()
+            {
+                // The run may already have ended; then nothing waits on the cut.
+                let _ = cut.send(block.clone());
+            }
             answer
         }
         .boxed()
@@ -192,18 +203,23 @@ impl IsolateApi for RunApi {
     fn phase(&self, _name: &str) {}
 }
 
-/// Holds a session's one run, letting go when the run ends however it ends.
+/// Holds a session's one run, letting go when the run ends however it ends; the flag it holds is
+/// raised when Tend stops the session's turn.
 struct Running<'a> {
-    held: &'a Mutex<BTreeSet<SessionId>>,
+    held: &'a Mutex<BTreeMap<SessionId, Arc<AtomicBool>>>,
     s: SessionId,
+    stopped: Arc<AtomicBool>,
 }
 
 impl<'a> Running<'a> {
-    fn claim(held: &'a Mutex<BTreeSet<SessionId>>, s: &SessionId) -> Result<Running<'a>, Refusal> {
-        match lock(held).insert(s.clone()) {
-            true => Ok(Running { held, s: s.clone() }),
-            false => Err(invalid("your session is already running a saved program; run the next when it answers")),
+    fn claim(held: &'a Mutex<BTreeMap<SessionId, Arc<AtomicBool>>>, s: &SessionId) -> Result<Running<'a>, Refusal> {
+        let mut runs = lock(held);
+        if runs.contains_key(s) {
+            return Err(invalid("your session is already running a saved program; run the next when it answers"));
         }
+        let stopped = Arc::new(AtomicBool::new(false));
+        runs.insert(s.clone(), stopped.clone());
+        Ok(Running { held, s: s.clone(), stopped })
     }
 }
 
@@ -217,12 +233,20 @@ impl Drop for Running<'_> {
 pub struct Saved {
     isolate: Arc<Isolate>,
     writer: Arc<Writer>,
-    running: Mutex<BTreeSet<SessionId>>,
+    running: Mutex<BTreeMap<SessionId, Arc<AtomicBool>>>,
 }
 
 impl Saved {
     pub fn new(isolate: Arc<Isolate>, writer: Arc<Writer>) -> Saved {
         Saved { isolate, writer, running: Mutex::default() }
+    }
+
+    /// Tend stopped `s`'s turn: the refusal that stopped it, as its running program's call answers
+    /// it, cuts the program, and `code.run` answers that refusal (TS 397b81b71, SC-03).
+    pub fn turn_stopped(&self, s: &SessionId) {
+        if let Some(stopped) = lock(&self.running).get(s) {
+            stopped.store(true, Ordering::Release);
+        }
     }
 
     /// What `s` saved, sources and all, by name: the person's read (28d542fe7). No session reads
@@ -349,20 +373,24 @@ impl Saved {
         if json_bytes(&args) > ARGS_MAX_BYTES {
             return Err(invalid(format!("a saved program's args are at most {ARGS_MAX_BYTES} bytes of JSON")));
         }
-        let _running = Running::claim(&self.running, &s)?;
+        let running = Running::claim(&self.running, &s)?;
         let shelf = self.shelf(&s);
         let record = shelf.get(&input.name).ok_or_else(|| missing(&input.name, &shelf))?;
         if record.kind != SavedCodeKind::Program {
             return Err(invalid(format!("\"{}\" is a {}; only a program runs", record.name, kind_word(&record.kind))));
         }
         let body = program_body(&record.source, &args)?;
-        let api = Arc::new(RunApi { cx: cx.clone(), log: Mutex::default() });
+        let (cut, blocked) = oneshot::channel();
+        let api = Arc::new(RunApi { cx: cx.clone(), log: Mutex::default(), stopped: running.stopped.clone(), cut: Mutex::new(Some(cut)) });
         let (clock, timers) = (&cx.world().clock, &cx.world().timers);
         let (started, at) = (clock.now(), clock.wall());
         let ran = pin!(self.isolate.run(&s, body, api.clone()));
-        let answer = match future::select(ran, timers.sleep_until(started + RUN_WITHIN)).await {
+        let past = pin!(timers.sleep_until(started + RUN_WITHIN));
+        let blocked = blocked.map(|block| block.map_or_else(|_| future::pending().left_future(), |block| future::ready(block).right_future())).flatten();
+        let answer = match future::select(ran, future::select(past, pin!(blocked))).await {
             Either::Left((answer, _)) => answer,
-            Either::Right(_) => IsolateAnswer::Cut(format!("it ran past {} s", RUN_WITHIN.as_secs())),
+            Either::Right((Either::Left(_), _)) => IsolateAnswer::Cut(format!("it ran past {} s", RUN_WITHIN.as_secs())),
+            Either::Right((Either::Right((block, _)), _)) => IsolateAnswer::Refused(block),
         };
         let ms = u64::try_from(clock.now().since(started).as_millis()).unwrap_or(u64::MAX);
         let name = &record.name;

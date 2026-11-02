@@ -1038,6 +1038,8 @@ The desk region: file tree, one open file in CodeMirror, the reveal chip.
 - Owner: K3 · reviewed by K2, K7
 - Adapters and fakes: Fixture `sessions.desk` answers.
 - Ports: `kit/desk.tsx:73`, `kit/desk-files.tsx:60`, `kit/file-editor.tsx:385` · rows port-desk
+- Must keep: The open file is edited as a draft the person saves whole (`files.write`, Save or ⌘S) or discards; its chip says Saved, Unsaved changes or Saving…, and a refused save keeps the draft and says why (`kit/file-editor.tsx`).
+- Must keep: The desk reads what its agent saved again as it changes (`code.held`), not once as it opens.
 
 #### A14 `pages` · core · M · wave 2
 
@@ -1910,6 +1912,7 @@ Built (saved code, SC-02/03/04): `code.save` keeps a named record on the session
 - Owner: K11 · reviewed by K7
 - Adapters and fakes: The fake `IsolateApi` drives tests; no process is spawned. Saved code runs in `tend_sdk::testing::Garden` over D1 on its in-memory files.
 - Ports: `D/isolate/isolate-runner.ts:25`, `C:1529-1571`, `D/sessions/saved-code.ts`, `code-run.ts` · rows port-isolate
+- Must keep: A refusal that stops the session's turn cuts the session's running `code.run`, which answers that refusal: R2 hands D28 turn events whose Tend stop calls `Saved::turn_stopped` before the refused call answers (TS 397b81b71, SC-03).
 - Must keep: The engine is the boundary: a run gets a fresh QuickJS runtime with no host bindings, no module loader and no timers, and the only functions in reach are the ones that call `IsolateApi`, so saved code acts only through calls Safety judges.
 - Must keep: A saved program's every call is the saving session's own `Cx::call`, judged and admitted as its own, so a program adds no reach; only that session saves, lists, runs or removes its code, and only the person reads it from outside.
 - Test: A saved program run with args calls a Tend tool by its id, its MCP name and its server-prefixed MCP name, and answers its result and a log naming each tool; a call its session could not make answers `isError` and the program goes on.

@@ -26,6 +26,7 @@
 mod accounts;
 mod asks;
 mod catalog;
+mod cuts;
 mod far;
 mod linking;
 mod lookup;
@@ -645,7 +646,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
     let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
-    let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone()));
+    let cuts = Arc::new(cuts::CutsCode { turns: sessions.turn_events(), saved: OnceLock::new() });
+    let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), cuts.clone(), w.clone()));
     let admit = Admission::new(roster.clone(), book.clone());
     let joined = Arc::new(lookup::Joined::new(records.clone(), links.clone()));
     let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), w.clone()));
@@ -678,6 +680,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let isolate = Arc::new(Isolate::new(w.clone(), records.clone()));
     let saved = Arc::new(Saved::new(isolate.clone(), writer.clone()));
     late_code.serve(saved.clone());
+    cuts.saved.get_or_init(|| Arc::downgrade(&saved));
     let wearing = runtime.clone();
     let wear: tend_workflows::Wear = Arc::new(move |caller: &Caller| wearing.wear(caller));
     let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));

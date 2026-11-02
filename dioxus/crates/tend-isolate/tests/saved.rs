@@ -23,6 +23,29 @@ use tend_wire::r#gen::types::{CodeGetInput, CodeRemoveInput, CodeRunInput, CodeS
 const SAY: ToolId = ToolId::from_static("echo.say");
 const HANG: ToolId = ToolId::from_static("echo.hang");
 const UNPICKED: ToolId = ToolId::from_static("echo.unpicked");
+const BLOCKED: ToolId = ToolId::from_static("echo.blocked");
+const BLOCK: &str = "PERMISSION_BLOCK\n5 refusals this turn (limit 5). This turn is stopped.";
+
+/// Refused as the gate refuses the call that reaches its limit: Tend stops the session's turn,
+/// then the call answers the block.
+struct Blocks(Arc<std::sync::OnceLock<Arc<Saved>>>);
+
+impl Tool for Blocks {
+    fn id(&self) -> ToolId {
+        BLOCKED
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({ "type": "object" }))
+    }
+
+    fn call<'a>(&'a self, _cx: &'a Cx, _input: Value) -> BoxFuture<'a, Answer> {
+        if let Some(saved) = self.0.get() {
+            saved.turn_stopped(&mira());
+        }
+        futures::future::ready(Answer::Refused(tend_sdk::Refusal { kind: RefusalKind::Denied, why: BLOCK.to_owned() })).boxed()
+    }
+}
 
 /// Answers with what it was sent; `echo.hang` never answers.
 struct Echo(ToolId);
@@ -61,16 +84,14 @@ struct Bench {
 impl Bench {
     async fn new() -> Bench {
         let late = Arc::new(Late::default());
-        let echo = Toolset {
-            id: "echo".parse().unwrap(),
-            tools: [SAY, HANG, UNPICKED].map(|id| Arc::new(Echo(id)) as Arc<dyn Tool>).to_vec(),
-            settings: Vec::new(),
-            secrets: Vec::new(),
-        };
+        let stops = Arc::new(std::sync::OnceLock::new());
+        let mut tools = [SAY, HANG, UNPICKED].map(|id| Arc::new(Echo(id)) as Arc<dyn Tool>).to_vec();
+        tools.push(Arc::new(Blocks(stops.clone())));
+        let echo = Toolset { id: "echo".parse().unwrap(), tools, settings: Vec::new(), secrets: Vec::new() };
         let scarf = Scarf {
             id: worker(),
             code_only: false,
-            tools: [SAY, HANG].into_iter().chain(saved::TOOLS).collect(),
+            tools: [SAY, HANG, BLOCKED].into_iter().chain(saved::TOOLS).collect(),
             rules: Vec::new(),
             skills: Vec::new(),
             settings: Vec::new(),
@@ -93,6 +114,7 @@ impl Bench {
         let (writer, _) = Writer::open(Path::new("/data/state"), &world).await.unwrap();
         let saved = Arc::new(Saved::new(isolate, Arc::new(writer)));
         late.serve(saved.clone());
+        let _ = stops.set(saved.clone());
         let cx = garden.wear_as(&worker(), Hand::Session(mira())).unwrap();
         Bench { garden, saved, cx }
     }
@@ -226,6 +248,24 @@ async fn a_program_that_throws_is_refused_and_the_failure_is_noted_on_its_ledger
     let recent = &held[0].runs.as_ref().unwrap().recent[0];
     assert_eq!((recent.ok, recent.error.as_deref()), (false, Some("the saved program \"boom\" threw: no page")));
     assert_eq!(held[0].source, "async () => { throw new Error('no page\\nsecond line') }");
+}
+
+// traces: D30 keep "A refusal that stops the session's turn cuts the session's running `code.run`"
+#[tokio::test]
+async fn a_refusal_that_stops_the_turn_cuts_the_running_program_which_answers_the_block() {
+    let bench = Bench::new().await;
+    bench.save("blocked", "program", "async (tools) => { await tools.echo_blocked({}); return (await tools.echo_hang({})).result }").await;
+    bench.save("refused", "program", "async (tools) => { await tools.echo_unpicked({}); return 1 }").await;
+
+    let cut = bench.call("code.run", json!({ "name": "blocked" })).await;
+    let carried_on = bench.call("code.run", json!({ "name": "refused" })).await;
+
+    assert_eq!(why(cut), (RefusalKind::Denied, BLOCK.to_owned()), "the program ran on past the block, or answered other words");
+    assert_eq!(fields(carried_on)["result"], json!(1), "a refusal that stops no turn lets the program go on");
+    assert_eq!(
+        bench.saved.held(&mira()).iter().find(|code| code.name == "blocked").and_then(|code| code.runs.as_ref()).map(|runs| runs.recent[0].ok),
+        Some(false)
+    );
 }
 
 // traces: D30 test "A second run while one runs is refused"

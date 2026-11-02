@@ -15,7 +15,7 @@ use futures::task::LocalSpawnExt;
 use serde_json::json;
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::desk::{
-    Change, Desk, DeskFiles, DeskProps, Desking, Entry, Saved, SavedProps, TreeRow, last_run, list, open, read_saved, watch_reveals,
+    Change, Desk, DeskFiles, DeskProps, Desking, Draft, Entry, Saved, SavedProps, TreeRow, last_run, list, open, save, watch_reveals, watch_saved,
 };
 use tend_view::{BoardPath, Data, SessionId};
 use tend_wire::r#gen::types::SavedCode;
@@ -33,6 +33,9 @@ struct Answers {
     folders: BTreeMap<&'static str, Vec<Entry>>,
     files: BTreeMap<&'static str, &'static str>,
     reveals: RefCell<Option<mpsc::UnboundedReceiver<String>>>,
+    saves: RefCell<Option<mpsc::UnboundedReceiver<Vec<SavedCode>>>>,
+    written: RefCell<Vec<(String, String)>>,
+    refuse_writes: Option<String>,
 }
 
 impl Answers {
@@ -44,7 +47,10 @@ impl Answers {
             ("src/refund", vec![entry("webhook.rs", false)]),
         ]);
         let files = BTreeMap::from([("src/main.rs", "fn main() {}\n// refunds"), ("README.md", "# Payments")]);
-        (Answers { folders, files, reveals: RefCell::new(Some(rx)) }, tx)
+        let first = vec![saved("todo-page", "program", Some(json!({ "count": 3, "recent": [{ "at": "2026-01-05T09:00:00Z", "ms": 12, "ok": true }] })))];
+        let (saves, read) = mpsc::unbounded();
+        saves.unbounded_send(first).unwrap();
+        (Answers { folders, files, reveals: RefCell::new(Some(rx)), saves: RefCell::new(Some(read)), written: RefCell::default(), refuse_writes: None }, tx)
     }
 }
 
@@ -61,9 +67,14 @@ impl DeskFiles for Answers {
         self.reveals.borrow_mut().take().map_or_else(|| futures::stream::empty().boxed_local(), StreamExt::boxed_local)
     }
 
-    fn saved<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<SavedCode>> {
+    fn saved(&self, _session: &SessionId) -> LocalBoxStream<'static, Result<Vec<SavedCode>, String>> {
+        self.saves.borrow_mut().take().map_or_else(|| futures::stream::empty().boxed_local(), |saves| saves.map(Ok).boxed_local())
+    }
+
+    fn write<'a>(&'a self, _session: &'a SessionId, path: &'a str, text: &'a str) -> Call<'a, ()> {
         Box::pin(async move {
-            Ok(vec![saved("todo-page", "program", Some(json!({ "count": 3, "recent": [{ "at": "2026-01-05T09:00:00Z", "ms": 12, "ok": true }] })))])
+            self.written.borrow_mut().push((path.to_owned(), text.to_owned()));
+            self.refuse_writes.clone().map_or(Ok(()), Err)
         })
     }
 }
@@ -74,6 +85,35 @@ fn saved(name: &str, kind: &str, runs: Option<serde_json::Value>) -> SavedCode {
         "savedAt": "2026-01-05T09:00:00Z", "runs": runs, "source": "async (tools) => {\n  return 1\n}",
     }))
     .unwrap()
+}
+
+/// A desk watching what `answers` says its agent saved, and the pool that runs the watch.
+fn watching_saved(answers: Answers) -> (Rc<RefCell<Desking>>, LocalPool) {
+    let desk = Rc::new(RefCell::new(Desking::default()));
+    let mut pool = LocalPool::new();
+    let watched = desk.clone();
+    pool.spawner().spawn_local(async move { watch_saved(&answers, &session(), &mut |change| watched.borrow_mut().apply(change)).await }).unwrap();
+    pool.run_until_stalled();
+    (desk, pool)
+}
+
+// traces: A13 keep "The desk reads what its agent saved again as it changes"
+#[test]
+fn the_desk_reads_what_its_agent_saved_again_as_it_changes() {
+    let (answers, _reveals) = Answers::new();
+    let saves = answers.saves.borrow_mut().take().unwrap();
+    let (more, read) = mpsc::unbounded();
+    answers.saves.replace(Some(read));
+    let (desk, mut pool) = watching_saved(answers);
+    assert!(desk.borrow().saved.is_empty());
+    drop(saves);
+
+    more.unbounded_send(vec![saved("todo-page", "program", None)]).unwrap();
+    pool.run_until_stalled();
+    more.unbounded_send(vec![saved("todo-page", "program", None), saved("checks", "check", None)]).unwrap();
+    pool.run_until_stalled();
+
+    assert_eq!(desk.borrow().saved.iter().map(|code| code.name.as_str()).collect::<Vec<_>>(), ["todo-page", "checks"]);
 }
 
 fn listed(answers: &Answers, desk: &mut Desking, folder: &str) {
@@ -158,6 +198,32 @@ fn a_reveal_raises_a_chip_until_the_person_opens_that_file() {
     assert_eq!(desk.borrow().revealed, None);
 }
 
+// traces: A13 keep "The open file is edited as a draft the person saves whole"
+#[test]
+fn the_open_file_is_edited_as_a_draft_saved_whole_and_a_refused_save_keeps_the_draft() {
+    let (answers, _reveals) = Answers::new();
+    let mut desk = Desking::default();
+    block_on(open(&answers, &session(), "README.md".to_owned(), &mut |change| desk.apply(change)));
+    assert_eq!(desk.draft(), Draft::Saved);
+
+    desk.apply(Change::Edited("# Payments\nrefunds".to_owned()));
+    assert_eq!((desk.draft(), desk.draft.as_deref()), (Draft::Unsaved, Some("# Payments\nrefunds")));
+    desk.apply(Change::Edited("# Payments".to_owned()));
+    assert_eq!(desk.draft(), Draft::Saved, "a draft back to the saved text is no change");
+
+    desk.apply(Change::Edited("# Refunds".to_owned()));
+    block_on(save(&answers, &session(), "README.md".to_owned(), "# Refunds".to_owned(), &mut |change| desk.apply(change)));
+    assert_eq!(*answers.written.borrow(), [("README.md".to_owned(), "# Refunds".to_owned())]);
+    assert_eq!((desk.draft(), desk.file.clone()), (Draft::Saved, Some(("README.md".to_owned(), "# Refunds".to_owned()))));
+
+    let refusing = Answers { refuse_writes: Some("the desk is read-only".to_owned()), ..Answers::new().0 };
+    desk.apply(Change::Edited("# Late".to_owned()));
+    block_on(save(&refusing, &session(), "README.md".to_owned(), "# Late".to_owned(), &mut |change| desk.apply(change)));
+    assert_eq!((desk.draft(), desk.refused.as_deref()), (Draft::Unsaved, Some("the desk is read-only")), "a refused save lost the draft");
+    desk.apply(Change::Discarded);
+    assert_eq!(desk.draft(), Draft::Saved);
+}
+
 #[test]
 fn opening_another_file_leaves_the_reveal_chip_up() {
     let mut desk = Desking::default();
@@ -181,8 +247,8 @@ fn a_desk_out_of_reach_says_so_and_one_in_reach_draws_its_tree() {
 #[test]
 fn the_desk_shows_what_its_agent_saved_with_each_programs_last_run_and_source() {
     let (answers, _reveals) = Answers::new();
-    let mut desk = Desking::default();
-    block_on(read_saved(&answers, &session(), &mut |change| desk.apply(change)));
+    let desk = watching_saved(answers).0;
+    let desk = desk.borrow();
 
     let page = render(Saved, SavedProps { records: desk.saved.clone() }, BoardPath::home());
 

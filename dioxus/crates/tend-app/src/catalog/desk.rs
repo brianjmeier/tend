@@ -1,5 +1,6 @@
-//! The desk region: a session's files as a tree that opens a folder at a time, one file open, the
-//! reveal chip an agent raises to show the person a file, and the code its agent saved (D30).
+//! The desk region: a session's files as a tree that opens a folder at a time, one file open in an
+//! editor the person saves whole (`files.write`), the reveal chip an agent raises to show the person
+//! a file, and the code its agent saved (D30), read again as it changes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -27,18 +28,55 @@ pub trait DeskFiles {
     fn read<'a>(&'a self, session: &'a SessionId, path: &'a str) -> Call<'a, String>;
     /// Each file the session's agent reveals to the person, as it does.
     fn reveals(&self, session: &SessionId) -> LocalBoxStream<'static, String>;
-    /// What the session's agent saved with `code.save`, sources and all.
-    fn saved<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<SavedCode>>;
+    /// What the session's agent saved with `code.save`, sources and all: once as the desk opens,
+    /// then again each time it changes, or why it could not be read.
+    fn saved(&self, session: &SessionId) -> LocalBoxStream<'static, Result<Vec<SavedCode>, String>>;
+    /// Writes `path` whole with `text`, making its folders.
+    fn write<'a>(&'a self, session: &'a SessionId, path: &'a str, text: &'a str) -> Call<'a, ()>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
-    Listed { folder: String, entries: Vec<Entry> },
+    Listed {
+        folder: String,
+        entries: Vec<Entry>,
+    },
     Closed(String),
-    Opened { path: String, text: String },
+    Opened {
+        path: String,
+        text: String,
+    },
     Revealed(String),
     Saved(Vec<SavedCode>),
+    /// The person's draft of the open file.
+    Edited(String),
+    /// The person dropped the draft, back to the saved text.
+    Discarded,
+    Saving,
+    /// The daemon wrote `path` with `text`.
+    Written {
+        path: String,
+        text: String,
+    },
     Refused(String),
+}
+
+/// Where the open file's draft stands, as its chip says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Draft {
+    Saved,
+    Unsaved,
+    Saving,
+}
+
+impl Draft {
+    pub fn word(self) -> &'static str {
+        match self {
+            Draft::Saved => "Saved",
+            Draft::Unsaved => "Unsaved changes",
+            Draft::Saving => "Saving…",
+        }
+    }
 }
 
 /// The desk as the person sees it.
@@ -49,6 +87,9 @@ pub struct Desking {
     pub file: Option<(String, String)>,
     pub revealed: Option<String>,
     pub saved: Vec<SavedCode>,
+    /// The person's draft of the open file, while it differs from what was read or saved.
+    pub draft: Option<String>,
+    pub saving: bool,
     pub refused: Option<String>,
 }
 
@@ -81,11 +122,36 @@ impl Desking {
                     self.revealed = None;
                 }
                 self.file = Some((path, text));
+                self.draft = None;
                 self.refused = None;
             }
             Change::Revealed(path) => self.revealed = Some(path),
             Change::Saved(saved) => self.saved = saved,
-            Change::Refused(why) => self.refused = Some(why),
+            Change::Edited(text) => {
+                self.draft = self.file.as_ref().filter(|(_, read)| *read != text).map(|_| text);
+            }
+            Change::Discarded => self.draft = None,
+            Change::Saving => self.saving = true,
+            Change::Written { path, text } => {
+                self.saving = false;
+                if let Some((_, read)) = self.file.as_mut().filter(|(open, _)| *open == path) {
+                    *read = text;
+                    self.draft = self.draft.take().filter(|draft| draft != read);
+                }
+            }
+            Change::Refused(why) => {
+                self.saving = false;
+                self.refused = Some(why);
+            }
+        }
+    }
+
+    /// Where the open file's draft stands.
+    pub fn draft(&self) -> Draft {
+        match (self.saving, &self.draft) {
+            (true, _) => Draft::Saving,
+            (false, Some(_)) => Draft::Unsaved,
+            (false, None) => Draft::Saved,
         }
     }
 
@@ -130,12 +196,20 @@ pub async fn open(files: &dyn DeskFiles, session: &SessionId, path: String, appl
     }
 }
 
-/// Reads the code the session's agent saved.
-/// shortcut: read once as the desk opens, until saved code reaches the app as a stream.
-pub async fn read_saved(files: &dyn DeskFiles, session: &SessionId, apply: Apply<'_>) {
-    match files.saved(session).await {
-        Ok(saved) => apply(Change::Saved(saved)),
+/// Writes the open file's draft whole; the desk keeps the draft until the daemon has written it.
+pub async fn save(files: &dyn DeskFiles, session: &SessionId, path: String, text: String, apply: Apply<'_>) {
+    apply(Change::Saving);
+    match files.write(session, &path, &text).await {
+        Ok(()) => apply(Change::Written { path, text }),
         Err(why) => apply(Change::Refused(why)),
+    }
+}
+
+/// Shows the code the session's agent saved, read again as it changes.
+pub async fn watch_saved(files: &dyn DeskFiles, session: &SessionId, apply: Apply<'_>) {
+    let mut saved = files.saved(session);
+    while let Some(read) = saved.next().await {
+        apply(read.map_or_else(Change::Refused, Change::Saved));
     }
 }
 
@@ -160,11 +234,12 @@ pub fn Desk(session: SessionId) -> Element {
             let (files, session) = (files.clone(), session.clone());
             async move {
                 list(files.as_ref(), &session, String::new(), &mut |change| desk.write().apply(change)).await;
-                read_saved(files.as_ref(), &session, &mut |change| desk.write().apply(change)).await;
-                watch_reveals(files.as_ref(), &session, &mut |change| desk.write().apply(change)).await;
+                let (mut saved, mut revealed) = (move |change| desk.write().apply(change), move |change| desk.write().apply(change));
+                futures::join!(watch_saved(files.as_ref(), &session, &mut saved), watch_reveals(files.as_ref(), &session, &mut revealed));
             }
         }
     });
+    let (writes, writing) = (files.clone(), session.clone());
     let act = use_callback(move |(path, folder, opened): (String, bool, bool)| {
         let (files, session) = (files.clone(), session.clone());
         match (folder, opened) {
@@ -176,6 +251,10 @@ pub fn Desk(session: SessionId) -> Element {
                 spawn(async move { open(files.as_ref(), &session, path, &mut |change| desk.write().apply(change)).await });
             }
         }
+    });
+    let saving = use_callback(move |(path, text): (String, String)| {
+        let (files, session) = (writes.clone(), writing.clone());
+        spawn(async move { save(files.as_ref(), &session, path, text, &mut |change| desk.write().apply(change)).await });
     });
     let shown = desk.read().clone();
     rsx! {
@@ -190,12 +269,14 @@ pub fn Desk(session: SessionId) -> Element {
                     }
                 }
             }
-            if let Some((path, text)) = shown.file {
-                section { "data-open-file": "{path}", aria_label: "{path}",
-                    h2 { "{path}" }
-                    // shortcut: a read-only listing, not CodeMirror, until the editor lands in a
-                    // later step.
-                    Lines { text }
+            if let Some((path, text)) = shown.file.clone() {
+                Editor {
+                    path,
+                    text: shown.draft.clone().unwrap_or(text),
+                    state: shown.draft(),
+                    on_edit: move |text| desk.write().apply(Change::Edited(text)),
+                    on_discard: move |()| desk.write().apply(Change::Discarded),
+                    on_save: saving,
                 }
             }
             if !shown.saved.is_empty() {
@@ -203,6 +284,54 @@ pub fn Desk(session: SessionId) -> Element {
             }
             if let Some(why) = shown.refused {
                 p { role: "alert", "data-refused": "", "{why}" }
+            }
+        }
+    }
+}
+
+/// The open file: its draft state, the text the person edits, and Save (also ⌘S) and Discard while
+/// it holds a draft.
+/// shortcut: a plain text area, not CodeMirror's highlighting and changed-line gutter, until the
+/// app carries an editor component.
+#[component]
+fn Editor(
+    path: String,
+    text: String,
+    state: Draft,
+    on_edit: EventHandler<String>,
+    on_discard: EventHandler<()>,
+    on_save: EventHandler<(String, String)>,
+) -> Element {
+    let drafted = state != Draft::Saved;
+    let busy = state == Draft::Saving;
+    let save = {
+        let (path, text) = (path.clone(), text.clone());
+        move || {
+            if drafted && !busy {
+                on_save((path.clone(), text.clone()));
+            }
+        }
+    };
+    let keyed = save.clone();
+    rsx! {
+        section { "data-open-file": "{path}", aria_label: "{path}",
+            h2 { "{path}" }
+            span { "data-draft": "{state.word()}", "{state.word()}" }
+            textarea {
+                aria_label: "{path}",
+                spellcheck: false,
+                value: "{text}",
+                oninput: move |event| on_edit(event.value()),
+                onkeydown: move |event: KeyboardEvent| {
+                    if event.modifiers().meta() && event.key() == Key::Character("s".to_owned()) {
+                        event.prevent_default();
+                        keyed();
+                    }
+                },
+            }
+            if drafted {
+                button { r#type: "button", disabled: busy, onclick: move |_| on_discard(()), "Discard" }
+                button { r#type: "button", "data-save": "", disabled: busy, onclick: move |_| save(), "Save" }
             }
         }
     }

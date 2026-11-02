@@ -368,6 +368,52 @@ async fn the_desk_lists_and_reads_a_sessions_files_and_shows_each_file_its_agent
 }
 
 #[tokio::test]
+async fn the_desk_writes_a_file_whole_and_reads_its_agents_saved_code_again_as_it_changes() {
+    let asked = Asked::default();
+    let writes = asked.clone();
+    let held = Arc::new(Mutex::new(Vec::<String>::new()));
+    let shelf = held.clone();
+    let live = daemon(move |server| {
+        server.handle::<tend_wire::next::FilesWrite>(move |input: tend_wire::next::FileWrite| {
+            writes.note("files.write", &input);
+            futures::future::ready(Ok(Done::new("written", input.path)))
+        });
+        server.handle::<tend_wire::next::CodeHeld>(move |_: SessionOf| {
+            let names = shelf.lock().unwrap().clone();
+            let saved = names.iter().map(|name| {
+                serde_json::from_value(json!({
+                    "name": name, "kind": "program", "sha256": "ab", "revision": 1, "savedBy": { "session": "s-bold-finch", "callsign": "bold-finch" },
+                    "savedAt": "2026-01-05T09:00:00Z", "runs": null, "source": "async () => 1",
+                }))
+                .unwrap()
+            });
+            futures::future::ready(Ok(saved.collect()))
+        });
+    })
+    .await;
+    let fake = FakeWorld::new();
+    let desk = Desk { link: live.link.clone(), clock: fake.world.clock.clone(), timers: fake.world.timers.clone() };
+    let finch = session("s-bold-finch");
+
+    let written = desk.write(&finch, "notes/todo.md", "test it").await;
+    let mut saved = desk.saved(&finch);
+    let first = saved.next().await.unwrap().unwrap();
+    let next = async {
+        while fake.clock.sleeping() == 0 {
+            tokio::task::yield_now().await;
+        }
+        held.lock().unwrap().push("todo-page".to_owned());
+        fake.clock.advance(tend_app::desktop::live::REVEALS_EVERY);
+    };
+    let (changed, ()) = futures::join!(saved.next(), next);
+
+    assert_eq!(written, Ok(()));
+    assert_eq!(asked.all(), [("files.write", json!({ "session": "s-bold-finch", "path": "notes/todo.md", "text": "test it" }))]);
+    assert!(first.is_empty());
+    assert_eq!(changed.unwrap().unwrap().iter().map(|code| code.name.as_str()).collect::<Vec<_>>(), ["todo-page"], "the desk reads saved code again");
+}
+
+#[tokio::test]
 async fn settings_read_home_s_settings_with_secrets_apart_and_a_write_goes_to_its_owner() {
     let asked = Asked::default();
     let configures = asked.clone();
