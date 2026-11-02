@@ -8,7 +8,7 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use common::{El, render, render_in, render_with};
@@ -531,7 +531,7 @@ mod settings {
     }
 
     fn machines(m: Vec<MachineView>) -> El {
-        render(Machines, MachinesProps { m }, BoardPath::home())
+        render(Machines, MachinesProps { m, linked: BTreeMap::new() }, BoardPath::home())
     }
 
     fn minutes_ago(minutes: i64) -> At {

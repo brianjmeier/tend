@@ -27,7 +27,8 @@ pub enum SectionView {
     Settings(Vec<SettingView>),
     Models(models::ModelsView),
     Accounts(AccountsListAnswer),
-    Machines(Vec<machines::MachineView>),
+    /// Each machine's link, and the machines Home's `machines.linked` names with their hosts.
+    Machines(Vec<machines::MachineView>, std::collections::BTreeMap<String, String>),
     Updates(updates::UpdatesView),
     Storage(storage::StorageView),
 }
@@ -62,7 +63,7 @@ pub fn SettingsSection(section: Section) -> Element {
                 },
                 Some(Ok(SectionView::Models(view))) => rsx! { models::Models { view } },
                 Some(Ok(SectionView::Accounts(hosts))) => rsx! { accounts::Accounts { hosts } },
-                Some(Ok(SectionView::Machines(m))) => rsx! { machines::Machines { m } },
+                Some(Ok(SectionView::Machines(m, linked))) => rsx! { machines::Machines { m, linked } },
                 Some(Ok(SectionView::Updates(u))) => rsx! { updates::Updates { u } },
                 Some(Ok(SectionView::Storage(s))) => rsx! { storage::Storage { s } },
             }

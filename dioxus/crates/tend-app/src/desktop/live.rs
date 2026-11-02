@@ -37,7 +37,7 @@ use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::setting::SettingWrites;
 use crate::catalog::settings::accounts::AccountWrites;
-use crate::catalog::settings::machines::MachineView;
+use crate::catalog::settings::machines::{self, MachineView};
 use crate::catalog::settings::storage::StorageView;
 use crate::catalog::settings::{SectionView, SettingsReads};
 
@@ -294,7 +294,10 @@ impl SettingsReads for Link {
                     // The app reads this machine's daemon over its own link, so this machine is connected.
                     let here = here.map(|host| MachineView { name: host.machine, link: LinkState::Connected, memory: Some(host.memory) });
                     let linked = links?.into_iter().map(|link| MachineView { name: link.machine, link: link.link, memory: None });
-                    Ok(SectionView::Machines(here.chain(linked).collect()))
+                    let hosts = self.call::<SettingsList>(&NoInput {}).await?.into_iter().find(|s| s.setting.id.as_str() == machines::LINKED);
+                    let hosts = hosts.map(|s| serde_json::from_value(s.setting.value)).transpose();
+                    let hosts = hosts.map_err(|error| format!("{} names no machines and hosts: {error}", machines::LINKED))?;
+                    Ok(SectionView::Machines(here.chain(linked).collect(), hosts.unwrap_or_default()))
                 }
                 SettingsSection::Storage => {
                     Ok(SectionView::Storage(StorageView { lines: self.call::<SessionsStorage>(&NoInput {}).await?, timings: Vec::new() }))

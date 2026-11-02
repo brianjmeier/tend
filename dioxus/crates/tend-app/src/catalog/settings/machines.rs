@@ -1,7 +1,10 @@
 //! Settings › Machines: each machine's link in its own word (never one "Reconnecting" for every
 //! state) and its memory floor, the person's or a quarter of the machine's memory, which the person
-//! sets through `memory.configure`. No press is drawn without a daemon verb behind it (KI-28): a
-//! signed-out machine says so and offers no sign-in, which no verb runs yet.
+//! sets through `memory.configure`, and Add machine, which writes Home's `machines.linked` through
+//! the one settings write. No press is drawn without a daemon verb behind it (KI-28): a signed-out
+//! machine says so and offers no sign-in, which no verb runs yet.
+
+use std::collections::BTreeMap;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,6 +18,10 @@ use tend_world::Clock;
 use crate::catalog::code_tendies::span;
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::press::{Pressing, run};
+use crate::catalog::setting::SettingWrites;
+
+/// Home's setting that names every machine it links to, each by its name and its ssh host.
+pub const LINKED: &str = "machines.linked";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MachineView {
@@ -74,13 +81,60 @@ pub fn floor_bytes(typed: &str) -> Result<u64, String> {
     }
 }
 
+/// `linked`, the machines Home links to, with `name` reached at `host`: refused before sending
+/// when either is left empty.
+pub fn with_machine(linked: &BTreeMap<String, String>, name: &str, host: &str) -> Result<serde_json::Value, String> {
+    let (name, host) = (name.trim(), host.trim());
+    if name.is_empty() || host.is_empty() {
+        return Err("Name the machine and the ssh host that reaches it".to_owned());
+    }
+    let mut linked = linked.clone();
+    linked.insert(name.to_owned(), host.to_owned());
+    Ok(serde_json::json!(linked))
+}
+
 #[component]
-pub fn Machines(m: Vec<MachineView>) -> Element {
+pub fn Machines(m: Vec<MachineView>, linked: BTreeMap<String, String>) -> Element {
     let now = use_context::<Arc<dyn Clock>>().wall();
     rsx! {
         ul { "data-machines": "",
             for machine in m {
                 Machine { key: "{machine.name}", line: link_words(&machine.link, now), machine }
+            }
+        }
+        AddMachine { linked }
+    }
+}
+
+/// The person names a machine and its ssh host; Home links it at once.
+#[component]
+fn AddMachine(linked: BTreeMap<String, String>) -> Element {
+    let writes = try_use_context::<Rc<dyn SettingWrites>>();
+    let mut pressing = use_signal(Pressing::default);
+    let (mut name, mut host) = (use_signal(String::new), use_signal(String::new));
+    let Some(writes) = writes else { return rsx! {} };
+    let busy = *pressing.read() == Pressing::Busy;
+    rsx! {
+        form {
+            "data-add-machine": "",
+            onsubmit: move |event| {
+                event.prevent_default();
+                match with_machine(&linked, &name.read(), &host.read()) {
+                    Ok(value) => {
+                        let writes = writes.clone();
+                        spawn(async move {
+                            let id = tend_wire::next::SettingId::from_static(LINKED);
+                            run(writes.write(&id, &[], &value), &mut |now| pressing.set(now)).await;
+                        });
+                    }
+                    Err(why) => pressing.set(Pressing::Refused(why)),
+                }
+            },
+            input { aria_label: "Machine name", placeholder: "devbox", value: "{name}", oninput: move |event| name.set(event.value()) }
+            input { aria_label: "ssh host", placeholder: "devbox", value: "{host}", oninput: move |event| host.set(event.value()) }
+            button { r#type: "submit", disabled: busy, aria_busy: busy, "＋ Add machine" }
+            if let Pressing::Refused(why) = &*pressing.read() {
+                p { role: "alert", "data-refused": "", "{why}" }
             }
         }
     }

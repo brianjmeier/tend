@@ -4,7 +4,7 @@
 mod common;
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use common::{El, render, render_in};
@@ -14,7 +14,8 @@ use serde_json::json;
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::press::{Pressing, run};
 use tend_app::catalog::setting::SettingView;
-use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words};
+use tend_app::catalog::setting::SettingWrites;
+use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words, with_machine};
 use tend_app::catalog::settings::storage::{Storage, StorageProps, StorageView};
 use tend_app::catalog::settings::updates::{UpdatePress, UpdatePresses, Updates, UpdatesProps, UpdatesView};
 use tend_view::{BoardPath, Data};
@@ -56,7 +57,7 @@ fn machines_draws_each_machine_machines_links_answers_with_its_links_word() {
     let clock = FakeWorld::starting_at(since.checked_add(SignedDuration::from_mins(5)).unwrap()).world.clock;
     let m = links.into_iter().map(|MachineLink { machine, link }| MachineView { name: machine, link, memory: None }).collect();
 
-    let page = render_in(Machines, MachinesProps { m }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(clock));
+    let page = render_in(Machines, MachinesProps { m, linked: BTreeMap::new() }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(clock));
 
     let rows: Vec<(String, String)> =
         page.with("data-machine").into_iter().map(|row| (row.attr("data-machine").unwrap().to_owned(), row.with("data-link")[0].words())).collect();
@@ -84,7 +85,7 @@ impl MachinePresses for Floors {
 
 fn shown_with(m: Vec<MachineView>, presses: Rc<Floors>) -> El {
     let clock = FakeWorld::new().world.clock;
-    render_in(Machines, MachinesProps { m }, Data::fixture(), BoardPath::home(), |dom| {
+    render_in(Machines, MachinesProps { m, linked: BTreeMap::new() }, Data::fixture(), BoardPath::home(), |dom| {
         dom.provide_root_context(clock);
         dom.provide_root_context::<Rc<dyn MachinePresses>>(presses);
     })
@@ -101,6 +102,41 @@ fn a_signed_out_machine_says_so_and_offers_no_sign_in_since_no_daemon_verb_runs_
     assert!(page.tagged("button").is_empty(), "{}", page.words());
 }
 
+/// The one settings write, which keeps what it was sent.
+#[derive(Default)]
+struct Written(RefCell<Vec<(String, serde_json::Value)>>);
+
+impl SettingWrites for Written {
+    fn write<'a>(&'a self, id: &'a tend_wire::next::SettingId, _path: &'a [String], value: &'a serde_json::Value) -> Call<'a, ()> {
+        self.0.borrow_mut().push((id.to_string(), value.clone()));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+// traces: A21 test "Add machine names a machine and the ssh host that reaches it"
+#[test]
+fn add_machine_writes_homes_linked_machines_keeping_those_there_and_refuses_an_empty_name_or_host() {
+    let linked = BTreeMap::from([("devbox".to_owned(), "devbox-host".to_owned())]);
+    let written = Rc::new(Written::default());
+    let clock = FakeWorld::new().world.clock;
+    let props = || MachinesProps { m: vec![machine("devbox", LinkState::Connected)], linked: linked.clone() };
+
+    let bound = render_in(Machines, props(), Data::fixture(), BoardPath::home(), |dom| {
+        dom.provide_root_context(clock.clone());
+        dom.provide_root_context::<Rc<dyn SettingWrites>>(written.clone());
+    });
+    let unbound = render_in(Machines, props(), Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(clock.clone()));
+    let value = with_machine(&linked, " lab ", "lab.example").unwrap();
+    block_on(written.write(&"machines.linked".parse().unwrap(), &[], &value)).unwrap();
+
+    assert_eq!(bound.with("data-add-machine")[0].tagged("button")[0].words(), "＋ Add machine");
+    assert!(unbound.with("data-add-machine").is_empty(), "Add machine was drawn with no settings write behind it");
+    assert_eq!(*written.0.borrow(), [("machines.linked".to_owned(), json!({ "devbox": "devbox-host", "lab": "lab.example" }))]);
+    for (name, host) in [("", "h"), ("n", " "), (" ", "")] {
+        assert_eq!(with_machine(&linked, name, host), Err("Name the machine and the ssh host that reaches it".to_owned()), "{name:?} {host:?}");
+    }
+}
+
 fn memory(floor: &str) -> MemoryFacts {
     serde_json::from_value(json!({ "totalBytes": 16e9, "availableBytes": 9e9, "floorBytes": 4e9, "floor": floor, "waiting": 0, "reservedBytes": 0 })).unwrap()
 }
@@ -111,7 +147,7 @@ fn the_memory_floor_says_whether_the_person_set_it_or_it_is_a_quarter_of_the_mac
     assert_eq!(floor_words(&memory("set")), "Keeps 4.0 GB free (yours); 9.0 GB free now");
 
     let m = vec![MachineView { memory: Some(memory("set")), ..machine("mac", LinkState::Connected) }];
-    let page = render(Machines, MachinesProps { m }, BoardPath::home());
+    let page = render(Machines, MachinesProps { m, linked: BTreeMap::new() }, BoardPath::home());
     assert_eq!(page.with("data-floor")[0].words(), "Keeps 4.0 GB free (yours); 9.0 GB free now");
     assert!(page.with("data-waiting").is_empty(), "no line while no start waits");
 }
@@ -121,7 +157,7 @@ fn the_machine_says_how_many_starts_wait_for_memory() {
     let mut facts = memory("derived");
     facts.waiting = 2.into();
     let m = vec![MachineView { memory: Some(facts), ..machine("mac", LinkState::Connected) }];
-    let page = render(Machines, MachinesProps { m }, BoardPath::home());
+    let page = render(Machines, MachinesProps { m, linked: BTreeMap::new() }, BoardPath::home());
     assert_eq!(page.with("data-waiting")[0].words(), "2 starts wait for memory");
 }
 
@@ -166,7 +202,7 @@ fn only_a_floor_the_person_set_offers_a_quarter_back_and_both_presses_need_the_d
 
     assert_eq!(presses(&shown_with(set.clone(), Floors::answering(Ok(())))), [("Keep this free".into(), live.clone()), ("Use a quarter".into(), live.clone())]);
     assert_eq!(presses(&shown_with(derived, Floors::answering(Ok(())))), [("Keep this free".into(), live)]);
-    let unbound = render(Machines, MachinesProps { m: set }, BoardPath::home());
+    let unbound = render(Machines, MachinesProps { m: set, linked: BTreeMap::new() }, BoardPath::home());
     assert!(presses(&unbound).iter().all(|(_, disabled)| disabled.as_deref() == Some("true")), "{:?}", presses(&unbound));
     assert_eq!(unbound.tagged("input")[0].attr("disabled"), Some("true"), "nothing to type a floor into without memory.configure");
 }
