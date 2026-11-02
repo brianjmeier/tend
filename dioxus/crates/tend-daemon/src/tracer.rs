@@ -123,6 +123,8 @@ pub fn parts(
 /// `parts` with the Safety gate (S17) answering judge events in place of the tracer's allow-all.
 pub fn safety(parts: Parts) -> Parts {
     let mut scarves: Vec<Scarf> = parts.scarves.into_iter().filter(|scarf| scarf.id.as_str() != GATE).collect();
-    scarves.push(scarf_safety_gate::scarf());
-    Parts { judging: Some(scarf_safety_gate::scarf().id), scarves, ..parts }
+    let gate = scarf_safety_gate::scarf();
+    let judging = Some(gate.id.clone());
+    scarves.push(gate);
+    Parts { judging, scarves, ..parts }
 }

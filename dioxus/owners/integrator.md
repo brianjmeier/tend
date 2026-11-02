@@ -1858,6 +1858,54 @@ and an ended remote session reading `Gone`.
   Home shows on Home's board as `devbox`'s; Home stops, and a daemon started there by hand takes
   over from the far one, which exits. 0.4 s.
 
+## A program's own calls reach the Safety gate (2026-11-02)
+
+QA found every Bash, Write and Edit of a real Claude Code session blocked: `permissions.judge`
+answered "not wired yet". Landed in three pushes, since a new `Gated` variant forces T11 and S17 to
+change with C5 and `scarf-diff` keeps tools apart from core: 747d02d48 (T11 and S17 leave a call
+shape they do not read to judgment), 74dcb63c6 (core), 6adbb3f15 (T11 and S17 read it).
+
+- **C5/C2.** `Gated::Program { tool, input, kind: CallKind, subject: Option<String>, cwd }` and
+  `Gated::tool()`; `CallKind` (edit, read, mcp, web, other) lives in `tend_wire::next`, so the
+  ports name it without `tend-sdk`.
+- **C6, P1-P4.** `Program::own_call(tool, input) -> Option<OwnCall>` (default `None`: a port that
+  reads none), over `calls::read` and each port's table: Claude Code's and Pi's as TS's
+  `program-calls.ts`, OpenCode's tools by their names, Codex's `shell` and a one-file `apply_patch`.
+  A subject named unreadably (missing, not a string) is `None`. D8's hook speaks for all four.
+- **R2.** `permissions.judge` reads the call with the port of the program the calling session runs
+  (a hook naming another program is refused) and D28 judges it as that session, in the folder it
+  was launched in, or the hook's own `cwd` inside it; a relative path named from outside it is
+  unread. The binary's judging scarf is S17 (`tracer::safety`, replacing the tracer's allow-all;
+  C9's harness keeps its own judge), and D3 reads D13's settings (`Runtime::read_settings`), so S17
+  finds Home's `safety.rulesFile`. Test: `a_programs_own_call_from_its_hook_is_judged_by_the_safety_gate_on_the_persons_rules_as_its_session`.
+- **T11/S17.** A `Program` call is matched by the `tend.<kind>` list; an edit's or read's path lands
+  absolute in the folder, `~`/`~/` the person's home, `~name` and an unread subject `check`. S17's
+  ask refusal, review-request reading and off-hours Slack rule read `Gated::tool()`, so a program's
+  own `mcp__slack__…` meets them as a Tend tool call does.
+
+**Real turn** (Brian's Claude sign-in; ANTHROPIC*/CLAUDE*/*API_KEY unset; Home's
+`safety.rulesFile` set to `~/.pi/agent/permissions.json` through `stations.configure`; temp repo
+`/tmp/tend-r2-gate-repo`; script `/tmp/tend-r2-gate/qa_gate.py`): "create a file named hello.txt
+containing hi, then reply done" wrote `hello.txt` = `hi` and answered "done", the Write allowed by
+the rules with no review; "use the Write tool to create .env …" was refused, the agent read
+"Tend's Safety gate refused this call: Matched absolute deny */.env", no `.env` was written, and
+`refusals.list` shows it. SIGINT stopped the daemon (exit 0); no `claude` of the run was left.
+
+**Open.** In one earlier run a call went to review: S17 started a reviewer, whose own `ToolSearch`
+(Claude Code's deferred-tool loader) S17 refuses ("runs nothing else") and whose first
+`safety.verdict` cited a malformed session; the check still settled. `stopsTurn` is always false
+(D28 stops the turn itself). Symlinks are not resolved before matching a path; `{cwd}` is the
+folder as launched (`/tmp` vs `/private/tmp` differ). Codex's multi-file patches go to review.
+
+Simplify pass (four reviewers): a refused program call's record names its tool once (its path or
+URL beside it); `tracer::safety` builds S17 once; S17's `read` lost an arm no call reaches; T11
+decodes each `tend.*` list once. Skipped: caching the decoded rules file per path and mtime (every
+agent call reads and parses it; worth doing when the gate is measured), carrying the input as
+`Arc<Value>`, several subjects per call (Codex's multi-file patch), the hook's folder beside the
+session's in `Gated::Program` (a relative path from outside is unread instead), the runtime's
+settings as a `Ports` field instead of `read_settings`, a `Program::calls()` table method, one
+`GatedCall` constructor for D3 and R2, and the helper's `DOORS` list beside the ports' readings.
+
 ## Owed by R2
 
 - **The rest of a remote session's verbs.** `sessions.await`, `.move`, `.show`, `.landed`,

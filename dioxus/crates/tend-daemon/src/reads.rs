@@ -12,7 +12,7 @@ use tend_gate::Gate;
 use tend_link::Links;
 use tend_models::Models;
 use tend_registry::Registry;
-use tend_sdk::{Answer, Done, Gated, Hand, ScarfBook, SessionId, SessionLookup, SessionRef, Verdict};
+use tend_sdk::{Answer, CallKind, Done, Gated, Hand, ScarfBook, SessionId, SessionLookup, SessionRef, Verdict};
 use tend_settings::{Scope, Settings};
 use tend_tendies::Tendies;
 use tend_wire::r#gen::types::{
@@ -145,7 +145,10 @@ pub(crate) fn refusals(gate: &Gate) -> Vec<RefusalRecord> {
         let (kind, subject) = match check.gated {
             Gated::Command { line, .. } => (RefusedKind::Command, line),
             Gated::Tool { tool, .. } => (RefusedKind::Tool, tool.to_string()),
-            Gated::Program { tool, subject, .. } => (RefusedKind::Tool, subject.map_or_else(|| tool.clone(), |subject| format!("{tool} {subject}"))),
+            Gated::Program { tool, subject: Some(subject), kind: CallKind::Edit | CallKind::Read | CallKind::Web, .. } => {
+                (RefusedKind::Tool, format!("{tool} {subject}"))
+            }
+            Gated::Program { tool, .. } => (RefusedKind::Tool, tool),
         };
         Some(RefusalRecord {
             check: check.id,
