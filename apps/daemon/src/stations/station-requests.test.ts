@@ -337,6 +337,17 @@ describe("a pending request's progress", () => {
     await expect(world.requests.progress({ id, note: "late" }, WORKERS)).rejects.toThrow(`Request "${id}" is already settled; progress belongs to pending requests.`)
     await expect(world.requests.progress({ id: "ghost", note: "x" }, WORKERS)).rejects.toThrow('No request "ghost" stands on this daemon.')
   })
+
+  test("an over-long note is refused naming the station or session that wrote it, and keeps its input-shape code", async () => {
+    const world = await openWorld()
+    const { id } = await world.requests.open({ to: "workers", kind: "delegate", input: {} }, BACKLOG)
+    const long = "x".repeat(1294)
+    const fromStation = world.requests.progress({ id, note: long }, WORKERS)
+    await expect(fromStation).rejects.toThrow('From station "workers": requests.progress.note is 1294 characters; it keeps at most 1000.')
+    await expect(fromStation).rejects.toMatchObject({ code: "input-shape" })
+    await expect(world.requests.progress({ id, note: long }, { kind: "agent", sessionId: "sess-worker" })).rejects.toThrow('From session "sess-worker": requests.progress.note is 1294 characters')
+    expect(pendingRequestsFor(world.writer.current(), "workers")[0]!.outcome).toEqual({ state: "pending" })
+  })
 })
 
 describe("forgetting a request", () => {

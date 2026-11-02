@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { requestTestKit } from "tend/testing";
-import { progressOf } from "tend";
+import { progressOf, REQUEST_PROGRESS_MAX_LENGTH } from "tend";
 
 import { leaseRequestId, leasedOf, type LeaseMode, type Need } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
@@ -836,6 +836,40 @@ describe("the running cap", () => {
 		expect(progress).toEndWith(", and 2 more");
 		expect(progress).not.toContain("session d");
 		expect(progress.length).toBeLessThanOrEqual(1000);
+	});
+
+	test("a waiting note longer than requests.progress keeps is clipped to it, so the ask carries the note", async () => {
+		const w = world({ maxRunning: 3 });
+		w.schemas("schema-1", "schema-2", "schema-3", "schema-4");
+		const long = "w".repeat(400);
+		for (const [id, schema] of [["a", "schema-1"], ["b", "schema-2"], ["c", "schema-3"]] as const) {
+			await w.ask(id, schema, "isolated", "db");
+			await w.granted(id, "isolated");
+			await w.renew([id], [], { [id]: `${long}${id}` });
+		}
+		await w.ask("d", "schema-4", "isolated", "db");
+		await w.pass();
+		const progress = (w.outcomeOf("d", "isolated") as { progress: string }).progress;
+		expect([...progress].length).toBe(REQUEST_PROGRESS_MAX_LENGTH);
+		expect(progress).toStartWith("waiting for another database to stop, 1st in line; running for ");
+	});
+
+	test("a refused waiting note leaves the pass whole and the ask pending, and is noted once however many passes repeat it", async () => {
+		const w = world({ maxRunning: 1 });
+		w.schemas("schema-1", "schema-2");
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.granted("a", "isolated");
+		await w.ask("b", "schema-2", "isolated", "db");
+		const handle = w.kit.handle("pantry");
+		const refusing = { ...handle, progress: async () => { throw new Error("requests.progress.note is 1294 characters; it keeps at most 1000."); } };
+		const passRefused = () => w.pantry.pass({ tend: { requests: refusing }, ctx: { id: "pantry", ...w.kit.props("pantry"), signal: new AbortController().signal } });
+		await passRefused();
+		const second = await passRefused();
+		const refusedNotes = second.events.filter((event) => event.text.startsWith("Could not note what database request"));
+		expect(refusedNotes.map((event) => event.text)).toEqual([`Could not note what database request ${leaseRequestId("isolated", "b", "main")} waits on: requests.progress.note is 1294 characters; it keeps at most 1000.`]);
+		expect(w.outcomeOf("b", "isolated")).toEqual({ state: "pending" });
+		await w.pass();
+		expect(w.outcomeOf("b", "isolated")).toMatchObject({ state: "pending", progress: expect.stringMatching(/^waiting for another database to stop/) });
 	});
 
 	test("a start at maxRunning stops the longest-idle shared database to make room", async () => {

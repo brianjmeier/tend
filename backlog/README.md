@@ -479,6 +479,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-324 — 'Give lease to…' offers the PR's own sessions first, labelled, and keeps the rest behind a search](upkeep/issues/324-give-lease-offers-the-prs-own-sessions-first.md) | bug | done |
 | [UPK-325 — Agents' test runs and builds can't run a machine out of memory: each session gets a memory share, and heavy commands wait for memory](upkeep/issues/325-sessions-get-a-memory-share-and-heavy-commands-wait-for-memory.md) | bug | done |
 | [UPK-326 — A Worker resting with work outside a PR is woken once to finish it, then flagged to its supervisor and lead](upkeep/issues/326-a-worker-resting-with-work-outside-a-pr-is-woken-then-flagged.md) | bug | done |
+| [UPK-327 — An over-long requests.progress note is clipped at its source and never turns a station to "Failing"](upkeep/issues/327-a-refused-progress-note-never-turns-a-station-to-failing.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

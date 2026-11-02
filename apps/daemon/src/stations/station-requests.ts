@@ -62,6 +62,24 @@ export const requestAuthorOf = (caller: Caller): MessageAuthor => {
   }
 }
 
+const callerWords = (caller: Caller): string | null => {
+  switch (caller.kind) {
+    case "station": return `station "${caller.stationId}"`
+    case "agent": return `session "${caller.sessionId}"`
+    default: return null
+  }
+}
+
+const decodedFrom = <T>(caller: Caller, decode: () => T): T => {
+  try {
+    return decode()
+  } catch (error) {
+    const words = callerWords(caller)
+    if (words !== null && error instanceof Error) error.message = `From ${words}: ${error.message}`
+    throw error
+  }
+}
+
 const holdsStation = (document: StateDocument, stationId: string): boolean =>
   document.stations.some((station) => station.id === stationId)
 
@@ -163,7 +181,7 @@ export const createStationRequests = (options: {
   }
 
   const progress: StationRequests["progress"] = async (input, caller, callOptions) => {
-    const call = decodeRequestProgress(input)
+    const call = decodedFrom(caller, () => decodeRequestProgress(input))
     const by = requestAuthorOf(caller)
     await commit(callOptions, (document) => progressRequest(document.requests, call, by, worldOf(document)))
   }

@@ -1,5 +1,5 @@
 
-import { progressOf, type StationProps, type StationRequest, type Tend } from "tend";
+import { progressOf, REQUEST_PROGRESS_MAX_LENGTH, type StationProps, type StationRequest, type Tend } from "tend";
 
 import { messageOf } from "./lib/errors";
 import {
@@ -108,8 +108,6 @@ export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 
 export type PoolStore = { read(): Promise<PoolState>; write(state: PoolState): Promise<void> };
 
-/** `requests.progress` keeps at most this many characters of a note. */
-const PROGRESS_NOTE_MAX = 1000;
 /** A waiting note names this many running holders, then counts the rest. */
 const HOLDERS_NAMED = 3;
 
@@ -161,6 +159,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const waitingForRoom = new Set<string>();
 	const unremovable = new Set<string>();
 	const toldOnce = new Map<string, string>();
+	const unnotedWaits = new Set<string>();
 	let diskError: string | null = null;
 	const olderTold = new Map<string, number>();
 	let waiting = new Map<string, WaitingFor>();
@@ -952,16 +951,28 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const waitWords = (id: string, waitingFor: WaitingFor): string => (waitingFor === "disk" ? diskNotes.get(id) ?? WAITING_WORDS.disk : WAITING_WORDS[waitingFor]);
 
-	const waitsNoted = async (requestPass: PantryPass, stillPending: readonly StationRequest[], state: PoolState): Promise<void> => {
+	const waitsNoted = async (requestPass: PantryPass, stillPending: readonly StationRequest[], state: PoolState): Promise<PoolState> => {
 		const waits = new Map([...waiting, ...state.leases.flatMap((lease) => startingFor(state, lease))]);
 		const asks = stillPending.filter((candidate) => candidate.kind === PANTRY_LEASE && isFromWorkers(candidate));
 		const line = asks.filter((request) => waits.get(request.id) === "room").sort((one, other) => Date.parse(one.openedAt) - Date.parse(other.openedAt));
+		for (const id of [...unnotedWaits].filter((held) => !asks.some((request) => request.id === held))) unnotedWaits.delete(id);
+		let noting = state;
 		for (const request of asks) {
 			const waitingFor = waits.get(request.id);
 			const note = waitingFor === undefined ? null : waitingFor === "room" ? roomWords(state, line.indexOf(request) + 1) : waitWords(request.id, waitingFor);
-			const kept = note === null ? null : clip(note, PROGRESS_NOTE_MAX);
-			if (progressOf(request.outcome) !== kept) await requestPass.tend.requests.progress({ id: request.id, note: kept });
+			const kept = note === null ? null : clip(note, REQUEST_PROGRESS_MAX_LENGTH);
+			if (progressOf(request.outcome) === kept) continue;
+			try {
+				await requestPass.tend.requests.progress({ id: request.id, note: kept });
+				unnotedWaits.delete(request.id);
+			} catch (error) {
+				requestPass.ctx.signal.throwIfAborted();
+				if (unnotedWaits.has(request.id)) continue;
+				unnotedWaits.add(request.id);
+				noting = noted(noting, `Could not note what database request ${request.id} waits on: ${messageOf(error)}`);
+			}
 		}
+		return noting;
 	};
 
 	/** Pantry no longer opens `lease-waiting`: an answer to one an older build opened is let go. */
@@ -1031,7 +1042,11 @@ export const createPantry = (deps: PoolDeps) => {
 		const listed = (await requestPass.tend.requests.list()).requests;
 		await retiredForgotten(requestPass, listed);
 		const stillPending = listed.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
-		await waitsNoted(requestPass, stillPending, state);
+		const noting = await waitsNoted(requestPass, stillPending, state);
+		if (noting !== state) {
+			state = noting;
+			await deps.store.write(state);
+		}
 		for (const id of [...diskWaits.keys()].filter((held) => !stillPending.some((request) => request.id === held))) diskWaits.delete(id);
 		stopped();
 		const figures = await figuresOf(state);
