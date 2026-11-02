@@ -2013,7 +2013,7 @@ without a restart.
 
 Every D, A, T, S, P and N card read against what R2's `main.rs` `parts()`, `Booting::compose` /
 `composed()` and `server()` compose and serve, and what R1's `desktop.rs` `provide()` and
-`desktop/live.rs` feed (main at 245e769d2, with agent H's 8abe47d22 and d45eeeb11). A module not listed is
+`desktop/live.rs` feed (main at 245e769d2, with agent H's 8abe47d22 and 44d29c9a4). A module not listed is
 reachable: P1-P7 are all composed in `parts()`; D1-D5, D8, D10, D11, D13-D15, D20, D23, D26, D27,
 D29, D32 and D34 are composed and served; T1, T2 (inside `pr::toolset()`), T7, T8, T10-T12, T14 and
 T15 are compiled and picked; S8-S11, S17 and S18 are compiled and spawnable; N1 holds the daemon.
@@ -2024,9 +2024,9 @@ D16) and the automations switch (G).
 | Module | What's unreachable | Wired (sha) or left (why) |
 |---|---|---|
 | D31 comments | Not composed into R2; no procedure served it; nothing in R1 provided `Rc<dyn Outbox>` | Wired (8abe47d22): C2 `comments.send/reply/resolve/threads`, R2 composes `Comments` over D21 and D26 and serves them, R1's `Link` is the `Outbox` and reads threads into `Data.threads`. C9 `comments_reach_their_agent` armed |
-| D21 boards (pages) | No agent could fill a page (C5's `draw` takes a `View`, D21 refuses `View::Page`); no procedure served a page's body, so `Data.pages` was always empty | Wired (8abe47d22): C5 `Cx::page` (`Verb::Page`) reaches `Boards::fill(Fill::Page)`; C2 `boards.pages`; R1 reads it into `Data.pages`. Agents reach it through T16 (d45eeeb11) |
-| A14 pages, A18 comments | Fed by stand-ins: no page body, no threads, no outbox | Wired (8abe47d22, d45eeeb11) with D21 and D31 above |
-| T16 board (new) | An agent had no tool to draw a page or answer a comment (TS: `board.patch`, `board.comments.reply/resolve`) | Wired (d45eeeb11): `tools/board` (`board.page`, `board.reply`, `board.resolve` through `Cx`), in `catalog::toolsets()`, picked by builder, reviewer, scout, safety-reviewer and home (the spec writer's edge test keeps it to tickets and messages) |
+| D21 boards (pages) | No agent could fill a page (C5's `draw` takes a `View`, D21 refuses `View::Page`); no procedure served a page's body, so `Data.pages` was always empty | Wired (8abe47d22): C5 `Cx::page` (`Verb::Page`) reaches `Boards::fill(Fill::Page)`; C2 `boards.pages`; R1 reads it into `Data.pages`. Agents reach it through T16 (44d29c9a4) |
+| A14 pages, A18 comments | Fed by stand-ins: no page body, no threads, no outbox | Wired (8abe47d22, 44d29c9a4) with D21 and D31 above |
+| T16 board (new) | An agent had no tool to draw a page or answer a comment (TS: `board.patch`, `board.comments.reply/resolve`) | Wired (44d29c9a4): `tools/board` (`board.page`, `board.reply`, `board.resolve` through `Cx`), in `catalog::toolsets()`, picked by builder, reviewer, scout, safety-reviewer and home (the spec writer's edge test keeps it to tickets and messages) |
 | A12 agent-header (Rename, Pin) | `live.rs` refuses Rename, Pin, Unpin; `sessions.rename/pin/unpin` unserved | Left: C2's `sessions.rename` renames a displayName under `expectedIdentityRevision`, which D11 keeps neither of (its `rename` sets the callsign); Pin needs D6's named ladders. Behaviour, not wiring |
 | A12/A17 take-over, N4 attach | `Rc<dyn Attaches>` has no provider; N4 is no crate's dependency; R2 serves no attach | Left: needs an attach route in D2 and R2 (behaviour) |
 | A13 desk editor | `files.write` is served but `DeskFiles` has no write and no editor calls it | Left: A13's editor is a later step (behaviour) |
