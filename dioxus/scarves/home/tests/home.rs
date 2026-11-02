@@ -13,7 +13,8 @@ where
     text.parse().unwrap_or_else(|error| panic!("{error:?}"))
 }
 
-const OVERSEER_TOOLS: [&str; 5] = ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired"];
+const OVERSEER_TOOLS: [&str; 7] =
+    ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired", "overseer.suggest_garden", "overseer.end_met"];
 
 fn garden() -> Garden {
     let planner = fixture::scarf("planner", &[], Vec::new());

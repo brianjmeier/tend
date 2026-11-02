@@ -21,8 +21,18 @@ where
     text.parse().unwrap()
 }
 
-const HOME_TOOLS: [&str; 8] =
-    ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired", "fake.done", "fake.queued", "fake.refused"];
+const HOME_TOOLS: [&str; 10] = [
+    "overseer.stalls",
+    "overseer.press",
+    "overseer.cross_garden",
+    "overseer.note",
+    "overseer.raise_expired",
+    "overseer.suggest_garden",
+    "overseer.end_met",
+    "fake.done",
+    "fake.queued",
+    "fake.refused",
+];
 
 /// A garden with the overseer, three pressable tools Home picks and one it does not, and the
 /// number of times that one ran.

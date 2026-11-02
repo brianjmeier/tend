@@ -70,6 +70,8 @@ mod tests {
             "overseer.cross_garden",
             "overseer.note",
             "overseer.raise_expired",
+            "overseer.suggest_garden",
+            "overseer.end_met",
             "safety.classify",
             "tunnel",
             "closeTunnel",

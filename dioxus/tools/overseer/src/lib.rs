@@ -1,17 +1,19 @@
 //! The overseer tools the Home Tendy picks, one overseer over every garden (no lead per
 //! station): stalls grouped into one ask per reason, presses made for the person that are done
 //! only when their answer says so, work handed to a role wherever it is held, the stand-up and
-//! "stepped in" notes, and an ask past its answer-by time raised once.
+//! "stepped in" notes, an ask past its answer-by time raised once, and a garden suggested or said
+//! to have met its end for the person to act on.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::wire::{AskId, AskOption, Condition, Done, IdError, Note, Question, Wait};
+use tend_sdk::wire::{AskId, AskOption, Condition, Done, IdError, NewGarden, Note, Question, Wait};
 use tend_sdk::{
-    Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, Schema, SessionId, Tool, ToolId, Toolset,
-    ToolsetId, View, Work,
+    Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, GardensCall, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, Schema, SessionId, Tool,
+    ToolId, Toolset, ToolsetId, View, Work,
 };
 
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
@@ -195,6 +197,46 @@ async fn raise_expired(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     Ok(Answer::Done(Done::new("raised", true)))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SuggestInput {
+    name: String,
+    goal: String,
+    end_condition: Option<String>,
+    scarves: Vec<ScarfId>,
+    roles: BTreeMap<RoleName, ScarfId>,
+    why: String,
+}
+
+/// Puts a garden in front of the person: "Create it" or "Not now". Only the person makes one.
+async fn suggest_garden(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
+    let asked: SuggestInput = decode(input)?;
+    let why = asked.why.trim().to_owned();
+    if why.is_empty() {
+        return Err(refusal(RefusalKind::Invalid, "say why the person should create this garden"));
+    }
+    let new = NewGarden { name: asked.name, goal: asked.goal, end_condition: asked.end_condition, scarves: asked.scarves, roles: asked.roles };
+    Ok(cx.gardens(GardensCall::Suggest { new, why }).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EndMetInput {
+    garden: GardenId,
+    why: String,
+}
+
+/// Says a garden's end condition holds: "Confirm and close" or "Keep it open". Only the person
+/// closes one.
+async fn end_met(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
+    let said: EndMetInput = decode(input)?;
+    let why = said.why.trim().to_owned();
+    if why.is_empty() {
+        return Err(refusal(RefusalKind::Invalid, "say why the end condition holds"));
+    }
+    Ok(cx.gardens(GardensCall::EndMet { garden: said.garden, why }).await)
+}
+
 #[derive(Clone, Copy)]
 enum Which {
     Stalls,
@@ -202,6 +244,8 @@ enum Which {
     CrossGarden,
     Note,
     RaiseExpired,
+    SuggestGarden,
+    EndMet,
 }
 
 struct OverseerTool(Which);
@@ -214,6 +258,8 @@ impl Tool for OverseerTool {
             Which::CrossGarden => "overseer.cross_garden",
             Which::Note => "overseer.note",
             Which::RaiseExpired => "overseer.raise_expired",
+            Which::SuggestGarden => "overseer.suggest_garden",
+            Which::EndMet => "overseer.end_met",
         })
     }
 
@@ -249,6 +295,23 @@ impl Tool for OverseerTool {
                 json!({ "ask": text, "session": text, "context": text, "answerBy": { "type": "string", "format": "date-time" } }),
                 json!(["ask", "session", "context", "answerBy"]),
             ),
+            Which::SuggestGarden => (
+                "Suggests a garden to the person, who answers Create it or Not now. It makes nothing until they do. Its id comes from its name.",
+                json!({
+                    "name": text,
+                    "goal": text,
+                    "endCondition": text,
+                    "scarves": { "type": "array", "items": text },
+                    "roles": { "type": "object", "additionalProperties": text },
+                    "why": text
+                }),
+                json!(["name", "goal", "scarves", "roles", "why"]),
+            ),
+            Which::EndMet => (
+                "Says a garden's end condition holds, and why. The person answers Confirm and close or Keep it open. Only that garden and Home can say it.",
+                json!({ "garden": text, "why": text }),
+                json!(["garden", "why"]),
+            ),
         };
         Schema(json!({ "type": "object", "description": description, "properties": properties, "required": required, "additionalProperties": false }))
     }
@@ -261,6 +324,8 @@ impl Tool for OverseerTool {
                 Which::CrossGarden => cross_garden(cx, input).await,
                 Which::Note => note(cx, input).await,
                 Which::RaiseExpired => raise_expired(cx, input).await,
+                Which::SuggestGarden => suggest_garden(cx, input).await,
+                Which::EndMet => end_met(cx, input).await,
             };
             answered.unwrap_or_else(Answer::Refused)
         })
@@ -268,7 +333,7 @@ impl Tool for OverseerTool {
 }
 
 pub fn toolset() -> Toolset {
-    let tools = [Which::Stalls, Which::Press, Which::CrossGarden, Which::Note, Which::RaiseExpired];
+    let tools = [Which::Stalls, Which::Press, Which::CrossGarden, Which::Note, Which::RaiseExpired, Which::SuggestGarden, Which::EndMet];
     Toolset {
         id: ToolsetId::from_static("overseer"),
         tools: tools.into_iter().map(|which| Arc::new(OverseerTool(which)) as Arc<dyn Tool>).collect(),
@@ -281,7 +346,7 @@ pub fn toolset() -> Toolset {
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
-    use super::{CrossInput, ExpiredInput, NoteInput, PressInput, StallsInput, toolset};
+    use super::{CrossInput, EndMetInput, ExpiredInput, NoteInput, PressInput, StallsInput, SuggestInput, toolset};
 
     #[test]
     fn every_overseer_tool_declares_the_input_it_decodes() {
@@ -291,6 +356,8 @@ mod tests {
             ("overseer.cross_garden", input::<CrossInput>()),
             ("overseer.note", input::<NoteInput>()),
             ("overseer.raise_expired", input::<ExpiredInput>()),
+            ("overseer.suggest_garden", input::<SuggestInput>()),
+            ("overseer.end_met", input::<EndMetInput>()),
         ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }

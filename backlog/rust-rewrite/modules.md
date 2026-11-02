@@ -2240,10 +2240,10 @@ pub async fn push(cx: &Cx, how: PushHow) -> Answer;
 
 #### T14 `overseer` · tool · M · wave 1
 
-The overseer tools: grouped stall asks, station trouble, presses made for Brian (done only when the answer says so), cross-garden work, the stand-up and "stepped in" notes, raising an expired ask once.
+The overseer tools: grouped stall asks, station trouble, presses made for Brian (done only when the answer says so), cross-garden work, the stand-up and "stepped in" notes, raising an expired ask once, suggesting a garden and saying one met its end.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overseer.press overseer.cross_garden overseer.note overseer.raise_expired
+pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overseer.press overseer.cross_garden overseer.note overseer.raise_expired overseer.suggest_garden overseer.end_met
 ```
 
 - `tools/overseer` · depends on C5
@@ -2252,6 +2252,7 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 - Adapters and fakes: Fake garden over many gardens.
 - Ports: `prs/lead.ts:18-85`, `B/lib/lead.ts:30`, `B/lib/lead-watch.ts:108` · rows dec-leads, dec-answer-by
 - Must keep: A cited quote counts only from the check's own calling session or one of its roster ancestors: the verdict tool reads the check's caller from the gate and refuses a citation from any other session.
+- Must keep: The overseer only says of a garden: `overseer.suggest_garden` and `overseer.end_met` leave the making and the closing to the person.
 - Must not migrate: Leads per station
 
 #### T15 `messages` · tool · S · wave 2

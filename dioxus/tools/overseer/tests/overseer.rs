@@ -7,7 +7,7 @@ use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::wire::{Condition, Done, Note, Waits};
-use tend_sdk::{Answer, Asker, Cx, Hand, Refusal, RefusalKind, ToolId, View};
+use tend_sdk::{Answer, Asker, Cx, GardensCall, Hand, Refusal, RefusalKind, ToolId, View};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -16,7 +16,8 @@ where
     text.parse().unwrap_or_else(|error| panic!("{error:?}"))
 }
 
-const OVERSEER: [&str; 5] = ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired"];
+const OVERSEER: [&str; 7] =
+    ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired", "overseer.suggest_garden", "overseer.end_met"];
 
 fn garden() -> (Garden, Cx) {
     let pressed = fixture::toolset(vec![
@@ -160,4 +161,27 @@ fn an_ask_past_its_answer_by_time_is_raised_once_and_not_before() {
     let View::Note(raised) = &draws[0].view else { panic!("{:?}", draws[0].view) };
     assert!(raised.text.starts_with("session-9's ask is past its answer-by time") && raised.text.ends_with("Which base for the stack?"), "{}", raised.text);
     assert!(garden.record().asks.is_empty(), "the expired ask was asked again");
+}
+
+// traces: T14 keep "only says of a garden"
+#[test]
+fn a_garden_suggested_or_said_to_be_met_reaches_the_person_with_the_overseers_hand_and_a_blank_why_says_nothing() {
+    let (garden, cx) = garden();
+    let new = json!({ "name": "Docs search", "goal": "Search the docs", "scarves": ["builder"], "roles": {}, "why": "3 drafts from your notes" });
+    let met = json!({ "garden": "docs", "why": "search shipped" });
+
+    done(call(&cx, "overseer.suggest_garden", new.clone()));
+    done(call(&cx, "overseer.end_met", met));
+    let said = garden.record().gardens;
+
+    assert_eq!(said.iter().map(|(by, _)| by).collect::<Vec<_>>(), [&cx.caller().who, &cx.caller().who]);
+    assert!(
+        matches!(&said[0].1, GardensCall::Suggest { new, why } if new.name == "Docs search" && new.end_condition.is_none() && why == "3 drafts from your notes")
+    );
+    assert!(matches!(&said[1].1, GardensCall::EndMet { garden, why } if garden.as_str() == "docs" && why == "search shipped"));
+    let blank_suggestion = call(&cx, "overseer.suggest_garden", json!({ "name": "x", "goal": "y", "scarves": [], "roles": {}, "why": " " }));
+    let blank_end = call(&cx, "overseer.end_met", json!({ "garden": "docs", "why": " " }));
+    assert!(matches!(blank_suggestion, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })));
+    assert!(matches!(blank_end, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })));
+    assert_eq!(garden.record().gardens.len(), 2);
 }

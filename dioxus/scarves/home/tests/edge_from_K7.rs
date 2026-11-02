@@ -9,7 +9,8 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::{Answer, Hand, ScarfId, SessionId, ToolId};
 
 const HOME: ScarfId = ScarfId::from_static("home");
-const OVERSEER: [&str; 5] = ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired"];
+const OVERSEER: [&str; 7] =
+    ["overseer.stalls", "overseer.press", "overseer.cross_garden", "overseer.note", "overseer.raise_expired", "overseer.suggest_garden", "overseer.end_met"];
 
 #[test]
 fn edge_home_is_an_agent_scarf_under_the_id_the_unblock_ladder_hands_to() {
