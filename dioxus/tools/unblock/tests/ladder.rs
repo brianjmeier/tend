@@ -428,6 +428,37 @@ fn a_holder_that_reported_waits_on_an_ask_or_is_parked_waits() {
     assert!(garden.record().asks.is_empty());
 }
 
+// traces: T5 test "A holder missing from one read of its owner is neither settled nor given back"
+#[test]
+fn a_holder_missing_from_one_read_is_neither_settled_nor_given_back_and_the_next_read_goes_on_from_it() {
+    let (garden, cx, quiet) = quiet_garden();
+
+    let missing = block_on(step(&cx, &item(A), StuckReason::Quiet));
+    let running = block_on(step(&cx, &held(A, Holder { running: true, ..quiet }), StuckReason::Quiet)).unwrap();
+
+    assert!(missing.is_err(), "a read with no holder settled it: {missing:?}");
+    assert_eq!(running, Rung::Wait, "the holder seen again was settled");
+    let record = garden.record();
+    assert!(record.asks.is_empty() && record.hand_offs.is_empty() && record.briefs.is_empty(), "a missing holder moved its item");
+}
+
+// traces: T5 test "An ask closed elsewhere is let go, and an item still stuck at a new head asks again"
+#[test]
+fn an_ask_answered_elsewhere_is_let_go_and_an_item_still_stuck_at_a_new_head_asks_again() {
+    let (garden, cx, quiet) = quiet_garden();
+    let first = asked(&garden, &cx, &item(A), &quiet);
+    let at = garden.world().clock.wall();
+    block_on(garden.emit(&cx, Event::Answered(Answered { ask: first.clone(), by: AnsweredBy::Person, at, values: vec!["wait".to_owned()], undo_until: at })));
+
+    let again = block_on(step(&cx, &held(B, Holder { briefed_at: CommitId::parse(B).unwrap(), ..quiet }), StuckReason::Quiet)).unwrap();
+
+    assert_eq!(again, Rung::Asked);
+    let asks: Vec<AskId> = garden.record().asks.into_iter().map(|ask| ask.id).collect();
+    assert_eq!(asks.len(), 2, "{asks:?}");
+    assert_ne!(asks[1], first);
+    assert!(garden.record().withdrawals.is_empty(), "an answered ask was withdrawn");
+}
+
 #[test]
 fn a_quiet_item_without_a_holder_is_refused() {
     let (_, cx) = garden();

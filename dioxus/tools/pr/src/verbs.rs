@@ -443,6 +443,19 @@ async fn progress(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> 
     Ok(comment.map_or_else(|| Done::new("comment", "the line joins the comment another call is writing"), |id| Done::new("comment", id)))
 }
 
+/// Forgets the caller's kept progress on `pr` and deletes its comment, which the posted review
+/// replaces; why the comment stayed when GitHub refused the delete.
+async fn drop_progress(cx: &Cx, client: &Client, pr: &Scoped) -> Result<(), String> {
+    let key = format!("{}:{}", pr.key("progress"), hand_words(&cx.caller().who));
+    let comment = cx.store().get(&key).and_then(|kept| serde_json::from_value::<Progress>(kept).ok()).and_then(|kept| kept.comment);
+    cx.store().remove(&key).map_err(|fault| format!("the progress could not be forgotten: {fault:?}"))?;
+    let Some(comment) = comment else { return Ok(()) };
+    match rest(client, Method::Delete, &pr.path(&format!("/issues/comments/{comment}")), None).await {
+        Ok(_) => Ok(()),
+        Err(_) => Err(format!("the progress comment {comment} could not be deleted")),
+    }
+}
+
 /// Changes the caller's kept progress in one store update, answering what `f` answers.
 fn progress_update<T>(cx: &Cx, key: &str, f: impl FnOnce(&mut Progress) -> Option<T>) -> Result<Option<T>, Answer> {
     let mut f = Some(f);
@@ -574,7 +587,11 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
             };
             let body = json!({ "event": event, "body": clip(&body, BODY_AT_MOST) });
             rest(&client, Method::Post, &pr.pull("/reviews"), Some(body)).await?;
-            Ok(Done::new("reviewed", pr.number))
+            let reviewed = Done::new("reviewed", pr.number);
+            Ok(match drop_progress(cx, &client, &pr).await {
+                Ok(()) => reviewed,
+                Err(why) => reviewed.with("progressLeft", why),
+            })
         }
         "pr.merge" => merge(cx, &rulings, &client, input).await,
         "pr.close" => {

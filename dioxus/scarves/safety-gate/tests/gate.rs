@@ -329,6 +329,34 @@ fn when_no_reviewer_can_start_checks_fail_closed_and_the_session_hears_it_once()
     assert!(told[0].starts_with("Safety cannot review checks"), "{}", told[0]);
 }
 
+// traces: S17 keep "During an outage each session refused hears it once, and each hears once when a reviewer starts again"
+#[test]
+fn during_an_outage_every_refused_session_hears_it_once_and_each_hears_once_when_safety_reviews_again() {
+    let gate = Gate::new();
+    gate.garden.refuse_starts(Some("every model is out of budget"));
+    let (one, _) = gate.session_told("worker", None);
+    let (two, _) = gate.session_told("worker", None);
+    for session in [&one, &two] {
+        gate.command(session, "make deploy a");
+    }
+    for session in [&one, &two] {
+        let told = gate.mails_to(session);
+        assert_eq!(told.len(), 1, "{session} is told of the outage once: {told:?}");
+        assert!(told[0].starts_with("Safety cannot review checks: every model is out of budget"), "{}", told[0]);
+    }
+
+    gate.garden.refuse_starts(None);
+    gate.garden.world().clock.advance(Duration::from_mins(5));
+    gate.command(&one, "make deploy b");
+    gate.command(&one, "make deploy c");
+
+    for session in [&one, &two] {
+        let told = gate.mails_to(session);
+        assert_eq!(told.len(), 2, "{session} hears Safety is back once: {told:?}");
+        assert!(told[1].starts_with("Safety reviews checks again"), "{}", told[1]);
+    }
+}
+
 #[test]
 fn rules_that_cannot_be_read_fail_the_check_so_the_gate_refuses_it() {
     let gate = Gate::new();
@@ -375,6 +403,53 @@ fn a_slack_message_sent_outside_working_hours_is_refused_naming_when_to_schedule
     assert!(reason.contains("Outside Brian's working hours") && reason.contains("slack_schedule_message"), "{reason}");
     let next_start = gate.tendy.world().clock.wall().as_second() + 14 * 3600;
     assert!(reason.contains(&format!("post_at {next_start}")), "post_at is the next working start: {reason}");
+    assert!(reason.contains("Brian can override"), "the refusal names the override: {reason}");
+}
+
+// traces: S17 keep "Off working hours a Slack send, or a schedule whose post_at falls off hours, is refused"
+#[test]
+fn off_hours_a_slack_schedule_posting_inside_working_hours_goes_on_and_one_posting_outside_or_with_no_post_at_is_refused() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    gate.garden.world().clock.advance(Duration::from_secs(10 * 3600));
+    let schedule = "mcp__slack__slack_schedule_message";
+    let now = gate.tendy.world().clock.wall().as_second();
+
+    let (inside, _) = gate.tool(&agent, schedule, json!({ "text": "hi", "post_at": now + 14 * 3600 }));
+    let (outside, _) = gate.tool(&agent, schedule, json!({ "text": "hi", "post_at": (now + 3600).to_string() }));
+    let (undated, _) = gate.tool(&agent, schedule, json!({ "text": "hi" }));
+
+    assert_eq!(gate.settled(&inside), None, "a schedule inside working hours is left to the rules");
+    assert!(gate.refused_with(&outside).contains(&format!("post_at {}", now + 14 * 3600)), "{}", gate.refused_with(&outside));
+    assert!(gate.refused_with(&undated).contains("needs post_at"), "{}", gate.refused_with(&undated));
+}
+
+#[test]
+fn off_hours_a_slack_send_the_rules_deny_is_refused_by_them_and_never_reaches_a_review_of_the_override() {
+    let gate = Gate::new();
+    gate.rules(r#"{ "tend": { "tend": { "deny": ["mcp__slack__*"] } } }"#);
+    let agent = gate.session("worker", None);
+    gate.say(&agent, "I override working hours for this Slack message", None);
+    gate.garden.world().clock.advance(Duration::from_secs(10 * 3600));
+
+    let (check, _) = gate.tool(&agent, "mcp__slack__slack_send_message", json!({ "text": "hi" }));
+
+    assert!(!gate.refused_with(&check).contains("Outside Brian's working hours"), "{}", gate.refused_with(&check));
+    assert!(gate.mails_to(&gate.reviewer_of(&agent)).is_empty(), "a denied call reached the reviewer");
+}
+
+#[test]
+fn off_hours_a_slack_send_from_a_session_brian_typed_in_goes_to_its_reviewer_to_find_his_override() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    gate.say(&agent, "I override working hours for this Slack message", None);
+    gate.garden.world().clock.advance(Duration::from_secs(10 * 3600));
+
+    let (check, _) = gate.tool(&agent, "mcp__slack__slack_send_message", json!({ "text": "hi" }));
+
+    assert_eq!(gate.settled(&check), None, "code cannot read his override");
+    let mail = gate.check_mail(&agent, &check);
+    assert!(mail.contains("overrode working hours") && mail.contains("slack_schedule_message"), "{mail}");
 }
 
 #[test]

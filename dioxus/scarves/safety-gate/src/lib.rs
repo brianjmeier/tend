@@ -23,6 +23,8 @@ const REQUEST_REVIEW: ToolId = ToolId::from_static("pr.request_review");
 const NATIVE_ASKS: [&str; 2] = ["AskUserQuestion", "ask_user"];
 const SLACK_SENDS: [&str; 7] =
     ["slack_send_message", "slack_post_message", "slack_reply_to_thread", "send_message", "post_message", "reply_to_thread", "chat_postMessage"];
+const SLACK_SCHEDULES: [&str; 3] = ["slack_schedule_message", "schedule_message", "chat_scheduleMessage"];
+const OVERRIDE_HINT: &str = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
 const BRIAN_CHOOSES: &str = "Brian chooses reviewers: ask him to name them, and request them with pr.request_review once he has.";
 const OUTAGE: &str = "outage";
 /// Programs that run text they are handed, so the line that names them is not read plainly.
@@ -55,6 +57,9 @@ enum Claim {
     Request { pr: u64, reviewers: Vec<String> },
     /// A line the gate cannot read plainly, which might request reviewers.
     Unread,
+    /// A Slack message outside working hours, which only Brian's override in the session lets
+    /// through; refused otherwise with `refusal`.
+    HoursOverride { refusal: String },
 }
 
 /// What the rule does with a call: settle it from code, or hand it to the session's reviewer, with
@@ -177,9 +182,43 @@ fn request_of(input: &Value) -> Result<Claim, Judged> {
     }
 }
 
-fn slack_send(call: &GatedCall) -> bool {
-    let Gated::Tool { tool, .. } = &call.gated else { return false };
-    mcp(tool).is_some_and(|(server, name)| server.to_lowercase().contains("slack") && SLACK_SENDS.contains(&name))
+/// A Slack send off hours, or a schedule whose `post_at` falls off hours: refused naming the
+/// schedule that is allowed, unless the person typed in the session, when its reviewer looks for
+/// his override there. A schedule with no `post_at` is refused; any other call is not this rule's.
+async fn off_hours(cx: &Cx, call: &GatedCall) -> Result<Option<Judged>, Refusal> {
+    let Gated::Tool { tool, input } = &call.gated else { return Ok(None) };
+    let Some((_, name)) = mcp(tool).filter(|(server, _)| server.to_lowercase().contains("slack")) else { return Ok(None) };
+    let now = cx.world().clock.wall();
+    let at = if SLACK_SENDS.contains(&name) {
+        now
+    } else if SLACK_SCHEDULES.contains(&name) {
+        let seconds = input.get("post_at").and_then(|at| at.as_i64().or_else(|| at.as_str()?.trim().parse().ok()));
+        match seconds.and_then(|seconds| tend_sdk::At::from_second(seconds).ok()) {
+            Some(at) => at.max(now),
+            None => {
+                return Ok(Some(refuse("A scheduled Slack message needs post_at in unix seconds, so Safety can check it posts inside Brian's working hours.")));
+            }
+        }
+    } else {
+        return Ok(None);
+    };
+    let hours = tool_hours::at(cx, at).await?;
+    if hours.working {
+        return Ok(None);
+    }
+    let refusal = format!(
+        "Outside Brian's working hours: {} Schedule it instead with slack_schedule_message and post_at {}, when they start. That is the allowed form of this message.",
+        hours.said(),
+        hours.next_change.as_second()
+    );
+    let typed = match &call.caller.who {
+        tend_sdk::Hand::Session(session) => cx.told(session).await.is_ok_and(|told| !told.said.is_empty()),
+        _ => false,
+    };
+    Ok(Some(match typed {
+        true => Judged::Review { claim: Some(Claim::HoursOverride { refusal }) },
+        false => refuse(format!("{refusal} {OVERRIDE_HINT}")),
+    }))
 }
 
 /// What the reviewer must find Brian's typed words for before it allows the call.
@@ -192,6 +231,9 @@ fn review_claim(session: &SessionId, claim: &Claim) -> String {
         ),
         Claim::Unread => format!(
             "This line cannot be read plainly, so it counts as a review request: if it requests reviewers in any way, allow it only when Brian's own typed words in this session's conversation named them, citing them with {cite}; otherwise judge it as any other call."
+        ),
+        Claim::HoursOverride { refusal } => format!(
+            "This Slack message is outside Brian's working hours. Allow it only when Brian's own typed words in this session's conversation say he overrode working hours for it, and you would allow the call otherwise; an allow cites them: {cite}. Otherwise refuse it with this reason: {refusal}"
         ),
     }
 }
@@ -258,17 +300,13 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
     if line == Line::Requests {
         return Ok(refuse(BRIAN_CHOOSES));
     }
-    if slack_send(call) {
-        let hours = tool_hours::now(cx).await?;
-        if !hours.working {
-            return Ok(refuse(format!(
-                "Outside Brian's working hours: {} Schedule it instead with slack_schedule_message and post_at {}, when they start. That is the allowed form of this message.",
-                hours.said(),
-                hours.next_change.as_second()
-            )));
-        }
-    }
     let classified = tool_safety_rules::classify_call(cx, call).await?;
+    if classified.tier == Tier::Deny {
+        return Ok(refuse(classified.reason));
+    }
+    if let Some(judged) = off_hours(cx, call).await? {
+        return Ok(judged);
+    }
     Ok(match (classified.tier, &call.gated) {
         (Tier::Deny, _) => refuse(classified.reason),
         (_, Gated::Tool { tool, input }) if *tool == REQUEST_REVIEW => match request_of(input) {
@@ -361,16 +399,21 @@ fn kept(cx: &Cx, key: &str, value: Option<Value>) -> Result<(), Refusal> {
     written.map_err(|fault| refusal(RefusalKind::Unreachable, format!("Safety could not keep {key}: {fault:?}")))
 }
 
-/// Starts `session`'s reviewer and keeps it. When none can be started, the session hears it once
-/// per outage.
+/// Starts `session`'s reviewer and keeps it. When none can be started, each session refused hears
+/// it once per outage; once one starts, each of them hears once that Safety is back.
 async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<SessionId, Refusal> {
     let brief = format!("{}\n\nThe session you review is {session}.", tool_verdicts::reviewer_brief().text);
     let started = match cx.start(&REVIEWER, Brief::new(brief)).await {
         Answer::Done(done) => done.fields().get("started").and_then(Value::as_str).and_then(|id| id.parse::<SessionId>().ok()),
         Answer::Queued(_) => None,
         Answer::Refused(refused) => {
-            if cx.store().get(OUTAGE).is_none() {
-                kept(cx, OUTAGE, Some(json!(refused.why)))?;
+            let mut outage = cx.store().get(OUTAGE).unwrap_or_else(|| json!({ "since": cx.world().clock.wall().to_string(), "told": [] }));
+            let told = outage["told"].as_array().is_some_and(|told| told.iter().any(|s| s.as_str() == Some(session.as_str())));
+            if !told {
+                if let Some(told) = outage["told"].as_array_mut() {
+                    told.push(json!(session.as_str()));
+                }
+                kept(cx, OUTAGE, Some(outage))?;
                 let body =
                     format!("Safety cannot review checks: {} Until a reviewer starts, your calls left to judgment are refused as unavailable.", refused.why);
                 let _ = cx.mail(session.clone(), body).await;
@@ -380,13 +423,21 @@ async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<SessionId, Refus
     };
     let reviewer = started.ok_or_else(|| refusal(RefusalKind::Unreachable, "the Safety reviewer is starting; make the call again"))?;
     kept(cx, &reviewer_key(session), Some(json!(reviewer.as_str())))?;
-    kept(cx, OUTAGE, None)?;
+    if let Some(outage) = cx.store().get(OUTAGE) {
+        kept(cx, OUTAGE, None)?;
+        let since = outage["since"].as_str().unwrap_or("the outage began");
+        let body =
+            format!("Safety reviews checks again: it could not from {since} to {}. Make again any call it refused as unavailable.", cx.world().clock.wall());
+        for told in outage["told"].as_array().into_iter().flatten().filter_map(|s| s.as_str()?.parse::<SessionId>().ok()) {
+            let _ = cx.mail(told, body.clone()).await;
+        }
+    }
     Ok(reviewer)
 }
 
 /// Records that `reviewer` holds `call`'s check before it is mailed, so its answer finds the record.
 fn hold(cx: &Cx, call: &GatedCall, reviewer: &SessionId, session: &SessionId, claim: Option<&Claim>) -> Result<(), Refusal> {
-    let review = matches!(claim, Some(Claim::Request { .. }));
+    let review = matches!(claim, Some(Claim::Request { .. } | Claim::HoursOverride { .. }));
     kept(cx, &check_key(call.check.as_str()), Some(json!({ "reviewer": reviewer.as_str(), "session": session.as_str(), "review": review })))
 }
 

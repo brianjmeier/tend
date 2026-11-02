@@ -84,8 +84,17 @@ pub fn toolset() -> Toolset {
 ///
 /// `Invalid` when `hours.week` does not read as a week, names no time zone, no working day, or hours outside 0 to 24.
 pub async fn now(cx: &Cx) -> Result<Hours, Refusal> {
+    at(cx, cx.world().clock.wall()).await
+}
+
+/// The person's local moment at `moment` and whether they work then, from `hours.week`.
+///
+/// # Errors
+///
+/// As `now`.
+pub async fn at(cx: &Cx, moment: At) -> Result<Hours, Refusal> {
     let week: Week = cx.setting(&WEEK)?;
-    hours_at(&week, cx.world().clock.wall())
+    hours_at(&week, moment)
 }
 
 fn hours_at(week: &Week, at: At) -> Result<Hours, Refusal> {

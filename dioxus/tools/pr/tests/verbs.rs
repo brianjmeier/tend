@@ -69,6 +69,26 @@ fn an_edit_of_the_title_alone_patches_the_pr_and_reads_nothing() {
     assert_eq!(body(&writes(world)[0]), json!({ "title": "Better" }));
 }
 
+// traces: T3 keep "A posted pr.review deletes its caller's progress comment and forgets it"
+#[test]
+fn a_posted_review_deletes_its_callers_progress_comment_and_the_next_line_opens_a_new_one() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    answer(world, Method::Post, &format!("{REST}/issues/7/comments"), ok(json!({ "id": 41 })));
+    answer(world, Method::Post, &format!("{REST}/pulls/7/reviews"), ok(json!({})));
+    answer(world, Method::Delete, &format!("{REST}/issues/comments/41"), ok(json!({})));
+    done(block_on(pr::progress(&cx, &pr_ref(), "reading the diff")));
+
+    done(block_on(pr::review(&cx, &pr_ref(), Verdict::Comment, "looks fine")));
+
+    let sent: Vec<(Method, String)> = writes(world).into_iter().map(|sent| (sent.method, sent.url)).collect();
+    assert_eq!(sent.last(), Some(&(Method::Delete, format!("{REST}/issues/comments/41"))), "{sent:?}");
+    answer(world, Method::Post, &format!("{REST}/issues/7/comments"), ok(json!({ "id": 42 })));
+    done(block_on(pr::progress(&cx, &pr_ref(), "next round")));
+    assert_eq!(writes(world).last().map(|sent| sent.method), Some(Method::Post), "a deleted comment was edited");
+}
+
 /// Every verb with an input naming `pr`.
 fn every_verb(pr: &PrRef) -> Vec<(&'static str, Value)> {
     vec![
