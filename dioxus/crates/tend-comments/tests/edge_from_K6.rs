@@ -220,7 +220,7 @@ impl Daemon {
     }
 
     async fn send(&self, letter: Letter) -> Answer {
-        let answer = self.comments.deliver(letter).await;
+        let answer = self.comments.deliver(Hand::Person, letter).await;
         settle().await;
         answer
     }

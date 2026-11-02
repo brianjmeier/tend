@@ -212,7 +212,7 @@ impl Bench {
     }
 
     async fn send(&self, letter: Letter) -> Answer {
-        let answer = self.comments.deliver(letter).await;
+        let answer = self.comments.deliver(Hand::Person, letter).await;
         settle().await;
         answer
     }
@@ -283,6 +283,30 @@ async fn a_recipient_that_cannot_take_the_letter_refuses_it_whole_and_no_thread_
     assert!(bench.handed("The person left").is_empty(), "and sends nothing of itself");
 }
 
+#[tokio::test]
+async fn only_the_person_sends_a_letter_and_any_other_hand_is_denied_with_nothing_delivered() {
+    let bench = Bench::new().await;
+    let s = bench.agent().await;
+    let ask = bench.raise(&s, "ask-1");
+    let letters = || {
+        [
+            Letter::Comments { to: s.clone(), comments: vec![comment("#cause", "Round first.")] },
+            Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&ask, "Round")] },
+        ]
+    };
+
+    for by in [Hand::Tend, Hand::Session(s.clone())] {
+        for letter in letters() {
+            let answer = bench.comments.deliver(by.clone(), letter).await;
+            assert_eq!(kind(&answer), RefusalKind::Denied, "{by:?}: {answer:?}");
+        }
+    }
+
+    settle().await;
+    assert!(bench.program.deliveries().is_empty() && bench.threads(&s).is_empty(), "a denied letter delivers nothing");
+    assert_eq!(bench.open(), [ask]);
+}
+
 // traces: D31 not "Shape anchors"
 #[tokio::test]
 async fn a_comment_anchors_on_an_element_by_its_id_or_board_attribute_never_on_a_shape_or_a_place() {
@@ -300,7 +324,7 @@ async fn a_comment_anchors_on_an_element_by_its_id_or_board_attribute_never_on_a
     assert_eq!(bench.threads(&s).len(), 2);
 }
 
-// traces: D31 keep "with one state write marking each ask answered"
+// traces: D31 keep "with every ask answered in one change"
 #[tokio::test]
 async fn drafted_answers_answer_every_open_ask_they_name_or_none_of_them() {
     let bench = Bench::new().await;
@@ -311,7 +335,7 @@ async fn drafted_answers_answer_every_open_ask_they_name_or_none_of_them() {
     let stray = bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first, "Round"), answering(&theirs, "Round")] }).await;
     let twice = bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first, "Round"), answering(&first, "Truncate")] }).await;
     assert_eq!(kind(&stray), RefusalKind::Gone, "an ask another session raised is not this asker's: {stray:?}");
-    assert_eq!(kind(&twice), RefusalKind::Gone, "{twice:?}");
+    assert_eq!(kind(&twice), RefusalKind::Invalid, "an ask is answered once a letter: {twice:?}");
     assert_eq!(bench.open(), [first.clone(), second.clone(), theirs.clone()], "a refused letter answers nothing");
 
     let answered =

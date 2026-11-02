@@ -1861,17 +1861,17 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 
 #### D31 `comments` · core · M · wave 4
 
-Comments on page elements: anchors on `data-board-*`, threads, resolve, drafts, the outbox, Smart draw marks that hide when the thread resolves. A comment is sent as a letter to the session that owns the board (D26), and a comment drafted as an answer is checked against the asker's open asks and sent as that ask's answer (D27).
+Comments on page elements: anchors on `data-board-*`, threads, resolve, drafts, the outbox, Smart draw marks that hide when the thread resolves. A comment is sent as a letter to the session that owns the board (D26), its address read first through D26's `address`, and the answers a Send drafted to one asker go through D27's `answer_all`, at once and all or none.
 
 ```rust
-pub struct Comments; impl Comments { pub fn post(&self, b: &BoardRef, c: NewComment) -> Answer; pub fn resolve(&self, t: &ThreadId) -> Answer; pub fn threads(&self, b: &BoardRef) -> Vec<Thread>; }
+pub struct Comments; impl Comments { pub async fn deliver(&self, by: Hand, l: Letter) -> Answer; pub async fn reply(&self, by: Hand, t: &ThreadId, body: String) -> Answer; pub async fn resolve(&self, by: Hand, t: &ThreadId) -> Answer; pub fn threads(&self, b: &BoardRef) -> Vec<Thread>; }   // deliver: the person's hand alone
 ```
 
 - `crates/tend-comments` · depends on D21, D26, D27
 - Owner: K11 · reviewed by K2, K6
 - Adapters and fakes: Fixture pages from D21; the real D26 and D27 over D5 driven by `FakeProgram`.
 - Ports: `C:937-1059`, `D/sessions/board-comments.ts`, `packages/boards/src/board-comments.ts` · rows fix-comments, fix-board-overlap (anchors)
-- Must keep: Send delivers every draft on a board as one message per recipient, answers to the asker first, then comments, with one state write marking each ask answered; a failing recipient keeps its drafts; sign-in and secret answers are never drafted or written down, they send at once (85ffed537, UPK-217).
+- Must keep: Send delivers every draft on a board as one message per recipient, answers to the asker first, then comments, with every ask answered in one change; a failing recipient keeps its drafts; sign-in and secret answers are never drafted or written down, they send at once (85ffed537, UPK-217).
 - Must not migrate: Shape anchors
 
 #### D34 `handover` · core · M · wave 2

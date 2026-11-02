@@ -215,7 +215,7 @@ impl App {
 
     /// What A18's Send hands D31 for one recipient, through R1's `Outbox::deliver`.
     async fn send(&self, letter: Letter) -> Answer {
-        let answer = self.comments.deliver(letter).await;
+        let answer = self.comments.deliver(Hand::Person, letter).await;
         settle().await;
         answer
     }

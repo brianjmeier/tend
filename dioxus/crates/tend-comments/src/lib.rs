@@ -3,18 +3,16 @@
 //! session drew. A comment letter goes to that session as one message (D26), and each comment
 //! becomes a thread on the element it anchors to (`#id` or a `data-board-*` attribute, never a shape
 //! or a place), kept in the state document (D1), where the session or the person replies on it and
-//! resolves it. An answer letter is checked against its asker's open asks and answers them all as
-//! the person (D27), or none. Neither letter writes an answer down.
+//! resolves it. An answer letter answers all its asker's open asks it names as the person, at once
+//! (D27's `answer_all`), or none. Only the person sends a letter. Neither letter writes an answer down.
 
 use std::sync::Arc;
 
-use tend_asks::{AnswerBody, Asks};
+use tend_asks::Asks;
 use tend_boards::{BoardRef, Boards};
 use tend_mail::{Mail, Message};
 use tend_state::{Change, Doc, Key, Writer};
-use tend_wire::next::{
-    Answer, Answering, AskId, Asker, Done, Hand, Letter, Mark, NewComment, Refusal, RefusalKind, Reply, SessionId, Subject, Thread, ThreadId, closest,
-};
+use tend_wire::next::{Answer, Done, Hand, Letter, Mark, NewComment, Refusal, RefusalKind, Reply, SessionId, Subject, Thread, ThreadId, closest};
 use tend_world::Ids;
 
 const PART: &str = "comments";
@@ -28,13 +26,6 @@ fn refused(kind: RefusalKind, why: impl Into<String>) -> Answer {
 fn is_anchor(element: &str) -> bool {
     element.strip_prefix('#').is_some_and(|id| !id.is_empty())
         || element.strip_prefix("[data-board-").and_then(|rest| rest.strip_suffix("\"]")).is_some_and(|rest| rest.contains("=\""))
-}
-
-fn asker_name(asker: &Asker) -> String {
-    match asker {
-        Asker::Session(s) => s.to_string(),
-        Asker::Tendy(t) => t.to_string(),
-    }
 }
 
 fn marked_as(mark: &Mark) -> &'static str {
@@ -82,38 +73,16 @@ impl Comments {
         Comments { writer, boards, mail, asks, ids }
     }
 
-    /// Hands one recipient its letter from a Send. A letter refused delivers nothing of itself, so
-    /// its drafts stay the person's to send again.
-    pub async fn deliver(&self, letter: Letter) -> Answer {
+    /// Hands one recipient its letter from the person's Send, refused `Denied` for any other hand. A
+    /// letter refused delivers nothing of itself, so its drafts stay the person's to send again.
+    pub async fn deliver(&self, by: Hand, letter: Letter) -> Answer {
+        if by != Hand::Person {
+            return refused(RefusalKind::Denied, "only the person sends a letter of answers or comments");
+        }
         match letter {
-            Letter::Answers { to, answers } => self.answer(&to, answers).await,
+            Letter::Answers { to, answers } => self.asks.answer_all(&to, answers, Hand::Person).await,
             Letter::Comments { to, comments } => self.comment(to, comments).await,
         }
-    }
-
-    /// Answers each of `to`'s open asks the letter names, as the person, or none of them.
-    async fn answer(&self, to: &Asker, answers: Vec<Answering>) -> Answer {
-        if answers.is_empty() {
-            return refused(RefusalKind::Invalid, "a letter of answers answers at least one ask");
-        }
-        let open: Vec<AskId> = self.asks.here().into_iter().filter(|ask| ask.from == *to).map(|ask| ask.id).collect();
-        if let Some(stray) = answers.iter().find(|a| !open.contains(&a.ask)) {
-            return refused(RefusalKind::Gone, format!("{} is not an open ask of {}; no answer in this letter was sent", stray.ask, asker_name(to)));
-        }
-        let mut answered: Vec<AskId> = Vec::new();
-        for Answering { ask, values } in answers {
-            if let Answer::Refused(Refusal { kind, why }) = self.asks.answer(&ask, AnswerBody { values }, Hand::Person).await {
-                let stand: Vec<&str> = answered.iter().filter(|id| matches!(self.asks.undo(id), Answer::Refused(_))).map(AskId::as_str).collect();
-                let why = match stand.is_empty() {
-                    true => why,
-                    false => format!("{why}; the answers to {} had already gone and stand", stand.join(", ")),
-                };
-                return Answer::Refused(Refusal { kind, why });
-            }
-            answered.push(ask);
-        }
-        let ids: Vec<&str> = answered.iter().map(AskId::as_str).collect();
-        Answer::Done(Done::new("answered", ids.join(", ")))
     }
 
     /// Mails `to` every comment as one message, then keeps a thread for each.
@@ -121,6 +90,10 @@ impl Comments {
         if comments.is_empty() {
             return refused(RefusalKind::Invalid, "a letter of comments carries at least one comment");
         }
+        let to = match self.mail.address(&to) {
+            Ok(to) => to,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
         let drawn = self.boards.read(&Subject::Agent(to.clone())).pages;
         for c in &comments {
             if !drawn.iter().any(|p| p.page == c.page) {

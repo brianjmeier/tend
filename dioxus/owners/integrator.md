@@ -1088,3 +1088,26 @@ once). Test first:
 D26's card names `address`. Gates (whole workspace): fmt, clippy, test (3036 passed, 0 failed,
 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability D26. All pass.
+
+## Step 4 follow-up, item 3: K11's D31 landed, with both reviews' findings fixed
+
+**Landed.** K11 at c6ebf5521, rebased onto origin/main f34fc56f2. The reviewers' commits were already
+in it under new ids (range-diff identical): K6's edges 8bc571f0a as eef6a11a6 and ledger ce7c6da38 as
+14bf6d621, K2's edges 16ed2eb39 as c04f153ad and ledger 7554095e4 as 8187a6d1f, so none was
+cherry-picked. One conflict, in `owners/K6.md` (K6's notes on K8 and on K11 both appended); both kept.
+
+**Fixed.**
+- Send's answers go through D27's `answer_all`, so they reach the asker at once, before the comments
+  of the same Send, in one change. `here()`, the loop and the undo rollback are gone, and with them
+  the dropped-undo path. A letter naming one ask twice is now `Invalid` (D27's word), not `Gone`.
+- `comment` reads the address through D26's `address` first: a letter to an ended session is `Gone`.
+- `deliver(by: Hand, letter)` refuses every hand but the person `Denied`. Test first:
+  `only_the_person_sends_a_letter_and_any_other_hand_is_denied_with_nothing_delivered`.
+- CSS.escape'd anchors, the mailed-but-not-kept letter (Done with `unkept`) and the second resolve
+  that writes nothing were already in K11's fix round.
+- D31's card: the code block reads `deliver`, `reply`, `resolve` with the caller's hand and
+  `threads`; the Send bullet says "with every ask answered in one change".
+
+**Gates (whole workspace).** fmt, clippy, test (3069 passed, 0 failed, 12 ignored), boundaries,
+leaks, scarf-diff and edge-tests origin/main, traceability D31 D27 D26. All pass. D31 is size M, so
+no mutants. Not wired into R2.
