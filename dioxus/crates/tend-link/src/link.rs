@@ -212,6 +212,7 @@ impl Link {
             heard: w.clock.now(),
             probe: None,
             failed: None,
+            spoke: false,
             lost_since: None,
             redial_at: w.clock.now(),
             tries: 0,
@@ -334,6 +335,8 @@ struct Actor {
     probe: Option<Instant>,
     /// Why the last dial failed, until one succeeds.
     failed: Option<MachineReason>,
+    /// Whether the far end has said anything on this connection: until it does, the link is not up.
+    spoke: bool,
     lost_since: Option<At>,
     redial_at: Instant,
     tries: usize,
@@ -390,26 +393,30 @@ impl Actor {
                 self.wire = Some(wire);
                 self.lines = Lines::default();
                 self.heard = self.w.clock.now();
-                (self.probe, self.failed, self.lost_since, self.tries) = (None, None, None, 0);
-                self.state.send_replace(LinkState::Connected);
+                (self.probe, self.failed, self.spoke) = (None, None, false);
+                // The far end's first answer says a daemon took the lane: only then is the link up.
+                self.send(line(&ToFar::Ping)).await;
                 self.pending.retain(|_, call| !call.answer.is_canceled());
                 let resend: Vec<Bytes> = self.pending.values().map(|call| call.line.clone()).collect();
                 for line in resend {
                     self.send(line).await;
                 }
             }
-            Err(fault) => {
-                let reason = MachineReason::from(fault);
-                let since = *self.lost_since.get_or_insert_with(|| self.w.clock.wall());
-                self.state.send_replace(if reason == MachineReason::SignedOut { LinkState::SignedOut } else { LinkState::Down { since } });
-                for (_, call) in self.pending.drain() {
-                    let _ = call.answer.send(Err(reason.clone()));
-                }
-                self.failed = Some(reason);
-                self.redial_at = self.w.clock.now() + redial_after(self.tries);
-                self.tries += 1;
-            }
+            Err(fault) => self.failed_dial(MachineReason::from(fault)),
         }
+    }
+
+    /// The machine could not be reached: every call waiting fails, and the next dial waits longer.
+    fn failed_dial(&mut self, reason: MachineReason) {
+        self.wire = None;
+        let since = *self.lost_since.get_or_insert_with(|| self.w.clock.wall());
+        self.state.send_replace(if reason == MachineReason::SignedOut { LinkState::SignedOut } else { LinkState::Down { since } });
+        for (_, call) in self.pending.drain() {
+            let _ = call.answer.send(Err(reason.clone()));
+        }
+        self.failed = Some(reason);
+        self.redial_at = self.w.clock.now() + redial_after(self.tries);
+        self.tries += 1;
     }
 
     async fn call(&mut self, id: String, line: Bytes, answer: Answer) {
@@ -440,6 +447,10 @@ impl Actor {
     fn heard(&mut self, bytes: &[u8]) {
         self.heard = self.w.clock.now();
         self.probe = None;
+        if !self.spoke {
+            (self.spoke, self.lost_since, self.tries) = (true, None, 0);
+            self.state.send_replace(LinkState::Connected);
+        }
         for message in self.lines.push(bytes) {
             let (id, answered) = match message {
                 FromFar::Answer { id, output } => (id, Ok(output)),
@@ -452,8 +463,12 @@ impl Actor {
         }
     }
 
-    /// The connection is gone: redial at once.
+    /// The connection is gone: redial at once. One the far end let go of before it said anything
+    /// (ssh reached the machine, but no daemon took the lane) is a dial that failed.
     fn lose(&mut self) {
+        if !self.spoke {
+            return self.failed_dial(MachineReason::Unreachable);
+        }
         self.wire = None;
         self.lost_since.get_or_insert_with(|| self.w.clock.wall());
         self.redial_at = self.w.clock.now();

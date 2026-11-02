@@ -13,15 +13,19 @@ use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::Value;
 use tend_asks::{Asks, OPEN};
+use tend_boards::Boards;
 use tend_files::Desk;
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{COLLECT, DELIVER, Mail};
+use tend_models::Models;
 use tend_sdk::SessionLookup;
 use tend_serve::Snapshot;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
-use tend_wire::next::{AsksUndo, Hand, Refusal, SessionsState, TendiesStart, UndoOf};
+use tend_wire::next::{
+    AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsState, TendiesStart, UndoOf,
+};
 use tokio::sync::watch;
 
 use crate::lookup::{ROSTER, listed};
@@ -31,8 +35,12 @@ pub(crate) struct Forwarded {
     pub(crate) sessions: Arc<Sessions>,
     /// D11's sessions here, which another machine lists and reads.
     pub(crate) here: Arc<tend_sessions::Sessions>,
-    /// D29, whose desks here another machine's person lists and reads.
+    /// D29, whose desks here another machine's person lists, reads and writes.
     pub(crate) desk: Arc<Desk>,
+    /// D6, which says how a session here landed.
+    pub(crate) models: Arc<Models>,
+    /// D21, whose boards here another machine's person reads.
+    pub(crate) boards: Arc<Boards>,
     /// D26, which delivers the home mail another machine forwards, once per key.
     pub(crate) mail: Arc<Mail>,
     /// D27, whose open asks here another machine's Home collects.
@@ -46,7 +54,7 @@ impl Served for Forwarded {
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
-        let (here, desk) = (self.here.clone(), self.desk.clone());
+        let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -69,6 +77,14 @@ impl Served for Forwarded {
                 SessionsState::NAME => run::<SessionsState, _>(r.input, |input| async move { crate::reads::state(&here, &input.session) }).await,
                 wire::FilesList::NAME => run::<wire::FilesList, _>(r.input, |input| async move { crate::reads::tree(&desk, &here, input).await }).await,
                 wire::FilesRead::NAME => run::<wire::FilesRead, _>(r.input, |input| async move { crate::reads::read(&desk, &here, input).await }).await,
+                wire::Move::NAME => run::<wire::Move, _>(r.input, |input| async move { s.move_to(input).await }).await,
+                wire::Await::NAME => run::<wire::Await, _>(r.input, |input| async move { s.awaited(input).await }).await,
+                wire::Show::NAME => run::<wire::Show, _>(r.input, |input| async move { crate::shown(&here, &input.id) }).await,
+                SessionsHoldings::NAME => run::<SessionsHoldings, _>(r.input, |input| async move { crate::holdings(&here, &input.session) }).await,
+                SessionsLanded::NAME => run::<SessionsLanded, _>(r.input, |input| async move { crate::reads::landed(&here, &models, &input.session) }).await,
+                FilesWrite::NAME => run::<FilesWrite, _>(r.input, |input| async move { crate::reads::write(&desk, input).await }).await,
+                SessionsRevealed::NAME => run::<SessionsRevealed, _>(r.input, |input| async move { Ok(crate::reads::revealed(&desk, &input.session)) }).await,
+                BoardsDrawn::NAME => run::<BoardsDrawn, _>(r.input, |input| async move { Ok(crate::reads::drawn(&boards, &input.board)) }).await,
                 wire::AnswerAsk::NAME => run::<wire::AnswerAsk, _>(r.input, |input| async move { crate::asks::answer_here(&asks, input, by).await }).await,
                 other => Err(format!("{other} is not a procedure this machine runs for another")),
             }

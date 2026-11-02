@@ -27,10 +27,13 @@ mod accounts;
 mod asks;
 mod catalog;
 mod far;
+mod linking;
 mod lookup;
 mod reads;
 mod runs;
 mod sessions;
+pub use linking::LINKED;
+use linking::{Linking, linked};
 pub mod tracer;
 
 use std::collections::BTreeMap;
@@ -331,7 +334,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         machines.add(m, pipe);
     }
     let served = Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
-    let linking = Linking { machines, reach: parts.reach.clone(), credential: LinkCredential::mint(&w) };
+    let linking = Linking::new(w.clone(), machines, links.clone(), parts.reach.clone());
     let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking, code };
     let booting = Arc::new(Booting {
         w: w.clone(),
@@ -370,6 +373,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         sessions: composed.sessions.clone(),
         here: composed.records.clone(),
         desk: composed.desk.clone(),
+        models: composed.models.clone(),
+        boards: composed.boards.clone(),
         mail: composed.mail.clone(),
         asks: composed.asks.clone(),
         tendies: composed.tendies.clone(),
@@ -397,58 +402,6 @@ struct Prepared {
     linking: Linking,
     /// D30's saved code, which every agent's scarf picks, served once the state document is open.
     code: Arc<saved_code::Late>,
-}
-
-/// How this daemon links the machines Home's `machines.linked` names: D16 starts each one's daemon
-/// over its pipe, handing it this start's credential, and keeps its link.
-struct Linking {
-    machines: Arc<Machines>,
-    reach: Reach,
-    credential: LinkCredential,
-}
-
-/// The Home setting that names every machine this one links to: each machine's name, and the ssh
-/// host that reaches it.
-pub const LINKED: &str = "machines.linked";
-
-/// What declares the person's machines as a setting, so Settings shows them and the person adds one
-/// there.
-pub(crate) fn linked() -> Result<Toolset, tend_wire::next::IdError> {
-    let linked = tend_sdk::SettingDecl {
-        id: SettingId::parse(LINKED)?,
-        label: "The machines this one links to, each by its name and the ssh host that reaches it".to_owned(),
-        default: serde_json::json!({}),
-        control: tend_sdk::Control::Json,
-    };
-    Ok(Toolset { id: tend_sdk::ToolsetId::parse("machines")?, tools: Vec::new(), settings: vec![linked], secrets: Vec::new() })
-}
-
-impl Linking {
-    /// Links each machine `settings` names that is not linked yet, and starts its daemon.
-    /// shortcut: a machine taken out of the setting stays linked until the daemon starts again.
-    fn link(&self, settings: &Settings, garden: &GardenId) {
-        let named = match settings.read::<BTreeMap<String, String>>(garden, &SettingId::from_static(LINKED)) {
-            Ok(named) => named,
-            Err(refusal) => return tracing::warn!(why = refusal.why, "Home's {LINKED} names no machine this daemon can link"),
-        };
-        let parsed = named.into_iter().filter_map(|(name, host)| match MachineId::parse(&name) {
-            Ok(m) => Some((m, host)),
-            Err(error) => {
-                tracing::warn!(%name, %error, "{LINKED} names a machine by a name that is not one");
-                None
-            }
-        });
-        let unlinked = parsed.filter(|(m, _)| !self.machines.is_linked(m));
-        for (m, host) in unlinked {
-            self.machines.add(m.clone(), (self.reach)(&m, &host, &self.credential));
-            let (machines, credential) = (self.machines.clone(), self.credential.clone());
-            tokio::spawn(async move {
-                if let Answer::Refused(refusal) = machines.start(&m, &credential).await {
-                    tracing::warn!(%m, why = refusal.why, "the linked machine's daemon did not start");
-                }
-            });
-        }
-    }
 }
 
 /// What every procedure is served from, once the revive serves it.
@@ -860,14 +813,22 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     );
     served.handle_on_host::<wire::Recall, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.recall(input).await });
     served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input) });
-    served.handle::<wire::Move, _, _>(&mut server, |c, input| async move { c.sessions.move_to(input).await });
-    served.handle::<wire::Await, _, _>(&mut server, |c, input| async move { c.sessions.awaited(input).await });
+    served.handle_on_host::<wire::Move, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.move_to(input).await });
+    served.handle_on_host::<wire::Await, _, _>(
+        &mut server,
+        |input| input.session.as_ref().map(|session| session.id.clone()).unwrap_or_default(),
+        |c, input| async move { c.sessions.awaited(input).await },
+    );
     served.handle_on_host::<wire::Abort, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.abort(input).await });
     served.handle_on_host::<wire::Delete, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.delete(input).await });
     served.handle_on_host::<wire::Rest, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.rest(input).await });
     served.handle_on_host::<wire::Revive, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.revive(input).await });
-    served.handle::<wire::Show, _, _>(&mut server, |c, input| async move { shown(&c.records, &input.id) });
-    served.handle::<SessionsHoldings, _, _>(&mut server, |c, input| async move { holdings(&c.records, &input.session) });
+    served.handle_on_host::<wire::Show, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { shown(&c.records, &input.id) });
+    served.handle_on_host::<SessionsHoldings, _, _>(
+        &mut server,
+        |input| input.session.to_string(),
+        |c, input| async move { holdings(&c.records, &input.session) },
+    );
     served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
         let (machines, automations) = (input.name == "machines", input.name == "automations");
         let configured = configure(&c.settings, input).await;
@@ -920,7 +881,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
             }
         },
     );
-    served.handle::<next::SessionsLanded, _, _>(&mut server, |c, input| async move { reads::landed(&c.records, &c.models, &input.session) });
+    served.handle_on_host::<next::SessionsLanded, _, _>(
+        &mut server,
+        |input| input.session.to_string(),
+        |c, input| async move { reads::landed(&c.records, &c.models, &input.session) },
+    );
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { c.gardens.as_ref().map(|gardens| gardens.list()).map_err(Clone::clone) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
@@ -942,7 +907,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     });
     served.handle::<next::TendiesPress, _, _>(&mut server, |c, input| async move { Ok(c.tendies.press(&input.tendy, &input.action).await) });
     served.handle::<next::TendiesStop, _, _>(&mut server, |c, input| async move { Ok(c.tendies.stop(&input.tendy).await) });
-    served.handle::<next::BoardsDrawn, _, _>(&mut server, |c, input| async move { Ok(reads::drawn(&c.boards, &input.board)) });
+    served.handle_on_host::<next::BoardsDrawn, _, _>(&mut server, reads::agent_of, |c, input| async move { Ok(reads::drawn(&c.boards, &input.board)) });
     served.handle::<next::BoardsPresence, _, _>(&mut server, |c, input| async move {
         Ok(c.boards.presence(&input.board).into_iter().map(|viewer| viewer.hand).collect())
     });
@@ -967,13 +932,21 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         |input| input.id.clone(),
         |c, input| async move { reads::read(&c.desk, &c.records, input).await },
     );
-    served.handle::<next::FilesWrite, _, _>(&mut server, |c, input| async move { reads::write(&c.desk, input).await });
+    served.handle_on_host::<next::FilesWrite, _, _>(
+        &mut server,
+        |input| input.session.to_string(),
+        |c, input| async move { reads::write(&c.desk, input).await },
+    );
     let revealed = served.clone();
     server.handle_as::<wire::Reveal>(move |caller: SessionId, input: SessionsRevealInput| {
         let revealed = revealed.clone();
         async move { reads::reveal(&revealed.ready().await?.desk, &caller, input).await }
     });
-    served.handle::<next::SessionsRevealed, _, _>(&mut server, |c, input| async move { Ok(reads::revealed(&c.desk, &input.session)) });
+    served.handle_on_host::<next::SessionsRevealed, _, _>(
+        &mut server,
+        |input| input.session.to_string(),
+        |c, input| async move { Ok(reads::revealed(&c.desk, &input.session)) },
+    );
     server.update_hold(RosterHolds(served.clone()));
     let judging = served.clone();
     server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
@@ -1061,7 +1034,7 @@ async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusa
 /// one that has ended is gone.
 /// shortcut: no session is spawned unlisted yet, so a live one answers at once, until a spawn's
 /// `unlisted` is kept.
-fn shown(records: &tend_sessions::Sessions, id: &str) -> Result<Empty, Refusal> {
+pub(crate) fn shown(records: &tend_sessions::Sessions, id: &str) -> Result<Empty, Refusal> {
     let gone = Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") };
     match records.find(&SessionRef::new(id)) {
         Some(_) => Ok(Empty {}),
@@ -1071,7 +1044,7 @@ fn shown(records: &tend_sessions::Sessions, id: &str) -> Result<Empty, Refusal> 
 }
 
 /// How many board fills and given files the record of `s`, live or ended, still holds.
-fn holdings(records: &tend_sessions::Sessions, s: &SessionId) -> Result<Holdings, Refusal> {
+pub(crate) fn holdings(records: &tend_sessions::Sessions, s: &SessionId) -> Result<Holdings, Refusal> {
     let view =
         records.get(&SessionRef::from(s)).ok_or_else(|| Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("no session {s}") })?;
     let count = |held: fn(&Holding) -> bool| u32::try_from(view.holdings.iter().filter(|holding| held(holding)).count()).unwrap_or(u32::MAX);

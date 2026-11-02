@@ -76,7 +76,13 @@ fn run(args: &Args) -> Result<(), String> {
         None => Install::for_home(Path::new(&world.env.var("HOME").ok_or("the daemon has no HOME to find its install in")?)),
     };
     match args.job {
-        Some(Job::Link { lane }) => return runtime.block_on(hand_over(&install, lane.into())),
+        Some(Job::Link { lane }) => {
+            let handed = runtime.block_on(hand_over(&install, lane.into()));
+            // The lane's stdin reader blocks until ssh closes its input; a lane the daemon let go of
+            // ends now, so the link sees it end.
+            runtime.shutdown_background();
+            return handed;
+        }
         Some(Job::Start) => return start(args.under.as_deref(), &install),
         None => {}
     }
@@ -107,14 +113,12 @@ async fn stopped() {
     }
 }
 
-/// The link's far command: says it is Tend, then carries this lane between ssh and the daemon.
+/// The link's far command: carries this lane between ssh and the daemon. P7's command already said
+/// it is Tend; a byte said here before the daemon answers would make a machine with no daemon
+/// serving look reached.
 async fn hand_over(install: &Install, lane: Lane) -> Result<(), String> {
-    use tokio::io::AsyncWriteExt;
-    let mut to = tokio::io::stdout();
-    to.write_all(tend_ssh_iap::READY).await.map_err(|error| error.to_string())?;
-    to.flush().await.map_err(|error| error.to_string())?;
     let at = link_socket(install);
-    tend_ssh_iap::hand_over(&at, lane, tokio::io::stdin(), to).await.map_err(|error| format!("{}: {error}", at.display()))
+    tend_ssh_iap::hand_over(&at, lane, tokio::io::stdin(), tokio::io::stdout()).await.map_err(|error| format!("{}: {error}", at.display()))
 }
 
 /// The `start` job: starts this binary on the same install apart from ssh (its own process group,

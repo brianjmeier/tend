@@ -300,7 +300,7 @@ async fn eight_concurrent_timeouts_send_one_probe() {
     let (answers, ()) = futures::join!(calls, timing);
 
     assert!(answers.iter().all(|a| matches!(a, Err(MachineFault { reason: MachineReason::Deadline, .. }))));
-    assert_eq!(*probes.lock().unwrap(), 1);
+    assert_eq!(*probes.lock().unwrap(), 2, "one ping as the link dialled, and one probe for the eight timeouts");
 }
 
 // traces: D10 keep "crosses the wire with machine id, reason and wait; the answer names that machine and the procedure"
@@ -335,11 +335,37 @@ async fn a_call_to_a_machine_the_link_cannot_reach_names_that_machine_never_the_
     assert!(words.contains("devbox") && words.contains("sessions.prompt") && !words.contains("daemon"), "{words}");
 }
 
+// traces: D10 keep "A lane the far end lets go of before it says anything is a dial that failed: the link is Down"
+#[tokio::test]
+async fn a_machine_whose_lanes_open_and_end_before_the_far_end_says_anything_is_down() {
+    let w = FakeWorld::new();
+    let pipe = FakePipe::default();
+    let mut ends = pipe.serve(&devbox());
+    // The machine answers ssh, but no daemon takes the lane: each one ends at once.
+    tokio::spawn(async move {
+        while let Some(end) = ends.next().await {
+            drop(end)
+        }
+    });
+    let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
+    let mut state = link.state();
+
+    state.wait_for(|s| matches!(s, LinkState::Down { .. })).await.unwrap();
+    let refused = link.request(&Hand::Tend, ask("echo", json!(1))).await.unwrap_err();
+    let opened = pipe.opened(&devbox()).len();
+    for _ in 0..1_000 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(refused.reason, MachineReason::Unreachable);
+    assert_eq!(pipe.opened(&devbox()).len(), opened, "the link redialled at once, without waiting");
+}
+
 #[tokio::test]
 async fn a_signed_out_machine_shows_signed_out_until_it_is_admitted_and_the_redial_connects() {
     let w = FakeWorld::new();
     let pipe = FakePipe::default();
-    let _ends = pipe.serve(&devbox());
+    let _serving = tokio::spawn(serve(pipe.serve(&devbox()), laptop(), Arc::new(Remote::new())));
     pipe.refuse(&devbox(), LinkFault::SignedOut);
     let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
     let mut state = link.state();

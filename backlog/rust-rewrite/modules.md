@@ -1157,13 +1157,14 @@ Settings board and band; sections for programs and fallback, ladders, models per
 Machines (link state, reload, restart, sync, sign in again), memory floor, updates (install, switch), the storage line and lifecycle timings.
 
 ```rust
-#[component] pub fn Machines(m: Vec<MachineView>) -> Element;
+#[component] pub fn Machines(m: Vec<MachineView>, linked: BTreeMap<String, String>) -> Element;   // `linked`: Home's `machines.linked`, which Add machine writes
 ```
 
 - `tend-app/src/catalog/settings/{machines,updates,storage}.rs` · depends on A3, A4, C1, C2 · old app slice 13
 - Owner: K3 · reviewed by K2, K9
 - Adapters and fakes: Fixture link states from C2.
 - Ports: `renderer/shell/machine-recovery.tsx:56`, `renderer/shell/ArchivePage.tsx:8` (replaced) · rows port-host-presses, port-memory, fix-settings (updates), rebuild-machine-away, rebuild-archive-page, fix-gcloud
+- Test: Add machine names a machine and the ssh host that reaches it and writes Home's `machines.linked` through the one settings write, keeping the machines already there; a name or host left empty is refused before sending, and the press is drawn only with the settings write bound.
 - Must not migrate: "Reconnecting" as the only link word (Rebuild 5)
 
 #### A22 `pairing` · core · M · wave 3
@@ -1610,6 +1611,7 @@ pub struct LinkCredential; impl LinkCredential { pub fn mint(w: &World) -> LinkC
 - Must keep: A forwarded call acts as the machine that sent it, never as the person: it reaches a verb as that machine's hand, and only what the person did on that machine, as that machine's daemon vouches over the authenticated link, counts as the person.
 - Must keep: A request dropped before its answer sends `Cancel { id }`, and the far end drops that call's run where it waits and answers it to no one; the link stays up (reports 182, 183).
 - Must keep: A request whose body is 256 KB or more travels on the bulk lane, on a channel of its own, so it never queues in front of the control lane's calls; the far end answers the bulk lane as it answers control (4f68906b5).
+- Must keep: A lane the far end lets go of before it says anything is a dial that failed: the link is Down and redials on its schedule. The link pings as it dials, and is Connected once the far end first answers, so ssh reaching a machine whose daemon is not serving never looks reached.
 - Test: A request timeout with the link answering leaves the machine connected, with no redial; an unanswered probe redials once; eight concurrent timeouts send one probe (UPK-227).
 - Must not migrate: KI-6: deadline-miss counters that retire the link; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222); a slow request marking the machine reconnecting (UPK-227)
 
@@ -1714,7 +1716,10 @@ pub async fn read_memory(w: &World) -> Result<MemoryReading, String>;   // this 
 - Test: A machine the person adds in Home's `machines.linked` is linked at once and its daemon started with the link's credential on its input.
 - Test: The person's spawn naming a linked machine starts there (`sessions.spawnOn`), one naming this machine starts here, and one naming a machine this one does not link to is refused naming it.
 - Test: The person's other session verbs on a linked machine's session run on that machine (`sessions.state`, `.abort`, `.delete`, `.rest`, `.revive`, `sessions.files.list` and `.files.read`), and once it has ended there it reads `Gone`.
-- Test: Two `tend-daemon` binaries link over P7's pipe (a stand-in `ssh` on one Mac): the person adds the far one in Home's settings, its link connects, and a session spawned there through Home shows on Home's board.
+- Test: Two `tend-daemon` binaries link over P7's pipe (a stand-in `ssh` on one Mac): the person adds the far one in Home's settings, its link connects, the far daemon is killed and Home starts it again, a session spawned there through Home shows on Home's board, and the machine taken out of the setting is unlinked.
+- Test: Changing or removing a machine in Home's `machines.linked` takes effect at once: one given another host is reached there, one taken out is unlinked.
+- Test: A linked machine whose link stays down has its daemon started again: when a start does not connect within a minute, and when a link that was up stays down past ten seconds; never once it is unlinked.
+- Test: The rest of a remote session's verbs run on its machine: `sessions.show`, `.move`, `.await`, `sessions.holdings`, `.landed`, `.revealed`, `files.write` and `boards.drawn` of its board.
 - Must not migrate: Setup sync and activation confirm that loop on a lost reply (Rebuild 5); the TS app's remote service name
 
 #### D17 `phone-gateway` · core · M · wave 2

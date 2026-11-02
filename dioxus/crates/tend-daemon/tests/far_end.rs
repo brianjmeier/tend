@@ -334,3 +334,93 @@ async fn a_machine_the_person_adds_in_settings_is_linked_at_once_and_its_daemon_
     assert_eq!((machine.as_str(), host.as_str()), ("devbox", "devbox-host"));
     assert!(started.contains(&format!("start <<'TEND'\n{line}\nTEND")), "the devbox's daemon was not started with the link's credential: {started}");
 }
+
+/// Home on a `reach` that hands every machine the one `pipe`, noting each host it reached for; the
+/// scripts the laptop ran there.
+async fn home_reaching(pipe: FakePipe) -> (Home, Arc<Mutex<Vec<String>>>, Arc<Mutex<Vec<String>>>) {
+    let (hosts, kept) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+    let noted = hosts.clone();
+    let reach = pipe.clone();
+    let h = home_on(move |parts, _| {
+        parts.reach = Arc::new(move |m: &MachineId, host: &str, _: &LinkCredential| {
+            noted.lock().unwrap().push(format!("{m}@{host}"));
+            Arc::new(reach.clone()) as Arc<dyn Pipe>
+        });
+    })
+    .await;
+    let ran = kept.clone();
+    pipe.shell(&MachineId::parse("laptop").unwrap(), move |script| {
+        ran.lock().unwrap().push(String::from_utf8_lossy(&script).into_owned());
+        Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }
+    });
+    (h, hosts, kept)
+}
+
+fn linked(machines: Value) -> StationsConfigureInput {
+    StationsConfigureInput { name: "machines".to_owned(), values: BTreeMap::from([("linked".to_owned(), machines)]) }
+}
+
+// traces: D16 test "Changing or removing a machine in Home's `machines.linked` takes effect at once"
+#[tokio::test]
+async fn a_machine_taken_out_of_the_setting_is_unlinked_at_once_and_one_given_another_host_is_reached_there() {
+    let (h, hosts, _) = home_reaching(FakePipe::default()).await;
+    let machines = async || h.person.call::<MachinesLinks>(&NoInput {}).await.unwrap().into_iter().map(|link| link.machine).collect::<Vec<_>>();
+
+    h.person.call::<stations::Configure>(&linked(json!({ "laptop": "old-host" }))).await.unwrap();
+    let first = machines().await;
+    h.person.call::<stations::Configure>(&linked(json!({ "laptop": "new-host" }))).await.unwrap();
+    let moved = machines().await;
+    h.person.call::<stations::Configure>(&linked(json!({}))).await.unwrap();
+    let left = machines().await;
+
+    assert_eq!((first, moved), (vec!["laptop".to_owned()], vec!["laptop".to_owned()]), "the machine the person named is not linked");
+    assert_eq!(*hosts.lock().unwrap(), ["laptop@old-host", "laptop@new-host"], "the machine given another host was not reached there");
+    assert!(left.is_empty(), "a machine taken out of the setting stayed linked: {left:?}");
+}
+
+// traces: D16 test "A linked machine whose link stays down has its daemon started again"
+#[tokio::test]
+async fn a_linked_machine_whose_daemon_is_not_serving_has_it_started_again_until_its_link_connects() {
+    let (h, _, scripts) = home_reaching(FakePipe::default()).await;
+    let starts = || scripts.lock().unwrap().iter().filter(|script| script.contains("tend-daemon\" start")).count();
+
+    h.person.call::<stations::Configure>(&linked(json!({ "laptop": "laptop" }))).await.unwrap();
+    eventually(async || (starts() == 1).then_some(())).await;
+    h.reached.fake.clock.advance(std::time::Duration::from_secs(61));
+    eventually(async || (starts() == 2).then_some(())).await;
+    h.person.call::<stations::Configure>(&linked(json!({}))).await.unwrap();
+    h.reached.fake.clock.advance(std::time::Duration::from_secs(61));
+    for _ in 0..1_000 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(starts(), 2, "a machine taken out of the setting was started again");
+}
+
+// traces: D16 test "The rest of a remote session's verbs run on its machine"
+#[tokio::test]
+async fn the_persons_show_move_await_holdings_landing_and_desk_write_on_a_devbox_session_run_on_the_devbox() {
+    use tend_wire::r#gen::types::{SessionsAwaitInput, SessionsAwaitInputSession, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsShowInput};
+    use tend_wire::next::{FileWrite, FilesWrite, SessionsHoldings, SessionsLanded};
+    let h = home().await;
+    let on = SpawnOn { machine: "devbox".to_owned(), spawn: serde_json::from_value(spawn("far")).unwrap() };
+    let id = h.person.call::<SessionsSpawnOn>(&on).await.unwrap().id;
+    let of = SessionOf { session: SessionId::parse(&id).unwrap() };
+    eventually(async || h.person.call::<SessionsState>(&of).await.ok()).await;
+
+    let shown = h.person.call::<wire::Show>(&SessionsShowInput { id: id.clone() }).await;
+    let moved = h.person.call::<wire::Move>(&SessionsMoveInput { id: id.clone(), station_id: "builder".to_owned() }).await;
+    let until = SessionsAwaitInputSession { id: id.clone(), until: SessionsAwaitInputSessionUntil::Alive };
+    let awaited = h.person.call::<wire::Await>(&SessionsAwaitInput { message: None, session: Some(until), timeout_ms: None }).await;
+    let holdings = h.person.call::<SessionsHoldings>(&tend_wire::next::HoldingsOf { session: of.session.clone() }).await;
+    let landed = h.person.call::<SessionsLanded>(&of).await;
+    let write = FileWrite { session: of.session.clone(), path: "notes.md".to_owned(), text: "hi".to_owned() };
+    let written = h.person.call::<FilesWrite>(&write).await;
+
+    assert!(shown.is_ok(), "Home did not show the devbox session: {shown:?}");
+    assert!(moved.is_ok(), "Home did not move the devbox session: {moved:?}");
+    assert!(awaited.is_ok(), "Home did not await the devbox session: {awaited:?}");
+    assert!(holdings.is_ok(), "Home did not read the devbox session's holdings: {holdings:?}");
+    assert!(landed.is_ok(), "Home did not read the devbox session's landing: {landed:?}");
+    assert!(format!("{written:?}").contains("works in no worktree"), "Home did not write on the devbox session's desk: {written:?}");
+}

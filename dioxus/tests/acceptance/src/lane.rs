@@ -118,13 +118,16 @@ pub fn handover_two_binaries() {
 const SSH: &str =
     "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift 2\ncd \"$TEND_FAR_HOME\" || exit 255\nHOME=\"$TEND_FAR_HOME\" exec /bin/sh -c \"$*\"\n";
 
-/// How many times the lane reads the far machine's link before it gives up on it connecting.
-const LINK_READS: usize = 100_000;
+/// How many times the lane reads the far machine's link, `LINK_EVERY` apart, before it gives up.
+const LINK_READS: usize = 1_800;
+const LINK_EVERY: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// Two daemon binaries on this Mac, Home on a temp install and the far machine in a temp home
 /// folder of its own that a stand-in `ssh` reaches: the person adds the far machine in Home's
 /// settings, Home starts its daemon and links to it, a session spawned there through Home shows on
-/// Home's board, and the far daemon stops once a daemon started there by hand takes over from it.
+/// Home's board. The far machine restarts (its daemon is killed): Home starts its daemon again and
+/// the link connects. Taken out of Home's settings, the machine is
+/// unlinked at once. The far daemon stops once a daemon started there by hand takes over from it.
 pub fn link_two_binaries() {
     use std::os::unix::fs::PermissionsExt;
     let made = |prefix: &str| tempfile::Builder::new().prefix(prefix).tempdir_in("/tmp").unwrap_or_else(|error| panic!("a folder for {prefix}: {error}"));
@@ -149,6 +152,15 @@ pub fn link_two_binaries() {
     runtime.block_on(async {
         steps::link(&person, "devbox", "devbox").await;
         connected(&person, "devbox").await;
+    });
+
+    // The far machine restarts: its daemon ends at once, and nothing starts it there.
+    let far_daemon = format!("{}/.local/share/dev.tend/current/tend-daemon --link-credential-on-stdin", far.path().display());
+    let killed = Command::new("pkill").arg("-KILL").arg("-f").arg(&far_daemon).status();
+    assert!(killed.is_ok_and(|status| status.success()), "no far daemon ran to restart");
+    runtime.block_on(async {
+        down(&person, "devbox").await;
+        connected(&person, "devbox").await;
         let s = steps::spawn_there(&person, "devbox", "far-worker").await;
         let mut board = person.board().await.unwrap_or_else(|error| panic!("Home's board: {error}"));
         let shown = loop {
@@ -158,6 +170,9 @@ pub fn link_two_binaries() {
             }
         };
         assert_eq!(shown, "devbox", "the session spawned on the far machine is not on Home's board as the far machine's");
+        steps::configure(&person, "machines", "linked", serde_json::json!({})).await;
+        let links = person.call::<tend_wire::next::MachinesLinks>(&tend_wire::r#gen::types::NoInput {}).await;
+        assert!(links.is_ok_and(|links| links.is_empty()), "the far machine taken out of Home's settings stayed linked");
     });
 
     home.terminate();
@@ -168,18 +183,34 @@ pub fn link_two_binaries() {
     taken.serving();
     taken.terminate();
     assert!(taken.exited(), "the far daemon taken over by hand did not exit cleanly when asked to stop");
+    let left = Command::new("pgrep").arg("-f").arg(&far_daemon).output().map(|out| out.stdout).unwrap_or_default();
+    let _ = Command::new("pkill").arg("-KILL").arg("-f").arg(&far_daemon).status();
+    assert!(left.is_empty(), "a far daemon Home started was left running once another took over from it");
 }
 
-/// Waits until Home's link to `machine` connects, asking Home again as soon as it answers.
+/// Waits until Home's link to `machine` connects.
 async fn connected(person: &Client, machine: &str) {
+    link_until(person, machine, |link| *link == tend_wire::next::LinkState::Connected).await;
+}
+
+/// Waits until Home's link to `machine` is down.
+async fn down(person: &Client, machine: &str) {
+    link_until(person, machine, |link| matches!(link, tend_wire::next::LinkState::Down { .. })).await;
+}
+
+/// Reads Home's link to `machine` every `LINK_EVERY` until it is as `wanted` says. Home starts a
+/// far daemon again only once its link has stayed down a while, so this one waits on time.
+async fn link_until(person: &Client, machine: &str, wanted: impl Fn(&tend_wire::next::LinkState) -> bool) {
+    let real = tend_world::World::real();
     let mut last = None;
     for _ in 0..LINK_READS {
         let links = person.call::<tend_wire::next::MachinesLinks>(&tend_wire::r#gen::types::NoInput {}).await;
         let link = links.ok().and_then(|links| links.into_iter().find(|link| link.machine == machine)).map(|link| link.link);
-        if link == Some(tend_wire::next::LinkState::Connected) {
+        if link.as_ref().is_some_and(&wanted) {
             return;
         }
         last = link;
+        real.timers.sleep_until(real.clock.now() + LINK_EVERY).await;
     }
-    panic!("Home's link to {machine} never connected: {last:?}");
+    panic!("Home's link to {machine} never became what the lane waits for: {last:?}");
 }

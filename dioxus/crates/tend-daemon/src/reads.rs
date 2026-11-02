@@ -23,7 +23,7 @@ use tend_wire::next::{
     Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
     TendyStart, WorkState,
 };
-use tend_wire::next::{PageBody, PageId, Refusal, RegionId, Subject, View};
+use tend_wire::next::{BoardOf, PageBody, PageId, Refusal, RegionId, Subject, View};
 use tend_world::MachineId;
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
@@ -119,6 +119,14 @@ fn unheld(records: &tend_sessions::Sessions, s: &SessionId) -> Refusal {
 }
 
 /// What fills each region of `board`, by its region.
+/// The session a board read is about, when it is an agent's board; none for any other board.
+pub(crate) fn agent_of(input: &BoardOf) -> String {
+    match &input.board {
+        Subject::Agent(session) => session.to_string(),
+        _ => String::new(),
+    }
+}
+
 pub(crate) fn drawn(boards: &tend_boards::Boards, board: &Subject) -> BTreeMap<RegionId, View> {
     boards.read(board).drawn.into_iter().map(|drawn| (drawn.region, drawn.view)).collect()
 }
