@@ -2056,20 +2056,46 @@ agent's `board.reply` shows on the thread as its own, and `comments.resolve` res
 `Data` against a real D2 server. No real turn was run: the live app needs a real agent to call
 `board.page`, which waits on a QA round.
 
+## Step R2: linked machines stay linked, the keeper is Home's (2026-11-02, agent E)
+
+- **Reconnect after a reboot (D10, R2).** P7's lane command prints the ready line before the far
+  command runs, so a machine whose daemon was gone still opened every lane, which ended at once:
+  the link flapped Connected forever and never read `Down`. D10 now pings as it dials and is
+  `Connected` only once the far end first answers; a lane let go before anything is heard is a
+  failed dial (Down, redial on schedule). The far command (`tend-daemon link`) no longer prints a
+  second ready line, and ends once the daemon lets go of its lane (`shutdown_background`: its
+  stdin reader held the process, and the lane, open until ssh closed it). R2's `linking.rs`
+  keeps each linked machine's daemon started: again when a start does not connect within a
+  minute, or a link that was up stays down past ten seconds.
+- **Live `machines.linked`.** Every settings write relinks: a machine given another host is
+  reached there, one taken out is unlinked (its keep-started task ends with it).
+- **The rest of a remote session's verbs** run on its host: `sessions.show`, `.move`, `.await`,
+  `sessions.holdings`, `.landed`, `.revealed`, `files.write`, `boards.drawn` (an agent's board).
+- **Add machine** in Settings › Machines writes `machines.linked` through the settings write.
+- **Linux build.** `mise exec -- cargo xtask linux` cross-builds `tend-daemon` and `tend-helper`
+  for `x86_64-unknown-linux-gnu` with cargo-zigbuild and zig (both in `mise.toml`), printing their
+  paths (`.cache/cargo/x86_64-unknown-linux-gnu/release/`). Stage them in the devbox's
+  `~/.local/share/dev.tend/current/`. Built here in 46 s; not run on a devbox.
+- **The keeper.** S19's `keeper()` is the agent scarf Home's `keeper` role is held in; D20 binds
+  R2's standing roles in Home, and Home is now the one garden (`tracer::parts`), so D24's and
+  Upkeep's hand-offs to the keeper resolve. A daemon started by another machine binds no keeper;
+  Home reads each linked machine's `tendies.list` every minute and hands new outages to its own.
+- **Lane proof.** `link_two_binaries` kills the far daemon (SIGKILL by its path), waits for `Down`,
+  then for Home to start it again and connect, spawns there, and unlinks it: about 30 s.
+
 ## Owed by R2
 
-- **The rest of a remote session's verbs.** `sessions.await`, `.move`, `.show`, `.landed`,
-  `.holdings`, `files.write`, `sessions.revealed` and `boards.drawn` run here only.
-- **Unlinking.** A machine taken out of `machines.linked`, or given another host, keeps its link
-  until Home starts again.
-- **A far machine that restarts.** Home starts the far daemon when it links the machine, so after
-  the devbox reboots its link stays `Down` until Home starts again or the person re-adds it.
+- **The keeper's cross-machine reach (00ef49d9b).** Reading any session's transcript, and
+  `reports.list` / `logs.groups` across machines for the keeper, are not ported: R2 serves
+  `logs.groups` for this machine only and no `reports.list`, and the keeper scarf picks only the
+  messages tools. Mail already reaches any session on any machine (D26 has no tree check).
+- **Upkeep per machine (160b08041).** S19 reads `reports/*.json` from `upkeep.root` on this
+  machine; it keeps no listing per machine and does not log an outage once.
 - **Every Home start restarts the far daemon** (a handover, so its sessions are revived), and a
-  second Home linking the same machine takes it over from the first, whose lanes stop proving.
-  D16's provisioned systemd unit, if one runs, is taken over the same way.
+  second Home linking the same machine takes it over from the first, whose lanes stop proving;
+  each Home then starts it again once its link stays down, so two Homes take turns. D16's
+  provisioned systemd unit, if one runs, is taken over the same way.
 - **The far daemon's environment** is ssh's non-login one: programs and zellij must be on the
   `PATH` a non-interactive ssh command gets there.
-- **Adding a machine in the app** is the JSON field under "machines" in Settings › Agents; the
-  Machines section lists links but has no Add press.
 - **Freshness.** A devbox session joins Home's roster on the devbox's next board move: mail sent to
   it before that frame lands is refused `Unknown`.
