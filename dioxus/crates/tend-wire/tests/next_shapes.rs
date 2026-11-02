@@ -11,10 +11,11 @@ use serde_json::{Value, json};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{self, Visit};
 use tend_wire::next::{
-    Answer, Answered, Ask, AskOption, Asker, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done, Face, Fill, Filter, Garden,
-    Hand, HoldLine, Landing, LandingReason, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, MemoryConfigure, MemoryFloor,
-    ModelChoice, ModelId, PageBody, PageId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting,
-    SettingId, SettingsList, SkillName, StorageLine, Subject, Template, TendyId, Until, View, WorkState, closest,
+    Answer, Answered, Answering, Ask, AskId, AskOption, Asker, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done, Face,
+    Fill, Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks,
+    Mark, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal, RefusalKind,
+    RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject, Template, TendyId,
+    Thread, ThreadId, Until, View, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -377,6 +378,153 @@ fn a_fill_names_no_session_and_one_saying_more_than_a_view_or_a_page_with_its_bo
         json!({ "view": { "kind": "prose", "markdown": "Ready" }, "page": { "page": "report", "body": { "markdown": "Ready" } } }),
     ] {
         assert!(serde_json::from_value::<Fill>(said.clone()).is_err(), "{said} decoded");
+    }
+}
+
+const CAUSE: &str = "The queue drops a refund it cannot read";
+
+/// A thread on `#cause` of quiet-heron's report, with a reply from that session and one from the
+/// person, pointed at with `mark`.
+fn thread_on_cause(mark: Option<Mark>) -> Thread {
+    let heron = SessionId::from_static("s-quiet-heron");
+    Thread {
+        id: ThreadId::from_static("t-1"),
+        session: heron.clone(),
+        page: PageId::from_static("report"),
+        element: "#cause".to_owned(),
+        quote: CAUSE.to_owned(),
+        body: "Why drop it?".to_owned(),
+        replies: vec![Reply { from: Hand::Session(heron), body: "Its amount is blank".to_owned() }, Reply { from: Hand::Person, body: "Hold it".to_owned() }],
+        resolved: false,
+        mark,
+    }
+}
+
+#[test]
+fn a_thread_travels_with_its_replies_and_its_mark_and_reads_back_as_it_was_kept() {
+    let point = |x, y| Point { x, y };
+    let marks = [
+        (json!(null), None),
+        (
+            json!({ "arrow": { "from": { "x": 0.0, "y": 12.5 }, "to": { "x": 96.0, "y": 4.0 } } }),
+            Some(Mark::Arrow { from: point(0.0, 12.5), to: point(96.0, 4.0) }),
+        ),
+        (
+            json!({ "line": { "from": { "x": 0.0, "y": 30.0 }, "to": { "x": 240.0, "y": 30.0 } } }),
+            Some(Mark::Line { from: point(0.0, 30.0), to: point(240.0, 30.0) }),
+        ),
+        (json!({ "ring": { "x": -4.0, "y": -4.0, "w": 248.5, "h": 40.0 } }), Some(Mark::Ring(Rect { x: -4.0, y: -4.0, w: 248.5, h: 40.0 }))),
+        (json!({ "path": [{ "x": 1.0, "y": 2.0 }, { "x": 3.5, "y": 2.25 }] }), Some(Mark::Path(vec![point(1.0, 2.0), point(3.5, 2.25)]))),
+    ];
+    for (mark, drawn) in marks {
+        let kept = json!({
+            "id": "t-1",
+            "session": "s-quiet-heron",
+            "page": "report",
+            "element": "#cause",
+            "quote": CAUSE,
+            "body": "Why drop it?",
+            "replies": [{ "from": { "session": "s-quiet-heron" }, "body": "Its amount is blank" }, { "from": "person", "body": "Hold it" }],
+            "resolved": false,
+            "mark": mark,
+        });
+        let thread = thread_on_cause(drawn);
+
+        assert_eq!(serde_json::to_value(&thread).unwrap(), kept);
+        assert_eq!(serde_json::from_value::<Thread>(kept).unwrap(), thread);
+    }
+}
+
+/// `kept` with `stray` made to it.
+fn strayed(kept: &Value, stray: fn(&mut Value)) -> Value {
+    let mut said = kept.clone();
+    stray(&mut said);
+    said
+}
+
+#[test]
+fn a_thread_or_its_mark_that_strays_from_its_shape_does_not_decode() {
+    let kept = serde_json::to_value(thread_on_cause(None)).unwrap();
+    for said in [
+        strayed(&kept, |t| t["state"] = json!("sent")),
+        strayed(&kept, |t| t["replies"][1]["at"] = json!("2026-01-05T09:00:00Z")),
+        strayed(&kept, |t| t["mark"] = json!({ "ring": { "x": 0.0, "y": 0.0, "w": 8.0, "h": 8.0 }, "path": [] })),
+        strayed(&kept, |t| t["mark"] = json!({ "arrow": { "from": { "x": 0.0, "y": 0.0 }, "to": { "x": 8.0, "y": 0.0 }, "head": "open" } })),
+        strayed(&kept, |t| t["mark"] = json!({ "arrow": { "from": { "x": 0.0, "y": 0.0, "z": 1.0 }, "to": { "x": 8.0, "y": 0.0 } } })),
+        strayed(&kept, |t| t["mark"] = json!({ "ring": { "x": 0.0, "y": 0.0, "w": 8.0, "h": 8.0, "r": 4.0 } })),
+        strayed(&kept, |t| t["mark"] = json!({ "ring": { "x": 0.0, "y": 0.0, "w": 8.0 } })),
+    ] {
+        assert!(serde_json::from_value::<Thread>(said.clone()).is_err(), "{said} decoded");
+    }
+}
+
+/// The comment the person wrote on `#cause`, ringed.
+fn comment_on_cause() -> (Value, NewComment) {
+    let ring = Rect { x: -4.0, y: -4.0, w: 248.5, h: 40.0 };
+    let written = json!({
+        "page": "report",
+        "element": "#cause",
+        "quote": CAUSE,
+        "body": "Hold it instead",
+        "mark": { "ring": { "x": -4.0, "y": -4.0, "w": 248.5, "h": 40.0 } },
+    });
+    let comment = NewComment {
+        page: PageId::from_static("report"),
+        element: "#cause".to_owned(),
+        quote: CAUSE.to_owned(),
+        body: "Hold it instead".to_owned(),
+        mark: Some(Mark::Ring(ring)),
+    };
+    (written, comment)
+}
+
+#[test]
+fn a_letter_carries_one_recipients_answers_or_its_comments_and_reads_back_as_it_was_sent() {
+    let heron = SessionId::from_static("s-quiet-heron");
+    let answering = |ask, values: &[&str]| Answering { ask: AskId::from_static(ask), values: values.iter().map(|value| (*value).to_owned()).collect() };
+    let (on_cause, cause) = comment_on_cause();
+    let on_step = json!({ "page": "report", "element": "[data-board-step=\"retry\"]", "quote": "Retry", "body": "Twice", "mark": null });
+    let step = NewComment {
+        page: PageId::from_static("report"),
+        element: "[data-board-step=\"retry\"]".to_owned(),
+        quote: "Retry".to_owned(),
+        body: "Twice".to_owned(),
+        mark: None,
+    };
+    let sent = [
+        (
+            json!({ "answers": {
+                "to": { "session": "s-quiet-heron" },
+                "answers": [{ "ask": "a-1", "values": ["Ship it"] }, { "ask": "a-2", "values": ["Tonight", "yes"] }],
+            } }),
+            Letter::Answers { to: Asker::Session(heron.clone()), answers: vec![answering("a-1", &["Ship it"]), answering("a-2", &["Tonight", "yes"])] },
+        ),
+        (
+            json!({ "answers": { "to": { "tendy": "lander" }, "answers": [{ "ask": "a-3", "values": ["Hold the stack"] }] } }),
+            Letter::Answers { to: Asker::Tendy(TendyId::from_static("lander")), answers: vec![answering("a-3", &["Hold the stack"])] },
+        ),
+        (json!({ "comments": { "to": "s-quiet-heron", "comments": [on_cause, on_step] } }), Letter::Comments { to: heron, comments: vec![cause, step] }),
+    ];
+    for (written, letter) in sent {
+        assert_eq!(serde_json::to_value(&letter).unwrap(), written);
+        assert_eq!(serde_json::from_value::<Letter>(written).unwrap(), letter);
+    }
+}
+
+#[test]
+fn a_letter_names_only_its_recipient_and_what_it_carries_and_comments_go_only_to_a_session() {
+    let (on_cause, _) = comment_on_cause();
+    let answers = json!({ "to": { "session": "s-quiet-heron" }, "answers": [{ "ask": "a-1", "values": ["Ship it"] }] });
+    let comments = json!({ "to": "s-quiet-heron", "comments": [on_cause] });
+    for said in [
+        json!({ "comments": strayed(&comments, |c| c["comments"][0]["id"] = json!(3)) }),
+        json!({ "comments": strayed(&comments, |c| c["comments"][0]["to"] = json!("s-quiet-heron")) }),
+        json!({ "comments": strayed(&comments, |c| c["board"] = json!("report")) }),
+        json!({ "comments": strayed(&comments, |c| c["to"] = json!({ "tendy": "lander" })) }),
+        json!({ "answers": strayed(&answers, |a| a["answers"][0]["from"] = json!({ "session": "s-quiet-heron" })) }),
+        json!({ "answers": answers, "comments": comments }),
+    ] {
+        assert!(serde_json::from_value::<Letter>(said.clone()).is_err(), "{said} decoded");
     }
 }
 

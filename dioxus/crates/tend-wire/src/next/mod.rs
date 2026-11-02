@@ -4,6 +4,7 @@
 
 pub mod answer;
 pub mod ask;
+pub mod comment;
 pub mod garden;
 pub mod ids;
 pub mod landing;
@@ -14,6 +15,7 @@ pub mod view;
 
 pub use answer::{Answer, Condition, Done, Hand, MachineFault, MachineReason, Refusal, RefusalKind, RefusalRecord, RefusedKind, closest};
 pub use ask::{Answered, AnsweredBy, Ask, AskOption, Asker, Question, Wait, Whole};
+pub use comment::{Answering, Letter, Mark, NewComment, Point, Rect, Reply, Thread};
 pub use garden::{CodeTendy, Garden, ScarfInfo, Skill, TendyState};
 pub use ids::{
     ActionId, AskId, BoardId, CheckId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId, SkillName,
