@@ -1,0 +1,75 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use futures::executor::block_on;
+use serde_json::{Value, json};
+use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::{Answer, Cx, Hand, PageBody, PageId, RefusalKind, RegionId, ScarfId, SessionId, ThreadId, ToolId};
+
+fn garden() -> Garden {
+    Garden::new(vec![tool_board::toolset()], vec![fixture::scarf("builder", &["board.page", "board.reply", "board.resolve"], Vec::new())])
+}
+
+fn agent(garden: &Garden) -> Cx {
+    garden.wear_as(&ScarfId::from_static("builder"), Hand::Session(SessionId::from_static("s-pager"))).unwrap()
+}
+
+fn call(cx: &Cx, tool: &str, input: Value) -> Answer {
+    block_on(cx.call(&ToolId::parse(tool).unwrap(), input))
+}
+
+fn refused_as(answer: &Answer) -> Option<&RefusalKind> {
+    match answer {
+        Answer::Refused(refusal) => Some(&refusal.kind),
+        Answer::Done(_) | Answer::Queued(_) => None,
+    }
+}
+
+// traces: T16 keep "A page, a reply and a resolve go through `Cx::page`, `Cx::reply` and `Cx::resolve` as the calling session"
+#[test]
+fn a_page_a_reply_and_a_resolve_go_through_cx_as_the_calling_session() {
+    let garden = garden();
+    let cx = agent(&garden);
+
+    let drawn = call(&cx, "board.page", json!({ "region": "card", "page": "report", "html": "<p id=\"total\">42</p>" }));
+    let replied = call(&cx, "board.reply", json!({ "thread": "t-1", "body": "net, yes" }));
+    let resolved = call(&cx, "board.resolve", json!({ "thread": "t-1" }));
+
+    assert!(matches!(drawn, Answer::Done(_)), "{drawn:?}");
+    assert!(matches!(replied, Answer::Done(_)), "{replied:?}");
+    assert!(matches!(resolved, Answer::Done(_)), "{resolved:?}");
+    let record = garden.record();
+    let by = Hand::Session(SessionId::from_static("s-pager"));
+    assert_eq!(
+        record.pages,
+        [(by.clone(), RegionId::parse("card").unwrap(), PageId::parse("report").unwrap(), PageBody::Html("<p id=\"total\">42</p>".to_owned()))]
+    );
+    let thread = ThreadId::parse("t-1").unwrap();
+    assert_eq!(record.comments, [(by.clone(), thread.clone(), Some("net, yes".to_owned())), (by, thread, None)]);
+}
+
+// traces: T16 not "Shape ops"
+#[test]
+fn a_page_carrying_shape_ops_is_refused_and_draws_nothing() {
+    let garden = garden();
+    let cx = agent(&garden);
+
+    let shapes = json!({ "region": "card", "page": "report", "html": "<p>a</p>", "ops": [{ "op": "add", "shape": { "id": "box", "kind": "rect" } }] });
+    let drawn = call(&cx, "board.page", shapes);
+
+    assert_eq!(refused_as(&drawn), Some(&RefusalKind::Invalid));
+    assert!(garden.record().pages.is_empty());
+}
+
+// traces: T16 keep "A page is written as html or as markdown, exactly one"
+#[test]
+fn a_page_written_as_both_or_neither_is_refused_and_draws_nothing() {
+    let garden = garden();
+    let cx = agent(&garden);
+
+    let both = call(&cx, "board.page", json!({ "region": "card", "page": "report", "html": "<p>a</p>", "markdown": "a" }));
+    let neither = call(&cx, "board.page", json!({ "region": "card", "page": "report" }));
+
+    assert_eq!(refused_as(&both), Some(&RefusalKind::Invalid));
+    assert_eq!(refused_as(&neither), Some(&RefusalKind::Invalid));
+    assert!(garden.record().pages.is_empty());
+}

@@ -461,6 +461,7 @@ flowchart LR
 | T13 | `push` | Tool | S | 1 | C5 |
 | T14 | `overseer` | Tool | M | 1 | C5 |
 | T15 | `messages` | Tool | S | 2 | C5 |
+| T16 | `board` | Tool | S | 4 | C5 |
 | S2 | `plan` | Scarf | S | 2 | C5, T6, T7 |
 | S3 | `github` | Scarf | M | 3 | C5, T2, T3 |
 | S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T5, T6 |
@@ -2249,6 +2250,23 @@ pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, bo
 - Must keep: An agent's mail and ask go through `Cx::mail` and `Cx::ask` as the calling session; mail to no session is refused as the mail owner refuses it, and an ask is the caller's own, whatever its input names, and waits on the person.
 - Must keep: `messages.withdraw` closes the caller's own ask, or another session's that went stale or was answered elsewhere, through `Cx::close`, its `answeredElsewhere` told to the asker in the caller's words (4ecaf956b, UPK-288).
 
+
+#### T16 `board` · tool · S · wave 4
+
+An agent's own board, which every agent scarf but the spec writer picks: `board.page` fills a region of its board with a page it wrote (HTML or markdown), which the person comments on by its elements, and `board.reply` and `board.resolve` answer those comments on their threads, by the thread ids the comments' message names. Each goes through `Cx` as the calling session, so D21 fills the page and D31 keeps the thread, as they decide any tool's call.
+
+```rust
+pub fn toolset() -> Toolset;   // toolset board; tools board.page { region, page, html? | markdown? }, board.reply { thread, body }, board.resolve { thread }
+```
+
+- `tools/board` · depends on C5
+- Owner: integrator (agent H, unwired audit 2026-11-02) · reviewed by K11
+- Used by: S8 `builder`, S9 `reviewer`, S10 `scout`, S18 `safety-reviewer`, S20 `home`
+- Adapters and fakes: `tend_sdk::testing::Garden`.
+- Ports: `board.patch` (pages only) and `board.comments.reply`/`.resolve` (`D/sessions/board-comments.ts`): the TS agent's own board tools
+- Must keep: A page, a reply and a resolve go through `Cx::page`, `Cx::reply` and `Cx::resolve` as the calling session
+- Must keep: A page is written as html or as markdown, exactly one
+- Must not migrate: Shape ops (`board.patch`'s shapes, arrows and links): a board region holds a page or a catalog view, whole
 ### Scarves
 
 A scarf is a pick of tools plus its rules. It depends on `tend-sdk` and any tool crate, never on another scarf.

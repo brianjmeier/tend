@@ -136,6 +136,7 @@ unblock = { path = "tools/unblock" }
 # A member that needs the real machine names `features = ["real"]`; only roots, adapter tests and a core
 # crate's tests on the adapter of a port it uses do.
 tend-world = { path = "crates/tend-world", default-features = false }
+tool-board = { path = "tools/board" }
 tool-databases = { path = "tools/databases" }
 tool-hours = { path = "tools/hours" }
 tool-messages = { path = "tools/messages" }

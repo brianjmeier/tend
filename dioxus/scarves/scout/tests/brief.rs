@@ -78,7 +78,7 @@ fn a_judgment_brief_naming_a_write_is_refused_before_the_scout_starts() {
 }
 
 #[test]
-fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_and_an_agents_messages_alone() {
+fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_and_an_agents_messages_and_board_alone() {
     let picked: Vec<String> = scarf_scout::scarf().tools.iter().map(ToString::to_string).collect();
 
     assert_eq!(
@@ -94,7 +94,10 @@ fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_and_an_agents_mes
             "tickets.file",
             "messages.mail",
             "messages.ask",
-            "messages.withdraw"
+            "messages.withdraw",
+            "board.page",
+            "board.reply",
+            "board.resolve"
         ]
     );
 }
