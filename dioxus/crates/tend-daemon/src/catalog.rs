@@ -20,9 +20,8 @@ pub fn toolsets() -> Vec<Toolset> {
     ]
 }
 
-/// shortcut: the safety gate (S17) is not listed, so the tracer's allow-all scarf still answers
-/// judge events, until the runtime reads the person's settings (D13): before then S17 cannot find
-/// its shared rules file and fails every gated call closed.
+/// The Safety gate (S17) is not listed: one scarf answers judge events, so `tracer::safety` puts it
+/// in place of the tracer's allow-all for the binary, while C9's harness keeps its own judge.
 pub fn scarves() -> Vec<Scarf> {
     vec![
         scarf_builder::scarf(),

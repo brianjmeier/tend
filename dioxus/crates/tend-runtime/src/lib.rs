@@ -20,6 +20,7 @@ use tend_repo::Repo;
 use tend_sdk::world::World;
 use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, Refusal, RefusalKind, RuleId, ScarfId, SessionLookup, ToolId, Verbs, Words};
 
+pub use host::Chosen;
 pub use runs::RunId;
 pub use tables::{RuleTable, ToolTable};
 
@@ -110,5 +111,11 @@ impl Runtime {
 
     pub fn checker(&self) -> Arc<dyn Checker> {
         Arc::new(checker::RuntimeChecker(self.inner.clone()))
+    }
+
+    /// Reads every setting through `chosen`, the person's settings (D13), from now on; before it,
+    /// each reads its declared default. Handed over once: a second hand-over is ignored.
+    pub fn read_settings(&self, chosen: Chosen) {
+        let _ = self.inner.chosen.set(chosen);
     }
 }

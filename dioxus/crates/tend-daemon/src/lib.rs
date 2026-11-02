@@ -63,8 +63,8 @@ use tend_registry::{Clash, Registry};
 use tend_repo::{Remote, Repo};
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::{
-    Answer, Caller, Checker, Done, GatedCall, Hand, McpTools, MonitorId, MonitorSpec, RegionId, Roster, Scarf, SessionId, SessionLookup, SessionRef, SettingId,
-    ToolId, ToolListing, Toolset, Verb, Verbs, Verdict, View,
+    Answer, Caller, Checker, Done, GatedCall, Hand, Judgment, McpTools, MonitorId, MonitorSpec, RegionId, Roster, Scarf, SessionId, SessionLookup, SessionRef,
+    SettingId, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict, View,
 };
 use tend_serve::{BuildId, ServeFault, Server, Snapshot, Speakers, UpdateHolds};
 use tend_sessions::Holding;
@@ -77,7 +77,8 @@ use tend_turns::Conversations;
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::{
     DevicesRevokeInput, Empty, FilesGiveInput, GatewayConfigureInput, GiveReceipt, LogGroupKind, LogSubject, LogsGroupsAnswer, LogsGroupsAnswerHostsItem,
-    MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, SessionsRevealInput, SpawnAnswer, StationsConfigureInput,
+    MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict, SessionsRevealInput, SpawnAnswer,
+    StationsConfigureInput,
 };
 use tend_wire::r#gen::{devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
 use tend_wire::next::{
@@ -648,6 +649,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports);
     let asked = runtime.checker();
     checker.0.get_or_init(|| Arc::downgrade(&asked));
+    let chosen = settings.clone();
+    runtime.read_settings(Arc::new(move |garden: &GardenId, id: &SettingId| chosen.value(garden, id)));
     let isolate = Arc::new(Isolate::new(w.clone(), records.clone()));
     let wearing = runtime.clone();
     let wear: tend_workflows::Wear = Arc::new(move |caller: &Caller| wearing.wear(caller));
@@ -871,8 +874,14 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     });
     served.handle::<next::SessionsRevealed, _, _>(&mut server, |c, input| async move { Ok(reads::revealed(&c.desk, &input.session)) });
     server.update_hold(RosterHolds(served.clone()));
-    server.handle_as::<permissions::Judge>(|_, _| {
-        futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
+    let judging = served.clone();
+    server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
+        let judging = judging.clone();
+        async move {
+            let c = judging.ready().await?;
+            let call = c.sessions.own_call(&caller, &input.door, &input.tool, input.input, input.cwd.as_deref())?;
+            Ok(judged(c.gate.judge(call).await))
+        }
     });
     // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
     // pairs and lists phones but no phone reaches `door`.
@@ -1165,6 +1174,22 @@ pub(crate) fn unwired(what: &str) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why: format!("not wired yet: {what}") }
 }
 
+/// The gate's judgment of a program's own call, as its hook answers the program: `text` is what
+/// the agent reads. Tend stops the turn itself at the refusal limit, so the hook never does.
+fn judged(judgment: Judgment) -> ProgramJudgment {
+    let (verdict, reason, text) = match judgment {
+        Judgment::Verdict(Verdict::Allow { reason, .. }) => (ProgramJudgmentVerdict::Allowed, reason.clone(), reason),
+        Judgment::Verdict(Verdict::Refuse { reason, .. }) => {
+            (ProgramJudgmentVerdict::Refused, reason.clone(), format!("Tend's Safety gate refused this call: {reason}"))
+        }
+        Judgment::Verdict(Verdict::Unavailable { why }) => {
+            (ProgramJudgmentVerdict::Unavailable, why.clone(), format!("Tend could not judge this call, so it did not run: {why}"))
+        }
+        Judgment::Pending { why } => (ProgramJudgmentVerdict::Pending, why.clone(), why),
+    };
+    ProgramJudgment { verdict, reason, text, stops_turn: false }
+}
+
 /// D3's checker, which D28 asks. The gate is built before the runtime it judges for, so the
 /// runtime's checker is set once the runtime is, and held weakly: the runtime holds the gate.
 #[derive(Default)]
@@ -1378,6 +1403,7 @@ impl Verbs for ComposedVerbs {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+    use serde_json::json;
     use tend_programs::{Capabilities, FakeProgram};
     use tend_repo::FakeRepo;
     use tend_terminal::FakeTerminal;
@@ -1526,6 +1552,96 @@ mod tests {
         assert_eq!(launched[1].folder, launched[0].folder, "relaunched outside its launch folder");
         assert!(matches!(launched[1].resume, Some(tend_programs::Resume::Continue(_))), "the boot started another conversation: {:?}", launched[1].resume);
         drop(second);
+    }
+
+    /// A fake program whose port reads `Bash` as its command and `Write` as an edit of its path.
+    struct Reading(FakeProgram);
+
+    impl Program for Reading {
+        fn name(&self) -> tend_programs::ProgramName {
+            self.0.name()
+        }
+
+        fn can(&self) -> Capabilities {
+            self.0.can()
+        }
+
+        fn launch(&self, plan: tend_programs::LaunchPlan) -> BoxFuture<'_, Result<Box<dyn tend_programs::Running>, tend_programs::LaunchRefusal>> {
+            self.0.launch(plan)
+        }
+
+        fn translate(&self, message: &str) -> Vec<tend_programs::ProgramEvent> {
+            self.0.translate(message)
+        }
+
+        fn own_call(&self, tool: &str, input: &Value) -> Option<tend_programs::calls::OwnCall> {
+            use tend_programs::calls::{CallKind, Reading as Read, read};
+            Some(read(
+                &[("Bash", Read::Shell { field: "command" }), ("Write", Read::Call { kind: CallKind::Edit, field: "file_path", absent: None })],
+                tool,
+                input,
+            ))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_programs_own_call_from_its_hook_is_judged_by_the_safety_gate_on_the_persons_rules_as_its_session() {
+        let dir = folder();
+        let fake = World::fake();
+        fake.env.set("HOME", "/home/person");
+        let rules = json!({ "bash": { "allow": ["ls*"] }, "tend": { "edit": { "allow": ["{cwd}/*"], "denyAbsolute": ["*/.env"] } } });
+        fake.world.files.write_atomic(Path::new("/home/person/permissions.json"), tend_world::Bytes::from(rules.to_string())).await.unwrap();
+        let install = Install::under(dir.path());
+        let program = Arc::new(Reading(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone())));
+        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
+        let parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
+        let daemon = compose(fake.world.clone(), install.clone(), tracer::safety(parts)).await.unwrap();
+        let app = String::from_utf8(fake.world.files.read(&app_credential(&install)).await.unwrap().to_vec()).unwrap();
+        let person = tend_client::Client::for_app(install.socket.clone(), &app).unwrap();
+        let rules_file =
+            StationsConfigureInput { name: "safety".to_owned(), values: BTreeMap::from([("rulesFile".to_owned(), json!("/home/person/permissions.json"))]) };
+        person.call::<stations::Configure>(&rules_file).await.unwrap();
+        let conversation = tend_wire::r#gen::types::SessionsSpawnInputConversation {
+            prompt: None,
+            program: Some("claude-code".to_owned()),
+            cwd: Some("/work".to_owned()),
+            env: None,
+            skills: None,
+            model: None,
+            thinking_level: None,
+            account: None,
+            keep_alive: true,
+        };
+        let input = tend_wire::r#gen::types::SessionsSpawnInput {
+            station_id: "builder".to_owned(),
+            display_name: "writer".to_owned(),
+            subtitle: None,
+            refs: None,
+            launch: None,
+            conversation: Some(conversation),
+            resting: None,
+            link: None,
+            parent: None,
+            unlisted: None,
+        };
+        person.call::<wire::Spawn>(&input).await.unwrap();
+        let credential = program.0.launches()[0].mcp.env["TEND_SESSION_TOKEN"].clone();
+        let session = tend_client::Client::for_session(install.socket.clone(), &credential).unwrap();
+        let judge = |tool: &str, input: Value| {
+            let input = PermissionsJudgeInput { door: "claude-code".to_owned(), tool: tool.to_owned(), input, cwd: Some("/work".to_owned()) };
+            let session = &session;
+            async move { session.call::<permissions::Judge>(&input).await.unwrap() }
+        };
+
+        let listed = judge("Bash", json!({ "command": "ls -la" })).await;
+        let other_door = session
+            .call::<permissions::Judge>(&PermissionsJudgeInput { door: "pi".to_owned(), tool: "bash".to_owned(), input: json!({ "command": "ls" }), cwd: None })
+            .await;
+
+        assert_eq!((listed.verdict, listed.reason), (ProgramJudgmentVerdict::Allowed, "Matched ls*".to_owned()));
+        assert!(other_door.is_err(), "a hook spoke for a program the session does not run: {other_door:?}");
+        drop(daemon);
     }
 
     /// R2's verbs over the sessions it holds, on the fake world.

@@ -8,6 +8,7 @@
 //! scenarios every port records from a run of the real program, and `FakeProgram`,
 //! `FakeTurnEvents` are the fakes.
 
+pub mod calls;
 pub mod contract;
 mod fake;
 mod guidance;
@@ -48,6 +49,11 @@ pub trait Program: Send + Sync {
     /// What one message of the program's traffic says, as semantic events: the same whatever came
     /// before it and however often it comes, naming items only as the message does.
     fn translate(&self, message: &str) -> Vec<ProgramEvent>;
+    /// How one of the program's own calls, as its hook names it, reads for the gate; `None` for a
+    /// program whose calls this port does not read, which its hook then cannot ask about.
+    fn own_call(&self, _tool: &str, _input: &serde_json::Value) -> Option<calls::OwnCall> {
+        None
+    }
 }
 
 /// What a program can do, as spike 7 found it per program. A port sends its program no request

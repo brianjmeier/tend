@@ -4,7 +4,7 @@
 //! gets; this file goes once a card gives the launch plan to a module.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -12,10 +12,11 @@ use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_boot::{CONTINUE, Relaunch};
+use tend_programs::calls::OwnCall;
 use tend_programs::{
     Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents,
 };
-use tend_sdk::{Answer, Brief, Caller, Said, SessionLookup, SessionRef, Told, Words};
+use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
 use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec, Spawned};
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
@@ -42,9 +43,32 @@ pub(crate) fn invalid(why: impl Into<String>) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why: why.into() }
 }
 
+/// `read`, a call of `tool` with `input`, as the session makes it in its folder: the hook's own
+/// `cwd` when it lies inside the folder the session was `launched` in, else that one. A relative
+/// path the hook names from outside it lands nowhere the rules can read, so it is unread.
+fn gated_in(read: OwnCall, tool: &str, input: Value, cwd: Option<&str>, launched: PathBuf) -> Gated {
+    let inside = cwd.map(PathBuf::from).filter(|cwd| cwd.starts_with(&launched) && !cwd.components().any(|part| part == Component::ParentDir));
+    let moved = cwd.is_some() && inside.is_none();
+    let cwd = inside.unwrap_or(launched);
+    match read {
+        OwnCall::Command(line) => Gated::Command { line, cwd },
+        OwnCall::Tool { kind, subject } => {
+            let path = matches!(kind, CallKind::Edit | CallKind::Read);
+            let subject = subject.filter(|subject| !(moved && path && !subject.starts_with(['/', '~'])));
+            Gated::Program { tool: tool.to_owned(), input, kind, subject, cwd }
+        }
+    }
+}
+
+fn gone(id: &SessionId) -> Refusal {
+    Refusal { kind: RefusalKind::Gone, why: format!("{id} does not run here") }
+}
+
 struct Live {
     name: String,
-    program: ProgramName,
+    program: Arc<dyn Program>,
+    /// The folder it was launched to work in.
+    cwd: PathBuf,
     credential: String,
     turns: Turns,
     working: bool,
@@ -117,6 +141,20 @@ impl Sessions {
         }
         let entry = self.records.find(&SessionRef::from(id))?;
         Some(Caller { who: Hand::Session(id.clone()), scarf: entry.scarf, garden: entry.garden })
+    }
+
+    /// A call the session's program is about to make, as its hook at `door` names it, read by that
+    /// program's port into the call the gate judges (`gated_in`).
+    pub(crate) fn own_call(&self, id: &SessionId, door: &str, tool: &str, input: Value, cwd: Option<&str>) -> Result<GatedCall, Refusal> {
+        let (program, launched) = lock(&self.live).get(id).map(|live| (live.program.clone(), live.cwd.clone())).ok_or_else(|| gone(id))?;
+        if program.name().as_str() != door {
+            return Err(invalid(format!("{id} runs {}, so its hook does not speak as {door}", program.name())));
+        }
+        let read = program.own_call(tool, &input).ok_or_else(|| invalid(format!("Tend cannot read the calls of {door}")))?;
+        let gated = gated_in(read, tool, input, cwd, launched);
+        let caller = self.caller(id).ok_or_else(|| gone(id))?;
+        let check = CheckId::parse(self.world.ids.mint().as_str()).map_err(|error| invalid(error.to_string()))?;
+        Ok(GatedCall { check, caller, gated, at: self.world.clock.wall() })
     }
 
     /// The scarf a station names, when an agent can wear it.
@@ -339,9 +377,12 @@ impl Sessions {
                 own
             }
         };
-        let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd, view.skills, view.route, view.launch) };
+        let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
         let running = program.launch(plan).await?;
-        Ok(self.run(view.id, name, program.name(), credential, running).await)
+        let turns = self.conversations.start(view.id.clone(), running).await;
+        lock(&self.live).insert(view.id, Live { name, program, cwd, credential, turns: turns.clone(), working: false });
+        self.publish();
+        Ok(turns)
     }
 
     fn plan(&self, credential: &str, program: &dyn Program, cwd: PathBuf, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
@@ -355,13 +396,6 @@ impl Sessions {
             Hook { command, args, env }
         });
         LaunchPlan { cwd, folder, guidance: Guidance::tend(), skills, route, mcp, hook, resume: None }
-    }
-
-    async fn run(&self, id: SessionId, name: String, program: ProgramName, credential: String, running: Box<dyn Running>) -> Turns {
-        let turns = self.conversations.start(id.clone(), running).await;
-        lock(&self.live).insert(id, Live { name, program, credential, turns: turns.clone(), working: false });
-        self.publish();
-        turns
     }
 
     /// Lets an ended session's conversation and credential go.
@@ -439,7 +473,7 @@ impl Sessions {
                 json!({
                     "id": id, "callsign": live.name, "displayName": live.name, "subtitle": null, "alive": true,
                     "machine": self.machine.to_string(),
-                    "conversation": { "status": if live.working { "running" } else { "idle" }, "revision": 0, "epoch": 0, "program": live.program, "statusLine": null, "question": null },
+                    "conversation": { "status": if live.working { "running" } else { "idle" }, "revision": 0, "epoch": 0, "program": live.program.name(), "statusLine": null, "question": null },
                 })
             })
             .collect();
@@ -583,6 +617,25 @@ mod tests {
     use tend_world::{FakeWorld, Script};
 
     use tend_repo::Remote;
+
+    #[test]
+    fn a_relative_path_the_hook_names_from_outside_the_sessions_folder_is_unread() {
+        let launched = PathBuf::from("/work");
+        let write = |subject: &str| OwnCall::Tool { kind: CallKind::Edit, subject: Some(subject.to_owned()) };
+        let subject = |gated: Gated| match gated {
+            Gated::Program { subject, cwd, .. } => (subject, cwd),
+            other => panic!("{other:?}"),
+        };
+        let at = |read, cwd| subject(gated_in(read, "Write", Value::Null, cwd, launched.clone()));
+
+        assert_eq!(at(write("a.txt"), Some("/work/src")), (Some("a.txt".to_owned()), PathBuf::from("/work/src")));
+        assert_eq!(at(write("a.txt"), None), (Some("a.txt".to_owned()), launched.clone()));
+        assert_eq!(at(write("a.txt"), Some("/elsewhere")), (None, launched.clone()));
+        assert_eq!(at(write("a.txt"), Some("/work/../elsewhere")), (None, launched.clone()));
+        assert_eq!(at(write("/work/a.txt"), Some("/elsewhere")), (Some("/work/a.txt".to_owned()), launched.clone()));
+        let other = OwnCall::Tool { kind: CallKind::Other, subject: Some("Task {}".to_owned()) };
+        assert_eq!(at(other, Some("/elsewhere")), (Some("Task {}".to_owned()), launched.clone()));
+    }
     use tend_sessions::Holding;
     use tend_settings::Settings;
     use tend_wire::next::SettingId;

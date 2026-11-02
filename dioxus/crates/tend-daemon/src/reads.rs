@@ -145,6 +145,7 @@ pub(crate) fn refusals(gate: &Gate) -> Vec<RefusalRecord> {
         let (kind, subject) = match check.gated {
             Gated::Command { line, .. } => (RefusedKind::Command, line),
             Gated::Tool { tool, .. } => (RefusedKind::Tool, tool.to_string()),
+            Gated::Program { tool, subject, .. } => (RefusedKind::Tool, subject.map_or_else(|| tool.clone(), |subject| format!("{tool} {subject}"))),
         };
         Some(RefusalRecord {
             check: check.id,

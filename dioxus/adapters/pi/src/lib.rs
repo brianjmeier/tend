@@ -12,6 +12,7 @@ mod translate;
 use std::path::PathBuf;
 
 use futures::FutureExt;
+use tend_programs::calls::{self, CallKind, OwnCall, Reading};
 use tend_programs::home;
 use tend_programs::{
     BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, ResumeToken, Running, Skill, World,
@@ -101,7 +102,22 @@ impl Program for Pi {
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {
         translate::translate(message)
     }
+
+    fn own_call(&self, tool: &str, input: &serde_json::Value) -> Option<OwnCall> {
+        Some(calls::read(CALLS, tool, input))
+    }
 }
+
+/// How Pi's own tools read for the gate, as its extension names them.
+const CALLS: &[(&str, Reading)] = &[
+    ("bash", Reading::Shell { field: "command" }),
+    ("edit", Reading::Call { kind: CallKind::Edit, field: "path", absent: None }),
+    ("write", Reading::Call { kind: CallKind::Edit, field: "path", absent: None }),
+    ("read", Reading::Call { kind: CallKind::Read, field: "path", absent: None }),
+    ("grep", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("find", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("ls", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+];
 
 #[cfg(test)]
 mod tests;

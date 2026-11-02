@@ -6865,6 +6865,7 @@ dependencies = [
  "scarf-pantry",
  "scarf-plan",
  "scarf-reviewer",
+ "scarf-safety-gate",
  "scarf-safety-reviewer",
  "scarf-scout",
  "scarf-spec-writer",

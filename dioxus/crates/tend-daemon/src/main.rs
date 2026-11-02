@@ -173,7 +173,8 @@ fn on_path(world: &World, name: &str) -> Option<PathBuf> {
 
 /// The real machine's parts: P1-P4 for the programs a session runs (each on the route D11 resolves,
 /// a program's account homes in the install's `accounts/<program>`),
-/// P5's zellij for its pane, P6's git for its worktree, and the helper beside this binary.
+/// P5's zellij for its pane, P6's git for its worktree, the helper beside this binary, and the
+/// Safety gate (S17) judging every gated call.
 /// shortcut: the tracer's stand-ins beside them, until each lands for real.
 fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
@@ -188,7 +189,7 @@ fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, Stri
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
     let terminal = tend_zellij::terminal(world.clone());
-    tracer::parts(build, machine, programs, helper, Arc::new(repo), Arc::new(terminal), far).map_err(|error| error.to_string())
+    tracer::parts(build, machine, programs, helper, Arc::new(repo), Arc::new(terminal), far).map(tracer::safety).map_err(|error| error.to_string())
 }
 
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's

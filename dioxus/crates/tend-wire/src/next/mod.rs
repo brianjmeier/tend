@@ -40,6 +40,34 @@ pub use view::{
 /// A wall-clock moment on the wire: RFC 3339 in UTC.
 pub type At = jiff::Timestamp;
 
+/// What kind of call a program's own tool call is, as the Safety rules file names its lists
+/// (`tend.edit`, `tend.read`, ...): a program's port reads each call of its tools as one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CallKind {
+    /// Writes the file its subject names.
+    Edit,
+    /// Reads the file or folder its subject names.
+    Read,
+    /// A call to a tool of one of the program's MCP servers.
+    Mcp,
+    /// Fetches or searches the web.
+    Web,
+    Other,
+}
+
+impl CallKind {
+    /// The list the rules file keeps for this kind, under `tend`.
+    pub fn key(self) -> &'static str {
+        match self {
+            CallKind::Edit => "edit",
+            CallKind::Read => "read",
+            CallKind::Mcp => "mcp",
+            CallKind::Web => "web",
+            CallKind::Other => "other",
+        }
+    }
+}
+
 /// A `Duration` on the wire: whole milliseconds (`#[serde(with = "tend_wire::next::ms")]`).
 pub mod ms {
     use std::time::Duration;

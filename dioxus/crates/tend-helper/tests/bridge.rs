@@ -556,7 +556,7 @@ async fn the_hook_blocks_a_command_it_cannot_read_or_a_program_it_does_not_speak
     let dir = tempfile::tempdir().unwrap();
     let (_gate, asked) = gate(&socket_in(&dir), Some(ProgramJudgmentVerdict::Allowed)).await;
 
-    for (program, stdin) in [("claude-code", "rm -rf build"), ("claude-code", r#"{"tool_input":{"command":"ls"}}"#), ("codex", BASH)] {
+    for (program, stdin) in [("claude-code", "rm -rf build"), ("claude-code", r#"{"tool_input":{"command":"ls"}}"#), ("cursor", BASH)] {
         let hooked = hook_as(&socket_in(&dir), CREDENTIAL, program, stdin).await;
         assert!(blocked(&hooked), "{program} {stdin}: {hooked:?}");
     }

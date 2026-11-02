@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use futures::FutureExt;
 use serde_json::{Map, Value, json};
+use tend_programs::calls::{self, CallKind, OwnCall, Reading};
 use tend_programs::home;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::{Bytes, Command, Exit};
@@ -126,7 +127,26 @@ impl Program for ClaudeCode {
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {
         translate::translate(message)
     }
+
+    fn own_call(&self, tool: &str, input: &Value) -> Option<OwnCall> {
+        Some(calls::read(CALLS, tool, input))
+    }
 }
+
+/// How Claude Code's own tools read for the gate, as its `PreToolUse` hook names them.
+const CALLS: &[(&str, Reading)] = &[
+    ("Bash", Reading::Shell { field: "command" }),
+    ("Edit", Reading::Call { kind: CallKind::Edit, field: "file_path", absent: None }),
+    ("Write", Reading::Call { kind: CallKind::Edit, field: "file_path", absent: None }),
+    ("MultiEdit", Reading::Call { kind: CallKind::Edit, field: "file_path", absent: None }),
+    ("NotebookEdit", Reading::Call { kind: CallKind::Edit, field: "notebook_path", absent: None }),
+    ("Read", Reading::Call { kind: CallKind::Read, field: "file_path", absent: None }),
+    ("Grep", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("Glob", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("LS", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("WebFetch", Reading::Call { kind: CallKind::Web, field: "url", absent: None }),
+    ("WebSearch", Reading::Call { kind: CallKind::Web, field: "query", absent: None }),
+];
 
 #[cfg(test)]
 mod tests;

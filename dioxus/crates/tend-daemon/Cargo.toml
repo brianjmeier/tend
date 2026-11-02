@@ -20,6 +20,7 @@ scarf-lander.workspace = true
 scarf-pantry.workspace = true
 scarf-plan.workspace = true
 scarf-reviewer.workspace = true
+scarf-safety-gate.workspace = true
 scarf-safety-reviewer.workspace = true
 scarf-scout.workspace = true
 scarf-spec-writer.workspace = true

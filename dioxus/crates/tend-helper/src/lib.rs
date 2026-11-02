@@ -59,8 +59,9 @@ pub async fn rollback(install: &Install, generation: usize, world: &World) -> Re
 /// How long the hook waits for the gate before it blocks the command.
 pub const HOOK_PATIENCE: Duration = Duration::from_secs(140);
 
-/// The programs whose hook input and answer the helper speaks.
-const DOORS: &[&str] = &["claude-code"];
+/// The programs whose hook input and answer the helper speaks: Claude Code's `PreToolUse` shape,
+/// in which the other ports' plugins and Codex's asks put their calls.
+const DOORS: &[&str] = &["claude-code", "codex", "opencode", "pi"];
 
 /// What the hook tells its program.
 #[derive(Debug, PartialEq, Eq)]

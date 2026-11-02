@@ -115,6 +115,7 @@ fn label(gated: &Gated) -> String {
     match gated {
         Gated::Command { line, .. } => line.clone(),
         Gated::Tool { tool, input } => format!("{tool} {input}"),
+        Gated::Program { tool, input, .. } => format!("{tool} {input}"),
     }
 }
 

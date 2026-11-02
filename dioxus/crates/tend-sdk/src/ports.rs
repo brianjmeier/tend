@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, AskId, At, CheckId, GardenId, Hand, Refusal, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
+use tend_wire::next::{Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, Refusal, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
 use tend_world::MachineId;
 use tokio::sync::watch;
 
@@ -176,7 +176,8 @@ pub trait Admit: Send + Sync {
     fn admit(&self, call: &Call) -> Result<Admitted, Refusal>;
 }
 
-/// A call the gate judges: a program's own command, or a call to one of Tend's tools.
+/// A call the gate judges: a program's own command or call of one of its own tools, or a call to
+/// one of Tend's tools.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GatedCall {
     pub check: CheckId,
@@ -187,8 +188,36 @@ pub struct GatedCall {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Gated {
-    Command { line: String, cwd: PathBuf },
-    Tool { tool: ToolId, input: Value },
+    Command {
+        line: String,
+        cwd: PathBuf,
+    },
+    Tool {
+        tool: ToolId,
+        input: Value,
+    },
+    /// A call of one of the program's own tools, by the program's name for it, as its port reads it:
+    /// the kind of call the rules judge it as and what they match (a path, a URL or the whole
+    /// call; `None` when the call names it unreadably, which no rule allows), made in the session's
+    /// folder `cwd`.
+    Program {
+        tool: String,
+        input: Value,
+        kind: CallKind,
+        subject: Option<String>,
+        cwd: PathBuf,
+    },
+}
+
+impl Gated {
+    /// The tool called and its input, Tend's or the program's own; `None` for a command.
+    pub fn tool(&self) -> Option<(&str, &Value)> {
+        match self {
+            Gated::Command { .. } => None,
+            Gated::Tool { tool, input } => Some((tool.as_str(), input)),
+            Gated::Program { tool, input, .. } => Some((tool, input)),
+        }
+    }
 }
 
 /// What a gated call may do, and why, which the gate's journal and the hook's answer carry; an allow

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use futures::FutureExt;
 use futures::future::{join_all, ready};
@@ -30,7 +30,12 @@ pub(crate) struct Inner {
     pub(crate) checks: Mutex<Checks>,
     // shortcut: stores live in memory and die with the daemon, so a toolset's is keyed by its place in the list; on the state document (D1) a toolset needs a name.
     stores: Mutex<BTreeMap<String, Arc<MemStore>>>,
+    /// The person's settings as a garden sees them, once the daemon hands them over.
+    pub(crate) chosen: OnceLock<Chosen>,
 }
+
+/// The person's settings (D13), as `garden` sees setting `id`.
+pub type Chosen = Arc<dyn Fn(&GardenId, &SettingId) -> Option<SettingValue> + Send + Sync>;
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
     Answer::Refused(Refusal { kind, why })
@@ -48,7 +53,7 @@ fn who(hand: &Hand) -> &str {
 
 impl Inner {
     pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Inner {
-        Inner { world, tools, rules, ports, runs: Runs::default(), checks: Mutex::default(), stores: Mutex::default() }
+        Inner { world, tools, rules, ports, runs: Runs::default(), checks: Mutex::default(), stores: Mutex::default(), chosen: OnceLock::new() }
     }
 
     fn store(&self, scope: String) -> Arc<MemStore> {
@@ -123,9 +128,13 @@ impl Inner {
         self.tools.ids().filter(|tool| brief.names(tool) && !picks.contains(tool)).map(|tool| format!("`{tool}`")).collect()
     }
 
-    fn setting(&self, id: &SettingId) -> Option<SettingValue> {
+    /// The setting as `garden` sees it: the person's choice when the daemon handed over their
+    /// settings, else its declared default alone.
+    fn setting(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
+        if let Some(chosen) = self.chosen.get() {
+            return chosen(garden, id);
+        }
         let default = self.tools.default(id).or_else(|| self.rules.default(id))?.clone();
-        // shortcut: the person's choices are not read until settings (D13) exist; every setting reads its default.
         Some(SettingValue { chosen: None, default })
     }
 }
@@ -277,8 +286,8 @@ impl Host for RunHost {
         self.stepped(name.to_owned(), work)
     }
 
-    fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {
-        self.inner.setting(id)
+    fn setting(&self, cx: &Cx, id: &SettingId) -> Option<SettingValue> {
+        self.inner.setting(&cx.caller().garden, id)
     }
 
     fn roster(&self) -> Arc<Roster> {

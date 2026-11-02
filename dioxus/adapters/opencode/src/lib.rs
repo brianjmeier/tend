@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use futures::FutureExt;
 use serde_json::Value;
+use tend_programs::calls::{self, CallKind, OwnCall, Reading};
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, Running, Skill, World};
 use tend_world::{Bytes, Command};
 
@@ -115,7 +116,23 @@ impl Program for OpenCode {
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {
         translate::translate(message)
     }
+
+    fn own_call(&self, tool: &str, input: &Value) -> Option<OwnCall> {
+        Some(calls::read(CALLS, tool, input))
+    }
 }
+
+/// How OpenCode's own tools read for the gate, as its plugin names them.
+const CALLS: &[(&str, Reading)] = &[
+    ("bash", Reading::Shell { field: "command" }),
+    ("edit", Reading::Call { kind: CallKind::Edit, field: "filePath", absent: None }),
+    ("write", Reading::Call { kind: CallKind::Edit, field: "filePath", absent: None }),
+    ("read", Reading::Call { kind: CallKind::Read, field: "filePath", absent: None }),
+    ("grep", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("glob", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("list", Reading::Call { kind: CallKind::Read, field: "path", absent: Some(".") }),
+    ("webfetch", Reading::Call { kind: CallKind::Web, field: "url", absent: None }),
+];
 
 #[cfg(test)]
 mod tests;

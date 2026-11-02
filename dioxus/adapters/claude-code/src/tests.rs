@@ -180,6 +180,23 @@ fn installed(version: &str) -> FakeWorld {
     fake
 }
 
+// traces: P2 keep "Each of Claude Code's own calls reads for the gate as its hook names it: Bash as its command, a file tool as an edit or a read of its path (. when it names none), a web tool as its URL or query, and an MCP tool or any other tool as the whole call."
+#[test]
+fn each_own_call_reads_for_the_gate_as_its_hook_names_it() {
+    use serde_json::json;
+    use tend_programs::calls::{CallKind, OwnCall};
+    let program = crate::program(World::fake().world.clone(), "/homes".into());
+    let read = |tool: &str, input: Value| program.own_call(tool, &input);
+    let call = |kind, subject: &str| Some(OwnCall::Tool { kind, subject: Some(subject.to_owned()) });
+
+    assert_eq!(read("Bash", json!({ "command": "ls -la" })), Some(OwnCall::Command("ls -la".to_owned())));
+    assert_eq!(read("Write", json!({ "file_path": "/work/hello.txt", "content": "hi" })), call(CallKind::Edit, "/work/hello.txt"));
+    assert_eq!(read("Glob", json!({ "pattern": "*.rs" })), call(CallKind::Read, "."));
+    assert_eq!(read("WebFetch", json!({ "url": "https://example.com" })), call(CallKind::Web, "https://example.com"));
+    assert_eq!(read("mcp__slack__send_message", json!({})), call(CallKind::Mcp, "mcp__slack__send_message {}"));
+    assert_eq!(read("AskUserQuestion", json!({})), call(CallKind::Other, "AskUserQuestion {}"));
+}
+
 fn skill(name: &'static str) -> Skill {
     Skill { name: SkillName::from_static(name), body: format!("---\nname: {name}\n---\n") }
 }

@@ -14,6 +14,7 @@ mod translate;
 use std::path::PathBuf;
 
 use futures::FutureExt;
+use tend_programs::calls::{self, CallKind, OwnCall, Reading};
 use tend_programs::home;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::Bytes;
@@ -84,6 +85,19 @@ impl Program for Codex {
 
     fn translate(&self, message: &str) -> Vec<ProgramEvent> {
         translate::translate(message)
+    }
+
+    /// Codex's asks as `live` hands them to the hook: a command as `shell`, and a file change as
+    /// `apply_patch`, an edit of its path when it changes one file, else judged whole.
+    fn own_call(&self, tool: &str, input: &serde_json::Value) -> Option<OwnCall> {
+        let one = match input["changes"].as_array().map(Vec::as_slice) {
+            Some([change]) => change["path"].as_str(),
+            _ => None,
+        };
+        Some(match (tool, one) {
+            ("apply_patch", Some(path)) => OwnCall::Tool { kind: CallKind::Edit, subject: Some(path.to_owned()) },
+            _ => calls::read(&[("shell", Reading::Shell { field: "command" })], tool, input),
+        })
     }
 }
 

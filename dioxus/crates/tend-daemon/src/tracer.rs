@@ -1,9 +1,9 @@
 //! shortcut: the tracer's stand-ins for what later waves build: one tool that echoes its input
 //! (until `tools/*` land), the `tracer` scarf a session spawned on the `tracer` station wears, which
 //! picks it, the garden every session sits in (until a station names its garden), and a judging scarf whose rule allows every
-//! call the gate asks about (until the runtime reads the person's settings, D13, so S17 finds its
-//! shared rules file: named today, S17 fails every gated call closed). The binary and C9's harness
-//! both compose on `parts`, so the tracer runs the same daemon either way.
+//! call the gate asks about, which the binary replaces with the Safety gate (`safety`) and C9's
+//! harness keeps. The binary and C9's harness both compose on `parts`, so the tracer runs the same
+//! daemon either way.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -118,4 +118,11 @@ pub fn parts(
         reach: Arc::new(|_: &MachineId, _: &str, _: &LinkCredential| Arc::new(FakePipe::default()) as Arc<dyn Pipe>),
         far,
     })
+}
+
+/// `parts` with the Safety gate (S17) answering judge events in place of the tracer's allow-all.
+pub fn safety(parts: Parts) -> Parts {
+    let mut scarves: Vec<Scarf> = parts.scarves.into_iter().filter(|scarf| scarf.id.as_str() != GATE).collect();
+    scarves.push(scarf_safety_gate::scarf());
+    Parts { judging: Some(scarf_safety_gate::scarf().id), scarves, ..parts }
 }
