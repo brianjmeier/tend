@@ -1,7 +1,7 @@
 //! The window around the board: one app per install, its frame kept in the app's own data folder,
 //! ⌘W and the close button hide it, the Dock brings it back, ⌘Q quits, links open in the browser
-//! (Dioxus hands every http, https and mailto navigation to it) and the traffic lights sit inset in
-//! the top bar.
+//! (Dioxus hands every http, https and mailto navigation to it) and the traffic lights sit in the
+//! tab strip, with room kept for them.
 
 use std::io;
 use std::path::PathBuf;
@@ -91,7 +91,7 @@ pub async fn claim(install: &Install, files: &dyn Files) -> io::Result<Launch> {
 }
 
 #[cfg(feature = "desktop")]
-pub use window::{chrome, come_forward, desktop_config, sheeted};
+pub use window::{chrome, come_forward, desktop_config, sheeted, use_lights};
 
 #[cfg(feature = "desktop")]
 mod window {
@@ -104,7 +104,8 @@ mod window {
     use dioxus::desktop::tao::window::Window;
     use dioxus::desktop::wry::http::Response;
     use dioxus::desktop::wry::http::header::{CONTENT_TYPE, HeaderValue};
-    use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour};
+    use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour, use_window, use_wry_event_handler};
+    use dioxus::prelude::*;
     use tend_world::{Files, Install};
 
     use super::{Arrivals, Frame, SMALLEST, save_frame, saved_frame};
@@ -113,12 +114,65 @@ mod window {
 
     const SHEET_SCHEME: &str = "tend-sheet";
 
-    /// Where the traffic lights sit, as the TS shell placed them beside its top bar.
-    #[cfg(target_os = "macos")]
-    const TRAFFIC_LIGHTS: (f64, f64) = (14.0, 21.0);
+    /// The tab strip's height, which the native traffic lights are centred in. The app has no page
+    /// zoom, so a CSS pixel stays a point.
+    const TAB_STRIP: f64 = 38.0;
 
-    /// The desktop app's config: the window at its saved frame, titled Tend, with the traffic
-    /// lights inset in the top bar; close hides it, the Dock shows it again, and its frame is kept
+    /// How far in from the window's edge the lights start.
+    #[cfg(target_os = "macos")]
+    const LIGHTS_FROM_EDGE: f64 = 14.0;
+
+    /// The strip's measures for the page, with the room the lights take at its head: they end 74 pt
+    /// in, and a margin.
+    fn strip_rule() -> String {
+        let lights = if cfg!(target_os = "macos") { "--lights-clear:84px" } else { "" };
+        format!(":root{{--tab-strip:{TAB_STRIP}px;{lights}}}")
+    }
+
+    /// Keeps this window's traffic lights in the tab strip: AppKit puts them back each time it lays
+    /// the title bar out. Mount it once in each window's root. Tao's own inset never lands, because
+    /// wry replaces the content view whose drawing would have applied it.
+    pub fn use_lights() {
+        let window = use_window().window.clone();
+        use_hook(|| seat_lights(&window));
+        use_wry_event_handler(move |event, _| {
+            if let Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::ThemeChanged(_), .. } = event {
+                seat_lights(&window);
+            }
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    fn seat_lights(window: &Window) {
+        use dioxus::desktop::tao::platform::macos::WindowExtMacOS;
+        use objc2_app_kit::{NSWindow, NSWindowButton};
+        use objc2_foundation::NSPoint;
+
+        // SAFETY: `ns_window` is this live window's NSWindow, and only the main thread's event loop
+        // and the window's root, which it runs, get here.
+        let window = unsafe { &*window.ns_window().cast::<NSWindow>() };
+        let lights =
+            [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton].map(|light| window.standardWindowButton(light));
+        let [Some(close), Some(minimize), Some(zoom)] = lights else { return };
+        // SAFETY: only reads which views hold the light, on the main thread, as above.
+        let bar = unsafe { close.superview().and_then(|view| view.superview()) };
+        let Some(bar) = bar else { return };
+        let mut frame = bar.frame();
+        frame.size.height = TAB_STRIP;
+        frame.origin.y = window.frame().size.height - TAB_STRIP;
+        bar.setFrame(frame);
+        let step = minimize.frame().origin.x - close.frame().origin.x;
+        let mut x = LIGHTS_FROM_EDGE;
+        for light in [close, minimize, zoom] {
+            light.setFrameOrigin(NSPoint::new(x, (TAB_STRIP - light.frame().size.height) / 2.0));
+            x += step;
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn seat_lights(_: &Window) {}
+
+    /// The desktop app's config: the window at its saved frame, titled Tend; close hides it, the Dock shows it again, and its frame is kept
     /// in `install`'s data folder each time it hides and when the app quits.
     pub async fn desktop_config(install: &Install, store: Arc<dyn Files>) -> Config {
         let frame = saved_frame(install, store.as_ref()).await;
@@ -143,7 +197,8 @@ mod window {
     /// window starts here; it is on no page otherwise. The sheet is served by link because Dioxus
     /// copies the head for each request the page makes, each event included.
     pub fn sheeted(window: WindowBuilder) -> Config {
-        let head = format!(r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><script>{APPEARANCE_SCRIPT}</script>"#);
+        let strip_rule = strip_rule();
+        let head = format!(r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script>"#);
         Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, _| {
             let mut sheet = Response::new(Cow::Borrowed(SHEET.as_bytes()));
             sheet.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/css"));
@@ -151,18 +206,14 @@ mod window {
         })
     }
 
-    /// Every Tend window's chrome: titled Tend, never smaller than the board lays out in, with the
-    /// traffic lights inset in the top bar.
+    /// Every Tend window's chrome: titled Tend, never smaller than the board lays out in, its page
+    /// running under a title bar with no title, for `use_lights` to place the lights in.
     pub fn chrome() -> WindowBuilder {
         let window = WindowBuilder::new().with_title("Tend").with_min_inner_size(LogicalSize::new(SMALLEST.0, SMALLEST.1));
         #[cfg(target_os = "macos")]
         let window = {
             use dioxus::desktop::tao::platform::macos::WindowBuilderExtMacOS;
-            window
-                .with_titlebar_transparent(true)
-                .with_title_hidden(true)
-                .with_fullsize_content_view(true)
-                .with_traffic_light_inset(LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1))
+            window.with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true)
         };
         window
     }

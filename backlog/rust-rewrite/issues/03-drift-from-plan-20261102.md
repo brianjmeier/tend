@@ -36,6 +36,8 @@ Tick each off here with its commit.
 ### 2. Stylesheet
 - [x] Compile and load `tend-app/tailwind.css`, set `data-appearance`, load fonts (96d2c4837).
 - [x] Commit the design page's sprites, from the export Brian supplied. They are in `backlog/rust-rewrite/design/`.
+- [x] Window base: sprite carried in the sheet (no `asset!`), boards fill the window, traffic lights placed in the tab strip with room kept for them, a panic's words on the window.
+- [ ] Window look, paused while Brian adapts the design system: tab looks, pane handle and focus border, region frame and padding, visible fields.
 
 ### 3. Screens, smallest first, a real-window screenshot for each
 - [ ] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out.

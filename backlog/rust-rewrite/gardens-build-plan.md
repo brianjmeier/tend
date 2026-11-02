@@ -175,10 +175,13 @@ Every dx component is pinned in `Dioxus.toml` (`[components] registry = { git, r
 We restyle each one on Tend's tokens and drop `dx-components-theme.css`. The copied
 source is ours, like the kit's `.tend-ui`.
 
-## 3. Design tokens: Tailwind v4 through dx
+## 3. Design tokens: Tailwind v4 through `build.rs`
 
-**Decision: Tailwind v4, compiled by dx's built-in Tailwind step**, from a
-`tend-app/tailwind.css` that holds a verbatim copy of the kit's token layer.
+**Decision: Tailwind v4, compiled by `tend-app/build.rs` with the `tailwindcss`
+`mise.toml` pins**, from a `tend-app/tailwind.css` that holds a verbatim copy of
+the kit's token layer. A plain `cargo build` never runs dx, so dx's Tailwind step
+could not be the one the app depends on. *Claude's call (2026-11-02), for Brian to
+overrule; it replaces "through dx".*
 - **Why.** The kit is Tailwind v4 already. Copying it keeps the same token names
   (`--color-ink`), utilities (`bg-surface`) and named voices (`type-stamp`), so
   a component reads the same in both apps and needs no translation table. Rust
@@ -194,9 +197,14 @@ source is ours, like the kit's `.tend-ui`.
   differs. Reading a file is not importing code, so the "no shared code" rule
   holds. The kit's contrast tests keep guarding the values, because the values
   are the same. To change a token, change the kit first, then re-copy.
-- **Toolchain.** dx 0.7.10 downloads `tailwindcss` from GitHub by default, which
-  breaks "Nix only". Add `tailwindcss_4` to the flake and set dx's `no_downloads`.
-  Slice 0 confirms dx then uses the binary on `PATH`.
+- **Toolchain.** `build.rs` runs the `tailwindcss` on `PATH`, so every build goes
+  through `mise exec` and fails naming `mise.toml` without it. It also puts the
+  fonts and the face's atlas inside the sheet as data, and `src/sheet.rs` holds the
+  result: each window's head links it, and the web build inlines it. **dx beside
+  `build.rs`:** `dx build --platform desktop --features desktop` still
+  builds and its bundle draws sheet, fonts and sprite (checked 2026-11-02). dx sees
+  `tailwind.css` and also runs its own Tailwind step, which writes an unused
+  `assets/tailwind.css` (git-ignored); nothing links that file.
 - **Appearance.** The `data-appearance` attribute is set on `<html>` from the
   system appearance, as the kit does today.
 
@@ -207,7 +215,13 @@ source is ours, like the kit's `.tend-ui`.
   every frame uniformly, as the manifest's `rendering` rule allows, to 64×68 for
   faces and 128×136 for the larger face in the chat region. The step is the
   existing `pack-sprites.py` with a scale flag; its output is committed under
-  `tend-app/assets/` and loaded with `asset!()`.
+  `tend-app/assets/`. It loads as data inside the compiled sheet (§3), never through
+  `asset!()`, whose desktop route looks only inside a bundle, so a binary run by
+  hand showed empty rings. *Claude's call (2026-11-02), for Brian to overrule.* Built
+  so far: one canonical atlas at 60×64 a frame, about 470 KB, 620 KB in the sheet;
+  the scale step and the larger face are not built. If more atlases come (the
+  design page's, §2 of the drift list), each adds its size to the one sheet every
+  window links: serve them from the same `tend-sheet://` scheme at that point.
 - **Animation without re-renders.** A build step turns `manifest.json` into CSS
   keyframes that change `background-position` at each frame's exact millisecond
   offset (frame durations differ, so `steps()` cannot express them). Presenting

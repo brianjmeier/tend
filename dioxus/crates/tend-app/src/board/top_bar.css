@@ -1,3 +1,10 @@
+[data-route] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 [data-top-bar] {
   display: flex;
   flex-wrap: wrap;

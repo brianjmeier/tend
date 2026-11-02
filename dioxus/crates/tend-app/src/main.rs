@@ -22,6 +22,7 @@ fn desktop() -> Result<(), String> {
     use tend_wire::stream::BuildId;
     use tend_world::{Install, World};
 
+    tend_app::desktop::panics::keep_panic_words();
     let options = Options::parse(std::env::args().skip(1).collect(), std::env::var(UNDER_ENV).ok())?;
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).ok_or("HOME is not set")?;
     let program = std::env::current_exe().map_err(|error| format!("this app's own path: {error}"))?.with_file_name("tend-daemon");

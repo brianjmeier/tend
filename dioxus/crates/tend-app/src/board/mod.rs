@@ -99,6 +99,7 @@ pub fn Route(board: Filled, asks: u32, working: u32) -> Element {
     rsx! {
         ToastProvider { "data-toasts": "",
             div {
+                "data-route": "",
                 onkeydown: move |event| {
                     if event.key() == Key::Escape {
                         path.write().rise();

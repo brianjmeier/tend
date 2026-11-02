@@ -6687,6 +6687,8 @@ dependencies = [
  "futures",
  "jiff",
  "merman",
+ "objc2-app-kit",
+ "objc2-foundation",
  "qrcode",
  "quircs",
  "rustix",

@@ -29,12 +29,37 @@
   :root[data-appearance="dark"] {
     color-scheme: dark;
   }
+  html,
+  body,
+  #main {
+    height: 100%;
+  }
   body {
+    overflow: hidden;
     background-color: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+  #main {
+    display: flex;
+    flex-direction: column;
+  }
+  /* The root's own lines. Its problems sit at the window's foot, under the boards; what shows while
+     no tab strip is drawn keeps clear of the traffic lights. */
+  [data-daemon-line],
+  [data-problem] {
+    order: 1;
+  }
+  [data-panic],
+  [data-reading] {
+    padding-left: var(--lights-clear, 0);
+  }
+}
+
+/* A face's atlas, carried in the sheet as data by `build.rs`. */
+[data-sprite] {
+  background-image: url("/assets/tendy.png");
 }
 
 /* copied from packages/kit/src/design-system.css */

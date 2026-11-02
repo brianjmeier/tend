@@ -5,6 +5,7 @@ pub mod daemon;
 pub mod live;
 #[cfg(feature = "desktop")]
 mod open_windows;
+pub mod panics;
 pub mod shell;
 pub mod standing;
 
@@ -45,7 +46,8 @@ mod root {
     use super::daemon::{DaemonLine, connect};
     use super::live::{self, Desk, Link};
     use super::open_windows::use_windows;
-    use super::shell::{Arrivals, come_forward};
+    use super::panics::Caught;
+    use super::shell::{Arrivals, come_forward, use_lights};
     use super::{answered, overran};
     use crate::catalog::ask::Answers;
     use crate::catalog::comments::outbox::Outbox;
@@ -106,6 +108,7 @@ mod root {
 
     #[component]
     pub fn App() -> Element {
+        use_lights();
         let world = use_context::<World>();
         let shell = use_context::<Shell>();
         let options = use_context::<Options>();
@@ -161,9 +164,11 @@ mod root {
             for why in problems() {
                 p { role: "alert", "data-problem": "", "{why}" }
             }
-            match (templates(), drawn_id) {
-                (Some(templates), Some(id)) => rsx! { Live { templates, id } },
-                _ => rsx! { p { role: "status", "Reading the boards…" } },
+            Caught {
+                match (templates(), drawn_id) {
+                    (Some(templates), Some(id)) => rsx! { Live { templates, id } },
+                    _ => rsx! { p { role: "status", "data-reading": "", "Reading the boards…" } },
+                }
             }
         }
     }

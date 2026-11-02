@@ -1596,18 +1596,18 @@ mise exec -- cargo build -p tend-daemon -p tend-helper -p tend-app --features te
 U=/tmp/tend-r1-run; mkdir -p "$U"
 BIN=$(mise exec -- cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug
 "$BIN/tend-daemon" --under "$U"          # terminal 1; logs "tend-daemon serving"
-CARGO_MANIFEST_DIR="$PWD/crates/tend-app" "$BIN/tend-app" --under "$U"   # terminal 2: the desktop window, Home first
+"$BIN/tend-app" --under "$U"             # terminal 2: the desktop window, Home first
 ```
 
 Run it through `mise exec`: `tend-app/build.rs` compiles `tailwind.css` with the `tailwindcss` that
-`mise.toml` pins, puts the fonts inside it, and fails the build without it; `src/sheet.rs` holds the
-result and every window's head carries it, so the plain build needs no dx. `CARGO_MANIFEST_DIR` is
-for `asset!`, which is the face's sprite only: without it Dioxus takes a binary run by hand for a
-bundle and looks in `Resources/assets`, and every face is an empty ring.
+`mise.toml` pins, puts the fonts and the face's sprite inside it as data, and fails the build without
+it; `src/sheet.rs` holds the result and every window's head carries it, so the plain build needs no dx
+and a binary run by hand needs no bundle. Nothing in the app uses `asset!`.
 
 `mise exec -- cargo test -p tend-app --features desktop --test sheet_window` opens a real window from
 `desktop_config` and fails unless the webview computes the sheet's tokens, loads both fonts and paints
-`data-appearance` for light, dark and system. It needs a screen, so run it by hand with the gates
+`data-appearance` for light, dark and system, and lays C8's fixture out in it: the board reaches the
+window's foot, tabs clear the traffic lights' room, the sprite decodes. Where the native lights themselves land it cannot read: look at a screenshot. It needs a screen, so run it by hand with the gates
 whenever the sheet or the window's config changes: `cargo test --workspace` has no desktop feature and
 skips it. WebKit paints nothing in a window that has never been on screen, so a screenshot taken
 behind another app is blank.

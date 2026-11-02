@@ -7,12 +7,10 @@
 //! as the manifest's `rendering` rule allows:
 //! `magick backlog/tendy-companion/animation-sprites/bundle/tendy-canonical.png -scale 25% -strip assets/tendy.png`.
 //! `sprite.css` is generated from the manifest; `tests/face.rs` holds the generator and fails when
-//! either drifts.
+//! either drifts. The atlas itself travels in the compiled sheet (`tailwind.css`, `build.rs`).
 
 use dioxus::prelude::*;
 use tend_view::{Dot, Pose, Resolved};
-
-const TENDY: Asset = asset!("/assets/tendy.png");
 
 /// The face's layout, ring and dot, then the generated pose keyframes.
 pub(crate) const SHEETS: [&str; 2] = [include_str!("face.css"), include_str!("sprite.css")];
@@ -28,7 +26,7 @@ pub fn Face(callsign: String, scarf: String, scarf_slot: u8, resolved: Resolved)
     };
     rsx! {
         span { "data-face": "", role: "img", aria_label: "{label}", "data-pose": pose_name(resolved.pose), style: "--scarf: {ring}",
-            span { "data-sprite": "", style: "background-image: url({TENDY})" }
+            span { "data-sprite": "" }
             if resolved.dot != Dot::None {
                 span { "data-state-dot": dot_name(resolved.dot) }
             }

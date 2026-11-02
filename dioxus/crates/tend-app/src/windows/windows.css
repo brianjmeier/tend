@@ -1,18 +1,21 @@
 [data-window] {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
   min-height: 0;
   container-type: inline-size;
   background: var(--color-paper);
 }
 
+/* The strip's height and the native traffic lights' room come from the shell's window head. */
 [data-tabs] {
   display: flex;
   flex: none;
+  align-items: center;
   gap: var(--spacing);
+  height: var(--tab-strip, 38px);
   overflow-x: auto;
-  padding: var(--spacing) calc(var(--spacing) * 2);
+  padding: 0 calc(var(--spacing) * 2) 0 var(--lights-clear, calc(var(--spacing) * 2));
   border-bottom: 1px solid var(--color-line);
 }
 
@@ -60,9 +63,10 @@
 }
 
 [data-pane] {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
-  overflow: auto;
   background: var(--color-paper);
 }
 

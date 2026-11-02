@@ -57,17 +57,27 @@ pub fn render_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data
     dom.provide_root_context(data);
     dom.provide_root_context(path);
     dom.rebuild_in_place();
-    let mut page = El { tag: "page", attrs: Vec::new(), text: String::new(), children: Vec::new() };
-    walk(&dom, dom.base_scope().root_node(), &mut page);
-    page
+    page_of(&dom)
 }
 
 /// `component` as a browser launches it: under no context but the ones it provides itself.
 pub fn render_bare(component: fn() -> Element) -> El {
     let mut dom = VirtualDom::new(component);
     dom.rebuild_in_place();
+    page_of(&dom)
+}
+
+/// `component` once what its first render threw has drawn: an error boundary draws on the next.
+pub fn render_settled(component: fn() -> Element) -> El {
+    let mut dom = VirtualDom::new(component);
+    dom.rebuild_in_place();
+    dom.render_immediate(&mut dioxus::dioxus_core::NoOpMutations);
+    page_of(&dom)
+}
+
+fn page_of(dom: &VirtualDom) -> El {
     let mut page = El { tag: "page", attrs: Vec::new(), text: String::new(), children: Vec::new() };
-    walk(&dom, dom.base_scope().root_node(), &mut page);
+    walk(dom, dom.base_scope().root_node(), &mut page);
     page
 }
 

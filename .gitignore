@@ -44,3 +44,6 @@ packages/kit/motion/leaf-loader.rawr
 # PoC secrets
 poc/dynamic-station/.env
 jev-key
+
+# dx build writes its own Tailwind output here; the app reads build.rs's sheet.
+dioxus/crates/tend-app/assets/tailwind.css

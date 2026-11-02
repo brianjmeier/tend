@@ -40,6 +40,11 @@ tend-supervise.workspace = true
 tend-update.workspace = true
 tokio.workspace = true
 
+# Places the traffic lights, which tao's own inset does not (`desktop/shell.rs`).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { workspace = true }
+objc2-foundation = { workspace = true }
+
 [build-dependencies]
 base64.workspace = true
 

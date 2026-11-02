@@ -36,6 +36,16 @@ impl Turns for NoDaemon {
     }
 }
 
+/// The composer's ports with no daemon behind them, on `clock`.
+pub fn ports(clock: &ManualClock) -> ComposerPorts {
+    ComposerPorts {
+        turns: Rc::new(NoDaemon),
+        drafts: draft_store(Arc::new(MemFiles::default()), PathBuf::from("/drafts")),
+        clock: Arc::new(clock.clone()),
+        timers: Arc::new(clock.clone()),
+    }
+}
+
 /// Its own component so the sheet is read once, not on every render of the root.
 #[component]
 fn Sheet() -> Element {
@@ -46,12 +56,7 @@ fn Sheet() -> Element {
 pub fn App() -> Element {
     let clock = use_hook(|| ManualClock::starting_at(NOW));
     let wall: Arc<dyn Clock> = use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Clock>);
-    use_context_provider(|| ComposerPorts {
-        turns: Rc::new(NoDaemon),
-        drafts: draft_store(Arc::new(MemFiles::default()), PathBuf::from("/drafts")),
-        clock: wall.clone(),
-        timers: Arc::new(clock.clone()),
-    });
+    use_context_provider(|| ports(&clock));
     let data = use_context_provider(|| Signal::new(Data::fixture()));
     let path = use_context_provider(|| Signal::new(BoardPath::home()));
     let shipped = use_hook(|| Templates::new(templates()));

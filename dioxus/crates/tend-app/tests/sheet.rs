@@ -58,5 +58,10 @@ fn the_sheet_carries_light_and_dark_ink_and_both_fonts_as_data() {
     assert!(SHEET.contains("font-family:Geist"), "Geist's face");
     assert!(SHEET.contains("font-family:Caveat"), "Caveat's face");
     assert_eq!(SHEET.matches("url(data:font/woff2;base64,").count(), 2);
-    assert!(!SHEET.contains("/assets/fonts/"), "a font left to a route the plain build does not serve");
+    assert!(!SHEET.contains("/assets/"), "a file left to a route the plain build does not serve");
+}
+
+#[test]
+fn the_sheet_carries_the_sprite_as_data() {
+    assert!(SHEET.contains("[data-sprite]{background-image:url(data:image/png;base64,"), "a face's sprite has to load wherever the binary runs");
 }
