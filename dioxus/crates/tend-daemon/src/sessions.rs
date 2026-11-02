@@ -66,6 +66,8 @@ pub(crate) struct Sessions {
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
     live: Mutex<BTreeMap<SessionId, Live>>,
+    /// The rows each linked machine draws for its own sessions, shown beside the ones here.
+    far: Mutex<Vec<Value>>,
     board: watch::Sender<Snapshot>,
 }
 
@@ -91,6 +93,7 @@ impl Sessions {
             conversations,
             records,
             live: Mutex::default(),
+            far: Mutex::default(),
             board,
         });
         tokio::spawn(follow(Arc::downgrade(&sessions), events));
@@ -419,12 +422,18 @@ impl Sessions {
         .map_err(|error| Refusal { kind: RefusalKind::Unreachable, why: format!("the transcript could not be written: {error}") })
     }
 
-    /// The board the app follows.
+    /// Shows `rows`, the rows each linked machine draws for its own sessions, beside the ones here.
+    pub(crate) fn show_far(&self, rows: Vec<Value>) {
+        *lock(&self.far) = rows;
+        self.publish();
+    }
+
+    /// The board the app follows: the sessions here, then each linked machine's.
     /// shortcut: the board is today's station-shaped stream the POC app decodes, until A2 fills
-    /// C2's garden board from D21.
+    /// C2's garden board from D21; every machine's sessions sit in this daemon's one garden.
     fn publish(&self) {
         let live = lock(&self.live);
-        let shown: Vec<Value> = live
+        let mut shown: Vec<Value> = live
             .iter()
             .map(|(id, live)| {
                 json!({
@@ -435,6 +444,7 @@ impl Sessions {
             })
             .collect();
         drop(live);
+        shown.extend(lock(&self.far).iter().cloned());
         self.board.send_modify(|board| {
             board.revision += 1;
             board.stations =

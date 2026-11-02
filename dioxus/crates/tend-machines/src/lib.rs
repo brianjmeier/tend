@@ -9,7 +9,7 @@ mod memory;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tend_link::{Link, LinkFault, Pipe};
+use tend_link::{Link, LinkCredential, LinkFault, Pipe};
 use tend_wire::r#gen::types::MemoryFacts;
 use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, closest};
 use tend_wire::stream::BuildId;
@@ -26,6 +26,12 @@ pub struct MachineFile {
 }
 
 pub type MachineFiles = Result<Vec<MachineFile>, Refusal>;
+
+/// The command each lane of a link runs on a machine `install`'s daemon started, from that
+/// machine's home folder: the staged build's `link`, which hands the lane to the daemon there.
+pub fn far_command(install: &Install) -> Vec<String> {
+    vec![format!(".local/share/{}/current/tend-daemon", install.bundle_id.as_str()), "link".to_owned()]
+}
 
 pub struct Machines {
     w: World,
@@ -52,8 +58,8 @@ impl Machines {
     }
 
     /// Starts `m`'s link over `pipe`, which runs `m`'s work too; a machine already linked keeps its
-    /// one link and runs its work over the new pipe.
-    pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) {
+    /// one link and runs its work over the new pipe. Whether `m` was not linked before.
+    pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) -> bool {
         lock(&self.pipes).insert(m.clone(), Arc::clone(&pipe));
         self.links.send_if_modified(|links| {
             let fresh = !links.contains_key(&m);
@@ -61,7 +67,7 @@ impl Machines {
                 links.insert(m.clone(), Arc::new(Link::start(m, pipe, self.w.clone())));
             }
             fresh
-        });
+        })
     }
 
     /// Drops `m`'s link; it ends once the last reader lets its `Arc` go.
@@ -115,6 +121,20 @@ impl Machines {
             .collect())
     }
 
+    /// Starts the staged build's daemon on `m`, handing it this link's `credential` on its input: it
+    /// takes over from a daemon already serving there and proves `m`'s lanes with it from then on.
+    pub async fn start(&self, m: &MachineId, credential: &LinkCredential) -> Answer {
+        // The credential is the input a here-document hands the daemon: never its command line, and
+        // never a line the shell runs, since a failed `exec` ends a script.
+        let script = format!(
+            "{data}\n[ -x \"$data/current/tend-daemon\" ] || {{ echo \"no build is staged in $data/current\" >&2; exit 3; }}\n\
+             exec \"$data/current/tend-daemon\" start <<'TEND'\n{line}\nTEND\n",
+            data = self.data_line(),
+            line = credential.line(),
+        );
+        self.press(m, "the start", script, Done::new("started", m.as_str())).await
+    }
+
     /// Restarts `m`'s service on the build it runs now.
     pub async fn restart(&self, m: &MachineId) -> Answer {
         let script = format!("set -eu\nsystemctl --user restart {}\n", self.unit());
@@ -157,7 +177,7 @@ impl Machines {
     fn service(&self) -> String {
         let data = format!("%h/.local/share/{}", self.install.bundle_id.as_str());
         format!(
-            "[Unit]\nDescription=Tend daemon ({bundle})\n\n[Service]\nExecStart={data}/current/tend-daemon --under {data}\nRestart=on-failure\n\n\
+            "[Unit]\nDescription=Tend daemon ({bundle})\n\n[Service]\nExecStart={data}/current/tend-daemon\nRestart=on-failure\n\n\
              [Install]\nWantedBy=default.target\n",
             bundle = self.install.bundle_id.as_str(),
         )

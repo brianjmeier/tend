@@ -71,7 +71,7 @@ impl Turns for Daemon {
 }
 
 impl Starts for Daemon {
-    fn start<'a>(&'a self, _scarf: &'a ScarfId, words: &'a str) -> Call<'a, SessionId> {
+    fn start<'a>(&'a self, _scarf: &'a ScarfId, words: &'a str, _on: Option<&'a str>) -> Call<'a, SessionId> {
         Box::pin(async move {
             if let Some(why) = self.refuse.borrow().clone() {
                 return Err(why);
@@ -79,6 +79,10 @@ impl Starts for Daemon {
             self.starts.borrow_mut().push(words.to_owned());
             Ok(SessionId::parse(format!("s-agent-{}", self.starts.borrow().len())).unwrap())
         })
+    }
+
+    fn machines(&self) -> Call<'_, Vec<String>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 }
 
@@ -184,7 +188,7 @@ impl App {
         self.pool
             .spawner()
             .spawn_local(async move {
-                start(&*daemon, &ScarfId::parse("painter").unwrap(), words, &mut apply, &move |words| keep.unbounded_send(words).unwrap(), &move |session| {
+                start(&*daemon, &ScarfId::parse("painter").unwrap(), None, words, &mut apply, &move |words| keep.unbounded_send(words).unwrap(), &move |session| {
                     opened.borrow_mut().push(session)
                 })
                 .await

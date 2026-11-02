@@ -34,8 +34,13 @@ struct Running {
 
 impl Running {
     fn start(under: &Path) -> Running {
-        let mut child =
-            Command::new(built("tend-daemon")).arg("--under").arg(under).stderr(Stdio::piped()).spawn().unwrap_or_else(|error| panic!("tend-daemon: {error}"));
+        let mut daemon = Command::new(built("tend-daemon"));
+        daemon.arg("--under").arg(under);
+        Running::spawn(daemon)
+    }
+
+    fn spawn(mut daemon: Command) -> Running {
+        let mut child = daemon.stderr(Stdio::piped()).spawn().unwrap_or_else(|error| panic!("tend-daemon: {error}"));
         let stderr = child.stderr.take().unwrap_or_else(|| panic!("tend-daemon has no stderr"));
         let (says, said) = mpsc::channel();
         std::thread::spawn(move || {
@@ -106,4 +111,75 @@ pub fn handover_two_binaries() {
     second.terminate();
     assert!(second.exited(), "the second daemon did not exit cleanly when asked to stop");
     assert_eq!(credential(&install), None, "a stopped daemon left the app's credential");
+}
+
+/// What stands in for `ssh` on this Mac: it drops ssh's options, the `--` and the host, and runs the
+/// far command from the far machine's home folder, `TEND_FAR_HOME`, as that home's own.
+const SSH: &str = "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done\nshift 2\ncd \"$TEND_FAR_HOME\" || exit 255\nHOME=\"$TEND_FAR_HOME\" exec /bin/sh -c \"$*\"\n";
+
+/// How many times the lane reads the far machine's link before it gives up on it connecting.
+const LINK_READS: usize = 600;
+
+/// Two daemon binaries on this Mac, Home on a temp install and the far machine in a temp home
+/// folder of its own that a stand-in `ssh` reaches: the person adds the far machine in Home's
+/// settings, Home starts its daemon and links to it, a session spawned there through Home shows on
+/// Home's board, and the far daemon stops once a daemon started there by hand takes over from it.
+pub fn link_two_binaries() {
+    use std::os::unix::fs::PermissionsExt;
+    let made = |prefix: &str| tempfile::Builder::new().prefix(prefix).tempdir_in("/tmp").unwrap_or_else(|error| panic!("a folder for {prefix}: {error}"));
+    let (near, far, bin) = (made("tend-near-"), made("tend-far-"), made("tend-ssh-"));
+    let ssh = bin.path().join("ssh");
+    std::fs::write(&ssh, SSH).unwrap_or_else(|error| panic!("the stand-in ssh: {error}"));
+    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap_or_else(|error| panic!("the stand-in ssh: {error}"));
+    let staged = far.path().join(".local/share/dev.tend");
+    std::fs::create_dir_all(&staged).unwrap_or_else(|error| panic!("the far machine's data folder: {error}"));
+    let build = built("tend-daemon").parent().map(Path::to_path_buf).unwrap_or_else(|| panic!("the build has no folder"));
+    std::os::unix::fs::symlink(&build, staged.join("current")).unwrap_or_else(|error| panic!("the far machine's staged build: {error}"));
+    let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap_or_default());
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap_or_else(|error| panic!("a runtime: {error}"));
+
+    let mut daemon = Command::new(built("tend-daemon"));
+    daemon.arg("--under").arg(near.path()).env("PATH", &path).env("TEND_FAR_HOME", far.path());
+    let mut home = Running::spawn(daemon);
+    home.serving();
+    let install = Install::under(near.path());
+    let app = credential(&install).unwrap_or_else(|| panic!("Home wrote no app credential"));
+    let person = Client::for_app(install.socket.clone(), &app).unwrap_or_else(|error| panic!("the app's credential: {error}"));
+    runtime.block_on(async {
+        steps::link(&person, "devbox", "devbox").await;
+        connected(&person, "devbox").await;
+        let s = steps::spawn_there(&person, "devbox", "far-worker").await;
+        let mut board = person.board().await.unwrap_or_else(|error| panic!("Home's board: {error}"));
+        let shown = loop {
+            let snapshot = board.next().await.unwrap_or_else(|error| panic!("Home's board: {error}")).unwrap_or_else(|| panic!("Home's board ended"));
+            if let Some(row) = snapshot.stations.iter().flat_map(|station| station.sessions.iter()).find(|row| row.id == s.as_str()) {
+                break row.machine.clone();
+            }
+        };
+        assert_eq!(shown, "devbox", "the session spawned on the far machine is not on Home's board as the far machine's");
+    });
+
+    home.terminate();
+    assert!(home.exited(), "Home did not exit cleanly when asked to stop");
+    let mut by_hand = Command::new(built("tend-daemon"));
+    by_hand.env("HOME", far.path()).env("PATH", &path);
+    let mut taken = Running::spawn(by_hand);
+    taken.serving();
+    taken.terminate();
+    assert!(taken.exited(), "the far daemon taken over by hand did not exit cleanly when asked to stop");
+}
+
+/// Waits until Home's link to `machine` connects, reading it again a tenth of a second apart.
+async fn connected(person: &Client, machine: &str) {
+    let mut last = None;
+    for _ in 0..LINK_READS {
+        let links = person.call::<tend_wire::next::MachinesLinks>(&tend_wire::r#gen::types::NoInput {}).await;
+        let link = links.ok().and_then(|links| links.into_iter().find(|link| link.machine == machine)).map(|link| link.link);
+        if link == Some(tend_wire::next::LinkState::Connected) {
+            return;
+        }
+        last = link;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("Home's link to {machine} never connected: {last:?}");
 }

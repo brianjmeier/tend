@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use tend_link::{BoxFuture, Channel, FakePipe, Lane, Link, LinkFault, Pipe};
+use tend_link::{BoxFuture, Channel, FakePipe, Lane, Link, LinkCredential, LinkFault, Pipe};
 use tend_machines::{Admission, MachineFile, Machines, MemoryAsk, MemoryReading, StartedBy};
 use tend_wire::r#gen::types::FloorSource;
 use tend_wire::next::{Answer, MachineFault, MachineReason, RefusalKind};
@@ -165,7 +165,7 @@ async fn provisioning_writes_and_starts_the_service_under_the_rust_apps_name_and
     let Answer::Done(done) = answer else { panic!("not provisioned: {answer:?}") };
     assert_eq!(done.fields()["service"], "dev.tend.daemon.service");
     let unit = std::fs::read_to_string(far.home.join(".config/systemd/user/dev.tend.daemon.service")).unwrap();
-    assert!(unit.contains("ExecStart=%h/.local/share/dev.tend/current/tend-daemon --under %h/.local/share/dev.tend\n"), "{unit}");
+    assert!(unit.contains("ExecStart=%h/.local/share/dev.tend/current/tend-daemon\n"), "{unit}");
     assert_eq!(far.asked(), "--user daemon-reload\n--user enable --now dev.tend.daemon.service\n");
 }
 
@@ -185,6 +185,39 @@ async fn provisioning_never_names_the_ts_apps_service_or_folder() {
     for ts in ["dev.michiadas.tend", "tend-daemon.service", "tend.service"] {
         assert!(!written.contains(ts), "{ts} in {written}");
     }
+}
+
+// traces: D16 keep "The far daemon learns the link's credential only on its input, from the near daemon that starts it over ssh"
+#[tokio::test]
+async fn starting_a_machine_hands_its_staged_daemon_the_links_credential_on_its_input_never_its_command_line() {
+    let far = far();
+    let current = far.data().join("current");
+    std::fs::create_dir_all(&current).unwrap();
+    write_program(&current.join("tend-daemon"), "echo \"$*\" > \"$HOME/args\"\ncat > \"$HOME/input\"\n");
+    let credential = LinkCredential::mint(&FakeWorld::new().world);
+
+    let answer = far.fixture.machines.start(&devbox(), &credential).await;
+
+    assert!(matches!(answer, Answer::Done(_)), "not started: {answer:?}");
+    assert_eq!(std::fs::read_to_string(far.home.join("args")).unwrap(), "start\n", "the far daemon was not asked to start");
+    assert_eq!(std::fs::read_to_string(far.home.join("input")).unwrap(), format!("{}\n", credential.line()), "the far daemon was not handed the credential");
+}
+
+#[tokio::test]
+async fn starting_a_machine_with_no_staged_build_is_refused_in_the_machines_words() {
+    let far = far();
+
+    let (kind, why) = refusal(far.fixture.machines.start(&devbox(), &LinkCredential::mint(&FakeWorld::new().world)).await);
+
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert!(why.starts_with("devbox refused the start: no build is staged in "), "{why}");
+}
+
+#[test]
+fn a_lane_runs_the_staged_builds_link_from_the_machines_home() {
+    let lane = tend_machines::far_command(&Install::for_home(Path::new("/Users/person")));
+
+    assert_eq!(lane, [".local/share/dev.tend/current/tend-daemon", "link"]);
 }
 
 #[tokio::test]

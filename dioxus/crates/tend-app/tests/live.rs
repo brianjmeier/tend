@@ -27,7 +27,8 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::next::{
     Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, Done, GardensList, ListedSetting, Prose, Refusal,
-    RefusalKind, ScarvesList, SessionOf, SessionsRevealed, SessionsState, Setting, SettingsList, SettingsSection, TendiesList, UndoOf,
+    RefusalKind, ScarvesList, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesList, UndoOf,
+    LinkState, MachineLink, MachinesLinks,
 };
 use tend_world::FakeWorld;
 use tokio::task::JoinHandle;
@@ -215,7 +216,7 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
     .await;
     let wren = session("s-new-wren");
 
-    let started = live.link.start(&ScarfId::parse("painter").unwrap(), "paint the fence blue please").await;
+    let started = live.link.start(&ScarfId::parse("painter").unwrap(), "paint the fence blue please", None).await;
     live.link.press(&wren, &Verb::Restart).await.unwrap();
     live.link.press(&wren, &Verb::End).await.unwrap();
     let pinned = live.link.press(&wren, &Verb::Pin("careful".to_owned())).await;
@@ -228,6 +229,31 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
     assert_eq!(calls[0].1["conversation"]["prompt"], "paint the fence blue please");
     assert_eq!(calls[2].1["then"], "continue");
     assert!(pinned.is_err(), "a verb the daemon does not serve was answered");
+}
+
+#[tokio::test]
+async fn a_new_agent_on_a_linked_machine_is_spawned_there_and_new_agent_offers_each_linked_machine() {
+    let asked = Asked::default();
+    let spawns = asked.clone();
+    let live = daemon(move |server| {
+        server.handle::<SessionsSpawnOn>(move |input: SpawnOn| {
+            spawns.note("sessions.spawnOn", &input);
+            futures::future::ready(Ok(SpawnAnswer { id: "s-far-wren".to_owned(), fallback_from: None }))
+        });
+        server.handle::<MachinesLinks>(|_: NoInput| futures::future::ready(Ok(vec![MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected }])));
+    })
+    .await;
+
+    let machines = live.link.machines().await;
+    let started = live.link.start(&ScarfId::parse("painter").unwrap(), "paint the shed", Some("devbox")).await;
+
+    assert_eq!(machines, Ok(vec!["devbox".to_owned()]));
+    assert_eq!(started, Ok(session("s-far-wren")));
+    let calls = asked.all();
+    assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.spawnOn"]);
+    assert_eq!(calls[0].1["machine"], "devbox");
+    assert_eq!(calls[0].1["spawn"]["stationId"], "painter");
+    assert_eq!(calls[0].1["spawn"]["conversation"]["prompt"], "paint the shed");
 }
 
 #[tokio::test]

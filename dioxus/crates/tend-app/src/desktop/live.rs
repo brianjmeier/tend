@@ -23,7 +23,7 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, GardensList, MachinesLinks, ScarvesList, SessionOf, SessionsRevealed,
-    SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, TemplatesList, TendiesList, UndoOf,
+    SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, UndoOf,
 };
 use tend_world::{Clock, Timers};
 
@@ -119,7 +119,7 @@ impl Transcripts for Link {
 }
 
 impl Starts for Link {
-    fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str) -> Call<'a, SessionId> {
+    fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId> {
         Box::pin(async move {
             let input = SessionsSpawnInput {
                 station_id: scarf.to_string(),
@@ -143,9 +143,16 @@ impl Starts for Link {
                 parent: None,
                 unlisted: None,
             };
-            let spawned = self.call::<sessions::Spawn>(&input).await?;
+            let spawned = match on {
+                Some(machine) => self.call::<SessionsSpawnOn>(&SpawnOn { machine: machine.to_owned(), spawn: input }).await?,
+                None => self.call::<sessions::Spawn>(&input).await?,
+            };
             SessionId::parse(spawned.id).map_err(|error| error.to_string())
         })
+    }
+
+    fn machines(&self) -> Call<'_, Vec<String>> {
+        Box::pin(async move { Ok(self.call::<MachinesLinks>(&NoInput {}).await?.into_iter().map(|link| link.machine).collect()) })
     }
 }
 

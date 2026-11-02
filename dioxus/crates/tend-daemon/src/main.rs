@@ -1,23 +1,29 @@
 //! The daemon binary: binds the real machine and composes R2 on it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use tend_daemon::{Parts, TakeLanes, compose, link_socket, tracer};
+use tend_daemon::{Parts, Reach, TakeLanes, compose, link_socket, tracer};
 use tend_git::Git;
-use tend_link::{FarEnds, Lane, LinkCredential};
+use tend_link::{FarEnds, Lane, LinkCredential, Pipe};
+use tend_ssh_iap::SshConfig;
 use tend_programs::Program;
 use tend_world::{Install, MachineId, World};
 
 /// The Rust daemon.
 #[derive(Parser)]
 struct Args {
-    /// The folder that holds the install: its data and its socket.
-    /// shortcut: required until D32's boot takes the Rust app's `Install` for this home or checkout.
+    /// The folder that holds the install: its data and its socket. Without it, the Rust app's
+    /// install in the person's home folder.
     #[arg(long)]
-    under: PathBuf,
+    under: Option<PathBuf>,
+    /// Takes the link's credential from the first line of the input, as `start` hands it, instead of
+    /// drawing one.
+    #[arg(long, hide = true)]
+    link_credential_on_stdin: bool,
     #[command(subcommand)]
     job: Option<Job>,
 }
@@ -27,6 +33,9 @@ enum Job {
     /// The far command another machine's link runs over ssh: hands this lane's connection to the
     /// daemon serving here, after the ready line the link waits for.
     Link { lane: LaneName },
+    /// What another machine runs over ssh to start the daemon here: hands the link's credential on
+    /// the input on to a daemon started apart from ssh, which takes over from one serving here.
+    Start,
 }
 
 /// A lane as the link's ssh command names it.
@@ -61,15 +70,22 @@ fn main() -> ExitCode {
 
 fn run(args: &Args) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
-    let install = Install::under(&args.under);
-    if let Some(Job::Link { lane }) = args.job {
-        return runtime.block_on(hand_over(&install, lane.into()));
-    }
     let world = World::real();
-    std::fs::create_dir_all(&args.under).map_err(|error| format!("{}: {error}", args.under.display()))?;
+    let install = match &args.under {
+        Some(under) => Install::under(under),
+        None => Install::for_home(Path::new(&world.env.var("HOME").ok_or("the daemon has no HOME to find its install in")?)),
+    };
+    match args.job {
+        Some(Job::Link { lane }) => return runtime.block_on(hand_over(&install, lane.into())),
+        Some(Job::Start) => return start(args.under.as_deref(), &install),
+        None => {}
+    }
+    std::fs::create_dir_all(&install.data_dir).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
+    let credential = if args.link_credential_on_stdin { handed()? } else { LinkCredential::mint(&world) };
     let at = link_socket(&install);
     let lanes = world.clone();
-    let parts = parts(&world, &install, Box::new(move || far_ends(lanes, &at)))?;
+    let mut parts = parts(&world, &install, Box::new(move || far_ends(lanes, &at, credential)))?;
+    parts.reach = reach(&world, &install);
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");
@@ -101,17 +117,59 @@ async fn hand_over(install: &Install, lane: Lane) -> Result<(), String> {
     tend_ssh_iap::hand_over(&at, lane, tokio::io::stdin(), to).await.map_err(|error| format!("{}: {error}", at.display()))
 }
 
+/// The `start` job: starts this binary on the same install apart from ssh (its own process group,
+/// writing to the install's `daemon.log`), handing it the credential this job's input names.
+fn start(under: Option<&Path>, install: &Install) -> Result<(), String> {
+    use std::io::{BufRead, Write};
+    use std::os::unix::process::CommandExt;
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line).map_err(|error| format!("the link's credential: {error}"))?;
+    std::fs::create_dir_all(&install.data_dir).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(install.data_dir.join("daemon.log")).map_err(|error| error.to_string())?;
+    let mut daemon = std::process::Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
+    if let Some(under) = under {
+        daemon.arg("--under").arg(under);
+    }
+    let errors = log.try_clone().map_err(|error| error.to_string())?;
+    daemon.arg("--link-credential-on-stdin").stdin(std::process::Stdio::piped()).stdout(log).stderr(errors).process_group(0);
+    let mut started = daemon.spawn().map_err(|error| format!("the daemon could not start: {error}"))?;
+    let mut input = started.stdin.take().ok_or("the daemon started without its input")?;
+    input.write_all(line.as_bytes()).map_err(|error| format!("the daemon did not take the link's credential: {error}"))
+}
+
+/// The credential `start` hands this daemon on its first input line.
+fn handed() -> Result<LinkCredential, String> {
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).map_err(|error| format!("the link's credential: {error}"))?;
+    LinkCredential::handed(line.trim_end_matches('\n')).ok_or_else(|| "the link's credential on the input is not one".to_owned())
+}
+
 /// Every lane other machines' links open to this one, taken at `at` in a folder only the person
-/// can open. Run inside the runtime: the listener is the runtime's.
-fn far_ends(world: World, at: &Path) -> std::io::Result<FarEnds> {
+/// can open, once it proves `credential`. Run inside the runtime: the listener is the runtime's.
+fn far_ends(world: World, at: &Path, credential: LinkCredential) -> std::io::Result<FarEnds> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let folder = at.parent().ok_or_else(|| std::io::Error::other(format!("{} has no folder", at.display())))?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-    let credential = LinkCredential::mint(&world);
-    // shortcut: no near daemon learns this start's credential, so no lane proves itself, until D16
-    // starts this daemon over ssh and hands the credential to both ends.
     tend_ssh_iap::ends(world, at, move |said: &[u8]| credential.proves(said))
+}
+
+/// P7's ssh to each machine the person links: the `ssh` first on the daemon's `PATH`, each lane
+/// running the machine's staged build's `link` from its home folder.
+fn reach(world: &World, install: &Install) -> Reach {
+    let (world, remote) = (world.clone(), tend_machines::far_command(install));
+    // An `ssh` that is not on the PATH fails each lane as ssh that could not start.
+    let ssh = on_path(&world, "ssh").unwrap_or_else(|| PathBuf::from("ssh"));
+    Arc::new(move |m: &MachineId, host: &str, credential: &LinkCredential| {
+        let hosts = BTreeMap::from([(m.clone(), host.to_owned())]);
+        let config = SshConfig { ssh: ssh.clone(), hosts, remote: remote.clone(), credential: credential.line().to_owned() };
+        Arc::new(tend_ssh_iap::pipe(world.clone(), config)) as Arc<dyn Pipe>
+    })
+}
+
+/// The first `name` on the daemon's `PATH`.
+fn on_path(world: &World, name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&world.env.var("PATH")?).map(|dir| dir.join(name)).find(|candidate| candidate.is_file())
 }
 
 /// The real machine's parts: P1-P4 for the programs a session runs (each on the route D11 resolves,
@@ -137,9 +195,7 @@ fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, Stri
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's
 /// data folder and what Tend knows of them in a folder of its own there, and the variables git and the ssh it runs read for config, keys and the agent.
 fn git(world: &World, install: &Install) -> Result<Git, String> {
-    let path = world.env.var("PATH").ok_or("the daemon has no PATH to find git on")?;
-    let program =
-        std::env::split_paths(&path).map(|dir| dir.join("git")).find(|candidate| candidate.is_file()).ok_or_else(|| format!("no git on PATH {path}"))?;
+    let program = on_path(world, "git").ok_or("no git on the daemon's PATH")?;
     let env = ["HOME", "PATH", "SSH_AUTH_SOCK"].into_iter().filter_map(|name| world.env.var(name).map(|value| (name.to_owned(), value))).collect();
     // shortcut: no credential helper, so an https remote that asks for credentials is unreachable;
     // name the person's helper here once R2 knows which one they use.

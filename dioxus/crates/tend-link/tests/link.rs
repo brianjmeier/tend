@@ -457,6 +457,19 @@ fn a_lane_proves_the_link_only_with_that_links_whole_credential() {
     assert!(!ours.proves(line.to_uppercase().as_bytes()), "a credential spelled another way proved the link");
 }
 
+#[test]
+fn the_far_daemon_holds_the_credential_the_near_end_drew_and_nothing_else() {
+    let w = FakeWorld::new();
+    let near = LinkCredential::mint(&w.world);
+
+    let handed = LinkCredential::handed(near.line()).expect("the near end's line was not taken");
+
+    assert!(handed.proves(near.line().as_bytes()), "the far daemon's copy does not prove the near end's lanes");
+    for said in ["", "abc", &near.line().to_uppercase(), &format!("{}\n", near.line()), &format!("{}0", near.line())] {
+        assert!(LinkCredential::handed(said).is_none(), "{said:?} was taken as a credential");
+    }
+}
+
 // traces: D10 keep "one per daemon start, kept in memory on both ends and carried over the ssh channel"
 #[test]
 fn each_start_draws_its_own_credential_and_its_line_is_one_line_a_lane_carries() {

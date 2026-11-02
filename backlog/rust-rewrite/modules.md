@@ -1672,16 +1672,23 @@ pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World)
 
 #### D16 `machines` · core · M · wave 2
 
-One-shot machine work: provisioning, the remote user service under the Rust app's own name and data directory, install, update, downgrade, update holds, machine files, downloads, the memory floor, host reload, restart and sync. Each piece of remote work is a script run once through the machine's C7 `Pipe::run`, so a signed-out machine answers signed out as P7 reads it, and D16 runs no ssh of its own. It also keeps C7's `Links`: it starts a machine's D10 `Link` when it adds the machine and drops it when it removes one.
+One-shot machine work: provisioning, the remote user service under the Rust app's own name and data directory, install, update, downgrade, update holds, machine files, downloads, the memory floor, host reload, restart and sync. Each piece of remote work is a script run once through the machine's C7 `Pipe::run`, so a signed-out machine answers signed out as P7 reads it, and D16 runs no ssh of its own. It also keeps C7's `Links`: it starts a machine's D10 `Link` when it adds the machine and drops it when it removes one. The person's machines are Home's `machines.linked` setting (each machine's name and the ssh host that reaches it), which R2 declares and reads at compose and on each settings write: R2 adds each one not linked yet over P7's pipe and has D16 `start` its daemon, handing it D10's credential for this daemon start. A machine's daemon and its lanes run the staged build in `~/.local/share/<bundle>/current` from the machine's home folder (`far_command`), on the Rust app's install there.
 
 ```rust
-pub struct Machines; impl Machines { pub async fn provision(&self, m: &MachineId) -> Answer; pub async fn update(&self, m: &MachineId, to: BuildId) -> Answer; pub async fn files(&self, m: &MachineId) -> MachineFiles; pub fn admit(&self, ask: MemoryAsk) -> Admission; }
+pub struct Machines; impl Machines { pub async fn provision(&self, m: &MachineId) -> Answer; pub async fn update(&self, m: &MachineId, to: BuildId) -> Answer; pub async fn files(&self, m: &MachineId) -> MachineFiles; pub fn admit(&self, ask: MemoryAsk) -> Admission;
+                                     pub fn add(&self, m: MachineId, pipe: Arc<dyn Pipe>) -> bool; pub async fn start(&self, m: &MachineId, credential: &LinkCredential) -> Answer; }   // `start` runs the staged build's `start`, which starts its daemon apart from ssh, taking over from one serving there
+pub fn far_command(install: &Install) -> Vec<String>;   // each lane's command there (P7's `SshConfig.remote`)
 ```
 
 - `crates/tend-machines` · depends on D10
 - Owner: K9 · reviewed by K3
 - Adapters and fakes: Fake `Link` requests; `FakePipe`'s `shell` for the scripts a machine runs, and its `refuse` for a machine signed out or out of reach.
 - Ports: `D/machines/machine-provisioner.ts`, `remote-user-service*.ts`, `remote-daemon-plan.ts`, `remote-downgrade.ts`, `remote-update-hold.ts`, `machine-files.ts`, `downloads.ts`, `memory-admission.ts:64` · rows port-ssh, port-memory, port-host-presses, port-downloads
+- Must keep: The far daemon learns the link's credential only on its input, from the near daemon that starts it over ssh, never from a file or its command line.
+- Must keep: Home's board shows each linked machine's sessions as that machine draws them, each naming its machine, never a session it shows for a machine it links to in turn.
+- Test: A machine the person adds in Home's `machines.linked` is linked at once and its daemon started with the link's credential on its input.
+- Test: The person's spawn naming a linked machine starts there (`sessions.spawnOn`), one naming this machine starts here, and one naming a machine this one does not link to is refused naming it.
+- Test: Two `tend-daemon` binaries link over P7's pipe (a stand-in `ssh` on one Mac): the person adds the far one in Home's settings, its link connects, and a session spawned there through Home shows on Home's board.
 - Must not migrate: Setup sync and activation confirm that loop on a lost reply (Rebuild 5); the TS app's remote service name
 
 #### D17 `phone-gateway` · core · M · wave 2

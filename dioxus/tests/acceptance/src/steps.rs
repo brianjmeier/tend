@@ -44,6 +44,26 @@ pub async fn briefed(person: &Client, name: &str, brief: &str) -> SessionId {
 }
 
 async fn spawn_with(person: &Client, station: &str, name: &str, prompt: Option<String>) -> SessionId {
+    let answer = person.call::<sessions::Spawn>(&spawn_input(station, name, prompt)).await.unwrap_or_else(|error| refused("sessions.spawn", error));
+    answer.id.parse().unwrap_or_else(|error| refused("sessions.spawn", error))
+}
+
+/// The person adds `machine`, reached at the ssh host `host`, in Home's settings.
+pub async fn link(person: &Client, machine: &str, host: &str) {
+    let values = std::collections::BTreeMap::from([("linked".to_owned(), json!({ machine: host }))]);
+    let input = types::StationsConfigureInput { name: "machines".to_owned(), values };
+    person.call::<stations::Configure>(&input).await.unwrap_or_else(|error| refused("stations.configure", error));
+}
+
+/// A session held by the builder station on `machine`, one the person's daemon links to, with no
+/// first prompt.
+pub async fn spawn_there(person: &Client, machine: &str, name: &str) -> SessionId {
+    let on = tend_wire::next::SpawnOn { machine: machine.to_owned(), spawn: spawn_input(BUILDER, name, None) };
+    let answer = person.call::<tend_wire::next::SessionsSpawnOn>(&on).await.unwrap_or_else(|error| refused("sessions.spawnOn", error));
+    answer.id.parse().unwrap_or_else(|error| refused("sessions.spawnOn", error))
+}
+
+fn spawn_input(station: &str, name: &str, prompt: Option<String>) -> types::SessionsSpawnInput {
     let conversation = types::SessionsSpawnInputConversation {
         prompt,
         program: Some(PROGRAM.to_owned()),
@@ -55,7 +75,7 @@ async fn spawn_with(person: &Client, station: &str, name: &str, prompt: Option<S
         account: None,
         keep_alive: true,
     };
-    let input = types::SessionsSpawnInput {
+    types::SessionsSpawnInput {
         station_id: station.to_owned(),
         display_name: name.to_owned(),
         subtitle: None,
@@ -66,9 +86,7 @@ async fn spawn_with(person: &Client, station: &str, name: &str, prompt: Option<S
         link: None,
         parent: None,
         unlisted: None,
-    };
-    let answer = person.call::<sessions::Spawn>(&input).await.unwrap_or_else(|error| refused("sessions.spawn", error));
-    answer.id.parse().unwrap_or_else(|error| refused("sessions.spawn", error))
+    }
 }
 
 /// The person's own words, queued behind a running turn.

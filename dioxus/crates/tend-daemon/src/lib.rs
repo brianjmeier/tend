@@ -52,7 +52,7 @@ use tend_gardens::{Gardens, Resolved};
 use tend_gate::Gate;
 use tend_handover::{HandoverFault, OldDaemon, SocketClaim, Standing, WriterClaim, take_over};
 use tend_isolate::Isolate;
-use tend_link::{FarEnds, Links, Pipe};
+use tend_link::{FarEnds, LinkCredential, Links, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
 use tend_models::{Catalog, Catalogs, Models, Setup};
@@ -77,7 +77,7 @@ use tend_turns::Conversations;
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::{
     DevicesRevokeInput, Empty, FilesGiveInput, GatewayConfigureInput, GiveReceipt, LogGroupKind, LogSubject, LogsGroupsAnswer, LogsGroupsAnswerHostsItem,
-    MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, SessionsRevealInput, StationsConfigureInput,
+    MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, SessionsRevealInput, SpawnAnswer, StationsConfigureInput,
 };
 use tend_wire::r#gen::{devices, files, gateway, logs, memory, permissions, sessions as wire, stations};
 use tend_wire::next::{
@@ -114,6 +114,8 @@ pub struct Parts {
     /// collects and answers.
     /// shortcut: fixed at compose, until D16 keeps the person's machines and links each as it is added.
     pub machines: Vec<(MachineId, Arc<dyn Pipe>)>,
+    /// The pipe to each machine the person links in Home's `machines.linked`.
+    pub reach: Reach,
     /// Takes every lane another machine's link opens to this one (P7's `ends`, or C7's
     /// `FakePipe::serve`). Run once the daemon holds the install and serves, so a daemon refused
     /// the install never takes the running one's lanes.
@@ -122,6 +124,10 @@ pub struct Parts {
 
 /// What takes the lanes other machines open to this one.
 pub type TakeLanes = Box<dyn FnOnce() -> std::io::Result<FarEnds> + Send>;
+
+/// The pipe to the machine named, at the ssh host the person gave it, whose every lane carries this
+/// daemon's link credential (P7's `SshConfig.credential`).
+pub type Reach = Arc<dyn Fn(&MachineId, &str, &LinkCredential) -> Arc<dyn Pipe> + Send + Sync>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ComposeFault {
@@ -312,17 +318,18 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let (links_to, links) = watch::channel(BTreeMap::new());
     // shortcut: nothing reads this machine's memory yet, so no start waits for memory and
     // `memory.machines` lists no host, until a card line names the reader that fills it.
-    // shortcut: only the parts' machines are added, until the person's machines and their `Pipe`s
-    // (P7) reach R2.
     let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to, watch::channel(None).1));
     for (m, pipe) in std::mem::take(&mut parts.machines) {
         machines.add(m, pipe);
     }
-    let served = Served { composed: served, board: board.subscribe(), machines, build: parts.build.clone(), here: parts.machine.clone() };
+    let served =
+        Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
+    let linking = Linking { machines, reach: parts.reach.clone(), credential: LinkCredential::mint(&w) };
+    let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking };
     let booting = Arc::new(Booting {
         w: w.clone(),
         install: install.clone(),
-        prepared: Mutex::new(Some(Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links })),
+        prepared: Mutex::new(Some(prepared)),
         composing: Mutex::default(),
         late,
         tasks: Mutex::default(),
@@ -379,6 +386,58 @@ struct Prepared {
     diagnostics: Diagnostics,
     board: watch::Sender<Snapshot>,
     links: Links,
+    linking: Linking,
+}
+
+/// How this daemon links the machines Home's `machines.linked` names: D16 starts each one's daemon
+/// over its pipe, handing it this start's credential, and keeps its link.
+struct Linking {
+    machines: Arc<Machines>,
+    reach: Reach,
+    credential: LinkCredential,
+}
+
+/// The Home setting that names every machine this one links to: each machine's name, and the ssh
+/// host that reaches it.
+pub const LINKED: &str = "machines.linked";
+
+/// What declares the person's machines as a setting, so Settings shows them and the person adds one
+/// there.
+pub(crate) fn linked() -> Result<Toolset, tend_wire::next::IdError> {
+    let linked = tend_sdk::SettingDecl {
+        id: SettingId::parse(LINKED)?,
+        label: "The machines this one links to, each by its name and the ssh host that reaches it".to_owned(),
+        default: serde_json::json!({}),
+        control: tend_sdk::Control::Json,
+    };
+    Ok(Toolset { id: tend_sdk::ToolsetId::parse("machines")?, tools: Vec::new(), settings: vec![linked], secrets: Vec::new() })
+}
+
+impl Linking {
+    /// Links each machine `settings` names that is not linked yet, and starts its daemon.
+    /// shortcut: a machine taken out of the setting stays linked until the daemon starts again.
+    fn link(&self, settings: &Settings, garden: &GardenId) {
+        let named = match settings.read::<BTreeMap<String, String>>(garden, &SettingId::from_static(LINKED)) {
+            Ok(named) => named,
+            Err(refusal) => return tracing::warn!(why = refusal.why, "Home's {LINKED} names no machine this daemon can link"),
+        };
+        let parsed = named.into_iter().filter_map(|(name, host)| match MachineId::parse(&name) {
+            Ok(m) => Some((m, host)),
+            Err(error) => {
+                tracing::warn!(%name, %error, "{LINKED} names a machine by a name that is not one");
+                None
+            }
+        });
+        let added: Vec<MachineId> = parsed.filter(|(m, host)| self.machines.add(m.clone(), (self.reach)(m, host, &self.credential))).map(|(m, _)| m).collect();
+        for m in added {
+            let (machines, credential) = (self.machines.clone(), self.credential.clone());
+            tokio::spawn(async move {
+                if let Answer::Refused(refusal) = machines.start(&m, &credential).await {
+                    tracing::warn!(%m, why = refusal.why, "the linked machine's daemon did not start");
+                }
+            });
+        }
+    }
 }
 
 /// What every procedure is served from, once the revive serves it.
@@ -407,6 +466,8 @@ struct Composed {
     gate: Arc<Gate>,
     /// D33's workflows, each run in D30's isolate as its own session.
     workflows: Arc<Workflows>,
+    /// How the machines Home names are linked.
+    linking: Linking,
 }
 
 /// The daemon's boot phases (D32's `Phases`): hosting is ready, the parts are composed over the
@@ -440,10 +501,13 @@ impl Phases for Booting {
             // The boot composes once, so the parts are there.
             let Some(prepared) = prepared else { return std::future::pending().await };
             let (composed, revival, answered) = composed(&self.w, &self.install, prepared, writer).await;
+            composed.linking.link(&composed.settings, &composed.garden);
             let (records, tendies, workflows) = (composed.records.clone(), composed.tendies.clone(), composed.workflows.clone());
             let (joined, mail) = (composed.joined.clone(), composed.mail.clone());
             let roster = records.watch();
+            let (far, board) = (joined.board(), composed.sessions.clone());
             let mut tasks = lock(&self.tasks);
+            tasks.push(tokio::spawn(show_far(far, board)));
             tasks.push(tokio::spawn(async move { records.follow().await }));
             tasks.push(tokio::spawn(async move { workflows.follow(roster).await }));
             tasks.push(tokio::spawn(async move { joined.follow().await }));
@@ -481,6 +545,16 @@ fn working(records: &tend_sessions::Sessions) -> Vec<String> {
         .collect()
 }
 
+/// Each linked machine's sessions, on the board here as their machines draw them.
+async fn show_far(mut far: watch::Receiver<Vec<Value>>, board: Arc<Sessions>) {
+    loop {
+        board.show_far(far.borrow_and_update().clone());
+        if far.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 /// Each answer D27 hands a code Tendy, to D24, which wakes its rules.
 async fn answers_to(tendies: Arc<Tendies>, mut answered: mpsc::UnboundedReceiver<(TendyId, Answered)>) {
     while let Some((tendy, answer)) = answered.recv().await {
@@ -491,7 +565,7 @@ async fn answers_to(tendies: Arc<Tendies>, mut answered: mpsc::UnboundedReceiver
 /// Every module composed over the state writer, what the revive works over, and the answers D27
 /// hands code Tendies.
 async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival, mpsc::UnboundedReceiver<(TendyId, Answered)>) {
-    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links } = prepared;
+    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     let opened_models = opened.models.clone();
     let (conversations, records) = records_on(w, install, opened, &parts, writer.clone(), &settings);
@@ -575,6 +649,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         boards,
         gate,
         workflows,
+        linking,
     };
     (composed, revival, answered)
 }
@@ -648,6 +723,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     server.stream(served.board.clone());
     server.mcp(Arc::new(served.clone()));
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
+    served.handle::<next::SessionsSpawnOn, _, _>(&mut server, |c, input| async move { spawn_on(&c, input).await });
     served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move {
         let id = input.id.clone();
         lookup::on_host::<wire::Prompt, _>(&c.joined, &Hand::Person, &id, input, |input| async {
@@ -679,7 +755,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<wire::Revive, _, _>(&mut server, |c, input| async move { c.sessions.revive(input).await });
     served.handle::<wire::Show, _, _>(&mut server, |c, input| async move { shown(&c.records, &input.id) });
     served.handle::<SessionsHoldings, _, _>(&mut server, |c, input| async move { holdings(&c.records, &input.session) });
-    served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move { configure(&c.settings, input).await });
+    served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
+        let configured = configure(&c.settings, input).await;
+        c.linking.link(&c.settings, &c.garden);
+        configured
+    });
     let given = served.clone();
     server.handle_as::<files::Give>(move |caller: SessionId, input: FilesGiveInput| {
         let given = given.clone();
@@ -788,6 +868,22 @@ async fn hold_line((mut roster, said): (watch::Receiver<Arc<Roster>>, Option<usi
             return None;
         }
     }
+}
+
+/// The person's spawn on the machine it names: here, or on a machine this one links to, as that
+/// machine's `sessions.spawn`.
+async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusal> {
+    if on.machine == c.here.as_str() {
+        return c.sessions.spawn(on.spawn).await;
+    }
+    let links = c.links.borrow().clone();
+    let link = MachineId::parse(&on.machine).ok().and_then(|m| links.get(&m).cloned());
+    let Some(link) = link else {
+        let known = std::iter::once(c.here.as_str()).chain(links.keys().map(MachineId::as_str));
+        let closest = next::closest(&on.machine, known);
+        return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("this machine links to no machine {}", on.machine) });
+    };
+    lookup::forward::<wire::Spawn>(&link, &Hand::Person, &on.machine, on.spawn).await
 }
 
 /// The person's `sessions.show`: every live session is listed already, so it lists nothing new;

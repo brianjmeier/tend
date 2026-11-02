@@ -57,18 +57,34 @@ pub(crate) fn listed(roster: &Roster) -> Result<Value, String> {
     serde_json::to_value(listed).map_err(|error| format!("{ROSTER} answered what it cannot write: {error}"))
 }
 
+/// The rows `board`, a machine's board, draws for the sessions it `listed`, each naming `machine`:
+/// never a row it shows for a machine it links to in turn.
+fn rows_of(machine: &MachineId, board: &Value, listed: &[RosterEntry]) -> Vec<Value> {
+    let rows = board.as_array().into_iter().flatten().filter_map(|station| station.get("sessions")?.as_array()).flatten();
+    rows.filter(|row| listed.iter().any(|entry| row.get("id").and_then(Value::as_str) == Some(entry.id.as_str())))
+        .map(|row| {
+            let mut row = row.clone();
+            row["machine"] = Value::String(machine.to_string());
+            row
+        })
+        .collect()
+}
+
 pub(crate) struct Joined {
     here: Arc<tend_sessions::Sessions>,
     links: Links,
     /// The sessions each linked machine hosted when last read.
     far: Mutex<BTreeMap<MachineId, Roster>>,
+    /// The board rows each linked machine drew for those sessions when last read.
+    shown: Mutex<BTreeMap<MachineId, Vec<Value>>>,
+    board: watch::Sender<Vec<Value>>,
     joined: watch::Sender<Arc<Roster>>,
 }
 
 impl Joined {
     pub(crate) fn new(here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
         let joined = watch::Sender::new(here.watch().borrow().clone());
-        Joined { here, links, far: Mutex::default(), joined }
+        Joined { here, links, far: Mutex::default(), shown: Mutex::default(), board: watch::Sender::new(Vec::new()), joined }
     }
 
     /// Keeps the joined roster for as long as the daemon runs: on each change here, and on each move
@@ -89,15 +105,16 @@ impl Joined {
         loop {
             let now = links.borrow_and_update().clone();
             lock(&self.far).retain(|machine, _| now.contains_key(machine));
+            lock(&self.shown).retain(|machine, _| now.contains_key(machine));
             self.publish();
-            let mut moved = select_all(now.iter().map(|(machine, link)| link.stream(Revision(0)).map(move |_| (machine, link))));
+            let mut moved = select_all(now.iter().map(|(machine, link)| link.stream(Revision(0)).map(move |frame| (machine, link, frame.body))));
             loop {
                 tokio::select! {
                     changed = links.changed() => match changed {
                         Ok(()) => break,
                         Err(_) => return,
                     },
-                    Some((machine, link)) = moved.next() => self.read(machine, link).await,
+                    Some((machine, link, body)) = moved.next() => self.read(machine, link, &body).await,
                 }
             }
         }
@@ -105,14 +122,14 @@ impl Joined {
 
     /// Reads `machine`'s sessions; a machine that cannot answer keeps those it listed last, so mail
     /// to them is refused naming the machine, never as no such session.
-    async fn read(&self, machine: &MachineId, link: &Link) {
+    async fn read(&self, machine: &MachineId, link: &Link, board: &Value) {
         let read = link.request(&Hand::Tend, Request { procedure: ROSTER.to_owned(), input: Value::Null }).await;
         let listed = match read.map(serde_json::from_value::<Vec<Listed>>) {
             Ok(Ok(listed)) => listed,
             Ok(Err(error)) => return tracing::warn!(%machine, %error, "a machine listed its sessions in words this one cannot read"),
             Err(fault) => return tracing::warn!(%machine, %fault, "a machine's sessions could not be read"),
         };
-        let entries = listed
+        let entries: Vec<RosterEntry> = listed
             .into_iter()
             .map(|Listed { id, callsign, scarf, garden, worktree, state, parent }| RosterEntry {
                 id,
@@ -125,11 +142,25 @@ impl Joined {
                 parent,
             })
             .collect();
+        lock(&self.shown).insert(machine.clone(), rows_of(machine, board, &entries));
         lock(&self.far).insert(machine.clone(), Roster { entries });
         self.publish();
     }
 
+    /// The board rows every linked machine drew for its sessions, each naming that machine.
+    pub(crate) fn board(&self) -> watch::Receiver<Vec<Value>> {
+        self.board.subscribe()
+    }
+
     fn publish(&self) {
+        let rows: Vec<Value> = lock(&self.shown).values().flatten().cloned().collect();
+        self.board.send_if_modified(|shown| {
+            let changed = *shown != rows;
+            if changed {
+                *shown = rows;
+            }
+            changed
+        });
         let mut entries = self.here.watch().borrow().entries.clone();
         entries.extend(lock(&self.far).values().flat_map(|roster| roster.entries.iter().cloned()));
         self.joined.send_if_modified(|joined| {
@@ -185,20 +216,20 @@ pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, R
     here: impl FnOnce(P::Input) -> F,
 ) -> Result<P::Output, Refusal> {
     match joined.host(id) {
-        Some(link) => forward::<P>(&link, by, id, input).await,
+        Some(link) => forward::<P>(&link, by, &format!("{id}'s machine"), input).await,
         None => here(input).await,
     }
 }
 
-/// `P` on `link`'s machine, asked by `by`, whom the far end learns only as the person or not.
-async fn forward<P: Procedure>(link: &Link, by: &Hand, id: &str, input: P::Input) -> Result<P::Output, Refusal> {
+/// `P` on `link`'s machine, `there`, asked by `by`, whom the far end learns only as the person or not.
+pub(crate) async fn forward<P: Procedure>(link: &Link, by: &Hand, there: &str, input: P::Input) -> Result<P::Output, Refusal> {
     let input =
         serde_json::to_value(input).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("{} takes another input: {error}", P::NAME) })?;
     let output = link.request(by, Request { procedure: P::NAME.to_owned(), input }).await;
     let output = output.map_err(|fault| Refusal { kind: RefusalKind::Machine(fault.clone()), why: fault.to_string() })?;
     serde_json::from_value(output).map_err(|error| Refusal {
         kind: RefusalKind::Unreachable,
-        why: format!("{} answered from {id}'s machine in words this one cannot read: {error}", P::NAME),
+        why: format!("{} answered from {there} in words this one cannot read: {error}", P::NAME),
     })
 }
 

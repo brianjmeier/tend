@@ -28,7 +28,7 @@ pub use procedures::{
     GardensList, Holdings, HoldingsOf, ListedSetting, MachineLink, MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsList, RunLine, RunOf, RunsCancel,
     RunsList, ScarvesList, SessionOf, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsState, SessionsStorage, SettingsList, StorageLine,
     TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress, TendyStart, UndoOf, WorkflowNode, WorkflowNodeState,
-    WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
+    SessionsSpawnOn, SpawnOn, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};

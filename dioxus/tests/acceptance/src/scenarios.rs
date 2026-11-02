@@ -546,3 +546,6 @@ pub const ALL: &[&Scenario] = &[
 
 /// The real-process lane's modules: R2's binary, the helper, boot and the handover.
 pub const HANDOVER_TWO_BINARIES: &[ModuleId] = &[ModuleId("R2"), ModuleId("D8"), ModuleId("D32"), ModuleId("D34")];
+
+/// The real-process lane that links two daemon binaries: R2's binary, D10's link and D16's machines.
+pub const LINK_TWO_BINARIES: &[ModuleId] = &[ModuleId("R2"), ModuleId("D10"), ModuleId("D16")];

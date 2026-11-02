@@ -17,6 +17,7 @@ use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settl
 use tend_serve::BuildId;
 use tend_terminal::Terminal;
 use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
+use tend_link::{FakePipe, LinkCredential, Pipe};
 use tend_world::MachineId;
 
 use crate::{Parts, TakeLanes, catalog};
@@ -99,6 +100,7 @@ pub fn parts(
     let mut toolsets = vec![Toolset { id: ToolsetId::parse("tracer")?, tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }];
     toolsets.extend(catalog::toolsets());
     toolsets.push(crate::routing()?);
+    toolsets.push(crate::linked()?);
     Ok(Parts {
         build: BuildId::parse(build)?,
         machine,
@@ -111,6 +113,8 @@ pub fn parts(
         scarves,
         judging: Some(gate),
         machines: Vec::new(),
+        // shortcut: a machine the person links is out of reach, until the binary hands P7's pipe.
+        reach: Arc::new(|_: &MachineId, _: &str, _: &LinkCredential| Arc::new(FakePipe::default()) as Arc<dyn Pipe>),
         far,
     })
 }

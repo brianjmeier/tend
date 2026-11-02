@@ -2,23 +2,24 @@
 //! R2's far end: a daemon composed with the lanes another machine's link opens (C7's `FakePipe`)
 //! runs the session verbs that machine forwards on the sessions it holds, and streams its board.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
 use serde_json::{Value, json};
 use tend_daemon::{Daemon, compose, tracer};
-use tend_link::{FakePipe, Link, Request, Revision};
+use tend_link::{FakePipe, Link, LinkCredential, Pipe, Request, Revision};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_wire::r#gen::sessions as wire;
 use tend_wire::r#gen::types::{
-    ConversationGlanceStatus, SessionsPromptInput as PromptInput, SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput,
-    SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput,
+    ConversationGlanceStatus, NoInput, SessionsPromptInput as PromptInput, SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput,
+    SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput, StationsConfigureInput,
 };
-use tend_wire::next::{Hand, MachineFault, MachineReason};
-use tend_world::{FakeWorld, Install, MachineId, World};
+use tend_wire::r#gen::{sessions as wire, stations};
+use tend_wire::next::{Hand, MachineFault, MachineReason, MachinesLinks, SessionsSpawnOn, SpawnOn};
+use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 
 struct Reached {
     _dir: tempfile::TempDir,
@@ -154,12 +155,17 @@ struct Home {
 }
 
 async fn home() -> Home {
+    home_on(|parts, pipe| parts.machines = vec![(MachineId::parse("devbox").unwrap(), Arc::new(pipe.clone()) as Arc<dyn Pipe>)]).await
+}
+
+/// Home's daemon on the parts `link` changes, given the devbox's pipe.
+async fn home_on(link: impl FnOnce(&mut tend_daemon::Parts, &FakePipe)) -> Home {
     let reached = reached().await;
     let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
     // One world for both, so their links never mint the same call id, as two real machines never do.
     let fake = &reached.fake;
     let mut parts = parts(fake, MachineId::parse("home").unwrap(), Box::new(|| Ok(futures::stream::empty().boxed())));
-    parts.machines = vec![(MachineId::parse("devbox").unwrap(), Arc::new(reached.pipe.clone()) as Arc<dyn tend_link::Pipe>)];
+    link(&mut parts, &reached.pipe);
     let install = Install::under(dir.path());
     let daemon = compose(fake.world.clone(), install.clone(), parts).await.unwrap();
     let app = fake.world.files.read(&tend_daemon::app_credential(&install)).await.unwrap();
@@ -206,4 +212,84 @@ async fn home_collects_the_mail_waiting_here_for_it() {
     let collected = r.link.request(&Hand::Tend, ask("mail.collect", json!({ "done": [] }))).await;
 
     assert_eq!(collected, Ok(json!({ "done": { "letters": [] } })), "the far end did not answer home's collection as D26's letters");
+}
+
+// traces: D16 keep "Home's board shows each linked machine's sessions as that machine draws them, each naming its machine"
+#[tokio::test]
+async fn a_devbox_session_shows_on_homes_board_with_its_machine_and_state() {
+    let h = home().await;
+    let mut board = h.person.board().await.unwrap();
+
+    let spawned = h.reached.link.request(&Hand::Tend, ask("sessions.spawn", spawn("far-worker"))).await.unwrap();
+    let id = spawned["id"].as_str().unwrap().to_owned();
+    let shown = loop {
+        let snapshot = board.next().await.unwrap().expect("Home's board ended");
+        let row = snapshot.stations.iter().flat_map(|station| station.sessions.iter()).find(|session| session.id == id).cloned();
+        if let Some(row) = row {
+            break row;
+        }
+    };
+
+    assert_eq!(shown.machine, "devbox", "the devbox session is not shown as the devbox's");
+    assert_eq!(shown.conversation.map(|c| c.status), Some("idle".to_owned()), "the devbox session is shown without its state");
+}
+
+// traces: D16 test "The person's spawn naming a linked machine starts there"
+#[tokio::test]
+async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {
+    let h = home().await;
+    let on = |machine: &str, name: &str| SpawnOn { machine: machine.to_owned(), spawn: serde_json::from_value(spawn(name)).unwrap() };
+
+    let far = h.person.call::<SessionsSpawnOn>(&on("devbox", "far")).await.unwrap();
+    let here = h.person.call::<SessionsSpawnOn>(&on("home", "near")).await.unwrap();
+    let nowhere = h.person.call::<SessionsSpawnOn>(&on("laptop", "lost")).await;
+
+    let there = h.reached.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": far.id }))).await;
+    assert!(there.is_ok(), "the spawn naming the devbox did not start there: {there:?}");
+    let refused = h.reached.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": here.id }))).await;
+    assert!(refused.is_err(), "the spawn naming home started on the devbox");
+    assert!(nowhere.is_err_and(|error| error.to_string().contains("laptop")), "a spawn on a machine Home does not link was not refused naming it");
+}
+
+/// Waits, yielding, until `read` answers; what it answered.
+async fn eventually<T>(mut read: impl AsyncFnMut() -> Option<T>) -> T {
+    for _ in 0..10_000 {
+        if let Some(answer) = read().await {
+            return answer;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("never answered");
+}
+
+// traces: D16 test "A machine the person adds in Home's `machines.linked` is linked at once and its daemon started with the link's credential on its input"
+#[tokio::test]
+async fn a_machine_the_person_adds_in_settings_is_linked_at_once_and_its_daemon_started_with_the_links_credential() {
+    let reached_for = Arc::new(Mutex::new(Vec::new()));
+    let kept = reached_for.clone();
+    let h = home_on(move |parts, pipe| {
+        let pipe = pipe.clone();
+        parts.reach = Arc::new(move |m: &MachineId, host: &str, credential: &LinkCredential| {
+            kept.lock().unwrap().push((m.to_string(), host.to_owned(), credential.line().to_owned()));
+            Arc::new(pipe.clone()) as Arc<dyn Pipe>
+        });
+    })
+    .await;
+    let scripts = Arc::new(Mutex::new(Vec::new()));
+    let ran = scripts.clone();
+    h.reached.pipe.shell(&MachineId::parse("devbox").unwrap(), move |script| {
+        ran.lock().unwrap().push(String::from_utf8_lossy(&script).into_owned());
+        Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }
+    });
+
+    let added = StationsConfigureInput { name: "machines".to_owned(), values: BTreeMap::from([("linked".to_owned(), json!({ "devbox": "devbox-host" }))]) };
+    h.person.call::<stations::Configure>(&added).await.unwrap();
+    let links = h.person.call::<MachinesLinks>(&NoInput {}).await.unwrap();
+    let started = eventually(async || scripts.lock().unwrap().first().cloned()).await;
+
+    assert_eq!(links.iter().map(|link| link.machine.as_str()).collect::<Vec<_>>(), ["devbox"], "the machine the person added is not linked");
+    let reached_for = reached_for.lock().unwrap().clone();
+    let [(machine, host, line)] = reached_for.as_slice() else { panic!("Home reached for {reached_for:?}") };
+    assert_eq!((machine.as_str(), host.as_str()), ("devbox", "devbox-host"));
+    assert!(started.contains(&format!("start <<'TEND'\n{line}\nTEND")), "the devbox's daemon was not started with the link's credential: {started}");
 }

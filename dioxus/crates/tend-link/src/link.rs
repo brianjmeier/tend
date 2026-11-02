@@ -76,6 +76,12 @@ impl LinkCredential {
         LinkCredential(secret.iter().map(|byte| format!("{byte:02x}")).collect())
     }
 
+    /// The credential the near end drew, as the far daemon D16 starts is handed it on its input:
+    /// none unless `line` is 64 lowercase hex digits, as `mint` draws them.
+    pub fn handed(line: &str) -> Option<LinkCredential> {
+        (line.len() == 64 && line.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))).then(|| LinkCredential(line.to_owned()))
+    }
+
     /// The line a lane carries, without its newline (P7's `SshConfig.credential`).
     pub fn line(&self) -> &str {
         &self.0
