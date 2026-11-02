@@ -1,0 +1,192 @@
+//! The roster D26 reads: D11's sessions here, joined with the sessions each linked machine hosts,
+//! each with `host` that machine. Home reads a machine's sessions again whenever its board moves,
+//! and runs the person's session verbs on the machine that hosts the session.
+
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use futures::StreamExt;
+use futures::stream::select_all;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tend_link::{Link, Links, Request, Revision};
+use tend_sdk::{Hand, Roster, RosterEntry, SessionLookup, SessionRef};
+use tend_wire::Procedure;
+use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
+use tend_world::MachineId;
+use tokio::sync::watch;
+
+use crate::sessions::lock;
+
+/// The procedure a linked machine runs to list the sessions it hosts.
+pub(crate) const ROSTER: &str = "sessions.roster";
+
+/// A session as its host lists it for another machine, which names the host itself.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listed {
+    id: SessionId,
+    callsign: String,
+    scarf: ScarfId,
+    garden: GardenId,
+    worktree: Option<PathBuf>,
+    state: WorkState,
+    parent: Option<SessionId>,
+}
+
+/// The sessions `roster` lists, as another machine reads them.
+pub(crate) fn listed(roster: &Roster) -> Value {
+    let listed: Vec<Listed> = roster
+        .entries
+        .iter()
+        .map(|entry| Listed {
+            id: entry.id.clone(),
+            callsign: entry.callsign.clone(),
+            scarf: entry.scarf.clone(),
+            garden: entry.garden.clone(),
+            worktree: entry.worktree.clone(),
+            state: entry.state.clone(),
+            parent: entry.parent.clone(),
+        })
+        .collect();
+    serde_json::to_value(listed).unwrap_or_default()
+}
+
+pub(crate) struct Joined {
+    here: Arc<tend_sessions::Sessions>,
+    links: Links,
+    /// The sessions each linked machine hosted when last read.
+    far: Mutex<BTreeMap<MachineId, Vec<RosterEntry>>>,
+    joined: watch::Sender<Arc<Roster>>,
+}
+
+impl Joined {
+    pub(crate) fn new(here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
+        let joined = watch::Sender::new(here.watch().borrow().clone());
+        Joined { here, links, far: Mutex::default(), joined }
+    }
+
+    /// Keeps the joined roster for as long as the daemon runs: on each change here, and on each move
+    /// of a linked machine's board, read again from that machine.
+    pub(crate) async fn follow(&self) {
+        futures::join!(self.follow_here(), self.follow_far());
+    }
+
+    async fn follow_here(&self) {
+        let mut here = self.here.watch();
+        while here.changed().await.is_ok() {
+            self.publish();
+        }
+    }
+
+    async fn follow_far(&self) {
+        let mut links = self.links.clone();
+        loop {
+            let now = links.borrow_and_update().clone();
+            lock(&self.far).retain(|machine, _| now.contains_key(machine));
+            self.publish();
+            let mut moved = select_all(now.iter().map(|(machine, link)| link.stream(Revision(0)).map(move |_| (machine, link))));
+            loop {
+                tokio::select! {
+                    changed = links.changed() => match changed {
+                        Ok(()) => break,
+                        Err(_) => return,
+                    },
+                    Some((machine, link)) = moved.next() => self.read(machine, link).await,
+                }
+            }
+        }
+    }
+
+    /// Reads `machine`'s sessions; a machine that cannot answer keeps those it listed last, so mail
+    /// to them is refused naming the machine, never as no such session.
+    async fn read(&self, machine: &MachineId, link: &Link) {
+        let read = link.request(&Hand::Tend, Request { procedure: ROSTER.to_owned(), input: Value::Null }).await;
+        let listed = match read.map(serde_json::from_value::<Vec<Listed>>) {
+            Ok(Ok(listed)) => listed,
+            Ok(Err(error)) => return tracing::warn!(%machine, %error, "a machine listed its sessions in words this one cannot read"),
+            Err(fault) => return tracing::warn!(%machine, %fault, "a machine's sessions could not be read"),
+        };
+        let entries = listed
+            .into_iter()
+            .map(|Listed { id, callsign, scarf, garden, worktree, state, parent }| RosterEntry {
+                id,
+                callsign,
+                scarf,
+                garden,
+                host: machine.clone(),
+                worktree,
+                state,
+                parent,
+            })
+            .collect();
+        lock(&self.far).insert(machine.clone(), entries);
+        self.publish();
+    }
+
+    fn publish(&self) {
+        let mut entries = self.here.watch().borrow().entries.clone();
+        entries.extend(lock(&self.far).values().flatten().cloned());
+        self.joined.send_if_modified(|joined| {
+            let changed = joined.entries != entries;
+            if changed {
+                *joined = Arc::new(Roster { entries });
+            }
+            changed
+        });
+    }
+
+    /// The link to the machine that hosts `id`, when a linked machine does and this one does not.
+    fn host(&self, id: &str) -> Option<Arc<Link>> {
+        let r = SessionRef::new(id);
+        if self.here.find(&r).is_some() {
+            return None;
+        }
+        let host = self.far(&r)?.host;
+        self.links.borrow().get(&host).cloned()
+    }
+
+    fn far(&self, r: &SessionRef) -> Option<RosterEntry> {
+        lock(&self.far).values().flatten().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str()).cloned()
+    }
+}
+
+/// The sessions here are read from D11 itself, so one started a moment ago is found before the
+/// joined roster has it.
+impl SessionLookup for Joined {
+    fn find(&self, r: &SessionRef) -> Option<RosterEntry> {
+        self.here.find(r).or_else(|| self.far(r))
+    }
+
+    fn watch(&self) -> watch::Receiver<Arc<Roster>> {
+        self.joined.subscribe()
+    }
+
+    fn ended(&self, r: &SessionRef) -> bool {
+        self.here.ended(r)
+    }
+
+    fn get(&self, id: &SessionId) -> Option<RosterEntry> {
+        SessionLookup::get(&*self.here, id).or_else(|| self.far(&SessionRef::from(id)))
+    }
+}
+
+/// The person's `P` on the session `id` names: on the linked machine that hosts it, else `here`.
+pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, Refusal>>>(
+    joined: &Joined,
+    id: &str,
+    input: P::Input,
+    here: impl FnOnce(P::Input) -> F,
+) -> Result<P::Output, Refusal> {
+    let Some(link) = joined.host(id) else { return here(input).await };
+    let input =
+        serde_json::to_value(input).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("{} takes another input: {error}", P::NAME) })?;
+    let output = link.request(&Hand::Person, Request { procedure: P::NAME.to_owned(), input }).await;
+    let output = output.map_err(|fault| Refusal { kind: RefusalKind::Machine(fault.clone()), why: fault.to_string() })?;
+    serde_json::from_value(output).map_err(|error| Refusal {
+        kind: RefusalKind::Unreachable,
+        why: format!("{} answered from {id}'s machine in words this one cannot read: {error}", P::NAME),
+    })
+}

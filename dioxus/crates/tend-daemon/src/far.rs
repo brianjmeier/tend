@@ -1,7 +1,8 @@
 //! The far end of every link to this machine (D10's `Served`): a session verb another machine
 //! forwards here runs here, on the sessions this daemon holds, the open asks here are read and
 //! answered (an answer undone while its Undo lasts), a code Tendy another machine's person starts
-//! here starts, and the board streams from a revision.
+//! here starts, the mail waiting here for home is collected, the sessions here are listed, and the
+//! board streams from a revision.
 //! The procedures are the ones the server registers for the person's app; a refusal crosses in its
 //! own words.
 
@@ -13,7 +14,8 @@ use futures::{FutureExt, StreamExt};
 use serde_json::Value;
 use tend_asks::{Asks, OPEN};
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
-use tend_mail::{DELIVER, Mail};
+use tend_mail::{COLLECT, DELIVER, Mail};
+use tend_sdk::{Roster, SessionLookup};
 use tend_serve::Snapshot;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
@@ -21,10 +23,13 @@ use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{AsksUndo, Hand, Refusal, TendiesStart, UndoOf};
 use tokio::sync::watch;
 
+use crate::lookup::{ROSTER, listed};
 use crate::sessions::Sessions;
 
 pub(crate) struct Forwarded {
     pub(crate) sessions: Arc<Sessions>,
+    /// D11's sessions here, which another machine lists.
+    pub(crate) here: Arc<dyn SessionLookup>,
     /// D26, which delivers the home mail another machine forwards, once per key.
     pub(crate) mail: Arc<Mail>,
     /// D27, whose open asks here another machine's Home collects.
@@ -38,9 +43,12 @@ impl Served for Forwarded {
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
+        let roster: Arc<Roster> = self.here.watch().borrow().clone();
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
+                COLLECT => serde_json::to_value(mail.collect(by, r.input)).map_err(|error| format!("{COLLECT} answered what it cannot write: {error}")),
+                ROSTER => Ok(listed(&roster)),
                 OPEN => serde_json::to_value(asks.here()).map_err(|error| format!("{OPEN} answered what it cannot write: {error}")),
                 AsksUndo::NAME => {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;

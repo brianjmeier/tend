@@ -16,7 +16,8 @@
 //! commits and watches the executor, D27 keeps the asks a tool or rule raises, serves this
 //! machine's open ones to the others and the person's open asks, answers (each held for its Undo)
 //! and undos across every machine this one links to, D11 keeps every session's record (on D1's
-//! writer, D6's routes and D15's worktrees) and is the roster and session lookup every reader gets,
+//! writer, D6's routes and D15's worktrees) and is the roster and session lookup every reader gets
+//! (D26's joined with each linked machine's sessions, on whose host the person's verbs then run),
 //! with its starts, ends, moves, rests, revives and briefs, D20 resolves every hand-off's holder,
 //! which R2 launches or mails, D33 runs a session's workflows in D30's isolate, each pass one of D3's
 //! listed runs, which `runs.list` and `runs.cancel` serve, and `catalog` lists every compiled
@@ -25,6 +26,7 @@
 mod asks;
 mod catalog;
 mod far;
+mod lookup;
 mod reads;
 mod runs;
 mod sessions;
@@ -350,8 +352,13 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let ends = lanes().map_err(ComposeFault::Lanes)?;
     // shortcut: the lanes are the home machine's, until D16 names the machine that starts this daemon.
     let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
-    let forwarded =
-        far::Forwarded { sessions: composed.sessions.clone(), mail: composed.mail.clone(), asks: composed.asks.clone(), tendies: composed.tendies.clone() };
+    let forwarded = far::Forwarded {
+        sessions: composed.sessions.clone(),
+        here: composed.records.clone(),
+        mail: composed.mail.clone(),
+        asks: composed.asks.clone(),
+        tendies: composed.tendies.clone(),
+    };
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(forwarded)));
     drop(composed);
     let tasks = std::mem::take(&mut *lock(&booting.tasks));
@@ -381,6 +388,8 @@ struct Composed {
     settings: Arc<Settings>,
     desk: Arc<Desk>,
     mail: Arc<Mail>,
+    /// The roster D26 reads: the sessions here and those each linked machine hosts.
+    joined: Arc<lookup::Joined>,
     asks: Arc<Asks>,
     links: Links,
     diagnostics: Diagnostics,
@@ -432,10 +441,13 @@ impl Phases for Booting {
             let Some(prepared) = prepared else { return std::future::pending().await };
             let (composed, revival, answered) = composed(&self.w, &self.install, prepared, writer).await;
             let (records, tendies, workflows) = (composed.records.clone(), composed.tendies.clone(), composed.workflows.clone());
+            let (joined, mail) = (composed.joined.clone(), composed.mail.clone());
             let roster = records.watch();
             let mut tasks = lock(&self.tasks);
             tasks.push(tokio::spawn(async move { records.follow().await }));
             tasks.push(tokio::spawn(async move { workflows.follow(roster).await }));
+            tasks.push(tokio::spawn(async move { joined.follow().await }));
+            tasks.push(tokio::spawn(async move { mail.courier().await }));
             tasks.push(tokio::spawn(answers_to(composed.tendies.clone(), answered)));
             tasks.push(tokio::spawn(async move { tendies.run().await }));
             drop(tasks);
@@ -500,7 +512,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let checker = Arc::new(RuntimeChecker::default());
     let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone()));
     let admit = Admission::new(roster.clone(), book.clone());
-    let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
+    let joined = Arc::new(lookup::Joined::new(records.clone(), links.clone()));
+    let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), w.clone()));
     let (tendies, answered) = mpsc::unbounded_channel();
     let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
@@ -547,6 +560,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         settings,
         desk,
         mail,
+        joined,
         asks,
         links,
         diagnostics,
@@ -634,14 +648,24 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     server.stream(served.board.clone());
     server.mcp(Arc::new(served.clone()));
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
-    served.handle::<wire::Prompt, _, _>(&mut server, |c, mut input| async move {
-        if let Ok(s) = SessionId::parse(&input.id) {
-            input.message = c.asks.with_open_asks(&s, input.message);
-        }
-        c.sessions.prompt(input).await
+    served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Prompt, _>(&c.joined, &id, input, |mut input| async {
+            if let Ok(s) = SessionId::parse(&input.id) {
+                input.message = c.asks.with_open_asks(&s, input.message);
+            }
+            c.sessions.prompt(input).await
+        })
+        .await
     });
-    served.handle::<wire::Recall, _, _>(&mut server, |c, input| async move { c.sessions.recall(input).await });
-    served.handle::<wire::Transcript, _, _>(&mut server, |c, input| async move { c.sessions.transcript(&input) });
+    served.handle::<wire::Recall, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Recall, _>(&c.joined, &id, input, |input| c.sessions.recall(input)).await
+    });
+    served.handle::<wire::Transcript, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Transcript, _>(&c.joined, &id, input, |input| std::future::ready(c.sessions.transcript(&input))).await
+    });
     served.handle::<wire::Move, _, _>(&mut server, |c, input| async move { c.sessions.move_to(input).await });
     served.handle::<wire::Await, _, _>(&mut server, |c, input| async move { c.sessions.awaited(input).await });
     served.handle::<wire::Abort, _, _>(&mut server, |c, input| async move { c.sessions.abort(input).await });

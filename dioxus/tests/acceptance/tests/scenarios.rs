@@ -65,3 +65,9 @@ fn tracer() {
 fn revive_and_move_through_delivery() {
     check(&scenarios::REVIVE_AND_MOVE_THROUGH_DELIVERY, Daemons::one);
 }
+
+// traces: D26 test "mail_both_ways_between_machines"
+#[test]
+fn mail_both_ways_between_machines() {
+    check(&scenarios::MAIL_BOTH_WAYS_BETWEEN_MACHINES, Daemons::two);
+}

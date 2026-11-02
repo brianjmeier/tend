@@ -1763,23 +1763,68 @@ and the real-process lane. `cargo clippy -p tend-app --all-targets --features de
 old POC example `crates/tend-app/examples/seed.rs` (it calls a `Client::rpc` that is gone), which
 this change does not touch.
 
+## Mail between machines: the far end collects, the courier runs, the roster joins (2026-11-02)
+
+The three "Owed by R2" mail items, closed (D26's ports of 74e1aef0c, b8858539b, e922ace08,
+ed931476c now reach the daemon).
+
+- **`mail.collect` served.** `far.rs` serves `tend_mail::COLLECT` beside `DELIVER`, as the
+  forwarding machine's hand. Test first: `home_collects_the_mail_waiting_here_for_it`.
+- **The courier runs.** `Booting::compose` spawns `mail.courier()` beside D11's `follow`, among the
+  tasks the daemon ends when it stops. Every daemon runs it; one with no links collects nothing.
+- **The joined roster.** `src/lookup.rs`'s `Joined` is the `SessionLookup` D26 gets: D11's sessions
+  here, then each linked machine's own, `host` that machine. A linked machine lists its sessions
+  through a new far procedure, `sessions.roster` (D11's roster here only, never a joined one, so two
+  machines never echo each other's). Home reads it again on every frame of that machine's board
+  stream, so a devbox session joins as soon as the devbox's board moves; a machine that cannot
+  answer keeps the list it gave last, so mail to its sessions is refused naming the machine, never
+  as no such session. `find` and `get` read D11 first, so a session started here a moment ago is
+  found before the joined roster has it; `ended` is D11's.
+- **Acceptance.** C9 scenario `mail_both_ways_between_machines` (groups 2, 6; traced on D26's
+  card): a Home session mails a devbox session (`Done`, once in its conversation), the devbox session
+  mails back (`Queued` until Home collects), and it arrives once in the Home session's conversation,
+  signed from Home's record of its sender, though Home collects again. Red before the change
+  (`Unknown`), and red again with the courier not spawned.
+- **Two real daemons on this Mac.** Composed in one throwaway test on `World::real()` (real
+  sockets, files, clock and timers), each under its own `Install::under` temp folder
+  (`tend-home-*`, `tend-devbox-*`), Home linked to the devbox over `FakePipe`, `FakeProgram`
+  sessions, each mail sent as its session over the MCP endpoint with its launch's credential.
+  Home to devbox answered `{"done":{"mailed":"s-2158b41c-…"}}` and was in the devbox session's
+  transcript at once. Devbox to Home answered
+  `{"queued":{"waitsFor":"home to collect it for s-d49a6b48-…","on":"delivery"}}` after Home's
+  first collection (5.0 s), and was in the Home session's transcript one collection later (5.1 s)
+  as one row, `Mail from woolly-thrush (s-…): the tests pass`, still one row after two more
+  collections. The binaries could not be linked instead: `tend-daemon` composes no machines, and
+  its far end mints a link credential no near end learns (owed below).
+
+**Far procedures against what the app does with a remote session.** Fixed (small): the person's
+`sessions.transcript`, `.prompt` and `.recall` for a session a linked machine hosts run on that
+machine over its link, as the person (`lookup::on_host`), a `MachineFault` answering
+`RefusalKind::Machine`. Test first: `the_person_reads_and_prompts_a_devbox_session_through_home`.
+The rest is owed below.
+
+**Gates.** fmt, clippy `--workspace --all-targets -D warnings`, tend-app `--features desktop`
+(`--lib --bins --tests`; its `examples/seed.rs` still fails as before), test `--workspace`,
+boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (D26, C9, D10, D16),
+acceptance and the real-process lane.
+
 ## Owed by R2
 
-- **Mail between machines (D26, ports of 74e1aef0c, b8858539b, e922ace08, ed931476c).** D26 now
-  hands up mail a far machine's session sends to a session that machine does not host, and home
-  collects it. Three things in `crates/tend-daemon`, each needed for mail to cross in its
-  direction:
-  1. `far.rs`, `Forwarded::call`: serve `tend_mail::COLLECT` as `DELIVER` is served,
-     `COLLECT => serde_json::to_value(mail.collect(by, r.input))`.
-  2. `lib.rs` where `Mail::new` is composed (`let mail = Arc::new(Mail::new(records.clone(), ...))`):
-     run `mail.courier()` for the daemon's life in the daemon's own scope, as the other owned loops
-     run (`docs/daemon-runtime-ownership.md`). Every daemon runs it; one with no links collects
-     nothing.
-  3. The `SessionLookup` handed to `Mail::new` is D11's `records`, whose roster lists only this
-     machine's sessions (`tend-sessions` `publish` sets every `host` to this machine). Hand D26 a
-     lookup whose roster also lists each linked machine's sessions with `host` that machine (as D16
-     reads them over its links; `find`, `get` and `watch` over the joined roster, `ended` as D11's).
-     Without it home refuses mail to a devbox session `Unknown` (e922ace08), and drops every letter
-     a devbox hands up, as a sender that machine does not host (b8858539b).
-  `cargo test -p tend-mail` covers both directions over `FakePipe` with a joined roster; no
-  acceptance scenario covers it yet.
+- **A linked machine's sessions on Home's board.** Home's board (`sessions.rs` `publish`) lists
+  only the sessions here, so the app never shows a devbox session, nor its `sessions.state`,
+  `boards.drawn` or landing. `Joined` already follows each linked machine's board frames; Home's
+  board should carry their sessions, each with its machine.
+- **Spawning on another machine.** The app's New agent and `sessions.spawn` start here only: the
+  wire's spawn input names no machine, and nothing at Home forwards a spawn, though the far end
+  serves `sessions.spawn`.
+- **The other session verbs of a remote session.** `sessions.abort`, `.await`, `.delete`, `.rest`,
+  `.revive`, `.move`, `.show`, `sessions.state`, `.landed`, `.holdings`, `sessions.files.list`,
+  `.files.read`, `files.write` and `sessions.revealed` are neither served by `far.rs` nor
+  forwarded; each is one `far.rs` arm and one `lookup::on_host` wrap, worth doing once the board
+  shows remote sessions.
+- **An ended remote session reads `Unknown`, not `Gone`.** `Joined::ended` reads D11 here only.
+- **Linking two binaries.** `main.rs` composes no `machines` (no `Pipe` for the person's machines;
+  P7's ssh-iap is unused), and its far end's link credential is minted per start and learned by no
+  near end, until D16 starts the far daemon over ssh and hands the credential to both ends.
+- **Freshness.** A devbox session joins Home's roster on the devbox's next board move: mail sent to
+  it before that frame lands is refused `Unknown`.

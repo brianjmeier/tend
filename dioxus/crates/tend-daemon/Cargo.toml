@@ -25,6 +25,7 @@ scarf-scout.workspace = true
 scarf-spec-writer.workspace = true
 scarf-tunnels.workspace = true
 scarf-upkeep.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tend-admission.workspace = true
 tend-asks.workspace = true

@@ -1,6 +1,7 @@
 //! The scenarios, each written from its known-issues group's invariant (`known-issues.md`, the
 //! oracle) and named for what it proves.
 
+use std::future::Future;
 use std::path::Path;
 use std::time::Duration;
 
@@ -367,6 +368,64 @@ fn mail_to_a_session_that_is_not_there<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<
     .boxed()
 }
 
+pub const MAIL_BOTH_WAYS_BETWEEN_MACHINES: Scenario = Scenario {
+    name: "mail_both_ways_between_machines",
+    groups: &[KiGroup("2"), KiGroup("6")],
+    needs: &[ModuleId("D26"), ModuleId("D10"), ModuleId("D16"), ModuleId("R2")],
+    run: mail_both_ways_between_machines,
+};
+
+/// How often Home's courier collects the mail a linked machine holds for it (D26's `COLLECT_EVERY`).
+const COLLECTED_EVERY: Duration = Duration::from_secs(5);
+
+fn mail_both_ways_between_machines<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let (home, devbox) = (d.client(0), d.client(1));
+        let planner = steps::spawn(&home, "planner").await;
+        let worker = steps::spawn(&devbox, "worker").await;
+        // Home reads the devbox's sessions as the devbox's board moves, inside no call.
+        let mailed = answered_once(|| steps::mail(d, &planner, &worker, "the plan is ready"), |answer| !is_unknown(answer)).await;
+        assert!(matches!(mailed, Answer::Done(_)), "Home's mail to a devbox session is forwarded and delivered: {mailed:?}");
+        let received = transcript_once(&devbox, &worker, |rows| steps::mentions(rows, "the plan is ready") > 0).await;
+        assert_eq!(steps::mentions(&received, "the plan is ready"), 1, "it arrives once, in the devbox session's conversation");
+        // The devbox hands mail up only to a Home that has collected from it.
+        let handed = answered_once(
+            || {
+                d.clock().advance(COLLECTED_EVERY);
+                steps::mail(d, &worker, &planner, "the tests pass")
+            },
+            |answer| !is_unknown(answer),
+        )
+        .await;
+        assert!(matches!(handed, Answer::Queued(_)), "the devbox holds mail for a Home session until Home collects it: {handed:?}");
+        d.clock().advance(COLLECTED_EVERY);
+        let heard = transcript_once(&home, &planner, |rows| steps::mentions(rows, "the tests pass") > 0).await;
+        d.clock().advance(COLLECTED_EVERY);
+        let heard_again = transcript_once(&home, &planner, |rows| steps::mentions(rows, "the tests pass") > 0).await;
+        assert_eq!(steps::mentions(&heard, "the tests pass"), 1, "the handed-up mail reaches the Home session");
+        assert_eq!(steps::mentions(&heard_again, "the tests pass"), 1, "once, though Home collects again");
+        assert_eq!(steps::mentions(&heard, worker.as_str()), 1, "signed from Home's own record of its sender");
+    }
+    .boxed()
+}
+
+fn is_unknown(answer: &Answer) -> bool {
+    matches!(answer, Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. }))
+}
+
+/// What `ask` answers once `done` accepts it, asked again after the tasks it waits on run.
+async fn answered_once<F: Future<Output = Answer>>(ask: impl Fn() -> F, done: impl Fn(&Answer) -> bool) -> Answer {
+    let mut answer = ask().await;
+    for _ in 0..1_000 {
+        if done(&answer) {
+            return answer;
+        }
+        tokio::task::yield_now().await;
+        answer = ask().await;
+    }
+    panic!("never answered what the scenario waits for: {answer:?}")
+}
+
 pub const REVIVE_AND_MOVE_THROUGH_DELIVERY: Scenario = Scenario {
     name: "revive_and_move_through_delivery",
     groups: &[KiGroup("C")],
@@ -488,6 +547,7 @@ pub const ALL: &[&Scenario] = &[
     &TOOLS_FOLLOW_A_MOVE,
     &LONG_TEXT_TRAVELS,
     &MAIL_TO_A_SESSION_THAT_IS_NOT_THERE,
+    &MAIL_BOTH_WAYS_BETWEEN_MACHINES,
     &REVIVE_AND_MOVE_THROUGH_DELIVERY,
     &TRACER,
 ];

@@ -12,7 +12,11 @@ use tend_link::{FakePipe, Link, Request, Revision};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_wire::r#gen::types::{SessionsSpawnInput, SessionsSpawnInputConversation};
+use tend_wire::r#gen::sessions as wire;
+use tend_wire::r#gen::types::{
+    ConversationGlanceStatus, SessionsPromptInput as PromptInput, SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput,
+    SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput,
+};
 use tend_wire::next::{Hand, MachineFault, MachineReason};
 use tend_world::{FakeWorld, Install, MachineId, World};
 
@@ -20,6 +24,8 @@ struct Reached {
     _dir: tempfile::TempDir,
     _daemon: Daemon,
     link: Link,
+    pipe: FakePipe,
+    fake: FakeWorld,
 }
 
 /// The devbox's daemon, and a link to it from another machine.
@@ -31,8 +37,8 @@ async fn reached() -> Reached {
     let (lanes, at) = (pipe.clone(), devbox.clone());
     let parts = parts(&fake, devbox.clone(), Box::new(move || Ok(lanes.serve(&at))));
     let daemon = compose(fake.world.clone(), Install::under(dir.path()), parts).await.unwrap();
-    let link = Link::start(devbox, Arc::new(pipe), fake.world.clone());
-    Reached { _dir: dir, _daemon: daemon, link }
+    let link = Link::start(devbox, Arc::new(pipe.clone()), fake.world.clone());
+    Reached { _dir: dir, _daemon: daemon, link, pipe, fake }
 }
 
 fn parts(fake: &FakeWorld, machine: MachineId, far: tend_daemon::TakeLanes) -> tend_daemon::Parts {
@@ -137,4 +143,67 @@ async fn home_mail_another_machine_forwards_is_delivered_into_the_conversation_o
 
     assert!(mailed.get("done").is_some(), "the forwarded mail was not delivered: {mailed}");
     assert!(transcript.to_string().contains("the refund webhook is ready"), "the mail is not in the receiver's conversation: {transcript}");
+}
+
+/// Home's daemon, linked to the devbox's, and the person's client to it.
+struct Home {
+    reached: Reached,
+    _dir: tempfile::TempDir,
+    _daemon: Daemon,
+    person: tend_client::Client,
+}
+
+async fn home() -> Home {
+    let reached = reached().await;
+    let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
+    // One world for both, so their links never mint the same call id, as two real machines never do.
+    let fake = &reached.fake;
+    let mut parts = parts(fake, MachineId::parse("home").unwrap(), Box::new(|| Ok(futures::stream::empty().boxed())));
+    parts.machines = vec![(MachineId::parse("devbox").unwrap(), Arc::new(reached.pipe.clone()) as Arc<dyn tend_link::Pipe>)];
+    let install = Install::under(dir.path());
+    let daemon = compose(fake.world.clone(), install.clone(), parts).await.unwrap();
+    let app = fake.world.files.read(&tend_daemon::app_credential(&install)).await.unwrap();
+    let person = tend_client::Client::for_app(install.socket.clone(), &String::from_utf8_lossy(&app)).unwrap();
+    Home { reached, _dir: dir, _daemon: daemon, person }
+}
+
+#[tokio::test]
+async fn the_person_reads_and_prompts_a_devbox_session_through_home() {
+    let h = home().await;
+    let spawned = h.reached.link.request(&Hand::Tend, ask("sessions.spawn", spawn("worker"))).await.unwrap();
+    let id = spawned["id"].as_str().unwrap().to_owned();
+    let input = TranscriptInput { id: id.clone(), read: None, cursor: None, content_id: None, offset: None };
+    let transcript = || h.person.call::<wire::Transcript>(&input);
+
+    let mut read = transcript().await;
+    for _ in 0..1_000 {
+        if read.is_ok() {
+            break;
+        }
+        tokio::task::yield_now().await;
+        read = transcript().await;
+    }
+    let prompt = PromptInput {
+        id: id.clone(),
+        message: "the devbox runs the tests".to_owned(),
+        attachments: None,
+        delivery: PromptDelivery::Queue,
+        recall: None,
+        request_id: None,
+        expected_input_revision: None,
+    };
+    h.person.call::<wire::Prompt>(&prompt).await.unwrap();
+    let there = h.reached.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": id }))).await.unwrap();
+
+    assert_eq!(read.ok().and_then(|read| read.status), Some(ConversationGlanceStatus::Idle), "Home did not read the devbox session's transcript");
+    assert!(there.to_string().contains("the devbox runs the tests"), "the person's prompt through Home did not reach the devbox session: {there}");
+}
+
+#[tokio::test]
+async fn home_collects_the_mail_waiting_here_for_it() {
+    let r = reached().await;
+
+    let collected = r.link.request(&Hand::Tend, ask("mail.collect", json!({ "done": [] }))).await;
+
+    assert_eq!(collected, Ok(json!({ "done": { "letters": [] } })), "the far end did not answer home's collection as D26's letters");
 }

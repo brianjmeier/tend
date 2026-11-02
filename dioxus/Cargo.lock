@@ -6870,6 +6870,7 @@ dependencies = [
  "scarf-spec-writer",
  "scarf-tunnels",
  "scarf-upkeep",
+ "serde",
  "serde_json",
  "tempfile",
  "tend-admission",
