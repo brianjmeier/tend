@@ -630,12 +630,11 @@ async fn the_persons_words_to_a_session_name_each_open_ask_it_raised_so_it_can_w
     raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
     raised(&d.asks, d.ask("ask-2", Asker::Session(other)));
 
-    let told = d.asks.with_open_asks(&asker, "use files".to_owned());
-    assert!(told.starts_with("use files\n\n"), "{told}");
+    let told = d.asks.open_asks_line(&asker).unwrap();
     assert!(told.contains("ask-1 \"Which store keeps refunds?\""), "{told}");
     assert!(!told.contains("ask-2"), "another session's ask was named: {told}");
     assert!(told.contains("messages.withdraw"), "{told}");
 
     assert!(matches!(d.asks.withdraw(&ask_id("ask-1"), "answered in chat".to_owned(), &Hand::Session(asker.clone())), Answer::Done(_)));
-    assert_eq!(d.asks.with_open_asks(&asker, "thanks".to_owned()), "thanks", "a closed ask is named again");
+    assert_eq!(d.asks.open_asks_line(&asker), None, "a closed ask is named again");
 }

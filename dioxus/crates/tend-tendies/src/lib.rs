@@ -376,11 +376,11 @@ impl Tendies {
         let Some(caller) = self.caller(t) else { return Vec::new() };
         let kind = e.kind();
         let outcomes = self.runtime.emit(&caller, e).await;
-        let calm = self.outage(t).is_none();
+        let calm = self.lock().get(t).is_some_and(|tendy| tendy.outage.is_none());
         if let Some(crash) = self.heard(t, kind, &outcomes) {
             self.crashed(t, crash).await;
         }
-        if let Some(why) = self.outage(t).filter(|_| calm) {
+        if calm && let Some(why) = self.outage(t) {
             self.tell_keeper(t, &caller.scarf, why).await;
         }
         outcomes
@@ -404,10 +404,7 @@ impl Tendies {
             Err(refusal) => Answer::Refused(refusal),
         };
         if let Answer::Refused(refusal) = handed {
-            let at = self.w.clock.wall();
-            if let Some(tendy) = self.lock().get_mut(t) {
-                tendy.note(at, LogKind::Warning, format!("the keeper was not told of this outage: {}", refusal.why));
-            }
+            self.note(t, LogKind::Warning, format!("the keeper was not told of this outage: {}", refusal.why));
         }
     }
 

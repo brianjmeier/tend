@@ -344,9 +344,9 @@ impl Workflows {
     /// tells: a workflow ends with the session that runs it, its journal kept for a resume.
     pub async fn follow(&self, mut roster: tokio::sync::watch::Receiver<Arc<tend_sdk::Roster>>) {
         loop {
-            let live: BTreeSet<SessionId> = roster.borrow_and_update().entries.iter().map(|entry| entry.id.clone()).collect();
+            let now = roster.borrow_and_update().clone();
             lock(&self.running).retain(|_, (session, running)| {
-                let keeps = live.contains(session);
+                let keeps = now.get(session).is_some();
                 if !keeps {
                     running.abort();
                 }

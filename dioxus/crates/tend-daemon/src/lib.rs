@@ -650,11 +650,16 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
     served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move {
         let id = input.id.clone();
-        lookup::on_host::<wire::Prompt, _>(&c.joined, &id, input, |mut input| async {
-            if let Ok(s) = SessionId::parse(&input.id) {
-                input.message = c.asks.with_open_asks(&s, input.message);
+        lookup::on_host::<wire::Prompt, _>(&c.joined, &id, input, |input| async {
+            let line = SessionId::parse(&input.id).ok().and_then(|s| c.asks.open_asks_line(&s));
+            let id = input.id.clone();
+            let answer = c.sessions.prompt(input).await?;
+            if let Some(line) = line
+                && let Err(refusal) = c.sessions.tell(&id, line).await
+            {
+                tracing::warn!(session = id, why = refusal.why, "the asker's open asks were not named to it");
             }
-            c.sessions.prompt(input).await
+            Ok(answer)
         })
         .await
     });

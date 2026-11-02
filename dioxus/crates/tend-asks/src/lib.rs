@@ -253,9 +253,10 @@ impl Asks {
         asks.values().filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask.clone()).collect()
     }
 
-    /// The person's `words` to session `s`, followed by one Tend line naming each ask `s` raised
-    /// that is still open, by id and first question, so it can withdraw one the words answer.
-    pub fn with_open_asks(&self, s: &SessionId, words: String) -> String {
+    /// Tend's one line to session `s` after the person's words, naming each ask `s` raised that is
+    /// still open, by id and first question, so it can withdraw one the words answer; none when it
+    /// holds no open ask. The person's own words are never changed.
+    pub fn open_asks_line(&self, s: &SessionId) -> Option<String> {
         let asker = Asker::Session(s.clone());
         let asks = lock(&self.inner.asks);
         let named: Vec<String> = asks
@@ -266,13 +267,8 @@ impl Asks {
                 format!("{} \"{first}\"", kept.ask.id)
             })
             .collect();
-        match named.is_empty() {
-            true => words,
-            false => format!(
-                "{words}\n\n[tend] Your open questions: {}. If these words answer one, close it with messages.withdraw {{ ask, why }}.",
-                named.join("; ")
-            ),
-        }
+        (!named.is_empty())
+            .then(|| format!("Your open questions: {}. If the person's words answer one, close it with messages.withdraw {{ ask, why }}.", named.join("; ")))
     }
 
     /// The open asks here and on every linked machine, read side by side; a machine that cannot be

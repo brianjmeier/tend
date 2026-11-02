@@ -384,6 +384,12 @@ impl Sessions {
         Ok(ConversationPromptAnswer { turn })
     }
 
+    /// Tend's own `words` to session `id`, into the turn the person's words just started, as
+    /// Tend's and never as theirs.
+    pub(crate) async fn tell(&self, id: &str, words: String) -> Result<(), Refusal> {
+        prompted(self.turns(id)?.deliver(Delivery { words, from: Hand::Tend, when: When::Steer }).await).map(drop)
+    }
+
     pub(crate) async fn recall(&self, input: SessionsAbortInput) -> Result<ConversationRecallAnswer, Refusal> {
         let stopped = self.turns(&input.id)?.stop(Hand::Person).await;
         let withdrawn = stopped.withdrawn.into_iter().map(|message| ConversationWithdrawn { message, recall: None, attachments: Vec::new() }).collect();
@@ -482,23 +488,31 @@ async fn follow(sessions: Weak<Sessions>, mut events: futures::stream::BoxStream
     }
 }
 
-/// Removes each folder of its own a session worked in once D11's roster no longer holds it, at
-/// each roster change and once at the start for the sessions that ended while the daemon was down.
+/// Removes each folder of its own a session worked in once D11's roster no longer holds it: at the
+/// start every folder no live session holds, the sessions that ended while the daemon was down,
+/// then the folder of each session that leaves the roster.
 async fn clear_work(sessions: Weak<Sessions>, mut roster: watch::Receiver<Arc<tend_sdk::Roster>>) {
+    let mut before = roster.borrow_and_update().clone();
+    let mut gone = match sessions.upgrade() {
+        Some(held) => held.world.files.list(&held.work).await.unwrap_or_default(),
+        None => return,
+    };
+    gone.retain(|folder| !folder.file_name().and_then(|name| SessionId::parse(name.to_str()?).ok()).is_some_and(|id| before.get(&id).is_some()));
     loop {
-        let Some(sessions) = sessions.upgrade() else { return };
-        let live: BTreeSet<String> = roster.borrow_and_update().entries.iter().map(|entry| entry.id.to_string()).collect();
-        for folder in sessions.world.files.list(&sessions.work).await.unwrap_or_default() {
-            if folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| !live.contains(name))
-                && let Err(error) = sessions.world.files.remove(&folder).await
-            {
+        let Some(held) = sessions.upgrade() else { return };
+        for folder in gone.drain(..) {
+            if let Err(error) = held.world.files.remove(&folder).await {
                 tracing::warn!(folder = %folder.display(), %error, "an ended session's own folder stayed");
             }
         }
-        drop(sessions);
+        let work = held.work.clone();
+        drop(held);
         if roster.changed().await.is_err() {
             return;
         }
+        let now = roster.borrow_and_update().clone();
+        gone = before.entries.iter().filter(|entry| now.get(&entry.id).is_none()).map(|entry| work.join(entry.id.as_str())).collect();
+        before = now;
     }
 }
 
