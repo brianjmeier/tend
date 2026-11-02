@@ -15,7 +15,7 @@ use serde_json::Value;
 use tend_asks::{Asks, OPEN};
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{COLLECT, DELIVER, Mail};
-use tend_sdk::{Roster, SessionLookup};
+use tend_sdk::SessionLookup;
 use tend_serve::Snapshot;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
@@ -43,12 +43,12 @@ impl Served for Forwarded {
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
-        let roster: Arc<Roster> = self.here.watch().borrow().clone();
+        let here = self.here.clone();
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
                 COLLECT => serde_json::to_value(mail.collect(by, r.input)).map_err(|error| format!("{COLLECT} answered what it cannot write: {error}")),
-                ROSTER => Ok(listed(&roster)),
+                ROSTER => listed(&here.watch().borrow()),
                 OPEN => serde_json::to_value(asks.here()).map_err(|error| format!("{OPEN} answered what it cannot write: {error}")),
                 AsksUndo::NAME => {
                     let undo = serde_json::from_value::<UndoOf>(r.input).map_err(|error| format!("{} takes another input: {error}", AsksUndo::NAME))?;

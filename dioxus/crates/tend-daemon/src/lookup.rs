@@ -21,6 +21,9 @@ use tokio::sync::watch;
 use crate::sessions::lock;
 
 /// The procedure a linked machine runs to list the sessions it hosts.
+/// shortcut: R2 names it and mirrors `RosterEntry` as `Listed`, and only D26 and the person's
+/// transcript, prompt and recall read the joined roster, until D11's `host_of` and listing know
+/// the linked machines and every reader gets them.
 pub(crate) const ROSTER: &str = "sessions.roster";
 
 /// A session as its host lists it for another machine, which names the host itself.
@@ -37,7 +40,7 @@ struct Listed {
 }
 
 /// The sessions `roster` lists, as another machine reads them.
-pub(crate) fn listed(roster: &Roster) -> Value {
+pub(crate) fn listed(roster: &Roster) -> Result<Value, String> {
     let listed: Vec<Listed> = roster
         .entries
         .iter()
@@ -51,14 +54,14 @@ pub(crate) fn listed(roster: &Roster) -> Value {
             parent: entry.parent.clone(),
         })
         .collect();
-    serde_json::to_value(listed).unwrap_or_default()
+    serde_json::to_value(listed).map_err(|error| format!("{ROSTER} answered what it cannot write: {error}"))
 }
 
 pub(crate) struct Joined {
     here: Arc<tend_sessions::Sessions>,
     links: Links,
     /// The sessions each linked machine hosted when last read.
-    far: Mutex<BTreeMap<MachineId, Vec<RosterEntry>>>,
+    far: Mutex<BTreeMap<MachineId, Roster>>,
     joined: watch::Sender<Arc<Roster>>,
 }
 
@@ -122,13 +125,13 @@ impl Joined {
                 parent,
             })
             .collect();
-        lock(&self.far).insert(machine.clone(), entries);
+        lock(&self.far).insert(machine.clone(), Roster { entries });
         self.publish();
     }
 
     fn publish(&self) {
         let mut entries = self.here.watch().borrow().entries.clone();
-        entries.extend(lock(&self.far).values().flatten().cloned());
+        entries.extend(lock(&self.far).values().flat_map(|roster| roster.entries.iter().cloned()));
         self.joined.send_if_modified(|joined| {
             let changed = joined.entries != entries;
             if changed {
@@ -149,7 +152,7 @@ impl Joined {
     }
 
     fn far(&self, r: &SessionRef) -> Option<RosterEntry> {
-        lock(&self.far).values().flatten().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str()).cloned()
+        lock(&self.far).values().find_map(|roster| roster.find(r).cloned())
     }
 }
 
@@ -169,7 +172,7 @@ impl SessionLookup for Joined {
     }
 
     fn get(&self, id: &SessionId) -> Option<RosterEntry> {
-        SessionLookup::get(&*self.here, id).or_else(|| self.far(&SessionRef::from(id)))
+        SessionLookup::get(&*self.here, id).or_else(|| lock(&self.far).values().find_map(|roster| roster.get(id).cloned()))
     }
 }
 

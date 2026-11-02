@@ -414,7 +414,7 @@ fn is_unknown(answer: &Answer) -> bool {
 }
 
 /// What `ask` answers once `done` accepts it, asked again after the tasks it waits on run.
-async fn answered_once<F: Future<Output = Answer>>(ask: impl Fn() -> F, done: impl Fn(&Answer) -> bool) -> Answer {
+async fn answered_once<T: std::fmt::Debug, F: Future<Output = T>>(ask: impl Fn() -> F, done: impl Fn(&T) -> bool) -> T {
     let mut answer = ask().await;
     for _ in 0..1_000 {
         if done(&answer) {
@@ -525,15 +525,7 @@ fn tracer<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
 /// The transcript once it `shows` what a scenario waits for. The conversation's task writes its rows
 /// and settles its turns on its own task, so each look first lets it run.
 async fn transcript_once(person: &tend_client::Client, s: &SessionId, shows: impl Fn(&SessionsTranscriptAnswer) -> bool) -> SessionsTranscriptAnswer {
-    let mut rows = steps::transcript(person, s).await;
-    for _ in 0..1_000 {
-        if shows(&rows) {
-            return rows;
-        }
-        tokio::task::yield_now().await;
-        rows = steps::transcript(person, s).await;
-    }
-    panic!("{s}'s transcript never showed what the scenario waits for: {rows:?}")
+    answered_once(|| steps::transcript(person, s), shows).await
 }
 
 /// The named scenarios, in the order of the card.
