@@ -9,11 +9,13 @@
 //! machines open to this one, D16 keeps the `Links` every reader of another machine gets and serves
 //! this machine's memory floor, D17 serves `gateway.*` and `devices.*`, D23 runs the monitors a
 //! session adds, D26 takes every mail a tool or rule sends and the home mail other machines forward,
-//! D27 keeps the asks a tool or rule raises and serves this machine's open ones to the others, D11
+//! D27 keeps the asks a tool or rule raises, serves this machine's open ones to the others and the
+//! person's open asks and answers across every machine this one links to, D11
 //! keeps every session's record (on D1's writer, D6's routes and D15's worktrees) and is the roster
 //! and session lookup every reader gets, with its starts, ends, moves and briefs, and `catalog`
 //! lists every compiled toolset and scarf.
 
+mod asks;
 mod catalog;
 mod far;
 mod sessions;
@@ -29,7 +31,7 @@ use serde_json::Value;
 use tend_admission::Admission;
 use tend_asks::Asks;
 use tend_gate::Gate;
-use tend_link::FarEnds;
+use tend_link::{FarEnds, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
 use tend_models::{Catalog, Catalogs, Models, Setup};
@@ -77,6 +79,10 @@ pub struct Parts {
     pub scarves: Vec<Scarf>,
     /// The scarf whose rules answer the gate's judge events; none while no scarf judges.
     pub judging: Option<ScarfId>,
+    /// The person's other machines this daemon links to, each over its pipe: whose open asks it
+    /// collects and answers.
+    /// shortcut: fixed at compose, until D16 keeps the person's machines and links each as it is added.
+    pub machines: Vec<(MachineId, Arc<dyn Pipe>)>,
     /// Takes every lane another machine's link opens to this one (P7's `ends`, or C7's
     /// `FakePipe::serve`). Run once the daemon holds the install and serves, so a daemon refused
     /// the install never takes the running one's lanes.
@@ -198,14 +204,17 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let (links_to, links) = watch::channel(BTreeMap::new());
     // shortcut: nothing reads this machine's memory yet, so no start waits for memory and
     // `memory.machines` lists no host, until a card line names the reader that fills it.
-    // shortcut: no machine is added, so every session mails as hosted here, until the person's
-    // machines and their `Pipe`s (P7) reach R2.
+    // shortcut: only the parts' machines are added, until the person's machines and their `Pipe`s
+    // (P7) reach R2.
     let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to, watch::channel(None).1));
+    for (m, pipe) in parts.machines {
+        machines.add(m, pipe);
+    }
     let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
     // shortcut: no code Tendy runs yet (D24), so none raises an ask and an answer D27 hands a code
     // Tendy's rules goes nowhere, until R2 wires D24 and hands this receiver on as `Event::Answered`.
     let (tendies, _answered) = mpsc::unbounded_channel();
-    let asks = Arc::new(Asks::new(records.clone(), conversations, links, tendies, w.clone()));
+    let asks = Arc::new(Asks::new(records.clone(), conversations, links.clone(), tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
     let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), w.clone()));
     // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
@@ -262,6 +271,16 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     server.handle::<wire::Abort>(move |input| {
         let s = s.clone();
         async move { s.abort(input).await }
+    });
+    let (a, r, m) = (asks.clone(), records.clone(), here.clone());
+    server.handle::<wire::OpenAsks>(move |_| {
+        let (a, r, m) = (a.clone(), r.clone(), m.clone());
+        async move { Ok(asks::open(&m, a.open().await, r.as_ref())) }
+    });
+    let a = asks.clone();
+    server.handle::<wire::AnswerAsk>(move |input| {
+        let (a, links) = (a.clone(), links.clone());
+        async move { asks::answer(&a, &links, input, Hand::Person).await }
     });
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
@@ -500,6 +519,8 @@ mod tests {
     use tend_repo::FakeRepo;
     use tend_terminal::FakeTerminal;
 
+    use tend_wire::r#gen::types::{SessionsAnswerAskInput, SessionsAnswerAskInputSource, SessionsAnswerAskInputSourceKind};
+
     use super::*;
 
     fn parts(w: &World, far: TakeLanes) -> Parts {
@@ -562,6 +583,7 @@ mod tests {
         _dir: tempfile::TempDir,
         fake: tend_world::FakeWorld,
         parts: Parts,
+        records: Arc<tend_sessions::Sessions>,
         sessions: Arc<Sessions>,
         verbs: ComposedVerbs,
     }
@@ -581,8 +603,8 @@ mod tests {
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
-            let monitors = Arc::new(Monitors::new(records, Arc::new(LateTools::default()), mail.clone(), w.clone()));
-            Composed { _dir: dir, fake, parts, sessions: sessions.clone(), verbs: ComposedVerbs { sessions, mail, asks, monitors, w } }
+            let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), w.clone()));
+            Composed { _dir: dir, fake, parts, records, sessions: sessions.clone(), verbs: ComposedVerbs { sessions, mail, asks, monitors, w } }
         }
 
         fn caller(&self, who: Hand) -> Caller {
@@ -690,6 +712,37 @@ mod tests {
         assert_eq!(open.len(), 2, "{open:?}");
         assert_eq!(open.iter().find(|(id, _)| *id == held).map(|(_, from)| from.clone()), Some(tend_sdk::Asker::Session(asker)), "the held id was taken over");
         assert!(open.iter().any(|(id, from)| *id != held && *from == tend_sdk::Asker::Session(other.clone())), "the other's ask is not its own: {open:?}");
+    }
+
+    #[tokio::test]
+    async fn the_persons_open_asks_list_each_under_its_session_here_and_an_answer_settles_it_at_once() {
+        let r2 = Composed::new().await;
+        let asker = r2.spawn("asker").await;
+        r2.verbs.act(&r2.caller(Hand::Session(asker.clone())), Verb::Ask(r2.ask("ask-refunds", &asker))).await;
+        let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
+
+        let open = asks::open(&r2.parts.machine, r2.verbs.asks.open().await, r2.records.as_ref());
+        let listed: Vec<(&str, bool, &str, &str)> = open
+            .hosts
+            .iter()
+            .flat_map(|host| {
+                host.sessions.iter().flat_map(move |s| s.asks.iter().map(move |ask| (host.machine.as_str(), host.local, s.id.as_str(), ask.id.as_str())))
+            })
+            .collect();
+        let id = listed.first().map(|(_, _, _, id)| (*id).to_owned()).unwrap();
+        let input = |values: &[&str]| SessionsAnswerAskInput {
+            id: asker.to_string(),
+            ask: id.clone(),
+            values: values.iter().map(|value| (*value).to_owned()).collect(),
+            source: SessionsAnswerAskInputSource { kind: SessionsAnswerAskInputSourceKind::Widget, board: None, revision: None },
+        };
+        let unanswered = asks::answer(&r2.verbs.asks, &links, input(&[]), Hand::Person).await;
+        let answered = asks::answer(&r2.verbs.asks, &links, input(&["Nightly"]), Hand::Person).await;
+
+        assert_eq!(listed, vec![("mac", true, asker.as_str(), id.as_str())], "the open asks are not the one raised, under its session here");
+        assert_eq!(unanswered.err().map(|refusal| refusal.kind), Some(RefusalKind::Invalid), "an answer with no value was taken");
+        assert!(answered.is_ok(), "the person's answer was refused: {answered:?}");
+        assert!(r2.verbs.asks.here().is_empty(), "an answered ask is still open");
     }
 
     #[tokio::test]

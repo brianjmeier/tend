@@ -1,6 +1,6 @@
 //! The far end of every link to this machine (D10's `Served`): a session verb another machine
-//! forwards here runs here, on the sessions this daemon holds, the open asks here are read, and the
-//! board streams from a revision.
+//! forwards here runs here, on the sessions this daemon holds, the open asks here are read and
+//! answered, and the board streams from a revision.
 //! The procedures are the ones the server registers for the person's app; a refusal crosses in its
 //! own words.
 
@@ -30,7 +30,7 @@ pub(crate) struct Forwarded {
 }
 
 impl Served for Forwarded {
-    // shortcut: the session verbs take no hand yet, so `by` reaches only mail, until D11's verbs
+    // shortcut: the session verbs take no hand yet, so `by` reaches only mail and answers, until D11's verbs
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks) = (self.sessions.clone(), self.mail.clone(), self.asks.clone());
@@ -42,6 +42,7 @@ impl Served for Forwarded {
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
                 wire::Transcript::NAME => run::<wire::Transcript, _>(r.input, |input| async move { s.transcript(&input) }).await,
+                wire::AnswerAsk::NAME => run::<wire::AnswerAsk, _>(r.input, |input| async move { crate::asks::answer_here(&asks, input, by).await }).await,
                 other => Err(format!("{other} is not a procedure this machine runs for another")),
             }
         }

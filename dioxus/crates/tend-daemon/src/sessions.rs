@@ -34,7 +34,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn invalid(why: impl Into<String>) -> Refusal {
+pub(crate) fn invalid(why: impl Into<String>) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why: why.into() }
 }
 

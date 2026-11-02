@@ -50,6 +50,9 @@ pub struct Fakes {
     pub pipe: FakePipe,
     pub repo: FakeRepo,
     pub terminal: FakeTerminal,
+    /// The machines this daemon links to over the pipe: from Home (the first machine), every other
+    /// machine of the scenario; from any other, none.
+    pub reaches: Vec<MachineId>,
 }
 
 /// A daemon the harness composed: whatever keeps it running, and the credential its daemon hands the
@@ -80,24 +83,36 @@ struct Machine {
     install: Install,
     program: Arc<FakeProgram>,
     terminal: FakeTerminal,
+    reaches: Vec<MachineId>,
+}
+
+fn machine_id(name: &str) -> MachineId {
+    MachineId::parse(name).unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
 impl Machine {
-    fn new(name: &str, sockets: &Path, clock: &ManualClock, ids: &Arc<SeqIds>, random: &Arc<SeededRandom>) -> Machine {
+    fn new(name: &str, reaches: Vec<MachineId>, sockets: &Path, clock: &ManualClock, ids: &Arc<SeqIds>, random: &Arc<SeededRandom>) -> Machine {
         let own = FakeWorld::new();
         let world = World { clock: Arc::new(clock.clone()), timers: Arc::new(clock.clone()), ids: ids.clone(), random: random.clone(), ..own.world };
         let world = FakeWorld { world, clock: clock.clone(), ids: ids.clone(), random: random.clone(), ..own };
-        let id = MachineId::parse(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let id = machine_id(name);
         let folder = sockets.join(name);
         std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display()));
         let program = Arc::new(FakeProgram::new(PROGRAM.parse().unwrap_or_else(|error| panic!("{PROGRAM}: {error}")), CAN, world.world.clone()));
-        Machine { id, world, install: Install::under(&folder), program, terminal: FakeTerminal::default() }
+        Machine { id, world, install: Install::under(&folder), program, terminal: FakeTerminal::default(), reaches }
     }
 
     /// A daemon composed on this machine and its install, with the pipe and the repository every
     /// machine of the scenario shares.
     fn compose<'h>(&self, h: &'h dyn Harness, pipe: &FakePipe, repo: &FakeRepo) -> BoxFuture<'h, DaemonHandle> {
-        let fakes = Fakes { machine: self.id.clone(), program: self.program.clone(), pipe: pipe.clone(), repo: repo.clone(), terminal: self.terminal.clone() };
+        let fakes = Fakes {
+            machine: self.id.clone(),
+            program: self.program.clone(),
+            pipe: pipe.clone(),
+            repo: repo.clone(),
+            terminal: self.terminal.clone(),
+            reaches: self.reaches.clone(),
+        };
         h.compose(self.world.world.clone(), self.install.clone(), fakes)
     }
 }
@@ -138,14 +153,20 @@ impl Daemons<'_> {
         let ids = Arc::new(SeqIds::default());
         let random = Arc::new(SeededRandom::new(0));
         let (pipe, repo) = (FakePipe::default(), FakeRepo::default());
-        let daemons = machines
+        let reaches = |at: usize| if at == 0 { machines[1..].iter().map(|name| machine_id(name)).collect() } else { Vec::new() };
+        // Last first, so every other daemon serves before Home links to it, as the devbox's daemon
+        // runs before the Mac dials it.
+        let mut daemons: Vec<Daemon> = machines
             .iter()
-            .map(|name| {
-                let on = Machine::new(name, sockets.path(), &clock, &ids, &random);
+            .enumerate()
+            .rev()
+            .map(|(at, name)| {
+                let on = Machine::new(name, reaches(at), sockets.path(), &clock, &ids, &random);
                 let running = futures::executor::block_on(on.compose(h, &pipe, &repo));
                 Daemon { on, running: Mutex::new(running) }
             })
             .collect();
+        daemons.reverse();
         Daemons { harness: h, daemons, pipe, repo, clock, _sockets: sockets }
     }
 

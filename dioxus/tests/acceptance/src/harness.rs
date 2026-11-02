@@ -7,6 +7,7 @@ use std::sync::Arc;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_daemon::tracer;
+use tend_link::Pipe;
 use tend_world::{Install, World};
 
 use crate::{DaemonHandle, Fakes, Harness, ModuleId};
@@ -27,6 +28,7 @@ pub const WIRED: &[ModuleId] = &[
     ModuleId("D19"),
     ModuleId("D23"),
     ModuleId("D26"),
+    ModuleId("D27"),
     ModuleId("D28"),
     ModuleId("R2"),
     ModuleId("S2"),
@@ -69,10 +71,12 @@ impl Harness for R2 {
     fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle> {
         async move {
             let (pipe, machine) = (fakes.pipe, fakes.machine.clone());
+            let machines = fakes.reaches.into_iter().map(|m| (m, Arc::new(pipe.clone()) as Arc<dyn Pipe>)).collect();
             let far: tend_daemon::TakeLanes = Box::new(move || Ok(pipe.serve(&machine)));
             let (repo, terminal) = (Arc::new(fakes.repo), Arc::new(fakes.terminal));
-            let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), repo, terminal, far)
+            let mut parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), repo, terminal, far)
                 .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
+            parts.machines = machines;
             let credential = tend_daemon::app_credential(&install);
             let daemon = tend_daemon::compose(w.clone(), install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));
             let app = w.files.read(&credential).await.unwrap_or_else(|error| panic!("R2 wrote no app credential at {}: {error}", credential.display()));

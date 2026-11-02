@@ -214,9 +214,10 @@ async fn call_with(d: &Daemons<'_>, s: &SessionId, tool: &str, arguments: serde_
     serde_json::from_value(answer["result"]["structuredContent"].clone()).unwrap_or_else(|error| panic!("{tool}'s answer is not an Answer: {answer}: {error}"))
 }
 
-/// The launch of `s` on daemon 0: the one whose conversation's folder is named for it.
+/// The launch of `s` on whichever daemon launched it: the one whose conversation's folder is named
+/// for it.
 fn launch_of(d: &Daemons<'_>, s: &SessionId) -> LaunchPlan {
-    let launched = d.program(0).launches();
+    let launched: Vec<LaunchPlan> = d.daemons.iter().flat_map(|daemon| daemon.on.program.launches()).collect();
     let named = launched.iter().find(|plan| plan.folder.file_name().is_some_and(|name| name == s.as_str()));
     named.cloned().unwrap_or_else(|| panic!("no launch of {s}: {launched:?}"))
 }

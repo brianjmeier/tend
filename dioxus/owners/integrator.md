@@ -1175,9 +1175,12 @@ and nothing waits on it.
    and `sessions.await` `running`/`resting` from D11's roster states, with `timeoutMs`.
    `long_text_travels` armed with D26 and failed on `sessions.answerAsk`: its `needs` gained D27
    (slice 3's fix, taken here), so it waits on D27 again.
-3. **D27 → `ask_answered_from_home_across_two_daemons` and `long_text_travels`.** Gaps: R2 serves
-   `sessions.openAsks` and `sessions.answerAsk`. (`long_text_travels`' `needs` gained D27 in
-   slice 2, in C9's code and its card bullet.) The `raise_ask` step calls `messages.ask`.
+3. **D27 → `ask_answered_from_home_across_two_daemons` and `long_text_travels`. Landed (below).**
+   Gaps closed: R2 serves `sessions.openAsks` and `sessions.answerAsk`; no machine was linked, so
+   Home could not read the devbox's asks (R2's `Parts` names the machines it links to, C9's Home
+   reaches every other machine); `launch_of` found only daemon 0's launches. Open: an answer finds
+   its machine by reading every linked machine's open asks, one round trip each, since C2's
+   `sessions.answerAsk` names no host; a `host` field on its input would make it one request.
 4. **D7 → `mail_to_a_session_that_is_not_there`.** Gaps: R2 serves `logs.groups` and routes D26's
    refusals into D7's groups, and serves `sessions.delete` for the person (D11 `end`).
 5. **D32 → `revive_and_move_through_delivery`.** Gaps: R2 composes D32's `Phases` over D11, D5 and
@@ -1262,3 +1265,34 @@ D27 in code and in its C9 bullet (an edit, no new line), so it waits on D27 agai
 
 Open: three tools now build an ask's id and 24-hour due time by hand (T5, T14, T15); one SDK
 helper, or the daemon stamping both, would own it. It needs a core change, so not in this slice.
+
+## Wiring slice 3: D27 wired for the person, two scenarios armed (2026-11-02)
+
+**Every agent mails and asks.** Every agent scarf picks T15's `messages.mail` and `messages.ask`
+(S9, S10, S11, S18 and S20 beside S8), no code-only scarf does (test first: R2's catalog
+`every_agent_scarf_picks_an_agents_mail_and_ask_and_no_code_only_scarf_does`). Lean: each scarf
+picks the toolset, not the registry handing it out, so the registry names no tool. Cards: each
+scarf's picks and depends name T15; T15's "Used by" lists every agent scarf. Landed alone
+(ecf40b4d9), since `scarf-diff` refuses scarves beside a core crate.
+
+**Wired.** R2's new `asks.rs` serves `sessions.openAsks` (D27's `open`, under each host and asking
+session; a far session shows its id, a code Tendy's asks wait on D24) and `sessions.answerAsk`:
+answered here through D27's `answer_all`, so the answer goes at once (lean: the app's card was the
+person's last look; Undo waits on a procedure that serves it), or, when the ask is open on a
+linked machine, forwarded over that machine's link, whose far end (`far.rs`) answers it there as
+the person. `Parts.machines` names the machines a daemon links to (D16's `add`), fixed at compose
+(`shortcut:`). Test first: R2's
+`the_persons_open_asks_list_each_under_its_session_here_and_an_answer_settles_it_at_once`.
+
+**C9.** `WIRED` gains D27. `Fakes.reaches`: Home (the first machine) links to every other machine
+of a scenario. Daemons compose last first, so the devbox serves before Home dials it (a first dial
+into an unserved pipe waits a redial the manual clock never reaches); two `daemons.rs` assertions
+on compose order changed with it. Lean: order over a post-compose link step, which needs a second
+`Harness` method. `launch_of` searches every daemon's launches. Both scenarios armed and pass (30
+of 30 runs). C9's bullet "Unarmed until D27 lands" on `long_text_travels` is now stale; no card
+line was added to C9.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test, boundaries, leaks, scarf-diff and
+edge-tests origin/main, traceability (D27, C9, T15, S9-S20 and the workspace run). All pass.
+Acceptance: `tracer`, `tools_follow_a_move`, `stop_during_mail_delivery`,
+`ask_answered_from_home_across_two_daemons` and `long_text_travels` armed and passing; six wait.

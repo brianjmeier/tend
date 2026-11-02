@@ -74,14 +74,14 @@ impl Harness for OneSessionEach {
 }
 
 #[test]
-fn one_composes_the_macs_daemon_and_two_adds_the_devboxs_each_on_its_own_socket() {
+fn one_composes_the_macs_daemon_and_two_composes_the_devboxs_before_it_each_on_its_own_socket() {
     let (alone, paired) = (OneSessionEach::default(), OneSessionEach::default());
 
     let (_one, _two) = (Daemons::one(&alone), Daemons::two(&paired));
 
     let machines = |h: &OneSessionEach| h.composed.lock().unwrap().iter().map(|composed| composed.machine.clone()).collect::<Vec<_>>();
     let sockets: Vec<PathBuf> = paired.composed.lock().unwrap().iter().map(|composed| composed.install.socket.clone()).collect();
-    assert_eq!((machines(&alone), machines(&paired)), (vec!["mac".to_owned()], vec!["mac".to_owned(), "devbox".to_owned()]));
+    assert_eq!((machines(&alone), machines(&paired)), (vec!["mac".to_owned()], vec!["devbox".to_owned(), "mac".to_owned()]));
     assert_ne!(sockets[0], sockets[1]);
     assert!(sockets.iter().all(|socket| socket.parent().is_some_and(|folder| folder.is_dir())));
 }
@@ -170,8 +170,8 @@ fn a_handover_composes_a_newcomer_on_the_machine_and_install_and_stops_the_old_d
     futures::executor::block_on(steps::hand_over(&mut d, 1));
 
     let composed = h.composed.lock().unwrap();
-    assert_eq!(*h.said.lock().unwrap(), ["mac up", "devbox up", "devbox up", "devbox stopped"]);
-    assert_eq!((composed[2].machine.as_str(), &composed[2].install), ("devbox", &composed[1].install));
+    assert_eq!(*h.said.lock().unwrap(), ["devbox up", "mac up", "devbox up", "devbox stopped"]);
+    assert_eq!((composed[2].machine.as_str(), &composed[2].install), ("devbox", &composed[0].install));
     assert!(futures::executor::block_on(composed[2].world.files.read(&note)).is_ok(), "the newcomer runs on the devbox's own files");
     assert_eq!(d.program(1).launches().len(), 2, "the newcomer launches on the devbox's own program");
 }

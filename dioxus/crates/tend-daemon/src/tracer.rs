@@ -109,6 +109,7 @@ pub fn parts(
         toolsets,
         scarves,
         judging: Some(gate),
+        machines: Vec::new(),
         far,
     })
 }
