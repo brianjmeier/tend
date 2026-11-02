@@ -11,6 +11,7 @@
 pub mod contract;
 mod fake;
 mod guidance;
+pub mod home;
 pub mod record;
 
 use std::collections::BTreeMap;

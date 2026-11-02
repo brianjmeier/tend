@@ -1668,3 +1668,17 @@ crates; named above as open); a `WorkflowOf` input apart from `RunOf`; `opened` 
 boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (whole workspace). All
 pass. Acceptance: every scenario is armed and passes, `cancel_table` among them, and the
 real-process lane runs.
+
+## Owed by R2
+
+- **Account homes (P1-P3, ports of 46bf7fb12, 8c5a27bde, 26d7e1816).** `tend_pi::program`,
+  `tend_claude_code::program` and `tend_codex::program` now take `homes: PathBuf`, the folder that
+  holds that program's account homes; a `Credential::Home(name)` runs the program in
+  `<homes>/<name>`. When R2 composes the program adapters (today it runs one program for every
+  session, `shortcut:` in `crates/tend-daemon/src/lib.rs`), it passes
+  `install.data_dir.join("accounts").join(<program name>)` (`pi`, `claude-code`, `codex`), as the TS
+  daemon's `<state>/accounts/<program>/<name>`. Nothing else: each adapter makes and links its home
+  at launch. Not ported, as neither is an adapter's: adding an account, its sign-in, the periodic
+  status check that marks it signed out, the one sign-in ask and the Settings mark (D6/A20;
+  05895b88a, d540c2f2d), and the one fresh start when a resume finds no conversation (D5/D11;
+  26d7e1816).

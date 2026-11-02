@@ -46,7 +46,7 @@ fn set(args: &[String], key: &str) -> String {
 }
 
 fn codex() -> crate::Codex {
-    crate::program(World::fake().world)
+    crate::program(World::fake().world, "/homes".into())
 }
 
 // The launch's arguments are what Codex reads, a program these tests cannot run: each pin below is a
@@ -129,6 +129,41 @@ async fn folders(fake: &FakeWorld, folders: &[&str]) {
     }
 }
 
+/// What a launch of `plan` started Codex with, read once Codex has started.
+async fn started_on(fake: &FakeWorld, plan: LaunchPlan) -> tend_world::Command {
+    let taken = fake.processes.piped();
+    let codex = crate::program(fake.world.clone(), "/homes".into());
+    let launching = std::pin::pin!(codex.launch(plan));
+    let futures::future::Either::Right(_) = futures::future::select(launching, taken).await else { panic!("the launch ended before Codex started") };
+    fake.processes.ran().pop().unwrap()
+}
+
+// traces: P3 keep "A credential that names an account home runs Codex in that home"
+#[tokio::test]
+async fn a_launch_on_an_account_home_runs_codex_there_sharing_the_persons_config_and_threads_but_not_its_sign_in() {
+    let fake = World::fake();
+    fake.env.set("HOME", "/Users/ana");
+    fake.processes.script("codex", Script::Runs);
+    folders(&fake, &["/work"]).await;
+    let primary = Path::new("/Users/ana/.codex");
+    for entry in ["config.toml", "auth.json", "sessions/1.jsonl", "history.jsonl"] {
+        fake.world.files.write_atomic(&primary.join(entry), Bytes::from("ana's")).await.unwrap();
+    }
+    let mut on_home = plan();
+    on_home.route.credential = Credential::Home(tend_programs::CredentialName::parse("work").unwrap());
+
+    let started = started_on(&fake, on_home).await;
+
+    assert!(started.env.contains(&("CODEX_HOME".to_owned(), "/homes/work".to_owned())), "{:?}", started.env);
+    let home = Path::new("/homes/work");
+    for shared in ["config.toml", "sessions"] {
+        assert_eq!(fake.world.files.kind(&home.join(shared)).await.unwrap(), tend_world::FileKind::Symlink { to: primary.join(shared) }, "{shared}");
+    }
+    for kept in ["auth.json", "history.jsonl"] {
+        assert_eq!(fake.world.files.kind(&home.join(kept)).await.unwrap(), tend_world::FileKind::Missing, "{kept} is the account's own");
+    }
+}
+
 /// Launches a Codex the test plays, its thread `thread-1`, and answers what the opening asked.
 async fn played() -> (Played, Vec<Value>) {
     let fake = World::fake();
@@ -137,7 +172,7 @@ async fn played() -> (Played, Vec<Value>) {
     fake.processes.script("codex", Script::Runs);
     folders(&fake, &["/work"]).await;
     let taken = fake.processes.piped();
-    let codex = crate::program(fake.world.clone());
+    let codex = crate::program(fake.world.clone(), "/homes".into());
     let play = async {
         let PipedProgram { group, sent, mut says } = taken.await;
         let mut sent = BufReader::new(sent).lines();
@@ -283,7 +318,8 @@ async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outsid
         assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
     let fake = World::fake();
-    let folder = crate::program(fake.world.clone()).skills(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let folder =
+        crate::program(fake.world.clone(), "/homes".into()).skills(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
     let skills = Path::new("/conversation/codex/skills");
     assert_eq!(folder.as_deref(), skills.to_str());
     assert_eq!(fake.world.files.list(skills).await.unwrap(), [skills.join("a.b_c-2"), skills.join("review")]);
@@ -295,7 +331,7 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
     let fake = World::fake();
     let stale = Path::new("/conversation/codex/skills/stale/SKILL.md");
     fake.world.files.write_atomic(stale, Bytes::from("left by an earlier launch")).await.unwrap();
-    crate::program(fake.world.clone()).skills(&plan()).await.unwrap();
+    crate::program(fake.world.clone(), "/homes".into()).skills(&plan()).await.unwrap();
     assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
     assert!(fake.world.files.read(Path::new("/conversation/codex/skills/review/SKILL.md")).await.is_ok());
 
@@ -303,7 +339,7 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
         let fake = World::fake();
         fake.processes.script("codex", Script::Runs);
         let overlapping = LaunchPlan { cwd: PathBuf::from(cwd), folder: PathBuf::from(folder), ..plan() };
-        let refused = crate::program(fake.world.clone()).launch(overlapping).await.err();
+        let refused = crate::program(fake.world.clone(), "/homes".into()).launch(overlapping).await.err();
         assert!(matches!(refused, Some(LaunchRefusal::Invalid(_))), "{folder}: {refused:?}");
         assert!(fake.processes.ran().is_empty(), "{folder}: refused before anything ran");
     }

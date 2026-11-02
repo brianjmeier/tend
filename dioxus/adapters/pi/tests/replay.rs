@@ -18,7 +18,7 @@ fn recorded() -> Vec<Recording> {
 // traces: P1 not "a hand-written event fixture"
 #[test]
 fn every_recorded_scenario_replays_into_its_expected_events_reading_each_message_on_its_own() {
-    let program = tend_pi::program(World::fake().world);
+    let program = tend_pi::program(World::fake().world, "/homes".into());
     let recordings = recorded();
     assert!(!recordings.is_empty(), "no recording of Pi to replay: run record.rs's manual lane");
     for recording in recordings {

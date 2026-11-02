@@ -8,7 +8,7 @@ use tend_programs::{
     Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program,
     ProgramEvent, Route, Running, Skill, SkillName, World,
 };
-use tend_world::{Bytes, Exit, FakeWorld, GroupId, Output, PipedProgram, Script};
+use tend_world::{Bytes, Exit, FakeWorld, FileKind, GroupId, Output, PipedProgram, Script};
 
 use crate::launch::{self, GATED_FROM};
 
@@ -124,6 +124,41 @@ fn a_launch_without_a_hook_or_on_another_credential_is_refused_before_anything_r
 
 const VERSION: &str = "2.1.312 (Claude Code)\n";
 
+// traces: P2 keep "A credential that names an account home runs Claude Code in that home"
+#[tokio::test]
+async fn a_launch_on_an_account_home_runs_claude_code_there_on_the_persons_setup_keeping_the_accounts_own_sign_in() {
+    let fake = installed(VERSION);
+    fake.env.set("HOME", "/Users/ana");
+    let primary = Path::new("/Users/ana/.claude");
+    for entry in ["settings.json", ".credentials.json", "projects/p/1.jsonl", "statsig/x"] {
+        fake.world.files.write_atomic(&primary.join(entry), Bytes::from("ana's")).await.unwrap();
+    }
+    let servers = serde_json::json!({ "mcpServers": { "linear": { "command": "linear-mcp" } }, "oauthAccount": { "emailAddress": "ana@home" } });
+    fake.world.files.write_atomic(Path::new("/Users/ana/.claude.json"), Bytes::from(servers.to_string())).await.unwrap();
+    let home = Path::new("/homes/work");
+    let own = serde_json::json!({ "mcpServers": { "linear": { "command": "stale" }, "old": {} }, "oauthAccount": { "emailAddress": "ana@work" } });
+    fake.world.files.write_atomic(&home.join(".claude.json"), Bytes::from(own.to_string())).await.unwrap();
+    let mut on_home = plan();
+    on_home.route.credential = Credential::Home(CredentialName::parse("work").unwrap());
+
+    let taken = fake.processes.piped();
+    let _running = crate::program(fake.world.clone(), "/homes".into()).launch(on_home).await.unwrap();
+    drop(taken.await);
+
+    let started = fake.processes.ran().pop().unwrap();
+    assert!(started.env.contains(&("CLAUDE_CONFIG_DIR".to_owned(), "/homes/work".to_owned())), "{:?}", started.env);
+    for shared in ["settings.json", "projects"] {
+        assert_eq!(fake.world.files.kind(&home.join(shared)).await.unwrap(), FileKind::Symlink { to: primary.join(shared) }, "{shared}");
+    }
+    for kept in [".credentials.json", "statsig"] {
+        assert_eq!(fake.world.files.kind(&home.join(kept)).await.unwrap(), FileKind::Missing, "{kept} is the account's own");
+    }
+    let state: Value = serde_json::from_slice(&fake.world.files.read(&home.join(".claude.json")).await.unwrap()).unwrap();
+    assert_eq!(state["mcpServers"]["linear"]["command"], "linear-mcp", "the person's servers win");
+    assert!(state["mcpServers"]["old"].is_object(), "the account's own servers stay");
+    assert_eq!(state["oauthAccount"]["emailAddress"], "ana@work", "the account keeps its own sign-in");
+}
+
 /// Claude Code launched on a fake world: its running half, the lines it was sent, where it says
 /// what it says, and its group.
 struct Played {
@@ -163,7 +198,7 @@ fn kind_of_call(program: &crate::ClaudeCode, tool: &str) -> ItemKind {
 #[tokio::test]
 async fn each_launch_names_tends_server_afresh_and_the_hook_lets_through_only_that_servers_tools_with_no_probe_before_it() {
     let fake = installed(VERSION);
-    let program = crate::program(fake.world.clone());
+    let program = crate::program(fake.world.clone(), "/homes".into());
     let mut named = Vec::new();
     for _ in 0..2 {
         let taken = fake.processes.piped();
@@ -198,7 +233,8 @@ async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outsid
         assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
     let fake = installed(VERSION);
-    let _running = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let _running =
+        crate::program(fake.world.clone(), "/homes".into()).launch(LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
     let skills = Path::new("/conversation/claude-code/skills");
     assert_eq!(fake.world.files.list(skills).await.unwrap(), vec![skills.join("a.b_c-2"), skills.join("review")]);
     assert!(fake.world.files.read(&skills.join("a.b_c-2/SKILL.md")).await.is_ok());
@@ -210,14 +246,14 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
     let fake = installed(VERSION);
     let stale = Path::new("/conversation/claude-code/skills/stale/SKILL.md");
     fake.world.files.write_atomic(stale, Bytes::from("left by an earlier launch")).await.unwrap();
-    let _running = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("review")], ..plan() }).await.unwrap();
+    let _running = crate::program(fake.world.clone(), "/homes".into()).launch(LaunchPlan { skills: vec![skill("review")], ..plan() }).await.unwrap();
     assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
     assert!(fake.world.files.read(Path::new("/conversation/claude-code/skills/review/SKILL.md")).await.is_ok());
 
     for (cwd, folder) in [("/work", "/work/.tend"), ("/work", "/"), ("/work", "conversation"), ("/work", "/data/../work")] {
         let fake = installed(VERSION);
         let overlapping = LaunchPlan { cwd: PathBuf::from(cwd), folder: PathBuf::from(folder), ..plan() };
-        let refused = crate::program(fake.world.clone()).launch(overlapping).await.err();
+        let refused = crate::program(fake.world.clone(), "/homes".into()).launch(overlapping).await.err();
         assert!(matches!(refused, Some(LaunchRefusal::Invalid(_))), "{folder}: {refused:?}");
         assert!(fake.processes.ran().is_empty(), "{folder}: refused before anything ran");
     }
@@ -226,7 +262,7 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
 async fn played(plan: LaunchPlan) -> Played {
     let fake = installed(VERSION);
     let taken = fake.processes.piped();
-    let running = crate::program(fake.world.clone()).launch(plan).await.unwrap();
+    let running = crate::program(fake.world.clone(), "/homes".into()).launch(plan).await.unwrap();
     let PipedProgram { group, sent, says } = taken.await;
     Played { fake, running, sent: BufReader::new(sent).lines(), says, group }
 }
@@ -250,7 +286,7 @@ async fn a_launch_runs_claude_code_in_the_working_folder_on_the_daemons_whole_en
 #[tokio::test]
 async fn an_old_claude_code_is_refused_before_it_is_started() {
     let fake = installed("2.1.200 (Claude Code)\n");
-    let refused = crate::program(fake.world.clone()).launch(plan()).await.err();
+    let refused = crate::program(fake.world.clone(), "/homes".into()).launch(plan()).await.err();
     assert!(matches!(&refused, Some(LaunchRefusal::Missing(words)) if words.contains("2.1.295")), "{refused:?}");
     assert_eq!(fake.processes.ran().len(), 1, "only `claude --version` ran");
 }

@@ -11,7 +11,10 @@ mod launch;
 mod live;
 mod translate;
 
+use std::path::PathBuf;
+
 use futures::FutureExt;
+use tend_programs::home;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::Bytes;
 
@@ -23,11 +26,12 @@ const EXECUTABLE: &str = "codex";
 
 pub struct Codex {
     world: World,
+    homes: PathBuf,
 }
 
 /// Codex, on `w`'s clock, environment, files and processes.
-pub fn program(w: World) -> Codex {
-    Codex { world: w }
+pub fn program(w: World, homes: PathBuf) -> Codex {
+    Codex { world: w, homes }
 }
 
 impl Codex {
@@ -65,7 +69,10 @@ impl Program for Codex {
                 return Err(refusal);
             }
             let skills = self.skills(&plan).await?;
-            let started = command(&self.world, EXECUTABLE, launch::args(&plan), &plan.cwd, launch::env(&plan));
+            let home = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await?;
+            let mut env = launch::env(&plan);
+            env.extend(home.map(|home| (launch::HOME.variable.to_owned(), home.path.display().to_string())));
+            let started = command(&self.world, EXECUTABLE, launch::args(&plan), &plan.cwd, env);
             let piped = self.world.processes.pipe(started).await;
             let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("Codex would not start: {fault:?}")))?;
             let launched = Launched { guidance: plan.guidance.render(TOOLS_AT), tools_at: TOOLS_AT.to_owned(), mcp: plan.mcp.clone(), hook: plan.hook.clone() };

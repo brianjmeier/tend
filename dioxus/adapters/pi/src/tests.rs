@@ -162,6 +162,7 @@ fn prepared() -> launch::Prepared {
         extension: PathBuf::from("/conversation/pi/tend.ts"),
         skills: vec![PathBuf::from("/conversation/pi/skills/review")],
         session: "id-1".to_owned(),
+        home: None,
     }
 }
 
@@ -194,19 +195,42 @@ fn a_launch_runs_pi_over_rpc_on_its_route_loading_the_add_on_by_absolute_path() 
 }
 
 #[test]
-fn a_launch_without_a_hook_on_a_home_or_from_a_relative_folder_is_refused_before_anything_runs() {
+fn a_launch_without_a_hook_or_from_a_relative_folder_is_refused_before_anything_runs() {
     assert!(matches!(launch::hook_of(&LaunchPlan { hook: None, ..plan() }), Err(LaunchRefusal::Invalid(_))));
-    let mut home = plan();
-    home.route.credential = Credential::Home(CredentialName::parse("work").unwrap());
-    assert!(matches!(launch::hook_of(&home), Err(LaunchRefusal::Invalid(_))));
     assert!(matches!(launch::hook_of(&LaunchPlan { folder: PathBuf::from("conversation"), ..plan() }), Err(LaunchRefusal::Invalid(_))));
+}
+
+// traces: P1 keep "A credential that names an account home runs Pi in that home"
+#[tokio::test]
+async fn a_launch_on_an_account_home_runs_pi_there_sharing_the_persons_setup_but_not_its_sign_in_or_sessions() {
+    let fake = World::fake();
+    fake.env.set("HOME", "/Users/ana");
+    let primary = Path::new("/Users/ana/.pi/agent");
+    for entry in ["settings.json", "models.json", "auth.json", "sessions/1.jsonl"] {
+        fake.world.files.write_atomic(&primary.join(entry), tend_world::Bytes::from("ana's")).await.unwrap();
+    }
+    let mut on_home = plan();
+    on_home.route.credential = Credential::Home(CredentialName::parse("chatgpt").unwrap());
+    let pi = crate::program(fake.world.clone(), "/homes".into());
+
+    let prepared = pi.prepare(&on_home).await.unwrap();
+
+    let started = pi.command(&on_home, &prepared);
+    assert!(started.env.contains(&("PI_CODING_AGENT_DIR".to_owned(), "/homes/chatgpt".to_owned())), "{:?}", started.env);
+    let home = Path::new("/homes/chatgpt");
+    for shared in ["settings.json", "models.json"] {
+        assert_eq!(fake.world.files.kind(&home.join(shared)).await.unwrap(), tend_world::FileKind::Symlink { to: primary.join(shared) }, "{shared}");
+    }
+    for kept in ["auth.json", "sessions"] {
+        assert_eq!(fake.world.files.kind(&home.join(kept)).await.unwrap(), tend_world::FileKind::Missing, "{kept} is the account's own");
+    }
 }
 
 // traces: P1 not "any write into the program's own setup (scripts/link-carried-setup.sh)"
 #[tokio::test]
 async fn a_launch_writes_only_into_the_conversations_folder_and_names_a_session_it_resumes() {
     let fake = World::fake();
-    let pi = crate::program(fake.world.clone());
+    let pi = crate::program(fake.world.clone(), "/homes".into());
     let prepared = pi.prepare(&plan()).await.unwrap();
     assert_eq!(fake.world.files.list(Path::new("/")).await.unwrap(), [PathBuf::from("/conversation")], "nothing is written outside the conversation's folder");
     assert!(prepared.extension.starts_with("/conversation/pi") && prepared.skills.iter().all(|skill| skill.starts_with("/conversation/pi")));
@@ -229,7 +253,8 @@ async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outsid
         assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
     let fake = World::fake();
-    let prepared = crate::program(fake.world.clone()).prepare(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let prepared =
+        crate::program(fake.world.clone(), "/homes".into()).prepare(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
     let skills = Path::new("/conversation/pi/skills");
     assert_eq!(prepared.skills, [skills.join("review"), skills.join("a.b_c-2")]);
     assert_eq!(fake.world.files.list(skills).await.unwrap(), [skills.join("a.b_c-2"), skills.join("review")]);
@@ -242,7 +267,7 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
     fake.processes.script("pi", Script::Runs);
     let stale = Path::new("/conversation/pi/skills/stale/SKILL.md");
     fake.world.files.write_atomic(stale, tend_world::Bytes::from("left by an earlier launch")).await.unwrap();
-    let _running = crate::program(fake.world.clone()).launch(plan()).await.unwrap();
+    let _running = crate::program(fake.world.clone(), "/homes".into()).launch(plan()).await.unwrap();
     assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
     assert!(fake.world.files.read(Path::new("/conversation/pi/tend.ts")).await.is_ok());
 
@@ -250,7 +275,7 @@ async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one
         let fake = World::fake();
         fake.processes.script("pi", Script::Runs);
         let overlapping = LaunchPlan { cwd: PathBuf::from(cwd), folder: PathBuf::from(folder), ..plan() };
-        let refused = crate::program(fake.world.clone()).launch(overlapping).await.err();
+        let refused = crate::program(fake.world.clone(), "/homes".into()).launch(overlapping).await.err();
         assert!(matches!(refused, Some(LaunchRefusal::Invalid(_))), "{folder}: {refused:?}");
         assert!(fake.processes.ran().is_empty(), "{folder}: refused before anything ran");
     }
@@ -279,7 +304,7 @@ async fn played_on(plan: LaunchPlan) -> Played {
     fake.env.set(TAG_VARIABLE, "the-daemons-own");
     fake.processes.script("pi", Script::Runs);
     let taken = fake.processes.piped();
-    let running = crate::program(fake.world.clone()).launch(plan).await.unwrap();
+    let running = crate::program(fake.world.clone(), "/homes".into()).launch(plan).await.unwrap();
     let PipedProgram { group, sent, says } = taken.await;
     Played { fake, running, sent: BufReader::new(sent).lines(), says, group }
 }

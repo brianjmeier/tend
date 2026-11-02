@@ -18,7 +18,7 @@ fn recorded() -> Vec<Recording> {
 #[test]
 #[ignore = "manual lane: replays Codex's recordings, which Brian records with the installed Codex"]
 fn manual_lane_every_recorded_scenario_replays_into_its_expected_events_reading_each_message_on_its_own() {
-    let program = tend_codex::program(World::fake().world);
+    let program = tend_codex::program(World::fake().world, "/homes".into());
     let recordings = recorded();
     assert!(!recordings.is_empty(), "no recording of Codex to replay under dioxus/recordings/codex/");
     for recording in recordings {

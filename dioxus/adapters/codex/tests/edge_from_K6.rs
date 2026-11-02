@@ -102,7 +102,7 @@ fn plan() -> LaunchPlan {
 async fn launched() -> (FakeWorld, impl Program, Box<dyn Running>, Wire) {
     let fw = World::fake();
     fw.processes.script("codex", Script::Runs);
-    let program = tend_codex::program(fw.world.clone());
+    let program = tend_codex::program(fw.world.clone(), "/homes".into());
     let mut launch = program.launch(plan());
     let piped = match select(&mut launch, fw.processes.piped()).await {
         Either::Right((piped, _)) => piped,
@@ -211,7 +211,7 @@ async fn a_mode_codex_does_not_advertise_is_unsupported_and_never_reaches_it() {
 // D5 holds words from `Compacting` until `SessionReset` or `CompactionFailed` (KI-2).
 #[test]
 fn a_compaction_says_when_it_starts_and_when_it_reset_the_context() {
-    let program = tend_codex::program(World::fake().world);
+    let program = tend_codex::program(World::fake().world, "/homes".into());
     let started =
         json!({ "method": "item/started", "params": { "threadId": THREAD, "turnId": TURN, "item": { "type": "contextCompaction", "id": "item-9" } } });
     assert!(program.translate(&started.to_string()).contains(&ProgramEvent::Compacting));

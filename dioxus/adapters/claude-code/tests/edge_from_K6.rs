@@ -104,7 +104,7 @@ async fn launched() -> (FakeWorld, impl Program, Box<dyn Running>, Wire) {
     let fw = World::fake();
     fw.processes.script("claude", Script::Runs);
     fw.processes.script_args("claude", ["--version"], output(0, "2.1.314 (Claude Code)\n", ""));
-    let program = tend_claude_code::program(fw.world.clone());
+    let program = tend_claude_code::program(fw.world.clone(), "/homes".into());
     let (running, piped) = futures::join!(program.launch(plan()), fw.processes.piped());
     let running = running.unwrap_or_else(|refusal| panic!("launch refused: {refusal:?}"));
     let wire = Wire { sent: BufReader::new(piped.sent).lines(), says: piped.says, group: piped.group };
@@ -221,7 +221,7 @@ async fn a_steer_after_claude_codes_turn_ended_while_its_agent_runs_reaches_clau
 // notification after the turn's `result`.
 #[test]
 fn a_background_agent_stays_open_past_its_turns_end_until_it_reports() {
-    let program = tend_claude_code::program(World::fake().world);
+    let program = tend_claude_code::program(World::fake().world, "/homes".into());
     let subagent = recorded("subagent");
     let tool_use =
         subagent.received().find(|line| line.contains("\"type\":\"tool_use\"")).unwrap().replace("\"run_in_background\":false", "\"run_in_background\":true");
@@ -256,7 +256,7 @@ fn a_background_agent_stays_open_past_its_turns_end_until_it_reports() {
 // successful one with its result changed.
 #[test]
 fn a_compaction_that_fails_says_so() {
-    let program = tend_claude_code::program(World::fake().world);
+    let program = tend_claude_code::program(World::fake().world, "/homes".into());
     let compaction = recorded("compaction");
     let compacting = compaction.received().find(|line| line.contains("\"status\":\"compacting\"")).unwrap();
     assert_eq!(program.translate(compacting), vec![ProgramEvent::Compacting]);
@@ -269,7 +269,7 @@ fn a_compaction_that_fails_says_so() {
 // often a message comes, and names two different items differently.
 #[test]
 fn every_recorded_line_translates_the_same_every_time_and_no_two_items_share_a_name() {
-    let program = tend_claude_code::program(World::fake().world);
+    let program = tend_claude_code::program(World::fake().world, "/homes".into());
     for recording in all_recorded() {
         let mut kinds: BTreeMap<String, ItemKind> = BTreeMap::new();
         for line in recording.received() {

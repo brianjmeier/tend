@@ -12,6 +12,7 @@ mod translate;
 use std::path::PathBuf;
 
 use futures::FutureExt;
+use tend_programs::home;
 use tend_programs::{
     BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, ResumeToken, Running, Skill, World,
 };
@@ -24,11 +25,12 @@ const EXECUTABLE: &str = "pi";
 
 pub struct Pi {
     world: World,
+    homes: PathBuf,
 }
 
-/// Pi, on `w`'s environment, files, ids and processes.
-pub fn program(w: World) -> Pi {
-    Pi { world: w }
+/// Pi, on `w`'s environment, files, ids and processes, its account homes inside `homes`.
+pub fn program(w: World, homes: PathBuf) -> Pi {
+    Pi { world: w, homes }
 }
 
 impl Pi {
@@ -56,7 +58,8 @@ impl Pi {
             Some(Resume::Continue(token)) => token.0.clone(),
             Some(Resume::Fork(_)) | None => self.world.ids.mint().as_str().to_owned(),
         };
-        Ok(Prepared { extension, skills, session })
+        let home = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await?.map(|home| home.path);
+        Ok(Prepared { extension, skills, session, home })
     }
 
     /// Pi in the plan's working folder, on the daemon's environment with the plan's over it; only the
@@ -65,6 +68,7 @@ impl Pi {
         let mut env = self.world.env.vars();
         env.remove(launch::TAG_VARIABLE);
         env.extend(launch::env(plan));
+        env.extend(prepared.home.as_ref().map(|home| (launch::HOME.variable.to_owned(), home.display().to_string())));
         let env = env.into_iter().collect();
         Command { program: EXECUTABLE.into(), args: launch::args(plan, prepared), cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }

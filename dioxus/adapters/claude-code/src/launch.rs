@@ -5,6 +5,7 @@ use std::fmt::Write;
 use std::path::{Component, Path};
 
 use serde_json::{Value, json};
+use tend_programs::home::{HomeKind, Shared};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer, Resume};
 use tend_world::Random;
 
@@ -16,6 +17,31 @@ pub(crate) const GATED_FROM: semver::Version = semver::Version::new(2, 1, 295);
 
 /// A hook gets this long; the helper's own patience (140 s) runs out first.
 const HOOK_TIMEOUT_SECONDS: u64 = 150;
+
+/// An account home: the person's `~/.claude` linked in but for the account's own sign-in, usage and
+/// per-account state (8c5a27bde), conversations shared so one resumes on any account (26d7e1816).
+pub(crate) const HOME: HomeKind = HomeKind {
+    variable: "CLAUDE_CONFIG_DIR",
+    under: ".claude",
+    shared: Shared::AllExcept(&[
+        ".credentials.json",
+        ".claude.json",
+        ".oauth_refresh*",
+        "sessions",
+        "shell-snapshots",
+        "statsig",
+        "todos",
+        "policy-limits*",
+        "remote-settings*",
+        "telemetry",
+        "backups",
+        ".last-cleanup",
+        "cache",
+        "stats-cache.json",
+        "mcp-needs-auth-cache.json",
+        "daemon*",
+    ]),
+};
 
 /// The program as the helper's `hook` job knows it.
 pub(crate) const DOOR: &str = "claude-code";
@@ -43,8 +69,8 @@ pub(crate) fn args(plan: &LaunchPlan, server: &str, plugins: Option<&Path>) -> R
     let Some(hook) = &plan.hook else {
         return Err(LaunchRefusal::Invalid("Claude Code has a blocking hook, so every launch of it is gated and needs one".to_owned()));
     };
-    if plan.route.credential != Credential::Own {
-        return Err(LaunchRefusal::Invalid(format!("Claude Code runs on its own sign-in here, not on {:?}", plan.route.credential)));
+    if let Credential::Tag(name) = &plan.route.credential {
+        return Err(LaunchRefusal::Invalid(format!("Claude Code runs on an account home or its own sign-in, not on the key tag {}", name.as_str())));
     }
     writable(plan)?;
     let mut args: Vec<String> =

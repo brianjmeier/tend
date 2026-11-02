@@ -1258,7 +1258,7 @@ pub async fn attach(socket: &SocketPath, session: &SessionId) -> Result<AttachSt
 The pi adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and, when spike 7 finds the program has a blocking hook, its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Without a blocking hook the program runs ungated and its capabilities say so (ruling A). Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
-pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
+pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_programs::contract::program
 ```
 
 - `adapters/pi` · depends on C6
@@ -1272,6 +1272,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
 - Test: Pi's "already processing" refusal decodes as `Busy`, and the prompt is sent again once the turn ends (b0b5a77ab, UPK-198; optional).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
+- Must keep: A credential that names an account home runs Pi in that home (`PI_CODING_AGENT_DIR` = `<homes>/<name>`, `homes` given at the composition root): the person's `~/.pi/agent` is linked in but for the account's own `auth.json` and `sessions`; an entry the home already holds stays its own (46bf7fb12).
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P2 `claude-code` · core · M · wave 1
@@ -1279,7 +1280,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 The claude-code adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and, when spike 7 finds the program has a blocking hook, its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Without a blocking hook the program runs ungated and its capabilities say so (ruling A). Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
-pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
+pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_programs::contract::program
 ```
 
 - `adapters/claude-code` · depends on C6
@@ -1292,6 +1293,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
 - Must keep: The hook skips only Tend's own server's tools: the server is named per launch (`tend_` and a token the launch draws), passed on the command line, and the hook skips exactly that name's prefix, so no file a session can write (a repository's `.mcp.json`, its settings) names a server the hook lets through, and no probe before launch stands in for that.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
+- Must keep: A credential that names an account home runs Claude Code in that home (`CLAUDE_CONFIG_DIR` = `<homes>/<name>`, `homes` given at the composition root): the person's `~/.claude` is linked in but for the account's own sign-in, usage and per-account state, so its conversations (`projects`, `session-env`) resume on any account, and the person's user MCP servers are merged into the account's `.claude.json` over its own; an entry the home already holds stays its own, and a key tag is refused (8c5a27bde, 26d7e1816).
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture; a hook wired as `tend hook claude-code || exit 2` with a `timeout`, which lets the command run when Claude Code kills the hook (spike 7)
 
 #### P3 `codex` · core · M · wave 1
@@ -1299,7 +1301,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 The codex adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and, when spike 7 finds the program has a blocking hook, its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Without a blocking hook the program runs ungated and its capabilities say so (ruling A). Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
-pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
+pub fn program(w: World, homes: PathBuf) -> impl Program;   // passes tend_programs::contract::program
 ```
 
 - `adapters/codex` · depends on C6
@@ -1313,6 +1315,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: The gate judges exactly what accepting a Codex ask grants: a command is judged with the folder Codex will run it in (its own `cwd`, resolved through the file system with symlinks followed, and kept inside the conversation's working folder as it resolves the same way; the hook is sent the resolved folder), and an ask carrying anything the gate does not judge (a `grantRoot`, a policy amendment, an unknown field) is declined, never accepted on the part the gate saw.
 - Must keep: A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
+- Must keep: A credential that names an account home runs Codex in that home (`CODEX_HOME` = `<homes>/<name>`, `homes` given at the composition root): the person's `config.toml`, `skills` and threads (`sessions`, `archived_sessions`) are linked in from `~/.codex`, and the account's sign-in stays its own; a key tag is refused (26d7e1816).
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P4 `opencode` · core · M · wave 1

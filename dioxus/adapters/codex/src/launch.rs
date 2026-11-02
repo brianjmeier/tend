@@ -4,6 +4,7 @@
 use std::path::{Component, PathBuf};
 
 use serde_json::{Value, json};
+use tend_programs::home::{HomeKind, Shared};
 use tend_programs::{Credential, LaunchPlan, LaunchRefusal, Resume};
 
 use crate::translate::SERVER;
@@ -13,6 +14,11 @@ pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 
 /// The program as the helper's `hook` job knows it.
 pub(crate) const DOOR: &str = "codex";
+
+/// An account home: the person's config and skills, and the threads, so a thread resumes on any
+/// account (26d7e1816); its own sign-in stays its own.
+pub(crate) const HOME: HomeKind =
+    HomeKind { variable: "CODEX_HOME", under: ".codex", shared: Shared::Only(&["config.toml", "skills", "sessions", "archived_sessions"]) };
 
 /// Codex asks before every command it does not know to be safe, and runs in a read-only sandbox, as
 /// today's gated Codex does (spike 7).
@@ -27,8 +33,10 @@ pub(crate) fn refused(plan: &LaunchPlan) -> Option<LaunchRefusal> {
         return Some(LaunchRefusal::Invalid("Codex does not fork a conversation here".to_owned()));
     }
     match &plan.route.credential {
-        Credential::Own => writable(plan).err(),
-        other => Some(LaunchRefusal::Invalid(format!("Codex runs on its own sign-in here, not on {other:?}"))),
+        Credential::Own | Credential::Home(_) => writable(plan).err(),
+        Credential::Tag(name) => {
+            Some(LaunchRefusal::Invalid(format!("Codex runs on an account home or its own sign-in, not on the key tag {}", name.as_str())))
+        }
     }
 }
 

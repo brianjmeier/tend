@@ -153,7 +153,7 @@ impl Run {
     }
 
     async fn launch(&self, gate: &str, resume: Option<Resume>) -> Box<dyn Running> {
-        tend_pi::program(self.world.clone()).launch(plan(&self.root, gate, resume)).await.unwrap()
+        tend_pi::program(self.world.clone(), "/homes".into()).launch(plan(&self.root, gate, resume)).await.unwrap()
     }
 
     /// The next event, kept unless the port made it rather than Pi's traffic (`Launched`,
@@ -198,7 +198,7 @@ impl Run {
         let mut secrets: Vec<String> = named.lines().map(str::to_owned).collect();
         secrets.extend([TOKEN.to_owned(), self.root.display().to_string(), DEVBOX.to_owned()]);
         secrets.extend(self.devbox.local.iter().filter(|(key, _)| key == "HOME" || key == "USER").map(|(_, value)| value.clone()));
-        let mut recorder = Recorder::new(tend_pi::program(self.world.clone()).name(), version, scenario, secrets);
+        let mut recorder = Recorder::new(tend_pi::program(self.world.clone(), "/homes".into()).name(), version, scenario, secrets);
         self.tap.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
         recorder.expect(self.heard, Vec::new()).unwrap();
         let name = serde_json::to_value(scenario).unwrap();

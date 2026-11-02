@@ -5,6 +5,7 @@
 use std::path::{Component, PathBuf};
 
 use serde_json::json;
+use tend_programs::home::{HomeKind, Shared};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
 
 use crate::translate::{GATE_SAYS, SERVER, TOOL_PREFIX};
@@ -19,6 +20,10 @@ pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 /// (140 s) runs out first. Pi waits on a handler for ever.
 pub(crate) const PATIENCE_MS: u64 = 150_000;
 
+/// An account home: the person's `~/.pi/agent` linked in but for the account's own sign-in and
+/// sessions (46bf7fb12).
+pub(crate) const HOME: HomeKind = HomeKind { variable: "PI_CODING_AGENT_DIR", under: ".pi/agent", shared: Shared::AllExcept(&["auth.json", "sessions"]) };
+
 /// Where Pi reads which LiteLLM key tag a launch runs on.
 pub(crate) const TAG_VARIABLE: &str = "LITELLM_KEY_TAG";
 
@@ -28,6 +33,8 @@ pub(crate) struct Prepared {
     pub(crate) skills: Vec<PathBuf>,
     /// The session Pi opens, or creates when it has none by that id.
     pub(crate) session: String,
+    /// The account home Pi runs in, when the plan's credential names one.
+    pub(crate) home: Option<PathBuf>,
 }
 
 /// The plan's hook, or why the plan cannot launch Pi, before anything is written or run.
@@ -35,9 +42,6 @@ pub(crate) fn hook_of(plan: &LaunchPlan) -> Result<&Hook, LaunchRefusal> {
     let Some(hook) = &plan.hook else {
         return Err(LaunchRefusal::Invalid("Pi has a blocking hook, so every launch of it is gated and needs one".to_owned()));
     };
-    if let Credential::Home(name) = &plan.route.credential {
-        return Err(LaunchRefusal::Invalid(format!("Pi runs on a key tag or its own sign-in, not on the home {}", name.as_str())));
-    }
     writable(plan)?;
     Ok(hook)
 }

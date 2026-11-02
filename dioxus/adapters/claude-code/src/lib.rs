@@ -10,22 +10,28 @@ mod launch;
 mod live;
 mod translate;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use futures::FutureExt;
+use serde_json::{Value, json};
+use tend_programs::home;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::{Bytes, Command, Exit};
 
 /// The program on the daemon's `PATH`, as the person installed it.
 const EXECUTABLE: &str = "claude";
+/// Claude Code's state file: in its home when the home variable names one, else beside it in the
+/// person's home folder.
+const STATE: &str = ".claude.json";
 
 pub struct ClaudeCode {
     world: World,
+    homes: PathBuf,
 }
 
-/// Claude Code, on `w`'s environment, files and processes.
-pub fn program(w: World) -> ClaudeCode {
-    ClaudeCode { world: w }
+/// Claude Code, on `w`'s environment, files and processes, its account homes inside `homes`.
+pub fn program(w: World, homes: PathBuf) -> ClaudeCode {
+    ClaudeCode { world: w, homes }
 }
 
 impl ClaudeCode {
@@ -47,17 +53,40 @@ impl ClaudeCode {
         Ok(Some(folder))
     }
 
-    /// Claude Code in the plan's working folder, on the daemon's environment with the plan's over it.
-    fn command(&self, plan: &LaunchPlan, args: Vec<String>) -> Command {
+    /// The account home the plan's credential names, made ready, with the person's MCP servers
+    /// merged into its own state over the account's: the variable that points Claude Code at it.
+    async fn home(&self, plan: &LaunchPlan) -> Result<Option<(String, String)>, LaunchRefusal> {
+        let Some(home) = home::prepare(&launch::HOME, &plan.route.credential, &self.homes, &self.world).await? else { return Ok(None) };
+        let named = self.world.env.var(launch::HOME.variable).is_some_and(|named| Path::new(&named).is_absolute());
+        let primary = if named { home.primary.join(STATE) } else { home.primary.with_file_name(STATE) };
+        let read = |bytes: Bytes| serde_json::from_slice::<Value>(&bytes).ok();
+        let servers = self.world.files.read(&primary).await.ok().and_then(read).and_then(|mut state| state.get_mut("mcpServers").map(Value::take));
+        if let Some(Value::Object(servers)) = servers {
+            let own = home.path.join(STATE);
+            let mut state = self.world.files.read(&own).await.ok().and_then(read).filter(Value::is_object).unwrap_or_else(|| json!({}));
+            let merged = state.as_object_mut().map(|state| state.entry("mcpServers").or_insert_with(|| json!({})));
+            if let Some(Value::Object(merged)) = merged {
+                merged.extend(servers);
+            }
+            let written = self.world.files.write_private(&own, Bytes::from(state.to_string())).await;
+            written.map_err(|error| LaunchRefusal::Missing(format!("the account home's {} could not be written: {error}", own.display())))?;
+        }
+        Ok(Some((launch::HOME.variable.to_owned(), home.path.display().to_string())))
+    }
+
+    /// Claude Code in the plan's working folder, on the daemon's environment with the plan's over it,
+    /// in the account home `home` names.
+    fn command(&self, plan: &LaunchPlan, args: Vec<String>, home: Option<&(String, String)>) -> Command {
         let mut env = self.world.env.vars();
         env.extend(launch::env(plan));
+        env.extend(home.cloned());
         let env = env.into_iter().collect();
         Command { program: EXECUTABLE.into(), args, cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }
 
     /// What `claude --version` printed.
     async fn version(&self, plan: &LaunchPlan) -> Result<String, LaunchRefusal> {
-        let printed = self.world.processes.run(self.command(plan, vec!["--version".to_owned()])).await;
+        let printed = self.world.processes.run(self.command(plan, vec!["--version".to_owned()], None)).await;
         if let Exit::NotStarted(why) = printed.exit {
             return Err(LaunchRefusal::Missing(format!("Claude Code is not installed where the daemon finds it: {why}")));
         }
@@ -82,8 +111,9 @@ impl Program for ClaudeCode {
             launch::args(&plan, &server, None)?;
             launch::gate(&self.version(&plan).await?)?;
             let plugins = self.plugin(&plan).await?;
+            let home = self.home(&plan).await?;
             let args = launch::args(&plan, &server, plugins.as_deref())?;
-            let piped = self.world.processes.pipe(self.command(&plan, args)).await;
+            let piped = self.world.processes.pipe(self.command(&plan, args, home.as_ref())).await;
             let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("Claude Code would not start: {fault:?}")))?;
             let tools_at = launch::tools_at(&server);
             let launched = Launched { guidance: plan.guidance.render(&tools_at), tools_at, mcp: plan.mcp, hook: plan.hook };

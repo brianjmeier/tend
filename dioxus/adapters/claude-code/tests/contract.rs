@@ -29,7 +29,7 @@ fn world() -> World {
 #[ignore = "manual lane: runs the installed Claude Code on this machine's Claude subscription (Haiku and Sonnet)"]
 async fn manual_lane_the_installed_claude_code_passes_the_program_contract() {
     let world = world();
-    let program = tend_claude_code::program(world.clone());
+    let program = tend_claude_code::program(world.clone(), "/homes".into());
     tend_programs::contract::program(&program, [on("haiku"), on("sonnet")], &world).await;
     assert_eq!(program.name().as_str(), "claude-code");
 }

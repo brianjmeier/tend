@@ -93,7 +93,7 @@ impl Run {
     }
 
     async fn launch_serving(&self, gate: &str, resume: Option<Resume>, mcp: McpServer) -> Box<dyn Running> {
-        tend_claude_code::program(self.world.clone()).launch(plan(&self.root, gate, resume, mcp)).await.unwrap()
+        tend_claude_code::program(self.world.clone(), "/homes".into()).launch(plan(&self.root, gate, resume, mcp)).await.unwrap()
     }
 
     /// The next event, kept unless the port made it rather than its program's traffic.
@@ -134,7 +134,7 @@ impl Run {
             self.world.env.var("USER").unwrap_or_default(),
             self.root.display().to_string(),
         ];
-        let mut recorder = Recorder::new(tend_claude_code::program(self.world.clone()).name(), version, scenario, secrets);
+        let mut recorder = Recorder::new(tend_claude_code::program(self.world.clone(), "/homes".into()).name(), version, scenario, secrets);
         self.tap.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
         recorder.expect(self.heard, Vec::new()).unwrap();
         let name = serde_json::to_value(scenario).unwrap();

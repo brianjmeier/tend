@@ -15,7 +15,7 @@ fn at(effort: &str) -> Route {
 #[ignore = "manual lane: runs the installed Codex on its own sign-in"]
 async fn manual_lane_the_installed_codex_passes_the_program_contract() {
     let world = World::real();
-    let program = tend_codex::program(world.clone());
+    let program = tend_codex::program(world.clone(), "/homes".into());
     tend_programs::contract::program(&program, [at("low"), at("high")], &world).await;
     assert_eq!(program.name().as_str(), "codex");
 }

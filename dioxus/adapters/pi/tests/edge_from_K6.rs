@@ -82,7 +82,7 @@ fn plan() -> LaunchPlan {
 async fn launched() -> (FakeWorld, impl Program, Box<dyn Running>, Wire) {
     let fw = World::fake();
     fw.processes.script("pi", Script::Runs);
-    let program = tend_pi::program(fw.world.clone());
+    let program = tend_pi::program(fw.world.clone(), "/homes".into());
     let (running, piped) = futures::join!(program.launch(plan()), fw.processes.piped());
     let running = running.unwrap_or_else(|refusal| panic!("launch refused: {refusal:?}"));
     let wire = Wire { sent: BufReader::new(piped.sent).lines(), says: piped.says, group: piped.group };
@@ -205,7 +205,7 @@ async fn queue_is_unsupported_and_never_reaches_pi() {
 // (`AgentSessionEvent` in Pi's `agent-session.d.ts`).
 #[test]
 fn a_compaction_says_when_it_starts_and_whether_it_reset_the_context_or_failed() {
-    let program = tend_pi::program(World::fake().world);
+    let program = tend_pi::program(World::fake().world, "/homes".into());
     assert_eq!(program.translate(r#"{"type":"compaction_start","reason":"threshold"}"#), vec![ProgramEvent::Compacting]);
     let done = r#"{"type":"compaction_end","reason":"threshold","result":{"summary":"so far","firstKeptEntryId":"e1","tokensBefore":90000},"aborted":false,"willRetry":false}"#;
     assert_eq!(program.translate(done), vec![ProgramEvent::SessionReset]);
@@ -217,7 +217,7 @@ fn a_compaction_says_when_it_starts_and_whether_it_reset_the_context_or_failed()
 
 #[test]
 fn every_recorded_line_translates_the_same_every_time_and_no_two_items_share_a_name() {
-    let program = tend_pi::program(World::fake().world);
+    let program = tend_pi::program(World::fake().world, "/homes".into());
     for recording in all_recorded() {
         let mut kinds: BTreeMap<String, ItemKind> = BTreeMap::new();
         for line in recording.received() {
