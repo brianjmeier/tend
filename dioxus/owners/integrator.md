@@ -2009,6 +2009,52 @@ D5/D11): Claude Code's "No conversation found" goes to stderr, which the pipe dr
 "Try it now" (`accounts.probe`). Another machine's accounts. A written `models.agents` reaching D6
 without a restart.
 
+## Unwired audit 2026-11-02
+
+Every D, A, T, S, P and N card read against what R2's `main.rs` `parts()`, `Booting::compose` /
+`composed()` and `server()` compose and serve, and what R1's `desktop.rs` `provide()` and
+`desktop/live.rs` feed (main at 245e769d2, with agent H's 8abe47d22 and d45eeeb11). A module not listed is
+reachable: P1-P7 are all composed in `parts()`; D1-D5, D8, D10, D11, D13-D15, D20, D23, D26, D27,
+D29, D32 and D34 are composed and served; T1, T2 (inside `pr::toolset()`), T7, T8, T10-T12, T14 and
+T15 are compiled and picked; S8-S11, S17 and S18 are compiled and spawnable; N1 holds the daemon.
+Areas other agents own this round are marked "elsewhere" and were not touched: accounts (C:
+D6/A20), saved code (D: D30), machines and the keeper (E: D16, D19, D7, S19), memory admission (F:
+D16) and the automations switch (G).
+
+| Module | What's unreachable | Wired (sha) or left (why) |
+|---|---|---|
+| D31 comments | Not composed into R2; no procedure served it; nothing in R1 provided `Rc<dyn Outbox>` | Wired (8abe47d22): C2 `comments.send/reply/resolve/threads`, R2 composes `Comments` over D21 and D26 and serves them, R1's `Link` is the `Outbox` and reads threads into `Data.threads`. C9 `comments_reach_their_agent` armed |
+| D21 boards (pages) | No agent could fill a page (C5's `draw` takes a `View`, D21 refuses `View::Page`); no procedure served a page's body, so `Data.pages` was always empty | Wired (8abe47d22): C5 `Cx::page` (`Verb::Page`) reaches `Boards::fill(Fill::Page)`; C2 `boards.pages`; R1 reads it into `Data.pages`. Agents reach it through T16 (d45eeeb11) |
+| A14 pages, A18 comments | Fed by stand-ins: no page body, no threads, no outbox | Wired (8abe47d22, d45eeeb11) with D21 and D31 above |
+| T16 board (new) | An agent had no tool to draw a page or answer a comment (TS: `board.patch`, `board.comments.reply/resolve`) | Wired (d45eeeb11): `tools/board` (`board.page`, `board.reply`, `board.resolve` through `Cx`), in `catalog::toolsets()`, picked by builder, reviewer, scout, safety-reviewer and home (the spec writer's edge test keeps it to tickets and messages) |
+| A12 agent-header (Rename, Pin) | `live.rs` refuses Rename, Pin, Unpin; `sessions.rename/pin/unpin` unserved | Left: C2's `sessions.rename` renames a displayName under `expectedIdentityRevision`, which D11 keeps neither of (its `rename` sets the callsign); Pin needs D6's named ladders. Behaviour, not wiring |
+| A12/A17 take-over, N4 attach | `Rc<dyn Attaches>` has no provider; N4 is no crate's dependency; R2 serves no attach | Left: needs an attach route in D2 and R2 (behaviour) |
+| A13 desk editor | `files.write` is served but `DeskFiles` has no write and no editor calls it | Left: A13's editor is a later step (behaviour) |
+| A15 plan-grid, S2/S3/S6/S13/S15 boards | A code Tendy's draw is refused in R2 (`ComposedVerbs::draw`, "waits on D24"); `plan::grid` is called only by tests | Left: D24 owns a Tendy's board; needs a holding for a Tendy's fills (behaviour) |
+| D24 / code-only scarves | `tendies.start` served, but R1 has no Start press | Left: needs a Start press in Home's code Tendies card (behaviour, app UI) |
+| A16 updater, N3 update-core | `run_updates`/`DaemonHold` never spawned; Updates section is a stand-in | Left: `UpdateCore::new` needs the release feed URL and verify key, which no build stamps yet |
+| A19 palette | `SavedFilters`, `PalettePorts` and `Rc<dyn Actions>` have no provider | Left: `PalettePorts` pairs the filter store with `reports.file`, unserved and D7's (elsewhere: E); the palette `Filter {words, kinds}` needs a mapping to C2's `Filter`; `actions.invoke` has no procedure |
+| A20 settings (Models, Appearance) | Sections refuse "does not serve" | Left: no C2 procedure answers `ModelsView`; R2 runs D6 on `NoCatalog`. Accounts: elsewhere (C) |
+| A21 settings-machines | `MachinePresses` (memory floor) has no provider; `host.*` unserved | Left: elsewhere (F: memory admission; E: machines) |
+| A22 pairing, A23 phone, N2 line, D17 gateway | `PairPhone` has no caller; no mobile entry; D17's `door` never listens | Left: D17 needs its LAN/relay listener before a pair dialog is useful (behaviour) |
+| A24 windows | Only the first layout window is drawn; `Target::NewWindow` opens no OS window | Left: the root must open a dioxus window per layout window (behaviour) |
+| A25 workflow | `workflows.view` served; no `View`/`Own` arm mounts the region | Left: needs a fill seam and a `WorkflowShape` to `WorkflowView` mapping (behaviour) |
+| A8 home-regions (Health, Home chat), S20 home | `Health` has no caller; no Home Tendy is started or named, so `Data.home_tendy` is never set | Left: needs Home's Tendy started at boot and named on the stream (behaviour) |
+| A2 view-model (scarf) | The board stream names no scarf, so an agent wears its program's name | Left: the stream or `sessions.state` must carry the scarf (C2 change) |
+| D6 models | Composed on `NoCatalog`; `stations.models`, `sessions.agentInfo` unserved | Left: catalog is behaviour; accounts elsewhere (C) |
+| D7 diagnostics | `logs.groups` served but R1 has no Logs region; `reports.*` unserved | Left: elsewhere (E) |
+| D11 move | No R1 region offers a move | Left: needs a move press (app UI) |
+| D28 gate | `refusals.list` served; R1 has no refusals region | Left: app UI |
+| T3 pr, T5 unblock, T6 plan, T13 push | Tools no compiled scarf picks: `pr.edit/review/close/dismiss/attach/merge_rules/rule_met/request_review`, `unblock.clear`, lander's `plan.*`, `squash` | Left: which scarf picks each is a product ruling, not wiring |
+| D16, D19, D30, S19 | – | Elsewhere (D, E, F) |
+
+**Proof.** C9 `comments_reach_their_agent` (traced on D31): an agent draws a page through `Cx::page`,
+`boards.pages` serves it, the person's `comments.send` reaches the agent once as one message, the
+agent's `Cx::reply` shows on the thread as its own, and `comments.resolve` resolves it. R1's
+`tests/live.rs` checks the `Outbox` (send, reply, resolve) and the pages and threads read into
+`Data` against a real D2 server. No real turn was run: the live app needs a real agent to call
+`board.page`, which waits on a QA round.
+
 ## Owed by R2
 
 - **The rest of a remote session's verbs.** `sessions.await`, `.move`, `.show`, `.landed`,
