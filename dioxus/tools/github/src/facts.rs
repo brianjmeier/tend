@@ -1,6 +1,8 @@
 //! What one PR read says: `PrFacts`, decoded from GitHub's GraphQL answer through its own typed
 //! shape, so a field GitHub sends wrong fails only that PR.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -27,7 +29,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
@@ -92,7 +94,7 @@ pub enum Mergeable {
     Unknown,
 }
 
-/// The head commit's CI rollup.
+/// The head commit's CI: the latest run of each check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Ci {
@@ -261,6 +263,63 @@ impl From<Option<RawAuthor>> for Author {
 #[serde(rename_all = "camelCase")]
 struct Rollup {
     state: String,
+    contexts: Option<Checks>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChecksPage {
+    has_next_page: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Checks {
+    page_info: ChecksPage,
+    nodes: Vec<Check>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "__typename")]
+enum Check {
+    #[serde(rename_all = "camelCase")]
+    CheckRun {
+        name: String,
+        status: String,
+        conclusion: Option<String>,
+        started_at: Option<String>,
+    },
+    StatusContext {
+        context: String,
+        state: String,
+    },
+}
+
+impl Check {
+    /// The check's name, and when its run started: a run still going is the newest, a status at the start.
+    fn when(&self) -> (&str, (bool, &str)) {
+        match self {
+            Check::CheckRun { name, status, started_at, .. } => (name, (status != "COMPLETED", started_at.as_deref().unwrap_or_default())),
+            Check::StatusContext { context, .. } => (context, (false, "")),
+        }
+    }
+
+    fn ci(&self) -> Ci {
+        match self {
+            Check::CheckRun { status, .. } if status != "COMPLETED" => Ci::Running,
+            Check::CheckRun { conclusion, .. } if matches!(conclusion.as_deref(), Some("SUCCESS" | "NEUTRAL" | "SKIPPED")) => Ci::Green,
+            Check::CheckRun { .. } => Ci::Red,
+            Check::StatusContext { state, .. } => rollup_ci(state),
+        }
+    }
+}
+
+fn rollup_ci(state: &str) -> Ci {
+    match state {
+        "SUCCESS" => Ci::Green,
+        "FAILURE" | "ERROR" => Ci::Red,
+        _ => Ci::Running,
+    }
 }
 
 #[derive(Deserialize)]
@@ -374,13 +433,20 @@ struct RawPull {
     review_threads: Nodes<RawThread>,
 }
 
+/// The latest run of each check by start, so a run cancelled for a later one no longer counts;
+/// GitHub's rollup only when the check page is missing or cut short.
 fn ci_of(commits: Nodes<CommitNode>) -> Option<Ci> {
     let rollup = commits.nodes.into_iter().next()?.commit.status_check_rollup?;
-    match rollup.state.as_str() {
-        "SUCCESS" => Some(Ci::Green),
-        "FAILURE" | "ERROR" => Some(Ci::Red),
-        _ => Some(Ci::Running),
+    let Some(checks) = rollup.contexts.filter(|checks| !checks.page_info.has_next_page) else { return Some(rollup_ci(&rollup.state)) };
+    let mut latest: HashMap<&str, &Check> = HashMap::new();
+    for check in &checks.nodes {
+        let (name, at) = check.when();
+        if latest.get(name).is_none_or(|seen| seen.when().1 <= at) {
+            latest.insert(name, check);
+        }
     }
+    let states: Vec<Ci> = latest.values().map(|check| check.ci()).collect();
+    Some([Ci::Red, Ci::Running].into_iter().find(|worst| states.contains(worst)).unwrap_or(Ci::Green))
 }
 
 /// The PR in a detail answer's `repository.pullRequest` with its reviews and dismissals paged in,

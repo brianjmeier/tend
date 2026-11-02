@@ -35,7 +35,7 @@ fn a_pass_answers_every_open_pr_with_its_facts() {
     assert_eq!(heads(&items).len(), 2);
 }
 
-// traces: T2 keep "The PR read is a light list (head, base, mergeable, queue, auto-merge, CI rollup), then a detail read only for a PR whose list fields changed or whose detail is over 10 min old"
+// traces: T2 keep "The PR read is a light list (head, base, mergeable, queue, auto-merge, the CI rollup as a change signal), then a detail read only for a PR whose list fields changed or whose detail is over 10 min old"
 #[test]
 fn an_unchanged_pr_with_a_fresh_detail_is_not_read_again() {
     let garden = garden();
@@ -304,4 +304,35 @@ fn an_answer_beside_a_refusal_keeps_the_rest_in_force() {
 
     assert!(matches!(&items[0], Item::Failed { fault: Fault::Resting { .. }, .. }));
     assert_eq!(after.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");
+}
+
+fn ci_of(state: &str, more: bool, checks: serde_json::Value) -> Option<Ci> {
+    let garden = garden();
+    let world = garden.world();
+    let mut pull = common::pull(1, 1);
+    pull["commits"] =
+        json!({ "nodes": [{ "commit": { "statusCheckRollup": { "state": state, "contexts": { "pageInfo": { "hasNextPage": more }, "nodes": checks } } } }] });
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, common::detail_of(pull));
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+    let Item::Read { facts, .. } = &items[0] else { panic!("{items:?}") };
+    facts.ci
+}
+
+fn run(name: &str, status: &str, conclusion: Option<&str>, started: &str) -> serde_json::Value {
+    json!({ "__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion, "startedAt": started })
+}
+
+// traces: T2 keep "CI is the latest run of each check by start"
+#[test]
+fn ci_reads_the_latest_run_of_each_check_and_the_rollup_only_when_the_check_page_is_cut_short() {
+    let cancelled = run("adr-gate", "COMPLETED", Some("CANCELLED"), "2026-01-01T10:00:00Z");
+    let rerun = run("adr-gate", "COMPLETED", Some("SUCCESS"), "2026-01-01T10:00:13Z");
+    let status = json!({ "__typename": "StatusContext", "context": "deploy", "state": "SUCCESS" });
+    assert_eq!(ci_of("FAILURE", false, json!([rerun, cancelled, status])), Some(Ci::Green), "a cancelled run a later one replaced is not CI failing");
+    let going = run("adr-gate", "IN_PROGRESS", None, "2026-01-01T09:00:00Z");
+    assert_eq!(ci_of("FAILURE", false, json!([cancelled, going])), Some(Ci::Running), "a run still going is the newest");
+    let failed = run("test", "COMPLETED", Some("FAILURE"), "2026-01-01T10:00:00Z");
+    assert_eq!(ci_of("PENDING", false, json!([rerun, failed])), Some(Ci::Red));
+    assert_eq!(ci_of("FAILURE", true, json!([rerun])), Some(Ci::Red), "an incomplete check page falls back to the rollup");
 }

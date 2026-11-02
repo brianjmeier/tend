@@ -550,7 +550,8 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
             let pr = scope(&rulings, &pr)?;
             let head = facts(&client, &pr).await?.head;
             let runs = rest(&client, Method::Get, &pr.path(&format!("/commits/{head}/check-runs?per_page=100")), None).await?;
-            let found = runs["check_runs"].as_array().and_then(|runs| runs.iter().find(|run| run["name"] == check.as_str()));
+            let started = |run: &&Value| (run["status"] != "completed", run["started_at"].as_str().unwrap_or_default().to_owned());
+            let found = runs["check_runs"].as_array().and_then(|runs| runs.iter().filter(|run| run["name"] == check.as_str()).max_by_key(started));
             let Some(found) = found else {
                 return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no check {check} ran on #{}'s head", pr.number)));
             };

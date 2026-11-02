@@ -506,11 +506,13 @@ fn owes_reads_the_pr_and_answers_what_it_owes_with_the_lanes_standing() {
 }
 
 #[test]
-fn logs_answers_the_named_checks_output_tail() {
+fn logs_answers_the_latest_run_of_the_named_check_with_its_output_tail() {
     let garden = garden();
     let world = garden.world();
     shows(world, &facts());
-    let runs = json!({ "check_runs": [{ "name": "test", "status": "completed", "conclusion": "failure", "html_url": "u", "output": { "summary": "1 failed", "text": "boom" } }] });
+    let cancelled = json!({ "name": "test", "status": "completed", "conclusion": "cancelled", "started_at": "2026-01-01T10:00:00Z", "html_url": "old", "output": { "summary": "", "text": "" } });
+    let latest = json!({ "name": "test", "status": "completed", "conclusion": "failure", "started_at": "2026-01-01T10:00:13Z", "html_url": "u", "output": { "summary": "1 failed", "text": "boom" } });
+    let runs = json!({ "check_runs": [cancelled, latest] });
     answer(world, Method::Get, &format!("{REST}/commits/{}/check-runs?per_page=100", common::HEAD), ok(runs));
 
     let check = done(block_on(pr::logs(&agent(&garden), &pr_ref(), "test")));

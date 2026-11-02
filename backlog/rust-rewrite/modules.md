@@ -1957,7 +1957,8 @@ pub fn client(cx: &Cx) -> Client;   // GraphQL and REST over World::http, every 
 - Used by: T3 `pr`, S3 `github`, S6 `lander`
 - Adapters and fakes: GraphQL fixtures recorded by C5's `Recorder` in a real-lane run, replayed over a scripted `World::http`; manual clock for rests. The hand-back names the recording run.
 - Ports: `prs/facts.ts:110`, `prs/store.ts`, `prs/rules.ts` (`isCaughtUp`), `B/lib/github-budget.ts:24,123`, `prs/io.ts:42` · rows dec-prs, dec-budget-gate
-- Must keep: The PR read is a light list (head, base, mergeable, queue, auto-merge, CI rollup), then a detail read only for a PR whose list fields changed or whose detail is over 10 min old, four at a time; a stalled detail read keeps that PR's last detail this pass (UPK-236).
+- Must keep: The PR read is a light list (head, base, mergeable, queue, auto-merge, the CI rollup as a change signal), then a detail read only for a PR whose list fields changed or whose detail is over 10 min old, four at a time; a stalled detail read keeps that PR's last detail this pass (UPK-236).
+- Must keep: CI is the latest run of each check by start, a run still going the newest, so a run cancelled for a later one never reads red; GitHub's rollup decides only when the check page is missing or cut short, and `pr.logs` reads the latest run of the check it names (01bf0d7f2).
 - Must keep: A PR's reviews and dismissals are read whole or not trusted: each list is paged to its start, and a list GitHub cut short counts as unknown, which keeps the land gate shut. A dismissal clears a change request only when a human did it, by login compared without case and without a `[bot]` suffix, and that login is not Tend's own.
 - Must not migrate: KI-21 and KI-B: a pass failed by one item; failures classified by stderr text; a budget primitive in core
 
