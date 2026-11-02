@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tendy · Tend Gardens design system</title>
+<link rel="stylesheet" href="assets/system.css"></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-board" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-comment" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M2 9h20"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></symbol>
+  <symbol id="i-both" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3v18l15-9z"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+<div class="sys-top">
+  <a class="brand" href="index.html"><img src="assets/tendy/tendy-hero.png" alt="" width="22" height="29"><span class="wordmark">Tend</span></a>
+  <nav class="boards-nav" aria-label="Boards"><a href="index.html">Overview</a><a href="00-foundations.html">Foundations</a><a href="01-controls.html">Controls</a><a href="02-navigation-rows.html">Navigation and rows</a><a href="03-conversation.html">Conversation</a><a href="04-menus-feedback.html">Menus and feedback</a><a href="05-forms-settings.html">Forms and settings</a><a href="06-programs-files.html">Programs and files</a><a href="07-boards-time.html">Boards and time</a><a href="08-tendy.html" aria-current="page">Tendy</a><a href="09-states-density.html">States and density</a><a href="10-shell.html">Shell</a><a href="11-platform.html">Platform</a><a href="12-asks.html">Asks</a><a href="13-gardens.html">Gardens</a><a href="14-code-tendy.html">Code Tendy</a><a href="15-pages-comments.html">Pages and comments</a></nav>
+  <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
+</div>
+<main class="sys">
+<div class="head"><h1>Tendy</h1><p>Sprite, poses, sizes, the Home Tendy, faces with scarf rings.</p></div>
+<section class="fam" id="sizes"><header><h2>Sizes</h2><code>.tendy, .face, .tendy-16</code><p>Sizes have no fixed meanings. The Home Tendy is the largest thing with a face on any screen. A particular Tendy is smaller, and the place it's in picks the size. The smallest goes on things like Settings rows and a note's byline. Keep a usable target around small faces.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp full"><span class="sp-l">Largest to smallest</span>
+<div class="cluster" style="align-items:flex-end;gap:18px">
+<div style="display:grid;gap:4px;justify-items:center"><span class="tendy attentive" role="img" aria-label="The Home Tendy"></span><span class="spec">60×64</span><span class="muted" style="font-size:11.5px">Home Tendy</span></div>
+<div style="display:grid;gap:4px;justify-items:center"><span class="face lg r2 work" role="img" aria-label="tidal-wren, Builder, working"></span><span class="spec">46×49</span><span class="muted" style="font-size:11.5px">its State region</span></div>
+<div style="display:grid;gap:4px;justify-items:center"><span class="face r2 work" role="img" aria-label="tidal-wren, Builder, working"></span><span class="spec">30×32</span><span class="muted" style="font-size:11.5px">row, plan cell, garden card</span></div>
+<div style="display:grid;gap:4px;justify-items:center"><span class="face r2 you" style="width:24px;height:26px" role="img" aria-label="amber-lion, Builder, waiting on you"></span><span class="spec">24×26</span><span class="muted" style="font-size:11.5px">ask card</span></div>
+<div style="display:grid;gap:4px;justify-items:center"><img class="tendy-16" src="assets/tendy/tendy-hero.png" alt="Tendy"><span class="spec">16×21</span><span class="muted" style="font-size:11.5px">byline, Settings row</span></div>
+</div>
+
+</div>
+</div></div>
+</section>
+<section class="fam" id="poses"><header><h2>Poses</h2><code>from WorkState, resolved once in fill</code><p>One sprite, four poses. The view never picks one. Done runs once and holds. Reduced motion shows the pose's still frame.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Pose by state</span>
+<div class="cluster" style="gap:18px"><div class="row"><span class="face lg r2" role="img" aria-label="Quiet"></span><span>Quiet<br><small class="muted">idle, stalled</small></span></div><div class="row"><span class="face lg r2 work" role="img" aria-label="Working"></span><span>Working<br><small class="muted">working</small></span></div><div class="row"><span class="face lg r2 you" role="img" aria-label="Attentive"></span><span>Attentive<br><small class="muted">waiting on you</small></span></div><div class="row"><span class="face lg r2 done" role="img" aria-label="Presenting"></span><span>Presenting<br><small class="muted">done, once</small></span></div></div>
+</div>
+<div class="sp"><span class="sp-l">The dot is a layer, never art</span>
+<div class="cluster" style="gap:18px"><span class="face lg r2 you" role="img" aria-label="amber-lion, Builder, waiting on you"><b class="you"></b></span><span class="face lg r4" role="img" aria-label="Spec writer, stalled"><b class="stall"></b></span><span class="face r3 you" role="img" aria-label="sample, Reviewer, waiting on you"><b class="you"></b></span><span class="face r4" role="img" aria-label="sample, Spec writer, stalled"><b class="stall"></b></span></div>
+
+</div>
+</div></div>
+</section>
+<section class="fam" id="scarf-ring"><header><h2>Scarf ring</h2><code>--ring</code><p>The ring is the scarf until the tinted scarf art exists. Solid is a base scarf, dashed is garden-only, grey is a code Tendy.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Each ring</span>
+<div class="cluster" style="gap:10px"><span class="face r1" role="img" aria-label="Scout"></span><span class="face r2" role="img" aria-label="Builder"></span><span class="face r3" role="img" aria-label="Reviewer"></span><span class="face r4" role="img" aria-label="Spec writer"></span><span class="face r5" role="img" aria-label="Slot 5"></span><span class="face r6" role="img" aria-label="Slot 6"></span><span class="face r6 dash" role="img" aria-label="Garden-only"></span><span class="face rh" role="img" aria-label="Code Tendy"></span></div>
+</div>
+<div class="sp"><span class="sp-l">Where tinted art is heading: the five baked minis</span>
+<div class="cluster" style="gap:10px"><img src="assets/tendy/mini-sage.png" alt="Sage scarf" width="32"><img src="assets/tendy/mini-lavender.png" alt="Lavender scarf" width="32"><img src="assets/tendy/mini-ochre.png" alt="Ochre scarf" width="32"><img src="assets/tendy/mini-rose.png" alt="Rose scarf" width="32"><img src="assets/tendy/mini-teal.png" alt="Teal scarf" width="32"><img src="assets/tendy/mini-canonical.png" alt="Plain sprite" width="32"></div>
+</div>
+<div class="sp"><span class="sp-l">A roster keeps names beside faces</span>
+<div class="rows"><div class="row"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="grow">Spec writer</span><span class="muted mono">2</span></div><div class="row"><span class="face r6 dash" role="img" aria-label="Migration checker"></span><span class="grow">Migration checker</span><span class="chip ">garden-only</span></div><div class="row"><span class="face rh" role="img" aria-label="Lander"></span><span class="grow">Lander</span><span class="chip code">code</span></div></div>
+</div>
+<div class="sp"><span class="sp-l">A row of faces without names names each by tip and accessible name</span>
+<div class="faces"><span class="face r4 work" role="img" aria-label="Spec writer, working"></span><span class="face r3 work" role="img" aria-label="Reviewer, working"></span><span class="face r2 you" role="img" aria-label="Builder, waiting on you"><b class="you"></b></span><span class="face rh done" role="img" aria-label="Lander, done"></span></div>
+
+</div>
+</div></div>
+</section>
+<section class="fam" id="home-tendy"><header><h2>Home Tendy</h2><code>Tendy region on Home</code><p>A region like any other, largest face in the product, no scarf ring. Chat in the region. No Talk-to-Tendy button: the composer is the invitation.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Its region</span>
+<div class="reg"><header><h3>Tendy</h3></header><div class="rb"><div class="row" style="align-items:flex-end"><span class="tendy attentive" role="img" aria-label="The Home Tendy"></span><div class="turn"><small>Tendy · 10:40</small>Two asks need you before lunch. The pairing one blocks a builder; the CSV one doesn't.</div></div><div class="turn user">What's Upkeep doing?</div><div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
+</div>
+<div class="sp"><span class="sp-l">Phone: same region, in the stack</span>
+<div class="w390">
+<div class="reg"><header><h3>Tendy</h3></header><div class="rb"><div class="turn"><small>Tendy · 10:41</small>I restarted the Upkeep builder at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press "><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
+
+</div>
+</div>
+</div></div>
+</section>
+<section class="fam" id="tendy-s-note"><header><h2>Tendy's note</h2><code>Note { by, at, text }</code><p>When Tendy steps in, it signs with its smallest face on an accent wash. Stand-up carries the same byline.</p></header>
+<div class="sheet "><div class="sheet-in">
+<div class="sp"><span class="sp-l">Stepped in</span>
+<div class="card notecard tendy-note"><div class="by"><img src="assets/tendy/tendy-hero.png" alt="" width="16" height="21">Tendy stepped in · 10:05</div><p>I merged "Round tax per line item" into BIL-36 and added the builder's notes to its spec.</p></div>
+</div>
+<div class="sp"><span class="sp-l">Refused by the plan: not Tendy, no face</span>
+<div class="card notecard"><div class="k">Refused by the plan · 10:20</div><p>A second builder on BIL-31 while tidal-wren fixes round 3.</p></div>
+
+</div>
+</div></div>
+</section><div class="foot-nav"><a class="press quiet" href="07-boards-time.html"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Boards and time</a><a class="press quiet" href="09-states-density.html">States and density<svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></div>
+</main>
+<script src="assets/system.js"></script>
+</body></html>
