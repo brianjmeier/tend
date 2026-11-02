@@ -38,6 +38,7 @@ impl Shared {
 }
 
 pub(crate) struct Live {
+    pid: u32,
     input: Input,
     events: mpsc::UnboundedReceiver<ProgramEvent>,
     /// The port's own events, ACP saying nothing when a turn starts.
@@ -93,6 +94,7 @@ impl Live {
     /// then `Exited` with its exit code once its output ends.
     pub(crate) async fn open(opening: Opening, piped: Piped) -> Result<Live, LaunchRefusal> {
         let Piped { mut group, input, output } = piped;
+        let pid = group.id().leader();
         let (events, heard) = mpsc::unbounded();
         let _ = events.unbounded_send(opening.launched);
         let (alive, mut dropped) = oneshot::channel::<()>();
@@ -124,7 +126,7 @@ impl Live {
             };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        let mut live = Live { input, events: heard, said, shared, session: String::new(), _alive: alive };
+        let mut live = Live { pid, input, events: heard, said, shared, session: String::new(), _alive: alive };
         let opened = |what: &str, answer: Result<Value, String>| answer.map_err(|why| LaunchRefusal::Missing(format!("OpenCode would not {what}: {why}")));
         let client = json!({ "protocolVersion": 1, "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false } });
         opened("start", live.request("initialize", client).await)?;
@@ -163,6 +165,10 @@ impl Live {
 }
 
 impl Running for Live {
+    fn pid(&self) -> Option<u32> {
+        Some(self.pid)
+    }
+
     /// A prompt starts a turn between turns; its answer, when the turn ends, ends it. OpenCode takes
     /// no steer, queue or follow-up.
     fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {

@@ -169,6 +169,11 @@ impl GroupId {
         let read = |(pgid, boot): (&str, &str)| Some(GroupId { pgid: pgid.parse().ok()?, boot: boot.parse().ok()? });
         text.split_once('@').and_then(read).ok_or_else(|| NameError { kind: "process group id", text: text.to_owned() })
     }
+
+    /// The pid of the group's leader, the program `Processes::group` started.
+    pub fn leader(&self) -> u32 {
+        self.pgid
+    }
 }
 
 impl fmt::Display for GroupId {

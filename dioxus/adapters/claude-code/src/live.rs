@@ -42,6 +42,7 @@ impl Stopping {
 }
 
 pub(crate) struct Live {
+    pid: u32,
     input: Input,
     events: mpsc::UnboundedReceiver<ProgramEvent>,
     turn: Arc<AtomicBool>,
@@ -57,6 +58,7 @@ impl Live {
     /// its exit code once its output ends.
     pub(crate) fn start(launched: Launched, piped: Piped) -> Live {
         let Piped { mut group, input, output } = piped;
+        let pid = group.id().leader();
         let (events, heard) = mpsc::unbounded();
         let _ = events.unbounded_send(ProgramEvent::Launched(launched));
         let (alive, mut dropped) = oneshot::channel::<()>();
@@ -89,7 +91,7 @@ impl Live {
             };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        Live { input: Input::start(input), events: heard, turn, gone, stopping, requests: 0, _alive: alive }
+        Live { pid, input: Input::start(input), events: heard, turn, gone, stopping, requests: 0, _alive: alive }
     }
 }
 
@@ -98,6 +100,10 @@ fn said(text: String) -> Value {
 }
 
 impl Running for Live {
+    fn pid(&self) -> Option<u32> {
+        Some(self.pid)
+    }
+
     /// A prompt starts a turn between turns; a steer goes into the running turn, which Claude Code
     /// reads at its next step. It takes no queue or follow-up.
     fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {

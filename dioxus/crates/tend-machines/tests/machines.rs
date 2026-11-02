@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tend_link::{BoxFuture, Channel, FakePipe, Lane, Link, LinkCredential, LinkFault, Pipe};
-use tend_machines::{Admission, MachineFile, Machines, MemoryAsk, MemoryReading, StartedBy};
+use tend_machines::{Admission, MachineFile, Machines, MemoryAsk, StartedBy};
 use tend_wire::r#gen::types::FloorSource;
 use tend_wire::next::{Answer, MachineFault, MachineReason, RefusalKind};
 use tend_wire::stream::BuildId;
@@ -28,13 +28,12 @@ type Links = watch::Receiver<BTreeMap<MachineId, Arc<Link>>>;
 struct Fixture {
     machines: Machines,
     links: Links,
-    memory: watch::Sender<Option<MemoryReading>>,
+    w: World,
 }
 
 fn machines(w: World, install: Install) -> Fixture {
     let (links_sender, links) = watch::channel(BTreeMap::new());
-    let (memory, reading) = watch::channel(Some(MemoryReading { total_bytes: 16 * GIB, available_bytes: 8 * GIB }));
-    Fixture { machines: Machines::new(w, install, links_sender, reading), links, memory }
+    Fixture { machines: Machines::new(w.clone(), install, links_sender), links, w }
 }
 
 /// `FakePipe`, counting every script run handed to it, answered or refused, so a run sent again
@@ -386,92 +385,100 @@ fn ask(key: &str, gib: u64, by: StartedBy) -> MemoryAsk {
     MemoryAsk { owner: "sessions".into(), key: key.into(), bytes: gib * GIB, by }
 }
 
-fn reading(fixture: &Fixture, total_gib: u64, available_gib: u64) {
-    fixture.memory.send_replace(Some(MemoryReading { total_bytes: total_gib * GIB, available_bytes: available_gib * GIB }));
+/// The machine's memory reads `available_gib` free of `total_gib`, as Linux's `/proc/meminfo` says.
+async fn reading(fixture: &Fixture, total_gib: u64, available_gib: u64) {
+    let meminfo = format!("MemTotal: {} kB\nMemFree: 1 kB\nMemAvailable: {} kB\n", total_gib * GIB / 1024, available_gib * GIB / 1024);
+    fixture.w.files.create_dir_all(Path::new("/proc")).await.unwrap();
+    fixture.w.files.write_atomic(Path::new("/proc/meminfo"), Bytes::from(meminfo)).await.unwrap();
+}
+
+/// The machine's memory cannot be read: no `/proc/meminfo`, and no `sysctl` that answers.
+async fn unread(fixture: &Fixture) {
+    let _ = fixture.w.files.remove(Path::new("/proc/meminfo")).await;
 }
 
 #[tokio::test]
 async fn a_start_is_admitted_while_the_floor_stays_free() {
     let (_fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 8);
-    assert_eq!(fixture.machines.admit(ask("a", 4, StartedBy::Automatic)), Admission::Admitted);
+    reading(&fixture, 16, 8).await;
+    assert_eq!(fixture.machines.admit(ask("a", 4, StartedBy::Automatic)).await, Admission::Admitted);
 }
 
 #[tokio::test]
 async fn a_start_that_would_cross_the_floor_waits_with_its_place_in_line() {
     let (_fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 5);
+    reading(&fixture, 16, 5).await;
 
-    assert_eq!(fixture.machines.admit(ask("a", 2, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
-    assert_eq!(fixture.machines.admit(ask("b", 2, StartedBy::Automatic)), Admission::Waiting { ahead: 1 });
-    reading(&fixture, 16, 7);
-    assert_eq!(fixture.machines.admit(ask("a", 2, StartedBy::Automatic)), Admission::Admitted);
+    assert_eq!(fixture.machines.admit(ask("a", 2, StartedBy::Automatic)).await, Admission::Waiting { ahead: 0 });
+    assert_eq!(fixture.machines.admit(ask("b", 2, StartedBy::Automatic)).await, Admission::Waiting { ahead: 1 });
+    reading(&fixture, 16, 7).await;
+    assert_eq!(fixture.machines.admit(ask("a", 2, StartedBy::Automatic)).await, Admission::Admitted);
 }
 
 #[tokio::test]
 async fn the_persons_and_blocked_on_starts_go_ahead_of_automatic_ones() {
     let (_fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 4);
-    fixture.machines.admit(ask("auto", 1, StartedBy::Automatic));
-    fixture.machines.admit(ask("mine", 1, StartedBy::Person));
+    reading(&fixture, 16, 4).await;
+    fixture.machines.admit(ask("auto", 1, StartedBy::Automatic)).await;
+    fixture.machines.admit(ask("mine", 1, StartedBy::Person)).await;
 
-    assert_eq!(fixture.machines.admit(ask("blocked", 1, StartedBy::Blocking)), Admission::Waiting { ahead: 0 });
-    assert_eq!(fixture.machines.admit(ask("mine", 1, StartedBy::Person)), Admission::Waiting { ahead: 1 });
-    assert_eq!(fixture.machines.admit(ask("auto", 1, StartedBy::Automatic)), Admission::Waiting { ahead: 2 });
+    assert_eq!(fixture.machines.admit(ask("blocked", 1, StartedBy::Blocking)).await, Admission::Waiting { ahead: 0 });
+    assert_eq!(fixture.machines.admit(ask("mine", 1, StartedBy::Person)).await, Admission::Waiting { ahead: 1 });
+    assert_eq!(fixture.machines.admit(ask("auto", 1, StartedBy::Automatic)).await, Admission::Waiting { ahead: 2 });
 }
 
 #[tokio::test]
 async fn an_admitted_start_counts_against_the_floor_for_a_minute() {
     let (fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 8);
-    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Automatic)), Admission::Admitted);
+    reading(&fixture, 16, 8).await;
+    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Automatic)).await, Admission::Admitted);
 
-    assert_eq!(fixture.machines.admit(ask("b", 3, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
+    assert_eq!(fixture.machines.admit(ask("b", 3, StartedBy::Automatic)).await, Admission::Waiting { ahead: 0 });
     fake.clock.advance(Duration::from_secs(60));
-    assert_eq!(fixture.machines.admit(ask("b", 3, StartedBy::Automatic)), Admission::Admitted);
+    assert_eq!(fixture.machines.admit(ask("b", 3, StartedBy::Automatic)).await, Admission::Admitted);
 }
 
 #[tokio::test]
 async fn a_head_that_does_not_fit_lets_smaller_starts_by_for_two_minutes_at_most() {
     let (fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 6);
-    assert_eq!(fixture.machines.admit(ask("big", 4, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
-    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)), Admission::Admitted);
+    reading(&fixture, 16, 6).await;
+    assert_eq!(fixture.machines.admit(ask("big", 4, StartedBy::Automatic)).await, Admission::Waiting { ahead: 0 });
+    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)).await, Admission::Admitted);
 
     fake.clock.advance(Duration::from_secs(120));
-    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)), Admission::Waiting { ahead: 1 });
+    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)).await, Admission::Waiting { ahead: 1 });
 }
 
 #[tokio::test]
 async fn with_no_reading_every_start_is_admitted() {
     let (_fake, fixture, _pipe) = faked();
-    fixture.memory.send_replace(None);
-    assert_eq!(fixture.machines.admit(ask("huge", 1024, StartedBy::Automatic)), Admission::Admitted);
+    unread(&fixture).await;
+    assert_eq!(fixture.machines.admit(ask("huge", 1024, StartedBy::Automatic)).await, Admission::Admitted);
 }
 
 #[tokio::test]
 async fn the_floor_is_a_quarter_of_memory_unless_the_person_set_one() {
     let (_fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 8);
+    reading(&fixture, 16, 8).await;
     fixture.machines.set_floor(Some(6 * GIB));
-    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)), Admission::Waiting { ahead: 0 });
+    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)).await, Admission::Waiting { ahead: 0 });
 
     fixture.machines.set_floor(None);
-    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)), Admission::Admitted);
+    assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)).await, Admission::Admitted);
 }
 
 #[tokio::test]
 async fn the_memory_facts_show_the_floor_in_effect_the_waiting_line_and_what_admitted_starts_hold() {
     let (fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 8);
-    fixture.machines.admit(ask("held", 3, StartedBy::Automatic));
-    fixture.machines.admit(ask("waits", 3, StartedBy::Automatic));
+    reading(&fixture, 16, 8).await;
+    fixture.machines.admit(ask("held", 3, StartedBy::Automatic)).await;
+    fixture.machines.admit(ask("waits", 3, StartedBy::Automatic)).await;
 
-    let derived = fixture.machines.memory().unwrap();
+    let derived = fixture.machines.memory().await.unwrap();
     fixture.machines.set_floor(Some(6 * GIB));
-    let set = fixture.machines.memory().unwrap();
+    let set = fixture.machines.memory().await.unwrap();
     fake.clock.advance(Duration::from_secs(60));
-    let settled = fixture.machines.memory().unwrap();
+    let settled = fixture.machines.memory().await.unwrap();
 
     assert_eq!((derived.floor_bytes.as_u64(), derived.floor), (Some(4 * GIB), FloorSource::Derived));
     assert_eq!((set.floor_bytes.as_u64(), set.floor), (Some(6 * GIB), FloorSource::Set));
@@ -483,49 +490,149 @@ async fn the_memory_facts_show_the_floor_in_effect_the_waiting_line_and_what_adm
 #[tokio::test]
 async fn with_no_reading_there_are_no_memory_facts() {
     let (_fake, fixture, _pipe) = faked();
-    fixture.memory.send_replace(None);
-    assert_eq!(fixture.machines.memory(), None);
+    unread(&fixture).await;
+    assert_eq!(fixture.machines.memory().await, None);
 }
 
 #[tokio::test]
 async fn a_withdrawn_start_leaves_the_line() {
     let (_fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 4);
+    reading(&fixture, 16, 4).await;
     for key in ["first", "second", "third"] {
-        fixture.machines.admit(ask(key, 1, StartedBy::Automatic));
+        fixture.machines.admit(ask(key, 1, StartedBy::Automatic)).await;
     }
     fixture.machines.withdraw("sessions", "first");
 
-    assert_eq!(fixture.machines.admit(ask("third", 1, StartedBy::Automatic)), Admission::Waiting { ahead: 1 });
-    assert_eq!(fixture.machines.admit(ask("second", 1, StartedBy::Automatic)), Admission::Waiting { ahead: 0 });
+    assert_eq!(fixture.machines.admit(ask("third", 1, StartedBy::Automatic)).await, Admission::Waiting { ahead: 1 });
+    assert_eq!(fixture.machines.admit(ask("second", 1, StartedBy::Automatic)).await, Admission::Waiting { ahead: 0 });
 }
 
 #[tokio::test]
 async fn a_head_admitted_after_others_went_by_has_its_whole_patience_when_it_waits_again() {
     let (fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 6);
-    fixture.machines.admit(ask("big", 4, StartedBy::Automatic));
-    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)), Admission::Admitted);
-    reading(&fixture, 16, 16);
-    assert_eq!(fixture.machines.admit(ask("big", 4, StartedBy::Automatic)), Admission::Admitted);
+    reading(&fixture, 16, 6).await;
+    fixture.machines.admit(ask("big", 4, StartedBy::Automatic)).await;
+    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)).await, Admission::Admitted);
+    reading(&fixture, 16, 16).await;
+    assert_eq!(fixture.machines.admit(ask("big", 4, StartedBy::Automatic)).await, Admission::Admitted);
 
     fake.clock.advance(Duration::from_secs(120));
-    reading(&fixture, 16, 6);
-    fixture.machines.admit(ask("big", 4, StartedBy::Automatic));
+    reading(&fixture, 16, 6).await;
+    fixture.machines.admit(ask("big", 4, StartedBy::Automatic)).await;
 
-    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)), Admission::Admitted);
+    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)).await, Admission::Admitted);
 }
 
 #[tokio::test]
 async fn a_new_head_has_its_own_patience_once_the_one_before_it_withdrew() {
     let (fake, fixture, _pipe) = faked();
-    reading(&fixture, 16, 6);
-    fixture.machines.admit(ask("big", 4, StartedBy::Automatic));
-    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)), Admission::Admitted);
+    reading(&fixture, 16, 6).await;
+    fixture.machines.admit(ask("big", 4, StartedBy::Automatic)).await;
+    assert_eq!(fixture.machines.admit(ask("small", 1, StartedBy::Automatic)).await, Admission::Admitted);
     fixture.machines.withdraw("sessions", "big");
 
     fake.clock.advance(Duration::from_secs(120));
-    fixture.machines.admit(ask("other", 4, StartedBy::Automatic));
+    fixture.machines.admit(ask("other", 4, StartedBy::Automatic)).await;
 
-    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)), Admission::Admitted);
+    assert_eq!(fixture.machines.admit(ask("later", 1, StartedBy::Automatic)).await, Admission::Admitted);
+}
+
+/// Machines every task can hold, over a fake world whose memory reads `available_gib` of 16 GiB.
+async fn shared(available_gib: u64) -> (FakeWorld, Arc<Machines>) {
+    let fake = FakeWorld::new();
+    let fixture = machines(fake.world.clone(), Install::for_home(Path::new("/home/person")));
+    reading(&fixture, 16, available_gib).await;
+    (fake, Arc::new(fixture.machines))
+}
+
+/// Lets every task the test spawned run as far as it can.
+async fn settle_tasks() {
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+}
+
+// traces: D16 keep "Only an agent start waits for memory"
+#[tokio::test]
+async fn an_agent_start_waits_until_the_one_before_it_runs_and_so_counts_itself() {
+    let (_fake, machines) = shared(5).await;
+    let first = machines.wait("s-1", "claude", StartedBy::Person, || panic!("the first start fits")).await;
+    let waited = Arc::new(AtomicUsize::new(0));
+    let (told, held) = (waited.clone(), machines.clone());
+    let second = tokio::spawn(async move {
+        held.wait("s-2", "claude", StartedBy::Person, move || {
+            told.fetch_add(1, Ordering::SeqCst);
+        })
+        .await
+    });
+    settle_tasks().await;
+    assert_eq!(waited.load(Ordering::SeqCst), 1, "1 GiB held for the first start leaves under the 4 GiB floor");
+    assert!(!second.is_finished());
+
+    first.running(None);
+    second.await.expect("the second start goes once the first runs");
+    assert_eq!(waited.load(Ordering::SeqCst), 1, "a start is told once that it waits");
+}
+
+#[tokio::test]
+async fn a_start_given_up_while_it_waits_leaves_the_line() {
+    let (_fake, machines) = shared(4).await;
+    let held = machines.clone();
+    let waiting = tokio::spawn(async move { held.wait("s-1", "claude", StartedBy::Automatic, || {}).await });
+    settle_tasks().await;
+    assert_eq!(machines.memory().await.unwrap().waiting.as_u64(), Some(1));
+
+    waiting.abort();
+    let _ = waiting.await;
+    assert_eq!(machines.memory().await.unwrap().waiting.as_u64(), Some(0));
+}
+
+#[tokio::test]
+async fn a_start_something_waits_on_goes_ahead_marked_before_or_after_it_joins() {
+    let (_fake, machines) = shared(4).await;
+    let start = |key: &'static str, by| {
+        let held = machines.clone();
+        tokio::spawn(async move { held.wait(key, "claude", by, || {}).await })
+    };
+    let _mine = start("s-mine", StartedBy::Person);
+    settle_tasks().await;
+    machines.ahead("s-judge");
+    let _judge = start("s-judge", StartedBy::Automatic);
+    let _later = start("s-later", StartedBy::Automatic);
+    settle_tasks().await;
+    machines.ahead("s-later");
+
+    let ask = |key: &str| MemoryAsk { owner: "pantry".into(), key: key.into(), bytes: GIB, by: StartedBy::Blocking };
+    assert_eq!(machines.admit(ask("db")).await, Admission::Waiting { ahead: 2 }, "both marked agent starts are ahead of a blocking ask made after");
+}
+
+#[tokio::test]
+async fn an_agent_start_asks_what_its_program_was_seen_to_hold() {
+    let (fake, machines) = shared(16).await;
+    assert_eq!(machines.bytes_of("claude"), tend_machines::CONVERSATION_START_BYTES, "a program never measured asks 1 GiB");
+
+    fake.world.files.create_dir_all(Path::new("/proc/4242")).await.unwrap();
+    fake.world.files.write_atomic(Path::new("/proc/4242/status"), Bytes::from("Name: claude\nVmRSS:\t  409600 kB\n")).await.unwrap();
+    machines.wait("s-1", "claude", StartedBy::Person, || {}).await.running(Some(4242));
+    settle_tasks().await;
+    fake.clock.advance(tend_machines::START_SAMPLE);
+    settle_tasks().await;
+    assert_eq!(machines.bytes_of("claude"), 400 << 20, "measured START_SAMPLE after it started");
+
+    fake.world.files.create_dir_all(Path::new("/proc/4243")).await.unwrap();
+    fake.world.files.write_atomic(Path::new("/proc/4243/status"), Bytes::from("VmRSS:\t  1024 kB\n")).await.unwrap();
+    machines.wait("s-2", "pi", StartedBy::Person, || {}).await.running(Some(4243));
+    settle_tasks().await;
+    fake.clock.advance(tend_machines::START_SAMPLE);
+    settle_tasks().await;
+    assert_eq!(machines.bytes_of("pi"), tend_machines::START_FLOOR_BYTES, "a small program asks the least a start asks");
+}
+
+#[tokio::test]
+async fn on_a_mac_the_memory_is_the_free_level_sysctl_reads() {
+    let fake = FakeWorld::new();
+    let level = Output { exit: Exit::Code(0), stdout: Bytes::from(format!("25\n{}\n", 16 * GIB)), stderr: Bytes::new() };
+    fake.processes.script_args("/usr/sbin/sysctl", ["-n", "kern.memorystatus_level"], tend_world::Script::Ends(level));
+    let read = tend_machines::read_memory(&fake.world).await;
+    assert_eq!(read, Ok(tend_machines::MemoryReading { total_bytes: 16 * GIB, available_bytes: 4 * GIB }));
 }

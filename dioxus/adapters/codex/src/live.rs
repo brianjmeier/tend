@@ -84,6 +84,7 @@ impl Shared {
 }
 
 pub(crate) struct Live {
+    pid: u32,
     input: Input,
     events: mpsc::UnboundedReceiver<ProgramEvent>,
     shared: Arc<Shared>,
@@ -255,6 +256,7 @@ impl Live {
     /// `Exited` with its exit code once its output ends.
     pub(crate) async fn open(opening: Opening, piped: Piped, world: World) -> Result<Live, LaunchRefusal> {
         let Piped { mut group, input, output } = piped;
+        let pid = group.id().leader();
         let (events, heard) = mpsc::unbounded();
         let _ = events.unbounded_send(opening.launched);
         let (alive, mut dropped) = oneshot::channel::<()>();
@@ -287,7 +289,7 @@ impl Live {
             };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        let mut live = Live { input, events: heard, shared, thread: String::new(), turn_facts: launch::turn_facts(&opening.plan), _alive: alive };
+        let mut live = Live { pid, input, events: heard, shared, thread: String::new(), turn_facts: launch::turn_facts(&opening.plan), _alive: alive };
         let opened = |method: &str, answer: Result<Value, String>| answer.map_err(|why| LaunchRefusal::Missing(format!("Codex would not {method}: {why}")));
         opened("start", live.request("initialize", json!({ "clientInfo": { "name": "tend", "title": "Tend", "version": "0" }, "capabilities": {} })).await)?;
         live.input.send(&json!({ "method": "initialized" })).await.map_err(|error| LaunchRefusal::Missing(format!("Codex's input is closed: {error}")))?;
@@ -321,6 +323,10 @@ impl Live {
 }
 
 impl Running for Live {
+    fn pid(&self) -> Option<u32> {
+        Some(self.pid)
+    }
+
     /// A prompt starts a turn between turns; mid-turn a steer goes into the running turn. Codex
     /// takes no queue or follow-up.
     fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {

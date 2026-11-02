@@ -38,6 +38,7 @@ impl Shared {
 }
 
 pub(crate) struct Live {
+    pid: u32,
     input: Input,
     events: mpsc::UnboundedReceiver<ProgramEvent>,
     shared: Arc<Shared>,
@@ -62,6 +63,7 @@ impl Live {
     /// its exit code once its output ends.
     pub(crate) fn start(opening: Vec<ProgramEvent>, piped: Piped) -> Live {
         let Piped { mut group, input, output } = piped;
+        let pid = group.id().leader();
         let (events, heard) = mpsc::unbounded();
         for event in opening {
             let _ = events.unbounded_send(event);
@@ -96,7 +98,7 @@ impl Live {
             };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        Live { input: Input::start(input), events: heard, shared, sent: 0, _alive: alive }
+        Live { pid, input: Input::start(input), events: heard, shared, sent: 0, _alive: alive }
     }
 
     /// Queues `command` under an id of its own: the future answers once it is written, the receiver
@@ -112,6 +114,10 @@ impl Live {
 }
 
 impl Running for Live {
+    fn pid(&self) -> Option<u32> {
+        Some(self.pid)
+    }
+
     /// A prompt starts a turn between turns. Mid-turn, a steer goes into the running turn and a
     /// follow-up waits for it to end; between turns either starts one. Pi takes no queue. A prompt
     /// Pi refuses as busy is `Busy`, to be sent again once its turn ends, and for any other reason

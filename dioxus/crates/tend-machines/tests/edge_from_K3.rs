@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tend_link::{Channel, FakePipe, Lane, Link, LinkFault, Pipe};
-use tend_machines::{Admission, Machines, MemoryAsk, MemoryReading, StartedBy};
+use tend_machines::{Admission, Machines, MemoryAsk, StartedBy};
 use tend_wire::next::{Answer, MachineReason, RefusalKind};
 use tend_wire::stream::BuildId;
 use tend_world::{BoxFuture, Bytes, Exit, Install, MachineId, Output, World};
@@ -42,7 +42,6 @@ impl Pipe for Counted {
 struct Home {
     machines: Machines,
     links: watch::Receiver<LinkMap>,
-    memory: watch::Sender<Option<MemoryReading>>,
     pipe: Counted,
     install: Install,
     _world: tend_world::FakeWorld,
@@ -60,9 +59,8 @@ fn home() -> Home {
     let fake = World::fake();
     let install = Install::for_home(Path::new("/home/person"));
     let (sender, links) = watch::channel(LinkMap::new());
-    let (memory, reading) = watch::channel(None);
-    let machines = Machines::new(fake.world.clone(), install.clone(), sender, reading);
-    Home { machines, links, memory, pipe: Counted::default(), install, _world: fake }
+    let machines = Machines::new(fake.world.clone(), install.clone(), sender);
+    Home { machines, links, pipe: Counted::default(), install, _world: fake }
 }
 
 impl Home {
@@ -163,13 +161,15 @@ async fn the_memory_floor_a21_sets_holds_back_a_start_that_would_cross_it() {
     let blind = home();
     let home = home();
     let ask = |key: &str, bytes| MemoryAsk { owner: "person".into(), key: key.into(), bytes, by: StartedBy::Person };
-    assert_eq!(blind.machines.admit(ask("unread", 1 << 40)), Admission::Admitted, "with no reading every start goes");
+    assert_eq!(blind.machines.admit(ask("unread", 1 << 40)).await, Admission::Admitted, "with no reading every start goes");
 
-    home.memory.send_replace(Some(MemoryReading { total_bytes: 16 << 30, available_bytes: 8 << 30 }));
+    let meminfo = format!("MemTotal: {} kB\nMemAvailable: {} kB\n", 16 << 20, 8 << 20);
+    home._world.world.files.create_dir_all(Path::new("/proc")).await.unwrap();
+    home._world.world.files.write_atomic(Path::new("/proc/meminfo"), Bytes::from(meminfo)).await.unwrap();
     home.machines.set_floor(Some(6 << 30));
-    assert!(matches!(home.machines.admit(ask("big", 3 << 30)), Admission::Waiting { .. }), "8 GiB free less 3 crosses the person's 6 GiB floor");
+    assert!(matches!(home.machines.admit(ask("big", 3 << 30)).await, Admission::Waiting { .. }), "8 GiB free less 3 crosses the person's 6 GiB floor");
     home.machines.withdraw("person", "big");
 
     home.machines.set_floor(None);
-    assert_eq!(home.machines.admit(ask("small", 3 << 30)), Admission::Admitted, "without the person's floor, a quarter of 16 GiB holds");
+    assert_eq!(home.machines.admit(ask("small", 3 << 30)).await, Admission::Admitted, "without the person's floor, a quarter of 16 GiB holds");
 }

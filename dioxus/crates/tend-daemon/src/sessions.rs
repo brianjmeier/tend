@@ -12,6 +12,7 @@ use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_boot::{CONTINUE, Relaunch};
+use tend_machines::{Machines, StartedBy};
 use tend_programs::calls::OwnCall;
 use tend_programs::{
     Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents,
@@ -27,8 +28,8 @@ use tend_wire::r#gen::types::{
     SessionsTranscriptInputRead, SpawnAnswer,
 };
 use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState, closest};
-use tend_world::{Install, MachineId, World};
-use tokio::sync::watch;
+use tend_world::{At, Install, MachineId, World};
+use tokio::sync::{oneshot, watch};
 
 use crate::{Parts, unwired};
 
@@ -75,6 +76,8 @@ struct Live {
 }
 
 pub(crate) struct Sessions {
+    /// Itself, for the rest of a launch that goes on once it waits in line for memory.
+    this: Weak<Sessions>,
     world: World,
     machine: MachineId,
     garden: GardenId,
@@ -100,6 +103,10 @@ pub(crate) struct Sessions {
     /// shortcut: one for every session, so a slow launch holds others' wakes and launches, until one
     /// is kept per session.
     launching: tokio::sync::Mutex<()>,
+    /// This machine's memory line, which every launch waits in.
+    machines: Arc<Machines>,
+    /// The sessions whose launch waits for memory, since when.
+    waiting: Mutex<BTreeMap<SessionId, At>>,
     /// The rows each linked machine draws for its own sessions, shown beside the ones here.
     far: Mutex<Vec<Value>>,
     board: watch::Sender<Snapshot>,
@@ -113,9 +120,11 @@ impl Sessions {
         conversations: Conversations,
         records: Arc<tend_sessions::Sessions>,
         board: watch::Sender<Snapshot>,
+        machines: Arc<Machines>,
     ) -> Arc<Sessions> {
         let events = conversations.subscribe();
-        let sessions = Arc::new(Sessions {
+        let sessions = Arc::new_cyclic(|this| Sessions {
+            this: this.clone(),
             world: w,
             machine: parts.machine.clone(),
             garden: parts.garden.clone(),
@@ -129,6 +138,8 @@ impl Sessions {
             live: Mutex::default(),
             rested: Mutex::default(),
             launching: tokio::sync::Mutex::default(),
+            machines,
+            waiting: Mutex::default(),
             far: Mutex::default(),
             board,
         });
@@ -182,11 +193,16 @@ impl Sessions {
         let spec =
             SpawnSpec { scarf: self.scarf(&input.station_id)?, garden: self.garden.clone(), by: Hand::Person, program, credential: None, brief: None, skills };
         let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
-        let turns = self.open(&id, Some(input.display_name), conversation.cwd.map(PathBuf::from)).await?;
-        if let Some(words) = conversation.prompt {
-            prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue }).await)?;
-        }
-        Ok(SpawnAnswer { id: id.to_string(), fallback_from: None })
+        let answer = SpawnAnswer { id: id.to_string(), fallback_from: None };
+        let (name, cwd) = (input.display_name, conversation.cwd.map(PathBuf::from));
+        let rest = move |this: Arc<Sessions>, in_line| async move {
+            let turns = this.open(&id, Some(name), cwd, StartedBy::Person, in_line).await?;
+            if let Some(words) = conversation.prompt {
+                prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue }).await)?;
+            }
+            Ok(())
+        };
+        self.in_line(rest).await.map(|()| answer)
     }
 
     /// C5's `Verb::Start`: a session of `scarf` in the caller's garden, started by the caller's
@@ -213,8 +229,12 @@ impl Sessions {
                 },
             };
             let id = id.map_err(Refusal::from)?;
-            let turns = self.open(&id, None, None).await?;
-            prompted(turns.deliver(Delivery { words, from: caller.who.clone(), when: When::Queue }).await)?;
+            let (from, at) = (caller.who.clone(), id.clone());
+            let rest = move |this: Arc<Sessions>, in_line| async move {
+                let turns = this.open(&at, None, None, started_by(&from), in_line).await?;
+                prompted(turns.deliver(Delivery { words, from, when: When::Queue }).await).map(drop)
+            };
+            self.in_line(rest).await?;
             Ok::<_, Refusal>(id)
         };
         match started.await {
@@ -226,14 +246,43 @@ impl Sessions {
     /// A hand-off's holder D20 started or revived: launched from its record, on its conversation
     /// when revived, its first words the work's brief, from the hand that handed it on.
     pub(crate) async fn take_up(&self, holder: &SessionId, brief: &Brief, from: &Hand, revived: bool) -> Result<(), Refusal> {
-        let turns = if revived {
-            self.relaunch(holder).await.map_err(launch_refused)?;
-            self.turns(holder.as_str())?
-        } else {
-            self.open(holder, None, None).await?
+        let (holder, words, from) = (holder.clone(), brief.text.clone(), from.clone());
+        let rest = move |this: Arc<Sessions>, in_line| async move {
+            let by = started_by(&from);
+            let turns = match revived {
+                true => this.relaunched(&holder, by, in_line).await.map_err(launch_refused)?,
+                false => this.open(&holder, None, None, by, in_line).await?,
+            };
+            prompted(turns.deliver(Delivery { words, from, when: When::Queue }).await).map(drop)
         };
-        prompted(turns.deliver(Delivery { words: brief.text.clone(), from: from.clone(), when: When::Queue }).await)?;
-        Ok(())
+        self.in_line(rest).await
+    }
+
+    /// `rest`, a launch and what follows it, answered once it is done, or once its launch waits in
+    /// line for memory: the rest then goes on by itself, and a refusal it meets is logged.
+    async fn in_line<F>(&self, rest: impl FnOnce(Arc<Sessions>, oneshot::Sender<()>) -> F) -> Result<(), Refusal>
+    where
+        F: Future<Output = Result<(), Refusal>> + Send + 'static,
+    {
+        let Some(this) = self.this.upgrade() else { return Err(Refusal { kind: RefusalKind::Gone, why: "the daemon is stopping".to_owned() }) };
+        let (tell, told) = oneshot::channel();
+        let mut running = tokio::spawn(rest(this, tell));
+        tokio::select! {
+            ran = &mut running => ran.unwrap_or_else(|error| Err(Refusal { kind: RefusalKind::Unreachable, why: format!("the launch failed: {error}") })),
+            Ok(()) = told => {
+                tokio::spawn(async move {
+                    if let Ok(Err(refusal)) = running.await {
+                        tracing::warn!(why = refusal.why, "a session did not start after waiting for memory");
+                    }
+                });
+                Ok(())
+            }
+        }
+    }
+
+    /// Whether session `s`'s launch waits for memory.
+    pub(crate) fn waits_for_memory(&self, s: &SessionId) -> bool {
+        lock(&self.waiting).contains_key(s)
     }
 
     /// C5's `Verb::End`: D11 ends `session` for the hand that started it, and its conversation and
@@ -304,11 +353,14 @@ impl Sessions {
         if lock(&self.live).contains_key(&id) {
             return Err(invalid(format!("{id} is not resting; nothing to revive")));
         }
-        self.relaunch(&id).await.map_err(launch_refused)?;
-        if input.then == SessionsReviveInputThen::Continue {
-            prompted(self.turns(id.as_str())?.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue }).await)?;
-        }
-        Ok(Empty {})
+        let rest = move |this: Arc<Sessions>, in_line| async move {
+            let turns = this.relaunched(&id, StartedBy::Person, in_line).await.map_err(launch_refused)?;
+            if input.then == SessionsReviveInputThen::Continue {
+                prompted(turns.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue }).await)?;
+            }
+            Ok(())
+        };
+        self.in_line(rest).await.map(|()| Empty {})
     }
 
     /// Answers once the session here is alive, running a turn or resting, as D11's roster has it, or
@@ -360,13 +412,13 @@ impl Sessions {
     /// Launches the session D11 recorded as `id`, in the worktree its spawn checked out, on the
     /// route D11 resolved for it, shown as `name` or else its callsign; a launch refused ends that
     /// record.
-    async fn open(&self, id: &SessionId, name: Option<String>, cwd: Option<PathBuf>) -> Result<Turns, Refusal> {
+    async fn open(&self, id: &SessionId, name: Option<String>, cwd: Option<PathBuf>, by: StartedBy, in_line: oneshot::Sender<()>) -> Result<Turns, Refusal> {
         let opened = async {
             let Some(view) = self.records.get(&SessionRef::from(id)) else {
                 return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended as it started") });
             };
             let name = name.unwrap_or_else(|| view.callsign.clone());
-            self.launch(view, name, cwd, None).await.map_err(launch_refused)
+            self.launch(view, name, cwd, None, by, in_line).await.map_err(launch_refused)
         };
         let opened = opened.await;
         if let Err(refusal) = &opened {
@@ -379,8 +431,30 @@ impl Sessions {
     /// the skills it was spawned with, working in the worktree it holds, else in `cwd`, else in a folder
     /// of its own.
     /// A session already running answers its own conversation and launches nothing. A rested one gets
-    /// the words it held before any that woke it.
-    async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
+    /// the words it held before any that woke it. Before it launches, it waits in the machine's memory
+    /// line for what its program uses, ranked `by` who it is for; `in_line` hears once if it waits.
+    async fn launch(
+        &self,
+        view: SessionView,
+        name: String,
+        cwd: Option<PathBuf>,
+        resume: Option<Resume>,
+        by: StartedBy,
+        in_line: oneshot::Sender<()>,
+    ) -> Result<Turns, LaunchRefusal> {
+        if let Some(live) = lock(&self.live).get(&view.id) {
+            return Ok(live.turns.clone());
+        }
+        let waiting = Waiting { sessions: self, id: &view.id };
+        let admitted = self
+            .machines
+            .wait(view.id.as_str(), view.route.program.as_str(), by, || {
+                lock(&self.waiting).insert(view.id.clone(), self.world.clock.wall());
+                self.publish();
+                let _ = in_line.send(());
+            })
+            .await;
+        drop(waiting);
         let _launching = self.launching.lock().await;
         if let Some(live) = lock(&self.live).get(&view.id) {
             return Ok(live.turns.clone());
@@ -399,6 +473,7 @@ impl Sessions {
         };
         let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
         let running = program.launch(plan).await?;
+        admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
         let held = lock(&self.rested).remove(&view.id).map(|(_, held)| held).unwrap_or_default();
         lock(&self.live).insert(view.id.clone(), Live { name, program, cwd, credential, turns: turns.clone(), working: false });
@@ -459,11 +534,13 @@ impl Sessions {
 
     /// The conversation of session `id` resting here, revived on its conversation by words for it;
     /// `unknown` when D11 holds no live session `id`.
+    /// shortcut: the person's words wait with its launch while it waits for memory, rather than going out
+    /// once it is admitted, until a prompt answers `queued` once its launch is in line.
     async fn woken(&self, id: &str, unknown: Refusal) -> Result<Turns, Refusal> {
         let Ok(at) = SessionId::parse(id).map(|id| SessionRef::from(&id)) else { return Err(unknown) };
         let Some(view) = self.records.get(&at).filter(|_| !self.records.ended(&at)) else { return Err(unknown) };
         let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
-        self.launch(view, name, None, resume).await.map_err(launch_refused)
+        self.launch(view, name, None, resume, StartedBy::Person, oneshot::channel().0).await.map_err(launch_refused)
     }
 
     /// Tend's own `words` to session `id`, into the turn the person's words just started, as
@@ -511,11 +588,13 @@ impl Sessions {
     /// shortcut: the board is today's station-shaped stream the POC app decodes, until A2 fills
     /// C2's garden board from D21; every machine's sessions sit in this daemon's one garden.
     fn publish(&self) {
+        let waiting = lock(&self.waiting).clone();
         let row = |id: &SessionId, name: &str, program: ProgramName, status: Option<&str>| {
+            let memory = waiting.get(id).map(|since| json!({ "since": since }));
             json!({
                 "id": id, "callsign": name, "displayName": name, "subtitle": null, "alive": status.is_some(),
                 "machine": self.machine.to_string(),
-                "conversation": { "status": status.unwrap_or("idle"), "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null },
+                "conversation": { "status": status.unwrap_or("idle"), "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null, "waitingForMemory": memory },
             })
         };
         let live = lock(&self.live);
@@ -630,14 +709,48 @@ impl Speakers for Sessions {
 /// program last named.
 /// shortcut: a spawn's own `cwd` is not kept, so a session that holds no worktree relaunches in the
 /// data folder, until an app spawn names a folder of its own.
+/// A relaunch Tend makes on its own waits for memory behind the person's starts, and answers once
+/// it is in line.
 impl Relaunch for Sessions {
     fn relaunch(&self, s: &SessionId) -> BoxFuture<'_, Result<(), LaunchRefusal>> {
         let s = s.clone();
         Box::pin(async move {
-            let view = self.records.get(&SessionRef::from(&s)).ok_or_else(|| LaunchRefusal::Missing(format!("{s} has no record")))?;
-            let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
-            self.launch(view, name, None, resume).await.map(drop)
+            let rest =
+                move |this: Arc<Sessions>, in_line| async move { this.relaunched(&s, StartedBy::Automatic, in_line).await.map(drop).map_err(launch_refused) };
+            self.in_line(rest).await.map_err(|refusal| LaunchRefusal::Missing(refusal.why))
         })
+    }
+}
+
+impl Sessions {
+    async fn relaunched(&self, s: &SessionId, by: StartedBy, in_line: oneshot::Sender<()>) -> Result<Turns, LaunchRefusal> {
+        let view = self.records.get(&SessionRef::from(s)).ok_or_else(|| LaunchRefusal::Missing(format!("{s} has no record")))?;
+        let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
+        self.launch(view, name, None, resume, by, in_line).await
+    }
+}
+
+/// Who a start is for: one a judgment Tend makes waits on goes ahead of everything, then the
+/// person's.
+fn started_by(hand: &Hand) -> StartedBy {
+    match hand {
+        Hand::Tend => StartedBy::Blocking,
+        Hand::Person => StartedBy::Person,
+        Hand::Session(_) | Hand::Tendy(_) | Hand::Machine(_) => StartedBy::Automatic,
+    }
+}
+
+/// A launch waiting for memory, shown so on the board until it goes or is given up.
+struct Waiting<'a> {
+    sessions: &'a Sessions,
+    id: &'a SessionId,
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        if lock(&self.sessions.waiting).remove(self.id).is_some() {
+            self.sessions.publish();
+        }
     }
 }
 
@@ -719,7 +832,8 @@ mod tests {
     async fn launcher(w: &World, install: &Install, parts: &Parts, state: Arc<Writer>, settings: &Arc<Settings>) -> Arc<Sessions> {
         let opened = opened(w, install, own_sign_ins(parts)).await.unwrap();
         let (conversations, records) = records_on(w, install, opened, parts, state, settings);
-        Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board())
+        let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
+        Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(), machines)
     }
 
     #[tokio::test]
@@ -1136,5 +1250,34 @@ mod tests {
 
         assert_eq!(timed_out, Ok(SessionAwaitAnswer::Timeout {}));
         assert!(matches!(nobody, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "{nobody:?}");
+    }
+
+    /// The machine's memory reads `available_gib` free of 16 GiB, as Linux's `/proc/meminfo` says.
+    async fn memory_free(w: &World, available_gib: u64) {
+        let meminfo = format!("MemTotal: {} kB\nMemAvailable: {} kB\n", 16 << 20, available_gib << 20);
+        w.files.create_dir_all(Path::new("/proc")).await.unwrap();
+        w.files.write_atomic(Path::new("/proc/meminfo"), meminfo.into()).await.unwrap();
+    }
+
+    // traces: D16 test "A spawn short of memory answers at once"
+    #[tokio::test]
+    async fn a_spawn_short_of_memory_answers_at_once_shows_it_waits_and_launches_once_memory_frees() {
+        let (sessions, program, fake, _) = spawning_with(Capabilities::default()).await;
+        memory_free(&fake.world, 4).await;
+
+        let id = spawned(&sessions, on("builder", None)).await;
+        let row = sessions.board().borrow().stations[0]["sessions"][0]["conversation"]["waitingForMemory"].clone();
+        assert!(sessions.waits_for_memory(&id), "its launch waits for memory");
+        assert!(row["since"].is_string(), "the board row says since when it waits: {row}");
+        assert!(program.launches().is_empty(), "nothing launched past the floor");
+
+        memory_free(&fake.world, 8).await;
+        fake.clock.advance(tend_machines::WAITING_RECHECK);
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(program.launches().len(), 1, "it launched once memory freed");
+        assert!(!sessions.waits_for_memory(&id));
+        assert_eq!(sessions.board().borrow().stations[0]["sessions"][0]["conversation"]["waitingForMemory"], Value::Null);
     }
 }

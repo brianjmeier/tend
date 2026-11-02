@@ -197,6 +197,11 @@ pub trait Running: Send {
     /// The interrupt is sent on the future's first poll, before it waits on the program's answer, so
     /// a stop polled once and dropped has still been sent: D5 sends one so when its grace runs out.
     fn stop(&mut self) -> BoxFuture<'_, Interrupt>;
+    /// The program's own process id, for reading what it holds resident; none for a program with
+    /// no process of its own here.
+    fn pid(&self) -> Option<u32> {
+        None
+    }
 }
 
 /// What a stop did.

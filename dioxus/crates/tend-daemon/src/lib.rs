@@ -317,9 +317,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let (late, served) = watch::channel(None);
     let board = empty_board();
     let (links_to, links) = watch::channel(BTreeMap::new());
-    // shortcut: nothing reads this machine's memory yet, so no start waits for memory and
-    // `memory.machines` lists no host, until a card line names the reader that fills it.
-    let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to, watch::channel(None).1));
+    let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to));
     for (m, pipe) in std::mem::take(&mut parts.machines) {
         machines.add(m, pipe);
     }
@@ -615,7 +613,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         let words = format!("the last daemon stopped while {cut_off} session(s) worked; each is revived and told to continue");
         diagnostics.log(LogEntry { kind: LogKind::CutOff, reason: "boot", subject: "sessions".to_owned(), words });
     }
-    let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board);
+    let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board, linking.machines.clone());
     let templates = Arc::new(Templates::new(writer.clone()));
     let boards = boards_on(&writer, &records, &templates, &book);
     // shortcut: Home shares every compiled scarf, until the person picks Home's scarves.
@@ -826,7 +824,12 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle_on_host::<next::SessionsState, _, _>(
         &mut server,
         |input| input.session.to_string(),
-        |c, input| async move { reads::state(&c.records, &input.session) },
+        |c, input| async move {
+            match c.sessions.waits_for_memory(&input.session) {
+                true => Ok(WorkState::Waits { for_step: "memory".to_owned() }),
+                false => reads::state(&c.records, &input.session),
+            }
+        },
     );
     served.handle::<next::SessionsLanded, _, _>(&mut server, |c, input| async move { reads::landed(&c.records, &c.models, &input.session) });
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
@@ -889,8 +892,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     serve_phones(&mut server, &phones);
     let (here, machines) = (served.here.clone(), served.machines.clone());
     server.handle::<memory::Machines>(move |_| {
-        let hosts = machines.memory().map(|memory| MemoryMachinesAnswerHostsItem { machine: here.to_string(), local: true, memory });
-        futures::future::ready(Ok(MemoryMachinesAnswer { hosts: hosts.into_iter().collect(), unreachable: Vec::new() }))
+        let (here, machines) = (here.clone(), machines.clone());
+        async move {
+            let hosts = machines.memory().await.map(|memory| MemoryMachinesAnswerHostsItem { machine: here.to_string(), local: true, memory });
+            Ok(MemoryMachinesAnswer { hosts: hosts.into_iter().collect(), unreachable: Vec::new() })
+        }
     });
     let (here, machines) = (served.here.clone(), served.machines.clone());
     server.handle::<next::MemoryConfigure>(move |input: next::MemoryFloor| {
@@ -1677,7 +1683,8 @@ mod tests {
             let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
             let (conversations, records) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
             let records = Arc::new(records);
-            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board());
+            let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
+            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(), machines);
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));

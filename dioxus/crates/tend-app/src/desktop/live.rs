@@ -14,16 +14,16 @@ use tend_client::{Client, ClientError};
 use tend_view::{Agent, At, Data, Drawn, GardenId, ScarfId, SessionId, Subject, WorkState};
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
-use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
     ConversationTranscriptRow, NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput,
     SessionsFilesReadInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
     SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, StationsConfigureInput,
 };
+use tend_wire::r#gen::{memory, sessions};
 use tend_wire::next::{
-    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, GardensList, MachinesLinks, ScarvesList, SessionOf, SessionsRevealed,
-    SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, UndoOf,
+    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, GardensList, LinkState, MachinesLinks, ScarvesList, SessionOf,
+    SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, UndoOf,
 };
 use tend_world::{Clock, Timers};
 
@@ -252,8 +252,12 @@ impl SettingsReads for Link {
                 SettingsSection::Agents => Ok(SectionView::Agents(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s)).collect())),
                 SettingsSection::Secrets => Ok(SectionView::Settings(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(secret).collect())),
                 SettingsSection::Machines => {
-                    let links = self.call::<MachinesLinks>(&NoInput {}).await?;
-                    Ok(SectionView::Machines(links.into_iter().map(|link| MachineView { name: link.machine, link: link.link, memory: None }).collect()))
+                    let (links, memory) = futures::future::join(self.call::<MachinesLinks>(&NoInput {}), self.call::<memory::Machines>(&NoInput {})).await;
+                    let here = memory?.hosts.into_iter().filter(|host| host.local);
+                    // The app reads this machine's daemon over its own link, so this machine is connected.
+                    let here = here.map(|host| MachineView { name: host.machine, link: LinkState::Connected, memory: Some(host.memory) });
+                    let linked = links?.into_iter().map(|link| MachineView { name: link.machine, link: link.link, memory: None });
+                    Ok(SectionView::Machines(here.chain(linked).collect()))
                 }
                 SettingsSection::Storage => {
                     Ok(SectionView::Storage(StorageView { lines: self.call::<SessionsStorage>(&NoInput {}).await?, timings: Vec::new() }))

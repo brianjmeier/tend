@@ -113,6 +113,16 @@ fn the_memory_floor_says_whether_the_person_set_it_or_it_is_a_quarter_of_the_mac
     let m = vec![MachineView { memory: Some(memory("set")), ..machine("mac", LinkState::Connected) }];
     let page = render(Machines, MachinesProps { m }, BoardPath::home());
     assert_eq!(page.with("data-floor")[0].words(), "Keeps 4.0 GB free (yours); 9.0 GB free now");
+    assert!(page.with("data-waiting").is_empty(), "no line while no start waits");
+}
+
+#[test]
+fn the_machine_says_how_many_starts_wait_for_memory() {
+    let mut facts = memory("derived");
+    facts.waiting = 2.into();
+    let m = vec![MachineView { memory: Some(facts), ..machine("mac", LinkState::Connected) }];
+    let page = render(Machines, MachinesProps { m }, BoardPath::home());
+    assert_eq!(page.with("data-waiting")[0].words(), "2 starts wait for memory");
 }
 
 #[test]

@@ -16,7 +16,10 @@ use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, Install, MachineId, Output, World};
 use tokio::sync::watch;
 
-pub use memory::{ADMITTED_SETTLE, Admission, HEAD_PATIENCE, MemoryAsk, MemoryReading, StartedBy, derived_floor};
+pub use memory::{
+    ADMITTED_SETTLE, Admission, AgentAdmitted, CONVERSATION_START_BYTES, HEAD_PATIENCE, MemoryAsk, MemoryReading, START_FLOOR_BYTES, START_SAMPLE, StartedBy,
+    WAITING_RECHECK, derived_floor, read_memory,
+};
 
 /// One file a machine holds for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,8 +46,7 @@ pub struct Machines {
     install: Install,
     links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>,
     pipes: Mutex<BTreeMap<MachineId, Arc<dyn Pipe>>>,
-    memory: watch::Receiver<Option<MemoryReading>>,
-    line: Mutex<memory::Line>,
+    memory: Arc<memory::Memory>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -56,10 +58,10 @@ fn refused(kind: RefusalKind, why: String) -> Refusal {
 }
 
 impl Machines {
-    /// `links` is the sender of the `Links` every reader gets; `memory` this machine's last reading,
-    /// none while it cannot be read (then no start waits for memory).
-    pub fn new(w: World, install: Install, links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>, memory: watch::Receiver<Option<MemoryReading>>) -> Machines {
-        Machines { w, install, links, pipes: Mutex::new(BTreeMap::new()), memory, line: Mutex::default() }
+    /// `links` is the sender of the `Links` every reader gets; this machine's memory is read through
+    /// `w` (`read_memory`), and while it cannot be read no start waits for memory.
+    pub fn new(w: World, install: Install, links: watch::Sender<BTreeMap<MachineId, Arc<Link>>>) -> Machines {
+        Machines { memory: memory::Memory::new(w.clone()), w, install, links, pipes: Mutex::new(BTreeMap::new()) }
     }
 
     /// Starts `m`'s link over `pipe`, which runs `m`'s work too; a machine already linked keeps its
@@ -152,28 +154,49 @@ impl Machines {
     }
 
     /// Whether a start may go ahead on this machine now; ask again while it waits.
-    pub fn admit(&self, ask: MemoryAsk) -> Admission {
-        let reading = *self.memory.borrow();
-        lock(&self.line).admit(ask, reading, self.w.clock.now())
+    pub async fn admit(&self, ask: MemoryAsk) -> Admission {
+        self.memory.admit(ask).await
     }
 
     /// Takes a start that no longer wants to run out of the line.
     pub fn withdraw(&self, owner: &str, key: &str) {
-        lock(&self.line).withdraw(owner, key);
+        self.memory.withdraw(owner, key);
+    }
+
+    /// An admitted start's work runs, so the machine counts what it holds from now on.
+    pub fn settle(&self, owner: &str, key: &str) {
+        self.memory.settle(owner, key);
+    }
+
+    /// The agent start `key` of `program` waits in the line until memory lets it go, asking what
+    /// that program was seen to hold; `on_waiting` runs once if it has to wait. Dropped while it
+    /// waits, it leaves the line.
+    pub async fn wait(&self, key: &str, program: &str, by: StartedBy, on_waiting: impl FnOnce()) -> AgentAdmitted {
+        self.memory.wait(key, program, by, on_waiting).await
+    }
+
+    /// The agent start `key` goes ahead of every other, as one something waits on: now when it
+    /// waits, else once it joins the line.
+    pub fn ahead(&self, key: &str) {
+        self.memory.ahead(key);
+    }
+
+    /// What an agent start of `program` asks now.
+    pub fn bytes_of(&self, program: &str) -> u64 {
+        self.memory.bytes_of(program)
     }
 
     /// The person's floor, or none for a quarter of the machine's memory.
     /// shortcut: the person's floor lives in memory, so a daemon restart forgets it; keep it in D1's
     /// owner state once a card line names where.
     pub fn set_floor(&self, bytes: Option<u64>) {
-        lock(&self.line).floor = bytes;
+        self.memory.set_floor(bytes);
     }
 
-    /// This machine's memory as last read, the floor in effect, and the line; none while it cannot
+    /// This machine's memory as read now, the floor in effect, and the line; none while it cannot
     /// be read.
-    pub fn memory(&self) -> Option<MemoryFacts> {
-        let reading = (*self.memory.borrow())?;
-        Some(lock(&self.line).facts(reading, self.w.clock.now()))
+    pub async fn memory(&self) -> Option<MemoryFacts> {
+        self.memory.facts().await
     }
 
     fn unit(&self) -> String {

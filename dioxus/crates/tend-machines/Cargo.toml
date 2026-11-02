@@ -12,6 +12,7 @@ tend-link.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -54,6 +54,15 @@ pub fn floor_words(memory: &MemoryFacts) -> String {
     format!("Keeps {} free ({whose}); {} free now", gigabytes(&memory.floor_bytes), gigabytes(&memory.available_bytes))
 }
 
+/// The starts that wait for memory now, in words; none while none waits.
+pub fn waiting_words(memory: &MemoryFacts) -> Option<String> {
+    match memory.waiting.as_u64().unwrap_or_default() {
+        0 => None,
+        1 => Some("1 start waits for memory".to_owned()),
+        n => Some(format!("{n} starts wait for memory")),
+    }
+}
+
 /// The floor the person typed, in GB, as bytes.
 pub fn floor_bytes(typed: &str) -> Result<u64, String> {
     let refused = || "Give the floor in GB, like 4".to_owned();
@@ -105,6 +114,9 @@ fn Machine(machine: MachineView, line: String) -> Element {
             span { "data-link": "", "{line}" }
             if let Some(memory) = memory {
                 p { "data-floor": "", "{floor_words(&memory)}" }
+                if let Some(waiting) = waiting_words(&memory) {
+                    p { "data-waiting": "", "{waiting}" }
+                }
                 form {
                     "data-floor-form": "",
                     onsubmit: move |event| {
