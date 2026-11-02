@@ -548,6 +548,11 @@ reference. The kit's tokens stay (D1).
   built, unless Brian writes it himself later.
 - **Grants:** mint, revoke and calls are not built. A session's tools come from its scarf and its reach
   from owner state; a real need gets a tool on a scarf.
+- **Colours:** colours identify gardens and scarves; how they are handed out does not matter. This retires
+  D4: a garden has a colour of its own.
+- **Tendy sizes:** no fixed meanings. The Home Tendy is the largest, particular Tendies are smaller, and the
+  smallest can sit on things like Settings.
+- **Leaf Tray, free-written views and their lock:** dropped. Chat is a region, never an overlay tray.
 - **Upkeep:** an ordinary garden, and its keeper reaches every machine. No keeper
   role in core.
 - **One-press ask answer, any agent closes a stale ask, merge rules:** follow TS.
