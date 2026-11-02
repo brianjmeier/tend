@@ -147,6 +147,67 @@ pub struct FileWrite {
     pub text: String,
 }
 
+/// A run the daemon's runtime holds now (D3): a call, a rule run or work R2 handed it, by its id,
+/// with what it is and the step it waits on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunLine {
+    pub run: String,
+    pub what: String,
+}
+
+/// The run a verb is about, by the id `runs.list` names it with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunOf {
+    pub run: String,
+}
+
+/// A workflow script (a pure-literal `const meta = {...}` and a body of `agent()`, `parallel`,
+/// `pipeline`, `phase` and `call`) and the arguments it reads as `args` (D33).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowRun {
+    pub source: String,
+    pub args: serde_json::Value,
+}
+
+/// A workflow run as its code and its last pass draw it: the script's phases, a node per
+/// `agent()` call in order, and an edge from each step to one that waited on it (D33).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowShape {
+    pub phases: Vec<WorkflowPhase>,
+    pub nodes: Vec<WorkflowNode>,
+    pub edges: Vec<(u32, u32)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowPhase {
+    pub name: String,
+    pub reached: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkflowNode {
+    pub step: u32,
+    pub scarf: ScarfId,
+    pub state: WorkflowNodeState,
+}
+
+/// Where a step stands: starting its Tendy, started one, answered from the journal with the one
+/// it started before, or refused (or parked) with the answer it had.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum WorkflowNodeState {
+    Starting,
+    Started { session: SessionId },
+    Replayed { session: SessionId },
+    Refused { answer: Answer },
+}
+
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
 /// value always null.
 pub struct SettingsList;
@@ -313,4 +374,23 @@ procedure!(
     /// `sessions.revealed`: the latest file a session's agent revealed to the person on its desk,
     /// null before its first (D29).
     SessionsRevealed, "sessions.revealed", SessionOf, Option<String>
+);
+procedure!(
+    /// `runs.list`: every run this daemon's runtime holds now, calls, rule runs and workflow passes
+    /// alike (D3).
+    RunsList, "runs.list", NoInput, Vec<RunLine>
+);
+procedure!(
+    /// `runs.cancel`: the person cancels a run where it waits; it ends `Gone`, with every call it
+    /// waits on, and a call forwarded to another machine ends there too (D3, D10).
+    RunsCancel, "runs.cancel", RunOf, Done
+);
+procedure!(
+    /// `workflows.run`: the calling session runs a workflow script to its end as its own (D33,
+    /// in D30's isolate); the answer is D33's whole, naming the run.
+    WorkflowsRun, "workflows.run", WorkflowRun, Answer
+);
+procedure!(
+    /// `workflows.view`: a workflow run as its code and its last pass draw it (D33).
+    WorkflowsView, "workflows.view", RunOf, WorkflowShape
 );
