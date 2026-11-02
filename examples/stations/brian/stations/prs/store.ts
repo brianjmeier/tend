@@ -19,7 +19,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
-import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
+import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
@@ -476,6 +476,7 @@ const QUIET_PUSH_WHY = "the worker didn't report; Tend saw the push"
 const quietQuestionOf = (worker: string, n: number, head: Head): string =>
   `${worker} went quiet without reporting on #${n} at ${short(head)}: start a fresh fixer (press Fix), mark nothing owed (answer here), or park it.`
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
+export const PRS_SETTLE: SettleTarget = { station: "prs", keyField: "pr" }
 const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
 
 const stuckPr = (pr: PullRequest): StuckSubject => ({
@@ -1144,7 +1145,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     },
     settle: (pr, report, filed, io) => settleChecked(pr, report, filed, io),
     verify: (pr, uncertain, _io, neverRan) => verifyUncertain(pr, uncertain, neverRan),
-    settleCall: (n, lane) => `actions.prs.settleEffect({ pr: ${n}, lane: '${lane}', outcome: 'never-ran' })`,
+    settleCall: PRS_SETTLE,
     onStuck: stuckToLead(STATION, stuckPr),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
@@ -1544,13 +1545,13 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const verifyManual = async (n: number, id: string, lane: LaneName, neverRan: () => Promise<boolean>): Promise<Verified> => {
     if (handoffClaimsOf(core.memoryOf(n)).some((claim) => manualEffectKey(claim.effectId) === id)) return "unknown"
     if (await neverRan()) return "absent"
-    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub. Settle it with actions.prs.settleEffect({ pr: ${n}, lane: '${lane}', outcome: 'never-ran' }) or the Settle press on its row.`)
+    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub. ${settleWordsOf(PRS_SETTLE, n, lane)}`)
   }
   const verifyReport = async (n: number, id: string, claim: Uncertain<LaneName>["effect"], neverRan: () => Promise<boolean>): Promise<Verified> => {
     const session = core.memoryOf(n).sessions[claim.lane]
     const pending = session === undefined || claim.kind !== "report" || session.id !== claim.sessionId ? null : await io.reports.peek?.(session)
     if (pending?.id === id || await neverRan()) return "absent"
-    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled. Settle it with actions.prs.settleEffect({ pr: ${n}, lane: '${claim.lane}', outcome: 'never-ran' }) or the Settle press on its row.`)
+    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled. ${settleWordsOf(PRS_SETTLE, n, claim.lane)}`)
   }
   const verifyUncertain = async (pr: PullRequest, uncertain: Uncertain<LaneName>, neverRan: () => Promise<boolean>): Promise<Verified> => {
     const n = pr.gh.number

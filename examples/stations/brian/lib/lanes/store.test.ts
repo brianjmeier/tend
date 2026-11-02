@@ -6,6 +6,8 @@ import { emptyMemory, hasGivenUp, type Memory, type Outcome, type Session } from
 import { rule } from "../rules-engine/rules"
 import { CannotRetry, makeLaneStore, Resting, seededRefusal, SettlementNotApplied, type Effect, type Verified } from "./store"
 import { UNWATCHED } from "../tick-watch"
+import { validateActionInput } from "../../../../../packages/tend/src/action-schema"
+import { settleCallsIn } from "../../testing/settle-call"
 
 type Name = "fix" | "cleanup"
 type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationFails" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
@@ -157,7 +159,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     io, source, lanes: identityLane ? [lane, identity] : [lane], switches: ["working"] as const,
     state: { name: "test", version: 5, keyOf: String },
     ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },
-    settleCall: (key, lane) => `actions.test.settleEffect({ id: '${key}', lane: '${lane}', outcome: 'never-ran' })`,
+    settleCall: { station: "test", keyField: "id" },
     settle: async (subject, report, filed): Promise<Outcome<null, Name>> => {
       settling?.()
       settling = null
@@ -2295,7 +2297,17 @@ describe("a cut-off write is settled by Tend when it can tell, and by the person
     const setup = fixture()
     const { store, key } = await interrupted(setup)
     setup.now(100 + 12 * 60_000)
-    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow(`one's last fix write was cut off and Tend can't tell whether it ran (claim ${key}, 12 min old). Settle it with actions.test.settleEffect({ id: 'one', lane: 'fix', outcome: 'never-ran' }) or the Settle press on its row.`)
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow(`one's last fix write was cut off and Tend can't tell whether it ran (claim ${key}, 12 min old). Settle it with actions.test.settleEffect({ id: 'one', lane: 'fix', outcome: 'never-ran', reason: '<what you checked>' }) or the Settle press on its row.`)
+  })
+
+  test("the refusal's settle call can be made as written", async () => {
+    const setup = fixture()
+    const { store } = await interrupted(setup)
+    const refusal = await store.perform("one", "fix", setup.lane.work).then(() => "", (error: Error) => error.message)
+    const input = { id: { type: "string" }, lane: { type: "string" }, outcome: { type: "string", enum: ["never-ran", "ran"] }, reason: { type: "string" } } as const
+    const calls = settleCallsIn(refusal)
+    expect(calls.map(({ station }) => station)).toEqual(["test"])
+    expect(validateActionInput(input, calls[0]!.input)).toEqual({ id: "one", lane: "fix", outcome: "never-ran", reason: "<what you checked>" })
   })
 
   test("never-ran drops the claim and lets the lane start again; the settler and reason are recorded", async () => {
@@ -2354,6 +2366,6 @@ describe("a cut-off write is settled by Tend when it can tell, and by the person
     await store.tick()
     await store.tick()
     expect(setup.handedOn()).toHaveLength(1)
-    expect(setup.handedOn()[0]).toContain("actions.test.settleEffect({ id: 'one', lane: 'fix', outcome: 'never-ran' })")
+    expect(setup.handedOn()[0]).toContain("actions.test.settleEffect({ id: 'one', lane: 'fix', outcome: 'never-ran', reason: '<what you checked>' })")
   })
 })

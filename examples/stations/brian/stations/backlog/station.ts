@@ -5,7 +5,7 @@ import { dirname, join } from "node:path"
 import { isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, inspectInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, settleEffectInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
-import type { SettleOutcome } from "./lib/lanes/store"
+import { settleEffectCall, type SettleOutcome } from "./lib/lanes/store"
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -61,7 +61,7 @@ import { isLivePeer, leadLivesFile, leadsHeld, PROJECT_LEAD_ACTION, projectLeadA
 import { createStatusPages, projectStatusOf, statusPageOf, type StatusQuestion } from "./project-status"
 import { linearSource } from "./sources/linear"
 import { backfillFollowups, backfillWorldOf } from "./backfill-followups"
-import { FILED_AFTER_GIVE_UP, makeStore, type Store } from "./store"
+import { BACKLOG_SETTLE, FILED_AFTER_GIVE_UP, makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
 import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET_NOTE, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
@@ -718,7 +718,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.start(input.id, saidOf(input.instruction ?? null, speakerOf(ctx.caller)))),
       },
       settleEffect: {
-        description: "Settle a write on this ticket that was cut off before Tend recorded whether it ran. never-ran lets the lane start again; ran accepts it and does not run it again. Example: actions.backlog.settleEffect({ id: 'THE-4335', lane: 'start', outcome: 'never-ran', reason: 'the status never changed in Linear' }).",
+        description: `Settle a write on this ticket that was cut off before Tend recorded whether it ran. never-ran lets the lane start again; ran accepts it and does not run it again. Example: ${settleEffectCall(BACKLOG_SETTLE, "THE-4335", "start", "the status never changed in Linear")}.`,
         input: settleEffectInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof settleEffectInput>>((standing, input, ctx) => standing.actions.settleEffect(input.id, input.lane, { outcome: input.outcome as SettleOutcome, by: ctx.caller.kind === "agent" ? `${ctx.caller.callsign} on Brian's word` : "Brian", reason: input.reason })),
       },

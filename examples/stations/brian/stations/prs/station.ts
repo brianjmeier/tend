@@ -47,7 +47,7 @@ import { pageInput, readSession, speakable, type Hand, type HandKind } from "./l
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
 import { askerOfLead } from "./lead-asker";
-import { makeStore, type Sender, type Store } from "./store";
+import { makeStore, PRS_SETTLE, type Sender, type Store } from "./store";
 import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
@@ -60,7 +60,7 @@ import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { rulesHoldOf } from "./leases";
 import { RULE_KINDS, type ProofKind } from "./lib/merge-rules";
 import { writeActionsOf } from "./write-actions";
-import { SETTLE_OUTCOMES, type SettleOutcome } from "./lib/lanes/store";
+import { SETTLE_OUTCOMES, settleEffectCall, type SettleOutcome } from "./lib/lanes/store";
 import { repliesAs } from "./reply-outcome";
 import { progressInput, REVIEW_STEPS } from "./run-comment";
 
@@ -670,7 +670,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					handed<InferActionInput<typeof reassignLeaseInput>>(asHand, (standing, pressed, hand) => standing.leases.reassign(pressed.pr, actorOf(ctx.caller, hand), pressed.to))(tend, input, ctx),
 			},
 			settleEffect: {
-				description: "Settle a write on this pull request that was cut off before Tend recorded whether it ran, such as a worker start lost to a crash. never-ran lets the lane start again; ran accepts it and does not run it again. Brian's press; a lead makes it only on his word. Example: actions.prs.settleEffect({ pr: 3902, lane: 'fix', outcome: 'never-ran', reason: 'the start crashed before a session existed' }).",
+				description: `Settle a write on this pull request that was cut off before Tend recorded whether it ran, such as a worker start lost to a crash. never-ran lets the lane start again; ran accepts it and does not run it again. Brian's press; a lead makes it only on his word. Example: ${settleEffectCall(PRS_SETTLE, 3902, "fix", "the start crashed before a session existed")}.`,
 				input: settleEffectInput, access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof settleEffectInput>, ctx: ActionProps) =>
 					handed<InferActionInput<typeof settleEffectInput>>(asHand, (standing, pressed, hand) => {

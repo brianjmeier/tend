@@ -4,6 +4,8 @@ import { PR_SESSION_ACTIONS } from "./lib/worker-capabilities"
 import station from "./tend.station"
 import { WRITE_ACTIONS } from "./writes"
 import { LEAD_ACTIONS } from "./lead"
+import { settleCallsIn } from "../../testing/settle-call"
+import { validateActionInput } from "../../../../../packages/tend/src/action-schema"
 
 test("every pull request read is offered to every session", () => {
   for (const name of ["find", "view", "diff", "checkLogs"]) {
@@ -34,4 +36,11 @@ test("settling a cut-off write is Brian's press, which only the lead may make on
   expect<readonly string[]>(LEAD_ACTIONS).toContain("settleEffect")
   expect<readonly string[]>(PR_SESSION_ACTIONS).not.toContain("settleEffect")
   expect(Object.keys(action.input ?? {}).sort()).toEqual(["lane", "outcome", "pr", "reason"])
+})
+
+test("the settleEffect description's example can be called as written", () => {
+  const action = station.actions!.settleEffect!
+  const calls = settleCallsIn(action.description ?? "")
+  expect(calls.map(({ station }) => station)).toEqual(["prs"])
+  expect(validateActionInput(action.input ?? {}, calls[0]!.input)).toEqual(calls[0]!.input)
 })

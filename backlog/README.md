@@ -471,6 +471,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-316 — Safety reads Brian's words again when the conversation moves under it, so "yes, request him and Alan" counts](upkeep/issues/316-safety-rereads-a-moving-conversation-and-names-reviewers.md) | bug | done |
 | [UPK-317 — A Claude Code conversation keeps working when Tend moves it to another account on the same machine](upkeep/issues/317-a-claude-code-conversation-resumes-on-another-account.md) | bug | done |
 | [UPK-318 — An uncertain station write can be settled by the person or a lead, and the refusal says how](upkeep/issues/318-a-cut-off-station-write-can-be-settled.md) | bug | done |
+| [UPK-319 — The settleEffect example in the cut-off-write refusal includes reason, so it can be called as written](upkeep/issues/319-the-settle-example-can-be-called-as-written.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

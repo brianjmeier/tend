@@ -1,5 +1,7 @@
 import { asksPath, asksRecord } from "./lib/asks-record"
 import { stationIoFixture } from "../../testing/station-io";
+import { settleCallsIn } from "../../testing/settle-call"
+import { validateActionInput } from "../../../../../packages/tend/src/action-schema"
 
 import { afterEach, expect, test } from "bun:test"
 import { DUE_DATES } from "./due-dates"
@@ -285,6 +287,13 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
   expect(f.station.machine.transport).toBe("ssh")
+})
+
+test("the settleEffect description's example can be called as written", async () => {
+  const action = (await fixture()).station.actions!.settleEffect!
+  const calls = settleCallsIn(action.description ?? "")
+  expect(calls.map(({ station }) => station)).toEqual(["backlog"])
+  expect(validateActionInput(action.input ?? {}, calls[0]!.input)).toEqual(calls[0]!.input)
 })
 
 test("the Backlog lead opens once beside the page in Backlog's checkout, wears only its own ref, and is granted only Backlog's reads", async () => {

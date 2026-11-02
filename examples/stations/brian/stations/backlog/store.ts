@@ -6,7 +6,7 @@ import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lane
 import { quietly } from "./lib/errors"
 import { givenUpAt, hasLaneGivenUp, isUnresolvedEffect, manualEffectId, NOTHING_CHANGED, sessionsOf, untroubled, without, type Failure } from "./lib/lanes/memory"
 import { stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
-import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Settling, type Source } from "./lib/lanes/store"
+import { makeLaneStore, UNCERTAIN_WORD, type SettleTarget, type Acting, type Effect, type Settling, type Source } from "./lib/lanes/store"
 import { UNWATCHED } from "./lib/tick-watch"
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
@@ -19,6 +19,8 @@ import type { Builds, BuildSetter } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
 import type { FiledAsTickets } from "./filed-as"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
+
+export const BACKLOG_SETTLE: SettleTarget = { station: "backlog", keyField: "id" }
 
 const fingerprintOf = (subjects: Subject[]) =>
   subjects.map((s) => `${s.ticket.id}@${stampOf(s)}:${s.ticket.status}:${s.ticket.priority}:${s.ticket.parent}:${s.ticket.blockedBy.join("+")}`).join(" ")
@@ -158,7 +160,7 @@ export const makeStore = (outer: Io) => {
   const core = makeLaneStore<Ticket, Subject, Kept, LaneName, SwitchName, string, Report, Io>({
     io: stamped, source, lanes, switches: SWITCHES, state: STATE,
     ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) },
-    settleCall: (id, lane) => `actions.backlog.settleEffect({ id: '${id}', lane: '${lane}', outcome: 'never-ran' })`,
+    settleCall: BACKLOG_SETTLE,
     settle, handoff: fresh(), pace: { afterAct: "read" }, watch: UNWATCHED,
     accounting: {
       kind: "obligations",

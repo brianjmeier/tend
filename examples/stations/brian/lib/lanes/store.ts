@@ -102,6 +102,14 @@ export type Settled<T> = { kind: "verified"; result: T } | { kind: "absent"; why
 export type Verified = "absent" | "unknown"
 export type Uncertain<L extends string> = { id: string; effect: UncertainClaim<L> }
 
+export type SettleTarget = { station: string; keyField: string }
+export const SETTLE_REASON_ASKED = "<what you checked>"
+const literalOf = (value: Key): string => typeof value === "number" ? String(value) : `'${value}'`
+export const settleEffectCall = (target: SettleTarget, key: Key, lane: string, reason: string): string =>
+  `actions.${target.station}.settleEffect({ ${target.keyField}: ${literalOf(key)}, lane: '${lane}', outcome: 'never-ran', reason: '${reason}' })`
+export const settleWordsOf = (target: SettleTarget, key: Key, lane: string): string =>
+  `Settle it with ${settleEffectCall(target, key, lane, SETTLE_REASON_ASKED)} or the Settle press on its row.`
+
 export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string> = {
   io: Io | ((acting: Acting<K>) => Io)
   source: Source<F, S, D, L, K, C>
@@ -117,7 +125,7 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L, C>, io: Io) => Promise<void>
   afterSettle?: (key: K, lane: L, outcome: Outcome<D, L, C>) => Promise<void>
   verify?: (subject: S, uncertain: Uncertain<L>, io: Io, neverRan: () => Promise<boolean>) => Promise<Verified>
-  settleCall: (key: K, lane: L) => string
+  settleCall: SettleTarget
   onStuck?: (subject: S | null, trouble: Trouble<L>, io: Io) => Promise<void>
   keepsConversations?: boolean
   watch: PassWatch
@@ -184,7 +192,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const activeReportSettlements = new Set<string>()
   const unresolvedEffect = (memory: Memory<D, L, C>): string | null => Object.entries(memory.uncertainEffects).find(([id, effect]) =>
     isUnresolvedEffect(effect) && !(effect.kind === "report" && effect.status === "committed" && activeReportSettlements.has(id)))?.[0] ?? null
-  const settleWords = (key: K, lane: L) => `Settle it with ${spec.settleCall(key, lane)} or the Settle press on its row.`
+  const settleWords = (key: K, lane: L) => settleWordsOf(spec.settleCall, key, lane)
   const refusalOf = (key: K, memory: Memory<D, L, C>, envelopeId: string): string => {
     const claim = memory.uncertainEffects[envelopeId]
     if (claim === undefined) return `${source.label(key)} has a cut-off write Tend can't find (claim ${envelopeId}).`

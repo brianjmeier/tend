@@ -236,7 +236,7 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   `settleEffect(key, lane, {outcome: never-ran · ran, by, reason})` retracts
   or retries it (`never-ran`) or accepts it without running it again (`ran`),
   and warns who settled it and why. Every refusal it causes names the
-  station's `settleCall` and the Settle press on the row, with the claim id
+  call `settleEffectCall` builds from the station's `settleCall` target, `reason` included, and the Settle press on the row, with the claim id
   and its age (`claimedAt`; a claim from an older file reads as from before
   Tend kept claim times). A report claim left `processing` or `committed`
   for over 30 minutes with no session holding it becomes `effect` trouble at

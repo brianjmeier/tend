@@ -85,7 +85,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean }) => 
     lanes: [lane], switches: ["working"] as const,
     state: { name: "test", version: 1, keyOf: String },
     ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },
-    settleCall: (key, lane) => `actions.test.settleEffect({ id: '${key}', lane: '${lane}', outcome: 'never-ran' })`,
+    settleCall: { station: "test", keyField: "id" },
     settle: async () => { throw new Error("no reports here") },
     accounting,
     conditions: { isMet: async () => false },
