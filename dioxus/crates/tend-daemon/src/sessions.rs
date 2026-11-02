@@ -144,15 +144,15 @@ impl Sessions {
     /// hand, whose first words are `brief`.
     pub(crate) async fn start(&self, caller: &Caller, scarf: ScarfId, brief: Brief) -> Answer {
         let words = brief.text.clone();
-        let spec = SpawnSpec {
-            scarf,
-            garden: caller.garden.clone(),
-            by: caller.who.clone(),
-            program: Some(self.program.name()),
-            credential: None,
-            brief: Some(brief),
-        };
         let started = async {
+            let spec = SpawnSpec {
+                scarf: self.scarf(scarf.as_str())?,
+                garden: caller.garden.clone(),
+                by: caller.who.clone(),
+                program: Some(self.program.name()),
+                credential: None,
+                brief: Some(brief),
+            };
             let id = self.records.spawn(spec).await.map_err(refusal)?;
             let turns = self.open(&id, None, None, Vec::new()).await?;
             prompted(turns.deliver(Delivery { words, from: caller.who.clone(), when: When::Queue }).await)?;
@@ -509,6 +509,21 @@ mod tests {
         assert!(sessions.records.ended(&SessionRef::from(&id)), "D11 does not hold the session as ended");
         let again = sessions.end(&person(), &id, "again".to_owned()).await;
         assert!(matches!(&again, Answer::Refused(Refusal { kind: RefusalKind::Gone, .. })), "ending it twice: {again:?}");
+    }
+
+    #[tokio::test]
+    async fn a_start_in_a_scarf_no_agent_can_wear_is_refused_and_launches_nothing() {
+        let (sessions, program) = spawning().await;
+        let parent = spawned(&sessions, on("builder", None)).await;
+        let caller = Caller { who: Hand::Session(parent), ..person() };
+
+        let code_only = sessions.start(&caller, ScarfId::from_static(tracer::GATE), Brief::new("Judge.")).await;
+        let nowhere = sessions.start(&caller, ScarfId::from_static("nowhere"), Brief::new("Wander.")).await;
+
+        for started in [&code_only, &nowhere] {
+            assert!(matches!(started, Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. })), "{started:?}");
+        }
+        assert_eq!(program.launches().len(), 1, "a refused start launched its program");
     }
 
     #[tokio::test]

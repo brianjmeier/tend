@@ -1220,6 +1220,9 @@ D5's
 R2's
 `a_session_wears_its_stations_scarf_a_move_changes_what_it_calls_as_and_no_session_wears_a_scarf_not_compiled_in`.
 Cards: D5 and D11 name `person_lines` and `wear`; R2's names the station's scarf and the move.
+A `Verb::Start` takes the same check as a spawn and a move: a scarf not compiled in, or code-only,
+is refused `Invalid` and launches nothing (test first:
+`a_start_in_a_scarf_no_agent_can_wear_is_refused_and_launches_nothing`).
 
 **C9.** `WIRED` gains D6, D11 and D15. `tools_follow_a_move` is armed and passes; `tracer` spawns on
 the tracer's station; `MOVED_TO` is the tracer's station; the `tools` and `call` steps call as the
