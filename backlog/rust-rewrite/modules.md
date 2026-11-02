@@ -639,6 +639,7 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
           pub async fn end(&self, session: &SessionId, why: String) -> Answer;   // ends a session the caller started, saying why (D11 ends it; S17 retires the reviewer it started for a session gone from the roster): the hand that started it alone ends it, any other is refused `Denied`, and one that has ended already is `Gone`
           pub async fn ask(&self, ask: Ask) -> Answer;   // its asker's own: `ask.from` is the caller, a session or a code Tendy, and any other is refused `Denied` (KI-5), so no hand asks for another and the person, Tend and another machine ask nothing
           pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
+          pub async fn close(&self, ask: &AskId, why: String, answered_elsewhere: Option<String>) -> Answer;   // the caller's own, as withdraw; another session's that went stale or was answered elsewhere, through D27's `close` (4ecaf956b)
           pub async fn mail(&self, to: SessionId, body: String) -> Answer;   // to a session in any garden, waking it if it rests (D26 delivers); mail names only a session, and one that has ended is refused `Gone`, one no session holds `Unknown`, naming the closest (KI-A)
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> Result<T, Refusal>;   // the person's choice, else the declared default; a choice that does not decode as T is refused `Invalid`; an undeclared id or a default of another type panics (a bug its Garden tests meet)
           pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
@@ -1816,17 +1817,17 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 
 #### D27 `asks` · core · M · wave 3
 
-Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
+Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, close, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
 
 ```rust
-pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
+pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer; pub fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
 ```
 
 - `crates/tend-asks` · depends on D11, D5, D10
 - Owner: K6 · reviewed by K3, K7, K9, K11
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; `FakePipe` links; manual clock.
 - Ports: `C:473-602`, `D/sessions/session-asks.ts:42`, `sign-in-asks.ts:37`, `open-asks.ts`, `packages/protocol/src/open-asks-wire.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, dec-answer-by, dec-undo
-- Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
+- Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); another session closes a session's ask that went stale or was answered elsewhere (`close`, the agent's `messages.withdraw` with `answeredElsewhere`), settled with the closer and why, its asker told who closed it and why or handed the answer given elsewhere, and a code Tendy's ask closes only through it or the person (4ecaf956b, UPK-288); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
 - Must keep: The person's words to a session that holds open asks it raised carry one Tend line naming each by id and first question, with how to withdraw one the words answer (3ca18c192).
 - Must keep: An ask field with a display cap (an option's label, its consequence) is clipped at a character boundary by its constructor, the full text kept in the option's `whole` (C2); a capped field never refuses the ask (reports 100, 101).
 - Must keep: only the hand that answered takes its answer back: an answer keeps the hand that gave it, and `undo` refuses any other hand `Denied`, here or forwarded from another machine.
@@ -2203,10 +2204,10 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 
 #### T15 `messages` · tool · S · wave 2
 
-An agent's own mail and asks, which every agent scarf picks and no code-only scarf does: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person, `messages.withdraw` closes the caller's own ask, saying why. Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
+An agent's own mail and asks, which every agent scarf picks and no code-only scarf does: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person, `messages.withdraw` closes an ask, saying why: the caller's own, or another session's that went stale or was answered elsewhere (`answeredElsewhere` then reaches its asker as the answer, through `Cx::close`). Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, body }, messages.ask { context, questions, wait }, messages.withdraw { ask, why }
+pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, body }, messages.ask { context, questions, wait }, messages.withdraw { ask, why, answeredElsewhere? }
 ```
 
 - `tools/messages` · depends on C5

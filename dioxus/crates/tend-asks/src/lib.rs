@@ -2,7 +2,10 @@
 //! The person answers, or a Tendy answers for them, stamped with who did; the answer waits `UNDO`
 //! so it can be taken back, then goes to its asker once: into a session's conversation through D5,
 //! or to a code Tendy's rules. Only the asker withdraws its
-//! ask, saying why, and a withdrawn ask tells no one. An answered or withdrawn ask stays so. An ask whose asker has ended is open no
+//! ask, saying why, and a withdrawn ask tells no one. Another session may close a session's ask that
+//! went stale or was answered elsewhere (`close`), saying why: it settles with the closer and why,
+//! and the asker hears it, with the answer given elsewhere as its answer (4ecaf956b). A code Tendy's
+//! ask closes only through it or the person. An answered, withdrawn or closed ask stays so. An ask whose asker has ended is open no
 //! more, and an answer to it is refused naming that asker (KI-26). `answer_by` only informs. Open
 //! asks come from this machine and from every linked machine, each machine's fault beside the
 //! others' asks.
@@ -57,6 +60,11 @@ enum State {
         sent: bool,
     },
     Withdrawn {
+        why: String,
+    },
+    /// Closed by a session other than its asker, saying why.
+    Closed {
+        by: SessionId,
         why: String,
     },
 }
@@ -182,6 +190,41 @@ impl Asks {
         Answer::Done(Done::new("withdrawn", id.as_str()))
     }
 
+    /// Closes the open ask `id` as `by`: its asker's own withdraws it as `withdraw` does; another
+    /// session closes a session's ask that went stale or was answered elsewhere, saying why, and its
+    /// asker hears who closed it and why, or `answered_elsewhere` as its answer. A code Tendy's ask
+    /// closes only through it or the person, and only a session closes another's: anything else is
+    /// refused `Denied`.
+    pub fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer {
+        let mut asks = lock(&self.inner.asks);
+        let kept = match settled(&mut asks, id) {
+            Ok(kept) => kept,
+            Err(answer) => return answer,
+        };
+        if Asker::of(by).as_ref() == Some(&kept.ask.from) {
+            drop(asks);
+            return self.withdraw(id, why, by);
+        }
+        let (Hand::Session(closer), Asker::Session(asker)) = (by, &kept.ask.from) else {
+            return refused(RefusalKind::Denied, format!("{id} closes only through its asker or the person"));
+        };
+        if why.trim().is_empty() {
+            return refused(RefusalKind::Invalid, format!("say why {id} is closed"));
+        }
+        let elsewhere = answered_elsewhere.map(|words| words.trim().to_owned()).filter(|words| !words.is_empty());
+        let words = self.inner.closed_words(&kept.ask, closer, &why, elsewhere.as_deref());
+        kept.state = State::Closed { by: closer.clone(), why };
+        let (inner, asker) = (self.inner.clone(), asker.clone());
+        drop(asks);
+        tokio::spawn(async move {
+            let told = inner.conversations.deliver(&asker, Delivery { words, from: Hand::Tend, when: When::Queue }).await;
+            if let Err(refusal) | Ok(Delivered::Refused(refusal)) = told {
+                tracing::warn!(session = %asker, why = %refusal.why, "a closed ask's asker did not hear it");
+            }
+        });
+        Answer::Done(Done::new("closed", id.as_str()))
+    }
+
     /// Takes the answer back while Undo lasts, as `by`, the hand that gave it; the ask is open
     /// again. Any other hand is refused `Denied`.
     pub fn undo(&self, id: &AskId, by: &Hand) -> Answer {
@@ -199,6 +242,7 @@ impl Asks {
                 State::Answered { .. } => refused(RefusalKind::Gone, format!("the answer to {id} has gone to its asker; it stands")),
                 State::Open => refused(RefusalKind::Gone, format!("{id} has no answer to take back")),
                 State::Withdrawn { why } => refused(RefusalKind::Gone, format!("{id} was withdrawn by its asker: {why}")),
+                State::Closed { by, why } => refused(RefusalKind::Gone, format!("{id} was closed by {by}: {why}")),
             },
             None => refused(RefusalKind::Unknown { closest: closest(id.as_str(), asks.keys().map(AskId::as_str)) }, format!("no ask {id} was raised")),
         }
@@ -263,6 +307,7 @@ fn settled<'a>(asks: &'a mut BTreeMap<AskId, Kept>, id: &AskId) -> Result<&'a mu
         State::Open => Ok(kept),
         State::Answered { .. } => Err(refused(RefusalKind::Gone, format!("{id} is already answered"))),
         State::Withdrawn { why } => Err(refused(RefusalKind::Gone, format!("{id} was withdrawn by its asker: {why}"))),
+        State::Closed { by, why } => Err(refused(RefusalKind::Gone, format!("{id} was closed by {by}: {why}"))),
     }
 }
 
@@ -327,6 +372,21 @@ impl Inner {
                 }
             }
         }
+    }
+
+    /// The closed ask as its asking session reads it: the answer given elsewhere, or who closed it and why.
+    fn closed_words(&self, ask: &Ask, closer: &SessionId, why: &str, elsewhere: Option<&str>) -> String {
+        let who = self.sessions.get(closer).map_or_else(|| closer.to_string(), |entry| format!("{} ({closer})", entry.callsign));
+        let Some(answer) = elsewhere else {
+            return format!("Your ask {}, raised while {}, was closed by {who}: {why}", ask.id, ask.context);
+        };
+        let mut lines = vec![format!("Answer to your ask {}, raised while {}:", ask.id, ask.context)];
+        lines.extend(ask.questions.iter().enumerate().map(|(n, q)| format!("{}. {} → {answer}", n + 1, q.question)));
+        if let Wait::Assumption(assumed) = &ask.wait {
+            lines.push(format!("You went on assuming: {assumed}. Check the work that relied on it."));
+        }
+        lines.push(format!("Answered elsewhere; {who} passed it on."));
+        lines.join("\n")
     }
 
     /// The answer as its asking session reads it.

@@ -316,6 +316,7 @@ pub enum Verb {
     End { session: SessionId, why: String },
     Ask(Ask),
     Withdraw { ask: AskId, why: String },
+    Close { ask: AskId, why: String, answered_elsewhere: Option<String> },
     Mail { to: SessionId, body: String },
     Draw { region: RegionId, view: View },
     Monitor(MonitorSpec),

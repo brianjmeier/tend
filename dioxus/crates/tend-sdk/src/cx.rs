@@ -60,6 +60,11 @@ pub trait Host: Send + Sync {
     fn end<'a>(&'a self, cx: &'a Cx, session: &'a SessionId, why: String) -> BoxFuture<'a, Answer>;
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer>;
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer>;
+    /// Closes `ask` as `Cx::close` says; a host that closes no other's ask withdraws the caller's own.
+    fn close<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String, answered_elsewhere: Option<String>) -> BoxFuture<'a, Answer> {
+        let _ = answered_elsewhere;
+        self.withdraw(cx, ask, why)
+    }
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer>;
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
@@ -226,6 +231,14 @@ impl Cx {
     /// another raised is refused `Denied`; one already answered or withdrawn, `Gone`.
     pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer {
         self.act(|host| host.withdraw(self, ask, why)).await
+    }
+
+    /// Closes an open ask, saying why: this caller's own, as `withdraw` does, or another session's
+    /// that went stale or was answered elsewhere, its asker then told who closed it and why, or
+    /// handed `answered_elsewhere` as its answer (4ecaf956b). A code Tendy's ask closes only through
+    /// it or the person.
+    pub async fn close(&self, ask: &AskId, why: String, answered_elsewhere: Option<String>) -> Answer {
+        self.act(|host| host.close(self, ask, why, answered_elsewhere)).await
     }
 
     /// Mails `body` to the session `to`, in any garden, waking it if it rests. Mail names only a

@@ -250,6 +250,10 @@ impl Host for RunHost {
         self.hand_on(cx, format!("withdrawing {ask}"), Verb::Withdraw { ask: ask.clone(), why })
     }
 
+    fn close<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String, answered_elsewhere: Option<String>) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("closing {ask}"), Verb::Close { ask: ask.clone(), why, answered_elsewhere })
+    }
+
     fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, format!("mailing {to}"), Verb::Mail { to, body })
     }

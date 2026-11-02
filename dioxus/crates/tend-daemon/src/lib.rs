@@ -1343,9 +1343,9 @@ impl ComposedVerbs {
         self.tendies.get().and_then(Weak::upgrade)
     }
 
-    /// Withdraws the caller's `ask` through D27; a code Tendy's then no longer waits on it (D24).
-    fn withdraw(&self, caller: &Caller, ask: &tend_sdk::AskId, why: String) -> Answer {
-        let withdrawn = self.asks.withdraw(ask, why, &caller.who);
+    /// D27's answer to the caller's withdrawal or close of `ask`; a code Tendy's own ask settled so
+    /// no longer waits on it (D24).
+    fn settled(&self, caller: &Caller, ask: &tend_sdk::AskId, withdrawn: Answer) -> Answer {
         if let (Answer::Done(_), Hand::Tendy(tendy), Some(tendies)) = (&withdrawn, &caller.who, self.tendies()) {
             tendies.withdrawn(tendy, ask);
         }
@@ -1380,7 +1380,10 @@ impl Verbs for ComposedVerbs {
         match verb {
             Verb::Mail { to, body } => self.mail(caller, to, body).boxed(),
             Verb::Ask(ask) => futures::future::ready(self.ask(caller, ask)).boxed(),
-            Verb::Withdraw { ask, why } => futures::future::ready(self.withdraw(caller, &ask, why)).boxed(),
+            Verb::Withdraw { ask, why } => futures::future::ready(self.settled(caller, &ask, self.asks.withdraw(&ask, why, &caller.who))).boxed(),
+            Verb::Close { ask, why, answered_elsewhere } => {
+                futures::future::ready(self.settled(caller, &ask, self.asks.close(&ask, why, answered_elsewhere, &caller.who))).boxed()
+            }
             Verb::Monitor(m) => self.monitor(caller, m).boxed(),
             Verb::Unmonitor { monitor } => futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
             Verb::Start { scarf, brief, once } => self.sessions.start(caller, scarf, brief, once).boxed(),
@@ -1809,6 +1812,28 @@ mod tests {
         assert_eq!(refused_as(&theirs), Some(&RefusalKind::Denied), "another hand withdrew the ask: {theirs:?}");
         assert!(matches!(withdrawn, Answer::Done(_)), "its asker could not withdraw it: {withdrawn:?}");
         assert!(r2.verbs.asks.here().is_empty(), "a withdrawn ask is still open");
+    }
+
+    // traces: D27 keep "another session closes a session's ask that went stale or was answered elsewhere"
+    #[tokio::test]
+    async fn another_session_closes_a_sessions_stale_ask_through_d27_and_a_code_tendy_closes_only_its_own() {
+        let r2 = Composed::new().await;
+        let asker = r2.spawn("asker").await;
+        let closer = r2.spawn("closer").await;
+        let (mine, theirs) = (r2.caller(Hand::Session(asker.clone())), r2.caller(Hand::Session(closer)));
+        r2.verbs.act(&mine, Verb::Ask(r2.ask("ask-refunds", &asker))).await;
+        let id = r2.verbs.asks.here()[0].id.clone();
+        let tendy = r2.caller(Hand::Tendy(tend_sdk::TendyId::parse("pantry").unwrap()));
+        let close = |why: &str| Verb::Close { ask: id.clone(), why: why.to_owned(), answered_elsewhere: Some("Nightly".to_owned()) };
+
+        let by_tendy = r2.verbs.act(&tendy, close("stale")).await;
+        let withdrawn = r2.verbs.act(&theirs, Verb::Withdraw { ask: id.clone(), why: "stale".to_owned() }).await;
+        let closed = r2.verbs.act(&theirs, close("the person said nightly in chat")).await;
+
+        assert_eq!(refused_as(&by_tendy), Some(&RefusalKind::Denied), "a code Tendy closed a session's ask: {by_tendy:?}");
+        assert_eq!(refused_as(&withdrawn), Some(&RefusalKind::Denied), "withdraw stays the asker's own: {withdrawn:?}");
+        assert!(matches!(closed, Answer::Done(_)), "another session could not close a stale ask: {closed:?}");
+        assert!(r2.verbs.asks.here().is_empty(), "a closed ask is still open");
     }
 
     // traces: D27 keep "the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held"

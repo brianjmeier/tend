@@ -208,6 +208,7 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_added_and_remo
                 cx.end(&id("s-3"), "It wrote it down.".to_owned()).await,
                 cx.ask(ask(cx)).await,
                 cx.withdraw(&id("ask-1"), "The hour passed.".to_owned()).await,
+                cx.close(&id("ask-2"), "The person said nightly in chat.".to_owned(), Some("Nightly".to_owned())).await,
                 cx.mail(id("s-2"), "The notes are in.".to_owned()).await,
                 cx.draw(id("summary"), heading()).await,
                 cx.monitor(monitor()).await,
@@ -222,7 +223,7 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_added_and_remo
 
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("acts"), json!({})));
 
-    assert_eq!(answer, done("answers", json!(10)), "a verb's answer did not come back as the verbs gave it");
+    assert_eq!(answer, done("answers", json!(11)), "a verb's answer did not come back as the verbs gave it");
     let verbs = [
         Verb::HandOff { garden: id("shop"), to: id("reviewer"), work: work() },
         Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down."), once: None },
@@ -230,6 +231,7 @@ fn hand_offs_starts_ends_asks_withdrawals_mail_draws_and_monitors_added_and_remo
         Verb::End { session: id("s-3"), why: "It wrote it down.".to_owned() },
         Verb::Ask(ask(&bed.runtime.cx(caller("s-1", "builder")))),
         Verb::Withdraw { ask: id("ask-1"), why: "The hour passed.".to_owned() },
+        Verb::Close { ask: id("ask-2"), why: "The person said nightly in chat.".to_owned(), answered_elsewhere: Some("Nightly".to_owned()) },
         Verb::Mail { to: id("s-2"), body: "The notes are in.".to_owned() },
         Verb::Draw { region: id("summary"), view: heading() },
         Verb::Monitor(monitor()),

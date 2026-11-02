@@ -19,8 +19,8 @@ use tend_sdk::world::{Clock, FakeWorld, MachineId};
 use tend_sdk::{RosterEntry, SessionLookup};
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{
-    Answer, Answered, AnsweredBy, Ask, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId,
-    Wait, WorkState,
+    Answer, Answered, AnsweredBy, Ask, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId, Wait,
+    WorkState,
 };
 use tokio::sync::{mpsc, watch};
 
@@ -359,6 +359,62 @@ async fn a_withdrawn_ask_leaves_the_open_asks_settled_by_its_asker_with_why_and_
     assert_eq!(d.program.deliveries().len(), before, "nobody is told");
     assert_eq!(kind(&answered), Some(&RefusalKind::Gone));
     assert!(why(&answered).contains("withdrawn by its asker") && why(&answered).contains("the tests chose for me"), "{answered:?}");
+}
+
+// traces: D27 keep "another session closes a session's ask that went stale or was answered elsewhere"
+#[tokio::test]
+async fn another_session_closes_a_stale_ask_with_who_and_why_and_its_asker_hears_it() {
+    let d = Daemon::new("home");
+    let asker = d.session("s-asker").await;
+    let other = d.session("s-other").await;
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
+
+    let closed = d.asks.close(&ask_id("ask-1"), "the PR it was about merged".to_owned(), None, &Hand::Session(other));
+    settle().await;
+    let answered = d.answer("ask-1", "Files", Hand::Person).await;
+
+    assert!(matches!(closed, Answer::Done(_)), "{closed:?}");
+    assert_eq!(d.open_here(), Vec::<AskId>::new(), "a closed ask is open no more");
+    assert_eq!(d.handed("was closed by s-other-sign (s-other): the PR it was about merged"), 1, "its asker hears who closed it and why, once");
+    assert_eq!(kind(&answered), Some(&RefusalKind::Gone));
+    assert!(why(&answered).contains("closed by s-other") && why(&answered).contains("the PR it was about merged"), "{answered:?}");
+}
+
+#[tokio::test]
+async fn an_ask_answered_elsewhere_reaches_its_asker_as_its_answer_passed_on_by_the_closer() {
+    let d = Daemon::new("home");
+    let asker = d.session("s-asker").await;
+    let other = d.session("s-other").await;
+    raised(&d.asks, d.ask("ask-1", Asker::Session(asker)));
+
+    let closed = d.asks.close(&ask_id("ask-1"), "the person said so in chat".to_owned(), Some("Files".to_owned()), &Hand::Session(other));
+    settle().await;
+
+    assert!(matches!(closed, Answer::Done(_)), "{closed:?}");
+    assert_eq!(d.handed("Which store keeps refunds? → Files"), 1);
+    assert_eq!(d.handed("Answered elsewhere; s-other-sign (s-other) passed it on."), 1);
+}
+
+#[tokio::test]
+async fn only_a_session_closes_anothers_ask_never_a_code_tendys_ask_and_never_without_a_reason() {
+    let d = Daemon::new("home");
+    let asker = d.session("s-asker").await;
+    let other = d.session("s-other").await;
+    let tendy = TendyId::parse("pantry").unwrap();
+    raised(&d.asks, d.ask("ask-agent", Asker::Session(asker.clone())));
+    raised(&d.asks, d.ask("ask-rule", Asker::Tendy(tendy.clone())));
+    let close = |ask: &str, why: &str, by: Hand| d.asks.close(&ask_id(ask), why.to_owned(), None, &by);
+
+    assert_eq!(kind(&close("ask-rule", "stale", Hand::Session(other.clone()))), Some(&RefusalKind::Denied));
+    assert_eq!(kind(&close("ask-agent", "stale", Hand::Tendy(tendy))), Some(&RefusalKind::Denied));
+    assert_eq!(kind(&close("ask-agent", "stale", Hand::Person)), Some(&RefusalKind::Denied), "the person answers instead");
+    assert_eq!(kind(&close("ask-agent", " ", Hand::Session(other))), Some(&RefusalKind::Invalid));
+    assert_eq!(d.open_here().len(), 2, "a refused close leaves the ask open");
+
+    let own = close("ask-agent", "the tests chose for me", Hand::Session(asker));
+    settle().await;
+    assert!(matches!(own, Answer::Done(_)), "{own:?}");
+    assert_eq!(d.handed("was closed by"), 0, "its asker's own close is a withdrawal and mails no one");
 }
 
 #[tokio::test]
