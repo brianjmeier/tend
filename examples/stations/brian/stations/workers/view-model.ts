@@ -132,7 +132,7 @@ export const workersScreen = (
 	const live = new Map(sessions.map((session) => [session.id, session]));
 	const bySlot = new Map(projection.workers.map((worker) => [worker.slot, worker]));
 	const tops = projection.groups.flatMap((group) => groupRoots(group, bySlot, live));
-	const placed = new Set(placedIds(tops));
+	const placed = new Set([...placedIds(tops), ...(projection.keptClones?.sessionsOnBoard ?? [])]);
 	const loose = ids.filter((id) => !placed.has(id));
 	return {
 		loading: false,

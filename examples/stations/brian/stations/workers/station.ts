@@ -79,6 +79,7 @@ import { relationTagsOf } from "./mail-relations";
 import { branchOf } from "./lib/roster-entry";
 import { createSessionRetirement, hasReclaimedClone, workerAboutOf } from "./lib/session-retirement";
 import { createBatchesPage } from "./lib/batch-page";
+import { keptClonesIn } from "./lib/kept-clones";
 import { createRestedWorkPage, dismissRestedWork } from "./lib/rested-work";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
@@ -120,12 +121,13 @@ const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	removeFolder: "deletes",
 };
 
-const WORKERS_READS = ["inspect", "logs", "models", "overview", "readWorkerTranscript", "readWorkerBoards", "listMonitors"];
+const WORKERS_READS = ["inspect", "logs", "models", "overview", "keptClones", "readWorkerTranscript", "readWorkerBoards", "listMonitors"];
 
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	lead: "Open the Lead Worker",
 	resetLead: "Start the Lead Worker afresh",
 	overview: "Read every Worker",
+	keptClones: "Read the clones kept for archived Workers",
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
 	switchProgram: "Move Workers to another program",
@@ -1202,6 +1204,13 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.reset(tend, ctx.sessions, leadClone(tend)),
+			},
+			keptClones: {
+				description: "Read the archived Workers whose clone Tend kept because it holds commits on no remote, changed files or something it could not verify: {clones: [{slot, sessionId, ticket, branch, commitsOnNoRemote, reason}], ignoredOnly}, where ignoredOnly counts clones kept only for ignored files. It reads git in each clone and changes nothing; delete one with delete and confirmed: true.",
+				input: {},
+				access: "user",
+				delegable: true,
+				run: async (tend: Tend<WorkerRegion, WorkerCard>) => keptClonesIn(profile.execution.commands(tend), await roster.entries()),
 			},
 			overview: {
 				description: "Read every Worker as the page shows it: callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project, a batch Worker's queue of tickets, with the Workers it delegated inside it.",

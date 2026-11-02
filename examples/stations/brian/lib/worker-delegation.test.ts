@@ -346,9 +346,9 @@ const worker = (slot: string, sessionId: string, over: Record<string, unknown> =
 	slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}`, workspace: isolated(slot), ...over,
 })
 
-const standing = (entries: any[]) => {
+const standing = (entries: any[], archived: any[] = []) => {
 	const fixture = stationIoFixture();
-	const { roster, read } = rosterOf(entries)
+	const { roster, read } = rosterOf(entries, archived)
 	const clones = clonesOf(entries.map((entry) => entry.slot))
 	const delegation = createWorkerDelegation({ finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
@@ -388,6 +388,61 @@ test("archiving a Worker takes its background subworker along through the lifecy
 	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
 	expect(after.filter((entry) => entry.archived === true).every((entry) => entry.cloneRetention?.fragment === "changed or untracked files")).toBe(true)
 	expect(after.find((entry) => entry.slot === "c").archived).toBeUndefined()
+})
+
+const KEPT_BECAUSE = "Local commits or stashes are not covered by the recorded origin refs."
+const keptWorker = (slot: string, sessionId: string, over: Record<string, unknown> = {}) => worker(slot, sessionId, { archived: true, archivedAt: "2026-11-02T08:03:38.268Z", cloneRetention: { at: "2026-11-02T08:03:38.268Z", reason: KEPT_BECAUSE, fragment: "local commits outside origin" }, ...over })
+
+test("archiving a Worker already archived reports it with its time and why its clone stays, accepts nothing, and says so in words", async () => {
+	const { delegation, tend, read } = standing([keptWorker("a", "sess-a"), worker("c", "sess-c")])
+	const onBoard = { sessions: [{ ...glance("sess-a"), alive: false }, glance("sess-c")] as never[] }
+	const before = read()[0]
+	const answer = await delegation.archiveMany(tend, onBoard, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker", skipRunning: false }] }, { kind: "user" })
+	expect(answer.accepted).toEqual([])
+	expect(answer.refused).toEqual([])
+	expect(answer.alreadyArchived).toEqual([{ slot: "a", sessionId: "sess-a", at: "2026-11-02T08:03:38.268Z", cloneKeptBecause: KEPT_BECAUSE }])
+	expect(answer.said).toBe("It was already archived, so nothing changed. Its clone is kept: read keptClones.")
+	expect(read()[0]).toEqual(before)
+})
+
+test("a Worker the roster settled while its session still stands, clone gone, is already archived too, with no clone reason", async () => {
+	const { delegation, tend } = standing([worker("a", "sess-a", { archived: true, archivedAt: "2026-11-02T08:00:00.000Z" })])
+	const answer = await delegation.archiveMany(tend, { sessions: [glance("sess-a")] as never[] }, { workers: [{ by: "workerId", id: "a", reach: "worker", skipRunning: false }] }, { kind: "user" })
+	expect(answer.accepted).toEqual([])
+	expect(answer.alreadyArchived).toEqual([{ slot: "a", sessionId: "sess-a", at: "2026-11-02T08:00:00.000Z", cloneKeptBecause: null }])
+	expect(answer.said).toBe("It was already archived, so nothing changed.")
+})
+
+test("a call mixing the already archived with a real archive accepts the real one and carries no all-archived words", async () => {
+	const { delegation, tend, ctx } = standing([keptWorker("a", "sess-a"), worker("c", "sess-c")])
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [
+		{ by: "sessionId", id: "sess-a", reach: "worker", skipRunning: false },
+		{ by: "sessionId", id: "sess-c", reach: "worker", skipRunning: false },
+	] }, { kind: "user" })
+	expect(answer.accepted.map((entry) => entry.slot)).toEqual(["c"])
+	expect(answer.alreadyArchived.map((entry) => entry.slot)).toEqual(["a"])
+	expect(answer.said).toBeNull()
+})
+
+test("a Worker only the archive file still holds is already archived, not refused", async () => {
+	const { delegation, tend, ctx } = standing([worker("c", "sess-c")], [keptWorker("old", "sess-old")])
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-old", reach: "worker", skipRunning: false }] }, { kind: "user" })
+	expect(answer.refused).toEqual([])
+	expect(answer.alreadyArchived).toEqual([{ slot: "old", sessionId: "sess-old", at: "2026-11-02T08:03:38.268Z", cloneKeptBecause: KEPT_BECAUSE }])
+})
+
+test("a supervisor reaching outside its tree is refused even for a Worker already archived", async () => {
+	const { delegation, tend, ctx } = standing([keptWorker("a", "sess-a"), worker("c", "sess-c")])
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker", skipRunning: false }] }, { kind: "session", sessionId: "sess-c" })
+	expect(answer.alreadyArchived).toEqual([])
+	expect(answer.refused.map((entry) => entry.workerId)).toEqual(["a"])
+})
+
+test("a tree archive under an already archived head still takes the Workers below it", async () => {
+	const { delegation, tend } = standing([keptWorker("a", "sess-a"), worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" })])
+	const answer = await delegation.archiveMany(tend, { sessions: [{ ...glance("sess-a"), alive: false }, glance("sess-b")] as never[] }, { workers: [{ by: "sessionId", id: "sess-a", reach: "tree", skipRunning: false }] }, { kind: "user" })
+	expect(answer.alreadyArchived.map((entry) => entry.slot)).toEqual(["a"])
+	expect(answer.accepted.map((entry) => entry.slot)).toEqual(["b"])
 })
 
 test("archiveMany marks the whole requested tree leaving, including frontline sub-Workers, and returns before background archive finishes", async () => {

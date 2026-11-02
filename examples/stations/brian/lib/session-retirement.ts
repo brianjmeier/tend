@@ -119,7 +119,7 @@ const lineOf = ({ held, unsaved }: Kept): string =>
 const pageOf = (kept: readonly Kept[]): string =>
 	kept.length === 0 ? "" : `<h1>Kept: their clones hold work not on GitHub</h1><ul>${kept.map(lineOf).join("")}</ul>`;
 
-const inGroups = async <T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> => {
+export const inGroups = async <T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> => {
 	const done: R[] = [];
 	for (let at = 0; at < items.length; at += size) done.push(...(await Promise.all(items.slice(at, at + size).map(run))));
 	return done;

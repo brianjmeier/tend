@@ -54,6 +54,9 @@ rest → an explicit `archive`; at
 rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
 Once archived it leaves the draw (only a Worker whose clean-up failed stays,
 under its goal); the roster keeps it, so `inspect` by `workerId` still answers.
+A clone holding work Tend would not throw away stays on disk: the page's Kept clones
+plate and `keptClones` list it, and only a press deletes it. Archiving a Worker
+already archived changes nothing and answers it under `alreadyArchived`.
 
 A Worker whose program stopped and that waits on no answer leaves the board by itself
 when its start was refused, when its PR merged or closed or its clone was

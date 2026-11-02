@@ -65,7 +65,7 @@ const readsOf = (actions: Readonly<Record<string, { readOnly?: true }>>): string
 
 test("on a Tend that hears readOnly, Workers marks its reads and only them", () => {
   const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app"] }), stationIoFixture().io)
-  expect(readsOf(createWorkersStation(profile, stationIoFixture().io).actions ?? {})).toEqual(["inspect", "listMonitors", "logs", "models", "overview", "readWorkerBoards", "readWorkerTranscript"])
+  expect(readsOf(createWorkersStation(profile, stationIoFixture().io).actions ?? {})).toEqual(["inspect", "keptClones", "listMonitors", "logs", "models", "overview", "readWorkerBoards", "readWorkerTranscript"])
 })
 
 test("on a Tend that does not hear readOnly, Workers sets no readOnly at all", () => {

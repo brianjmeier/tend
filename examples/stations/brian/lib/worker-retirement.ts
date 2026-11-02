@@ -17,6 +17,8 @@ type ArchiveRequest = { by: "workerId" | "sessionId" | "slot"; id: string; reach
 type ArchiveAccepted = { slot: string; sessionId: string | null; role: WorkerRole; reach: ArchiveReach };
 type ArchiveRefused = { workerId: string; reason: string };
 type ArchiveSkipped = { workerId: string; reason: "running" };
+type AlreadyArchived = { slot: string; sessionId: string | null; at: string | null; cloneKeptBecause: string | null };
+type Retired = Pick<RosterEntry, "slot" | "archivedAt" | "cloneRetention"> & { sessionId?: string | null };
 type Leaving = NonNullable<RosterEntry["leaving"]>;
 
 const descendantOf = (worker: Pick<WorkerSummary, "slot" | "sessionId">): Descendant =>
@@ -26,6 +28,23 @@ const leavingEndOf = (entries: readonly RosterEntry[], slot: string): Leaving["e
 	const leaving = entries.find((entry) => entry.slot === slot)?.leaving;
 	if (leaving === undefined) throw new Error(`Worker ${slot} is not leaving.`);
 	return leaving.end;
+};
+
+const isArchivedWorker = (worker: WorkerSummary): boolean => worker.retirement?.kind === "archived";
+
+const alreadyArchivedOf = ({ slot, sessionId, archivedAt, cloneRetention }: Retired): AlreadyArchived => ({
+	slot,
+	sessionId: sessionId ?? null,
+	at: archivedAt ?? cloneRetention?.at ?? null,
+	cloneKeptBecause: cloneRetention?.reason ?? null,
+});
+
+const allArchivedWords = (already: readonly AlreadyArchived[]): string => {
+	const kept = already.filter((worker) => worker.cloneKeptBecause !== null).length;
+	if (already.length === 1) return `It was already archived, so nothing changed.${kept === 0 ? "" : " Its clone is kept: read keptClones."}`;
+	const said = `All ${already.length} were already archived, so nothing changed.`;
+	if (kept === 0) return said;
+	return `${said} ${kept} ${kept === 1 ? "keeps its clone" : "keep their clones"}: read keptClones.`;
 };
 
 const archiveNameFrom = (input: ArchiveRequest): ArchiveName => ({ [input.by]: input.id });
@@ -170,11 +189,29 @@ export const createWorkerRetirement = ({
 		input: { workers: readonly ArchiveRequest[] },
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		standing?: WorkersProjection,
-	): Promise<{ accepted: ArchiveAccepted[]; refused: ArchiveRefused[]; skipped: ArchiveSkipped[] }> => {
+	): Promise<{ accepted: ArchiveAccepted[]; refused: ArchiveRefused[]; skipped: ArchiveSkipped[]; alreadyArchived: AlreadyArchived[]; said: string | null }> => {
 		const accepted = new Map<string, ArchiveAccepted>();
 		const refused: ArchiveRefused[] = [];
 		const skipped: ArchiveSkipped[] = [];
+		const already = new Map<string, AlreadyArchived>();
 		const projection = await projectionFor(tend, ctx, standing);
+		const isNamedBy = (request: ArchiveRequest) => (worker: WorkerSummary): boolean =>
+			request.by === "sessionId" ? worker.sessionId === request.id : worker.slot === request.id;
+		const belowArchived = (request: ArchiveRequest, worker: WorkerSummary): WorkerSummary[] => {
+			if (requestedBy.kind === "session" && !supervisesThrough(projection.workers, worker, requestedBy.sessionId)) {
+				refused.push({ workerId: worker.slot, reason: `Worker ${worker.slot} is not in your tree: a supervisor archives only the background Workers below it.` });
+				return [];
+			}
+			already.set(worker.slot, alreadyArchivedOf(worker));
+			return request.reach === "tree" ? descendantsIn(projection.workers, worker).filter((below) => below.slot !== worker.slot) : [];
+		};
+		const namedInArchive = async (request: ArchiveRequest): Promise<boolean> => {
+			if (requestedBy.kind === "session" || projection.workers.some(isNamedBy(request))) return false;
+			const archived = await roster.archivedOf(request.id);
+			if (archived === undefined) return false;
+			already.set(archived.slot, alreadyArchivedOf(archived));
+			return true;
+		};
 		const targetsOf = async (request: ArchiveRequest): Promise<WorkerSummary[]> => {
 			try {
 				return await archiveTargets(tend, ctx, request, requestedBy, projection);
@@ -184,7 +221,13 @@ export const createWorkerRetirement = ({
 			}
 		};
 		for (const request of input.workers) {
-			for (const target of await targetsOf(request)) {
+			if (await namedInArchive(request)) continue;
+			const archived = projection.workers.find((worker) => isArchivedWorker(worker) && isNamedBy(request)(worker));
+			for (const target of archived === undefined ? await targetsOf(request) : belowArchived(request, archived)) {
+				if (isArchivedWorker(target)) {
+					already.set(target.slot, alreadyArchivedOf(target));
+					continue;
+				}
 				if (request.skipRunning && descendantsIn(projection.workers, target).some((worker) => worker.state === "running")) {
 					skipped.push({ workerId: target.slot, reason: "running" });
 					continue;
@@ -199,7 +242,9 @@ export const createWorkerRetirement = ({
 		}
 		const marked = [...accepted.values()];
 		await leave(tend, ctx, new Map(marked.map((worker) => [worker.slot, { reach: worker.reach, end: "archive", by: requestedBy }])));
-		return { accepted: marked, refused, skipped };
+		const alreadyArchived = [...already.values()];
+		const isAllArchived = alreadyArchived.length > 0 && marked.length === 0 && refused.length === 0 && skipped.length === 0;
+		return { accepted: marked, refused, skipped, alreadyArchived, said: isAllArchived ? allArchivedWords(alreadyArchived) : null };
 	};
 
 	const leave = async (tend: WorkerTend, ctx: WorkerStation, marks: ReadonlyMap<string, Omit<Leaving, "at">>): Promise<void> => {

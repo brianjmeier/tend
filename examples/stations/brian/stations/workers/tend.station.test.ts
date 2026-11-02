@@ -2630,3 +2630,14 @@ test("a Worker whose first turn failed after it began, its words in the transcri
   await retiringPass(f)
   expect(onBoard(f)).toContain(f.shared.id)
 })
+
+test("the view's Delete on a kept clone goes through the action that requires confirmed: true, and keptClones reads the kept clone", async () => {
+  const f = await fixture()
+  await f.roster.patch("iso", (entry) => ({ ...entry, archived: true, cloneRetention: { at: "2026-11-02T08:03:38.268Z", reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" } }))
+  const read = await f.invoke("keptClones", {}) as { clones: { slot: string; reason: string }[]; ignoredOnly: number }
+  expect(read.clones.map((clone) => [clone.slot, clone.reason])).toEqual([["iso", "The checkout contains changed or untracked files."]])
+  expect(read.ignoredOnly).toBe(0)
+  await expect(f.invoke("delete", { workerId: "iso" })).rejects.toThrow("Confirm deleting the Worker's record and its clone")
+  await expect(f.invoke("delete", { workerId: "iso", confirmed: false })).rejects.toThrow("Confirm deleting the Worker's record and its clone")
+  expect(await f.invoke("delete", { workerId: "iso", confirmed: true })).toEqual({ slot: "iso", sessionId: f.isolated.id })
+})

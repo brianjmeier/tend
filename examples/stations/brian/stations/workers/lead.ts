@@ -16,7 +16,7 @@ export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 export const LEAD_OWN_MONITORS = ["addMonitor"] as const;
 
 export const READS = [
-	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
+	"overview", "keptClones", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
 ] as const;
 export const PRESSES = ["answer", "closeDone", "dismissRestedWork", "archive", "delete", "endWorkflow", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const STARTS = ["delegate", "resolveRevision"] as const;
@@ -84,6 +84,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	who: "his Workers — every agent session on the Workers page, what each is doing, what it waits on, and what it needs from him; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
 		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does, \`askerState\` running, resting or archived, and \`lastPersonMessageAt\` when Brian last wrote to that Worker after it asked, or null), a done banner, branch, ticket and project, a batch Worker's \`batch\` (its project and its queue of small tickets in order, each \`given\` once the Worker has it) — with the Workers it delegated inside it.`,
+		`\`actions.${station}.keptClones\`: archived Workers whose clone holds commits on no remote or changed files, each with its ticket, branch, commit count and reason. Ask Brian before \`delete\` with \`confirmed: true\`: it throws that work away.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
 	],

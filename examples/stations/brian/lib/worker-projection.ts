@@ -1,3 +1,4 @@
+import { isIgnoredFilesOnly } from "./clone-retention";
 import type { AgentLaunchPreview } from "tend";
 import { identityFromDisplayName } from "./display-name";
 import type { CleanupFailure } from "./worker-lifecycle";
@@ -43,9 +44,13 @@ export type WorkerSummary = {
 	retryOf?: string;
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
+	archivedAt?: string;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
 	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 };
+
+/** What the page needs of archived Workers it no longer draws: the sessions they left on the board, and how many clones they kept. */
+export type KeptCloneFacts = { sessionsOnBoard: string[]; slots: string[]; lines: number };
 
 export type WorkerGroupHead =
 	| { kind: "frontline"; sessionId: string | null; slot: string }
@@ -78,6 +83,8 @@ export type WorkersProjection = {
 	drafts?: WorkerDraft[];
 	ungrouped: string[];
 	cleanupFailures: CleanupFailure[];
+	/** Absent from a draw made before this field: a reloaded view reads the last draw until the station draws again. */
+	keptClones?: KeptCloneFacts;
 };
 
 export type WorkerDraft = { slot: string; workspace: WorkerLaunchWorkspace; sessionId?: string; launchPreview?: AgentLaunchPreview; failure?: string };
@@ -267,6 +274,16 @@ const memberOf = ({ slot, sessionId, role, depth, state }: WorkerSummary): Worke
 const hasHeardSince = (done: NonNullable<RosterEntry["done"]>, session: WorkerSession | undefined): boolean =>
 	done.inputRevision !== null && session?.inputRevision !== undefined && session.inputRevision > done.inputRevision;
 
+const keptCloneFactsOf = (workers: readonly WorkerSummary[], live: ReadonlyMap<string, WorkerSession>): KeptCloneFacts => {
+	const archived = workers.filter((worker) => worker.state === "archived");
+	const kept = archived.filter((worker) => worker.cloneRetention !== undefined);
+	return {
+		sessionsOnBoard: archived.flatMap((worker) => (worker.sessionId !== null && live.has(worker.sessionId) ? [worker.sessionId] : [])),
+		slots: kept.map((worker) => worker.slot),
+		lines: kept.filter((worker) => !isIgnoredFilesOnly(worker.cloneRetention!)).length,
+	};
+};
+
 export const projectWorkers = (
 	entries: readonly RosterEntry[],
 	sessions: readonly WorkerSession[],
@@ -308,6 +325,7 @@ export const projectWorkers = (
 			...(entry.fellBack === undefined ? {} : { fellBack: entry.fellBack }),
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
+			...opt("archivedAt", entry.archivedAt),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),
 			...(entry.done === undefined || hasHeardSince(entry.done, session) ? {} : { done: entry.done }),
 		};
@@ -345,6 +363,7 @@ export const projectWorkers = (
 		}),
 		ungrouped: unmigrated.filter((session) => !isRostered(session) && session.unlisted !== true).map((session) => session.id),
 		cleanupFailures: [...cleanupFailures],
+		keptClones: keptCloneFactsOf(workers, live),
 	};
 };
 
@@ -356,8 +375,12 @@ export const onPage = (projection: WorkersProjection): WorkersProjection => {
 export const launchTicketOf = (entry: RosterEntry): string | undefined =>
 	(entry.launch ?? entry.recipe)?.refs?.find((ref) => ref.kind === "ticket")?.id.toUpperCase();
 
+/** The idle sweep archives a Worker and keeps its clone while its dead session stays on the board. */
+const isKeptOnBoard = (entry: RosterEntry, session: WorkerSession): boolean =>
+	entry.cloneRetention !== undefined && !session.alive;
+
 const stateOf = (entry: RosterEntry, session: WorkerSession | undefined): WorkerState => {
-	if (entry.archived === true && session === undefined) return "archived";
+	if (entry.archived === true && (session === undefined || isKeptOnBoard(entry, session))) return "archived";
 	if (entry.leaving !== undefined && entry.archived !== true) return "leaving";
 	if (entry.launchFailure !== undefined) return "failed";
 	if (entry.sessionId === undefined) return "pending";
