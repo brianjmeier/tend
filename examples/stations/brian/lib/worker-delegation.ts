@@ -24,6 +24,7 @@ import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRo
 import type { ActionProps, ActionSection, StationProps, Tend } from "tend";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
 import { noteRests } from "./worker-rest";
+import { createRestedWork } from "./rested-work";
 
 
 export type { MailAuthor, Seen, WorkerCard, WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
@@ -67,6 +68,7 @@ export const createWorkerDelegation = ({
 	settleHandovers,
 	idleClones,
 	finishedPrs,
+	checksRestedWork,
 	peerEntries,
 	ownerStationId = "workers",
 	workersStationId = "workers",
@@ -82,6 +84,8 @@ export const createWorkerDelegation = ({
 	settleHandovers(held: ReadonlySet<string>): Promise<void>;
 	idleClones: IdleClones;
 	finishedPrs: FinishedPrs;
+	/** Whether a resting Worker's checkout is read for work left outside a PR: it is woken once to finish it, then flagged. */
+	checksRestedWork: boolean;
 	peerEntries(): Promise<readonly RosterEntry[]>;
 	ownerStationId?: string;
 	workersStationId?: string;
@@ -110,6 +114,7 @@ export const createWorkerDelegation = ({
 		idleClones,
 	});
 	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
+	const restedWork = createRestedWork({ roster, catalog: policy.catalog, now });
 	const talkBack = createTalkBack({ roster, noun: "Worker" });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
@@ -188,7 +193,8 @@ export const createWorkerDelegation = ({
 		resumeLaunches(tend, ctx, repairedAtStart);
 		const launchFailures = await mailLaunchFailures(tend, sessions, repairedAtStart, away);
 		const leavingFailures = await mailLeavingFailures(tend, sessions, repairedAtStart);
-		const scans = await scanRests(tend, sessions, repairedAtStart, away);
+		const restedWorkFailures = checksRestedWork ? await restedWork.pass(tend, runnerFor(tend), sessions, repairedAtStart) : [];
+		const scans = await scanRests(tend, sessions, checksRestedWork ? await roster.entries() : repairedAtStart, away);
 		const claimed = await claimRests(ctx, sessions, scans, away);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed, away);
 		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart, sessions);
@@ -200,6 +206,7 @@ export const createWorkerDelegation = ({
 			...report("Worker leaving failure notifications failed", leavingFailures),
 			...report("Worker completion notifications failed", notificationFailures),
 			...report("Worker talk-back failed", talkBackFailures),
+			...(restedWorkFailures.length === 0 ? [] : [`Worker rested-work wake failed: ${restedWorkFailures.join("; ")}`]),
 		];
 		if (failures.length > 0) throw new Error(failures.join("; "));
 		return projection;

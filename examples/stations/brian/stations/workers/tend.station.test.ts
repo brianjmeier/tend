@@ -2345,6 +2345,7 @@ const leadBoard = (f: Awaited<ReturnType<typeof fixture>>) => {
   Object.assign(f.tend, { board: {
     read: async () => ({ boards: { [UNSAVED_BOARD]: { revision, shapes } } }),
     patch: async (input: { session: string; board: string; ops: { op: string; id?: string; shape?: { id: string; html?: string } }[] }) => {
+      if (input.board !== UNSAVED_BOARD) return {}
       patches.push(input)
       for (const op of input.ops) {
         if (op.shape !== undefined) shapes = [...shapes.filter((shape) => shape.id !== op.shape!.id), op.shape]

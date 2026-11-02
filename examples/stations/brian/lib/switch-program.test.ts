@@ -27,7 +27,7 @@ const entry = (slot: string, sessionId: string) => ({ slot, sessionId, role: "fr
 
 test("a PRs Worker is switched by its station's action, and a lead session standing there never is", async () => {
 	const kit = conversationTestKit();
-	const { delegation, roster } = createProfileWorkers(profile(), { namespace: "prs", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive" });
+	const { delegation, roster } = createProfileWorkers(profile(), { namespace: "prs", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false });
 	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false } });
 	const lead = await kit.sessions.spawn({ displayName: "Lead", refs: [{ kind: "leads", id: "lead" }], conversation: { keepAlive: false } });
 	await roster.mutate(() => ({ entries: [entry("slot-1", worker.id), entry("slot-2", lead.id)], result: undefined }));
@@ -92,7 +92,7 @@ test("when the grant cannot be held, every offering station answers failed with 
 
 const busyWorld = async (leadRefs: { kind: string; id: string }[] | null = null, namespace: "prs" | "backlog" = "prs") => {
 	const kit = conversationTestKit();
-	const { delegation, roster } = createProfileWorkers(profile(), { namespace, environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive" });
+	const { delegation, roster } = createProfileWorkers(profile(), { namespace, environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false });
 	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false, prompt: "Review it" } });
 	kit.settle(worker.id);
 	await roster.mutate(() => ({ entries: [entry("slot-1", worker.id)], result: undefined }));

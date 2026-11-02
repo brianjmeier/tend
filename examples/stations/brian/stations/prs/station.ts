@@ -157,7 +157,7 @@ const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
-	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", finishedPrs: "station", ...seams });
+	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const stationId = profile.state.stationId("prs");
 	const backlogStationId = profile.state.stationId("backlog");

@@ -6,6 +6,7 @@ import { messageOf } from "./errors";
 import { goalTitle } from "./text";
 import { diagnosticText, finalMessageOf, interruptedByRestart, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
+import { flaggedOf, isWokenAt } from "./rested-work";
 import type { CheckMonitor, PrMonitor, TimerMonitor } from "./worker-monitors";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import { mailboxAfter } from "./worker-mailbox";
@@ -32,6 +33,7 @@ type RestScan = {
 	revision: number;
 	reported: boolean;
 	finalMessage: string | null;
+	restedWith: string | null;
 	result?: WorkerResult;
 };
 type TranscriptRest = { result: WorkerResult; finalMessage: string | null; interrupted: boolean };
@@ -127,10 +129,10 @@ const isTheClaim = (entry: RosterEntry, claim: CompletionMail): boolean =>
 	entry.completionMailedAt === undefined;
 
 const isSuccessEnvelope = (claim: CompletionMail): boolean =>
-	claim.reported && claim.result?.status !== "failed" && claim.result?.status !== "cancelled";
+	claim.reported && claim.restedWith === null && claim.result?.status !== "failed" && claim.result?.status !== "cancelled";
 
-const restMessageOf = (stop: Stop, finalMessage: string | null): string =>
-	createHash("sha256").update(JSON.stringify([stop, finalMessage])).digest("hex").slice(0, 16);
+const restMessageOf = (claim: Pick<RestScan, "stop" | "finalMessage" | "restedWith">): string =>
+	createHash("sha256").update(JSON.stringify(claim.restedWith === null ? [claim.stop, claim.finalMessage] : [claim.stop, claim.finalMessage, claim.restedWith])).digest("hex").slice(0, 16);
 
 const howItStopped = (stop: Stop, result: WorkerResult | undefined): string => {
 	if (stop === "interrupted") return "was interrupted by a daemon restart and has not resumed; send it mail to continue it";
@@ -146,6 +148,11 @@ const hasFailed = (result: WorkerResult | undefined): result is WorkerResult =>
 	result?.status === "failed" || result?.status === "cancelled";
 
 const completionMailBody = (claim: CompletionMail): string => {
+	const body = stopMailBody(claim);
+	return claim.restedWith === null ? body : `Worker lane "${claim.title}" rested with ${claim.restedWith}.\n\n${body}`;
+};
+
+const stopMailBody = (claim: CompletionMail): string => {
 	const lane = `Worker lane "${claim.title}" (${claim.slot}; session ${claim.sessionId})`;
 	if (claim.stop === "rested" && !hasFailed(claim.result) && claim.finalMessage !== null) {
 		const rest = claim.reported ? "finished" : "came to rest";
@@ -288,7 +295,7 @@ export const createSupervisorMail = ({
 		const stopped = entries.flatMap((entry) => {
 			if (!supervisedLane(entry, sessions, away) || entry.restNotifiedAt !== undefined) return [];
 			const stop = stopOf(entry, sessions);
-			return stop === undefined || isParked(entry, entries, waiting) ? [] : [{ entry, stop }];
+			return stop === undefined || isWokenAt(entry, sessions.get(entry.sessionId)) || isParked(entry, entries, waiting) ? [] : [{ entry, stop }];
 		});
 		for (const { entry, stop } of stopped) {
 			const previousRevision = entry.restNotifiedRevision;
@@ -302,6 +309,7 @@ export const createSupervisorMail = ({
 				stop: interrupted ? "interrupted" : stop,
 				result: interrupted ? { ...rest.result, status: "unknown", summary: "Worker was interrupted by a daemon restart." } : rest.result,
 				finalMessage: rest.finalMessage,
+				restedWith: flaggedOf(entry),
 				slot: entry.slot,
 				sessionId: entry.sessionId,
 				supervisor: entry.supervisor,
@@ -389,7 +397,7 @@ export const createSupervisorMail = ({
 						completionReported: scan.reported,
 						...(scan.result ? { result: scan.result } : {}),
 					};
-					if (entry.restNotifiedMessage === restMessageOf(scan.stop, scan.finalMessage)) {
+					if (entry.restNotifiedMessage === restMessageOf(scan)) {
 						return { ...claimed, completionMailedAt: restNotifiedAt };
 					}
 					mails.push({ ...scan, restNotifiedAt, recovery: false });
@@ -407,6 +415,7 @@ export const createSupervisorMail = ({
 						revision: entry.restNotifiedRevision ?? 0,
 						reported: entry.completionReported ?? false,
 						finalMessage: null,
+						restedWith: flaggedOf(entry),
 						...(entry.result ? { result: entry.result } : {}),
 						restNotifiedAt: entry.restNotifiedAt,
 						recovery: true,
@@ -464,7 +473,7 @@ export const createSupervisorMail = ({
 		if (!actionable) return undefined;
 		if (isSuccessEnvelope(claim)) {
 			return stamped(claim, "completion report stamp failed", (entry) =>
-				isTheClaim(entry, claim) ? { ...entry, completionMailedAt: now(), restNotifiedMessage: restMessageOf(claim.stop, claim.finalMessage) } : entry,
+				isTheClaim(entry, claim) ? { ...entry, completionMailedAt: now(), restNotifiedMessage: restMessageOf(claim) } : entry,
 			);
 		}
 		try {
@@ -474,7 +483,7 @@ export const createSupervisorMail = ({
 		}
 		const completionMailedAt = now();
 		return stamped(claim, "completion mail stamp failed", (entry) =>
-			stillOwed(entry) ? { ...entry, completionMailedAt, restNotifiedMessage: restMessageOf(claim.stop, claim.finalMessage) } : entry,
+			stillOwed(entry) ? { ...entry, completionMailedAt, restNotifiedMessage: restMessageOf(claim) } : entry,
 		);
 	};
 

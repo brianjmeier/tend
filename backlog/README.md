@@ -478,6 +478,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-323 — The PRs lead is granted every action its guidance names, starting with releaseLease](upkeep/issues/323-the-prs-lead-is-granted-every-action-its-guidance-names.md) | bug | done |
 | [UPK-324 — 'Give lease to…' offers the PR's own sessions first, labelled, and keeps the rest behind a search](upkeep/issues/324-give-lease-offers-the-prs-own-sessions-first.md) | bug | done |
 | [UPK-325 — Agents' test runs and builds can't run a machine out of memory: each session gets a memory share, and heavy commands wait for memory](upkeep/issues/325-sessions-get-a-memory-share-and-heavy-commands-wait-for-memory.md) | bug | done |
+| [UPK-326 — A Worker resting with work outside a PR is woken once to finish it, then flagged to its supervisor and lead](upkeep/issues/326-a-worker-resting-with-work-outside-a-pr-is-woken-then-flagged.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

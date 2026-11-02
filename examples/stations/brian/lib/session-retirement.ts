@@ -1,7 +1,7 @@
-import type { BoardOp, Tend } from "tend";
-import { readWholeBoard } from "tend/kit";
+import type { Tend } from "tend";
 
 import { messageOf } from "./errors";
+import { createLeadPage, escaped } from "./lead-page";
 import { isLeadSession } from "./lead-ref";
 import type { ManagedCommandRunner } from "./managed-command";
 import type { RosterEntry } from "./roster-entry";
@@ -112,50 +112,12 @@ type Backoff = { readonly failures: number; readonly notBefore: number };
 
 const keyOf = (held: Held, clone: Clone): string => JSON.stringify([clone.cwd, clone.heads, held.session.lastActiveAt ?? null, held.session.inputRevision ?? null]);
 
-const escaped = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
 const lineOf = ({ held, unsaved }: Kept): string =>
 	`<li><a data-board-session="${escaped(held.session.id)}" class="tend-chip">${escaped(held.session.callsign)}</a> · ${escaped(held.about)} · ${escaped(unsaved)}</li>`;
 
 /** The lead's page of sessions kept for unsaved work, or "" when none is. */
 const pageOf = (kept: readonly Kept[]): string =>
 	kept.length === 0 ? "" : `<h1>Kept: their clones hold work not on GitHub</h1><ul>${kept.map(lineOf).join("")}</ul>`;
-
-type PageShape = { readonly id: string; readonly kind: string; readonly x?: number; readonly y?: number; readonly w?: number; readonly h?: number; readonly html?: string };
-
-const removalOf = (standing: PageShape | undefined): BoardOp[] => (standing === undefined ? [] : [{ op: "remove", id: UNSAVED_PAGE }]);
-
-const drawingOf = (station: string, revision: number, standing: PageShape | undefined, html: string): BoardOp[] => {
-	const page = { id: UNSAVED_PAGE, kind: "html" as const, x: standing?.x ?? 0, y: standing?.y ?? 0, w: standing?.w ?? 900, h: standing?.h ?? 360, html, drawnBy: station };
-	const named: BoardOp[] = revision === 0 ? [{ op: "rename", name: UNSAVED_BOARD_NAME }] : [];
-	return [...named, standing === undefined ? { op: "add", shape: page } : { op: "replace", shape: page }];
-};
-
-/** One line per kept session on the lead's own page, drawn by the station:
- *  a pass that reads as the page already does writes nothing, and the page
- *  leaves once no session is kept, or once another session leads. */
-const createUnsavedPage = (station: string) => {
-	const drawn = new Map<string, string>();
-	let lastLead: string | null = null;
-	const keep = async (tend: RetiringTend, lead: string, kept: readonly Kept[]): Promise<void> => {
-		const html = pageOf(kept);
-		if (drawn.get(lead) === html) return;
-		const board = await readWholeBoard(tend, { session: lead, board: UNSAVED_BOARD });
-		const standing = board.shapes.find((shape) => shape.id === UNSAVED_PAGE) as PageShape | undefined;
-		const ops = html === "" ? removalOf(standing) : drawingOf(station, board.revision, standing, html);
-		if (ops.length > 0 && standing?.html !== html) await tend.board.patch({ session: lead, board: UNSAVED_BOARD, ops, ...(board.revision === 0 ? { create: true } : {}) });
-		drawn.set(lead, html);
-	};
-	return async (tend: RetiringTend, lead: string | null, kept: readonly Kept[]): Promise<void> => {
-		const left = lastLead !== null && lastLead !== lead ? lastLead : null;
-		lastLead = lead;
-		if (left !== null) {
-			await keep(tend, left, []);
-			drawn.delete(left);
-		}
-		if (lead !== null) await keep(tend, lead, kept);
-	};
-};
 
 const inGroups = async <T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> => {
 	const done: R[] = [];
@@ -179,7 +141,7 @@ export const createSessionRetirement = <Handle extends RetiringTend>({ station, 
 	const readings = new Map<string, Reading>();
 	const spoken = new Map<string, { readonly revision: number | null; readonly hasWords: boolean }>();
 	const backoffs = new Map<string, Backoff>();
-	const keepPage = createUnsavedPage(station);
+	const keepPage = createLeadPage({ station, board: UNSAVED_BOARD, page: UNSAVED_PAGE, name: UNSAVED_BOARD_NAME });
 
 	const hasWordsOf = async (tend: Handle, session: RetiringSession): Promise<boolean> => {
 		if (!isUnbegun(session)) return true;
@@ -230,7 +192,7 @@ export const createSessionRetirement = <Handle extends RetiringTend>({ station, 
 		const standing = new Set(held.map((each) => each.session.id));
 		for (const record of [readings, spoken, backoffs]) for (const id of record.keys()) if (!standing.has(id)) record.delete(id);
 		const lead = sessions.find(isStationLead)?.id ?? null;
-		await keepPage(tend, lead, kept).catch((error: unknown) => warn(`the lead's page of unsaved work could not be drawn: ${messageOf(error)}`));
+		await keepPage(tend, lead, pageOf(kept)).catch((error: unknown) => warn(`the lead's page of unsaved work could not be drawn: ${messageOf(error)}`));
 		return { archived: clean.filter((_, index) => archives[index]!.status === "fulfilled"), kept };
 	};
 

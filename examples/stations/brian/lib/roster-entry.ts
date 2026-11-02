@@ -60,6 +60,11 @@ export type Answering = { from: string; mail: number; key: string; body: string 
 
 export type FellBack = { runsOn: string; because: string };
 
+/** Work a resting Worker left outside a PR, read from its checkout at one rest
+ *  revision: "woken" once it was asked to finish it, "flagged" once it rested
+ *  again with it, for its supervisor and its lead to see. */
+export type RestedWork = { revision: number; said: string; stage: "woken" | "flagged"; dismissed: boolean };
+
 export type RosterEntry = {
 	slot: string;
 	role: WorkerRole;
@@ -114,6 +119,7 @@ export type RosterEntry = {
 	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 	/** When the Worker's lane last came to rest, and its last words then; gone while it works. */
 	rested?: { at: string; said: string | null };
+	restedWork?: RestedWork;
 	provisional?: boolean;
 };
 

@@ -75,6 +75,7 @@ import { standingIn as stageHolding, workflowRecords } from "./workflows/workflo
 import { relationTagsOf } from "./mail-relations";
 import { branchOf } from "./lib/roster-entry";
 import { createSessionRetirement, hasReclaimedClone, workerAboutOf } from "./lib/session-retirement";
+import { createRestedWorkPage, dismissRestedWork } from "./lib/rested-work";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
@@ -124,6 +125,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	"to-prs": "Send the Worker to Pull Requests",
 	resolveRevision: "Give a PR's revision to its Worker",
 	closeDone: "Close a Worker's done banner",
+	dismissRestedWork: "Keep a Worker's work outside a PR",
 	groupWorkers: "Group the Workers page",
 	fileWorker: "File a Worker in a folder",
 	fileWorkers: "File Workers in folders",
@@ -249,6 +251,7 @@ export const createWorkersStation = (
 		machine,
 		idleClones: "reclaim",
 		finishedPrs: "station",
+		checksRestedWork: true,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});
@@ -660,6 +663,7 @@ export const createWorkersStation = (
 		};
 	};
 	const retirement = createSessionRetirement<Tend<WorkerRegion, WorkerCard>>({ station: id, now, warn: (line) => console.warn(`[${id}] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
+	const drawRestedWork = createRestedWorkPage(id);
 	const retireSessions = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps): Promise<void> => {
 		const records = await workflowStore.all();
 		const unstaged = ctx.sessions.filter((session) => records.every((record) => stageHolding(record, session.id) === null));
@@ -705,7 +709,7 @@ export const createWorkersStation = (
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): readonly string[] => [String(input[name] ?? "")];
 	const PRESS_KEYS: Record<Exclude<(typeof PRESSES)[number], "archive">, (input: Input) => readonly string[] | Promise<readonly string[]>> = {
-		answer: field("sessionId"), closeDone: field("sessionId"), delete: field("workerId"), endWorkflow: async (input) => [await workflows.ownerOf(String(input.workflow ?? ""))],
+		answer: field("sessionId"), closeDone: field("sessionId"), dismissRestedWork: field("sessionId"), delete: field("workerId"), endWorkflow: async (input) => [await workflows.ownerOf(String(input.workflow ?? ""))],
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSubjectsOf(String(input.monitorId)), removeMonitor: (input) => monitorSubjectsOf(String(input.monitorId)),
 	};
@@ -786,6 +790,7 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
+				await quietly(roster.entries().then((entries) => drawRestedWork(tend, ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, entries, ctx.sessions)));
 				await quietly(retireSessions(tend, ctx));
 				await quietly(revising.pass({ tend, ctx }, {
 					station: id,
@@ -874,6 +879,16 @@ export const createWorkersStation = (
 				input: { sessionId: { type: "string" as const, description: "The Worker session whose done banner to close." } },
 				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: { sessionId: string }, ctx: ActionProps) => workerController.closeDone(ctx, input),
 			}),
+			dismissRestedWork: {
+				description: "Keep a Worker's work outside a PR as it is, once Brian says so: its line leaves the lead's \"Rested with work outside a PR\" board until what it rested with changes.",
+				access: "user",
+				delegable: true,
+				input: { sessionId: { type: "string" as const, description: "The Worker session whose line to take off the board." } },
+				run: async (_tend: Tend<WorkerRegion, WorkerCard>, input: { sessionId: string }) => {
+					if (!(await dismissRestedWork(roster, input.sessionId))) throw new Error("That Worker has no line on the board of work outside a PR.");
+					return { dismissed: input.sessionId };
+				},
+			},
 			message: {
 				description: MESSAGE_GONE,
 				access: "station",

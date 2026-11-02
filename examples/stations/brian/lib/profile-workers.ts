@@ -79,6 +79,7 @@ export type ProfileWorkersOptions = {
 	workspacesFor?(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	idleClones: IdleClones;
 	finishedPrs: FinishedPrs;
+	checksRestedWork: boolean;
 };
 
 const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories, upkeep: RosterUpkeep): Promise<RosterEntry[]> =>
@@ -182,6 +183,7 @@ export const createProfileWorkers = (
 			now: () => new Date(options.now()).toISOString(),
 			idleClones: options.idleClones,
 			finishedPrs: options.finishedPrs,
+			checksRestedWork: options.checksRestedWork,
 			peerEntries: async () => (await Promise.all(siblingRosterRoots.map((root) => createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep }).entries()))).flat(),
 			settleHandovers: async (held) => settleHandovers(roster, cloneNamespace, await peersOf(), held),
 			namerFor: (tend) => profile.models.naming(profile.models.cheap(runnerFor(tend), stationPrices(tend, profile.state.stationId(namespace)))),
