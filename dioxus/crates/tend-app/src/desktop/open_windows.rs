@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use dioxus::desktop::tao::event::{Event, WindowEvent};
-use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour, use_wry_event_handler, window};
+use dioxus::desktop::{Config, LogicalPosition, LogicalSize, WindowBuilder, WindowCloseBehaviour, use_window, use_wry_event_handler, window};
 use dioxus::prelude::*;
 use tend_world::World;
 use tokio::sync::watch;
@@ -28,15 +28,15 @@ struct Windows {
     open: Rc<RefCell<HashSet<WindowId>>>,
 }
 
-/// The window a root opened for another draws.
+/// The window a root opened for another draws; such a root leaves `--session` and the self-check to
+/// the launched one.
 #[derive(Clone, Copy)]
 struct Opened(WindowId);
 
-/// What this root draws: its window (none when the layout holds none), whether it is the window the
-/// app launched with, and the layout every window shares.
+/// What this root draws: its window (none when the layout holds none), and the layout every window
+/// shares.
 pub struct Drawn {
     pub id: Option<WindowId>,
-    pub launched: bool,
     pub layout: Signal<Layout>,
 }
 
@@ -64,7 +64,10 @@ pub fn use_windows(world: &World, shell: &Shell, options: &Options) -> Drawn {
     use_future(move || {
         let (mut seen, (files, install)) = (saving.subscribe(), kept.clone());
         async move {
-            while opened.is_none() && seen.changed().await.is_ok() {
+            if opened.is_some() {
+                return;
+            }
+            while seen.changed().await.is_ok() {
                 let now = seen.borrow_and_update().clone();
                 if let Err(error) = save_layout(&install, files.as_ref(), &now).await {
                     tracing::warn!("the layout was not kept: {error}");
@@ -81,7 +84,7 @@ pub fn use_windows(world: &World, shell: &Shell, options: &Options) -> Drawn {
         for other in missing {
             keeping.open.borrow_mut().insert(other);
             let dom = VirtualDom::new(App)
-                .with_root_context(options.clone())
+                .with_root_context(Options { session: None, self_check: None, ..options.clone() })
                 .with_root_context(world.clone())
                 .with_root_context(shell.clone())
                 .with_root_context(keeping.clone())
@@ -98,17 +101,17 @@ pub fn use_windows(world: &World, shell: &Shell, options: &Options) -> Drawn {
         }
     });
 
-    let closing = windows.clone();
+    let (closing, this) = (windows.clone(), use_window().window.id());
     use_wry_event_handler(move |event, _| {
         if let (Some(Opened(id)), Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. }) = (opened, event)
-            && *window_id == window().window.id()
+            && *window_id == this
         {
             closing.open.borrow_mut().remove(&id);
             closing.layout.send_modify(|held| held.close_window(id));
         }
     });
 
-    Drawn { id, launched: opened.is_none(), layout }
+    Drawn { id, layout }
 }
 
 /// A new window's frame, as the TS shell placed a window it opened (`boards/own-window.ts`
@@ -140,7 +143,13 @@ fn use_shared<T: Clone + PartialEq + 'static>(shared: &Rc<watch::Sender<T>>) -> 
     let sending = shared.clone();
     use_effect(move || {
         let now = held.read().clone();
-        sending.send_if_modified(|was| std::mem::replace(was, now.clone()) != now);
+        sending.send_if_modified(|was| {
+            let changed = *was != now;
+            if changed {
+                *was = now;
+            }
+            changed
+        });
     });
     held
 }

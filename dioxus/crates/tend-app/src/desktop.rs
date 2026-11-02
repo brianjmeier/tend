@@ -122,10 +122,10 @@ mod root {
         });
         provide(&link, &world);
         let drawn = use_windows(&world, &shell, &options);
-        let (drawn_id, launched) = (drawn.id, drawn.launched);
+        let drawn_id = drawn.id;
         let mut layout = use_context_provider(|| drawn.layout);
         use_hook(|| {
-            let opened = options.session.as_deref().and_then(|id| tend_view::SessionId::parse(id).ok()).filter(|_| launched);
+            let opened = options.session.as_deref().and_then(|id| tend_view::SessionId::parse(id).ok());
             if let (Some(window), Some(session)) = (drawn_id, opened) {
                 layout.write().open(window, Subject::Agent(session), Opening::Here);
             }
@@ -146,7 +146,7 @@ mod root {
         use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
         let say = options.say.clone();
         let checking = world.clone();
-        use_future(move || self_check(checking.clone(), options.self_check.filter(|_| launched), say.clone(), data));
+        use_future(move || self_check(checking.clone(), options.self_check, say.clone(), data));
 
         rsx! {
             if let Some(why) = unreached() {

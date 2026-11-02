@@ -83,7 +83,9 @@ fn verbs_show_the_keys_that_do_the_same() {
 
 #[test]
 fn new_window_is_a_verb_the_palette_runs() {
-    let found = index(&Data::fixture()).search(&Filter { kinds: vec![Kind::Verb], ..words("new window") });
+    let all = index(&Data::fixture());
+
+    let found = all.search(&Filter { kinds: vec![Kind::Verb], ..words("new window") });
 
     assert_eq!(found[0].does, Does::Run(Command::NewWindow));
 }
