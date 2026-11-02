@@ -17,7 +17,6 @@ use tend_view::{Data, Hand, Mark, PageId, Point, Rect, RegionId, Reply, SessionI
 use self::outbox::{Draft, Kept, Outbox};
 use self::place::{GAP, Pin, centre, contains, place};
 use self::smart::{bounds, moved, recognize};
-use crate::catalog::ask::{BoardDraft, Field};
 
 /// An element of a page that comments can be on, where the page last measured it.
 #[derive(Debug, Clone, PartialEq)]
@@ -141,14 +140,12 @@ struct Shown {
 
 /// The comments on the pages in `region` whose elements `anchors` measured: pins and marks over
 /// the page, the threads and drafts in a list beside it. Reads the threads from `Data`, the
-/// daemon's calls from `Rc<dyn Outbox>`, the board's drafted answers from `Signal<BoardDraft>`,
-/// which Send carries first, and the board's `Signal<Commenting>`.
+/// daemon's calls from `Rc<dyn Outbox>` and the board's `Signal<Commenting>`.
 #[component]
 pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
     let data = use_context::<Signal<Data>>();
     // shortcut: as A9's asks region, a board without the daemon's calls offers no Send, Reply or Resolve.
     let outbox = try_use_context::<Rc<dyn Outbox>>();
-    let answers = try_use_context::<Signal<BoardDraft>>();
     let mut commenting = use_hook(|| try_consume_context::<Signal<Commenting>>().unwrap_or_else(|| Signal::new(Commenting::default())));
     let mut active = use_signal(|| false);
     let mut stroke = use_signal(Vec::<Point>::new);
@@ -202,15 +199,9 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
         move |_| {
             let Some(port) = outbox.clone() else { return };
             let drafts = commenting.peek().drafts.clone();
-            let given = answers.map(|mut answers| answers.write().send(Vec::new()).answers).unwrap_or_default();
             commenting.write().apply(Change::Sending);
             spawn(async move {
-                let kept = outbox::send(port.as_ref(), given, drafts).await;
-                if let Some(mut answers) = answers {
-                    kept.answers.iter().cloned().for_each(|answer| {
-                        answers.write().add(&Field::Choice, answer);
-                    });
-                }
+                let kept = outbox::send(port.as_ref(), drafts).await;
                 commenting.write().apply(Change::Sent(kept));
             });
         }

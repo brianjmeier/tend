@@ -17,7 +17,7 @@ use dioxus::prelude::*;
 use futures::channel::{mpsc, oneshot};
 use futures::executor::block_on;
 use futures::future::poll_immediate;
-use tend_app::catalog::ask::{self, AskCard, AskView, Asking, BoardDraft, Field, Route, new_notices};
+use tend_app::catalog::ask::{self, AskCard, AskView, Asking, new_notices};
 use tend_app::catalog::conversation::composer::{self, Call, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Turns, draft_store, keep_drafts};
 use tend_app::catalog::conversation::rows::{RowView, Rows, RowsProps, Sender, ToolState, rows_of};
 use tend_view::{Ask, Asker, At, BoardPath, Data, SessionId};
@@ -523,16 +523,6 @@ fn an_answer_d27_took_stays_answered_when_a_later_read_still_lists_the_ask() {
     asking.apply(ask::Change::Read(vec![ask.clone()]));
 
     assert!(open_ids(&asking).is_empty());
-}
-
-#[test]
-fn a_secret_answer_goes_to_d27_at_once_and_is_never_drafted_on_a_board() {
-    let ask = fixture_ask("ask-7");
-    let mut draft = BoardDraft::default();
-
-    assert_eq!(draft.add(&Field::Secret, answer_to(&ask)), Route::Now(answer_to(&ask)));
-    assert_eq!(draft.add(&Field::SignIn { url: "https://sign-in.example/device".to_owned() }, answer_to(&ask)), Route::Now(answer_to(&ask)));
-    assert!(draft.send(Vec::new()).answers.is_empty());
 }
 
 #[test]

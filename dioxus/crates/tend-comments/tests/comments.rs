@@ -1,16 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! D31 on D21's pages over the real D11 and D1 in memory, with the real D26 and D27 delivering into
+//! D31 on D21's pages over the real D11 and D1 in memory, with the real D26 delivering into
 //! the real D5 driven by `FakeProgram`, on a manual clock.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use serde_json::Value;
-use tend_asks::{Asks, UNDO};
 use tend_boards::{BoardView, Boards, Fill, Png, Renderer};
 use tend_comments::Comments;
 use tend_mail::Mail;
@@ -27,12 +24,12 @@ use tend_state::Writer;
 use tend_templates::Templates;
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{
-    Answer, Answering, Ask, AskId, AskOption, Asker, GardenId, Hand, Letter, Mark, NewComment, PageBody, PageId, Point, Question, Refusal, RefusalKind,
-    RegionId, Reply, ScarfId, SessionId, Subject, TemplateId, Thread, ThreadId, Wait,
+    Answer, GardenId, Hand, Letter, Mark, NewComment, PageBody, PageId, Point, Refusal, RefusalKind, RegionId, Reply, ScarfId, SessionId, Subject, TemplateId,
+    Thread, ThreadId,
 };
 use tend_worktrees::{Root, Worktrees};
-use tend_world::{Clock, FakeWorld, MachineId};
-use tokio::sync::{mpsc, watch};
+use tend_world::{FakeWorld, MachineId};
+use tokio::sync::watch;
 
 const PAGE: &str = r#"<h1 id="title">Refunds</h1><p id="cause">Totals drift by a cent.</p><a data-board-session="s-2">the reviewer</a>"#;
 
@@ -97,11 +94,9 @@ fn plan() -> LaunchPlan {
 }
 
 struct Bench {
-    fake: FakeWorld,
     writer: Arc<Writer>,
     sessions: Arc<Sessions>,
     boards: Arc<Boards>,
-    asks: Arc<Asks>,
     conversations: Conversations,
     program: FakeProgram,
     turns: Mutex<Vec<Turns>>,
@@ -151,11 +146,9 @@ impl Bench {
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let lookup: Arc<dyn SessionLookup> = sessions.clone();
         let mail = Arc::new(Mail::new(lookup.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
-        let (tendies, _) = mpsc::unbounded_channel();
-        let asks = Arc::new(Asks::new(lookup, conversations.clone(), watch::channel(BTreeMap::new()).1, tendies, world.clone()));
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world.clone());
-        let comments = Comments::new(writer.clone(), boards.clone(), mail, asks.clone(), world.ids.clone());
-        Bench { fake, writer, sessions, boards, asks, conversations, program, turns: Mutex::default(), comments }
+        let comments = Comments::new(writer.clone(), boards.clone(), mail, world.ids.clone());
+        Bench { writer, sessions, boards, conversations, program, turns: Mutex::default(), comments }
     }
 
     /// A live session whose board shows the page `report`, its program not running.
@@ -190,30 +183,6 @@ impl Bench {
         self.program.deliveries().into_iter().map(|d| d.text).filter(|text| text.contains(words)).collect()
     }
 
-    fn raise(&self, s: &SessionId, ask: &str) -> AskId {
-        let now = self.fake.clock.wall();
-        let option = |label: &str| AskOption { label: label.to_owned(), consequence: "fine".to_owned(), lean: false, whole: None };
-        let ask = Ask {
-            id: AskId::parse(ask).unwrap(),
-            from: Asker::Session(s.clone()),
-            context: "fixing the totals".to_owned(),
-            questions: vec![Question { question: format!("Which way for {ask}?"), options: vec![option("Round"), option("Truncate")] }],
-            wait: Wait::Blocks,
-            raised_at: now,
-            answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
-        };
-        self.asks.raise(&Hand::Session(s.clone()), ask).unwrap()
-    }
-
-    fn open(&self) -> Vec<AskId> {
-        self.asks.here().into_iter().map(|ask| ask.id).collect()
-    }
-
-    async fn pass(&self, by: Duration) {
-        self.fake.clock.advance(by);
-        settle().await;
-    }
-
     async fn send(&self, letter: Letter) -> Answer {
         let answer = self.comments.deliver(Hand::Person, letter).await;
         settle().await;
@@ -223,20 +192,10 @@ impl Bench {
     fn threads(&self, s: &SessionId) -> Vec<Thread> {
         self.comments.threads(&Subject::Agent(s.clone()))
     }
-
-    /// Every part of the state document, as its text.
-    fn document(&self) -> String {
-        let doc = self.writer.watch().borrow().clone();
-        doc.keys("").map(|key| doc.get::<Value>(key).unwrap().map(|v| v.to_string()).unwrap_or_default()).collect::<Vec<_>>().join("\n")
-    }
 }
 
 fn comment(element: &str, body: &str) -> NewComment {
     NewComment { page: page("report"), element: element.to_owned(), quote: "Totals drift by a cent.".to_owned(), body: body.to_owned(), mark: None }
-}
-
-fn answering(ask: &AskId, value: &str) -> Answering {
-    Answering { ask: ask.clone(), values: vec![value.to_owned()] }
 }
 
 fn kind(answer: &Answer) -> RefusalKind {
@@ -290,24 +249,15 @@ async fn a_recipient_that_cannot_take_the_letter_refuses_it_whole_and_no_thread_
 async fn only_the_person_sends_a_letter_and_any_other_hand_is_denied_with_nothing_delivered() {
     let bench = Bench::new().await;
     let s = bench.agent().await;
-    let ask = bench.raise(&s, "ask-1");
-    let letters = || {
-        [
-            Letter::Comments { to: s.clone(), comments: vec![comment("#cause", "Round first.")] },
-            Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&ask, "Round")] },
-        ]
-    };
 
     for by in [Hand::Tend, Hand::Session(s.clone())] {
-        for letter in letters() {
-            let answer = bench.comments.deliver(by.clone(), letter).await;
-            assert_eq!(kind(&answer), RefusalKind::Denied, "{by:?}: {answer:?}");
-        }
+        let letter = Letter::Comments { to: s.clone(), comments: vec![comment("#cause", "Round first.")] };
+        let answer = bench.comments.deliver(by.clone(), letter).await;
+        assert_eq!(kind(&answer), RefusalKind::Denied, "{by:?}: {answer:?}");
     }
 
     settle().await;
     assert!(bench.program.deliveries().is_empty() && bench.threads(&s).is_empty(), "a denied letter delivers nothing");
-    assert_eq!(bench.open(), [ask]);
 }
 
 // traces: D31 not "Shape anchors"
@@ -325,64 +275,6 @@ async fn a_comment_anchors_on_an_element_by_its_id_or_board_attribute_never_on_a
         assert!(matches!(answer, Answer::Done(_)), "{anchor:?}: {answer:?}");
     }
     assert_eq!(bench.threads(&s).len(), 2);
-}
-
-// traces: D31 keep "with every ask answered in one change"
-#[tokio::test]
-async fn drafted_answers_answer_every_open_ask_they_name_or_none_of_them() {
-    let bench = Bench::new().await;
-    let s = bench.agent().await;
-    let other = bench.agent().await;
-    let (first, second, theirs) = (bench.raise(&s, "ask-1"), bench.raise(&s, "ask-2"), bench.raise(&other, "ask-3"));
-
-    let stray = bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first, "Round"), answering(&theirs, "Round")] }).await;
-    let twice = bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first, "Round"), answering(&first, "Truncate")] }).await;
-    assert_eq!(kind(&stray), RefusalKind::Gone, "an ask another session raised is not this asker's: {stray:?}");
-    assert_eq!(kind(&twice), RefusalKind::Invalid, "an ask is answered once a letter: {twice:?}");
-    assert_eq!(bench.open(), [first.clone(), second.clone(), theirs.clone()], "a refused letter answers nothing");
-
-    let answered =
-        bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first, "Round"), answering(&second, "Truncate")] }).await;
-    assert!(matches!(answered, Answer::Done(_)), "{answered:?}");
-    assert_eq!(bench.open(), [theirs]);
-    bench.pass(UNDO).await;
-    assert_eq!(bench.handed("Which way for ask-1? → Round").len(), 1);
-    assert_eq!(bench.handed("Which way for ask-2? → Truncate").len(), 1);
-}
-
-// traces: D31 keep "answers to the asker first, then comments"
-#[tokio::test]
-async fn a_sends_answers_reach_the_asker_before_its_comments() {
-    let bench = Bench::new().await;
-    let s = bench.agent().await;
-    let ask = bench.raise(&s, "ask-1");
-
-    bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&ask, "Round")] }).await;
-    bench.send(Letter::Comments { to: s.clone(), comments: vec![comment("#cause", "Round first.")] }).await;
-    bench.pass(UNDO).await;
-
-    let order: Vec<String> = bench.program.deliveries().into_iter().map(|d| d.text).collect();
-    let answer_at = order.iter().position(|text| text.contains("Which way for ask-1? → Round"));
-    let comment_at = order.iter().position(|text| text.contains("Round first."));
-    assert!(answer_at.is_some() && answer_at < comment_at, "{order:?}");
-}
-
-// traces: D31 keep "sign-in and secret answers are never drafted or written down, they send at once"
-#[tokio::test]
-async fn an_answer_a_letter_carries_is_never_written_into_the_state_document() {
-    let bench = Bench::new().await;
-    let s = bench.agent().await;
-    let ask = bench.raise(&s, "ask-1");
-
-    let answered = bench.send(Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&ask, "hunter2-swordfish")] }).await;
-    bench.send(Letter::Comments { to: s.clone(), comments: vec![comment("#cause", "Round first.")] }).await;
-    bench.pass(UNDO).await;
-
-    assert!(matches!(answered, Answer::Done(_)), "{answered:?}");
-    assert_eq!(bench.handed("hunter2-swordfish").len(), 1, "the asker has it");
-    let document = bench.document();
-    assert!(document.contains("Round first."), "the threads are kept");
-    assert!(!document.contains("hunter2-swordfish"), "the answer is not: {document}");
 }
 
 #[tokio::test]

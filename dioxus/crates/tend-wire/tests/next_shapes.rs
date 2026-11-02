@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{self, Visit};
 use tend_wire::next::{
-    Answer, Answered, Answering, Ask, AskId, AskOption, Asker, AsksUndo, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done,
-    Face, Fill, Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason,
-    MachinesLinks, Mark, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal,
-    RefusalKind, RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsHoldings, SessionsStorage, Setting, SettingId, SettingsList, SkillName,
-    StorageLine, Subject, Template, TendyId, Thread, ThreadId, Until, View, Waits, WorkState, closest,
+    Answer, Answered, Ask, AskOption, Asker, AsksUndo, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done, Face, Fill,
+    Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks, Mark,
+    MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal, RefusalKind, RefusalRecord,
+    Reply, ScarfId, ScarfInfo, SessionId, SessionsHoldings, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject, Template,
+    TendyId, Thread, ThreadId, Until, View, Waits, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -525,9 +525,8 @@ fn comment_on_cause() -> (Value, NewComment) {
 }
 
 #[test]
-fn a_letter_carries_one_recipients_answers_or_its_comments_and_reads_back_as_it_was_sent() {
+fn a_letter_carries_one_recipients_comments_and_reads_back_as_it_was_sent() {
     let heron = SessionId::from_static("s-quiet-heron");
-    let answering = |ask, values: &[&str]| Answering { ask: AskId::from_static(ask), values: values.iter().map(|value| (*value).to_owned()).collect() };
     let (on_cause, cause) = comment_on_cause();
     let on_step = json!({ "page": "report", "element": "[data-board-step=\"retry\"]", "quote": "Retry", "body": "Twice", "mark": null });
     let step = NewComment {
@@ -537,20 +536,8 @@ fn a_letter_carries_one_recipients_answers_or_its_comments_and_reads_back_as_it_
         body: "Twice".to_owned(),
         mark: None,
     };
-    let sent = [
-        (
-            json!({ "answers": {
-                "to": { "session": "s-quiet-heron" },
-                "answers": [{ "ask": "a-1", "values": ["Ship it"] }, { "ask": "a-2", "values": ["Tonight", "yes"] }],
-            } }),
-            Letter::Answers { to: Asker::Session(heron.clone()), answers: vec![answering("a-1", &["Ship it"]), answering("a-2", &["Tonight", "yes"])] },
-        ),
-        (
-            json!({ "answers": { "to": { "tendy": "lander" }, "answers": [{ "ask": "a-3", "values": ["Hold the stack"] }] } }),
-            Letter::Answers { to: Asker::Tendy(TendyId::from_static("lander")), answers: vec![answering("a-3", &["Hold the stack"])] },
-        ),
-        (json!({ "comments": { "to": "s-quiet-heron", "comments": [on_cause, on_step] } }), Letter::Comments { to: heron, comments: vec![cause, step] }),
-    ];
+    let sent =
+        [(json!({ "comments": { "to": "s-quiet-heron", "comments": [on_cause, on_step] } }), Letter::Comments { to: heron, comments: vec![cause, step] })];
     for (written, letter) in sent {
         assert_eq!(serde_json::to_value(&letter).unwrap(), written);
         assert_eq!(serde_json::from_value::<Letter>(written).unwrap(), letter);
@@ -558,7 +545,7 @@ fn a_letter_carries_one_recipients_answers_or_its_comments_and_reads_back_as_it_
 }
 
 #[test]
-fn a_letter_names_only_its_recipient_and_what_it_carries_and_comments_go_only_to_a_session() {
+fn a_letter_names_only_its_recipient_and_its_comments_goes_only_to_a_session_and_never_carries_answers() {
     let (on_cause, _) = comment_on_cause();
     let answers = json!({ "to": { "session": "s-quiet-heron" }, "answers": [{ "ask": "a-1", "values": ["Ship it"] }] });
     let comments = json!({ "to": "s-quiet-heron", "comments": [on_cause] });
@@ -567,7 +554,7 @@ fn a_letter_names_only_its_recipient_and_what_it_carries_and_comments_go_only_to
         json!({ "comments": strayed(&comments, |c| c["comments"][0]["to"] = json!("s-quiet-heron")) }),
         json!({ "comments": strayed(&comments, |c| c["board"] = json!("report")) }),
         json!({ "comments": strayed(&comments, |c| c["to"] = json!({ "tendy": "lander" })) }),
-        json!({ "answers": strayed(&answers, |a| a["answers"][0]["from"] = json!({ "session": "s-quiet-heron" })) }),
+        json!({ "answers": answers.clone() }),
         json!({ "answers": answers, "comments": comments }),
     ] {
         assert!(serde_json::from_value::<Letter>(said.clone()).is_err(), "{said} decoded");

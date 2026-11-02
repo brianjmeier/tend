@@ -978,7 +978,10 @@ mod tests {
         let said: Vec<String> = program.deliveries().into_iter().map(|delivery| delivery.text).collect();
         let at = |words: &str| said.iter().enumerate().filter(|(_, text)| text.contains(words)).map(|(n, _)| n).collect::<Vec<_>>();
         let (station, person) = (at("the station says carry on"), at("are you there?"));
-        assert!(station.len() == 1 && person.len() == 1 && station[0] < person[0], "the held words did not reach it once, before the words that woke it: {said:?}");
+        assert!(
+            station.len() == 1 && person.len() == 1 && station[0] < person[0],
+            "the held words did not reach it once, before the words that woke it: {said:?}"
+        );
     }
 
     #[tokio::test]

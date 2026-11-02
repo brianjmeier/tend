@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, Asker, Hand, PageId, SessionId, ThreadId};
+use super::{AskId, Hand, PageId, SessionId, ThreadId};
 
 /// A comment on an element of a session's page, with its replies. A resolved thread no longer
 /// shows, and neither does its mark.
@@ -62,12 +62,11 @@ pub struct Rect {
     pub h: f32,
 }
 
-/// What the person's Send hands D31 for one recipient: the answers to an asker's open asks, or the
-/// comments on elements of pages a session drew.
+/// What the person's Send hands D31 for one recipient: the comments on elements of pages a session
+/// drew. An answer is never a letter: it goes in one press (277a7f43a).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Letter {
-    Answers { to: Asker, answers: Vec<Answering> },
     Comments { to: SessionId, comments: Vec<NewComment> },
 }
 

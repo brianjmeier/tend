@@ -1,17 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! The edge D31 -> A18, from A18's side: what the app's Send, Reply and Resolve hand D31 through
 //! R1's `Outbox`, and the threads D31 serves back into `Data.threads`, which A18's pending state
-//! gives way to. D31 runs over the real D21, D11 and D1 in memory, with the real D26 and D27
+//! gives way to. D31 runs over the real D21, D11 and D1 in memory, with the real D26
 //! delivering into the real D5 driven by `FakeProgram`, on a manual clock.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tend_asks::{Asks, UNDO};
 use tend_boards::{BoardView, Boards, Fill, Png, Renderer};
 use tend_comments::Comments;
 use tend_mail::Mail;
@@ -28,12 +26,12 @@ use tend_state::Writer;
 use tend_templates::Templates;
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{
-    Answer, Answering, Ask, AskId, AskOption, Asker, GardenId, Hand, Letter, Mark, NewComment, PageBody, PageId, Point, Question, Rect, Refusal, RegionId,
-    Reply, ScarfId, SessionId, Subject, TemplateId, Thread, ThreadId, Wait,
+    Answer, GardenId, Hand, Letter, Mark, NewComment, PageBody, PageId, Point, Rect, Refusal, RegionId, Reply, ScarfId, SessionId, Subject, TemplateId, Thread,
+    ThreadId,
 };
 use tend_worktrees::{Root, Worktrees};
-use tend_world::{Clock, FakeWorld, MachineId};
-use tokio::sync::{mpsc, watch};
+use tend_world::{FakeWorld, MachineId};
+use tokio::sync::watch;
 
 /// A page as a session draws it: elements with ids, one whose id A14's measuring script escapes
 /// (`CSS.escape("totals.v2")` is `totals\.v2`, `CSS.escape("2024-q1")` is `\32 024-q1`), and one
@@ -102,10 +100,8 @@ fn plan() -> LaunchPlan {
 }
 
 struct App {
-    fake: FakeWorld,
     sessions: Arc<Sessions>,
     boards: Arc<Boards>,
-    asks: Arc<Asks>,
     conversations: Conversations,
     program: FakeProgram,
     turns: Mutex<Vec<Turns>>,
@@ -155,11 +151,9 @@ impl App {
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let lookup: Arc<dyn SessionLookup> = sessions.clone();
         let mail = Arc::new(Mail::new(lookup.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
-        let (tendies, _) = mpsc::unbounded_channel();
-        let asks = Arc::new(Asks::new(lookup, conversations.clone(), watch::channel(BTreeMap::new()).1, tendies, world.clone()));
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world.clone());
-        let comments = Comments::new(writer, boards.clone(), mail, asks.clone(), world.ids.clone());
-        App { fake, sessions, boards, asks, conversations, program, turns: Mutex::default(), comments }
+        let comments = Comments::new(writer, boards.clone(), mail, world.ids.clone());
+        App { sessions, boards, conversations, program, turns: Mutex::default(), comments }
     }
 
     /// A live session whose board shows the page `report`, its program running and resting.
@@ -190,30 +184,6 @@ impl App {
 
     fn handed_saying(&self, words: &str) -> Vec<String> {
         self.handed().into_iter().filter(|text| text.contains(words)).collect()
-    }
-
-    fn raise(&self, s: &SessionId, ask: &str) -> AskId {
-        let now = self.fake.clock.wall();
-        let option = |label: &str| AskOption { label: label.to_owned(), consequence: "fine".to_owned(), lean: false, whole: None };
-        let ask = Ask {
-            id: AskId::parse(ask).unwrap(),
-            from: Asker::Session(s.clone()),
-            context: "the totals".to_owned(),
-            questions: vec![Question { question: format!("Which way for {ask}?"), options: vec![option("Round"), option("Truncate")] }],
-            wait: Wait::Blocks,
-            raised_at: now,
-            answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
-        };
-        self.asks.raise(&Hand::Session(s.clone()), ask).unwrap()
-    }
-
-    fn open(&self) -> Vec<AskId> {
-        self.asks.here().into_iter().map(|ask| ask.id).collect()
-    }
-
-    async fn pass(&self, by: Duration) {
-        self.fake.clock.advance(by);
-        settle().await;
     }
 
     /// What A18's Send hands D31 for one recipient, through R1's `Outbox::deliver`.
@@ -338,43 +308,6 @@ async fn a_letter_to_a_session_that_is_not_there_is_refused_with_words() {
 
     assert!(!refused_words(&answer).trim().is_empty());
     assert!(app.threads(&gone).is_empty());
-}
-
-#[tokio::test]
-async fn an_answers_letter_naming_an_ask_that_is_not_open_answers_none_and_a_whole_one_answers_all() {
-    let app = App::new().await;
-    let s = app.agent().await;
-    let first = app.raise(&s, "a-1");
-    let second = app.raise(&s, "a-2");
-    let answering = |ask: &AskId| Answering { ask: ask.clone(), values: vec!["Round".to_owned()] };
-    let stale = Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first), answering(&AskId::parse("a-9").unwrap())] };
-
-    assert!(!refused_words(&app.send(stale).await).trim().is_empty());
-    app.pass(UNDO + Duration::from_secs(1)).await;
-    assert_eq!(app.open(), vec![first.clone(), second.clone()], "a refused letter answers none of its asks");
-
-    let whole = Letter::Answers { to: Asker::Session(s.clone()), answers: vec![answering(&first), answering(&second)] };
-    assert!(done(&app.send(whole).await));
-    app.pass(UNDO + Duration::from_secs(1)).await;
-    assert!(app.open().is_empty());
-}
-
-#[tokio::test]
-async fn the_asker_reads_the_answers_of_a_send_before_its_comments() {
-    let app = App::new().await;
-    let s = app.agent().await;
-    let ask = app.raise(&s, "a-1");
-    let answers = Letter::Answers { to: Asker::Session(s.clone()), answers: vec![Answering { ask, values: vec!["Truncate".to_owned()] }] };
-    let comments = Letter::Comments { to: s.clone(), comments: vec![comment("#title", "Rename the heading after you round.", None)] };
-
-    assert!(done(&app.send(answers).await));
-    assert!(done(&app.send(comments).await));
-    app.pass(UNDO + Duration::from_secs(1)).await;
-
-    let handed = app.handed();
-    let answer_at = handed.iter().position(|text| text.contains("Truncate")).expect("the answer reached the asker");
-    let comment_at = handed.iter().position(|text| text.contains("Rename the heading")).expect("the comment reached the asker");
-    assert!(answer_at < comment_at, "the answer came after the comment: {handed:?}");
 }
 
 #[tokio::test]

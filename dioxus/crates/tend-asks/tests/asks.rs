@@ -19,7 +19,7 @@ use tend_sdk::world::{Clock, FakeWorld, MachineId};
 use tend_sdk::{RosterEntry, SessionLookup};
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{
-    Answer, Answered, AnsweredBy, Answering, Ask, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId,
+    Answer, Answered, AnsweredBy, Ask, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId,
     Wait, WorkState,
 };
 use tokio::sync::{mpsc, watch};
@@ -470,70 +470,6 @@ async fn a_code_tendys_ask_is_answered_to_its_rules() {
     assert_eq!(to, tendy);
     assert_eq!((answered.ask, answered.by, answered.values), (ask_id("ask-1"), AnsweredBy::Person, vec!["Files".to_owned()]));
     assert_eq!(d.handed("Files"), 0, "no session hears a code Tendy's answer");
-}
-
-fn answering(ask: &str, value: &str) -> Answering {
-    Answering { ask: ask_id(ask), values: vec![value.to_owned()] }
-}
-
-#[tokio::test]
-async fn answers_given_all_at_once_reach_their_asker_at_once_as_one_message_and_cannot_be_undone() {
-    let d = Daemon::new("home");
-    let asker = d.session("s-asker").await;
-    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
-    raised(&d.asks, d.ask("ask-2", Asker::Session(asker.clone())));
-
-    let answer = d.asks.answer_all(&Asker::Session(asker), vec![answering("ask-1", "Files"), answering("ask-2", "Postgres")], Hand::Person).await;
-
-    let Answer::Done(done) = &answer else { panic!("{answer:?}") };
-    let answered: Vec<Answered> = serde_json::from_value(done.fields()["answered"].clone()).unwrap();
-    assert_eq!(answered.iter().map(|a| a.ask.clone()).collect::<Vec<_>>(), vec![ask_id("ask-1"), ask_id("ask-2")]);
-    assert!(answered.iter().all(|a| a.undo_until == a.at), "a Send's drafts were its Undo");
-    let both = d.program.deliveries().iter().filter(|d| d.text.contains("→ Files") && d.text.contains("→ Postgres")).count();
-    assert_eq!(both, 1, "the asker reads both answers in one message, with no wait");
-    assert_eq!(kind(&d.asks.undo(&ask_id("ask-1"), &Hand::Person)), Some(&RefusalKind::Gone));
-    d.pass(UNDO * 2).await;
-    assert_eq!(d.handed("→ Files"), 1, "and never again");
-    assert_eq!(d.open_here(), Vec::<AskId>::new());
-}
-
-#[tokio::test]
-async fn answers_given_all_at_once_answer_none_when_one_ask_is_not_the_askers_open_one_or_one_body_does_not_fit() {
-    let d = Daemon::new("home");
-    let asker = d.session("s-asker").await;
-    let other = d.session("s-other").await;
-    raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
-    raised(&d.asks, d.ask("ask-other", Asker::Session(other)));
-    let to = Asker::Session(asker.clone());
-
-    let stray = d.asks.answer_all(&to, vec![answering("ask-1", "Files"), answering("ask-other", "Files")], Hand::Person).await;
-    let empty = d.asks.answer_all(&to, vec![answering("ask-1", "Files"), answering("ask-1", " ")], Hand::Person).await;
-    let twice = d.asks.answer_all(&to, vec![answering("ask-1", "Files"), answering("ask-1", "Postgres")], Hand::Person).await;
-    let none = d.asks.answer_all(&to, Vec::new(), Hand::Person).await;
-    let by_asker = d.asks.answer_all(&to, vec![answering("ask-1", "Files")], Hand::Session(asker)).await;
-    settle().await;
-
-    assert_eq!(kind(&stray), Some(&RefusalKind::Gone), "{stray:?}");
-    assert_eq!(kind(&empty), Some(&RefusalKind::Invalid), "{empty:?}");
-    assert_eq!(kind(&twice), Some(&RefusalKind::Invalid), "{twice:?}");
-    assert_eq!(kind(&none), Some(&RefusalKind::Invalid), "{none:?}");
-    assert_eq!(kind(&by_asker), Some(&RefusalKind::Denied), "{by_asker:?}");
-    assert_eq!(d.handed("Files"), 0, "a refused letter answers nothing");
-    assert_eq!(d.open_here(), vec![ask_id("ask-1"), ask_id("ask-other")]);
-}
-
-#[tokio::test]
-async fn answers_given_all_at_once_to_a_code_tendy_reach_its_rules_at_once_each_its_own() {
-    let mut d = Daemon::new("home");
-    let tendy = TendyId::parse("pantry").unwrap();
-    raised(&d.asks, d.ask("ask-1", Asker::Tendy(tendy.clone())));
-    raised(&d.asks, d.ask("ask-2", Asker::Tendy(tendy.clone())));
-
-    let answer = d.asks.answer_all(&Asker::Tendy(tendy.clone()), vec![answering("ask-1", "Files"), answering("ask-2", "Postgres")], Hand::Person).await;
-
-    assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
-    let (first, second) = (d.tendies.try_recv().unwrap(), d.tendies.try_recv().unwrap());
-    assert_eq!((first.0, first.1.ask, second.0, second.1.ask), (tendy.clone(), ask_id("ask-1"), tendy, ask_id("ask-2")));
 }
 
 #[tokio::test]

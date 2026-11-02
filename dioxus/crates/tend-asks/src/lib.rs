@@ -1,8 +1,7 @@
 //! Asks: questions a session or a code Tendy puts to the person, each its asker's own (`Ask.from`).
 //! The person answers, or a Tendy answers for them, stamped with who did; the answer waits `UNDO`
 //! so it can be taken back, then goes to its asker once: into a session's conversation through D5,
-//! or to a code Tendy's rules. A Send's answers (`answer_all`) are checked together, answered in one
-//! change and go at once, the Send's drafts having been their Undo. Only the asker withdraws its
+//! or to a code Tendy's rules. Only the asker withdraws its
 //! ask, saying why, and a withdrawn ask tells no one. An answered or withdrawn ask stays so. An ask whose asker has ended is open no
 //! more, and an answer to it is refused naming that asker (KI-26). `answer_by` only informs. Open
 //! asks come from this machine and from every linked machine, each machine's fault beside the
@@ -15,7 +14,7 @@ use std::time::Duration;
 use futures::future::join_all;
 use serde_json::Value;
 use tend_link::{Links, Request};
-use tend_sdk::wire::{AnsweredBy, Answering, AskOption, MachineFault, MachineReason, Wait, Whole, closest};
+use tend_sdk::wire::{AnsweredBy, AskOption, MachineFault, MachineReason, Wait, Whole, closest};
 use tend_sdk::world::{Instant, MachineId};
 use tend_sdk::{Answer, Answered, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, SessionId, SessionLookup, TendyId, World};
 use tend_turns::{Conversations, Delivered, Delivery, When};
@@ -165,48 +164,6 @@ impl Asks {
         Answer::Done(Done::new("answered", serde_json::to_value(&answered).unwrap_or(Value::Null)))
     }
 
-    /// Answers every ask of `to` that `answers` names, as `by`, in one change, and sends them to
-    /// `to` at once as one message: the drafts the person sent were the Undo. Every ask and every
-    /// body is checked first, so a refusal answers none of them.
-    pub async fn answer_all(&self, to: &Asker, answers: Vec<Answering>, by: Hand) -> Answer {
-        let inner = &self.inner;
-        if answers.is_empty() {
-            return refused(RefusalKind::Invalid, "answer at least one ask".to_owned());
-        }
-        let sent = {
-            let mut asks = lock(&inner.asks);
-            let mut checked: Vec<Answered> = Vec::with_capacity(answers.len());
-            for Answering { ask: id, values } in answers {
-                if checked.iter().any(|answered| answered.ask == id) {
-                    return refused(RefusalKind::Invalid, format!("{id} is answered twice; answer each ask once"));
-                }
-                let kept = match settled(&mut asks, &id) {
-                    Ok(kept) => kept,
-                    Err(answer) => return answer,
-                };
-                if kept.ask.from != *to {
-                    return refused(RefusalKind::Gone, format!("{id} is not an open ask of {}; no answer was sent", name_of(to)));
-                }
-                match inner.stamped(&id, kept, values, &by, Duration::ZERO) {
-                    Ok(answered) => checked.push(answered),
-                    Err(answer) => return answer,
-                }
-            }
-            let mut sent = Vec::with_capacity(checked.len());
-            for answered in checked {
-                let Some(kept) = asks.get_mut(&answered.ask) else { continue };
-                kept.round += 1;
-                kept.state = State::Answered { answered: answered.clone(), by: by.clone(), sent: true };
-                sent.push((kept.ask.clone(), answered));
-            }
-            sent
-        };
-        let answered: Vec<&Answered> = sent.iter().map(|(_, answered)| answered).collect();
-        let done = Done::new("answered", serde_json::to_value(&answered).unwrap_or(Value::Null));
-        inner.hand(to, &sent, &by).await;
-        Answer::Done(done)
-    }
-
     /// Withdraws the ask `by` raised and no longer needs, saying why. It settles as its asker's and
     /// tells no one.
     pub fn withdraw(&self, id: &AskId, why: String, by: &Hand) -> Answer {
@@ -292,13 +249,6 @@ impl Asks {
         }))
         .await;
         self.here().into_iter().map(OpenAsk::Here).chain(far.into_iter().flatten()).collect()
-    }
-}
-
-fn name_of(asker: &Asker) -> String {
-    match asker {
-        Asker::Session(s) => s.to_string(),
-        Asker::Tendy(t) => t.to_string(),
     }
 }
 

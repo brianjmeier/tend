@@ -15,7 +15,7 @@ use dioxus::prelude::*;
 use futures::channel::oneshot;
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
-use tend_app::catalog::ask::{Answer, Answers, AskCard, AskView, Asking, BoardDraft, Change, Field, Route, ShowAsk, ShowAskProps, answer, new_notices, undo};
+use tend_app::catalog::ask::{Answer, Answers, AskCard, AskView, Asking, Change, Field, ShowAsk, ShowAskProps, answer, new_notices, undo};
 use tend_app::catalog::asks_region::{AsksRegion, AsksRegionProps, ShowAsks, ShowAsksProps, in_scope};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::time_left::{ShowTimeLeft, ShowTimeLeftProps, share_left};
@@ -261,33 +261,15 @@ fn a_read_error_keeps_the_last_asks_seen_and_only_marks_them_stale() {
     assert_eq!(asking.stale, None);
 }
 
-// traces: A9 keep "Answers drafted on a board send with its comments in one Send (D31)"
+// traces: A9 keep "An answer goes in one press, on a board as on the Questions page"
 #[test]
-fn answers_drafted_on_a_board_send_with_its_comments_in_one_send() {
-    let mut draft = BoardDraft::default();
+fn an_answer_goes_to_the_daemon_in_one_press_and_never_waits_for_a_boards_send() {
+    let mut region = Region::new();
 
-    assert_eq!(draft.add(&Field::Choice, person("ask-7", "s-calm-otter", "Nightly")), Route::Drafted);
-    assert_eq!(draft.add(&Field::Choice, person("ask-8", "s-bold-finch", "Later")), Route::Drafted);
-    assert_eq!(draft.add(&Field::Choice, person("ask-7", "s-calm-otter", "On every request")), Route::Drafted);
-    let sent = draft.send(vec!["the webhook needs a retry".to_owned()]);
+    region.answer(person("ask-7", "s-calm-otter", "Nightly"));
 
-    assert_eq!(sent.answers, [person("ask-8", "s-bold-finch", "Later"), person("ask-7", "s-calm-otter", "On every request")]);
-    assert_eq!(sent.comments, ["the webhook needs a retry"]);
-    assert_eq!(draft.send(Vec::new()).answers, []);
-}
-
-// traces: A9 keep "sign-in and secret answers send at once, never drafted"
-#[test]
-fn sign_in_and_secret_answers_send_at_once_never_drafted() {
-    let mut draft = BoardDraft::default();
-    let secret = person("ask-7", "s-calm-otter", "hunter2");
-
-    assert_eq!(draft.add(&Field::Secret, secret.clone()), Route::Now(secret));
-    assert_eq!(
-        draft.add(&Field::SignIn { url: "https://accounts.example".to_owned() }, person("ask-8", "s-bold-finch", "")),
-        Route::Now(person("ask-8", "s-bold-finch", ""))
-    );
-    assert_eq!(draft.send(Vec::new()).answers, []);
+    assert_eq!(*region.daemon.answered.borrow(), [person("ask-7", "s-calm-otter", "Nightly")], "the press itself answers");
+    assert!(!region.open().contains(&"ask-7".to_owned()), "{:?}", region.open());
 }
 
 // traces: A9 not "KI-20 per-surface notices"

@@ -10,15 +10,14 @@ use std::rc::Rc;
 use common::{El, render_in};
 use dioxus::prelude::*;
 use futures::executor::block_on;
-use tend_app::catalog::ask::Answer;
 use tend_app::catalog::comments::outbox::{Draft, Kept, Letter, Outbox, send};
 use tend_app::catalog::comments::place::{PIN, Pin, centre, overlaps, place};
 use tend_app::catalog::comments::smart::recognize;
 use tend_app::catalog::comments::{Anchor, Change, Commenting, Comments, CommentsProps};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::{Show, ShowProps};
-use tend_view::{Asker, BoardPath, Data, Hand, Mark, PageId, Point, Rect, RegionId, Reply, SessionId, Thread, ThreadId};
-use tend_wire::next::{AskId, View};
+use tend_view::{BoardPath, Data, Hand, Mark, PageId, Point, Rect, RegionId, Reply, SessionId, Thread, ThreadId};
+use tend_wire::next::View;
 
 fn session(text: &str) -> SessionId {
     text.parse().unwrap()
@@ -58,10 +57,6 @@ fn draft(id: u64, to: &str, body: &str) -> Draft {
     Draft { id, to: session(to), page: page(), element: "#plan".to_owned(), quote: "the plan".to_owned(), body: body.to_owned(), mark: None }
 }
 
-fn answer(ask: &str, asker: &str) -> Answer {
-    Answer { ask: ask.parse::<AskId>().unwrap(), from: Asker::Session(session(asker)), values: vec!["Ship it".to_owned()] }
-}
-
 /// The daemon's comment calls: every letter is recorded as it would arrive; a recipient named in
 /// `refuses` is refused.
 #[derive(Default)]
@@ -72,13 +67,9 @@ struct Daemon {
 
 impl Outbox for Daemon {
     fn deliver<'a>(&'a self, letter: &'a Letter) -> Call<'a, ()> {
-        let to = match letter {
-            Letter::Answers { to: Asker::Session(to), .. } | Letter::Comments { to, .. } => Some(to.clone()),
-            Letter::Answers { .. } => None,
-        };
         Box::pin(async move {
-            if let Some(to) = to.filter(|to| self.refuses.contains(to)) {
-                return Err(format!("{to} could not be reached"));
+            if self.refuses.contains(&letter.to) {
+                return Err(format!("{} could not be reached", letter.to));
             }
             self.arrived.borrow_mut().push(letter.clone());
             Ok(())
@@ -94,26 +85,17 @@ impl Outbox for Daemon {
     }
 }
 
-// traces: A18 keep "Send delivers every draft on the board at once: answers to the asker first, then comments"
+// traces: A18 keep "Send delivers every comment drafted on the board at once, one letter per recipient, and carries no answer"
 #[test]
-fn send_delivers_every_draft_on_the_board_at_once_answers_to_the_asker_first_then_comments() {
+fn send_delivers_every_comment_drafted_on_the_board_at_once_one_letter_per_recipient() {
     let daemon = Daemon::default();
-    let answers = vec![answer("a-1", "s-quiet-heron"), answer("a-2", "s-bold-finch"), answer("a-3", "s-quiet-heron")];
     let drafts = vec![draft(1, "s-bold-finch", "too wide"), draft(2, "s-calm-otter", "typo"), draft(3, "s-bold-finch", "and here")];
 
-    let kept = block_on(send(&daemon, answers, drafts));
+    let kept = block_on(send(&daemon, drafts));
 
     assert_eq!(kept, Kept::default(), "nothing is kept when every recipient takes its letter");
-    let arrived = daemon.arrived.borrow();
-    let to: Vec<String> = arrived
-        .iter()
-        .map(|letter| match letter {
-            Letter::Answers { to: Asker::Session(to), answers } => format!("answers {to} {}", answers.len()),
-            Letter::Answers { .. } => "answers to a code Tendy".to_owned(),
-            Letter::Comments { to, comments } => format!("comments {to} {}", comments.len()),
-        })
-        .collect();
-    assert_eq!(to, ["answers s-quiet-heron 2", "answers s-bold-finch 1", "comments s-bold-finch 2", "comments s-calm-otter 1"]);
+    let to: Vec<String> = daemon.arrived.borrow().iter().map(|letter| format!("{} {}", letter.to, letter.comments.len())).collect();
+    assert_eq!(to, ["s-bold-finch 2", "s-calm-otter 1"]);
 }
 
 // traces: A18 keep "a failing recipient keeps its drafts"
@@ -121,24 +103,11 @@ fn send_delivers_every_draft_on_the_board_at_once_answers_to_the_asker_first_the
 fn a_failing_recipient_keeps_its_drafts_while_the_others_get_theirs() {
     let daemon = Daemon { refuses: vec![session("s-calm-otter")], ..Daemon::default() };
 
-    let kept = block_on(send(&daemon, vec![answer("a-1", "s-quiet-heron")], vec![draft(1, "s-calm-otter", "typo"), draft(2, "s-bold-finch", "too wide")]));
+    let kept = block_on(send(&daemon, vec![draft(1, "s-calm-otter", "typo"), draft(2, "s-bold-finch", "too wide")]));
 
     assert_eq!(kept.drafts, vec![draft(1, "s-calm-otter", "typo")]);
-    assert!(kept.answers.is_empty());
     assert_eq!(kept.refused, ["s-calm-otter could not be reached"]);
-    assert_eq!(daemon.arrived.borrow().len(), 2, "the asker and the other recipient got theirs");
-}
-
-#[test]
-fn a_recipient_whose_answers_were_refused_keeps_its_comments_too_so_it_never_reads_them_first() {
-    let daemon = Daemon { refuses: vec![session("s-bold-finch")], ..Daemon::default() };
-
-    let kept = block_on(send(&daemon, vec![answer("a-2", "s-bold-finch")], vec![draft(1, "s-bold-finch", "too wide")]));
-
-    assert_eq!(kept.answers, vec![answer("a-2", "s-bold-finch")]);
-    assert_eq!(kept.drafts, vec![draft(1, "s-bold-finch", "too wide")]);
-    assert_eq!(kept.refused.len(), 1, "one refusal, the answers'; the comments only waited");
-    assert!(daemon.arrived.borrow().is_empty());
+    assert_eq!(daemon.arrived.borrow().len(), 1, "the other recipient got its letter");
 }
 
 #[test]
@@ -148,11 +117,7 @@ fn drafts_kept_by_a_send_come_back_to_the_board_with_why() {
     commenting.apply(Change::Sending);
     assert!(commenting.drafts.is_empty(), "the drafts are on their way");
 
-    commenting.apply(Change::Sent(Kept {
-        answers: Vec::new(),
-        drafts: vec![draft(1, "s-bold-finch", "")],
-        refused: vec!["s-bold-finch could not be reached".to_owned()],
-    }));
+    commenting.apply(Change::Sent(Kept { drafts: vec![draft(1, "s-bold-finch", "")], refused: vec!["s-bold-finch could not be reached".to_owned()] }));
 
     assert_eq!(commenting.drafts.len(), 1);
     assert_eq!(commenting.refused, ["s-bold-finch could not be reached"]);

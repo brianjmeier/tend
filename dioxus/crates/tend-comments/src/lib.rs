@@ -1,14 +1,12 @@
 //! Comments on the elements of the pages sessions draw. The person's Send hands each recipient one
-//! letter (C2's `Letter`): the answers drafted to an asker's open asks, or the comments on pages a
-//! session drew. A comment letter goes to that session as one message (D26), and each comment
-//! becomes a thread on the element it anchors to (`#id` or a `data-board-*` attribute, never a shape
-//! or a place), kept in the state document (D1), where the session or the person replies on it and
-//! resolves it. An answer letter answers all its asker's open asks it names as the person, at once
-//! (D27's `answer_all`), or none. Only the person sends a letter. Neither letter writes an answer down.
+//! letter (C2's `Letter`): the comments on pages that session drew, which go to it as one message
+//! (D26). Each comment becomes a thread on the element it anchors to (`#id` or a `data-board-*`
+//! attribute, never a shape or a place), kept in the state document (D1), where the session or the
+//! person replies on it and resolves it. Only the person sends a letter. A letter carries no answer:
+//! an answer goes in one press (277a7f43a).
 
 use std::sync::Arc;
 
-use tend_asks::Asks;
 use tend_boards::{BoardRef, Boards};
 use tend_mail::{Mail, Message};
 use tend_state::{Change, Doc, Key, Writer};
@@ -64,25 +62,22 @@ pub struct Comments {
     writer: Arc<Writer>,
     boards: Arc<Boards>,
     mail: Arc<Mail>,
-    asks: Arc<Asks>,
     ids: Arc<dyn Ids>,
 }
 
 impl Comments {
-    pub fn new(writer: Arc<Writer>, boards: Arc<Boards>, mail: Arc<Mail>, asks: Arc<Asks>, ids: Arc<dyn Ids>) -> Comments {
-        Comments { writer, boards, mail, asks, ids }
+    pub fn new(writer: Arc<Writer>, boards: Arc<Boards>, mail: Arc<Mail>, ids: Arc<dyn Ids>) -> Comments {
+        Comments { writer, boards, mail, ids }
     }
 
     /// Hands one recipient its letter from the person's Send, refused `Denied` for any other hand. A
     /// letter refused delivers nothing of itself, so its drafts stay the person's to send again.
     pub async fn deliver(&self, by: Hand, letter: Letter) -> Answer {
         if by != Hand::Person {
-            return refused(RefusalKind::Denied, "only the person sends a letter of answers or comments");
+            return refused(RefusalKind::Denied, "only the person sends a letter of comments");
         }
-        match letter {
-            Letter::Answers { to, answers } => self.asks.answer_all(&to, answers, Hand::Person).await,
-            Letter::Comments { to, comments } => self.comment(to, comments).await,
-        }
+        let Letter::Comments { to, comments } = letter;
+        self.comment(to, comments).await
     }
 
     /// Mails `to` every comment as one message, then keeps a thread for each.

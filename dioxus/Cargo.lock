@@ -6830,7 +6830,6 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "serde_json",
- "tend-asks",
  "tend-boards",
  "tend-mail",
  "tend-models",

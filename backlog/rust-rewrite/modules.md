@@ -316,7 +316,6 @@ flowchart LR
   D1 --> D33
   D21 --> D31
   D26 --> D31
-  D27 --> D31
   D1 --> D34
   D2 --> D34
   D1 --> D32
@@ -446,7 +445,7 @@ flowchart LR
 | D29 | `files` | Core | S | 3 | D11 |
 | D30 | `isolate` | Core | S | 2 | C3, C5 |
 | D33 | `workflows` | Core | M | 3 | D30, D1 |
-| D31 | `comments` | Core | M | 4 | D21, D26, D27 |
+| D31 | `comments` | Core | M | 4 | D21, D26 |
 | D34 | `handover` | Core | M | 2 | D1, D2 |
 | D32 | `boot` | Core | M | 4 | D1, D11, D5, D26, D24, D34 |
 | T1 | `hours` | Tool | S | 1 | C5 |
@@ -977,7 +976,7 @@ Home's garden cards, the code Tendies card, the stand-up, "N working", the healt
 - Owner: K3 · reviewed by K2, K6
 - Adapters and fakes: Wire fixtures per ask shape; a daemon test against the isolated TS daemon.
 - Ports: `renderer/shell/QuestionsPage.tsx:218`, `renderer/shell/AskNotices.tsx:28`, `kit/secret-field.tsx:44`, `apps/desktop/src/adapters/ask-notifier.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, fix-ask-notices, dec-answer-by, dec-undo, dec-gate-asks
-- Must keep: Answers drafted on a board send with its comments in one Send (D31); sign-in and secret answers send at once, never drafted (85ffed537, UPK-217).
+- Must keep: An answer goes in one press, on a board as on the Questions page, never drafted for a board's Send with its comments (277a7f43a, UPK-291); sign-in and secret answers send at once and are never written down (85ffed537, UPK-217).
 - Must not migrate: KI-26 (UPK-132): swapping the surface to `failed` on a read error; KI-20 per-surface notices
 
 #### A10 `transcript` · core · M · wave 2
@@ -1117,7 +1116,7 @@ Comments on page elements: pins, threads, resolve, drafts, the outbox, the Smart
 - Owner: K2 · reviewed by K11
 - Adapters and fakes: Fixture threads; fake outbox store.
 - Ports: `packages/boards/src/board-comments.ts`, `renderer/boards/BoardComments.tsx`, `comment-outbox.ts`, `renderer/boards/pen.ts:369` (`recognizeSmartStroke`), `board-comment-layout.ts` · rows fix-comments, fix-board-overlap, drop-drawing-tools (Smart draw stays)
-- Must keep: Send delivers every draft on the board at once: answers to the asker first, then comments; a failing recipient keeps its drafts (85ffed537, UPK-217).
+- Must keep: Send delivers every comment drafted on the board at once, one letter per recipient, and carries no answer (answers go in one press, A9; 277a7f43a, UPK-291); a failing recipient keeps its drafts (85ffed537, UPK-217).
 - Must not migrate: Shape anchors; the other 10 drawing tools
 
 #### A19 `palette` · core · M · wave 3
@@ -1817,10 +1816,10 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 
 #### D27 `asks` · core · M · wave 3
 
-Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`. `answer_all` answers a Send's letter to one asker: it checks every ask and body first, answers them all in one change, and delivers them at once as one message, with no Undo window (the Send's drafts were the Undo).
+Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
 
 ```rust
-pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub async fn answer_all(&self, to: &Asker, answers: Vec<Answering>, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
+pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
 ```
 
 - `crates/tend-asks` · depends on D11, D5, D10
@@ -1903,17 +1902,17 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 
 #### D31 `comments` · core · M · wave 4
 
-Comments on page elements: anchors on `data-board-*`, threads, resolve, drafts, the outbox, Smart draw marks that hide when the thread resolves. A comment is sent as a letter to the session that owns the board (D26), its address read first through D26's `address`, and the answers a Send drafted to one asker go through D27's `answer_all`, at once and all or none.
+Comments on page elements: anchors on `data-board-*`, threads, resolve, drafts, the outbox, Smart draw marks that hide when the thread resolves. A comment is sent as a letter to the session that owns the board (D26), its address read first through D26's `address`. A letter never carries an answer: an answer goes in one press through D27's `answer` (277a7f43a).
 
 ```rust
 pub struct Comments; impl Comments { pub async fn deliver(&self, by: Hand, l: Letter) -> Answer; pub async fn reply(&self, by: Hand, t: &ThreadId, body: String) -> Answer; pub async fn resolve(&self, by: Hand, t: &ThreadId) -> Answer; pub fn threads(&self, b: &BoardRef) -> Vec<Thread>; }   // deliver: the person's hand alone
 ```
 
-- `crates/tend-comments` · depends on D21, D26, D27
+- `crates/tend-comments` · depends on D21, D26
 - Owner: K11 · reviewed by K2, K6
-- Adapters and fakes: Fixture pages from D21; the real D26 and D27 over D5 driven by `FakeProgram`.
+- Adapters and fakes: Fixture pages from D21; the real D26 over D5 driven by `FakeProgram`.
 - Ports: `C:937-1059`, `D/sessions/board-comments.ts`, `packages/boards/src/board-comments.ts` · rows fix-comments, fix-board-overlap (anchors)
-- Must keep: Send delivers every draft on a board as one message per recipient, answers to the asker first, then comments, with every ask answered in one change; a failing recipient keeps its drafts; sign-in and secret answers are never drafted or written down, they send at once (85ffed537, UPK-217).
+- Must keep: Send delivers every draft on a board as one message per recipient, comments only, since an answer goes in one press and is never drafted (277a7f43a, UPK-291); a failing recipient keeps its drafts (85ffed537, UPK-217).
 - Must not migrate: Shape anchors
 
 #### D34 `handover` · core · M · wave 2

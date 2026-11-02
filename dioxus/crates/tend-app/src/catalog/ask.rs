@@ -1,6 +1,7 @@
 //! An ask: what it is about, each question's options with their consequences and the agent's lean,
 //! whether the agent stops for the answer, how long it has left, and whether its asker can still
-//! hear the answer. Answers go out optimistically and roll back if the daemon refuses them; Undo
+//! hear the answer. An answer goes in one press, on a board as anywhere, never held for a board's
+//! Send (277a7f43a). Answers go out optimistically and roll back if the daemon refuses them; Undo
 //! lasts as long as the daemon says. A read error keeps the last asks seen (KI-26). A new ask is
 //! noticed once, by the one notifier, whatever regions show it (KI-20).
 
@@ -160,47 +161,6 @@ pub async fn undo(port: &dyn Answers, ask: AskId, apply: Apply<'_>) {
     match port.undo(&ask).await {
         Ok(()) => apply(Change::Undone(ask)),
         Err(why) => apply(Change::Refused { ask, why }),
-    }
-}
-
-/// Where an answer given on a board goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Route {
-    /// Out now, on its own.
-    Now(Answer),
-    /// Kept for the board's one Send, with its comments.
-    Drafted,
-}
-
-/// What one Send from a board carries: the answers drafted there and the board's comments.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Sending {
-    pub answers: Vec<Answer>,
-    pub comments: Vec<String>,
-}
-
-/// Answers drafted on a board, sent with its comments in one Send (D31). A secret or a sign-in is
-/// never drafted: it goes out at once.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BoardDraft {
-    answers: Vec<Answer>,
-}
-
-impl BoardDraft {
-    pub fn add(&mut self, field: &Field, answer: Answer) -> Route {
-        match field {
-            Field::Secret | Field::SignIn { .. } => Route::Now(answer),
-            Field::Choice => {
-                self.answers.retain(|drafted| drafted.ask != answer.ask);
-                self.answers.push(answer);
-                Route::Drafted
-            }
-        }
-    }
-
-    /// The board's one Send: every drafted answer with `comments`; the draft is empty after.
-    pub fn send(&mut self, comments: Vec<String>) -> Sending {
-        Sending { answers: std::mem::take(&mut self.answers), comments }
     }
 }
 
