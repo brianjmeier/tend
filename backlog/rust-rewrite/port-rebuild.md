@@ -157,7 +157,7 @@ The daemon itself names no station outside tests and migration fixtures.
 | fix-phone-line | Phone line: seal, heartbeat, reconnect | `native/tend-shell/src/connection/seal.rs:83`, `connection/state.rs`, `renderer/client/phone-connection.ts:5` | Sound today (`docs/mobile-connections.md`). Share Rebuild 5's link states; resume streams from a revision, not a whole snapshot. |
 | fix-reports | Reports and log groups | `D/reports/reports.ts:96`, `D/diagnostics/log-groups.ts:54` | Keep the group key and the fold rule. KI-10: a refusal is a typed answer, not an error. |
 | fix-report-press | Report a problem | `reports.file` (`C`) | Agents file reports; the person has no press. Add a ⌘K verb that files one. |
-| fix-cli | tend call, tend action, tend diagnose | `apps/cli/src/cli.ts:61,81` | KI-28: generate it from the wire types and refuse stray input. |
+| fix-cli | tend call, tend action, tend diagnose | `apps/cli/src/cli.ts:61,81` | Not ported: Brian's ruling 2026-11-02, D8 wins. |
 | fix-mcp | tend mcp bridge and the Claude Code hook | `apps/cli/src/mcp.ts`, `apps/cli/src/hook.ts` | KI-F: presence through one seam every program renders. The bridge survives a daemon boot (47ff0fc08). |
 | fix-grants | Grants | `C:1371-1404` | KI-4: tools derived per call from the scarf worn. KI-5: reach from owner state only. |
 

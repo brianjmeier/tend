@@ -527,6 +527,32 @@ port, the lead jobs, and every coverage-check "drop?" row.
 - **Your hours.** These live in station config (known-issues group 18), not in a
   Tend read. The design puts them in Settings.
 
+## Rulings of 2026-11-02 (these override anything below that disagrees)
+
+The screens follow the Tend Gardens design (`design/gardens.html`), not the TS
+screens. TS is a source only for what `port-rebuild.md` marks Port, for known
+issues, and for behaviour with no design; its screens and layouts are never a
+reference. The kit's tokens stay (D1).
+
+- **Tabs, splits, windows:** kept, styled quietly, and panes can be dragged. D6
+  still holds inside a board: a board's regions are a fitted grid and are not
+  dragged.
+- **New agent:** leaves the top bar and moves into the Errands garden.
+- **Appearance, Updates, Storage:** one small "This Mac" region in Settings.
+- **`tend call`, `tend action`, `tend diagnose`:** not ported (D8 wins over the
+  `fix-cli` row).
+- **Settling a check:** limited to a scarf that picks the verdict tool on the
+  direct `Cx::verdict` call too, not only on the tool route.
+- **Machine reload, restart, sync:** mean what they mean in TS.
+- **`Rule` and the store:** the store stays untyped and `Rule` keeps the shape
+  built, unless Brian writes it himself later.
+- **Upkeep:** an ordinary garden, and its keeper reaches every machine. No keeper
+  role in core.
+- **One-press ask answer, any agent closes a stale ask, merge rules:** follow TS.
+- **Automations:** off until the TS version is deprecated, behind one visible
+  Home switch.
+- **Theo:** the Rust build is never pointed at any Theo repo, PR, ticket or Slack.
+
 ## 8. Decisions (decided by Brian 2026-10-28)
 
 **D1. Tokens.** The kit's Tailwind token layer is copied into the Dioxus app
