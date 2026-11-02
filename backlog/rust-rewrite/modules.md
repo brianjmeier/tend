@@ -2031,7 +2031,7 @@ pub fn client(cx: &Cx) -> Client;   // GraphQL and REST over World::http, every 
 PR verbs any scarf picks: find, view, diff, logs, edit, reply, review, merge, close, request review, dismiss, attach, claim, and the progress comment edited in place; each scoped from owner state. Plus what a PR owes and whether it may land (`pr.owes`, `pr.gates`): obligations, eligibility, the gates, the ADR gate, stacked drafts staying drafts, and the merge rules (`pr.merge_rules`, `pr.rule_met`, `pr.keep_rules`). The gates are pure functions over `PrFacts`; the PR rulings are declared settings, tested as a set.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools pr.find pr.view pr.diff pr.logs pr.edit pr.reply pr.review pr.merge pr.close pr.request_review pr.dismiss pr.attach pr.claim pr.progress pr.owes pr.gates pr.merge_rules pr.rule_met pr.keep_rules; settings: the PR rulings (KI-18)
+pub fn toolset() -> Toolset;   // tools pr.find pr.view pr.diff pr.logs pr.edit pr.reply pr.review pr.merge pr.close pr.request_review pr.dismiss pr.attach pr.claim pr.progress pr.owes pr.gates pr.merge_rules pr.rule_met pr.keep_rules pr.set_gate pr.lift_gate; settings: the PR rulings (KI-18)
 pub async fn merge(cx: &Cx, pr: &PrRef, how: MergeHow) -> Answer;   // one typed wrapper per verb, each through Cx::call
 pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFacts, rulings: &Rulings) -> GateReport;   // pure; pr.owes and pr.gates read the rulings and call these
 ```
@@ -2066,6 +2066,10 @@ Merge rules (`tools/pr/src/rules.rs`), kept per PR in the toolset's store, never
 - Must keep: pr.keep_rules judges from the facts and open PRs its caller read that tick, reading neither again: a PR's facts, and an `after:` rule naming a PR among the open ones counts open without a read (GraphQL budget).
 - Test: After the person's Draft press no other hand merges or readies the PR and no keep readies it or turns auto-merge on, until the person's Merge press (aa5d442f5).
 - Test: A keep given the PR's facts and its repository's open PRs reads no PR again, an after rule naming an open one included.
+- Must keep: A named gate holds the PR until its check passes at the head (`pr.set_gate`, `pr.lift_gate`; 39699bf6d, 2d029d9d8): each keep puts a gated PR back to draft and turns auto-merge off if they drifted, no hand marks it ready, only the person merges it, and a refusal names the gate, what it waits for and the person's `pr.lift_gate`. A keep lifts a gate whose check passed (T2's `passed_checks`) and tells the session that set it; a gate replaced while it was checked is not lifted. A session replaces only a gate it set; only the person, or a call allowed on the person's word, lifts one. Shortcut: TS's file gates wait for a shared state directory D29 does not name yet.
+- Test: A gated PR that left draft with auto-merge on is put back and refused a merge or a ready press naming the gate; once its check passes the gate lifts and its setter is told (39699bf6d).
+- Test: A session replaces only a gate it set, and only the person lifts one (39699bf6d).
+- Test: pr.resolve_bot posts only @coderabbitai resolve, once per head, and a post GitHub did not answer that landed is not repeated (bf0247ffd; Home presses it, as prs-lead did).
 - Test: An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval (adce76ccc, UPK-214).
 - Test: A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186).
 - Test: Text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192).
@@ -2328,6 +2332,7 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Test: A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with the rule's status pending; once the person clears the rule the banner leaves, Tend readies its draft and it lands (eeb329f39).
 - Test: A PR the person drafted stays unmerged once it is ready and green again, until their own Merge press (aa5d442f5).
 - Test: A stalled Builder's climb ends once its PR's head moves, so a later stall starts at the first rung again (T5's `unblock.clear`, UPK-194).
+- Test: A landable PR with a named gate open is put back to draft and not landed (39699bf6d).
 - Must not migrate: Leases; revise requests; the lead; KI-3 empty presses
 
 #### S8 `builder` · scarf · S · wave 3

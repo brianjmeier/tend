@@ -10,6 +10,7 @@ use tend_sdk::world::Method;
 use tend_sdk::{Answer, At, BoxFuture, Cx, Done, GardenId, Hand, Refusal, RefusalKind, Report, Schema, TOOL_DEADLINE, Tool, ToolId, Work};
 
 use crate::brief;
+use crate::locks;
 use crate::report::{Filed, ReportIn, outcomes};
 use crate::rules::{self, MERGE_RULES_CHECK, ProofKind, RULE_KINDS};
 use crate::{
@@ -122,6 +123,21 @@ fn gate_refusal(number: u64, what: &str, unmet: &[Gate]) -> Answer {
 #[serde(deny_unknown_fields)]
 struct On {
     pr: PrRef,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetGateIn {
+    pr: PrRef,
+    name: String,
+    check: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LiftGateIn {
+    pr: PrRef,
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -336,7 +352,8 @@ async fn edit(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Resu
             return Err(gate_refusal(pr.number, "leave draft, so it stays one", &unmet));
         }
         let who = &cx.caller().who;
-        if let Some(why) = ready.then(|| rules::hold_refusal(cx, &pr, who).or_else(|| rules::ready_refusal(cx, &pr, &facts.head))).flatten() {
+        let refusal = || locks::refusal(cx, &pr, false).or_else(|| rules::hold_refusal(cx, &pr, who)).or_else(|| rules::ready_refusal(cx, &pr, &facts.head));
+        if let Some(why) = ready.then(refusal).flatten() {
             return Err(refused(RefusalKind::Denied, why));
         }
         graphql(client, if ready { READY } else { DRAFT }, json!({ "id": facts.id })).await?;
@@ -378,7 +395,8 @@ async fn merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Res
         return Err(gate_refusal(pr.number, "land yet", &unmet));
     }
     let who = &cx.caller().who;
-    if let Some(why) = rules::hold_refusal(cx, &pr, who).or_else(|| rules::merge_refusal(cx, &pr, &facts.head)) {
+    let refusal = locks::refusal(cx, &pr, true).or_else(|| rules::hold_refusal(cx, &pr, who)).or_else(|| rules::merge_refusal(cx, &pr, &facts.head));
+    if let Some(why) = refusal {
         return Err(refused(RefusalKind::Denied, why));
     }
     let body = json!({ "merge_method": how, "sha": facts.head });
@@ -431,6 +449,31 @@ async fn attach(rulings: &Rulings, client: &Client, input: Value) -> Result<Done
     let body = format!("<details><summary>{name}</summary>\n\n{fence}text\n{text}\n{fence}\n</details>");
     let posted = rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": body }))).await?;
     Ok(Done::new("attached", name).with("url", posted["html_url"].clone()))
+}
+
+/// The one comment `pr.resolve_bot` posts: CodeRabbit resolves its threads, and nothing else.
+const RESOLVE_BOT: &str = "@coderabbitai resolve";
+
+/// `pr.resolve_bot` (bf0247ffd): posts exactly [`RESOLVE_BOT`] on the PR, once per head. A post
+/// GitHub did not answer that landed anyway (one more of Tend's own such comments on a read after
+/// it) counts as posted, so it is never repeated.
+async fn resolve_bot(cx: &Cx, client: &Client, pr: &Scoped) -> Result<Done, Answer> {
+    let before = facts(client, pr).await?;
+    let asked = pr.key(&format!("resolve:{}", before.head));
+    let at = before.head.get(..7).unwrap_or(&before.head).to_owned();
+    if cx.store().get(&asked).is_some() {
+        return Ok(Done::new("posted", Value::Null).with("done", format!("#{}: CodeRabbit was already asked at {at}; nothing was posted", pr.number)));
+    }
+    let mine = |f: &PrFacts| f.comments.iter().filter(|comment| f.tends(&comment.by) && comment.body.trim() == RESOLVE_BOT).count();
+    let url = match rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": RESOLVE_BOT }))).await {
+        Ok(posted) => posted["html_url"].clone(),
+        Err(answer) => match facts(client, pr).await {
+            Ok(after) if mine(&after) > mine(&before) => Value::Null,
+            _ => return Err(answer),
+        },
+    };
+    let _ = cx.store().put(&asked, json!(true));
+    Ok(Done::new("posted", url).with("done", format!("Asked CodeRabbit to resolve its threads on #{} at {at}", pr.number)))
 }
 
 fn claim(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
@@ -643,6 +686,7 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.request_review" => request_review(cx, &rulings, &client, input).await,
         "pr.dismiss" => dismiss(&rulings, &client, input).await,
         "pr.attach" => attach(&rulings, &client, input).await,
+        "pr.resolve_bot" => resolve_bot(cx, &client, &on(input)?).await,
         "pr.claim" => claim(cx, &rulings, input),
         "pr.progress" => progress(cx, &rulings, &client, input).await,
         "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
@@ -662,6 +706,14 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
             let facts = facts.map_err(|error| refused(RefusalKind::Invalid, format!("facts are not a PR's facts as github.pulls reads them: {error}")))?;
             let seen = facts.map(|facts| rules::Seen { facts, open });
             rules::keep(cx, &rulings, &client, &scope(&rulings, &pr)?, seen).await
+        }
+        "pr.set_gate" => {
+            let SetGateIn { pr, name, check } = parse(verb, input)?;
+            locks::set(cx, &scope(&rulings, &pr)?, &name, &check)
+        }
+        "pr.lift_gate" => {
+            let LiftGateIn { pr, name } = parse(verb, input)?;
+            locks::lift(cx, &scope(&rulings, &pr)?, &name)
         }
         "pr.place" => place(cx, &rulings, input),
         "pr.placed" => placed(cx, &rulings, input),
@@ -775,6 +827,17 @@ fn input_of(verb: &str) -> Schema {
             json!({ "facts": { "type": "object" }, "open": { "type": "array", "items": { "type": "integer" } } }),
             &[],
         ),
+        "pr.set_gate" => schema(
+            "Gate the PR by name until the check you name passes at its head: until then Tend keeps it a draft with auto-merge off, no one marks it ready, and only the person merges it. Tend tells you when it lifts. You replace only a gate you set.",
+            json!({ "name": text, "check": text }),
+            &["name", "check"],
+        ),
+        "pr.resolve_bot" => schema(
+            "Ask CodeRabbit to resolve its review threads: posts exactly the comment \"@coderabbitai resolve\" on the PR and nothing else, once per head; asked again at the same head, it posts nothing and says so.",
+            json!({}),
+            &[],
+        ),
+        "pr.lift_gate" => schema("Lift the PR's gate by its name. Only the person lifts a gate.", json!({ "name": text }), &["name"]),
         "pr.place" => Schema(json!({
             "type": "object",
             "description": "Place a managed repository's open PRs in a garden: those read this tick, and those skipped this tick where they were placed before; every other PR leaves it. Answers the PRs new to it.",
@@ -820,8 +883,8 @@ mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
     use super::{
-        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, KeepIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn, Progress, ProgressIn, ReplyIn,
-        ReviewIn, ReviewersIn, RuleMetIn, TOOL_DEADLINE,
+        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, KeepIn, LiftGateIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn, Progress,
+        ProgressIn, ReplyIn, ReviewIn, ReviewersIn, RuleMetIn, SetGateIn, TOOL_DEADLINE,
     };
     use crate::report::ReportIn;
     use crate::{FindQuery, FixOutcome, JudgmentOutcome, ReviewOutcome, toolset};
@@ -852,6 +915,9 @@ mod tests {
             ("pr.merge_rules", input::<MergeRulesIn>()),
             ("pr.rule_met", input::<RuleMetIn>()),
             ("pr.keep_rules", input::<KeepIn>()),
+            ("pr.set_gate", input::<SetGateIn>()),
+            ("pr.lift_gate", input::<LiftGateIn>()),
+            ("pr.resolve_bot", input::<On>()),
             ("pr.place", input::<PlaceIn>()),
             ("pr.placed", input::<PlacedIn>()),
         ];

@@ -113,8 +113,10 @@ fn garden() -> (Garden, SessionId) {
     let builder = fixture::scarf("builder", &["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"], Vec::new());
     let reviewer = fixture::scarf("reviewer", &["pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_review"], Vec::new());
     let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
-    let garden =
-        Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit"], Vec::new())]);
+    let garden = Garden::new(
+        toolsets,
+        vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit", "pr.set_gate"], Vec::new())],
+    );
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     let fixer = garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
@@ -452,4 +454,21 @@ fn a_pr_the_person_drafted_is_not_landed_when_it_is_ready_again() {
     tick(&garden);
 
     assert_eq!(merges(&garden), 0, "the person's Draft press holds it until their Merge press");
+}
+
+// traces: S6 test "A landable PR with a named gate open is put back to draft and not landed"
+#[test]
+fn a_gated_landable_pr_goes_back_to_draft_and_is_not_landed() {
+    let (garden, _) = garden();
+    let person = garden.wear_as(&ScarfId::from_static("home"), Hand::Person).unwrap();
+    let at = pr::PrRef { repo: "o/r".to_owned(), number: 7 };
+    block_on(pr::set_gate(&person, &at, "attack", "attack-round")).into_done().unwrap();
+    github_lists(&garden, &[Some(landable(7))]);
+    garden.world().http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": {} }))));
+
+    tick(&garden);
+
+    assert_eq!(merges(&garden), 0, "the gate holds it");
+    let drafted = sent(&garden, Method::Post, GRAPHQL).iter().filter(|sent| sent["query"].as_str().unwrap().contains("convertPullRequestToDraft")).count();
+    assert_eq!(drafted, 1);
 }

@@ -96,6 +96,7 @@ pub fn facts() -> PrFacts {
         queue_position: None,
         auto_merge: false,
         ci: Some(Ci::Green),
+        passed_checks: Vec::new(),
         requested_reviewers: Vec::new(),
         reviews: Vec::new(),
         dismissals: Vec::new(),
@@ -113,6 +114,11 @@ fn author_json(author: &Author) -> Value {
 /// GitHub's detail answer showing `f`.
 pub fn detail(f: &PrFacts) -> HttpResponse {
     let ci = match f.ci {
+        Some(Ci::Green) if !f.passed_checks.is_empty() => {
+            json!({ "state": "SUCCESS", "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": f.passed_checks.iter().map(|name| json!({
+            "__typename": "CheckRun", "name": name, "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-01-01T00:00:00Z",
+        })).collect::<Vec<_>>() } })
+        }
         Some(Ci::Green) => json!({ "state": "SUCCESS" }),
         Some(Ci::Red) => json!({ "state": "FAILURE" }),
         Some(Ci::Running) => json!({ "state": "PENDING" }),

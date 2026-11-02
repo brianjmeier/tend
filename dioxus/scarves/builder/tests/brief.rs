@@ -33,6 +33,7 @@ fn facts() -> PrFacts {
         queue_position: None,
         auto_merge: false,
         ci: Some(Ci::Green),
+        passed_checks: Vec::new(),
         requested_reviewers: Vec::new(),
         reviews: Vec::new(),
         dismissals: Vec::new(),
@@ -187,6 +188,7 @@ fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declare
         "pr.attach",
         "pr.merge_rules",
         "pr.rule_met",
+        "pr.set_gate",
         "squash",
     ] {
         assert!(picked.contains(&tool), "{tool}");

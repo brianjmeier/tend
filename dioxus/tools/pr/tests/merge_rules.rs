@@ -208,7 +208,10 @@ fn an_after_rule_holds_once_its_pr_merged_and_approvals_count_at_the_head_withou
 fn a_keep_of_a_pr_without_rules_reads_and_writes_nothing() {
     let garden = garden();
 
-    assert_eq!(block_on(pr::keep_rules(&agent(&garden), &pr_ref(), None)).unwrap(), pr::Kept { unmet: Vec::new(), troubles: Vec::new(), held: false });
+    assert_eq!(
+        block_on(pr::keep_rules(&agent(&garden), &pr_ref(), None)).unwrap(),
+        pr::Kept { unmet: Vec::new(), troubles: Vec::new(), held: false, gated: Vec::new() }
+    );
     assert!(garden.world().http.sent().is_empty());
 }
 

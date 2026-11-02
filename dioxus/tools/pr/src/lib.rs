@@ -6,6 +6,7 @@
 //! this toolset in place of T2's.
 
 pub mod brief;
+mod locks;
 mod owed;
 mod report;
 mod rules;
@@ -26,7 +27,7 @@ pub use rulings::Rulings;
 pub use text::{BODY_AT_MOST, clip, tail};
 
 /// Every verb this toolset adds to T2's.
-pub const VERBS: [&str; 24] = [
+pub const VERBS: [&str; 27] = [
     "pr.find",
     "pr.view",
     "pr.diff",
@@ -51,6 +52,9 @@ pub const VERBS: [&str; 24] = [
     "pr.keep_rules",
     "pr.place",
     "pr.placed",
+    "pr.set_gate",
+    "pr.lift_gate",
+    "pr.resolve_bot",
 ];
 
 fn id(name: &str) -> ToolId {
@@ -222,7 +226,8 @@ pub async fn rule_met(cx: &Cx, pr: &PrRef, rule: ProofKind, link: &str) -> Answe
 }
 
 /// What a keep of a PR's merge rules left: the rules unmet, the writes it could not make, and
-/// whether the person's Draft press holds the PR until their own Merge press.
+/// whether the person's Draft press holds the PR until their own Merge press, and its named gates
+/// still open, in words.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Kept {
     pub unmet: Vec<String>,
@@ -230,6 +235,24 @@ pub struct Kept {
     pub troubles: Vec<String>,
     #[serde(default)]
     pub held: bool,
+    #[serde(default)]
+    pub gated: Vec<String>,
+}
+
+/// Gates the PR by `name` until the check `check` passes at its head: until then it stays a draft
+/// with auto-merge off and only the person merges it. A session replaces only a gate it set.
+pub async fn set_gate(cx: &Cx, pr: &PrRef, name: &str, check: &str) -> Answer {
+    call(cx, "pr.set_gate", json!({ "pr": pr, "name": name, "check": check })).await
+}
+
+/// Asks CodeRabbit to resolve its threads on the PR, once per head.
+pub async fn resolve_bot(cx: &Cx, pr: &PrRef) -> Answer {
+    call(cx, "pr.resolve_bot", json!({ "pr": pr })).await
+}
+
+/// Lifts the PR's gate `name`: the person's alone.
+pub async fn lift_gate(cx: &Cx, pr: &PrRef, name: &str) -> Answer {
+    call(cx, "pr.lift_gate", json!({ "pr": pr, "name": name })).await
 }
 
 /// Judges the PR's merge rules at its head now and writes what they ask. `seen` is what the caller

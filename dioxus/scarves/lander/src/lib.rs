@@ -59,8 +59,9 @@ async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Optio
     }
 }
 
-/// What holds the PR once T3 keeps its merge rules this tick, judged from the facts and open PRs
-/// this tick read: its unmet rules, the person's hold, or a keep that failed.
+/// What holds the PR once T3 keeps its merge rules and named gates this tick, judged from the
+/// facts and open PRs this tick read: its unmet rules, the person's hold, its open gates, or a keep
+/// that failed.
 async fn unmet_rules(cx: &Cx, at: &PrRef, pr: &PrFacts, open: &[u64]) -> Vec<String> {
     match pr::keep_rules(cx, at, Some((pr, open))).await {
         Ok(kept) => {
@@ -68,7 +69,7 @@ async fn unmet_rules(cx: &Cx, at: &PrRef, pr: &PrFacts, open: &[u64]) -> Vec<Str
                 tracing::warn!("lander: {}#{}: merge rules: {trouble}", at.repo, at.number);
             }
             let hold = kept.held.then(|| "the person's Draft press holds it until their own Merge press".to_owned());
-            kept.unmet.into_iter().chain(hold).collect()
+            kept.unmet.into_iter().chain(hold).chain(kept.gated.into_iter().map(|gate| format!("its gate {gate}"))).collect()
         }
         Err(answer) => vec![format!("its merge rules were not kept: {}", why(&answer))],
     }

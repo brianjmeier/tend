@@ -18,7 +18,7 @@ use tend_sdk::{Answer, At, Cx, Done, Hand, RefusalKind};
 
 use crate::owed::{approved, approvers_at_head};
 use crate::verbs::{DRAFT, READY, Scoped, facts, graphql, hand_words, refused, rest};
-use crate::{Rulings, gates};
+use crate::{Rulings, gates, locks};
 
 /// The commit status a keep posts at the PR's head.
 pub const MERGE_RULES_CHECK: &str = "tend/merge-rules";
@@ -523,10 +523,31 @@ pub(crate) struct Seen {
 /// and writes nothing.
 pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped, seen: Option<Seen>) -> Result<Done, Answer> {
     let held = held(cx, pr);
-    let Some(book) = load(cx, pr) else { return Ok(Done::new("unmet", json!([])).with("held", held)) };
+    let book = load(cx, pr);
+    if book.is_none() && !locks::any(cx, pr) {
+        return Ok(Done::new("unmet", json!([])).with("held", held));
+    }
     let (facts, open) = match seen {
         Some(Seen { facts, open }) if facts.number == pr.number => (facts, open),
         _ => (facts(client, pr).await?, Vec::new()),
+    };
+    let (locked, untold) = locks::kept(cx, pr, &facts).await;
+    let drift = |writes: &[Write]| {
+        let draft = (!facts.draft).then_some(Write::Draft);
+        let auto_off = facts.auto_merge.then_some(Write::AutoMergeOff);
+        let fixes: Vec<Write> = [draft, auto_off].into_iter().flatten().filter(|write| !locked.is_empty() && !writes.contains(write)).collect();
+        fixes
+    };
+    let Some(book) = book else {
+        let mut wrote = Vec::new();
+        let mut troubles = untold;
+        for write in drift(&[]) {
+            match written(client, &facts.id, write).await {
+                Ok(()) => wrote.push(write.words()),
+                Err(answer) => troubles.push(format!("{}: {answer:?}", write.words())),
+            }
+        }
+        return Ok(Done::new("unmet", json!([])).with("wrote", json!(wrote)).with("troubles", json!(troubles)).with("held", held).with("gated", json!(locked)));
     };
     let mut read = BTreeMap::new();
     for set in &book.rules {
@@ -537,12 +558,13 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
     }
     let judged = judged(&book, &facts.head, &approvers_at_head(&facts, rulings), &read);
     let unmet = unmet_of(&judged);
-    let (writes, mut kept) = lifecycle(&book, &judged, &facts, approved(&facts, rulings));
-    let mut troubles = Vec::new();
+    let (mut writes, mut kept) = lifecycle(&book, &judged, &facts, approved(&facts, rulings));
+    writes.extend(drift(&writes));
+    let mut troubles = untold;
     let mut wrote = Vec::new();
     let gated = gates(&facts, rulings).ready;
     for write in writes {
-        if held && matches!(write, Write::Ready | Write::AutoMergeOn) {
+        if (held || !locked.is_empty()) && matches!(write, Write::Ready | Write::AutoMergeOn) {
             kept = undone(kept, &book, write);
             continue;
         }
@@ -572,7 +594,7 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
     }
     let done_with = judged.is_empty() && kept.status.as_ref().is_some_and(|posted| posted.state == State::Success) && !kept.drafted && !kept.requeue;
     kept_since(cx, pr, &book, (!done_with).then_some(kept))?;
-    Ok(Done::new("unmet", json!(unmet)).with("wrote", json!(wrote)).with("troubles", json!(troubles)).with("held", held))
+    Ok(Done::new("unmet", json!(unmet)).with("wrote", json!(wrote)).with("troubles", json!(troubles)).with("held", held).with("gated", json!(locked)))
 }
 
 /// Stores `kept`, unless the rules or proofs changed while it was judged: then their new rules and

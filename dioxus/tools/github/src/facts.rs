@@ -178,6 +178,9 @@ pub struct PrFacts {
     pub queue_position: Option<u64>,
     pub auto_merge: bool,
     pub ci: Option<Ci>,
+    /// The checks whose latest run at the head passed, by name; none when the check page was cut.
+    #[serde(default)]
+    pub passed_checks: Vec<String>,
     pub requested_reviewers: Vec<String>,
     pub reviews: Vec<Review>,
     /// Every review dismissal, oldest first.
@@ -434,10 +437,11 @@ struct RawPull {
 }
 
 /// The latest run of each check by start, so a run cancelled for a later one no longer counts;
-/// GitHub's rollup only when the check page is missing or cut short.
-fn ci_of(commits: Nodes<CommitNode>) -> Option<Ci> {
-    let rollup = commits.nodes.into_iter().next()?.commit.status_check_rollup?;
-    let Some(checks) = rollup.contexts.filter(|checks| !checks.page_info.has_next_page) else { return Some(rollup_ci(&rollup.state)) };
+/// GitHub's rollup only when the check page is missing or cut short. With it, the names of the
+/// checks whose latest run passed (none from a rollup alone).
+fn ci_of(commits: Nodes<CommitNode>) -> (Option<Ci>, Vec<String>) {
+    let Some(rollup) = commits.nodes.into_iter().next().and_then(|node| node.commit.status_check_rollup) else { return (None, Vec::new()) };
+    let Some(checks) = rollup.contexts.filter(|checks| !checks.page_info.has_next_page) else { return (Some(rollup_ci(&rollup.state)), Vec::new()) };
     let mut latest: HashMap<&str, &Check> = HashMap::new();
     for check in &checks.nodes {
         let (name, at) = check.when();
@@ -446,7 +450,9 @@ fn ci_of(commits: Nodes<CommitNode>) -> Option<Ci> {
         }
     }
     let states: Vec<Ci> = latest.values().map(|check| check.ci()).collect();
-    Some([Ci::Red, Ci::Running].into_iter().find(|worst| states.contains(worst)).unwrap_or(Ci::Green))
+    let mut passed: Vec<String> = latest.iter().filter(|(_, check)| check.ci() == Ci::Green).map(|(name, _)| (*name).to_owned()).collect();
+    passed.sort();
+    (Some([Ci::Red, Ci::Running].into_iter().find(|worst| states.contains(worst)).unwrap_or(Ci::Green)), passed)
 }
 
 /// The PR in a detail answer's `repository.pullRequest` with its reviews and dismissals paged in,
@@ -457,6 +463,7 @@ pub(crate) fn facts_of(pull: Value, tend: Option<String>) -> Result<Option<PrFac
     let opener = |thread: &mut RawThread| thread.comments.nodes.pop().and_then(|opener| opener.author);
     let whole = tend.is_some() && raw.reviews.whole() && raw.timeline_items.as_ref().is_some_and(Paged::whole);
     let dismissals = raw.timeline_items.map(|items| items.nodes).unwrap_or_default();
+    let (ci, passed_checks) = ci_of(raw.commits);
     Ok(Some(PrFacts {
         id: raw.id,
         number: raw.number,
@@ -474,7 +481,8 @@ pub(crate) fn facts_of(pull: Value, tend: Option<String>) -> Result<Option<PrFac
         mergeable: raw.mergeable,
         queue_position: raw.merge_queue_entry.map(|entry| entry.position),
         auto_merge: raw.auto_merge_request.is_some_and(|request| !request.is_null()),
-        ci: ci_of(raw.commits),
+        ci,
+        passed_checks,
         requested_reviewers: raw.review_requests.nodes.into_iter().filter_map(|asked| asked.requested_reviewer?.login).collect(),
         reviews: raw
             .reviews

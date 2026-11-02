@@ -26,6 +26,7 @@ fn facts() -> PrFacts {
         queue_position: None,
         auto_merge: false,
         ci: Some(Ci::Red),
+        passed_checks: Vec::new(),
         requested_reviewers: Vec::new(),
         reviews: Vec::new(),
         dismissals: Vec::new(),
