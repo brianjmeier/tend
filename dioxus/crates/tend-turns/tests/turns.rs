@@ -251,6 +251,24 @@ async fn a_prompt_starts_a_turn_whose_events_come_back_as_rows() {
     assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, named(), TurnEvent::Started, TurnEvent::Ended]);
 }
 
+// traces: D5 test "A conversation's pages still read once its task has ended"
+#[tokio::test]
+async fn a_conversations_pages_still_read_once_its_task_has_ended() {
+    let b = bench();
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Say("Pineapple.".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    turns.deliver(person("which word?")).await;
+    settle().await;
+
+    let pages = turns.pages();
+    drop(turns);
+    settle().await;
+
+    let rows: Vec<String> = pages.page(Cursor::Recent).rows.iter().map(shown).collect();
+    assert_eq!(rows, ["User: which word?", "Agent: Pineapple."]);
+}
+
 // traces: D5 keep "it mints ids, owns turn and item lifecycle, orders and dedupes"
 #[tokio::test]
 async fn the_assembler_mints_ids_keeps_items_in_opening_order_and_drops_repeats() {

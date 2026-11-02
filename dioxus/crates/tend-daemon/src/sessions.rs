@@ -19,7 +19,7 @@ use tend_programs::{
 use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
 use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec, Spawned};
-use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
+use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Pages, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
     SessionsAbortInput, SessionsAwaitInput, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery,
@@ -90,6 +90,14 @@ pub(crate) struct Sessions {
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
     live: Mutex<BTreeMap<SessionId, Live>>,
+    /// The pages of each session the person rested here, read while no program runs for it.
+    /// shortcut: kept only for a rest in this daemon's life, so a session resting since before it
+    /// started reads no rows until it is woken, until D5 reads a resting conversation's rows.
+    rested: Mutex<BTreeMap<SessionId, Pages>>,
+    /// Held while a session's program launches, so words that wake it revive it once.
+    /// shortcut: one for every session, so a slow launch holds others' wakes and launches, until one
+    /// is kept per session.
+    launching: tokio::sync::Mutex<()>,
     /// The rows each linked machine draws for its own sessions, shown beside the ones here.
     far: Mutex<Vec<Value>>,
     board: watch::Sender<Snapshot>,
@@ -117,6 +125,8 @@ impl Sessions {
             conversations,
             records,
             live: Mutex::default(),
+            rested: Mutex::default(),
+            launching: tokio::sync::Mutex::default(),
             far: Mutex::default(),
             board,
         });
@@ -278,7 +288,9 @@ impl Sessions {
     pub(crate) async fn rest(&self, input: SessionsRestInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         self.turns(id.as_str())?.stop(Hand::Person).await;
-        self.close(&id);
+        let pages = lock(&self.live).remove(&id).map(|live| live.turns.pages());
+        lock(&self.rested).extend(pages.map(|pages| (id, pages)));
+        self.publish();
         Ok(Empty {})
     }
 
@@ -364,7 +376,12 @@ impl Sessions {
     /// Launches the session `view` reads, in the launch folder its record names, on its route, with
     /// the skills it was spawned with, working in the worktree it holds, else in `cwd`, else in a folder
     /// of its own.
+    /// A session already running answers its own conversation and launches nothing.
     async fn launch(&self, view: SessionView, name: String, cwd: Option<PathBuf>, resume: Option<Resume>) -> Result<Turns, LaunchRefusal> {
+        let _launching = self.launching.lock().await;
+        if let Some(live) = lock(&self.live).get(&view.id) {
+            return Ok(live.turns.clone());
+        }
         let credential = self.world.ids.mint().to_string();
         let program = self.programs.get(&view.route.program).cloned();
         let program = program.ok_or_else(|| LaunchRefusal::Missing(format!("{} does not run in this daemon", view.route.program)))?;
@@ -380,6 +397,7 @@ impl Sessions {
         let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
         let running = program.launch(plan).await?;
         let turns = self.conversations.start(view.id.clone(), running).await;
+        lock(&self.rested).remove(&view.id);
         lock(&self.live).insert(view.id, Live { name, program, cwd, credential, turns: turns.clone(), working: false });
         self.publish();
         Ok(turns)
@@ -401,7 +419,14 @@ impl Sessions {
     /// Lets an ended session's conversation and credential go.
     fn close(&self, id: &SessionId) {
         lock(&self.live).remove(id);
+        lock(&self.rested).remove(id);
         self.publish();
+    }
+
+    /// The pages of session `id`, running here or rested here.
+    fn pages(&self, id: &str) -> Result<Pages, Refusal> {
+        let rested = SessionId::parse(id).ok().and_then(|id| lock(&self.rested).get(&id).cloned());
+        self.turns(id).map(|turns| turns.pages()).or_else(|unknown| rested.ok_or(unknown))
     }
 
     fn turns(&self, id: &str) -> Result<Turns, Refusal> {
@@ -416,9 +441,21 @@ impl Sessions {
             SessionsPromptInputDelivery::Queue => When::Queue,
             SessionsPromptInputDelivery::Steer => When::Steer,
         };
-        let turns = self.turns(&input.id)?;
+        let turns = match self.turns(&input.id) {
+            Ok(turns) => turns,
+            Err(unknown) => self.woken(&input.id, unknown).await?,
+        };
         let turn = prompted(turns.deliver(Delivery { words: input.message, from: Hand::Person, when }).await)?;
         Ok(ConversationPromptAnswer { turn })
+    }
+
+    /// The conversation of session `id` resting here, revived on its conversation by words for it;
+    /// `unknown` when D11 holds no live session `id`.
+    async fn woken(&self, id: &str, unknown: Refusal) -> Result<Turns, Refusal> {
+        let Ok(at) = SessionId::parse(id).map(|id| SessionRef::from(&id)) else { return Err(unknown) };
+        let Some(view) = self.records.get(&at).filter(|_| !self.records.ended(&at)) else { return Err(unknown) };
+        let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
+        self.launch(view, name, None, resume).await.map_err(launch_refused)
     }
 
     /// Tend's own `words` to session `id`, into the turn the person's words just started, as
@@ -442,7 +479,7 @@ impl Sessions {
             _ => Cursor::Recent,
         };
         let working = SessionId::parse(input.id.as_str()).ok().is_some_and(|id| lock(&self.live).get(&id).is_some_and(|live| live.working));
-        let page = self.turns(&input.id)?.page(cursor);
+        let page = self.pages(&input.id)?.page(cursor);
         let revision = page.rows.last().and_then(|row| row.cursor.as_deref()).and_then(|cursor| cursor.parse::<u64>().ok()).map_or(0, |row| row + 1);
         serde_json::from_value(json!({
             "epoch": 0,
@@ -466,17 +503,19 @@ impl Sessions {
     /// shortcut: the board is today's station-shaped stream the POC app decodes, until A2 fills
     /// C2's garden board from D21; every machine's sessions sit in this daemon's one garden.
     fn publish(&self) {
-        let live = lock(&self.live);
-        let mut shown: Vec<Value> = live
-            .iter()
-            .map(|(id, live)| {
-                json!({
-                    "id": id, "callsign": live.name, "displayName": live.name, "subtitle": null, "alive": true,
-                    "machine": self.machine.to_string(),
-                    "conversation": { "status": if live.working { "running" } else { "idle" }, "revision": 0, "epoch": 0, "program": live.program.name(), "statusLine": null, "question": null },
-                })
+        let row = |id: &SessionId, name: &str, program: ProgramName, status: Option<&str>| {
+            json!({
+                "id": id, "callsign": name, "displayName": name, "subtitle": null, "alive": status.is_some(),
+                "machine": self.machine.to_string(),
+                "conversation": { "status": status.unwrap_or("idle"), "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null },
             })
-            .collect();
+        };
+        let live = lock(&self.live);
+        let mut shown: Vec<Value> =
+            live.iter().map(|(id, live)| row(id, &live.name, live.program.name(), Some(if live.working { "running" } else { "idle" }))).collect();
+        let roster = self.records.watch().borrow().clone();
+        let resting = roster.entries.iter().filter(|entry| entry.host == self.machine && !live.contains_key(&entry.id));
+        shown.extend(resting.filter_map(|entry| Some(row(&entry.id, &entry.callsign, self.records.get(&SessionRef::from(&entry.id))?.route.program, None))));
         drop(live);
         shown.extend(lock(&self.far).iter().cloned());
         self.board.send_modify(|board| {
@@ -854,6 +893,58 @@ mod tests {
         assert!(matches!(launched[1].resume, Some(Resume::Continue(_))), "the revive started another conversation: {:?}", launched[1].resume);
         assert_eq!(sessions.speaker(&launched[1].mcp.env[CREDENTIAL]), Some(id.clone()));
         assert!(matches!(live, Err(Refusal { kind: RefusalKind::Invalid, .. })), "a running session was revived: {live:?}");
+    }
+
+    #[tokio::test]
+    async fn a_resting_session_stays_on_the_board_not_alive_and_its_rows_still_read() {
+        let (sessions, program) = spawning().await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        program.play(vec![Step::Say("Pineapple.".to_owned())]);
+        sessions.prompt(said(&id, "remember pineapple")).await.unwrap();
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+
+        let board = sessions.board().borrow().stations.clone();
+        let shown = board[0]["sessions"].as_array().unwrap().iter().find(|session| session["id"] == id.as_str()).cloned();
+        assert_eq!(shown.as_ref().map(|session| session["alive"].clone()), Some(json!(false)), "the board does not show it resting: {board}");
+        let read = sessions.transcript(&SessionsTranscriptInput { id: id.to_string(), read: None, cursor: None, content_id: None, offset: None });
+        let rows = serde_json::to_value(read.unwrap()).unwrap()["items"].to_string();
+        assert!(rows.contains("remember pineapple") && rows.contains("Pineapple."), "its rows no longer read: {rows}");
+    }
+
+    #[tokio::test]
+    async fn the_persons_words_to_a_resting_session_revive_it_once_on_its_conversation_and_reach_it_once_in_order() {
+        let (sessions, program) = spawning().await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        let say = |words: &str| sessions.prompt(said(&id, words));
+
+        let (first, second) = futures::join!(say("which word did I ask you to remember?"), say("one word, please"));
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+
+        assert!(first.is_ok() && second.is_ok(), "words to a resting session were refused: {first:?} {second:?}");
+        let launched = program.launches();
+        assert_eq!(launched.len(), 2, "the words revived it other than once: {launched:?}");
+        assert!(matches!(launched[1].resume, Some(Resume::Continue(_))), "the words started another conversation: {:?}", launched[1].resume);
+        let said: Vec<String> = program.deliveries().into_iter().map(|delivery| delivery.text).collect();
+        let at = |words: &str| said.iter().enumerate().filter(|(_, text)| text.contains(words)).map(|(n, _)| n).collect::<Vec<_>>();
+        let (asked, pressed) = (at("which word did I ask you to remember?"), at("one word, please"));
+        assert!(asked.len() == 1 && pressed.len() == 1 && asked[0] < pressed[0], "the words did not reach it once each, in order: {said:?}");
+        assert_eq!(sessions.speaker(&launched[1].mcp.env[CREDENTIAL]), Some(id.clone()), "the revived session does not speak for its program");
     }
 
     #[tokio::test]

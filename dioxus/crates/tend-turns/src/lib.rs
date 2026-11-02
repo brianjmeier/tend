@@ -240,6 +240,23 @@ impl TurnEvents for Conversations {
     }
 }
 
+/// A conversation's pages, as `Turns::pages` hands them out.
+#[derive(Clone)]
+pub struct Pages(Arc<Mutex<Transcript>>);
+
+impl Pages {
+    pub fn page(&self, at: Cursor) -> TranscriptPage {
+        let transcript = lock(&self.0);
+        let total = transcript.rows.len();
+        let (from, to) = match at {
+            Cursor::Recent => (total.saturating_sub(PAGE), total),
+            Cursor::Before(row) => (row.min(total).saturating_sub(PAGE), row.min(total)),
+            Cursor::After(row) => (row.saturating_add(1).min(total), row.saturating_add(1).saturating_add(PAGE).min(total)),
+        };
+        TranscriptPage { rows: transcript.rows[from..to].to_vec(), older: from > 0, newer: to < total, draft: transcript.draft.clone() }
+    }
+}
+
 /// A handle on one conversation; every clone reaches the same task.
 #[derive(Clone)]
 pub struct Turns {
@@ -272,14 +289,12 @@ impl Turns {
     }
 
     pub fn page(&self, at: Cursor) -> TranscriptPage {
-        let transcript = lock(&self.transcript);
-        let total = transcript.rows.len();
-        let (from, to) = match at {
-            Cursor::Recent => (total.saturating_sub(PAGE), total),
-            Cursor::Before(row) => (row.min(total).saturating_sub(PAGE), row.min(total)),
-            Cursor::After(row) => (row.saturating_add(1).min(total), row.saturating_add(1).saturating_add(PAGE).min(total)),
-        };
-        TranscriptPage { rows: transcript.rows[from..to].to_vec(), older: from > 0, newer: to < total, draft: transcript.draft.clone() }
+        self.pages().page(at)
+    }
+
+    /// Its pages, read without holding its task: they still read once the conversation has ended.
+    pub fn pages(&self) -> Pages {
+        Pages(self.transcript.clone())
     }
 
     /// Each line the person said, oldest first, for C5's `Words`: mail, agent text and notes are
