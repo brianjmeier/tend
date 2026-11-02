@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tend_sdk::{Brief, ScarfBook, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
+pub use tend_wire::next::NewGarden;
 use tend_wire::next::{Answer, Done, Garden, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
 
 /// The top garden, whose scarves every garden picks.
@@ -20,18 +21,6 @@ pub const HOME: GardenId = GardenId::from_static("home");
 pub const ERRANDS: GardenId = GardenId::from_static("errands");
 
 const FOLDER: &str = "gardens";
-
-/// A garden to make: what it is for, when it is done, the scarves it picks beside Home's, and the
-/// scarf each of its roles is held in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewGarden {
-    pub id: GardenId,
-    pub name: String,
-    pub goal: String,
-    pub end_condition: String,
-    pub scarves: Vec<ScarfId>,
-    pub roles: BTreeMap<RoleName, ScarfId>,
-}
 
 /// Who a hand-off to a role reached, and how.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +78,19 @@ fn refused(kind: RefusalKind, why: impl Into<String>) -> Refusal {
 
 fn key(g: &GardenId) -> Result<Key, Refusal> {
     Key::parse(&format!("{FOLDER}/{g}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
+}
+
+/// The id a garden called `name` gets: its letters and digits in lowercase, each run of anything
+/// else one `-`. A name with no ASCII letter or digit, or a blank goal, makes no garden.
+fn id_of(name: &str, goal: &str) -> Result<GardenId, Refusal> {
+    if goal.trim().is_empty() {
+        return Err(refused(RefusalKind::Invalid, format!("say what {} is for: a garden has a goal", name.trim())));
+    }
+    let lowered = name.to_ascii_lowercase();
+    let words = lowered.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
+    let slug: String = words.collect::<Vec<_>>().join("-").chars().take(64).collect();
+    GardenId::parse(slug.trim_end_matches('-'))
+        .map_err(|_| refused(RefusalKind::Invalid, format!("{name:?} makes no garden id: name it with a letter or digit")))
 }
 
 fn every(doc: &Doc) -> impl Iterator<Item = (Key, Kept)> + '_ {
@@ -206,9 +208,14 @@ impl Gardens {
         Ok(picks)
     }
 
-    /// Makes a garden. An id another garden has is refused `Invalid`, a scarf the registry does not
-    /// hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`.
+    /// Makes a garden under the id its name gives. A name another garden's id takes or that gives no
+    /// id, or a blank goal, is refused `Invalid`, a scarf the registry does not hold `Unknown`, and a
+    /// role held in a scarf the garden does not pick `Invalid`.
     pub async fn create(&self, g: NewGarden) -> Answer {
+        let id = match id_of(&g.name, &g.goal) {
+            Ok(id) => id,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
             return Answer::Refused(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
         }
@@ -217,11 +224,10 @@ impl Gardens {
             Err(refusal) => return Answer::Refused(refusal),
         };
         if let Some((role, scarf)) = g.roles.iter().find(|(_, scarf)| !g.scarves.contains(scarf) && !home.contains(scarf)) {
-            return Answer::Refused(refused(RefusalKind::Invalid, format!("the role {role} is held in {scarf}, which {} does not pick", g.id)));
+            return Answer::Refused(refused(RefusalKind::Invalid, format!("the role {role} is held in {scarf}, which {id} does not pick")));
         }
-        let id = g.id.clone();
         let made = Kept {
-            garden: Garden { id: g.id, name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: false, scarves: g.scarves },
+            garden: Garden { id: id.clone(), name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: false, scarves: g.scarves },
             roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
         };
         let written = self

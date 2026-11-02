@@ -142,7 +142,7 @@ impl Bench {
 }
 
 fn new_garden(id: &str, scarves: Vec<ScarfId>, roles: BTreeMap<RoleName, ScarfId>) -> NewGarden {
-    NewGarden { id: garden(id), name: id.to_owned(), goal: format!("{id} works"), end_condition: "it ships".to_owned(), scarves, roles }
+    NewGarden { name: id.to_owned(), goal: format!("{id} works"), end_condition: "it ships".to_owned(), scarves, roles }
 }
 
 fn work(text: &str) -> Brief {
@@ -341,6 +341,30 @@ async fn a_garden_is_refused_when_its_id_is_taken_its_scarf_unknown_or_a_role_is
     assert_eq!(kind(unknown), RefusalKind::Unknown { closest: Vec::new() });
     assert_eq!(kind(unpicked), RefusalKind::Invalid);
     assert!(!bench.gardens.list().iter().any(|g| g.id == garden("ops")));
+}
+
+#[tokio::test]
+async fn a_new_gardens_id_comes_from_its_name_and_a_name_or_goal_that_says_nothing_makes_none() {
+    let bench = Bench::new().await;
+    let named = |name: &str, goal: &str| NewGarden {
+        name: name.to_owned(),
+        goal: goal.to_owned(),
+        end_condition: "it ships".to_owned(),
+        scarves: Vec::new(),
+        roles: BTreeMap::new(),
+    };
+
+    let made = bench.gardens.create(named("Docs search: v2!", "people find things")).await;
+    let again = bench.gardens.create(named("docs SEARCH v2", "the same garden")).await;
+    let blank = bench.gardens.create(named("  ...  ", "says nothing")).await;
+    let no_goal = bench.gardens.create(named("Billing", "  ")).await;
+
+    assert_eq!(field(&made, "garden"), "docs-search-v2");
+    let made = bench.gardens.list().into_iter().find(|g| g.id == garden("docs-search-v2")).unwrap();
+    assert_eq!(made.name, "Docs search: v2!", "the person's name stays as they wrote it");
+    for refused in [again, blank, no_goal] {
+        assert!(matches!(&refused, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{refused:?}");
+    }
 }
 
 #[tokio::test]

@@ -912,7 +912,12 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         |c, input| async move { reads::landed(&c.records, &c.models, &input.session) },
     );
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
-    served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { c.gardens.as_ref().map(|gardens| gardens.list()).map_err(Clone::clone) });
+    served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.list()) });
+    served.handle::<next::GardensCreate, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.create(input).await) });
+    served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
+        let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
+        reads::done(gardens_of(&c)?.end(&input.garden, why).await)
+    });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
@@ -1007,6 +1012,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         futures::future::ready(set)
     });
     server
+}
+
+/// D20, or why the standing gardens could not be written.
+fn gardens_of(c: &Composed) -> Result<&Arc<Gardens>, Refusal> {
+    c.gardens.as_ref().map_err(Clone::clone)
 }
 
 /// The update hold over D11's roster: how many sessions here work, at once and on each change,
@@ -1903,7 +1913,6 @@ mod tests {
         let sender = r2.spawn("sender").await;
         let (garden, role, builder) = (GardenId::parse("refunds").unwrap(), tend_sdk::RoleName::parse("reviewer").unwrap(), ScarfId::from_static("builder"));
         let new = tend_gardens::NewGarden {
-            id: garden.clone(),
             name: "Refunds".to_owned(),
             goal: "refunds go out".to_owned(),
             end_condition: "refunds ship".to_owned(),

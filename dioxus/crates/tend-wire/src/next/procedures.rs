@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ActionId, Answer, Answered, Answering, Ask, AskId, CheckId, CodeTendy, Done, Garden, Hand, Landing, Letter, LinkState, PageBody, PageId, RefusalRecord,
-    RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
+    ActionId, Answer, Answered, Answering, Ask, AskId, CheckId, CodeTendy, Done, Garden, GardenEnding, Hand, Landing, Letter, LinkState, NewGarden, PageBody,
+    PageId, RefusalRecord, RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
 };
 use crate::Procedure;
 use crate::r#gen::types::{NoInput, SavedCode, SessionsSpawnInput, SpawnAnswer};
@@ -334,6 +334,14 @@ procedure!(
 procedure!(
     /// `gardens.list`: every garden, Home first (D20).
     GardensList, "gardens.list", NoInput, Vec<Garden>
+);
+procedure!(
+    /// `gardens.create`: the person's New garden; no session or Tendy reaches it (D20).
+    GardensCreate, "gardens.create", NewGarden, Done
+);
+procedure!(
+    /// `gardens.end`: the person closes or deletes a garden, ending every session in it (D20).
+    GardensEnd, "gardens.end", GardenEnding, Done
 );
 procedure!(
     /// `scarves.list`: every scarf compiled in, agents' and code-only ones alike.

@@ -86,6 +86,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<SessionsHoldings>();
     added.visit::<tend_wire::next::TemplatesList>();
     added.visit::<tend_wire::next::GardensList>();
+    added.visit::<tend_wire::next::GardensCreate>();
+    added.visit::<tend_wire::next::GardensEnd>();
     added.visit::<tend_wire::next::ScarvesList>();
     added.visit::<tend_wire::next::TendiesList>();
     added.visit::<tend_wire::next::TendiesStart>();
@@ -129,6 +131,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("sessions.holdings", true),
             ("templates.list", true),
             ("gardens.list", true),
+            ("gardens.create", true),
+            ("gardens.end", true),
             ("scarves.list", true),
             ("tendies.list", true),
             ("tendies.start", true),

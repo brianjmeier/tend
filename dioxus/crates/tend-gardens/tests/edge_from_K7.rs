@@ -180,7 +180,6 @@ impl Bench {
         let made = self
             .gardens
             .create(NewGarden {
-                id: garden("billing"),
                 name: "billing".to_owned(),
                 goal: "billing works".to_owned(),
                 end_condition: "it ships".to_owned(),
