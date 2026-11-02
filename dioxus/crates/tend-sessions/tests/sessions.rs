@@ -16,7 +16,7 @@ use tend_programs::{
 use tend_repo::{Branch, FakeRepo, RefName, Remote};
 use tend_sdk::{Brief, Held, SessionLookup, SessionRef};
 use tend_sessions::{
-    ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, Repositories, SessionState, Sessions, SpawnSpec, TABLE, lifecycle,
+    ArchiveWindows, EndReason, Ended, Event, GivenFile, Holding, Parts, Refused, Repositories, SessionState, Sessions, SpawnSpec, Spawned, TABLE, lifecycle,
 };
 use tend_state::{Change, Doc, Key, Writer};
 use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
@@ -924,4 +924,45 @@ fn each_refusal_reads_as_one_c2_refusal_wherever_it_is_handed_on() {
     for no_op in [illegal, Refused::Superseded, Refused::Conflict] {
         assert_eq!(read(no_op).kind, RefusalKind::Invalid, "a refused transition changed nothing, so the request is what was wrong");
     }
+}
+
+// D11's description: "a start that hand makes again under the key answers that session, live or ended until its archive is swept, and starts none; one with another scarf or brief is refused `Invalid`"
+#[tokio::test]
+async fn a_start_made_again_under_its_key_answers_the_session_it_started_live_or_ended_until_swept_and_another_brief_is_invalid() {
+    let bench = Bench::new().await;
+    let first = bench.sessions.spawn_once(coder("work"), "nightly").await.unwrap();
+    let id = first.id().clone();
+    let again = bench.sessions.spawn_once(coder("work"), "nightly").await.unwrap();
+    let other_hand = bench.sessions.spawn_once(SpawnSpec { by: Hand::Person, ..coder("work") }, "nightly").await.unwrap();
+    let other_brief = bench.sessions.spawn_once(coder("other work"), "nightly").await;
+    let other_scarf = bench.sessions.spawn_once(SpawnSpec { by: Hand::Tend, ..reviewer(&id) }, "nightly").await;
+
+    assert!(matches!(first, Spawned::Started(_)), "{first:?}");
+    assert_eq!(again, Spawned::Already(id.clone()), "a start made again under its key started another session");
+    assert!(matches!(&other_hand, Spawned::Started(other) if *other != id), "another hand's key is its own: {other_hand:?}");
+    assert!(matches!(other_brief, Err(Refused::Invalid(_))), "{other_brief:?}");
+    assert!(matches!(other_scarf, Err(Refused::Invalid(_))), "{other_scarf:?}");
+    bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
+    let bench = bench.restart().await;
+    let ended = bench.sessions.spawn_once(coder("work"), "nightly").await.unwrap();
+    bench.sessions.sweep(after(bench.now(), 8 * DAY), &ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new() }).await;
+    let swept = bench.sessions.spawn_once(coder("work"), "nightly").await.unwrap();
+
+    assert_eq!(ended, Spawned::Already(id.clone()), "an ended session's key started another after a restart");
+    assert!(matches!(&swept, Spawned::Started(fresh) if *fresh != id), "a swept session still holds its key: {swept:?}");
+}
+
+// D11's description: "a start that spawned nothing leaves the key free"
+#[tokio::test]
+async fn a_keyed_start_whose_worktree_cannot_be_checked_out_leaves_its_key_free() {
+    let unserved = Remote::parse("ssh://git.example/gone.git").unwrap();
+    let to = unserved.clone();
+    let bench = Bench::checking_out(Arc::new(move |_: &ScarfId, _: &GardenId| Ok(Some(to.clone())))).await;
+
+    let refused = bench.sessions.spawn_once(coder("work"), "nightly").await;
+    bench.repo.serve(&unserved);
+    let started = bench.sessions.spawn_once(coder("other work"), "nightly").await;
+
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(matches!(started, Ok(Spawned::Started(_))), "a start that spawned nothing kept its key: {started:?}");
 }

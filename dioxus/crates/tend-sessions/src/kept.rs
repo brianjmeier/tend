@@ -91,8 +91,20 @@ pub(crate) struct Row {
     pub(crate) ended: At,
 }
 
+/// The key a hand started a session under, kept with what it started, until the session is swept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Once {
+    pub(crate) by: Hand,
+    pub(crate) key: String,
+    pub(crate) session: SessionId,
+    pub(crate) scarf: ScarfId,
+    pub(crate) brief: Option<String>,
+}
+
 pub(crate) const LIVE: &str = "sessions/live";
 pub(crate) const ENDED: &str = "sessions/ended";
+pub(crate) const ONCE: &str = "sessions/once";
 const ARCHIVE: &str = "sessions/archive";
 const BRIEF: &str = "sessions/brief";
 
@@ -116,6 +128,11 @@ pub(crate) fn archive(id: &SessionId) -> Result<Key, KeyError> {
 /// What the session was asked at spawn, written once in a part of its own.
 pub(crate) fn brief(id: &SessionId) -> Result<Key, KeyError> {
     key(BRIEF, id)
+}
+
+/// The key the session was started under, when it was.
+pub(crate) fn once(id: &SessionId) -> Result<Key, KeyError> {
+    key(ONCE, id)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

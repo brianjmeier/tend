@@ -68,6 +68,22 @@ pub struct SpawnSpec {
     pub skills: Vec<Skill>,
 }
 
+/// What a start under a key did: started this session, or found the one its hand started under the
+/// key before, live or ended, and started none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spawned {
+    Started(SessionId),
+    Already(SessionId),
+}
+
+impl Spawned {
+    pub fn id(&self) -> &SessionId {
+        match self {
+            Spawned::Started(id) | Spawned::Already(id) => id,
+        }
+    }
+}
+
 /// A session as anyone reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionView {
@@ -226,6 +242,16 @@ pub struct Sessions {
     roster: watch::Sender<Arc<Roster>>,
 }
 
+/// The session `s`'s hand started under the key `once`, when it did; refused `Invalid` when that
+/// start wore another scarf or had another brief.
+fn started_under(doc: &Doc, s: &SpawnSpec, once: &str) -> Result<Option<SessionId>, Refused> {
+    let Some(found) = all::<kept::Once>(doc, kept::ONCE).into_iter().find(|kept| kept.by == s.by && kept.key == once) else { return Ok(None) };
+    if found.scarf != s.scarf || found.brief.as_deref() != s.brief.as_ref().map(|brief| brief.text.as_str()) {
+        return Err(Refused::Invalid(format!("the key {once} started {} on another scarf or brief", found.session)));
+    }
+    Ok(Some(found.session.clone()))
+}
+
 /// Every value under `folder`, one unreadable record dropped with a warning (KI-31).
 fn all<T: serde::de::DeserializeOwned + Send + Sync + 'static>(doc: &Doc, folder: &str) -> Vec<Arc<T>> {
     doc.keys(folder)
@@ -357,19 +383,48 @@ impl Sessions {
     /// answers, holding a worktree of the repository its scarf names in its garden, on a branch
     /// named for it; a spawn whose worktree cannot be checked out ends.
     pub async fn spawn(&self, s: SpawnSpec) -> Result<SessionId, Refused> {
+        self.started(s, None).await.map(|spawned| spawned.id().clone())
+    }
+
+    /// `spawn`, under the key `once` of the hand that starts it: made again by that hand under the
+    /// key, it answers the session the key started, live or ended until its archive is swept, and
+    /// starts none; under another scarf or brief it is refused `Invalid`. A start that spawned
+    /// nothing leaves the key free.
+    pub async fn spawn_once(&self, s: SpawnSpec, once: &str) -> Result<Spawned, Refused> {
+        if let Some(found) = started_under(&self.doc(), &s, once)? {
+            return Ok(Spawned::Already(found));
+        }
+        self.started(s, Some(once)).await
+    }
+
+    async fn started(&self, s: SpawnSpec, once: Option<&str>) -> Result<Spawned, Refused> {
         let route = self.models.resolve_spawn(&s.scarf, s.program.clone(), s.credential.clone()).map_err(Refused::Held)?;
         let remote = (self.repositories)(&s.scarf, &s.garden).map_err(Refused::Worktree)?;
-        let id = self.record(s, route).await?;
-        let Some(remote) = remote else { return Ok(id) };
+        let id = match self.record(s, route, once).await? {
+            Spawned::Started(id) => id,
+            already @ Spawned::Already(_) => return Ok(already),
+        };
+        let Some(remote) = remote else { return Ok(Spawned::Started(id)) };
         let branch = Branch::parse(id.as_str()).map_err(|error| Refused::Invalid(error.to_string()))?;
         if let Err(refusal) = self.checkout(&id, CheckoutSpec { remote, branch }).await {
             self.end(&id, EndReason::Quit { last_words: Some(refusal.why.clone()) }).await;
+            if once.is_some() {
+                let freed = self
+                    .write(|doc| {
+                        doc.remove(&kept::once(&id)?);
+                        Ok(())
+                    })
+                    .await;
+                if let Err(refused) = freed {
+                    tracing::warn!(session = id.as_str(), ?refused, "a start that spawned nothing still holds its key");
+                }
+            }
             return Err(Refused::Worktree(refusal));
         }
-        Ok(id)
+        Ok(Spawned::Started(id))
     }
 
-    async fn record(&self, s: SpawnSpec, route: Route) -> Result<SessionId, Refused> {
+    async fn record(&self, s: SpawnSpec, route: Route, once: Option<&str>) -> Result<Spawned, Refused> {
         let id = SessionId::parse(format!("s-{}", self.w.ids.mint())).map_err(|error| Refused::Unwritten(error.to_string()))?;
         let born = self.w.clock.wall();
         let parent = match &s.by {
@@ -381,6 +436,13 @@ impl Sessions {
                 && live(doc, parent)?.is_none()
             {
                 return Err(Refused::NoSession(SessionRef::from(parent)));
+            }
+            if let Some(once) = once {
+                if let Some(found) = started_under(doc, &s, once)? {
+                    return Ok(Spawned::Already(found));
+                }
+                let brief = s.brief.as_ref().map(|brief| brief.text.clone());
+                doc.put(kept::once(&id)?, kept::Once { by: s.by.clone(), key: once.to_owned(), session: id.clone(), scarf: s.scarf.clone(), brief })?;
             }
             let callsign = callsign::mint(&id, &Self::taken(doc));
             if let Some(brief) = &s.brief {
@@ -409,7 +471,7 @@ impl Sessions {
                 skills: s.skills,
             };
             doc.put(kept::live(&id)?, record)?;
-            Ok(id.clone())
+            Ok(Spawned::Started(id.clone()))
         })
         .await
     }
@@ -706,7 +768,7 @@ impl Sessions {
             let written = self
                 .write(|doc| {
                     if past && stayed.is_empty() {
-                        for key in [kept::ended(&id)?, kept::archive(&id)?, kept::brief(&id)?] {
+                        for key in [kept::ended(&id)?, kept::archive(&id)?, kept::brief(&id)?, kept::once(&id)?] {
                             doc.remove(&key);
                         }
                     } else {
