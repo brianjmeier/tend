@@ -207,14 +207,25 @@ pub enum Ended {
     Unwritten(String),
 }
 
-/// How long an ended session's archive is kept: its garden's window, else Home's; and how long a
-/// live session rests untouched before the sweep ends it.
-/// shortcut: one idle window for every garden, until a garden names its own.
+/// How long an ended session's archive is kept, and how long a live session rests untouched before
+/// the sweep ends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    pub archive: Duration,
+    pub idle: Duration,
+}
+
+/// The sweep's windows: a session's garden's, else Home's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveWindows {
-    pub home: Duration,
-    pub gardens: BTreeMap<GardenId, Duration>,
-    pub idle: Duration,
+    pub home: Window,
+    pub gardens: BTreeMap<GardenId, Window>,
+}
+
+impl ArchiveWindows {
+    fn of(&self, garden: &GardenId) -> Window {
+        self.gardens.get(garden).copied().unwrap_or(self.home)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -797,10 +808,11 @@ impl Sessions {
     pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept {
         let mut swept = Swept::default();
         let rested = |record: &Record| {
-            record.state == SessionState::Resting && record.since.unwrap_or(record.born).checked_add(windows.idle).is_ok_and(|until| until <= now)
+            record.state == SessionState::Resting
+                && record.since.unwrap_or(record.born).checked_add(windows.of(&record.garden).idle).is_ok_and(|until| until <= now)
         };
         for record in all::<Record>(&self.doc(), kept::LIVE).iter().filter(|record| rested(record)) {
-            let why = format!("it rested past the {}-hour idle window", windows.idle.as_secs() / 3600);
+            let why = format!("it rested past the {}-hour idle window", windows.of(&record.garden).idle.as_secs() / 3600);
             if let Ended::Archived { .. } = self.end(&record.id, EndReason::Cancelled { by: Hand::Tend, why }).await {
                 swept.idled.push(record.id.clone());
             }
@@ -814,8 +826,7 @@ impl Sessions {
                 KeptHolding::Worktree { path, .. } => Some(path.clone()),
                 _ => None,
             }));
-            let window = windows.gardens.get(&row.garden).copied().unwrap_or(windows.home);
-            let past = row.ended.checked_add(window).is_ok_and(|until| until <= now);
+            let past = row.ended.checked_add(windows.of(&row.garden).archive).is_ok_and(|until| until <= now);
             let id = row.id.clone();
             let written = self
                 .write(|doc| {

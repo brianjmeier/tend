@@ -14,7 +14,7 @@ use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, Program
 use tend_registry::Registry;
 use tend_repo::FakeRepo;
 use tend_sdk::{Brief, Caller, Scarf, SessionLookup, SessionRef};
-use tend_sessions::{ArchiveWindows, EndReason, Event, Parts, SessionState, Sessions};
+use tend_sessions::{ArchiveWindows, EndReason, Event, Parts, SessionState, Sessions, Window};
 use tend_state::{Change, Key, Writer};
 use tend_terminal::FakeTerminal;
 use tend_wire::next::{Answer, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
@@ -134,7 +134,7 @@ impl Bench {
     async fn gone(&self, s: &SessionId) {
         self.sessions.end(s, EndReason::Reported("done".to_owned())).await;
         self.fake.clock.advance(Duration::from_secs(1));
-        let windows = ArchiveWindows { home: Duration::ZERO, gardens: BTreeMap::new(), idle: Duration::from_hours(24 * 365) };
+        let windows = ArchiveWindows { home: Window { archive: Duration::ZERO, idle: Duration::from_hours(24 * 365) }, gardens: BTreeMap::new() };
         let swept = self.sessions.sweep(self.fake.clock.wall(), &windows).await;
         assert!(swept.removed.contains(s), "{swept:?}");
         assert_eq!(self.sessions.get(&SessionRef::from(s)), None);

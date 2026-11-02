@@ -15,7 +15,7 @@ use tend_models::{Account, Catalog, Catalogs, CredentialSetup, Ladder, LadderNam
 use tend_programs::{Credential, CredentialName, FakeTurnEvents, ModelId, ModelRefusal, ProgramName, ResumeToken, Route, TurnEvent, TurnEvents, WindowName};
 use tend_repo::{FakeRepo, Remote};
 use tend_sdk::{Brief, SessionLookup, SessionRef};
-use tend_sessions::{ArchiveWindows, EndReason, Ended, Parts, Sessions, SpawnSpec};
+use tend_sessions::{ArchiveWindows, EndReason, Ended, Parts, Sessions, SpawnSpec, Window};
 use tend_state::Writer;
 use tend_terminal::FakeTerminal;
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
@@ -424,7 +424,7 @@ async fn once_its_archive_is_swept_an_ended_session_no_longer_reads_ended() {
     let bench = Bench::new().await;
     let id = bench.spawn(coder("build it")).await;
     bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
-    let windows = ArchiveWindows { home: 7 * DAY, gardens: BTreeMap::new(), idle: 365 * DAY };
+    let windows = ArchiveWindows { home: Window { archive: 7 * DAY, idle: 365 * DAY }, gardens: BTreeMap::new() };
 
     bench.sessions.sweep(bench.now().checked_add(6 * DAY).unwrap(), &windows).await;
     assert!(bench.lookup().ended(&SessionRef::from(&id)), "inside the window");

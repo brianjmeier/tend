@@ -533,7 +533,7 @@ impl Phases for Booting {
                 composed.records.clone(),
                 composed.saved.clone(),
                 composed.settings.clone(),
-                composed.garden.clone(),
+                composed.gardens.clone(),
                 self.w.clone(),
             )));
             tasks.push(tokio::spawn(async move { records.follow().await }));
@@ -594,12 +594,28 @@ pub(crate) fn sweeping() -> Result<Toolset, tend_wire::next::IdError> {
     Ok(Toolset { id: tend_sdk::ToolsetId::parse("sweep")?, tools: Vec::new(), settings, secrets: Vec::new() })
 }
 
-/// D11's sweep at boot and every `SWEEP_EVERY`, on the windows Home's settings name.
-/// shortcut: every garden reads its windows through `garden`, the one garden, until gardens are many.
-async fn sweep(records: Arc<tend_sessions::Sessions>, saved: Arc<Saved>, settings: Arc<Settings>, garden: GardenId, w: World) {
+/// The sweep's windows as each of `gardens` reads them, and Home's; a garden whose choice does not
+/// read as days sweeps on Home's.
+fn sweep_windows(settings: &Settings, gardens: &[GardenId]) -> Result<tend_sessions::ArchiveWindows, Refusal> {
+    let window = |garden: &GardenId| {
+        let days = |id: &'static str| settings.read::<u64>(garden, &SettingId::from_static(id)).map(|days| Duration::from_secs(days.saturating_mul(86_400)));
+        Ok::<_, Refusal>(tend_sessions::Window { archive: days(ARCHIVE_DAYS)?, idle: days(IDLE_DAYS)? })
+    };
+    let read = gardens.iter().filter_map(|garden| match window(garden) {
+        Ok(own) => Some((garden.clone(), own)),
+        Err(refusal) => {
+            tracing::warn!(%garden, why = refusal.why, "a garden's sweep windows are not days; it sweeps on Home's");
+            None
+        }
+    });
+    Ok(tend_sessions::ArchiveWindows { gardens: read.collect(), home: window(&tend_gardens::HOME)? })
+}
+
+/// D11's sweep at boot and every `SWEEP_EVERY`, each garden on its own windows.
+async fn sweep(records: Arc<tend_sessions::Sessions>, saved: Arc<Saved>, settings: Arc<Settings>, gardens: Result<Arc<Gardens>, Refusal>, w: World) {
     loop {
-        let days = |id: &'static str| settings.read::<u64>(&garden, &SettingId::from_static(id)).map(|days| Duration::from_secs(days.saturating_mul(86_400)));
-        match days(ARCHIVE_DAYS).and_then(|home| Ok(tend_sessions::ArchiveWindows { home, gardens: BTreeMap::new(), idle: days(IDLE_DAYS)? })) {
+        let standing: Vec<GardenId> = gardens.iter().flat_map(|gardens| gardens.list()).map(|garden| garden.id).collect();
+        match sweep_windows(&settings, &standing) {
             Ok(windows) => {
                 let swept = records.sweep(w.clock.wall(), &windows).await;
                 saved.forget(&swept.removed).await;
@@ -1576,6 +1592,34 @@ impl Verbs for ComposedVerbs {
             Hand::Session(owner) => self.monitors.list(owner),
             Hand::Tendy(_) | Hand::Person | Hand::Tend | Hand::Machine(_) => Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::path::Path;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn each_garden_sweeps_on_what_it_reads_and_one_whose_choice_is_not_days_on_homes() {
+        let fake = tend_world::World::fake();
+        let (writer, _) = Writer::open(Path::new("/state"), &fake.world).await.unwrap();
+        let settings = Settings::new(Arc::new(writer), &[sweeping().unwrap()], &[]).unwrap();
+        let (quick, odd, plain) = (GardenId::parse("quick").unwrap(), GardenId::parse("odd").unwrap(), GardenId::parse("plain").unwrap());
+        let idle = SettingId::from_static(IDLE_DAYS);
+        settings.write(Scope::Garden(quick.clone()), &idle, &[], serde_json::json!(1)).await.into_done().unwrap();
+        settings.write(Scope::Garden(odd.clone()), &idle, &[], serde_json::json!("soon")).await.into_done().unwrap();
+
+        let windows = sweep_windows(&settings, &[quick.clone(), odd.clone(), plain.clone()]).unwrap();
+
+        let days = |n: u64| Duration::from_secs(n * 86_400);
+        assert_eq!(windows.home, tend_sessions::Window { archive: days(7), idle: days(3) });
+        assert_eq!(windows.gardens[&quick], tend_sessions::Window { archive: days(7), idle: days(1) });
+        assert_eq!(windows.gardens[&plain], windows.home);
+        assert!(!windows.gardens.contains_key(&odd));
     }
 }
 
