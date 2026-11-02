@@ -2,6 +2,8 @@
 import type { SshCommandResult } from "./machine-ssh"
 import {
   decodeRemoteDaemonHealthIdentity,
+  describeHealthAnswer,
+  isHealthAnswerBusy,
   remoteDaemonHealthCommand,
 } from "./remote-daemon-health"
 import { proveRemoteDaemonProcessReceipt } from "./remote-daemon-process-identity"
@@ -23,8 +25,11 @@ import type { ArtifactGeneration } from "../../../../packages/protocol/src/wire-
 export class PersistentRemoteDaemonAdoptionFailure extends Error {
   readonly name = "PersistentRemoteDaemonAdoptionFailure"
 
-  constructor() {
-    super("The persistent remote daemon adoption was refused.")
+  constructor(
+    readonly saw: string,
+    readonly daemonBusy = false,
+  ) {
+    super(`The persistent remote daemon adoption was refused: ${saw}`)
   }
 }
 
@@ -51,7 +56,7 @@ const proveStandingService = async (
     expected?.mainPid !== undefined &&
     standing.mainPid !== expected.mainPid
   ) {
-    throw new PersistentRemoteDaemonAdoptionFailure()
+    throw new PersistentRemoteDaemonAdoptionFailure(`its process changed from ${expected.mainPid} to ${standing.mainPid}`)
   }
   await proveRemoteDaemonProcessReceipt(
     {
@@ -73,7 +78,7 @@ const proveStandingService = async (
     ])
     const observed = decodeActiveGenerationIdentity(result)
     if (observed === undefined) {
-      throw new PersistentRemoteDaemonAdoptionFailure()
+      throw new PersistentRemoteDaemonAdoptionFailure("its active generation could not be read")
     }
     activeIdentity = observed
   } else {
@@ -126,7 +131,7 @@ const observePersistentRemoteDaemonWithServiceProof = async (
     health?.artifactGeneration === undefined ||
     health.artifactGeneration !== activeGeneration
   ) {
-    throw new PersistentRemoteDaemonAdoptionFailure()
+    throw new PersistentRemoteDaemonAdoptionFailure(describeHealthAnswer(healthResult), isHealthAnswerBusy(healthResult))
   }
   await proveStandingService(service, runRemote, first, proveService)
   return {
@@ -179,7 +184,7 @@ export const provePersistentRemoteDaemonAdoption = async (
     health?.buildId !== input.expectedHealth.buildId ||
     health.artifactGeneration !== input.expectedHealth.generation
   ) {
-    throw new PersistentRemoteDaemonAdoptionFailure()
+    throw new PersistentRemoteDaemonAdoptionFailure(describeHealthAnswer(healthResult), isHealthAnswerBusy(healthResult))
   }
   await proveStandingService(input.service, runRemote, {
     mainPid: standing.mainPid,

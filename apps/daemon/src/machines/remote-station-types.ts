@@ -8,7 +8,7 @@ import type { AttachCommand, StationChange } from "../../../../packages/tend/src
 export type RemoteMachineHandle = {
   readonly id: string
   readonly label: string
-  deployDaemon(converging: (convergence: Convergence) => void): Promise<DaemonChannelClient>
+  deployDaemon(converging: (convergence: Convergence) => void, cancel?: AbortSignal): Promise<DaemonChannelClient>
   wrapAttach(command: AttachCommand): AttachCommand
   readonly skew?: () => BuildSkew | undefined
 }

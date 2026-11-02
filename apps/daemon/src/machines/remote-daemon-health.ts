@@ -31,6 +31,22 @@ export const decodeRemoteDaemonHealthIdentity = (
   }
 }
 
+const CURL_OPERATION_TIMED_OUT = 28
+
+export const isHealthAnswerBusy = (result: SshCommandResult): boolean =>
+  result.exitCode === CURL_OPERATION_TIMED_OUT
+
+export const describeHealthAnswer = (result: SshCommandResult): string => {
+  if (result.exitCode === 0) {
+    const identity = decodeRemoteDaemonHealthIdentity(result)
+    return identity === undefined
+      ? `/v1/health answered "${result.stdout.trim().slice(0, 200)}"`
+      : `/v1/health answered as build ${identity.buildId} generation ${identity.artifactGeneration ?? "(none)"}`
+  }
+  const stderr = result.stderr.trim().slice(0, 200)
+  return `/v1/health exited ${result.exitCode}${stderr === "" ? "" : `: ${stderr}`}`
+}
+
 export const remoteDaemonHealthCommand = (
   socketPath: string,
 ): readonly string[] => [

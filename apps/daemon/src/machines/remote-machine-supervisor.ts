@@ -7,7 +7,7 @@ import {
   DaemonStreamCleanupError,
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
-import { ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import { failureDetail, ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import { convergenceBackoff } from "../runtime/backoff-schedules"
 import { RECONNECT_GRACE_MS, type ConnectionFailureReason, type ConnectionState } from "../../../../packages/protocol/src/connection-state"
 import { reporterOf, type Report } from "../runtime/report"
@@ -37,6 +37,11 @@ const createRequest = (): Request => {
 const PROBE_MISSES_TO_REDIAL = 3
 const PROBE_SPACING_MS = 15_000
 
+export const DEPLOY_ATTEMPT_BOUND_MS = 15 * 60_000
+export const STREAM_OPEN_BOUND_MS = 2 * 60_000
+
+type AttemptPhase = "deploying" | "opening the snapshot stream"
+
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
   linkGeneration(): number
@@ -52,7 +57,7 @@ export const createRemoteMachineSupervisor = (options: {
   readonly runtime: DaemonRuntime
   readonly machine: {
     readonly id: string
-    deployDaemon(converging: (convergence: Convergence) => void): Promise<DaemonChannelClient>
+    deployDaemon(converging: (convergence: Convergence) => void, cancel: AbortSignal): Promise<DaemonChannelClient>
   }
   readonly snapshots: RemoteSnapshotMachine
   readonly prepareSnapshot: (
@@ -64,18 +69,25 @@ export const createRemoteMachineSupervisor = (options: {
     milliseconds: number,
     signal: AbortSignal,
   ) => Promise<void>
+  readonly attemptWait?: (
+    milliseconds: number,
+    signal: AbortSignal,
+  ) => Promise<void>
   readonly now?: () => number
   readonly graceMs?: number
   readonly report?: Report
   readonly onLinkUp?: () => void
 }): RemoteMachineSupervisor => {
   const now = options.now ?? Date.now
-  const probeWait = options.wait ?? ((milliseconds: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  const runtimeWait = (milliseconds: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+    if (signal.aborted) { resolve(); return }
     const sleeping = options.runtime.runFork(Effect.sleep(milliseconds))
-    const interrupt = () => { void sleeping.interrupt().catch((error: unknown) => report(`[tend] the link probe pause of machine ${options.machine.id} did not stop:`, error)) }
+    const interrupt = () => { void sleeping.interrupt().catch((error: unknown) => report(`[tend] a pause of machine ${options.machine.id} did not stop:`, error)) }
     signal.addEventListener("abort", interrupt, { once: true })
     sleeping.fiber.addObserver(() => { signal.removeEventListener("abort", interrupt); resolve() })
-  }))
+  })
+  const probeWait = options.wait ?? runtimeWait
+  const attemptWait = options.attemptWait ?? runtimeWait
   const graceMs = options.graceMs ?? RECONNECT_GRACE_MS
   const report = reporterOf(options.report)
   const requests = options.runtime.runSync(Queue.sliding<Request>(1))
@@ -141,6 +153,47 @@ export const createRemoteMachineSupervisor = (options: {
     })
   })
 
+  let cancelAttempt: ((why: string) => void) | undefined
+  let attemptPhase: AttemptPhase = "deploying"
+  let started = false
+  let rearmOutstanding = false
+
+  const bounded = <A>(
+    phase: AttemptPhase,
+    boundMs: number,
+    start: (signal: AbortSignal, settled: () => void) => Promise<A>,
+  ) => (outer: AbortSignal): Promise<A> => {
+    attemptPhase = phase
+    const attempt = new AbortController()
+    const bound = new AbortController()
+    const abandoned = Promise.withResolvers<never>()
+    const cancel = (why: string): void => {
+      if (attempt.signal.aborted) return
+      bound.abort()
+      attempt.abort()
+      abandoned.reject(new MachineUnavailable({ machineId: options.machine.id, cause: new Error(why) }))
+    }
+    const settled = (): void => {
+      bound.abort()
+      if (cancelAttempt === cancel) cancelAttempt = undefined
+    }
+    const followOuter = (): void => attempt.abort()
+    cancelAttempt = cancel
+    outer.addEventListener("abort", followOuter, { once: true })
+    void attemptWait(boundMs, bound.signal).then(
+      () => { if (!bound.signal.aborted) cancel(`no answer within ${boundMs / 1000} s`) },
+      (error: unknown) => report(`[tend] the attempt bound of machine ${options.machine.id} failed:`, error),
+    )
+    const running = new Promise<A>((resolve) => { resolve(start(attempt.signal, settled)) })
+    void running.catch((error: unknown) => {
+      if (error instanceof DaemonStreamCleanupError) cleanupFailure = error
+    })
+    return Promise.race([running, abandoned.promise]).finally(() => {
+      outer.removeEventListener("abort", followOuter)
+      settled()
+    })
+  }
+
   let attempts = 0
   let disconnectedSince: number | undefined
   let lastReason: ConnectionFailureReason | undefined
@@ -159,6 +212,8 @@ export const createRemoteMachineSupervisor = (options: {
     disconnectedSince ??= now()
     attempts += 1
     if (error !== undefined) lastReason = reasonOf(error)
+    rearmOutstanding = false
+    report(`[tend] machine ${options.machine.id} attempt ${attempts} failed while ${attemptPhase}:`, failureDetail(error ?? lastReason ?? "transport"))
     if (lastReason === "daemon-not-running") {
       setState({ kind: "daemon-not-running" })
     } else if (now() - disconnectedSince >= graceMs) {
@@ -173,6 +228,10 @@ export const createRemoteMachineSupervisor = (options: {
   }
   const signedOut = (): boolean => disconnectedSince !== undefined && lastReason === "auth-required"
   const connected = (): void => {
+    if (rearmOutstanding || attempts > 0) {
+      report(`[tend] machine ${options.machine.id} connected${attempts > 0 ? ` after ${attempts} failed attempt(s)` : ""}.`)
+    }
+    rearmOutstanding = false
     rearmedMidAttempt = false
     attempts = 0
     disconnectedSince = undefined
@@ -226,6 +285,7 @@ export const createRemoteMachineSupervisor = (options: {
   })
 
   const park = (error: unknown): void => {
+    report(`[tend] machine ${options.machine.id} attempt stopped while ${attemptPhase}:`, failureDetail(error))
     adoptedClient = undefined
     reconnecting()
     const cleanup = error instanceof DaemonStreamCleanupError
@@ -236,9 +296,9 @@ export const createRemoteMachineSupervisor = (options: {
   const converge = Effect.gen(function*() {
     deploying = true
     attempting()
-    const deployed = yield* Effect.either(owned(() => options.machine.deployDaemon((convergence) => {
+    const deployed = yield* Effect.either(owned(bounded("deploying", DEPLOY_ATTEMPT_BOUND_MS, (signal) => options.machine.deployDaemon((convergence) => {
       if (!stopped) publishUpdate(update.begin(convergence))
-    }))).pipe(
+    }, signal)))).pipe(
       Effect.ensuring(Effect.sync(() => { deploying = false })),
     )
     if (stopped) return
@@ -271,10 +331,11 @@ export const createRemoteMachineSupervisor = (options: {
     let closeReason: ConnectionFailureReason | undefined
     let publisher: ReturnType<RemoteSnapshotMachine["beginStream"]> | undefined
     attempting()
-    const result = yield* Effect.either(owned((signal) => client.readSnapshots({
+    const result = yield* Effect.either(owned(bounded("opening the snapshot stream", STREAM_OPEN_BOUND_MS, (signal, settled) => client.readSnapshots({
       signal,
       onOpen: ({ daemonInstanceId, streamId }) => {
         if (stopped || signal.aborted) return
+        settled()
         opened = true
         linkGeneration += 1
         daemonInstance = daemonInstanceId
@@ -296,7 +357,7 @@ export const createRemoteMachineSupervisor = (options: {
         publishUpdate(update.answered())
       },
       onClosed: reason => { closed = true; closeReason = reason; reconnecting(reason) },
-    }), (abort) => { abortStream = abort }, (error) => {
+    })), (abort) => { abortStream = abort }, (error) => {
       if (error instanceof DaemonStreamCleanupError) cleanupFailure = error
     }))
     publisher = undefined
@@ -306,7 +367,10 @@ export const createRemoteMachineSupervisor = (options: {
     }
     if (stopped) return
     if (Either.isLeft(result)) failed(result.left)
-    else if (!closed) reconnecting()
+    else {
+      report(`[tend] machine ${options.machine.id}'s snapshot stream ended (${closeReason ?? "closed"}); it redials.`)
+      if (!closed) reconnecting()
+    }
     const redialing = Either.isLeft(result) && result.left instanceof ForwardNotListening
     if (Either.isLeft(result) && reasonOf(result.left) === "auth-required") adoptedClient = undefined
     else if (!opened && closeReason !== "backpressure" && !redialing) failedOpens += 1
@@ -345,6 +409,7 @@ export const createRemoteMachineSupervisor = (options: {
 
   const lifecycle = options.runtime.runFork(Effect.gen(function*() {
     yield* nextRequest
+    started = true
     while (!stopped) {
       const needsDeployment = adoptedClient === undefined || failedOpens >= 3
       yield* (needsDeployment ? converge : stream).pipe(
@@ -421,11 +486,27 @@ export const createRemoteMachineSupervisor = (options: {
       attempts = 0
       if (disconnectedSince !== undefined) disconnectedSince = now()
       if (parked !== undefined && !parked.cleanup && !(parked.error instanceof StreamObjectError)) parked = undefined
-      if (!pausing) {
-        if (disconnectedSince !== undefined || adoptedClient === undefined) rearmedMidAttempt = true
-      } else if (!Queue.unsafeOffer(rearms, true)) {
-        report(`[tend] machine ${options.machine.id} could not be re-armed: the supervisor is closed.`)
+      if (parked !== undefined) {
+        report(`[tend] machine ${options.machine.id} cannot retry: its last attempt failed for good and needs a restart:`, failureDetail(parked.error))
+        return
       }
+      if (!started) {
+        rearmedMidAttempt = true
+        report(`[tend] machine ${options.machine.id} has nothing to retry: nothing has asked for it yet.`)
+        return
+      }
+      if (pausing) {
+        rearmOutstanding = true
+        if (!Queue.unsafeOffer(rearms, true)) report(`[tend] machine ${options.machine.id} could not be re-armed: the supervisor is closed.`)
+        return
+      }
+      if (disconnectedSince === undefined && adoptedClient !== undefined && cancelAttempt === undefined) {
+        report(`[tend] machine ${options.machine.id} is already connected; there is nothing to retry.`)
+        return
+      }
+      rearmOutstanding = true
+      rearmedMidAttempt = true
+      cancelAttempt?.("re-armed, so this attempt was cancelled")
     },
     stop: () => {
       if (stopping !== undefined) return stopping

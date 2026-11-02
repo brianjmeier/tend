@@ -1186,7 +1186,7 @@ const persistentUpgradeFixture = (
       "UnitFileState=enabled",
       "LoadState=loaded",
       "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
-      "DropInPaths=",
+      `DropInPaths=${dropIns}`,
       "NeedDaemonReload=no",
       ...(state === "stopped"
         ? ["ActiveState=inactive", "SubState=dead"]
@@ -1197,6 +1197,8 @@ const persistentUpgradeFixture = (
     ]
       .map((line) => `${line}\n`)
       .join("")
+  let healthExit = 7
+  let dropIns = ""
   let active: "old" | "candidate" = "old"
   let service: "old" | "candidate" | "stopped" | "failed" = "old"
   let stoppedExit: "clean" | "failure" = "clean"
@@ -1209,6 +1211,9 @@ const persistentUpgradeFixture = (
   const lifecycle: string[] = []
   const fake = fakeConnection(
     (argv) => {
+      if (argv[0] === "cat" && argv.at(-1)?.endsWith("/50-MemoryMin.conf")) {
+        return result(0, '# This is a drop-in unit file extension, created via "systemctl set-property"\n# or an equivalent operation. Do not edit.\n[Service]\nMemoryMin=2147483648\n')
+      }
       if (argv[3] === "tend-state-before-inspect") {
         lifecycle.push("inspect-state")
         return remoteState(argv)
@@ -1272,7 +1277,7 @@ const persistentUpgradeFixture = (
       if (argv[0] === "curl") {
         if (service === "stopped" || service === "failed") return result(7)
         if (service === "candidate" && candidateHealth === "failed") {
-          return result(7)
+          return result(healthExit, "", healthExit === 28 ? "curl: (28) Operation timed out" : "")
         }
         if (service === "candidate") lifecycle.push("prove")
         if (service === "old" && rolledBack) lifecycle.push("rollback-proof")
@@ -1389,6 +1394,9 @@ const persistentUpgradeFixture = (
     predecessorExitsFailingWhenStopped: () => { stoppedExit = "failure" },
     predecessorAlreadyFailed: () => { service = "failed" },
     serviceState: () => service,
+    candidateBecomesReady: () => { candidateHealth = "ready" },
+    healthTimesOut: () => { healthExit = 28 },
+    daemonReservedMemory: () => { dropIns = "/run/user/1000/systemd/user.control/dev.michiadas.tend.daemon.service.d/50-MemoryMin.conf" },
   }
 }
 
@@ -1579,7 +1587,7 @@ test("persistent health timeout after candidate state write keeps candidate and 
   expect(failure).toBeInstanceOf(RemoteDaemonNotReady)
   expect(failure).toBeInstanceOf(MachineUnavailable)
   expect((failure as Error).message).toContain(
-    'The machine "brian@dev.internal" is unreachable. The persistent service did not become ready within 120 s. Remote daemon log tail:',
+    'The machine "brian@dev.internal" is unreachable. The persistent service did not become ready within 120 s.',
   )
   expect(
     log.lines.some((line) => line.level === "error" && line.message.includes("did not become ready within 120 s")),
@@ -1607,6 +1615,117 @@ test("persistent health timeout after candidate state write keeps candidate and 
     ),
   ).toBe(false)
   expect(predecessorRetained()).toBe(true)
+})
+
+test("a deploy whose readiness wait expired adopts the service once it is ready, with no second deploy", async () => {
+  const fixture = persistentUpgradeFixture("failed")
+  await expect(fixture.provisioner.deploy()).rejects.toBeInstanceOf(RemoteDaemonNotReady)
+  const startedBefore = fixture.lifecycle.filter((step) => step === "start").length
+  const publishedBefore = fixture.lifecycle.filter((step) => step === "publish").length
+
+  fixture.candidateBecomesReady()
+  fixture.daemonReservedMemory()
+
+  await expect(fixture.provisioner.deploy()).resolves.toBeDefined()
+  expect(fixture.lifecycle.filter((step) => step === "start")).toHaveLength(startedBefore)
+  expect(fixture.lifecycle.filter((step) => step === "publish")).toHaveLength(publishedBefore)
+  expect(fixture.lifecycle).not.toContain("restore")
+  expect(fixture.serviceState()).toBe("candidate")
+})
+
+test("the readiness failure names what it probed and the last answer it got", async () => {
+  const log = recordingLog()
+  const { provisioner } = persistentUpgradeFixture("failed", false, undefined, { log })
+
+  const failure = await provisioner.deploy().then(() => undefined, (error: unknown) => error as Error)
+
+  expect(failure?.message).toContain("Probed the systemd unit, its process and active generation, and /v1/health.")
+  expect(failure?.message).toContain("Last answer: /v1/health exited 7")
+  expect(log.lines.some((line) => line.level === "error" && String(line.detail ?? "").includes("Last answer: /v1/health exited 7"))).toBe(true)
+})
+
+test("a daemon that is up but too busy to answer health gets the longer wait, and is adopted", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const fixture = persistentUpgradeFixture("failed", false, undefined, {
+    now: clock.now,
+    sleep: async (milliseconds: number) => {
+      await clock.advance(milliseconds)
+      if (clock.now() > 200_000) fixture.candidateBecomesReady()
+    },
+  })
+  fixture.healthTimesOut()
+
+  await expect(fixture.provisioner.deploy()).resolves.toBeDefined()
+  expect(fixture.serviceState()).toBe("candidate")
+})
+
+test("a daemon busy past the longer wait fails naming its timed-out health answer and the longer bound", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const fixture = persistentUpgradeFixture("failed", false, undefined, { now: clock.now, sleep: clock.advance })
+  fixture.healthTimesOut()
+
+  const failure = await fixture.provisioner.deploy().then(() => undefined, (error: unknown) => error as Error)
+
+  expect(failure?.message).toContain("did not become ready within 300 s")
+  expect(failure?.message).toContain("/v1/health exited 28")
+})
+
+test("a service down for good still fails at the ordinary readiness bound", async () => {
+  const { provisioner } = persistentUpgradeFixture("failed")
+  const failure = await provisioner.deploy().then(() => undefined, (error: unknown) => error as Error)
+  expect(failure?.message).toContain("did not become ready within 120 s")
+})
+
+test("a daemon that reserved its own memory is proven and adopted, not refused forever", async () => {
+  const fixture = persistentUpgradeFixture("ready")
+  fixture.daemonReservedMemory()
+
+  await expect(fixture.provisioner.deploy()).resolves.toBeDefined()
+
+  expect(fixture.serviceState()).toBe("candidate")
+})
+
+test("cancelling a hung deploy ends it as unavailable, and the next deploy is a new attempt", async () => {
+  const fixture = persistentUpgradeFixture("ready")
+  const connection = fixture.fake.connection as { forward: typeof fixture.fake.connection.forward }
+  const forward = connection.forward
+  let reached: () => void = () => {}
+  const hung = new Promise<void>((resolve) => { reached = resolve })
+  connection.forward = () => {
+    reached()
+    return new Promise<never>(() => {})
+  }
+  const first = fixture.provisioner.deploy()
+  await hung
+
+  fixture.provisioner.cancelDeploy()
+  connection.forward = forward
+
+  await expect(first).rejects.toBeInstanceOf(MachineUnavailable)
+  const second = fixture.provisioner.deploy()
+  expect(second).not.toBe(first)
+  await expect(second).resolves.toBeDefined()
+})
+
+test("a deploy asked for while a cancelled one winds down is a new attempt once it has ended", async () => {
+  const fixture = persistentUpgradeFixture("ready")
+  const connection = fixture.fake.connection as { forward: typeof fixture.fake.connection.forward }
+  const forward = connection.forward
+  let reached: () => void = () => {}
+  const hung = new Promise<void>((resolve) => { reached = resolve })
+  connection.forward = () => {
+    reached()
+    return new Promise<never>(() => {})
+  }
+  const first = fixture.provisioner.deploy()
+  await hung
+
+  fixture.provisioner.cancelDeploy()
+  connection.forward = forward
+  const second = fixture.provisioner.deploy()
+
+  await expect(first).rejects.toBeInstanceOf(MachineUnavailable)
+  await expect(second).resolves.toBeDefined()
 })
 
 test("a failed candidate never restores a predecessor below the cutover floor", async () => {
@@ -4306,6 +4425,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     expect(failure).toBeInstanceOf(RemoteDaemonNotReady)
     expect((failure as Error).message).toBe(
       'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s. ' +
+        "Probed /v1/health. Last answer: /v1/health exited 7. " +
         "Remote daemon log tail:\n2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
     )
     expect(polls.at(-1)! - polls[0]!).toBeGreaterThanOrEqual(60_000)
@@ -4317,7 +4437,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     expect(log.lines.slice(-2)).toEqual([{
       level: "error",
       message: 'The remote Tend daemon on "brian@dev.internal" did not become ready within 120 s.',
-      detail: "2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
+      detail: "Probed /v1/health. Last answer: /v1/health exited 7.\n2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
     }, {
       level: "info",
       message: "The Tend daemon deploy to dev-brian stopped after 120275 ms.",

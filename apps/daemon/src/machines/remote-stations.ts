@@ -761,10 +761,15 @@ export const createSshMachineGateway = (options: {
       id: connection.id,
       label: host,
       skew: () => skew,
-      deployDaemon: async (converging) => {
+      deployDaemon: async (converging, cancel) => {
+        const cancelDeploy = () => provisioner.cancelDeploy()
+        cancel?.addEventListener("abort", cancelDeploy, { once: true })
         convergenceObservers.add(converging)
         try { return await deploy() }
-        finally { convergenceObservers.delete(converging) }
+        finally {
+          convergenceObservers.delete(converging)
+          cancel?.removeEventListener("abort", cancelDeploy)
+        }
       },
       wrapAttach: (command) => connection.wrapAttach(command),
     }
@@ -1290,8 +1295,8 @@ export const createRemoteStationCoordinator = (options: {
       runtime: options.runtime,
       machine: {
         id: machine.id,
-        deployDaemon: async (converging) => {
-          const client = await machine.deployDaemon(converging)
+        deployDaemon: async (converging, cancel) => {
+          const client = await machine.deployDaemon(converging, cancel)
           snapshots.setSkew(machine.skew?.() ?? null)
           return client
         },
@@ -1339,12 +1344,12 @@ export const createRemoteStationCoordinator = (options: {
     return supervisorFor({
       id: entry.machineId,
       label: entry.host,
-      deployDaemon: async (converging) => {
+      deployDaemon: async (converging, cancel) => {
         const machine = resolved ?? await options.gateway.resolve(entry.machineId)
         if (stopped) throw new MachineUnavailable({ machineId: entry.machineId })
         if (machine.id !== entry.machineId) rejectDuplicateSource()
         resolved = machine
-        return machine.deployDaemon(converging)
+        return machine.deployDaemon(converging, cancel)
       },
       skew: () => resolved?.skew?.(),
       wrapAttach: command => {

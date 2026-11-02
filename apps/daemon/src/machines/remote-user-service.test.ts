@@ -886,6 +886,64 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     ).rejects.toThrow("remote user service proof was refused")
   })
 
+  const ownMemoryDropIn = "/run/user/1000/systemd/user.control/dev.michiadas.tend.daemon.service.d/50-MemoryMin.conf"
+  const ownMemoryDropInText =
+    '# This is a drop-in unit file extension, created via "systemctl set-property"\n# or an equivalent operation. Do not edit.\n[Service]\nMemoryMin=2147483648\n'
+  const dropInPlan = () => createRemoteUserServicePlan({
+    remoteUid: "1000",
+    remoteHome: "/srv/tend-user",
+    machineId: "brian@dev.internal",
+  })
+
+  test("service proof admits the memory reservation the daemon makes on itself", async () => {
+    const plan = dropInPlan()
+    const snapshot = serviceProofSnapshot(plan, { DropInPaths: ownMemoryDropIn })
+
+    await expect(proveRemoteUserService(plan, async (argv) => ({
+      exitCode: 0,
+      stdout: argv[0] === "cat" ? ownMemoryDropInText : snapshot,
+      stderr: "",
+    }))).resolves.toEqual({ mainPid: expect.any(String) })
+  })
+
+  test.each([
+    ["changes more than the reservation", `${ownMemoryDropInText}ExecStart=/tmp/other\n`],
+    ["has another value shape", ownMemoryDropInText.replace("2147483648", "infinity")],
+  ])("service proof refuses a memory drop-in that %s, and says so", async (_label, text) => {
+    const plan = dropInPlan()
+    const snapshot = serviceProofSnapshot(plan, { DropInPaths: ownMemoryDropIn })
+
+    await expect(proveRemoteUserService(plan, async (argv) => ({
+      exitCode: 0,
+      stdout: argv[0] === "cat" ? text : snapshot,
+      stderr: "",
+    }))).rejects.toThrow(`remote user service proof was refused: DropInPaths=${ownMemoryDropIn}`)
+  })
+
+  test("service proof refuses the own drop-in beside another, naming what it saw", async () => {
+    const plan = dropInPlan()
+    const snapshot = serviceProofSnapshot(plan, { DropInPaths: `${ownMemoryDropIn} /tmp/override.conf` })
+
+    await expect(proveRemoteUserService(plan, async (argv) => ({
+      exitCode: 0,
+      stdout: argv[0] === "cat" ? ownMemoryDropInText : snapshot,
+      stderr: "",
+    }))).rejects.toThrow("/tmp/override.conf")
+  })
+
+  test("a stopped service keeps its runtime reservation and still proves quiescent", async () => {
+    const plan = dropInPlan()
+    const snapshot = serviceProofSnapshot(plan, {
+      DropInPaths: ownMemoryDropIn, ActiveState: "inactive", SubState: "dead", MainPID: "0",
+    })
+
+    await expect(proveRemoteUserServiceQuiescent(plan, async (argv) => ({
+      exitCode: 0,
+      stdout: argv[0] === "cat" ? ownMemoryDropInText : snapshot,
+      stderr: "",
+    }))).resolves.toBeUndefined()
+  })
+
   test.each([
     ["enablement", "UnitFileState", "disabled"],
     ["load state", "LoadState", "not-found"],

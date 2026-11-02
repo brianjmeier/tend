@@ -16,7 +16,7 @@ import {
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
 import type { RemoteMachineHandle } from "./remote-stations"
-import { createRemoteMachineSupervisor } from "./remote-machine-supervisor"
+import { createRemoteMachineSupervisor, DEPLOY_ATTEMPT_BOUND_MS, STREAM_OPEN_BOUND_MS } from "./remote-machine-supervisor"
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 import { ForwardNotListening, MachineUnavailable } from "./machine-failures"
@@ -1756,4 +1756,197 @@ test("many request timeouts at once send the link one probe", async () => {
   expect(pings).toBe(1)
   expect(snapshots.connectionState()).toEqual({ kind: "connected" })
   await supervisor.stop()
+})
+
+const hangingAttemptWorld = (input: {
+  readonly attempt: (signal: AbortSignal, attempt: number) => Promise<DaemonChannelClient>
+}) => {
+  const retryWaits = controlledWait()
+  const boundWaits = controlledWait()
+  const lines: string[] = []
+  let attempts = 0
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerStation("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
+      id: machineId,
+      deployDaemon: (_converging, signal) => {
+        attempts += 1
+        return input.attempt(signal, attempts)
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => undefined,
+    wait: retryWaits.wait,
+    attemptWait: boundWaits.wait,
+    report: (message, detail) => { lines.push(`${String(message)} ${detail === undefined ? "" : String(detail)}`) },
+  })
+  return { supervisor, retryWaits, boundWaits, lines, attempts: () => attempts }
+}
+
+const openableClient = (onOpen?: (open: () => void) => void): DaemonChannelClient => ({
+  openConversationStream: async () => {
+    throw new Error("no conversation stream in this fixture")
+  },
+  rpc: inertRpc,
+  view: async () => "",
+  ping: async () => true,
+  readSnapshots: async ({ signal, onOpen: open }) => {
+    onOpen?.(() => open({ daemonInstanceId: "daemon", streamId: "stream" }))
+    await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+  },
+})
+
+const untilAborted = (signal: AbortSignal): Promise<DaemonChannelClient> =>
+  new Promise<DaemonChannelClient>((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(unavailable()), { once: true })
+  })
+
+test("an attempt that never settles is cancelled at its bound, logged with its phase, and the next attempt starts after the backoff", async () => {
+  const seenSignals: AbortSignal[] = []
+  const world = hangingAttemptWorld({
+    attempt: (signal, attempt) => {
+      seenSignals.push(signal)
+      return attempt === 1 ? new Promise<DaemonChannelClient>(() => {}) : untilAborted(signal)
+    },
+  })
+  const connecting = world.supervisor.connect()
+
+  await waitFor(() => world.boundWaits.waits.length === 1)
+  expect(world.boundWaits.waits[0]!.milliseconds).toBe(DEPLOY_ATTEMPT_BOUND_MS)
+  expect(world.attempts()).toBe(1)
+
+  world.boundWaits.waits[0]!.release()
+
+  await expect(connecting).resolves.toBeUndefined()
+  expect(seenSignals[0]!.aborted).toBe(true)
+  expect(world.lines.some((line) => line.includes("attempt 1") && line.includes("deploying") && line.includes("no answer within 900 s"))).toBe(true)
+  await waitFor(() => world.retryWaits.waits.length === 1)
+  expect(world.attempts()).toBe(1)
+
+  world.retryWaits.waits[0]!.release()
+  await waitFor(() => world.attempts() === 2)
+  await world.supervisor.stop()
+})
+
+test("a re-arm during a hung attempt cancels it, starts a new attempt at once with no backoff, and logs the connected outcome", async () => {
+  let open: (() => void) | undefined
+  const client = openableClient((opening) => { open = opening })
+  const seenSignals: AbortSignal[] = []
+  const world = hangingAttemptWorld({
+    attempt: (signal, attempt) => {
+      seenSignals.push(signal)
+      return attempt === 1 ? new Promise<DaemonChannelClient>(() => {}) : Promise.resolve(client)
+    },
+  })
+  void world.supervisor.connect()
+  await waitFor(() => world.attempts() === 1)
+
+  world.supervisor.rearm()
+
+  await waitFor(() => world.attempts() === 2)
+  expect(seenSignals[0]!.aborted).toBe(true)
+  expect(world.retryWaits.waits).toHaveLength(0)
+  expect(world.lines.some((line) => line.includes("deploying") && line.includes("re-armed"))).toBe(true)
+
+  await waitFor(() => open !== undefined)
+  open!()
+  expect(world.lines.some((line) => line.includes("connected"))).toBe(true)
+  await world.supervisor.stop()
+})
+
+test("a re-arm during a stream that never opens cancels it and tries again at once", async () => {
+  const signals: AbortSignal[] = []
+  const client: DaemonChannelClient = {
+    ...openableClient(),
+    readSnapshots: async ({ signal }) => {
+      signals.push(signal!)
+      if (signals.length === 1) await new Promise<void>(() => {})
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const world = hangingAttemptWorld({ attempt: async () => client })
+  await world.supervisor.connect()
+  await waitFor(() => signals.length === 1)
+
+  world.supervisor.rearm()
+
+  await waitFor(() => signals.length === 2)
+  expect(signals[0]!.aborted).toBe(true)
+  expect(world.lines.some((line) => line.includes("opening the snapshot stream") && line.includes("re-armed"))).toBe(true)
+  await world.supervisor.stop()
+})
+
+test("a stream that never opens is bounded, and one that opened is no longer bounded", async () => {
+  let openNow: (() => void) | undefined
+  let opens = 0
+  const client = openableClient((open) => {
+    opens += 1
+    if (opens === 2) openNow = open
+  })
+  const world = hangingAttemptWorld({ attempt: async () => client })
+  await world.supervisor.connect()
+  await waitFor(() => world.boundWaits.waits.length === 2)
+  expect(world.boundWaits.waits[1]!.milliseconds).toBe(STREAM_OPEN_BOUND_MS)
+
+  world.boundWaits.waits[1]!.release()
+
+  await waitFor(() => world.retryWaits.waits.length === 1)
+  expect(world.lines.some((line) => line.includes("opening the snapshot stream") && line.includes("no answer within 120 s"))).toBe(true)
+  world.retryWaits.waits[0]!.release()
+  await waitFor(() => openNow !== undefined)
+  openNow!()
+  await waitFor(() => world.boundWaits.waits.at(-1)!.signal.aborted)
+  await world.supervisor.stop()
+})
+
+test("while disconnected every attempt logs one line with its phase and reason, though the failure repeats", async () => {
+  const world = hangingAttemptWorld({
+    attempt: async () => {
+      throw new MachineUnavailable({ machineId, cause: new Error("the proof was refused: DropInPaths=/run/x") })
+    },
+  })
+  await world.supervisor.connect()
+  await waitFor(() => world.retryWaits.waits.length === 1)
+  world.retryWaits.waits[0]!.release()
+  await waitFor(() => world.retryWaits.waits.length === 2)
+
+  const attemptLines = world.lines.filter((line) => line.includes("deploying") && line.includes("DropInPaths=/run/x"))
+  expect(attemptLines).toHaveLength(2)
+  expect(attemptLines[0]).toContain("attempt 1")
+  expect(attemptLines[1]).toContain("attempt 2")
+  await world.supervisor.stop()
+})
+
+test("a signed-out machine still waits for a re-arm, and its re-arm starts an attempt", async () => {
+  const world = hangingAttemptWorld({
+    attempt: async () => {
+      throw new MachineUnavailable({ machineId, reason: "auth-required" })
+    },
+  })
+  await world.supervisor.connect()
+  await Bun.sleep(0)
+  await Bun.sleep(0)
+  expect(world.attempts()).toBe(1)
+  expect(world.retryWaits.waits).toHaveLength(0)
+
+  world.supervisor.rearm()
+
+  await waitFor(() => world.attempts() === 2)
+  await world.supervisor.stop()
+})
+
+test("a re-arm of a connected machine logs that it is already connected", async () => {
+  let open: (() => void) | undefined
+  const world = hangingAttemptWorld({ attempt: async () => openableClient((opening) => { open = opening }) })
+  await world.supervisor.connect()
+  await waitFor(() => open !== undefined)
+  open!()
+
+  world.supervisor.rearm()
+
+  expect(world.lines.some((line) => line.includes("already connected"))).toBe(true)
+  expect(world.attempts()).toBe(1)
+  await world.supervisor.stop()
 })

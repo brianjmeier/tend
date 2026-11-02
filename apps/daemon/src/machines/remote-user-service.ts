@@ -559,10 +559,39 @@ export const proveRemoteUserServicePrerequisites = async (
 export class RemoteUserServiceProofFailure extends Error {
   readonly name = "RemoteUserServiceProofFailure"
 
-  constructor() {
-    super("The remote user service proof was refused.")
+  constructor(saw: string) {
+    super(`The remote user service proof was refused: ${saw}`)
   }
 }
+
+const OWN_MEMORY_RESERVATION =
+  /^# This is a drop-in unit file extension, created via "systemctl set-property"\n# or an equivalent operation\. Do not edit\.\n\[Service\]\nMemoryMin=[0-9]+\n$/
+
+const ownMemoryReservationPath = (plan: RemoteUserServicePlan): string =>
+  `/run/user/${plan.owner.uid}/systemd/user.control/${plan.service.unitName}.d/50-MemoryMin.conf`
+
+const holdsOnlyOwnMemoryReservation = async (
+  plan: RemoteUserServicePlan,
+  dropIns: string | undefined,
+  runRemote: (argv: readonly string[]) => Promise<SshCommandResult>,
+): Promise<boolean> => {
+  if (dropIns !== ownMemoryReservationPath(plan)) return false
+  const text = await runRemote(["cat", "--", dropIns])
+  return text.exitCode === 0 && OWN_MEMORY_RESERVATION.test(text.stdout)
+}
+
+const sawProperties = (
+  properties: ReadonlyMap<string, string>,
+  keys: readonly string[],
+): string => keys.length === 0
+  ? `the unit answered ${[...properties.keys()].join(",")}`
+  : keys.map((key) => `${key}=${properties.get(key) ?? "(missing)"}`).join(", ")
+
+const differing = (
+  properties: ReadonlyMap<string, string>,
+  expected: ReadonlyMap<string, string>,
+): readonly string[] =>
+  [...expected].filter(([key, value]) => properties.get(key) !== value).map(([key]) => key)
 
 const readRemoteUserServiceProperties = async (
   plan: RemoteUserServicePlan,
@@ -570,16 +599,19 @@ const readRemoteUserServiceProperties = async (
 ): Promise<Map<string, string>> => {
   const result = await runRemote(plan.lifecycle.proof)
   if (result.exitCode !== 0 || !result.stdout.endsWith("\n")) {
-    throw new RemoteUserServiceProofFailure()
+    throw new RemoteUserServiceProofFailure(`systemctl show exited ${result.exitCode}`)
   }
 
   const properties = new Map<string, string>()
   for (const line of result.stdout.slice(0, -1).split("\n")) {
     const separator = line.indexOf("=")
-    if (separator <= 0) throw new RemoteUserServiceProofFailure()
+    if (separator <= 0) throw new RemoteUserServiceProofFailure(`systemctl show answered the line "${line}"`)
     const key = line.slice(0, separator)
-    if (properties.has(key)) throw new RemoteUserServiceProofFailure()
+    if (properties.has(key)) throw new RemoteUserServiceProofFailure(`systemctl show answered ${key} twice`)
     properties.set(key, line.slice(separator + 1))
+  }
+  if (await holdsOnlyOwnMemoryReservation(plan, properties.get("DropInPaths"), runRemote)) {
+    properties.set("DropInPaths", "")
   }
   return properties
 }
@@ -615,7 +647,11 @@ const proveRunningRemoteUserService = async (
     !acceptedReloadStates.has(properties.get("NeedDaemonReload") ?? "") ||
     [...expected].some(([key, value]) => properties.get(key) !== value)
   ) {
-    throw new RemoteUserServiceProofFailure()
+    throw new RemoteUserServiceProofFailure(sawProperties(properties, [
+      ...differing(properties, expected),
+      ...(acceptedReloadStates.has(properties.get("NeedDaemonReload") ?? "") ? [] : ["NeedDaemonReload"]),
+      ...(mainPid !== undefined && /^[1-9][0-9]{0,6}$/.test(mainPid) && Number(mainPid) < 4_194_304 ? [] : ["MainPID"]),
+    ]))
   }
 
   return { mainPid }
@@ -648,7 +684,10 @@ const proveRemoteUserServiceWithoutProcess = async (
     !acceptedStates.has(state) ||
     [...expected].some(([key, value]) => properties.get(key) !== value)
   ) {
-    throw new RemoteUserServiceProofFailure()
+    throw new RemoteUserServiceProofFailure(sawProperties(properties, [
+      ...differing(properties, new Map([...expected, ["NeedDaemonReload", "no"], ["MainPID", "0"]])),
+      ...(acceptedStates.has(state) ? [] : ["ActiveState", "SubState"]),
+    ]))
   }
 }
 

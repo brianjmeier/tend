@@ -76,12 +76,14 @@ import { runTransactionCommand } from "./provision-lock-runner"
 import { CurrentClientProvisionFenceFailure, prepareCurrentClientProvisionFence } from "./current-client-provision-fence"
 import {
   decodeRemoteDaemonHealthIdentity,
+  describeHealthAnswer,
   remoteDaemonHealthCommand,
 } from "./remote-daemon-health"
 import { EXACT_ACTIVE_REMOTE_DAEMON_PROCESS } from "./remote-daemon-process-identity"
 import {
   observePersistentRemoteDaemon,
   observePersistentRemoteDaemonStanding,
+  PersistentRemoteDaemonAdoptionFailure,
   provePersistentRemoteDaemonAdoption,
   type PersistentRemoteDaemonObservation,
 } from "./persistent-remote-daemon-adoption"
@@ -146,6 +148,7 @@ export type RemoteDaemonChannel = {
 
 export const REMOTE_READINESS_TIMEOUT_MS = 60_000
 export const REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS = 120_000
+export const REMOTE_BUSY_READINESS_TIMEOUT_MS = 300_000
 const REMOTE_LOG_TAIL_LINES = 40
 
 export type ManagedPhoneEndpoint = Readonly<{
@@ -176,6 +179,7 @@ export type Convergence = Readonly<{ from: string; to: string }>
 
 export type RemoteDaemonProvisioner = {
   deploy(): Promise<RemoteDaemonChannel>
+  cancelDeploy(): void
   deploying(): boolean
   /** Read-only fresh proof of the exact persistent service this owner deployed. */
   prepareManagedPhone(): Promise<ManagedPersistentPhonePreparation>
@@ -1199,26 +1203,29 @@ export const createRemoteDaemonProvisioner = (options: {
   let stopped = false
   let retainedMaintenanceFailure: unknown
   let managedPersistent: ManagedPersistentSnapshot | undefined
-  const lifetimeAbort = new AbortController()
+  let lifetimeAbort = new AbortController()
+  let deployCancelled = false
   const stoppedCancellation = new StoppedCancellation()
   const raceLifetimeFirstOutcome = async <T>(
     operation: () => Promise<T>,
   ): Promise<T> => {
-    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+    const lifetime = lifetimeAbort.signal
+    if (lifetime.aborted) throw stoppedCancellation
     let stopWait!: () => void
     const stoppedOperation = new Promise<never>((_resolve, reject) => {
       stopWait = () => reject(stoppedCancellation)
-      lifetimeAbort.signal.addEventListener("abort", stopWait, { once: true })
+      lifetime.addEventListener("abort", stopWait, { once: true })
     })
     try {
       return await Promise.race([operation(), stoppedOperation])
     } finally {
-      lifetimeAbort.signal.removeEventListener("abort", stopWait)
+      lifetime.removeEventListener("abort", stopWait)
     }
   }
   const raceLifetime = async <T>(operation: () => Promise<T>): Promise<T> => {
+    const lifetime = lifetimeAbort.signal
     const value = await raceLifetimeFirstOutcome(operation)
-    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+    if (lifetime.aborted) throw stoppedCancellation
     return value
   }
   let desiredArtifactReading:
@@ -1341,14 +1348,17 @@ export const createRemoteDaemonProvisioner = (options: {
     what: string,
     timeoutMs: number,
     stateDirectory: string,
+    probed: string,
+    lastAnswer: string,
   ): Promise<never> => {
     const tail = await remoteLogTail(stateDirectory)
+    const seen = `Probed ${probed}. Last answer: ${lastAnswer}.`
     const detail =
       `${what} did not become ready within ${Math.round(timeoutMs / 1000)} s. ` +
-      `Remote daemon log tail:\n${tail}`
+      `${seen} Remote daemon log tail:\n${tail}`
     log.error(
       `The remote Tend daemon on "${options.connection.id}" did not become ready within ${Math.round(timeoutMs / 1000)} s.`,
-      tail,
+      `${seen}\n${tail}`,
     )
     throw new RemoteDaemonNotReady({ machineId: options.connection.id, detail })
   }
@@ -1446,8 +1456,10 @@ export const createRemoteDaemonProvisioner = (options: {
   ): Promise<void> => {
     const backoff = startPollBackoff()
     const deadline = now() + REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS
+    let lastAnswer = "none"
     for (;;) {
       const answer = await runRemote(remoteDaemonHealthCommand(socketPath))
+      lastAnswer = describeHealthAnswer(answer)
       if (answer.exitCode === 0) {
         const identity = decodeRemoteDaemonHealthIdentity(answer)
         const desired = await readDesiredArtifact()
@@ -1466,6 +1478,8 @@ export const createRemoteDaemonProvisioner = (options: {
       "The started daemon",
       REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS,
       stateDirectory,
+      "/v1/health",
+      lastAnswer,
     )
   }
 
@@ -1478,8 +1492,9 @@ export const createRemoteDaemonProvisioner = (options: {
     timeoutMs: number = REMOTE_READINESS_TIMEOUT_MS,
   ): Promise<void> => {
     const backoff = startPollBackoff()
-    const deadline = now() + timeoutMs
+    const startedAt = now()
     let lastFailure: unknown
+    let boundMs = timeoutMs
     for (;;) {
       try {
         await provePersistentRemoteDaemonAdoption(
@@ -1498,14 +1513,21 @@ export const createRemoteDaemonProvisioner = (options: {
         if (isStoppedCancellation(error)) throw error
         lastFailure = error
       }
-      if (now() >= deadline) break
+      boundMs = lastFailure instanceof PersistentRemoteDaemonAdoptionFailure && lastFailure.daemonBusy
+        ? Math.max(timeoutMs, REMOTE_BUSY_READINESS_TIMEOUT_MS)
+        : timeoutMs
+      if (now() - startedAt >= boundMs) break
       await sleep(backoff.next())
     }
     if (isStoppedCancellation(lastFailure)) throw lastFailure
     return readinessFailure(
       "The persistent service",
-      timeoutMs,
+      boundMs,
       service.daemon.stateDirectory,
+      "the systemd unit, its process and active generation, and /v1/health",
+      lastFailure instanceof PersistentRemoteDaemonAdoptionFailure
+        ? lastFailure.saw
+        : lastFailure instanceof Error ? lastFailure.message : String(lastFailure),
     )
   }
 
@@ -2591,7 +2613,7 @@ export const createRemoteDaemonProvisioner = (options: {
                   persistentService = installedService
                 } catch (standingError) {
                   if (isStoppedCancellation(standingError)) throw standingError
-                  throw unavailable(options.connection.id)
+                  throw unavailable(options.connection.id, undefined, error)
                 }
               }
             }
@@ -3828,8 +3850,14 @@ export const createRemoteDaemonProvisioner = (options: {
 
   return {
     deploying: () => deploying !== undefined,
-    deploy: () => {
+    cancelDeploy: () => {
+      if (deploying === undefined || stopped) return
+      deployCancelled = true
+      lifetimeAbort.abort(stoppedCancellation)
+    },
+    deploy: function deploy(): Promise<RemoteDaemonChannel> {
       if (!scope.accepting) return Promise.reject(unavailable(options.connection.id))
+      if (deploying !== undefined && deployCancelled) return deploying.then(() => deploy(), () => deploy())
       if (deploying !== undefined) return deploying
       if (options.leaseOpen()) return Promise.reject(unavailable(options.connection.id, "refused", new Error("Tend is switching builds.")))
       const current: Attempt = {}
@@ -3854,6 +3882,10 @@ export const createRemoteDaemonProvisioner = (options: {
       const clearDeployment = () => {
         if (deploying === running) deploying = undefined
         if (attempt === current) attempt = undefined
+        if (deployCancelled && !stopped) {
+          deployCancelled = false
+          lifetimeAbort = new AbortController()
+        }
       }
       void running.then(clearDeployment, clearDeployment)
       const startedAt = now()

@@ -1254,7 +1254,7 @@ ${signalBehavior}
     expect(nearMatch.signalContents).toBe("")
     expect(nearMatch.observed).toBeInstanceOf(AggregateError)
     expect((nearMatch.observed as AggregateError).message).toStartWith(
-      'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s. Remote daemon log tail:',
+      'The machine "brian@dev.internal" is unreachable. The started daemon did not become ready within 120 s. Probed /v1/health.',
     )
     expect((nearMatch.observed as AggregateError).errors).toHaveLength(2)
 
