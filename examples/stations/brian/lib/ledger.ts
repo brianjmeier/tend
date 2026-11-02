@@ -3,6 +3,8 @@ import { appendFile, mkdir, readFile } from "node:fs/promises"
 import { dirname } from "node:path"
 
 import { ledgerIdentityOf, type LedgerRecord } from "./lanes/memory"
+import { isRecord } from "./decode"
+import { readJsonLines } from "./json-lines"
 import { isMissing, stateRoot } from "./private-state"
 
 export type { LedgerRecord, LedgerSubject } from "./lanes/memory"
@@ -11,8 +13,9 @@ export const ledgerPath = (environment: Readonly<Record<string, string | undefin
 
 const encodeRecord = (record: LedgerRecord): string => `${JSON.stringify(record)}\n`
 
-export const decodeLedger = (text: string): LedgerRecord[] =>
-  text.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line) as LedgerRecord)
+const isLedgerRecord = (value: unknown): value is LedgerRecord => isRecord(value) && typeof value.at === "number" && typeof value.station === "string" && isRecord(value.subject)
+
+export const decodeLedger = (text: string): LedgerRecord[] => readJsonLines(text, isLedgerRecord).entries
 
 export const appendLedger = async (path: string, record: LedgerRecord): Promise<void> => {
   await mkdir(dirname(path), { recursive: true })

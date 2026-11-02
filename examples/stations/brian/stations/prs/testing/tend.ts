@@ -4,7 +4,7 @@ import { agentCaller } from "tend/testing"
 import { leaseIoOf, type WorkerLife } from "../lease-io"
 import { decodePushLog, withPush, type Actor, type LeaseVerb, type Told } from "../lib/pr-leases"
 const BRIAN: Actor = { kind: "brian" }
-import { pushLogPath } from "../lib/lease-paths"
+import { feedPath, pushLogPath } from "../lib/lease-paths"
 import { keeperOf, type Decision } from "../lib/pr-keeper"
 import { stateRoot } from "../lib/private-state"
 import type { GateInput } from "../leases"
@@ -533,6 +533,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       const branch = argv[2]?.startsWith("refs/heads/") === true ? argv[2].slice("refs/heads/".length) : null
       return { exitCode: 0, stdout: `${branch === null ? 0 : (unpushedIn.get(`${cwd}\0${branch}`) ?? 0)}\n` }
     },
+    warn: (line) => { warnings.push(line) },
   })
   const io: Io = {
     pause,
@@ -945,6 +946,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     leases: {
       book: () => leases.book(),
       feed: (project = "unfiled") => leases.feedOf(project),
+      damageFeed: (text: string, project = "unfiled") => { const path = feedPath(leaseEnvironment, project); files.set(path, `${files.get(path) ?? ""}${text}`) },
       told: () => [...told],
       refuseTells: (reason: string) => { tellRefusal = reason },
       keeperWakes: () => [...keeperWakes],

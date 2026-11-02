@@ -1,10 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-import { checkoutGapVia, leaseIoOf, type LeaseGit, type WorkerLife } from "./lease-io";
+import { writePrsFile } from "./io";
+import { checkoutGapVia, leaseIoOf, realLeaseFiles, type LeaseGit, type WorkerLife } from "./lease-io";
+import { feedPath, pushLogPath } from "./lib/lease-paths";
+import type { FeedEntry } from "./lib/pr-leases";
 import { EXITED_GRACE_MS } from "./lib/session-life";
 import type { RosterEntry } from "./lib/roster-entry";
 
@@ -24,6 +27,7 @@ const judged = (life: WorkerLife) => {
 		send: async () => {},
 		wakeKeeper: async (project) => `sess-keeper-${project}`,
 		git: async () => ({ exitCode: 0, stdout: "0\n" }),
+		warn: () => {},
 	});
 	return { leases, wait: (ms: number) => { nowMs += ms; } };
 };
@@ -68,6 +72,7 @@ describe("whose state decides a holder's lease", () => {
 			send: async () => {},
 			wakeKeeper: async (project) => `sess-keeper-${project}`,
 			git: async () => ({ exitCode: 0, stdout: "0\n" }),
+			warn: () => {},
 		});
 		return leases;
 	};
@@ -186,16 +191,86 @@ describe("a lease file that is not JSON", () => {
 		send: async () => {},
 		wakeKeeper: async (project) => `sess-keeper-${project}`,
 		git: async () => ({ exitCode: 0, stdout: "0\n" }),
+		warn: () => {},
 	});
 
 	test("a NUL-filled lease book is refused naming the file, never a raw parse error", async () => {
 		const leases = reading("\0".repeat(64));
 		await expect(leases.book()).rejects.toThrow(/^\/home\/dev\/\.local\/state\/tend\/.*leases.*\.json is not JSON \(JSON Parse error: Unrecognized token/);
 		await expect(leases.keepers()).rejects.toThrow(/ is not JSON \(/);
-		await expect(leases.pushes()).rejects.toThrow(/ is not JSON \(/);
+	});
+});
+
+describe("a lease feed or push log damaged by a cut-off write", () => {
+	const roots: string[] = [];
+	afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
+	const entry = (pr: number, what: string): FeedEntry => ({ pr, at: "2026-11-02T03:00:00.000Z", by: "prs", what, fromHead: "a".repeat(40), toHead: "b".repeat(40), newWork: false });
+	const onDisk = () => {
+		const root = mkdtempSync(join(tmpdir(), "lease-feed-"));
+		roots.push(root);
+		const environment = { XDG_STATE_HOME: root };
+		const warnings: string[] = [];
+		const leases = leaseIoOf({
+			station: "prs",
+			environment,
+			files: realLeaseFiles(writePrsFile),
+			workers: async () => [],
+			life: async () => null,
+			now: () => Date.parse("2026-11-02T06:00:00.000Z"),
+			own: () => [],
+			send: async () => {},
+			wakeKeeper: async (project) => `sess-keeper-${project}`,
+			git: async () => ({ exitCode: 0, stdout: "0\n" }),
+			warn: (line) => { warnings.push(line); },
+		});
+		const feed = feedPath(environment, "packs");
+		mkdirSync(dirname(feed), { recursive: true });
+		return { leases, warnings, feed, pushes: pushLogPath(environment) };
+	};
+	const line = (value: FeedEntry) => `${JSON.stringify(value)}\n`;
+	const damaged = `${line(entry(1, "push"))}${"\u0000".repeat(64)}\n${line(entry(2, "lease to windy-puffin"))}{"pr":3,"at":"2026-11-02T03:0`;
+
+	test("every valid entry reads back around a line of NUL bytes and a half line, and the skip is logged once", async () => {
+		const { leases, warnings, feed } = onDisk();
+		writeFileSync(feed, damaged);
+		expect(await leases.feedOf("packs")).toEqual([entry(1, "push"), entry(2, "lease to windy-puffin")]);
+		await leases.feedOf("packs");
+		expect(warnings).toEqual([`${feed}: skipped 2 damaged feed lines (likely a cut-off write)`]);
 	});
 
-	test("a NUL line in a project's feed is refused naming the file", async () => {
-		await expect(reading(`{"at":"x"}\n\0\0\0\n`).feedOf("packs")).rejects.toThrow(/ is not JSON \(/);
+	test("the next append rewrites the feed to its valid lines and keeps the damaged original beside it", async () => {
+		const { leases, feed } = onDisk();
+		writeFileSync(feed, damaged);
+		await leases.feed("packs", [entry(4, "push")]);
+		expect(readFileSync(feed, "utf8")).toBe([entry(1, "push"), entry(2, "lease to windy-puffin"), entry(4, "push")].map(line).join(""));
+		expect(statSync(feed).mode & 0o777).toBe(0o600);
+		const kept = readdirSync(dirname(feed)).filter((name) => name.startsWith("packs.jsonl.damaged-"));
+		expect(kept).toHaveLength(1);
+		expect(readFileSync(join(dirname(feed), kept[0]!), "utf8")).toBe(damaged);
+	});
+
+	test("a clean feed is appended to as it is, and nothing is kept aside or logged", async () => {
+		const { leases, warnings, feed } = onDisk();
+		writeFileSync(feed, line(entry(1, "push")));
+		await leases.feed("packs", [entry(2, "push")]);
+		expect(readFileSync(feed, "utf8")).toBe(line(entry(1, "push")) + line(entry(2, "push")));
+		expect(readdirSync(dirname(feed))).toEqual(["packs.jsonl"]);
+		expect(warnings).toEqual([]);
+	});
+
+	test("a push log cut off mid-write reads as no pushes, and the skip is logged once", async () => {
+		const { leases, warnings, pushes } = onDisk();
+		writeFileSync(pushes, `[{"at":"2026-11-02T03:00:00.000Z","sessionId":"sess-puffin","branches":["brian/x"]},${"\u0000".repeat(32)}`);
+		expect(await leases.pushes()).toEqual([]);
+		await leases.pushes();
+		expect(warnings).toEqual([`${pushes}: skipped 1 damaged push log line (likely a cut-off write)`]);
+	});
+
+	test("a clean push log reads every push", async () => {
+		const { leases, warnings, pushes } = onDisk();
+		const record = { at: "2026-11-02T03:00:00.000Z", sessionId: "sess-puffin", branches: ["brian/x"] };
+		writeFileSync(pushes, JSON.stringify([record]));
+		expect(await leases.pushes()).toEqual([record]);
+		expect(warnings).toEqual([]);
 	});
 });

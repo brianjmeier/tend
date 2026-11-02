@@ -74,6 +74,13 @@ test("an archived goal over the bound is cut to its first line and the full goal
   expect(statSync(join(root, "roster.archived.jsonl")).mode & 0o077).toBe(0)
 })
 
+test("an archive with a line of NUL bytes and a half line from a cut-off write still answers the archived goal", async () => {
+  const root = rosterHolding([lane], 0)
+  writeFileSync(join(root, "roster.archived.jsonl"), `{"slot":"old-1","sessionId":"sess-1","goal":"Take THE-1 end to end."}\n${"\u0000".repeat(40)}\n{"slot":"old-1","sess`, { mode: 0o600 })
+
+  expect(await createWorkerRoster({ root, catalog, upkeep }).archivedGoalOf("old-1")).toBe("Take THE-1 end to end.")
+})
+
 test("an oversize roster recovers by trimming archived goals, live records untouched, none removed", async () => {
   const long = `Brief one-liner.\n${"y".repeat(16 * 1_024)}`
   const live = { ...lane, slot: "live-1", goal: long }

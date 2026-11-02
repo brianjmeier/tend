@@ -197,6 +197,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			return keeper.id;
 		},
 		git: (argv, cwd, timeoutMs) => profile.execution.commands(current().tend).run(["git", ...argv], { cwd, source: "prs.leases", timeoutMs }),
+		warn: (line) => console.warn(`[prs] ${line}`),
 	});
 
 	let store: Store | null = null;

@@ -31,6 +31,11 @@ describe("the ledger", () => {
     expect(decodeLedger(text)).toMatchObject([{ at: 1, land: true }, { at: 2, lane: "review", land: false }])
   })
 
+  test("a line of NUL bytes and a half line from a cut-off write are skipped, and every whole record reads back", () => {
+    const text = `${JSON.stringify(record("prs", 1))}\n${"\u0000".repeat(40)}\n${JSON.stringify(record("prs", 2))}\n{"at":3,"sta`
+    expect(decodeLedger(text).map((entry) => entry.at)).toEqual([1, 2])
+  })
+
   test("the last week of two stations reads back together, oldest first, and nothing older than the moment asked", async () => {
     const environment = await stateHome()
     await appendLedger(ledgerPath(environment, "prs"), record("prs", 30))

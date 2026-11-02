@@ -2,11 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { decodeLeaseBook, decodePushLog, leaseBookText, type Actor, type ArchivedHolder, type FeedEntry, type Holder, type IdleHolder, type LeaseBook, type SessionHolder, type SupervisedHolder, type CheckoutGap } from "./lib/pr-leases";
+import { decodeLeaseBook, isFeedEntry, leaseBookText, readPushLog, type Actor, type ArchivedHolder, type Holder, type IdleHolder, type LeaseBook, type SessionHolder, type SupervisedHolder, type CheckoutGap } from "./lib/pr-leases";
 import { feedPath, keeperBookPath, keeperWorkdirPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
 import { decodeKeeperBook, keeperBookText, type KeeperBook } from "./lib/pr-keeper";
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
+import { damagedLinesWords, jsonLinesText, onceEach, readJsonLines } from "./lib/json-lines";
 import { stateRoot } from "./lib/private-state";
 import { EXITED_GRACE_MS, hasStopped } from "./lib/session-life";
 import type { LeaseIo, LeaseSessions } from "./leases";
@@ -154,9 +155,25 @@ export const leaseIoOf = (seams: {
 	send: (to: string, body: string, requestId: string) => Promise<void>;
 	wakeKeeper: LeaseIo["wakeKeeper"];
 	git: LeaseGit;
+	warn: (line: string) => void;
 }): LeaseIo => {
 	const path = leaseBookPath(seams.environment);
 	let tail: Promise<unknown> = Promise.resolve();
+	let feeding: Promise<unknown> = Promise.resolve();
+	const warnOnce = onceEach(seams.warn);
+	const feedLinesOf = (file: string, text: string | null) => {
+		const read = readJsonLines(text ?? "", isFeedEntry);
+		if (read.damaged > 0) warnOnce(damagedLinesWords(file, read.damaged, "feed"));
+		return read;
+	};
+	const repaired = async (file: string): Promise<void> => {
+		const text = await seams.files.read(file);
+		if (text === null) return;
+		const read = feedLinesOf(file, text);
+		if (read.whole) return;
+		await seams.files.write(`${file}.damaged-${new Date(seams.now()).toISOString().replace(/[:.]/g, "-")}`, text);
+		await seams.files.write(file, jsonLinesText(read.entries));
+	};
 	const keepersPath = keeperBookPath(seams.environment);
 	const parsedIn = async <T>(file: string, decode: (text: string | null) => T): Promise<T> => {
 		const text = await seams.files.read(file);
@@ -209,9 +226,19 @@ export const leaseIoOf = (seams: {
 		mutate: (change) => settle((before, kept) => ({ ...change(before), keepers: kept })),
 		wakeKeeper: seams.wakeKeeper,
 		feed: async (project, entries) => {
-			if (entries.length > 0) await seams.files.append(feedPath(seams.environment, project), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
+			if (entries.length === 0) return;
+			const file = feedPath(seams.environment, project);
+			const task = feeding.then(async () => {
+				await repaired(file);
+				await seams.files.append(file, jsonLinesText(entries));
+			});
+			feeding = task.catch(() => undefined);
+			await task;
 		},
-		feedOf: (project) => parsedIn(feedPath(seams.environment, project), (text) => (text ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as FeedEntry)),
+		feedOf: async (project) => {
+			const file = feedPath(seams.environment, project);
+			return feedLinesOf(file, await seams.files.read(file)).entries;
+		},
 		sessions: async () => {
 			const workers = await seams.workers();
 			const resolved = await settle((before, kept) => {
@@ -221,7 +248,12 @@ export const leaseIoOf = (seams: {
 			const holdings = resolved.leases.flatMap((lease): Holding[] => (lease.holder?.kind === "session" ? [{ holder: lease.holder, branch: lease.branch, head: lease.head }] : []));
 			return leaseSessionsOf(seams.files, workers, seams.own(), standingOf, idleSinceOf, holdings, gapOf);
 		},
-		pushes: () => parsedIn(pushLogPath(seams.environment), decodePushLog),
+		pushes: async () => {
+			const file = pushLogPath(seams.environment);
+			const read = readPushLog(await seams.files.read(file));
+			if (read.damaged > 0) warnOnce(damagedLinesWords(file, read.damaged, "push log"));
+			return read.records;
+		},
 		tell: ({ to, body, requestId }) => seams.send(to, body, requestId),
 		actingAs: (actor, run) => acting.run(actor, run),
 		actor: () => acting.getStore() ?? null,

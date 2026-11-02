@@ -1,3 +1,5 @@
+import { isRecord } from "./decode";
+import { readJsonLines } from "./json-lines";
 import type { RosterEntry, WorkerLaunch, WorkerOrigin } from "./roster-entry";
 
 export const ARCHIVED_GOAL_BOUND = 280;
@@ -123,15 +125,13 @@ export const compactRoster = (entries: readonly RosterEntry[], now: number): Com
 	return { items, shelved };
 };
 
-const lineOf = (text: string): ArchiveLine => JSON.parse(text) as ArchiveLine;
+const isArchiveLine = (value: unknown): value is ArchiveLine =>
+	isRecord(value) && typeof value.slot === "string" && ("goal" in value || "fields" in value || "entry" in value);
 
 const linesFor = (archive: string, id: string): ArchiveLine[] => {
 	const quoted = JSON.stringify(id);
-	return archive
-		.split("\n")
-		.filter((text) => text !== "" && text.includes(quoted))
-		.map(lineOf)
-		.filter((line) => line.slot === id || line.sessionId === id);
+	const mentioning = archive.split("\n").filter((text) => text.includes(quoted)).join("\n");
+	return readJsonLines(mentioning, isArchiveLine).entries.filter((line) => line.slot === id || line.sessionId === id);
 };
 
 export const archivedGoalIn = (archive: string, slot: string): string | undefined => {

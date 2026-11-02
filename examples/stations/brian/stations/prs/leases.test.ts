@@ -761,6 +761,18 @@ describe("a lease follows the Worker that holds it", () => {
 		expect(JSON.stringify(await tend.leases.feed())).toContain("it waits on review.");
 	});
 
+	test("a feed damaged by a cut-off write still answers the leases, its writes without the damaged lines, and the skip is logged once", async () => {
+		const tend = await held();
+		tend.leases.rests(PUFFIN, "Opened #4058; it waits on review.");
+		await tend.tick();
+		tend.leases.damageFeed(`${"\u0000".repeat(40)}\n{"pr":4058,"at":"2026-11-02T03:0`);
+		const read = await tend.press.leases(4058);
+		await tend.press.leases(4058);
+		expect(read.leases).toMatchObject([{ pr: 4058, holder: "the Pull Requests station" }]);
+		expect(read.writes).toContainEqual(expect.objectContaining({ pr: 4058, what: expect.stringContaining("windy-puffin came to rest") }));
+		expect(tend.warnings().filter((line) => line.includes("skipped 2 damaged feed lines (likely a cut-off write)"))).toHaveLength(1);
+	});
+
 	test("on a draft it keeps the lease until a day idle, is woken once, and then the lease goes free, not to its supervisor", async () => {
 		const tend = await held({ isDraft: true });
 		tend.leases.supervisedBy(PUFFIN, LEAD, "frontline");

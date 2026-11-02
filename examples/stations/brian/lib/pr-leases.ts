@@ -1,4 +1,5 @@
 import { isRecord } from "./decode";
+import { readJsonLines } from "./json-lines";
 import { isRuleBook, NO_RULES, type RuleBook } from "./merge-rules";
 import { restacksOf, restackTold } from "./pr-restacks";
 import { requestIdFrom } from "./request-id";
@@ -61,12 +62,15 @@ export const decodeLeaseBook = (text: string | null): LeaseBook => {
 };
 export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
 
-export const decodePushLog = (text: string | null): PushRecord[] => {
-	if (text === null) return [];
-	const parsed = JSON.parse(text) as unknown;
-	if (!Array.isArray(parsed)) throw new Error("The push log is not a list.");
-	return parsed.filter((record): record is PushRecord => isRecord(record) && isWord(record.at) && isWord(record.sessionId) && Array.isArray(record.branches) && record.branches.every(isWord));
+export const isFeedEntry = (value: unknown): value is FeedEntry =>
+	isRecord(value) && Number.isInteger(value.pr) && isWord(value.at) && typeof value.by === "string" && typeof value.what === "string" &&
+	typeof value.fromHead === "string" && typeof value.toHead === "string" && typeof value.newWork === "boolean";
+const isPushList = (value: unknown): value is unknown[] => Array.isArray(value);
+export const readPushLog = (text: string | null): { records: PushRecord[]; damaged: number } => {
+	const { entries, damaged } = readJsonLines((text ?? "").replace(/\s*\n\s*/g, ""), isPushList);
+	return { records: entries.flat().filter((record): record is PushRecord => isRecord(record) && isWord(record.at) && isWord(record.sessionId) && Array.isArray(record.branches) && record.branches.every(isWord)), damaged };
 };
+export const decodePushLog = (text: string | null): PushRecord[] => readPushLog(text).records;
 const PUSH_LOG_BOUND = 200;
 export const withPush = (log: readonly PushRecord[], record: PushRecord): PushRecord[] => [...log, record].slice(-PUSH_LOG_BOUND);
 
