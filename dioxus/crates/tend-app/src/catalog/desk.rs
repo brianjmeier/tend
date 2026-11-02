@@ -1,5 +1,5 @@
-//! The desk region: a session's files as a tree that opens a folder at a time, one file open, and
-//! the reveal chip an agent raises to show the person a file.
+//! The desk region: a session's files as a tree that opens a folder at a time, one file open, the
+//! reveal chip an agent raises to show the person a file, and the code its agent saved (D30).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 use tend_view::SessionId;
+use tend_wire::r#gen::types::{SavedCode, SavedCodeKind};
 use tend_wire::next::Desk as DeskEntry;
 
 use super::conversation::composer::Call;
@@ -26,6 +27,8 @@ pub trait DeskFiles {
     fn read<'a>(&'a self, session: &'a SessionId, path: &'a str) -> Call<'a, String>;
     /// Each file the session's agent reveals to the person, as it does.
     fn reveals(&self, session: &SessionId) -> LocalBoxStream<'static, String>;
+    /// What the session's agent saved with `code.save`, sources and all.
+    fn saved<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<SavedCode>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +37,7 @@ pub enum Change {
     Closed(String),
     Opened { path: String, text: String },
     Revealed(String),
+    Saved(Vec<SavedCode>),
     Refused(String),
 }
 
@@ -44,6 +48,7 @@ pub struct Desking {
     pub open_folders: BTreeSet<String>,
     pub file: Option<(String, String)>,
     pub revealed: Option<String>,
+    pub saved: Vec<SavedCode>,
     pub refused: Option<String>,
 }
 
@@ -79,6 +84,7 @@ impl Desking {
                 self.refused = None;
             }
             Change::Revealed(path) => self.revealed = Some(path),
+            Change::Saved(saved) => self.saved = saved,
             Change::Refused(why) => self.refused = Some(why),
         }
     }
@@ -124,6 +130,15 @@ pub async fn open(files: &dyn DeskFiles, session: &SessionId, path: String, appl
     }
 }
 
+/// Reads the code the session's agent saved.
+/// shortcut: read once as the desk opens, until saved code reaches the app as a stream.
+pub async fn read_saved(files: &dyn DeskFiles, session: &SessionId, apply: Apply<'_>) {
+    match files.saved(session).await {
+        Ok(saved) => apply(Change::Saved(saved)),
+        Err(why) => apply(Change::Refused(why)),
+    }
+}
+
 /// Shows each file the agent reveals as a chip, until the person opens it.
 pub async fn watch_reveals(files: &dyn DeskFiles, session: &SessionId, apply: Apply<'_>) {
     let mut reveals = files.reveals(session);
@@ -145,6 +160,7 @@ pub fn Desk(session: SessionId) -> Element {
             let (files, session) = (files.clone(), session.clone());
             async move {
                 list(files.as_ref(), &session, String::new(), &mut |change| desk.write().apply(change)).await;
+                read_saved(files.as_ref(), &session, &mut |change| desk.write().apply(change)).await;
                 watch_reveals(files.as_ref(), &session, &mut |change| desk.write().apply(change)).await;
             }
         }
@@ -186,8 +202,60 @@ pub fn Desk(session: SessionId) -> Element {
                     }
                 }
             }
+            if !shown.saved.is_empty() {
+                Saved { records: shown.saved.clone() }
+            }
             if let Some(why) = shown.refused {
                 p { role: "alert", "data-refused": "", "{why}" }
+            }
+        }
+    }
+}
+
+/// How a saved record last ran and how often, as one line; none for a record that is no program.
+pub fn last_run(record: &SavedCode) -> Option<String> {
+    if record.kind != SavedCodeKind::Program {
+        return None;
+    }
+    let Some(runs) = &record.runs else { return Some("never run".to_owned()) };
+    let count = match runs.count.as_u64() {
+        Some(1) => "1 run".to_owned(),
+        count => format!("{} runs", count.unwrap_or(0)),
+    };
+    Some(match runs.recent.last() {
+        Some(run) if run.ok => format!("last ran ok in {} ms · {count}", run.ms),
+        Some(run) => format!("last run failed: {} · {count}", run.error.as_deref().unwrap_or_default()),
+        None => count,
+    })
+}
+
+/// The code a session's agent saved, each record with its source.
+#[component]
+pub fn Saved(records: Vec<SavedCode>) -> Element {
+    let kind = |kind: &SavedCodeKind| match kind {
+        SavedCodeKind::Program => "program",
+        SavedCodeKind::Render => "render",
+        SavedCodeKind::Check => "check",
+    };
+    rsx! {
+        section { "data-saved-code": "", aria_label: "Saved code",
+            h2 { "Saved code" }
+            for record in records {
+                article { key: "{record.name}", aria_label: "{record.name}",
+                    p { "data-saved-head": "",
+                        code { "{record.name}" }
+                        span { {kind(&record.kind)} }
+                        span { "revision {record.revision}" }
+                    }
+                    if let Some(ran) = last_run(&record) {
+                        p { "data-last-run": "", "{ran}" }
+                    }
+                    ol { "data-lines": "",
+                        for (at, line) in record.source.lines().enumerate() {
+                            li { key: "{at}", "{line}" }
+                        }
+                    }
+                }
             }
         }
     }

@@ -512,12 +512,22 @@ fn tracer<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let agent = steps::as_agent(plan);
         let listed = steps::mcp(&agent, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
         let names: Vec<&str> = listed["result"]["tools"].as_array().into_iter().flatten().filter_map(|tool| tool["name"].as_str()).collect();
-        assert_eq!(names, [ECHO], "the session is served the tracer's tool");
+        assert_eq!(names, [ECHO, "code_save", "code_list", "code_get", "code_remove", "code_run"], "the session is served the tracer's tool and saved code");
         let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": ECHO, "arguments": { "said": "ping" } } });
         let answer = steps::mcp(&agent, called).await;
         let text = answer["result"]["content"][0]["text"].as_str().unwrap_or_default();
         assert_eq!(answer["result"]["isError"], json!(false), "the call is admitted, allowed and run: {answer}");
         assert!(text.contains("ping"), "the tool's answer comes back to the agent: {answer}");
+
+        let program = "async (tools, args) => (await tools.tracer_echo({ said: args.said })).result";
+        let save = json!({ "name": "code_save", "arguments": { "name": "echo-back", "kind": "program", "source": program } });
+        let saved = steps::mcp(&agent, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": save })).await;
+        assert_eq!(saved["result"]["isError"], json!(false), "the session saves a program: {saved}");
+        let run = json!({ "name": "code_run", "arguments": { "name": "echo-back", "args": { "said": "pong" } } });
+        let ran = steps::mcp(&agent, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": run })).await;
+        let text = ran["result"]["content"][0]["text"].as_str().unwrap_or_default();
+        assert_eq!(ran["result"]["isError"], json!(false), "the saved program runs as the session: {ran}");
+        assert!(text.contains("pong") && text.contains("tracer.echo"), "its result and log come back: {ran}");
     }
     .boxed()
 }

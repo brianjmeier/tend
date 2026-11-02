@@ -104,6 +104,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::RunsCancel>();
     added.visit::<tend_wire::next::WorkflowsRun>();
     added.visit::<tend_wire::next::WorkflowsView>();
+    added.visit::<tend_wire::next::CodeHeld>();
     added.visit::<tend_wire::next::SessionsSpawnOn>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
@@ -139,6 +140,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("runs.cancel", true),
             ("workflows.run", true),
             ("workflows.view", true),
+            ("code.held", true),
             ("sessions.spawnOn", true),
         ]
     );

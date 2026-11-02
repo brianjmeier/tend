@@ -12,7 +12,11 @@ futures.workspace = true
 rquickjs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tend-sdk.workspace = true
+tend-state.workspace = true
+tend-wire.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

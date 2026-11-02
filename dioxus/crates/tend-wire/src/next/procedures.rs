@@ -11,7 +11,7 @@ use super::{
     SessionId, Setting, Subject, Template, TendyId, View, WorkState,
 };
 use crate::Procedure;
-use crate::r#gen::types::{NoInput, SessionsSpawnInput, SpawnAnswer};
+use crate::r#gen::types::{NoInput, SavedCode, SessionsSpawnInput, SpawnAnswer};
 
 /// A setting as Home has it, and whether the person chose its value (for a secret, gave it), so a
 /// field reads "default" from `chosen`, never by comparing values.
@@ -393,6 +393,11 @@ procedure!(
 procedure!(
     /// `workflows.view`: a workflow run as its code and its last pass draw it (D33).
     WorkflowsView, "workflows.view", RunOf, WorkflowShape
+);
+procedure!(
+    /// `code.held`: what a session saved with `code.save`, sources and all, by name: the person's
+    /// read, since no session reads another's (D30).
+    CodeHeld, "code.held", SessionOf, Vec<SavedCode>
 );
 procedure!(
     /// `sessions.spawnOn`: the person's spawn on the machine it names, this one or one it links to

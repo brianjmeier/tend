@@ -53,6 +53,7 @@ use tend_gardens::{Gardens, Resolved};
 use tend_gate::Gate;
 use tend_handover::{HandoverFault, OldDaemon, SocketClaim, Standing, WriterClaim, take_over};
 use tend_isolate::Isolate;
+use tend_isolate::saved::{self as saved_code, Saved};
 use tend_link::{FarEnds, LinkCredential, Links, Pipe};
 use tend_machines::Machines;
 use tend_mail::{Mail, Message};
@@ -310,6 +311,11 @@ impl Serving {
 /// Another daemon holds the install's state document or it cannot be read, the app's credential
 /// cannot be written, or the socket cannot be bound.
 pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Daemon, ComposeFault> {
+    let code = Arc::new(saved_code::Late::default());
+    parts.toolsets.push(saved_code::toolset(code.clone()));
+    for scarf in parts.scarves.iter_mut().filter(|scarf| !scarf.code_only) {
+        scarf.tools.extend(saved_code::TOOLS);
+    }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
     let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?;
@@ -325,7 +331,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     }
     let served = Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
     let linking = Linking { machines, reach: parts.reach.clone(), credential: LinkCredential::mint(&w) };
-    let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking };
+    let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking, code };
     let booting = Arc::new(Booting {
         w: w.clone(),
         install: install.clone(),
@@ -388,6 +394,8 @@ struct Prepared {
     board: watch::Sender<Snapshot>,
     links: Links,
     linking: Linking,
+    /// D30's saved code, which every agent's scarf picks, served once the state document is open.
+    code: Arc<saved_code::Late>,
 }
 
 /// How this daemon links the machines Home's `machines.linked` names: D16 starts each one's daemon
@@ -470,6 +478,8 @@ struct Composed {
     gate: Arc<Gate>,
     /// D33's workflows, each run in D30's isolate as its own session.
     workflows: Arc<Workflows>,
+    /// D30's saved code, which the person reads whole.
+    saved: Arc<Saved>,
     /// How the machines Home names are linked.
     linking: Linking,
 }
@@ -607,7 +617,7 @@ async fn answers_to(tendies: Arc<Tendies>, mut answered: mpsc::UnboundedReceiver
 /// Every module composed over the state writer, what the revive works over, and the answers D27
 /// hands code Tendies.
 async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival, mpsc::UnboundedReceiver<(TendyId, Answered)>) {
-    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking } = prepared;
+    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     let opened_models = opened.models.clone();
     let homes = parts.programs.iter().filter_map(|program| program.home().map(|kind| (program.name(), kind))).collect();
@@ -656,6 +666,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let chosen = settings.clone();
     runtime.read_settings(Arc::new(move |garden: &GardenId, id: &SettingId| chosen.value(garden, id)));
     let isolate = Arc::new(Isolate::new(w.clone(), records.clone()));
+    let saved = Arc::new(Saved::new(isolate.clone(), writer.clone()));
+    late_code.serve(saved.clone());
     let wearing = runtime.clone();
     let wear: tend_workflows::Wear = Arc::new(move |caller: &Caller| wearing.wear(caller));
     let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));
@@ -696,6 +708,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         boards,
         gate,
         workflows,
+        saved,
         linking,
     };
     (composed, revival, answered)
@@ -866,6 +879,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::RunsList, _, _>(&mut server, |c, _| async move { Ok(runs::list(&c.tools.runtime)) });
     served.handle::<next::RunsCancel, _, _>(&mut server, |c, input| async move { runs::cancel(&c.tools.runtime, input) });
     served.handle::<next::WorkflowsView, _, _>(&mut server, |c, input| async move { runs::view(&c.workflows, &input) });
+    served.handle::<next::CodeHeld, _, _>(&mut server, |c, input| async move { Ok(c.saved.held(&input.session)) });
     let running = served.clone();
     server.handle_as::<next::WorkflowsRun>(move |caller: SessionId, input: next::WorkflowRun| {
         let running = running.clone();

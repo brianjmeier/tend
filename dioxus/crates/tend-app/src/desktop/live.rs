@@ -23,7 +23,7 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::r#gen::{accounts, memory, sessions};
 use tend_wire::next::{
-    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, Control, GardensList, LinkState, MachinesLinks, ScarvesList, SessionOf,
+    Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, CodeHeld, Control, GardensList, LinkState, MachinesLinks, ScarvesList, SessionOf,
     SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, UndoOf,
 };
 use tend_world::{Clock, Timers};
@@ -243,6 +243,9 @@ impl DeskFiles for Desk {
             }
         })
         .boxed_local()
+    }
+    fn saved<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<tend_wire::r#gen::types::SavedCode>> {
+        Box::pin(async move { self.link.call::<CodeHeld>(&SessionOf { session: session.clone() }).await })
     }
 }
 

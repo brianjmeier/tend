@@ -12,9 +12,13 @@ use futures::channel::mpsc;
 use futures::executor::{LocalPool, block_on};
 use futures::stream::{LocalBoxStream, StreamExt};
 use futures::task::LocalSpawnExt;
+use serde_json::json;
 use tend_app::catalog::conversation::composer::Call;
-use tend_app::catalog::desk::{Change, Desk, DeskFiles, DeskProps, Desking, Entry, TreeRow, list, open, watch_reveals};
+use tend_app::catalog::desk::{
+    Change, Desk, DeskFiles, DeskProps, Desking, Entry, Saved, SavedProps, TreeRow, last_run, list, open, read_saved, watch_reveals,
+};
 use tend_view::{BoardPath, Data, SessionId};
+use tend_wire::r#gen::types::SavedCode;
 
 fn session() -> SessionId {
     "s-bold-finch".parse().unwrap()
@@ -56,6 +60,20 @@ impl DeskFiles for Answers {
     fn reveals(&self, _session: &SessionId) -> LocalBoxStream<'static, String> {
         self.reveals.borrow_mut().take().map_or_else(|| futures::stream::empty().boxed_local(), StreamExt::boxed_local)
     }
+
+    fn saved<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<SavedCode>> {
+        Box::pin(async move {
+            Ok(vec![saved("todo-page", "program", Some(json!({ "count": 3, "recent": [{ "at": "2026-01-05T09:00:00Z", "ms": 12, "ok": true }] })))])
+        })
+    }
+}
+
+fn saved(name: &str, kind: &str, runs: Option<serde_json::Value>) -> SavedCode {
+    serde_json::from_value(json!({
+        "name": name, "kind": kind, "sha256": "ab", "revision": 2, "savedBy": { "session": "s-bold-finch", "callsign": "bold-finch" },
+        "savedAt": "2026-01-05T09:00:00Z", "runs": runs, "source": "async (tools) => {\n  return 1\n}",
+    }))
+    .unwrap()
 }
 
 fn listed(answers: &Answers, desk: &mut Desking, folder: &str) {
@@ -158,4 +176,24 @@ fn a_desk_out_of_reach_says_so_and_one_in_reach_draws_its_tree() {
     let files: Rc<dyn DeskFiles> = Rc::new(Answers::new().0);
     let page = render_in(Desk, DeskProps { session: session() }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(files.clone()));
     assert_eq!(page.with("role").iter().map(|el| el.attr("role").unwrap()).collect::<Vec<_>>(), ["tree"]);
+}
+
+#[test]
+fn the_desk_shows_what_its_agent_saved_with_each_programs_last_run_and_source() {
+    let (answers, _reveals) = Answers::new();
+    let mut desk = Desking::default();
+    block_on(read_saved(&answers, &session(), &mut |change| desk.apply(change)));
+
+    let page = render(Saved, SavedProps { records: desk.saved.clone() }, BoardPath::home());
+
+    assert_eq!(page.words(), "Saved code todo-page program revision 2 last ran ok in 12 ms · 3 runs async (tools) => { return 1 }");
+}
+
+#[test]
+fn a_program_never_run_says_so_a_failed_run_names_its_error_and_a_render_has_no_run_line() {
+    let failed = json!({ "count": 1, "recent": [{ "at": "2026-01-05T09:00:00Z", "ms": 5, "ok": false, "error": "the saved program \"x\" threw: no page" }] });
+
+    let lines = [saved("a", "program", None), saved("b", "program", Some(failed)), saved("c", "render", None)].map(|record| last_run(&record));
+
+    assert_eq!(lines, [Some("never run".to_owned()), Some("last run failed: the saved program \"x\" threw: no page · 1 run".to_owned()), None]);
 }

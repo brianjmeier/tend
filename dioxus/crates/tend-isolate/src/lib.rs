@@ -38,6 +38,8 @@ const THREAD_STACK_BYTES: usize = 8 * 1024 * 1024;
 /// The stack the code may use, well inside its thread's, so deep recursion throws a `RangeError`.
 const CODE_STACK_BYTES: usize = 4 * 1024 * 1024;
 
+pub mod saved;
+
 const SHIM: &str = include_str!("shim.js");
 
 /// The language's own intrinsics and nothing more: no `Date` or `performance`, which read the
@@ -196,7 +198,7 @@ impl Watch {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

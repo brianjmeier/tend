@@ -7049,8 +7049,12 @@ dependencies = [
  "rquickjs",
  "serde",
  "serde_json",
+ "sha2",
  "tend-sdk",
+ "tend-state",
+ "tend-wire",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

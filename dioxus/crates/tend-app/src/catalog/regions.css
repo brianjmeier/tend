@@ -161,6 +161,10 @@
 [data-desk] [aria-level="3"] { padding-left: calc(var(--spacing) * 6); }
 [data-desk] [aria-level="4"] { padding-left: calc(var(--spacing) * 9); }
 [data-reveal] { align-self: flex-start; }
+[data-saved-code], [data-saved-code] article { display: flex; flex-direction: column; gap: calc(var(--spacing) * 1); min-width: 0; }
+[data-saved-head] { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); margin: 0; font-size: var(--text-meta); color: var(--color-muted); }
+[data-saved-head] code { color: var(--color-ink); }
+[data-last-run] { margin: 0; font-size: var(--text-meta); color: var(--color-muted); }
 [data-lines] { margin: 0; font-family: var(--font-mono); font-size: var(--text-meta); white-space: pre; overflow-x: auto; }
 
 /* The grid: a sticky first column whose title keeps at least 12ch and truncates last; what is drawn

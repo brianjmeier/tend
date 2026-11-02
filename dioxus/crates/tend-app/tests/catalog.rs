@@ -98,6 +98,9 @@ impl DeskFiles for Refusing {
     fn reveals(&self, _session: &SessionId) -> LocalBoxStream<'static, String> {
         Box::pin(futures::stream::empty())
     }
+    fn saved<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<tend_wire::r#gen::types::SavedCode>> {
+        refused()
+    }
 }
 
 /// `dom` rendered under the root contexts the app root provides.
