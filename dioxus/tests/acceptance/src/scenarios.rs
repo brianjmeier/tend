@@ -594,14 +594,14 @@ fn automations_off_start_nothing<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()
 pub const COMMENTS_REACH_THEIR_AGENT: Scenario = Scenario {
     name: "comments_reach_their_agent",
     groups: &[KiGroup("25"), KiGroup("2")],
-    needs: &[ModuleId("D21"), ModuleId("D26"), ModuleId("D31")],
+    needs: &[ModuleId("D21"), ModuleId("D26"), ModuleId("D31"), ModuleId("T16")],
     run: comments_reach_their_agent,
 };
 
 fn comments_reach_their_agent<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     async move {
         let person = d.client(0);
-        let s = steps::spawn_on(&person, steps::PAGER, "pager").await;
+        let s = steps::spawn(&person, "pager").await;
         steps::until(&person, &s, Until::Alive).await;
         let drawn = steps::draw_report(d, &s).await;
         assert!(matches!(drawn, Answer::Done(_)), "the agent's page was not drawn: {drawn:?}");

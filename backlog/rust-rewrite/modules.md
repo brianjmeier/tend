@@ -1945,7 +1945,7 @@ pub struct Comments; impl Comments { pub async fn deliver(&self, by: Hand, l: Le
 - Adapters and fakes: Fixture pages from D21; the real D26 over D5 driven by `FakeProgram`.
 - Ports: `C:937-1059`, `D/sessions/board-comments.ts`, `packages/boards/src/board-comments.ts` · rows fix-comments, fix-board-overlap (anchors)
 - Must keep: Send delivers every draft on a board as one message per recipient, comments only, since an answer goes in one press and is never drafted (277a7f43a, UPK-291); a failing recipient keeps its drafts (85ffed537, UPK-217).
-- Test: `comments_reach_their_agent` (C9 scenario, groups 25, 2; D21, D26, D31, R2): an agent draws a page through `Cx::page`, the person's app reads it (`boards.pages`), the person's Send (`comments.send`) reaches the agent once as one message, the agent's reply (`Cx::reply`) shows on the thread it keeps (`comments.threads`) as its own, and the person resolves it (`comments.resolve`).
+- Test: `comments_reach_their_agent` (C9 scenario, groups 25, 2; D21, D26, D31, T16, R2): an agent draws a page with T16's `board.page`, the person's app reads it (`boards.pages`), the person's Send (`comments.send`) reaches the agent once as one message, the agent's reply (`board.reply`) shows on the thread it keeps (`comments.threads`) as its own, and the person resolves it (`comments.resolve`).
 - Must not migrate: Shape anchors
 
 #### D34 `handover` · core · M · wave 2

@@ -29,20 +29,17 @@ fn refused(procedure: &str, error: impl Display) -> ! {
 /// The station a scenario's sessions start on.
 pub const BUILDER: &str = "builder";
 
-/// The station whose agent draws the report page, `REPORT`, on its board (`page.report`).
-pub const PAGER: &str = "pager";
-
 /// The report page: one element, `#total`, showing 42.
 pub const REPORT: &str = r#"<p id="total">42</p>"#;
 
-/// `s`'s agent draws the report page on its board.
+/// `s`'s agent draws the report page on its board's card (`board.page`).
 pub async fn draw_report(d: &Daemons<'_>, s: &SessionId) -> Answer {
-    call(d, s, "page_report").await
+    call_with(d, s, "board_page", json!({ "region": "card", "page": "report", "html": REPORT })).await
 }
 
-/// `s`'s agent replies `body` on `thread`.
+/// `s`'s agent replies `body` on `thread` (`board.reply`).
 pub async fn reply(d: &Daemons<'_>, s: &SessionId, thread: &ThreadId, body: &str) -> Answer {
-    call_with(d, s, "page_reply", json!({ "thread": thread.as_str(), "body": body })).await
+    call_with(d, s, "board_reply", json!({ "thread": thread.as_str(), "body": body })).await
 }
 
 /// The pages `s` drew, by their ids, as the person's app reads them.

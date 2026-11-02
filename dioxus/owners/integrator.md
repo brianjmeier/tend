@@ -2048,9 +2048,10 @@ D16) and the automations switch (G).
 | T3 pr, T5 unblock, T6 plan, T13 push | Tools no compiled scarf picks: `pr.edit/review/close/dismiss/attach/merge_rules/rule_met/request_review`, `unblock.clear`, lander's `plan.*`, `squash` | Left: which scarf picks each is a product ruling, not wiring |
 | D16, D19, D30, S19 | – | Elsewhere (D, E, F) |
 
-**Proof.** C9 `comments_reach_their_agent` (traced on D31): an agent draws a page through `Cx::page`,
+**Proof.** C9 `comments_reach_their_agent` (traced on D31): a builder agent draws a page with T16's
+`board.page` over MCP,
 `boards.pages` serves it, the person's `comments.send` reaches the agent once as one message, the
-agent's `Cx::reply` shows on the thread as its own, and `comments.resolve` resolves it. R1's
+agent's `board.reply` shows on the thread as its own, and `comments.resolve` resolves it. R1's
 `tests/live.rs` checks the `Outbox` (send, reply, resolve) and the pages and threads read into
 `Data` against a real D2 server. No real turn was run: the live app needs a real agent to call
 `board.page`, which waits on a QA round.
