@@ -482,6 +482,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-327 — An over-long requests.progress note is clipped at its source and never turns a station to "Failing"](upkeep/issues/327-a-refused-progress-note-never-turns-a-station-to-failing.md) | bug | done |
 | [UPK-328 — A call Safety was stopped before judging is answered as unjudged and retryable, never as a final denial](upkeep/issues/328-a-call-safety-never-judged-is-unjudged-and-retryable.md) | bug | done |
 | [UPK-329 — One author Worker and one reviewer per PR](upkeep/issues/329-one-worker-per-pr.md) | bug | done |
+| [UPK-330 — A read the checker allows after its call stopped waiting runs and mails its answer, and late allowances collapse into one mail](upkeep/issues/330-a-late-allowed-read-runs-and-late-outcomes-collapse.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

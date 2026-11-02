@@ -101,7 +101,8 @@ import { isGoneState, switchOnOtherStations, switchProgramInput, type Reach } fr
 import { workersScreen } from "./view-model";
 import { codeChipOf, codeFactsOf, topRowsOf, type CodeFacts } from "./view-model-rows";
 import type { ActionEffect } from "tend";
-import { titled } from "./lib/action-titles";
+import * as tendSdk from "tend";
+import { actionFieldsOf, readsMarked, titled } from "./lib/action-titles";
 import { PR_REF_KIND, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
 import { stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
@@ -114,6 +115,8 @@ const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	endWorkflow: "deletes",
 	removeFolder: "deletes",
 };
+
+const WORKERS_READS = ["inspect", "logs", "models", "overview", "readWorkerTranscript", "readWorkerBoards", "listMonitors"];
 
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	lead: "Open the Lead Worker",
@@ -229,6 +232,8 @@ export type WorkerSeams = {
 	workspacesFor?: ProfileWorkersOptions["workspacesFor"];
 	/** The runner the station's own git facts go through; the profile's by default. */
 	commands?(tend: WorkerTend): ManagedCommandRunner;
+	/** The action fields this Tend hears; the running Tend's by default. */
+	actionFields?: readonly string[];
 };
 
 export const createWorkersStation = (
@@ -859,7 +864,7 @@ export const createWorkersStation = (
 				await workerController.restore(tend, session);
 			},
 		},
-		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, lead.policed(leading({
+		actions: readsMarked(WORKERS_READS, seams.actionFields ?? actionFieldsOf(tendSdk), titled(WORKERS_TITLES, WORKERS_EFFECTS, lead.policed(leading({
 			...boardActions,
 			done: reconciling({
 				description:
@@ -1208,6 +1213,6 @@ export const createWorkersStation = (
 					return { sessionId: session.id, name: input.name.trim() };
 				},
 			}),
-		}))),
+		})))),
 	});
 };

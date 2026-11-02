@@ -64,7 +64,9 @@ const CONFIG_KEYS = Object.keys({
   agents: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
-const ACTION_KEYS = Object.keys({
+/** The fields an action section may set on this Tend: a station reads it to
+ *  know whether a field it would set is heard. */
+export const ACTION_FIELDS: readonly string[] = Object.keys({
   description: true,
   input: true,
   access: true,
@@ -76,6 +78,7 @@ const ACTION_KEYS = Object.keys({
   mail: true,
   confirm: true,
   effect: true,
+  readOnly: true,
   run: true,
 } satisfies Record<keyof ActionSection<unknown, unknown>, true>)
 const ACTION_MAIL_KEYS = Object.keys({ tags: true } satisfies Record<keyof ActionMailSection, true>)
@@ -159,7 +162,7 @@ const expectActionSection = (name: string, action: unknown): void => {
   if (!isNonNullObject(action)) {
     speakably(`${where} must be an object.`)
   }
-  refuseUnknownKeys(action, ACTION_KEYS, where)
+  refuseUnknownKeys(action, ACTION_FIELDS, where)
   if (
     action.title !== undefined &&
     (typeof action.title !== "string" || !isOneTrimmedLine(action.title, 60))
@@ -223,6 +226,9 @@ const expectActionSection = (name: string, action: unknown): void => {
     if (node !== "boolean" && !(isNonNullObject(node) && node.type === "boolean")) {
       speakably(`${where} confirm must name a boolean input field.`)
     }
+  }
+  if (action.readOnly !== undefined && action.readOnly !== true) {
+    speakably(`${where} readOnly is true or absent.`)
   }
   if (action.effect !== undefined && action.effect !== "outside" && action.effect !== "deletes") {
     speakably(`${where} effect is "outside" or "deletes".`)

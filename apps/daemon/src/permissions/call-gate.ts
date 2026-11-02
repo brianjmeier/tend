@@ -1,10 +1,13 @@
 import { CHECK_PATIENCE_MS, type AgentPermissions, type GatedCall, type PermissionCheck, type PermissionDecider, type PermissionVerdict } from "../../../../packages/tend/src/permissions"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { armDeadline } from "../runtime/deadline"
+import { armDeadline, withDeadline } from "../runtime/deadline"
 import type { Clock } from "../runtime/timers"
 
 export const CHECK_DEADLINE_MS = 45_000
 export const LATE_PASS_MS = 180_000
+export const LATE_MAIL_WINDOW_MS = 60_000
+export const LATE_ANSWER_MAX_CHARS = 16_000
+export const LATE_READ_MAX_MS = 120_000
 export const STANDING_PER_SESSION = 256
 const JOURNAL_SIZE = 500
 const MAX_SUBJECT_LENGTH = 500
@@ -44,6 +47,7 @@ export type CallGateOptions = {
   readonly stopTurn: (sessionId: string) => Promise<void>
   readonly tell: (checker: string, sessionId: string, text: string) => Promise<void>
   readonly report: (message: string, error: unknown) => void
+  readonly lateRead: (call: GatedCall) => (() => Promise<unknown>) | null
   readonly clock: Clock
   readonly newId: () => string
 }
@@ -51,7 +55,8 @@ export type CallGateOptions = {
 type Turn = { refused: string[]; labels: string[] }
 type Pass = { readonly reason: string; readonly by: CheckDecider; readonly until: number }
 type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string; readonly retryable: boolean }
-type Deciding = { turn: Turn; waiter: ((decision: Decision) => void) | null }
+type Deciding = { turn: Turn; waiter: ((decision: Decision) => void) | null; readonly toldToAgent: boolean }
+type LateMail = { readonly texts: (() => Promise<string>)[]; readonly checker: string; readonly timer: unknown }
 type Grounds = { readonly policy: string; readonly checker: object | undefined; readonly epoch: object }
 type Standing = { readonly policy: string; readonly checker: object | undefined; readonly reasons: Map<string, string> }
 
@@ -75,12 +80,32 @@ const refusalFooter = (count: number, permissions: AgentPermissions): string =>
     ? `WARNING: ${String(count)} refusals this turn. Stop attempting refused calls and ask the person how to proceed. ${String(permissions.stopAfter - count)} more will stop this turn.`
     : `Note: refusal ${String(count)} this turn. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.`
 
-const pendingText = (call: GatedCall): string => [
+const pendingText = (call: GatedCall, read: boolean): string => [
   "PERMISSION_PENDING",
   `Call: ${labelOf(call)}`,
   "",
-  "The checker has not answered yet, so this call did not run. It is not refused and the checker is not down: Tend will message you the verdict. Carry on with other work meanwhile. If it is allowed, make this exact call again and it runs at once.",
+  read
+    ? "The checker is still deciding; if it allows this read you'll get the answer by mail. It is not refused and the checker is not down. Do not make this call again; carry on with other work meanwhile."
+    : "The checker has not answered yet, so this call did not run. It is not refused and the checker is not down: Tend will message you the verdict. Carry on with other work meanwhile. If it is allowed, make this exact call again and it runs at once.",
 ].join("\n")
+
+const answerWords = (answer: unknown): string => {
+  const whole = answer === undefined ? "nothing" : JSON.stringify(answer, null, 2) ?? String(answer)
+  if (whole.length <= LATE_ANSWER_MAX_CHARS) return whole
+  return `${whole.slice(0, LATE_ANSWER_MAX_CHARS)}\n… cut: ${String(whole.length - LATE_ANSWER_MAX_CHARS)} more characters of this answer were left out; make the call again to read it whole.`
+}
+
+const lateReadText = (call: GatedCall, answer: unknown): string =>
+  `The checker allowed \`${labelOf(call)}\` after your call stopped waiting; here is its answer:\n${answerWords(answer)}`
+
+const lateReadFailedText = (call: GatedCall, error: unknown): string =>
+  `The checker allowed \`${labelOf(call)}\` after your call stopped waiting, but running it failed: ${clamp(messageOf(error), MAX_REASON_LENGTH)}`
+
+const lateReadSilentText = (call: GatedCall): string =>
+  `The checker allowed \`${labelOf(call)}\` after your call stopped waiting, but it gave no answer within ${String(LATE_READ_MAX_MS / 60_000)} minutes. Make the call again if you still need it.`
+
+const lateMailOf = (texts: readonly string[]): string =>
+  texts.length === 1 ? texts[0]! : [`The checker answered ${String(texts.length)} of your calls after they stopped waiting:`, ...texts.map((text, index) => `${String(index + 1)}. ${text}`)].join("\n\n")
 
 const lateAllowedText = (call: GatedCall, reason: string): string =>
   `The checker allowed \`${labelOf(call)}\` after your call stopped waiting: ${reason} Make the same call again within ${String(LATE_PASS_MS / 60_000)} minutes if you still need it; it runs once, at once.`
@@ -210,20 +235,64 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     if (call.via === null) await options.tell(checker, call.sessionId, text)
   }
 
+  const lateMails = new Map<string, LateMail>()
+
+  const isStillDeciding = (sessionId: string): boolean =>
+    [...decidings.get(sessionId)?.values() ?? []].some((deciding) => deciding.toldToAgent)
+
+  const sendLate = async (sessionId: string): Promise<void> => {
+    const held = lateMails.get(sessionId)
+    if (held === undefined) return
+    lateMails.delete(sessionId)
+    options.clock.clearTimeout(held.timer)
+    const texts = await Promise.all(held.texts.map((text) => text()))
+    await options.tell(held.checker, sessionId, lateMailOf(texts))
+  }
+
+  const sendLateReported = (sessionId: string): void => {
+    sendLate(sessionId).catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
+  }
+
+  const tellLate = async (checker: string, call: GatedCall, text: () => Promise<string>): Promise<void> => {
+    if (call.via !== null) return
+    const held = lateMails.get(call.sessionId) ?? { texts: [], checker, timer: options.clock.setTimeout(() => { sendLateReported(call.sessionId) }, LATE_MAIL_WINDOW_MS) }
+    held.texts.push(text)
+    lateMails.set(call.sessionId, held)
+    if (!isStillDeciding(call.sessionId)) await sendLate(call.sessionId)
+  }
+
+  const runLateRead = (call: GatedCall, key: string, reason: string, read: () => Promise<unknown>): Promise<string> => {
+    const pass: Pass = { reason, by: "checker", until: options.clock.now() + LATE_PASS_MS }
+    passOf(call.sessionId).set(key, pass)
+    return withDeadline(
+      () => Promise.resolve().then(read).then((answer) => lateReadText(call, answer), (error: unknown) => lateReadFailedText(call, error)),
+      { ms: LATE_READ_MAX_MS, timers: options.clock, expired: () => lateReadSilentText(call) },
+    )
+      .finally(() => { if (passes.get(call.sessionId)?.get(key) === pass) passes.get(call.sessionId)!.delete(key) })
+  }
+
   const settleLate = async (call: GatedCall, key: string, permissions: AgentPermissions, decision: Decision, turn: Turn): Promise<void> => {
     const checker = permissions.checker
     if (decision.kind === "unavailable") {
       record(call, "unavailable", decision.reason, "checker")
-      await tellAgent(checker, call, unavailableText(call, decision.reason, decision.retryable))
+      await tellLate(checker, call, async () => unavailableText(call, decision.reason, decision.retryable))
       return
     }
     if (!decision.allow) {
       const refused = await refuse(call, key, permissions, decision.reason, "checker", "late", turn)
-      await tellAgent(checker, call, refused.text)
+      await tellLate(checker, call, async () => refused.text)
       return
     }
-    passOf(call.sessionId).set(key, { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
-    await tellAgent(checker, call, lateAllowedText(call, decision.reason))
+    const read = call.via === null ? options.lateRead(call) : null
+    if (read !== null) {
+      const answered = runLateRead(call, key, decision.reason, read)
+      await tellLate(checker, call, () => answered)
+      return
+    }
+    await tellLate(checker, call, async () => {
+      passOf(call.sessionId).set(key, { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
+      return lateAllowedText(call, decision.reason)
+    })
   }
 
   const decidingOf = (call: GatedCall, key: string, permissions: AgentPermissions, turn: Turn): Deciding => {
@@ -234,7 +303,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       standing.turn = turn
       return standing
     }
-    const deciding: Deciding = { turn, waiter: null }
+    const deciding: Deciding = { turn, waiter: null, toldToAgent: call.via === null }
     session.set(key, deciding)
     const isHeld = (): boolean => decidings.get(call.sessionId)?.get(key) === deciding
     const backedUp = armDeadline({ ms: CHECK_PATIENCE_MS, timers: options.clock }, () => {
@@ -271,11 +340,9 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
           if (held.size === 0) decidings.delete(call.sessionId)
         }
         const waiter = deciding.waiter
-        if (waiter !== null) {
-          waiter(decision)
-          return
-        }
-        if (stillHeld) await settleLate(call, key, permissions, decision, deciding.turn)
+        if (waiter !== null) waiter(decision)
+        else if (stillHeld) await settleLate(call, key, permissions, decision, deciding.turn)
+        if (!isStillDeciding(call.sessionId)) await sendLate(call.sessionId)
       })
       .catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
     return deciding
@@ -321,7 +388,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     const turn = turnOf(call.sessionId)
     if (turn.refused.includes(key)) return refuse(call, key, permissions, REPEATED, "repeat", "waiting", turn)
     const decision = await heardWithin(decidingOf(call, key, permissions, turn), until - options.clock.now(), stop)
-    if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call) }
+    if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call, call.via === null && options.lateRead(call) !== null) }
     if (decision.kind === "unavailable") return unavailable(call, decision.reason, decision.retryable)
     if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting", turn)
     record(call, "allowed", decision.reason, "checker")
@@ -355,6 +422,9 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       forgetStandings(sessionId)
       queues.delete(sessionId)
       decidings.delete(sessionId)
+      const held = lateMails.get(sessionId)
+      if (held !== undefined) options.clock.clearTimeout(held.timer)
+      lateMails.delete(sessionId)
     },
     allowOnce: (checkId) => {
       const entry = journal.find((candidate) => candidate.id === checkId)

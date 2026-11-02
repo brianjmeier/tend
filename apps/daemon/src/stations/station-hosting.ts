@@ -1,3 +1,4 @@
+import { TEND_DOOR } from "../../../../packages/tend/src/permissions"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { createHash } from "node:crypto"
@@ -570,6 +571,7 @@ export type StationHost = {
   runGrantReview(stationId: string, request: import("../../../../packages/tend/src/station-config").GrantReviewRequest): Promise<unknown>
   checkerGeneration(stationId: string): object | undefined
   runChecker(stationId: string, call: import("../../../../packages/tend/src/permissions").GatedCall, transcript: import("../../../../packages/tend/src/permissions").CheckRequest["transcript"]): Promise<unknown>
+  lateRead(call: import("../../../../packages/tend/src/permissions").GatedCall): (() => Promise<unknown>) | null
   publicationGeneration(stationId: string): { fingerprint: string; viewStatus: "absent" | "built" | "failed" } | undefined
   declaredFacts(
     stationId: string,
@@ -1274,6 +1276,21 @@ export const startStationHosting = (options: {
     const section = activation.config.checker
     if (section === undefined) throw new Error(`The station "${stationId}" declares no checker.`)
     return await section.check(activation.handle, { call, transcript }, propsOf(activation))
+  }
+
+  const lateRead = (call: import("../../../../packages/tend/src/permissions").GatedCall): (() => Promise<unknown>) | null => {
+    if (stopped || call.via !== null || call.door !== TEND_DOOR) return null
+    const caller = writer.current().stations.find((station) => station.id === call.caller.stationId)?.sessions.find((session) => session.id === call.sessionId)
+    if (caller === undefined) return null
+    for (const station of writer.current().stations) {
+      const activation = activationOf(station.id)
+      if (activation === undefined || activation.ownerSessionId !== undefined) continue
+      for (const [name, action] of Object.entries(activation.config.actions ?? {})) {
+        if (action.readOnly !== true || call.tool !== `actions.${station.id}.${name}`) continue
+        return () => invokeAs(station.id, name, call.input, { kind: "agent", sessionId: call.sessionId, stationId: call.caller.stationId, callsign: caller.callsign })
+      }
+    }
+    return null
   }
 
   const declaresSessionLifecycle = (stationId: string): boolean =>
@@ -4503,6 +4520,7 @@ export const startStationHosting = (options: {
     runGrantReview,
     checkerGeneration,
     runChecker,
+    lateRead,
     catalogGeneration,
     catalogReadScope,
     runArrival,

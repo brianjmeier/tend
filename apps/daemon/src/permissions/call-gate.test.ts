@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { AgentPermissions, GatedCall } from "../../../../packages/tend/src/permissions"
 import type { Clock } from "../runtime/timers"
 import { CHECK_PATIENCE_MS } from "../../../../packages/tend/src/permissions"
-import { CHECK_DEADLINE_MS, createCallGate, LATE_PASS_MS, STANDING_PER_SESSION } from "./call-gate"
+import { CHECK_DEADLINE_MS, createCallGate, LATE_ANSWER_MAX_CHARS, LATE_MAIL_WINDOW_MS, LATE_PASS_MS, LATE_READ_MAX_MS, STANDING_PER_SESSION } from "./call-gate"
 import { TEND_TOOL_DEFINITIONS } from "../../../../packages/tend/src/catalogue"
 import { tendSkillFor, DIRECT_CALLS } from "../../../../packages/tend/src/agent-guidance"
 
@@ -41,7 +41,7 @@ const callOf = (subject: string, over: Partial<GatedCall> = {}): GatedCall => ({
 
 const forSession = (subject: string): GatedCall => callOf(subject, { via: { kind: "on-behalf", stationId: "workers" } })
 
-const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object | undefined } = {}) => {
+const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object | undefined; lateRead?: (call: GatedCall) => (() => Promise<unknown>) | null } = {}) => {
   const { clock, advance } = manualClock()
   const asked: GatedCall[] = []
   const stopped: string[] = []
@@ -62,10 +62,11 @@ const world = (options: { permissions?: AgentPermissions; hosted?: readonly stri
     stopTurn: async (sessionId) => { stopped.push(sessionId) },
     tell: async (checker, sessionId, text) => { expect(checker).toBe("safety"); told.push({ sessionId, text }) },
     report: (message, error) => { throw new Error(`${message} ${String(error)}`) },
+    lateRead: (call) => options.lateRead?.(call) ?? null,
     clock,
     newId: () => `check-${String(++ids)}`,
   })
-  const settle = async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve() }
+  const settle = async () => { for (let turn = 0; turn < 60; turn++) await Promise.resolve() }
   return { gate, asked, stopped, told, advance, settle }
 }
 
@@ -92,7 +93,7 @@ describe("which calls the gate asks the checker about", () => {
 
 const createGateWithout = () => {
   const { clock } = manualClock()
-  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, checkerGeneration: () => undefined, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, clock, newId: () => "x" }) }
+  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, checkerGeneration: () => undefined, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, lateRead: () => null, clock, newId: () => "x" }) }
 }
 
 describe("a checker's answer", () => {
@@ -488,7 +489,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     expect(told).toEqual([])
   })
 
-  test("a call that spent its 45 seconds behind a slow check of its session is asked about and heard as pending at once", async () => {
+  test("a call that spent its 45 seconds behind a slow check of its session is asked about and heard as pending at once, and its late verdict waits at most a minute for the other", async () => {
     const checker = slow()
     const { gate, asked, advance, settle, told } = world({ check: checker.check })
     const first = gate.judge(callOf("one"), null)
@@ -500,6 +501,9 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     await settle()
     expect(asked.map((call) => call.subject)).toEqual(["one", "two"])
     checker.answers[1]!({ allow: true, reason: "Fine." })
+    await settle()
+    expect(told).toEqual([])
+    advance(LATE_MAIL_WINDOW_MS)
     await settle()
     expect(told.map((each) => each.text)).toEqual(["The checker allowed `Bash two` after your call stopped waiting: Fine. Make the same call again within 3 minutes if you still need it; it runs once, at once."])
   })
@@ -833,5 +837,164 @@ describe("a call whose caller stops waiting", () => {
     advance(41_000)
     answer({ allow: true, reason: "Fine." })
     expect(await pending).toEqual({ verdict: "allowed", reason: "Fine.", standing: true })
+  })
+})
+
+describe("a read the checker allows after its call stopped waiting", () => {
+  const inspectOf = (workerId: string): GatedCall => callOf(`actions.workers.inspect {"workerId":"${workerId}"}`, { door: "tend", kind: "tend", tool: "actions.workers.inspect", input: { workerId }, cwd: null })
+  const slowWorld = (answerOf: (call: GatedCall) => Promise<unknown> = async (call) => ({ worker: (call.input as { workerId: string }).workerId, state: "resting" })) => {
+    const answers: ((verdict: unknown) => void)[] = []
+    const ran: GatedCall[] = []
+    const world_ = world({
+      check: () => new Promise((resolve) => { answers.push(resolve) }),
+      lateRead: (call) => call.tool === "actions.workers.inspect" ? () => {
+        ran.push(call)
+        return world_.gate.judge(call, null).then((answer) => answer.verdict === "allowed" ? answerOf(call) : Promise.reject(new Error(answer.reason)))
+      } : null,
+    })
+    return { ...world_, answers, ran }
+  }
+  const stoppedWaiting = async (world_: ReturnType<typeof slowWorld>, calls: readonly GatedCall[]) => {
+    const pendings = calls.map((call) => world_.gate.judge(call, null))
+    await world_.settle()
+    world_.advance(CHECK_DEADLINE_MS)
+    return Promise.all(pendings)
+  }
+
+  test("the agent hears it gets the answer by mail and need not make the call again", async () => {
+    const world_ = slowWorld()
+    const [answer] = await stoppedWaiting(world_, [inspectOf("w-1")])
+    expect(answer!.verdict === "pending" && answer!.text).toBe(
+      "PERMISSION_PENDING\nCall: actions.workers.inspect actions.workers.inspect {\"workerId\":\"w-1\"}\n\nThe checker is still deciding; if it allows this read you'll get the answer by mail. It is not refused and the checker is not down. Do not make this call again; carry on with other work meanwhile.",
+    )
+  })
+
+  test("three reads late-allowed within a minute run and reach the agent as one mail with three answers, and no re-call", async () => {
+    const world_ = slowWorld()
+    await stoppedWaiting(world_, [inspectOf("w-1"), inspectOf("w-2"), inspectOf("w-3")])
+    for (const [index, answer] of world_.answers.entries()) {
+      world_.advance(10_000)
+      answer({ allow: true, reason: `Reading worker ${String(index + 1)}.` })
+      await world_.settle()
+    }
+    expect(world_.ran.map((call) => call.input)).toEqual([{ workerId: "w-1" }, { workerId: "w-2" }, { workerId: "w-3" }])
+    expect(world_.told).toHaveLength(1)
+    const [mail] = world_.told
+    expect(mail!.sessionId).toBe("worker-1")
+    for (const workerId of ["w-1", "w-2", "w-3"]) {
+      expect(mail!.text).toContain(`The checker allowed \`actions.workers.inspect actions.workers.inspect {"workerId":"${workerId}"}\` after your call stopped waiting; here is its answer:`)
+      expect(mail!.text).toContain(`"worker": "${workerId}"`)
+    }
+    expect(mail!.text).not.toContain("Make the same call again")
+    expect(world_.asked).toHaveLength(3)
+  })
+
+  test("a late read whose run fails is mailed with why, never as a re-call", async () => {
+    const world_ = slowWorld(async () => { throw new Error("That Worker is gone.") })
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `actions.workers.inspect actions.workers.inspect {\"workerId\":\"w-1\"}` after your call stopped waiting, but running it failed: That Worker is gone." }])
+  })
+
+  test("a late read leaves no pass behind: made again, it is asked about", async () => {
+    const world_ = slowWorld()
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    const again = world_.gate.judge(inspectOf("w-1"), null)
+    await world_.settle()
+    expect(world_.asked).toHaveLength(2)
+    world_.answers[1]!({ allow: true, reason: "Again." })
+    expect(await again).toMatchObject({ verdict: "allowed", reason: "Again." })
+  })
+
+  test("a late-allowed write beside them still asks for the re-call and keeps its pass", async () => {
+    const world_ = slowWorld()
+    const write = callOf("bun run release")
+    await stoppedWaiting(world_, [inspectOf("w-1"), write])
+    world_.answers[1]!({ allow: true, reason: "Brian asked for the release." })
+    await world_.settle()
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toHaveLength(1)
+    expect(world_.told[0]!.text).toContain("The checker allowed `Bash bun run release` after your call stopped waiting: Brian asked for the release. Make the same call again within 3 minutes if you still need it; it runs once, at once.")
+    expect(world_.told[0]!.text).toContain("here is its answer:")
+    expect(await world_.gate.judge(write, null)).toEqual({ verdict: "allowed", reason: "Brian asked for the release.", standing: false })
+  })
+
+  test("a late-denied read is still refused, and never runs", async () => {
+    const world_ = slowWorld()
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    world_.answers[0]!({ allow: false, reason: "Not your Worker." })
+    await world_.settle()
+    expect(world_.ran).toEqual([])
+    expect(world_.told).toEqual([{ sessionId: "worker-1", text: expect.stringMatching(/^PERMISSION_DENIED\nCall: actions\.workers\.inspect .*\nReason: Not your Worker\.\n\nThe checker answered after your call stopped waiting; the call did not run\./) }])
+  })
+
+  test("a read answer over the mail limit is cut, and the cut is named", async () => {
+    const world_ = slowWorld(async () => ({ log: "x".repeat(LATE_ANSWER_MAX_CHARS * 2) }))
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    const text = world_.told[0]!.text
+    expect(text.length).toBeLessThan(LATE_ANSWER_MAX_CHARS + 1_000)
+    expect(text).toMatch(/\n… cut: \d+ more characters of this answer were left out; make the call again to read it whole\.$/)
+  })
+
+  test("reads made one after another, each pending before the next is made, reach the agent as one mail", async () => {
+    const world_ = slowWorld()
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    const second = world_.gate.judge(inspectOf("w-2"), null)
+    await world_.settle()
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toEqual([])
+    world_.advance(LATE_MAIL_WINDOW_MS - 1)
+    await second
+    world_.answers[1]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toHaveLength(1)
+    expect(world_.told[0]!.text).toContain("\"worker\": \"w-1\"")
+    expect(world_.told[0]!.text).toContain("\"worker\": \"w-2\"")
+  })
+
+  test("a verdict heard in time ends the wait of a late outcome held for it", async () => {
+    const world_ = slowWorld()
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    const second = world_.gate.judge(inspectOf("w-2"), null)
+    await world_.settle()
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toEqual([])
+    world_.answers[1]!({ allow: true, reason: "In time." })
+    expect(await second).toMatchObject({ verdict: "allowed", reason: "In time." })
+    await world_.settle()
+    expect(world_.told).toHaveLength(1)
+    expect(world_.told[0]!.text).not.toContain("w-2")
+  })
+
+  test("a late read that never answers is given up on, and the agent hears so", async () => {
+    const world_ = slowWorld(() => new Promise(() => {}))
+    await stoppedWaiting(world_, [inspectOf("w-1")])
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toEqual([])
+    world_.advance(LATE_READ_MAX_MS)
+    await world_.settle()
+    expect(world_.told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `actions.workers.inspect actions.workers.inspect {\"workerId\":\"w-1\"}` after your call stopped waiting, but it gave no answer within 2 minutes. Make the call again if you still need it." }])
+  })
+
+  test("a late outcome waits at most a minute for the session's other late checks", async () => {
+    const world_ = slowWorld()
+    await stoppedWaiting(world_, [inspectOf("w-1"), inspectOf("w-2")])
+    world_.answers[0]!({ allow: true, reason: "Reading." })
+    await world_.settle()
+    expect(world_.told).toEqual([])
+    world_.advance(LATE_MAIL_WINDOW_MS)
+    await world_.settle()
+    expect(world_.told).toHaveLength(1)
+    expect(world_.told[0]!.text).toContain("\"worker\": \"w-1\"")
+    expect(world_.told[0]!.text).not.toContain("w-2\"\n")
   })
 })

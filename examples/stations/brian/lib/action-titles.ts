@@ -15,3 +15,11 @@ export const titled = <Region, Card>(titles: Readonly<Record<string, string>>, e
 		...(Object.hasOwn(effects, name) ? { effect: effects[name] } : {}),
 	}]));
 };
+
+export const readsMarked = <Region, Card>(reads: readonly string[], actionFields: readonly string[], actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> => {
+	refuseStale(Object.fromEntries(reads.map((name) => [name, true])), actions, "Reads");
+	if (!actionFields.includes("readOnly")) return actions;
+	return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, reads.includes(name) ? { ...action, readOnly: true as const } : action]));
+};
+
+export const actionFieldsOf = (sdk: object): readonly string[] => (Reflect.get(sdk, "ACTION_FIELDS") as readonly string[] | undefined) ?? [];

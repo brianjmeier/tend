@@ -121,7 +121,7 @@ export type StationModels = {
 /** USD per 1M input and output tokens. */
 export type ModelPrice = { readonly input: number; readonly output: number }
 
-export { STATION_AGENTS_KEYS, STATION_MODELS_KEYS } from "./station-admission"
+export { ACTION_FIELDS, STATION_AGENTS_KEYS, STATION_MODELS_KEYS } from "./station-admission"
 
 export type StationOffers = { readonly stationFailure: string }
 
@@ -170,6 +170,11 @@ export type ActionSection<Region, Card> = {
    *  `"deletes"` deletes something. Core interprets neither; it lists the
    *  word so a station granting its agents reach can judge such calls. */
   effect?: ActionEffect
+  /** `true` when the action only reads and changes nothing, in Tend or
+   *  outside. When the checker allows an agent's call of it after the call
+   *  stopped waiting, Tend runs it at once and mails the agent its answer
+   *  instead of asking for the call again. */
+  readOnly?: true
   /** The verb people see in ⌘K and on the page ('New worker…'): one line,
    *  at most 60 characters. Untitled = an agent's alone, never listed. */
   title?: string

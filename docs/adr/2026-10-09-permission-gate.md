@@ -257,3 +257,30 @@ the agent heard `PERMISSION_DENIED … Do not retry` for a call nobody judged.
   When an unjudged answer arrives and the checker station's activation is gone,
   the gate watches for a new activation until the call's wait ends; a new one
   is asked once and its verdict is used. A second unjudged answer stands.
+
+## Amendment 2026-11-02: a late-allowed read runs and its answer is mailed
+
+On 2 Nov the Workers lead ran `actions.workers.inspect` one Worker at a time.
+Safety answered each after the call stopped waiting, and about 30 mails asked
+the lead to make each call again by hand (R-452).
+
+- **An action may say it only reads.** `readOnly: true` on an action section
+  is the station's word that the action changes nothing. It never lets a call
+  skip the checker: every read is still judged as before.
+- **A read allowed late runs at once.** When the checker allows an agent's
+  call of a read-only action after the call stopped waiting, Tend runs it for
+  that agent through the usual admission, under a pass for that one run, and
+  mails its answer: "The checker allowed `<call>` after your call stopped
+  waiting; here is its answer: …". An answer longer than
+  `LATE_ANSWER_MAX_CHARS` is cut and says how much was left out. A run that
+  fails mails why, and one silent past `LATE_READ_MAX_MS` mails that. No pass
+  is left behind. While such a call waits, its pending text says the answer
+  comes by mail, so the agent does not call again. This covers calls through
+  Tend's own door: a program-door call (`mcp__tend__…`) would be judged again
+  at the Tend door on its run, so it keeps the re-call.
+- **Writes keep the re-call.** Every other late allow still mails "make the
+  same call again" with its `LATE_PASS_MS` pass.
+- **Late outcomes collapse.** A late outcome waits while the same session has
+  any other check still deciding, for at most `LATE_MAIL_WINDOW_MS` (one
+  minute on the gate's clock), and all of them go as one mail. A late outcome
+  with nothing else deciding is mailed at once.

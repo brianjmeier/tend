@@ -1314,6 +1314,12 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     expect(() => defineStation({ ...minimalConfig(), actions: { close: { ...close, effect: "loud" as never } } })).toThrow('The action "close" effect is "outside" or "deletes".')
   })
 
+  test("an action may say it only reads", () => {
+    const inspect = { description: "Inspect a Worker.", input: {}, access: "user", delegable: true, readOnly: true, run: () => undefined } as const
+    expect(defineStation({ ...minimalConfig(), actions: { inspect } }).actions?.inspect?.readOnly).toBe(true)
+    expect(() => defineStation({ ...minimalConfig(), actions: { inspect: { ...inspect, readOnly: false as never } } })).toThrow('The action "inspect" readOnly is true or absent.')
+  })
+
   test("an action may name the boolean input every call must confirm with", () => {
     const close = { description: "Close a PR.", input: { pr: "number", confirmed: { type: "boolean", optional: true } }, access: "user", delegable: true, confirm: "confirmed", run: () => undefined } as const
     expect(defineStation({ ...minimalConfig(), actions: { close } }).actions?.close?.confirm).toBe("confirmed")

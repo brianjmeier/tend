@@ -468,6 +468,7 @@ export type HostingPort = {
   runGrantReview?(issuer: string, request: GrantReviewRequest): Promise<unknown>
   checkerGeneration?(stationId: string): object | undefined
   runChecker?(stationId: string, call: GatedCall, transcript: (read: Exclude<ConversationRead, { read: "content" }>) => Promise<ConversationTranscriptAnswer>): Promise<unknown>
+  lateRead?(call: GatedCall): (() => Promise<unknown>) | null
   declaredFacts(
     stationId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
@@ -1442,6 +1443,7 @@ export const createSessionHost = (options: {
       await mail.send({ id: sessionId, body: text, delivery: "steer", when: "now", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
     },
     report: (message, error) => { report(message, messageOf(error)) },
+    lateRead: (call) => hostingPort?.lateRead?.(call) ?? null,
     clock: options.clock,
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })

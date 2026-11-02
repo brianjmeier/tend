@@ -51,7 +51,8 @@ import { makeStore, PRS_SETTLE, type Sender, type Store } from "./store";
 import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
-import { titled } from "./lib/action-titles";
+import * as tendSdk from "tend";
+import { actionFieldsOf, readsMarked, titled } from "./lib/action-titles";
 import { githubNameOf } from "./lib/managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
 import { headAtOf } from "./progress";
@@ -77,6 +78,8 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	choose: "outside",
 	...Object.fromEntries(WRITE_ACTIONS.filter((name) => name !== "attach").map((name) => [name, "outside" as const])),
 };
+
+const PRS_READS = ["inspect", "logs", "leases", "overview", "inspectPr", "find", "view", "diff", "checkLogs"];
 
 const PRS_TITLES: Readonly<Record<string, string>> = {
 	fix: "Fix a pull request",
@@ -144,6 +147,8 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
 	readonly random: () => number;
 	readonly checkoutExists: (path: string) => Promise<boolean>;
+	/** The action fields this Tend hears; the running Tend's by default. */
+	readonly actionFields?: readonly string[];
 };
 
 export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["home", "tag"] } };
@@ -154,7 +159,7 @@ const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
-export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, ...seams }: PrsSeams) => {
+export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
 	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
@@ -527,7 +532,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			},
 			restore: (tend, session) => delegation.restoreQuickly(tend, session),
 		},
-		actions: titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
+		actions: readsMarked(PRS_READS, actionFields ?? actionFieldsOf(tendSdk), titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
 			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }),
 			fix: {
 				description: "Fix this pull request of mine. Answers `pending` when a fixer starts on the next tick, `relayed` when the words reached the worker already on it, `started` when a worker woke for them, or `waiting` with `why` when nothing can start yet and the words wait. Refused while a worker runs or a press is pending.",
@@ -830,6 +835,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				},
 			},
 			...boardActions,
-		})),
+		}))),
 	});
 };

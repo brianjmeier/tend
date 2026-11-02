@@ -5472,6 +5472,43 @@ export default defineStation({
     ).toEqual(["actions.workers.machines", "actions.workers.who"])
   })
 
+  test("a read-only action an agent called is run late for that agent when it came through Tend's own door; any other action or door is not", async () => {
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        actions: {
+          inspect: { description: "Inspect.", input: { workerId: "string" }, readOnly: true, run(_tend, input, ctx) { return { workerId: input.workerId, caller: ctx.caller } } },
+          retry: { description: "Retry.", input: { workerId: "string" }, run() { return { retried: true } } },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    const { id } = await sessions.userVerbs().spawnInto("workers", { displayName: "Agent", launch: { executable: "sh" } })
+    const callsign = stationsOf(writer)[0].sessions[0]!.callsign
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"], operations: ["actions.workers.inspect"], epoch: "inspect" })
+    const callOf = (tool: string) => ({ sessionId: id, caller: { stationId: "workers", displayName: "Agent", refs: [] }, door: "tend", kind: "tend" as const, tool, subject: tool, input: { workerId: "w-1" }, cwd: null, policy: null, via: null })
+    expect(await host.lateRead(callOf("actions.workers.inspect"))!()).toEqual({ workerId: "w-1", caller: { kind: "agent", sessionId: id, callsign } })
+    expect(host.lateRead({ ...callOf("mcp__tend__actions_workers_inspect"), door: "claude-code" })).toBeNull()
+    expect(host.lateRead(callOf("actions.workers.retry"))).toBeNull()
+    expect(host.lateRead(callOf("Bash"))).toBeNull()
+    expect(host.lateRead({ ...callOf("actions.workers.inspect"), via: { kind: "on-behalf", stationId: "workers" } })).toBeNull()
+  })
+
   test("a station reads the questions each session it holds has raised, in full", async () => {
     const { stationsRoot, host, sessions } = await openWorld({ grants: true })
     await writeStationDirectory(

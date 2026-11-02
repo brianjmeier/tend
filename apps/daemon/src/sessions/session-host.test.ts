@@ -1457,6 +1457,30 @@ describe("the call gate on Tend calls", () => {
     expect(await host.admitGrantedCall(use, async (checked) => checked)).toEqual({ reason: "Brian asked for a review of #3846." })
   })
 
+  test("a read the checker allows after its call stopped waiting runs through admission and its answer reaches the agent as mail", async () => {
+    const clock = testClock({ startsAt: 0 })
+    let answer!: (verdict: unknown) => void
+    const { host, lead, use, writer } = await gatedWorld(() => new Promise((resolve) => { answer = resolve }), PERMISSIONS, clock)
+    const ran: unknown[] = []
+    host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), runChecker: () => new Promise((resolve) => { answer = resolve }),
+      lateRead: (call) => call.tool === "actions.prs.review" ? () => host.admitGrantedCall(use, async (checked) => { ran.push(checked); return { pr: 3846, state: "open" } }) : null }))
+    const admission = host.admitGrantedCall(use, async () => "ran").catch((error: Error) => error.message)
+    await clock.whenPending((pending) => pending.includes(CHECK_DEADLINE_MS))
+    await clock.advance(CHECK_DEADLINE_MS)
+    expect(await admission).toContain("if it allows this read you'll get the answer by mail")
+    const bodiesOf = (document: StateDocument): string[] => (document.stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
+    const mailed = new Promise<string[]>((resolve) => {
+      const stop = writer.subscribe((document) => {
+        if (bodiesOf(document).length === 0) return
+        stop()
+        resolve(bodiesOf(document))
+      })
+    })
+    answer({ allow: true, reason: "Reading #3846." })
+    expect(await mailed).toEqual(["The checker allowed `actions.prs.review actions.prs.review {\"pr\":3846}` after your call stopped waiting; here is its answer:\n{\n  \"pr\": 3846,\n  \"state\": \"open\"\n}"])
+    expect(ran).toEqual([{ reason: "Reading #3846." }])
+  })
+
   test("an allowed call runs knowing the checker's reason", async () => {
     const { host, use } = await gatedWorld(async () => ({ allow: true, reason: "Brian asked for a review of #3846 earlier." }))
     expect(await host.admitGrantedCall(use, async (checked) => checked)).toEqual({ reason: "Brian asked for a review of #3846 earlier." })

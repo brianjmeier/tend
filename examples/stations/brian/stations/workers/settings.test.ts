@@ -59,3 +59,16 @@ test("a caveman setting is read loosely, and one that names no level refuses the
     'The setting "cavemanSubWorker" of "workers" is "ultar"; use one of off, caveman, ultra.',
   )
 })
+
+const readsOf = (actions: Readonly<Record<string, { readOnly?: true }>>): string[] =>
+  Object.entries(actions).filter(([, action]) => action.readOnly === true).map(([name]) => name).sort()
+
+test("on a Tend that hears readOnly, Workers marks its reads and only them", () => {
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app"] }), stationIoFixture().io)
+  expect(readsOf(createWorkersStation(profile, stationIoFixture().io).actions ?? {})).toEqual(["inspect", "listMonitors", "logs", "models", "overview", "readWorkerBoards", "readWorkerTranscript"])
+})
+
+test("on a Tend that does not hear readOnly, Workers sets no readOnly at all", () => {
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: ["me/app"] }), stationIoFixture().io)
+  expect(readsOf(createWorkersStation(profile, stationIoFixture().io, () => false, { actionFields: [] }).actions ?? {})).toEqual([])
+})
