@@ -650,7 +650,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<wire::Spawn, _, _>(&mut server, |c, input| async move { c.sessions.spawn(input).await });
     served.handle::<wire::Prompt, _, _>(&mut server, |c, input| async move {
         let id = input.id.clone();
-        lookup::on_host::<wire::Prompt, _>(&c.joined, &id, input, |input| async {
+        lookup::on_host::<wire::Prompt, _>(&c.joined, &Hand::Person, &id, input, |input| async {
             let line = SessionId::parse(&input.id).ok().and_then(|s| c.asks.open_asks_line(&s));
             let id = input.id.clone();
             let answer = c.sessions.prompt(input).await?;
@@ -665,11 +665,11 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     });
     served.handle::<wire::Recall, _, _>(&mut server, |c, input| async move {
         let id = input.id.clone();
-        lookup::on_host::<wire::Recall, _>(&c.joined, &id, input, |input| c.sessions.recall(input)).await
+        lookup::on_host::<wire::Recall, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.recall(input)).await
     });
     served.handle::<wire::Transcript, _, _>(&mut server, |c, input| async move {
         let id = input.id.clone();
-        lookup::on_host::<wire::Transcript, _>(&c.joined, &id, input, |input| std::future::ready(c.sessions.transcript(&input))).await
+        lookup::on_host::<wire::Transcript, _>(&c.joined, &Hand::Person, &id, input, |input| std::future::ready(c.sessions.transcript(&input))).await
     });
     served.handle::<wire::Move, _, _>(&mut server, |c, input| async move { c.sessions.move_to(input).await });
     served.handle::<wire::Await, _, _>(&mut server, |c, input| async move { c.sessions.awaited(input).await });

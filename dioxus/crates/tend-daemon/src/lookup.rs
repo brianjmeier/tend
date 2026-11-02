@@ -176,20 +176,76 @@ impl SessionLookup for Joined {
     }
 }
 
-/// The person's `P` on the session `id` names: on the linked machine that hosts it, else `here`.
+/// `P` on the session `id` names, asked by `by`: on the linked machine that hosts it, else `here`.
 pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, Refusal>>>(
     joined: &Joined,
+    by: &Hand,
     id: &str,
     input: P::Input,
     here: impl FnOnce(P::Input) -> F,
 ) -> Result<P::Output, Refusal> {
-    let Some(link) = joined.host(id) else { return here(input).await };
+    match joined.host(id) {
+        Some(link) => forward::<P>(&link, by, id, input).await,
+        None => here(input).await,
+    }
+}
+
+/// `P` on `link`'s machine, asked by `by`, whom the far end learns only as the person or not.
+async fn forward<P: Procedure>(link: &Link, by: &Hand, id: &str, input: P::Input) -> Result<P::Output, Refusal> {
     let input =
         serde_json::to_value(input).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("{} takes another input: {error}", P::NAME) })?;
-    let output = link.request(&Hand::Person, Request { procedure: P::NAME.to_owned(), input }).await;
+    let output = link.request(by, Request { procedure: P::NAME.to_owned(), input }).await;
     let output = output.map_err(|fault| Refusal { kind: RefusalKind::Machine(fault.clone()), why: fault.to_string() })?;
     serde_json::from_value(output).map_err(|error| Refusal {
         kind: RefusalKind::Unreachable,
         why: format!("{} answered from {id}'s machine in words this one cannot read: {error}", P::NAME),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::sync::{Arc, Mutex};
+
+    use futures::{FutureExt, StreamExt};
+    use futures::stream::BoxStream;
+    use serde_json::{Value, json};
+    use tend_link::{BoxFuture, FakePipe, Frame, Link, Request, Revision, Served};
+    use tend_wire::r#gen::sessions as wire;
+    use tend_wire::r#gen::types::SessionsTranscriptInput;
+    use tend_wire::next::Hand;
+    use tend_world::{MachineId, World};
+
+    /// A far end that keeps the hand each call reached it as.
+    #[derive(Default)]
+    struct Hands(Mutex<Vec<Hand>>);
+
+    impl Served for Hands {
+        fn call(&self, by: Hand, _r: Request) -> BoxFuture<'static, Result<Value, String>> {
+            self.0.lock().unwrap().push(by);
+            futures::future::ready(Ok(json!({}))).boxed()
+        }
+
+        fn frames(&self, _from: Revision) -> BoxStream<'static, Frame> {
+            futures::stream::pending::<Frame>().boxed()
+        }
+    }
+
+    // traces: D10 keep "A forwarded call acts as the machine that sent it, never as the person"
+    #[tokio::test]
+    async fn a_verb_forwarded_for_a_session_reaches_its_host_as_the_callers_hand_never_as_the_person() {
+        let fake = World::fake();
+        let (devbox, home) = (MachineId::parse("devbox").unwrap(), MachineId::parse("home").unwrap());
+        let pipe = FakePipe::default();
+        let hands = Arc::new(Hands::default());
+        tokio::spawn(tend_link::serve(pipe.serve(&devbox), home.clone(), hands.clone()));
+        let link = Link::start(devbox, Arc::new(pipe), fake.world.clone());
+        let input = || SessionsTranscriptInput { id: "s-far".to_owned(), read: None, cursor: None, content_id: None, offset: None };
+
+        let _ = super::forward::<wire::Transcript>(&link, &Hand::Tend, "s-far", input()).await;
+        let _ = super::forward::<wire::Transcript>(&link, &Hand::Person, "s-far", input()).await;
+
+        assert_eq!(*hands.0.lock().unwrap(), vec![Hand::Machine(home.to_string()), Hand::Person], "a forwarded verb did not reach its host as its caller's hand");
+    }
 }
