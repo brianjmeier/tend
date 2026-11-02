@@ -15,12 +15,13 @@ use serde_json::Value;
 use tend_asks::{Asks, OPEN};
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{COLLECT, DELIVER, Mail};
+use tend_files::Desk;
 use tend_sdk::SessionLookup;
 use tend_serve::Snapshot;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
-use tend_wire::next::{AsksUndo, Hand, Refusal, TendiesStart, UndoOf};
+use tend_wire::next::{AsksUndo, Hand, Refusal, SessionsState, TendiesStart, UndoOf};
 use tokio::sync::watch;
 
 use crate::lookup::{ROSTER, listed};
@@ -28,8 +29,10 @@ use crate::sessions::Sessions;
 
 pub(crate) struct Forwarded {
     pub(crate) sessions: Arc<Sessions>,
-    /// D11's sessions here, which another machine lists.
-    pub(crate) here: Arc<dyn SessionLookup>,
+    /// D11's sessions here, which another machine lists and reads.
+    pub(crate) here: Arc<tend_sessions::Sessions>,
+    /// D29, whose desks here another machine's person lists and reads.
+    pub(crate) desk: Arc<Desk>,
     /// D26, which delivers the home mail another machine forwards, once per key.
     pub(crate) mail: Arc<Mail>,
     /// D27, whose open asks here another machine's Home collects.
@@ -43,7 +46,7 @@ impl Served for Forwarded {
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
-        let here = self.here.clone();
+        let (here, desk) = (self.here.clone(), self.desk.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -59,6 +62,13 @@ impl Served for Forwarded {
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { s.prompt(input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
                 wire::Transcript::NAME => run::<wire::Transcript, _>(r.input, |input| async move { s.transcript(&input) }).await,
+                wire::Abort::NAME => run::<wire::Abort, _>(r.input, |input| async move { s.abort(input).await }).await,
+                wire::Delete::NAME => run::<wire::Delete, _>(r.input, |input| async move { s.delete(input).await }).await,
+                wire::Rest::NAME => run::<wire::Rest, _>(r.input, |input| async move { s.rest(input).await }).await,
+                wire::Revive::NAME => run::<wire::Revive, _>(r.input, |input| async move { s.revive(input).await }).await,
+                SessionsState::NAME => run::<SessionsState, _>(r.input, |input| async move { crate::reads::state(&here, &input.session) }).await,
+                wire::FilesList::NAME => run::<wire::FilesList, _>(r.input, |input| async move { crate::reads::tree(&desk, &here, input).await }).await,
+                wire::FilesRead::NAME => run::<wire::FilesRead, _>(r.input, |input| async move { crate::reads::read(&desk, &here, input).await }).await,
                 wire::AnswerAsk::NAME => run::<wire::AnswerAsk, _>(r.input, |input| async move { crate::asks::answer_here(&asks, input, by).await }).await,
                 other => Err(format!("{other} is not a procedure this machine runs for another")),
             }

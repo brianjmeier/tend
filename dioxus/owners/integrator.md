@@ -1808,23 +1808,62 @@ The rest is owed below.
 boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (D26, C9, D10, D16),
 acceptance and the real-process lane.
 
+## Step R2: the binary links the person's machines (2026-11-02)
+
+Five "Owed by R2" items closed: linking two binaries, a linked machine's sessions on Home's
+board, spawning on another machine, the other session verbs of a remote session (most of them),
+and an ended remote session reading `Gone`.
+
+- **The person's machines are a Home setting.** R2 declares `machines.linked` (a `machines`
+  toolset with no tools, as `models.agents` is), a JSON object of machine name to ssh host
+  (`{"devbox": "devbox"}`). Compose reads it, and so does every `stations.configure`: each machine
+  not linked yet is added to D16 over `Parts.reach` (the binary's is P7's ssh, the `ssh` first on
+  the daemon's `PATH`; the tracer's reaches nothing) and D16 `start`s its daemon.
+- **The credential handover (D16, as the cards owed it).** Home draws one `LinkCredential` per
+  start. `Machines::start` runs, over `Pipe::run`, `exec ~/.local/share/<bundle>/current/tend-daemon
+  start` with the credential as a here-document: on its input, never its command line, and never a
+  line the shell runs. The far `start` job starts the daemon apart from ssh (its own process group,
+  output to the install's `daemon.log`), handing it the line on its input
+  (`--link-credential-on-stdin`); that daemon takes over from one serving there (D34), and its
+  `ends` prove lanes with `LinkCredential::handed`. Each lane runs `far_command` (`.local/share/<bundle>/current/tend-daemon link <lane>` from the home folder). Without
+  `--under`, the binary runs on `Install::for_home($HOME)`: on Linux its worktrees are in
+  `~/tend-worktrees`, since D15 refuses a dot-folder root, which `--under ~/.local/share/...`
+  was. D16's provisioned unit drops `--under` for the same reason.
+- **Home's board.** `Joined` keeps, per linked machine, the rows its board frame draws for the
+  sessions its `sessions.roster` lists (so never a session it shows for a machine it links to in
+  turn), each with `machine` set to that machine; R2 hands them to `Sessions::show_far`, and
+  `publish` lists them after the sessions here, in the one garden.
+- **Spawning there.** Lean taken (no card said): a new `next` procedure, `sessions.spawnOn`
+  (`SpawnOn { machine, spawn }`), runs `sessions.spawn` here when the machine is this one and
+  forwards it as the person to a linked one, else `Unknown` with the closest names.
+  `sessions.spawn` stays here-only. The app's New agent shows a Machine pick ("This machine" first,
+  then `machines.links`) only when a machine is linked; `Starts::start` takes `on: Option<&str>`.
+- **The other verbs.** `far.rs` serves `sessions.abort`, `.delete`, `.rest`, `.revive`,
+  `sessions.state`, `sessions.files.list` and `.files.read`; Home wraps each in `lookup::on_host`.
+  `on_host` takes the caller's hand (it hard-coded the person; every caller today is `handle`'s,
+  which only the app's credential reaches). A session a linked machine listed and lists no longer
+  has ended there: `Joined::ended` and `on_host` answer `Gone`.
+- **Two binaries on this Mac.** The real-process lane `link_two_binaries`: Home on a temp install,
+  the far machine a temp home folder whose `.local/share/dev.tend/current` is the build folder,
+  reached by a stand-in `ssh` (drops ssh's options and host, runs the far command from that home).
+  The person adds `devbox` in Home's settings, the link connects, a session spawned there through
+  Home shows on Home's board as `devbox`'s; Home stops, and a daemon started there by hand takes
+  over from the far one, which exits. 0.4 s.
+
 ## Owed by R2
 
-- **A linked machine's sessions on Home's board.** Home's board (`sessions.rs` `publish`) lists
-  only the sessions here, so the app never shows a devbox session, nor its `sessions.state`,
-  `boards.drawn` or landing. `Joined` already follows each linked machine's board frames; Home's
-  board should carry their sessions, each with its machine.
-- **Spawning on another machine.** The app's New agent and `sessions.spawn` start here only: the
-  wire's spawn input names no machine, and nothing at Home forwards a spawn, though the far end
-  serves `sessions.spawn`.
-- **The other session verbs of a remote session.** `sessions.abort`, `.await`, `.delete`, `.rest`,
-  `.revive`, `.move`, `.show`, `sessions.state`, `.landed`, `.holdings`, `sessions.files.list`,
-  `.files.read`, `files.write` and `sessions.revealed` are neither served by `far.rs` nor
-  forwarded; each is one `far.rs` arm and one `lookup::on_host` wrap, worth doing once the board
-  shows remote sessions.
-- **An ended remote session reads `Unknown`, not `Gone`.** `Joined::ended` reads D11 here only.
-- **Linking two binaries.** `main.rs` composes no `machines` (no `Pipe` for the person's machines;
-  P7's ssh-iap is unused), and its far end's link credential is minted per start and learned by no
-  near end, until D16 starts the far daemon over ssh and hands the credential to both ends.
+- **The rest of a remote session's verbs.** `sessions.await`, `.move`, `.show`, `.landed`,
+  `.holdings`, `files.write`, `sessions.revealed` and `boards.drawn` run here only.
+- **Unlinking.** A machine taken out of `machines.linked`, or given another host, keeps its link
+  until Home starts again.
+- **A far machine that restarts.** Home starts the far daemon when it links the machine, so after
+  the devbox reboots its link stays `Down` until Home starts again or the person re-adds it.
+- **Every Home start restarts the far daemon** (a handover, so its sessions are revived), and a
+  second Home linking the same machine takes it over from the first, whose lanes stop proving.
+  D16's provisioned systemd unit, if one runs, is taken over the same way.
+- **The far daemon's environment** is ssh's non-login one: programs and zellij must be on the
+  `PATH` a non-interactive ssh command gets there.
+- **Adding a machine in the app** is the JSON field under "machines" in Settings › Agents; the
+  Machines section lists links but has no Add press.
 - **Freshness.** A devbox session joins Home's roster on the devbox's next board move: mail sent to
   it before that frame lands is refused `Unknown`.

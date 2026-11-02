@@ -362,6 +362,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let forwarded = far::Forwarded {
         sessions: composed.sessions.clone(),
         here: composed.records.clone(),
+        desk: composed.desk.clone(),
         mail: composed.mail.clone(),
         asks: composed.asks.clone(),
         tendies: composed.tendies.clone(),
@@ -749,10 +750,22 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     });
     served.handle::<wire::Move, _, _>(&mut server, |c, input| async move { c.sessions.move_to(input).await });
     served.handle::<wire::Await, _, _>(&mut server, |c, input| async move { c.sessions.awaited(input).await });
-    served.handle::<wire::Abort, _, _>(&mut server, |c, input| async move { c.sessions.abort(input).await });
-    served.handle::<wire::Delete, _, _>(&mut server, |c, input| async move { c.sessions.delete(input).await });
-    served.handle::<wire::Rest, _, _>(&mut server, |c, input| async move { c.sessions.rest(input).await });
-    served.handle::<wire::Revive, _, _>(&mut server, |c, input| async move { c.sessions.revive(input).await });
+    served.handle::<wire::Abort, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Abort, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.abort(input)).await
+    });
+    served.handle::<wire::Delete, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Delete, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.delete(input)).await
+    });
+    served.handle::<wire::Rest, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Rest, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.rest(input)).await
+    });
+    served.handle::<wire::Revive, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::Revive, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.revive(input)).await
+    });
     served.handle::<wire::Show, _, _>(&mut server, |c, input| async move { shown(&c.records, &input.id) });
     served.handle::<SessionsHoldings, _, _>(&mut server, |c, input| async move { holdings(&c.records, &input.session) });
     served.handle::<stations::Configure, _, _>(&mut server, |c, input| async move {
@@ -774,7 +787,10 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
     served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links)) });
     served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });
-    served.handle::<next::SessionsState, _, _>(&mut server, |c, input| async move { reads::state(&c.records, &input.session) });
+    served.handle::<next::SessionsState, _, _>(&mut server, |c, input| async move {
+        let id = input.session.to_string();
+        lookup::on_host::<next::SessionsState, _>(&c.joined, &Hand::Person, &id, input, |input| std::future::ready(reads::state(&c.records, &input.session))).await
+    });
     served.handle::<next::SessionsLanded, _, _>(&mut server, |c, input| async move { reads::landed(&c.records, &c.models, &input.session) });
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { c.gardens.as_ref().map(|gardens| gardens.list()).map_err(Clone::clone) });
@@ -803,8 +819,14 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::BoardsSaveFilter, _, _>(&mut server, |c, input| async move { reads::done(c.boards.save_filter(&input.board, input.filter).await) });
     served.handle::<next::BoardsFilter, _, _>(&mut server, |c, input| async move { Ok(c.boards.filter(&input.board)) });
     served.handle::<next::RefusalsList, _, _>(&mut server, |c, _| async move { Ok(reads::refusals(&c.gate)) });
-    served.handle::<wire::FilesList, _, _>(&mut server, |c, input| async move { reads::tree(&c.desk, &c.records, input).await });
-    served.handle::<wire::FilesRead, _, _>(&mut server, |c, input| async move { reads::read(&c.desk, &c.records, input).await });
+    served.handle::<wire::FilesList, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::FilesList, _>(&c.joined, &Hand::Person, &id, input, |input| reads::tree(&c.desk, &c.records, input)).await
+    });
+    served.handle::<wire::FilesRead, _, _>(&mut server, |c, input| async move {
+        let id = input.id.clone();
+        lookup::on_host::<wire::FilesRead, _>(&c.joined, &Hand::Person, &id, input, |input| reads::read(&c.desk, &c.records, input)).await
+    });
     served.handle::<next::FilesWrite, _, _>(&mut server, |c, input| async move { reads::write(&c.desk, input).await });
     let revealed = served.clone();
     server.handle_as::<wire::Reveal>(move |caller: SessionId, input: SessionsRevealInput| {

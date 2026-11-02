@@ -77,6 +77,8 @@ pub(crate) struct Joined {
     far: Mutex<BTreeMap<MachineId, Roster>>,
     /// The board rows each linked machine drew for those sessions when last read.
     shown: Mutex<BTreeMap<MachineId, Vec<Value>>>,
+    /// The sessions a linked machine listed once and lists no longer: ended there.
+    ended: Mutex<Roster>,
     board: watch::Sender<Vec<Value>>,
     joined: watch::Sender<Arc<Roster>>,
 }
@@ -84,7 +86,7 @@ pub(crate) struct Joined {
 impl Joined {
     pub(crate) fn new(here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
         let joined = watch::Sender::new(here.watch().borrow().clone());
-        Joined { here, links, far: Mutex::default(), shown: Mutex::default(), board: watch::Sender::new(Vec::new()), joined }
+        Joined { here, links, far: Mutex::default(), shown: Mutex::default(), ended: Mutex::default(), board: watch::Sender::new(Vec::new()), joined }
     }
 
     /// Keeps the joined roster for as long as the daemon runs: on each change here, and on each move
@@ -143,7 +145,8 @@ impl Joined {
             })
             .collect();
         lock(&self.shown).insert(machine.clone(), rows_of(machine, board, &entries));
-        lock(&self.far).insert(machine.clone(), Roster { entries });
+        let before = lock(&self.far).insert(machine.clone(), Roster { entries: entries.clone() }).map(|roster| roster.entries).unwrap_or_default();
+        lock(&self.ended).entries.extend(before.into_iter().filter(|was| !entries.iter().any(|is| is.id == was.id)));
         self.publish();
     }
 
@@ -182,6 +185,11 @@ impl Joined {
         self.links.borrow().get(&host).cloned()
     }
 
+    /// Whether `r` names a session a linked machine hosted and has ended.
+    fn ended_there(&self, r: &SessionRef) -> bool {
+        self.here.find(r).is_none() && self.far(r).is_none() && lock(&self.ended).find(r).is_some()
+    }
+
     fn far(&self, r: &SessionRef) -> Option<RosterEntry> {
         lock(&self.far).values().find_map(|roster| roster.find(r).cloned())
     }
@@ -199,7 +207,7 @@ impl SessionLookup for Joined {
     }
 
     fn ended(&self, r: &SessionRef) -> bool {
-        self.here.ended(r)
+        self.here.ended(r) || self.ended_there(r)
     }
 
     fn get(&self, id: &SessionId) -> Option<RosterEntry> {
@@ -217,6 +225,7 @@ pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, R
 ) -> Result<P::Output, Refusal> {
     match joined.host(id) {
         Some(link) => forward::<P>(&link, by, &format!("{id}'s machine"), input).await,
+        None if joined.ended_there(&SessionRef::new(id)) => Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") }),
         None => here(input).await,
     }
 }

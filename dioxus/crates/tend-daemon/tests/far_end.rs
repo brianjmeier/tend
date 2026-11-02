@@ -15,10 +15,11 @@ use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::{
     ConversationGlanceStatus, NoInput, SessionsPromptInput as PromptInput, SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput,
-    SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput, StationsConfigureInput,
+    SessionsAbortInput, SessionsFilesListInput, SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput, StationsConfigureInput,
 };
 use tend_wire::r#gen::{sessions as wire, stations};
-use tend_wire::next::{Hand, MachineFault, MachineReason, MachinesLinks, SessionsSpawnOn, SpawnOn};
+use tend_client::ClientError;
+use tend_wire::next::{Hand, MachineFault, MachineReason, MachinesLinks, SessionId, SessionOf, SessionsSpawnOn, SessionsState, SpawnOn};
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 
 struct Reached {
@@ -249,6 +250,28 @@ async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {
     let refused = h.reached.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": here.id }))).await;
     assert!(refused.is_err(), "the spawn naming home started on the devbox");
     assert!(nowhere.is_err_and(|error| error.to_string().contains("laptop")), "a spawn on a machine Home does not link was not refused naming it");
+}
+
+// traces: D16 test "other session verbs on a linked machine's session run on that machine"
+#[tokio::test]
+async fn the_person_reads_and_ends_a_devbox_session_through_home_and_it_then_reads_gone() {
+    let h = home().await;
+    let on = SpawnOn { machine: "devbox".to_owned(), spawn: serde_json::from_value(spawn("far")).unwrap() };
+    let id = h.person.call::<SessionsSpawnOn>(&on).await.unwrap().id;
+    let of = SessionOf { session: SessionId::parse(&id).unwrap() };
+
+    eventually(async || h.person.call::<SessionsState>(&of).await.ok()).await;
+    let files = h.person.call::<wire::FilesList>(&SessionsFilesListInput { id: id.clone(), path: String::new() }).await;
+    h.person.call::<wire::Delete>(&SessionsAbortInput { id: id.clone() }).await.unwrap();
+    let gone = eventually(async || match h.person.call::<SessionsState>(&of).await {
+        Err(ClientError::Refused { code, .. }) if code.as_deref() == Some("gone") => Some(()),
+        _ => None,
+    });
+
+    assert!(format!("{files:?}").contains("works in no worktree, so it has no desk"), "Home did not ask the devbox for its session's desk: {files:?}");
+    gone.await;
+    let there = h.reached.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": id }))).await;
+    assert!(there.is_err(), "the person's end through Home did not end the devbox session");
 }
 
 /// Waits, yielding, until `read` answers; what it answered.
