@@ -187,6 +187,22 @@ impl Rule for UpkeepRule {
     }
 }
 
+/// The scarf Upkeep's keeper wears: the agent holding Home's `keeper` role, to which Upkeep's filed
+/// reports and every machine's failing Tendies are handed. It reaches sessions and the person
+/// through Tend's mail and asks.
+pub fn keeper() -> Scarf {
+    Scarf {
+        id: ScarfId::from_static("keeper"),
+        code_only: false,
+        tools: ["messages.mail", "messages.ask", "messages.withdraw"].into_iter().map(tend_sdk::ToolId::from_static).collect(),
+        rules: Vec::new(),
+        skills: Vec::new(),
+        settings: Vec::new(),
+        secrets: Vec::new(),
+        template: TemplateId::from_static("agent"),
+    }
+}
+
 pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("upkeep"),

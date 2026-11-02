@@ -54,3 +54,13 @@ fn a_tick_over_an_empty_root_ends_every_run_at_once_and_files_nothing() {
     let record = garden.record();
     assert!(record.hand_offs.is_empty() && record.mails.is_empty(), "{record:?}");
 }
+
+// traces: S19 test "The keeper is an agent's scarf"
+#[test]
+fn the_keeper_is_an_agents_scarf_that_mails_and_asks_through_tend() {
+    let keeper = scarf_upkeep::keeper();
+
+    assert_eq!((keeper.id.as_str(), keeper.code_only), ("keeper", false));
+    let picks: Vec<&str> = keeper.tools.iter().map(|tool| tool.as_str()).collect();
+    assert_eq!(picks, ["messages.mail", "messages.ask", "messages.withdraw"]);
+}

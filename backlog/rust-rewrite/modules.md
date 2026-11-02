@@ -2428,16 +2428,18 @@ pub fn scarf() -> Scarf;   // agent scarf; picks verdicts, messages
 
 #### S19 `upkeep` · scarf · M · wave 1
 
-Upkeep as an ordinary garden's scarves: the keeper, the report watcher that files only live errors, landed fixes known installed. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
+Upkeep as an ordinary garden's scarves: the keeper (an agent's, holding Home's `keeper` role), the report watcher that files only live errors, landed fixes known installed. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
 
 ```rust
 pub fn scarf() -> Scarf;
+pub fn keeper() -> Scarf;   // the agent holding Home's `keeper` role
 ```
 
 - `scarves/upkeep` · depends on C5
 - Owner: K13 · reviewed by K11
 - Adapters and fakes: Fake garden; fixture reports.
 - Ports: `stations/upkeep/station.ts:652` · rows dec-upkeep
+- Test: The keeper is an agent's scarf (`keeper()`), the one Home's `keeper` role is held in: it mails and asks through Tend's messages tools.
 - Must not migrate: KI-D: a health run past the grace
 
 #### S20 `home` · scarf · S · wave 2
