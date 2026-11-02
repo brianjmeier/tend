@@ -472,6 +472,34 @@ async fn opening_stops_at_a_standing_garden_that_does_not_read_and_leaves_it() {
 }
 
 #[tokio::test]
+async fn gardens_saved_with_a_flag_for_end_met_and_words_for_no_end_read_and_home_opens_over_them() {
+    let bench = Bench::new().await;
+    let saved = |id: &str, end: &str, met: bool| serde_json::json!({ "garden": { "id": id, "name": id, "goal": "Keeps working", "endCondition": end, "endMet": met, "scarves": [] }, "roles": {} });
+    plant(&bench, "gardens/home", saved("home", "It never ends", false)).await;
+    plant(&bench, "gardens/errands", saved("errands", "It never ends", false)).await;
+    plant(&bench, "gardens/docs", saved("docs", "search shipped", false)).await;
+    plant(&bench, "gardens/odd", saved("odd", "search shipped", true)).await;
+
+    let opened = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), Vec::new(), BTreeMap::new()).await;
+
+    assert!(opened.is_ok(), "{:?}", opened.err());
+    let read = |id: &str| {
+        let garden = shown(&bench, &garden(id));
+        (garden.end_condition, garden.end_met)
+    };
+    assert_eq!(read("home"), (None, None));
+    assert_eq!(read("errands"), (None, None));
+    assert_eq!(read("docs"), (Some("search shipped".to_owned()), None));
+    assert_eq!(read("odd"), (Some("search shipped".to_owned()), None));
+    let written = stored(&bench, "gardens/home").unwrap();
+    assert_eq!(
+        (&written["garden"]["endCondition"], &written["garden"]["endMet"]),
+        (&serde_json::Value::Null, &serde_json::Value::Null),
+        "Home was not kept in today's shape"
+    );
+}
+
+#[tokio::test]
 async fn a_garden_kept_before_end_conditions_still_reads() {
     let bench = Bench::new().await;
     let old = serde_json::json!({ "garden": { "id": "old", "name": "Old", "goal": "Keeps working", "scarves": [] }, "roles": {} });
