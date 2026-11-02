@@ -1030,3 +1030,37 @@ whose head branch is named like a member's base is neither below nor above anyth
 a fork; when it moves no Builder is told, while PR 2 moving still tells PR 3's). No card line.
 Gates (whole workspace): fmt, clippy, test (3003 passed, 0 failed, 12 ignored), boundaries, leaks,
 scarf-diff and edge-tests origin/main, traceability S6 T3. All pass.
+
+## Step 4: K8's D32 landed, with D11's `stopped_from`; nothing wired into R2 (2026-11-01, on origin/main 5e433c5d7)
+
+**Landed.** K8 at 9e0e391ee, rebased onto origin/main c5543e1eb, then onto 5e433c5d7 (C2's typed
+queued answer) when main moved before the push, with no conflicts either time; every gate below ran
+again on the second base. The rebase linearised K8's merge of `rust/w4/K8-edge-K7`. The four
+reviewer commits were already ancestors of K8's head, so they landed through the rebase and none was
+cherry-picked: K6's edges e562dc959 as 406a16eed and ledger 0a36cb993 as 2fc8a3a54, K7's edges
+d77383a19 as 87227e2bf and ledger be02a1ab9 as 149142b3a. The later edges from K6 (2762e746d, as
+c3d8883a7) and K7 (bc1269084, as 29381fd68) landed the same way. K8's fix
+round touches D11 (K7's): `stopped_from` on the record and on `SessionView`, for K7 to confirm.
+
+**Not wired.** R2's card hands D34 D32's `Parts`, but R2 composes neither D11 nor D34 yet: D11's
+R2 wiring is still parked (`rust/w2/K7-land-2-r2-d11-wip`) behind step 2's two contract requests
+(D15's `Root` refuses C9's `.tmpXXXX` install folders; `tools_follow_a_move` names no owner for
+`sessions.move`), and `Phases` is composed over D11, D5 and D26. C9's `WIRED` is unchanged, so
+`handover_mid_turn` still waits on D32 and D34, and `revive_and_move_through_delivery` on D32 and
+D11. D24's code Tendies are not revived (K8's open item: D24 keeps no record over the writer).
+
+**Gates (whole workspace).** fmt; clippy -D warnings (`--workspace --all-targets`, and tend-app
+`--features desktop` over lib, bins and tests); test (3032 passed, 0 failed, 12 ignored, all named
+manual lanes); boundaries, leaks, scarf-diff origin/main and edge-tests origin/main. All pass.
+`traceability D32 D34 D1 D7 D11` passes, and the workspace run has no orphans and no strays.
+Acceptance (C9) on R2: 11 scenarios pass; `tracer` is armed and the rest wait on unwired modules.
+Mutants: D32 and D34 are size M; the one size-L crate touched is D11's tend-sessions, and `cargo
+mutants --in-diff` over it (tested by tend-sessions and tend-boot) finds 6: 2 caught, 4 unviable,
+none missed.
+
+**Open.**
+- R2 owes D11, D34 and D32's `Phases` (`hosting_ready`, `compose`, `serve`, `release`) together,
+  once the step-2 contract requests are settled.
+- D32's card lists D24 and D26 as dependencies; D32 needs neither at build time (K8's note).
+- A handed-off session is still never marked `StoppedByDaemon`, so mail meeting one before its
+  relaunch is refused `Unreachable` (needs D11 to return a revive to `stopped_from`; K7 offered it).
