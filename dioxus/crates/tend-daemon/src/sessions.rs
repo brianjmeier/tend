@@ -94,6 +94,7 @@ impl Sessions {
             board,
         });
         tokio::spawn(follow(Arc::downgrade(&sessions), events));
+        tokio::spawn(clear_work(Arc::downgrade(&sessions), sessions.records.watch()));
         sessions
     }
 
@@ -481,6 +482,26 @@ async fn follow(sessions: Weak<Sessions>, mut events: futures::stream::BoxStream
     }
 }
 
+/// Removes each folder of its own a session worked in once D11's roster no longer holds it, at
+/// each roster change and once at the start for the sessions that ended while the daemon was down.
+async fn clear_work(sessions: Weak<Sessions>, mut roster: watch::Receiver<Arc<tend_sdk::Roster>>) {
+    loop {
+        let Some(sessions) = sessions.upgrade() else { return };
+        let live: BTreeSet<String> = roster.borrow_and_update().entries.iter().map(|entry| entry.id.to_string()).collect();
+        for folder in sessions.world.files.list(&sessions.work).await.unwrap_or_default() {
+            if folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| !live.contains(name))
+                && let Err(error) = sessions.world.files.remove(&folder).await
+            {
+                tracing::warn!(folder = %folder.display(), %error, "an ended session's own folder stayed");
+            }
+        }
+        drop(sessions);
+        if roster.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 /// What a session was told: the brief D11 keeps for it, refused as `Cx::told` refuses, and the
 /// person's lines in its conversation here, as D5 reads them.
 impl Words for Sessions {
@@ -664,6 +685,30 @@ mod tests {
         let launched = program.launches();
         assert_eq!(launched.iter().map(|plan| plan.cwd.clone()).collect::<Vec<_>>(), [one, two].map(|id| PathBuf::from("/tend/work").join(id.as_str())));
         assert!(launched.iter().all(|plan| !plan.folder.starts_with(&plan.cwd) && !plan.cwd.starts_with(&plan.folder)), "{launched:?}");
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_takes_its_own_folder_with_it_and_a_resting_one_keeps_it() {
+        let (sessions, _) = spawning().await;
+        let (gone, rests) = (spawned(&sessions, on("builder", None)).await, spawned(&sessions, on("builder", None)).await);
+        let folder = |id: &SessionId| PathBuf::from("/tend/work").join(id.as_str());
+        let there = |id: SessionId| {
+            let files = sessions.world.files.clone();
+            async move { matches!(files.kind(&folder(&id)).await, Ok(tend_world::FileKind::Folder)) }
+        };
+        assert!(there(gone.clone()).await && there(rests.clone()).await, "a spawn made no folder of its own");
+
+        sessions.rest(SessionsRestInput { id: rests.to_string() }).await.unwrap();
+        assert!(matches!(sessions.end(&person(), &gone, "done".to_owned()).await, Answer::Done(_)));
+        for _ in 0..100 {
+            if !there(gone.clone()).await {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+
+        assert!(!there(gone).await, "an ended session's folder stayed");
+        assert!(there(rests).await, "a resting session lost its folder");
     }
 
     #[tokio::test]

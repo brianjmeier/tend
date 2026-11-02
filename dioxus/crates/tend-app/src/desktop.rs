@@ -8,6 +8,13 @@ pub mod shell;
 #[cfg(feature = "desktop")]
 pub use root::{App, BUILD, Shell};
 
+/// Whether the self-check's read of the page shows `words` among the turns and more
+/// `answers` (agent turns) than the `before` counted at Send: the person's own row is never the answer.
+pub fn answered(rendered: &serde_json::Value, words: &str, before: u64) -> bool {
+    let said = rendered["said"].as_array().is_some_and(|turns| turns.iter().any(|turn| turn.as_str().is_some_and(|text| text.contains(words))));
+    said && rendered["answers"].as_u64().is_some_and(|agent| agent > before)
+}
+
 /// R1's root: the first window of the saved layout, its boards filled from the daemon of this
 /// build, under every root context the catalog's entries read.
 #[cfg(feature = "desktop")]
@@ -23,6 +30,7 @@ mod root {
     use tend_wire::stream::BuildId;
     use tend_world::{Install, World};
 
+    use super::answered;
     use super::daemon::{DaemonLine, connect};
     use super::live::{self, Desk, Link};
     use super::shell::{Arrivals, come_forward};
@@ -61,7 +69,7 @@ mod root {
       regions: document.querySelectorAll('[data-region]').length,
       faces: document.querySelectorAll('[data-view="face"]').length,
       unreached: document.querySelector('[data-daemon-line]')?.textContent ?? null,
-      turns: document.querySelectorAll('[data-turn]').length,
+      answers: document.querySelectorAll('[data-turn="agent"]').length,
       said: [...document.querySelectorAll('[data-turn]')].map((turn) => turn.textContent),
     };
     "#;
@@ -225,12 +233,11 @@ mod root {
 
     /// Waits up to `within` for a board with an agent on it, counts what the page rendered, prints it
     /// and exits: 0 only when it drew a board and, with `say`, the person's typed words among the
-    /// turns after Send in the board `--session` opened.
+    /// turns after Send in the board `--session` opened and an agent turn answering them.
     async fn self_check(within: Option<Duration>, say: Option<String>, data: Signal<Data>) {
         let Some(within) = within else { return };
-        let said = |rendered: &serde_json::Value, words: &str| {
-            rendered["said"].as_array().is_some_and(|turns| turns.iter().any(|turn| turn.as_str().is_some_and(|text| text.contains(words))))
-        };
+        let agent_turns = || async { document::eval(RENDERED).join::<serde_json::Value>().await.ok().and_then(|r| r["answers"].as_u64()).unwrap_or(0) };
+        let mut before = 0;
         let ready = async {
             while data.peek().agents.is_empty() {
                 tokio::time::sleep(SELF_CHECK_EVERY).await;
@@ -241,8 +248,9 @@ mod root {
                     tokio::time::sleep(SELF_CHECK_EVERY).await;
                 }
                 tokio::time::sleep(SELF_CHECK_EVERY).await;
+                before = agent_turns().await;
                 let _ = document::eval(SEND).join::<bool>().await;
-                while !document::eval(RENDERED).join::<serde_json::Value>().await.is_ok_and(|rendered| said(&rendered, words)) {
+                while !document::eval(RENDERED).join::<serde_json::Value>().await.is_ok_and(|rendered| answered(&rendered, words, before)) {
                     tokio::time::sleep(SELF_CHECK_EVERY).await;
                 }
             }
@@ -251,7 +259,7 @@ mod root {
         tokio::time::sleep(SELF_CHECK_EVERY).await;
         let rendered = document::eval(RENDERED).join::<serde_json::Value>().await;
         let count = |key: &str| rendered.as_ref().ok().and_then(|r| r[key].as_u64()).unwrap_or(0);
-        let shown = say.as_deref().is_none_or(|words| rendered.as_ref().is_ok_and(|r| said(r, words)));
+        let shown = say.as_deref().is_none_or(|words| rendered.as_ref().is_ok_and(|r| answered(r, words, before)));
         let passed = count("boards") > 0 && !data.peek().agents.is_empty() && shown;
         match &rendered {
             Ok(rendered) => println!("SELF-CHECK {rendered}"),

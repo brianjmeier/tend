@@ -262,3 +262,13 @@ async fn a_daemon_launchd_will_not_start_shows_n1s_words() {
     assert!(matches!(refused, Unreached::Down(_)), "{refused:?}");
     assert!(line(&refused.to_string()).words().starts_with("launchd refused the daemon:"), "{refused}");
 }
+
+#[test]
+fn the_self_check_passes_said_words_only_once_an_agent_turn_came_after_the_send() {
+    use tend_app::desktop::answered;
+    let echoed = serde_json::json!({ "answers": 1, "said": ["earlier answer", "hello"] });
+    assert!(!answered(&echoed, "hello", 1), "the person's own row is not an answer");
+    let replied = serde_json::json!({ "answers": 2, "said": ["earlier answer", "hello", "hi back"] });
+    assert!(answered(&replied, "hello", 1));
+    assert!(!answered(&replied, "goodbye", 1), "an answer to other words does not count");
+}

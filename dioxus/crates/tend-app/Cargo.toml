@@ -48,7 +48,3 @@ tend-serve.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 toml.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-
-[[example]]
-name = "seed"
-required-features = ["desktop"]

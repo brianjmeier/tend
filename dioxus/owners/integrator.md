@@ -1603,8 +1603,9 @@ The app finds the daemon of its own build already serving at `$U/daemon.sock`, s
 launchd (a missing daemon is started through launchd as `dev.tend.test`, its plist in
 `~/Library/LaunchAgents`). Start an agent from the top bar's "＋ New agent". Self-check without a
 window driver: `"$BIN/tend-app" --under "$U" --session <id> --say "hello" --self-check 40` opens that
-agent's board, types and sends, and prints `SELF-CHECK {...}`, exiting 0 when a board drew and the
-words came back as a turn. Stop the daemon with Ctrl-C (it lets go of its writer and credential).
+agent's board, types and sends, and prints `SELF-CHECK {...}`, exiting 0 when a board drew, the
+words came back as a turn and the agent answered them: `answers` counts the agent's turns, and
+`said` lists every turn's words. Stop the daemon with Ctrl-C (it lets go of its writer and credential).
 
 A browser cannot reach the daemon: tend-client speaks over a unix socket and the web build is
 wasm, so `dx serve --platform web` (from `crates/tend-app`) draws C8's fixture
