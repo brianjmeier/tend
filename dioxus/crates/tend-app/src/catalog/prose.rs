@@ -44,7 +44,23 @@ fn draw<'a>(node: &'a AstNode<'a>) -> Element {
         NodeValue::BlockQuote => rsx! { blockquote { {inner()} } },
         NodeValue::CodeBlock(code) => {
             let language = code.info.split_whitespace().next().map(str::to_owned);
-            rsx! { pre { "data-language": language, "{code.literal}" } }
+            // The code reaches the script as a JSON string literal, never as script of its own.
+            let copy = format!("navigator.clipboard.writeText({});", serde_json::Value::from(code.literal.as_str()));
+            rsx! {
+                div { "data-code": "",
+                    pre { "data-language": language, "{code.literal}" }
+                    button {
+                        r#type: "button",
+                        "data-copy": "",
+                        aria_label: "Copy the code",
+                        title: "Copy the code",
+                        onclick: move |_| {
+                            document::eval(&copy);
+                        },
+                        "⧉"
+                    }
+                }
+            }
         }
         NodeValue::HtmlBlock(html) => rsx! { pre { "data-html": "", "{html.literal}" } },
         NodeValue::ThematicBreak => rsx! { hr {} },

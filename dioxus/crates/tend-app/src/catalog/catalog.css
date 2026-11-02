@@ -100,6 +100,25 @@
   font-size: var(--text-meta);
 }
 
+[data-view="prose"] [data-code] {
+  position: relative;
+}
+
+[data-view="prose"] [data-copy] {
+  position: absolute;
+  top: calc(var(--spacing) * 1);
+  right: calc(var(--spacing) * 1);
+  border: none;
+  border-radius: var(--radius-press);
+  background: var(--color-paper);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+[data-view="prose"] [data-copy]:hover {
+  color: var(--color-ink);
+}
+
 [data-view="prose"] pre[data-html] {
   white-space: pre-wrap;
   background: none;

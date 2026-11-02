@@ -91,6 +91,16 @@ fn prose_renders_its_markdown_into_the_elements_the_kits_preview_draws() {
     assert!(page.tagged("thead").len() == 1 && page.tagged("tbody").len() == 1);
 }
 
+#[test]
+fn a_code_block_in_prose_carries_a_copy_press_and_inline_code_none() {
+    let page = show(prose("Run `cargo test`:\n\n```sh\ncargo test -p tend-app\n```"));
+
+    let presses = page.with("data-copy");
+    assert_eq!(presses.len(), 1, "one press, for the block only");
+    assert_eq!(presses[0].attr("aria-label"), Some("Copy the code"));
+    assert_eq!(page.tagged("pre")[0].words(), "cargo test -p tend-app");
+}
+
 // traces: A3 keep "raw HTML shows as text"
 #[test]
 fn raw_html_in_prose_shows_as_text_and_never_becomes_markup() {

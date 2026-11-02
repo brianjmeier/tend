@@ -39,6 +39,8 @@ pub const PROBE_WAIT: Duration = Duration::from_secs(10);
 /// How long the control lane may be quiet before the link probes it.
 const PING_AFTER: Duration = Duration::from_secs(60);
 const REDIAL: [u64; 6] = [1, 2, 4, 8, 16, 30];
+/// A call line this long or longer goes on the bulk lane.
+const BULK_AT: usize = 256 * 1024;
 /// How many finished answers the far end keeps for calls sent again.
 const KEPT: usize = 4096;
 
@@ -226,6 +228,13 @@ impl Link {
         let id = self.w.ids.mint().as_str().to_owned();
         let call = line(&ToFar::Call { id: id.clone(), procedure: procedure.clone(), input, person: *by == Hand::Person });
         let fault = |reason| MachineFault { id: self.machine.as_str().to_owned(), procedure, reason, waited: self.w.clock.now().since(started) };
+        if call.len() >= BULK_AT {
+            let ended = select(self.over_bulk(&id, call).boxed(), self.w.timers.sleep_until(started + DEADLINE)).await;
+            return match ended {
+                Either::Left((answered, _)) => answered.map_err(fault),
+                Either::Right(((), _)) => Err(MachineFault { waited: DEADLINE, ..fault(MachineReason::Deadline) }),
+            };
+        }
         let (answer, answered) = oneshot::channel();
         if self.asks.unbounded_send(Ask::Call { id: id.clone(), line: call, answer }).is_err() {
             return Err(fault(MachineReason::Unreachable));
@@ -242,6 +251,24 @@ impl Link {
                 Err(MachineFault { waited: DEADLINE, ..fault(MachineReason::Deadline) })
             }
         }
+    }
+
+    /// Sends one call whose body is large on a bulk channel of its own, so it never queues in front
+    /// of the control lane's calls, and answers what the far end answers on it.
+    /// shortcut: a bulk call is not sent again across a reconnect; a dropped channel answers `Unreachable`.
+    async fn over_bulk(&self, id: &str, call: Bytes) -> Result<Value, MachineReason> {
+        let Channel { incoming, mut outgoing } = self.pipe.open(&self.machine, Lane::Bulk).await?;
+        outgoing.send(call).await?;
+        let mut lines = Lines::default();
+        let mut heard = incoming.flat_map(|bytes| stream::iter(lines.push::<FromFar>(&bytes)));
+        while let Some(message) = heard.next().await {
+            match message {
+                FromFar::Answer { id: answered, output } if answered == id => return Ok(output),
+                FromFar::Refused { id: answered, why } if answered == id => return Err(MachineReason::Refused { why }),
+                _ => {}
+            }
+        }
+        Err(MachineReason::Unreachable)
     }
 
     /// Every frame past `from`, across reconnects: each redial asks from the last frame delivered.
@@ -472,9 +499,8 @@ pub async fn serve(ends: FarEnds, from: MachineId, served: Arc<dyn Served>) {
         let (from, served, calls) = (from.clone(), served.clone(), calls.clone());
         async move {
             match lane {
-                Lane::Control => control(channel, from, served, calls).await,
+                Lane::Control | Lane::Bulk => control(channel, from, served, calls).await,
                 Lane::Streams => frames(channel, served).await,
-                Lane::Bulk => {}
             }
         }
     })

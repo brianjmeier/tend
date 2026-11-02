@@ -158,6 +158,22 @@ fn ask(procedure: &str, input: Value) -> Request {
     Request { procedure: procedure.to_owned(), input }
 }
 
+// traces: D10 keep "A request whose body is 256 KB or more travels on the bulk lane"
+#[tokio::test]
+async fn a_request_of_256_kb_or_more_travels_on_the_bulk_lane_and_a_smaller_one_on_control() {
+    let b = Bench::up().await;
+    let big = json!({ "words": "x".repeat(256 * 1024) });
+
+    let small = b.link.request(&Hand::Tend, ask("echo", json!({ "words": "hello" }))).await;
+    let answered = b.link.request(&Hand::Tend, ask("echo", big.clone())).await;
+    let refused = b.link.request(&Hand::Tend, ask("refuse", json!({ "pad": "x".repeat(256 * 1024) }))).await;
+
+    assert_eq!((small, answered), (Ok(json!({ "words": "hello" })), Ok(big)));
+    assert!(matches!(refused, Err(ref fault) if fault.reason == MachineReason::Refused { why: "no such session".to_owned() }), "{refused:?}");
+    let bulk = b.pipe.opened(&devbox()).iter().filter(|lane| **lane == Lane::Bulk).count();
+    assert_eq!((bulk, b.controls()), (2, 1), "each big body opened the bulk lane and the control lane stayed one");
+}
+
 #[tokio::test]
 async fn a_request_goes_to_the_machine_and_comes_back_with_its_answer() {
     let b = Bench::up().await;
