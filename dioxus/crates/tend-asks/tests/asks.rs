@@ -377,16 +377,16 @@ async fn another_session_closes_a_stale_ask_with_who_and_why_and_its_asker_hears
     let other = d.session("s-other").await;
     raised(&d.asks, d.ask("ask-1", Asker::Session(asker.clone())));
 
-    let closed = d.asks.close(&ask_id("ask-1"), "the PR it was about merged".to_owned(), None, &Hand::Session(other));
+    let closed = d.asks.close(&ask_id("ask-1"), "the work it was about landed".to_owned(), None, &Hand::Session(other));
     settle().await;
     let answered = d.answer("ask-1", "Files", Hand::Person).await;
 
     assert!(matches!(closed, Answer::Done(_)), "{closed:?}");
     assert_eq!(d.open_here(), Vec::<AskId>::new(), "a closed ask is open no more");
-    assert_eq!(d.handed("was closed by s-other-sign (s-other): the PR it was about merged"), 1, "its asker hears who closed it and why, once");
+    assert_eq!(d.handed("was closed by s-other-sign (s-other): the work it was about landed"), 1, "its asker hears who closed it and why, once");
     assert_eq!(d.said_by("was closed by"), ["s-other"], "the closer's words reach the asker as the closer's, never in Tend's voice");
     assert_eq!(kind(&answered), Some(&RefusalKind::Gone));
-    assert!(why(&answered).contains("closed by s-other") && why(&answered).contains("the PR it was about merged"), "{answered:?}");
+    assert!(why(&answered).contains("closed by s-other") && why(&answered).contains("the work it was about landed"), "{answered:?}");
 }
 
 #[tokio::test]
