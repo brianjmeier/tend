@@ -17,6 +17,7 @@ pub fn scarf() -> Scarf {
             ToolId::from_static("overseer.raise_expired"),
             ToolId::from_static("messages.mail"),
             ToolId::from_static("messages.ask"),
+            ToolId::from_static("messages.withdraw"),
         ],
         rules: Vec::new(),
         skills: Vec::new(),

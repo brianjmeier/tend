@@ -172,7 +172,7 @@ fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declare
     let declared: Vec<&str> = scarf.settings.iter().map(|setting| setting.id.as_str()).collect();
     assert_eq!(declared, ["builder.repository"], "the Builder declares a setting besides the repository its worktrees check out");
     assert!(scarf.secrets.is_empty());
-    for tool in ["database", "releaseDatabase", "tunnel", "closeTunnel", "push", "pr.report_fix", "messages.mail", "messages.ask"] {
+    for tool in ["database", "releaseDatabase", "tunnel", "closeTunnel", "push", "pr.report_fix", "messages.mail", "messages.ask", "messages.withdraw"] {
         assert!(picked.contains(&tool), "{tool}");
     }
     assert!(!scarf.code_only);

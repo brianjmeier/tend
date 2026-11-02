@@ -5,7 +5,7 @@
 use tend_sdk::wire::{Skill, SkillName, TemplateId};
 use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
-const TOOLS: [ToolId; 14] = [
+const TOOLS: [ToolId; 15] = [
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
@@ -20,6 +20,7 @@ const TOOLS: [ToolId; 14] = [
     ToolId::from_static("push"),
     ToolId::from_static("messages.mail"),
     ToolId::from_static("messages.ask"),
+    ToolId::from_static("messages.withdraw"),
 ];
 
 const FIXING: &str = "---

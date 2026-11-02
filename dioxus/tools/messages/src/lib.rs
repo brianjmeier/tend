@@ -13,11 +13,17 @@ use tend_sdk::{Answer, Ask, AskId, Asker, BoxFuture, Cx, Refusal, RefusalKind, S
 
 const MAIL: ToolId = ToolId::from_static("messages.mail");
 const ASK: ToolId = ToolId::from_static("messages.ask");
+const WITHDRAW: ToolId = ToolId::from_static("messages.withdraw");
 /// How long an agent's ask stays due before Home shows it as late.
 const ANSWER_WITHIN: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn toolset() -> Toolset {
-    Toolset { id: ToolsetId::from_static("messages"), tools: vec![Arc::new(MailTool), Arc::new(AskTool)], settings: Vec::new(), secrets: Vec::new() }
+    Toolset {
+        id: ToolsetId::from_static("messages"),
+        tools: vec![Arc::new(MailTool), Arc::new(AskTool), Arc::new(WithdrawTool)],
+        settings: Vec::new(),
+        secrets: Vec::new(),
+    }
 }
 
 fn invalid(why: impl Into<String>) -> Refusal {
@@ -105,6 +111,40 @@ impl Tool for AskTool {
         Box::pin(async move {
             match ask_of(cx, input) {
                 Ok(ask) => cx.ask(ask).await,
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WithdrawInput {
+    ask: AskId,
+    why: String,
+}
+
+struct WithdrawTool;
+
+impl Tool for WithdrawTool {
+    fn id(&self) -> ToolId {
+        WITHDRAW
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "properties": { "ask": { "type": "string" }, "why": { "type": "string" } },
+            "required": ["ask", "why"],
+            "additionalProperties": false,
+            "description": "Closes an ask of yours that no longer needs the person, such as one they answered in chat, saying why.",
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            match decode::<WithdrawInput>(input) {
+                Ok(WithdrawInput { ask, why }) => cx.withdraw(&ask, why).await,
                 Err(refusal) => Answer::Refused(refusal),
             }
         })

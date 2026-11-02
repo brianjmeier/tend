@@ -83,7 +83,19 @@ fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_and_an_agents_mes
 
     assert_eq!(
         picked,
-        vec!["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_judgment", "tickets.file", "messages.mail", "messages.ask"]
+        vec![
+            "pr.find",
+            "pr.view",
+            "pr.diff",
+            "pr.logs",
+            "pr.owes",
+            "pr.gates",
+            "pr.report_judgment",
+            "tickets.file",
+            "messages.mail",
+            "messages.ask",
+            "messages.withdraw"
+        ]
     );
 }
 

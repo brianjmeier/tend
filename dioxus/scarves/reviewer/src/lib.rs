@@ -5,7 +5,7 @@
 use tend_sdk::wire::TemplateId;
 use tend_sdk::{Scarf, ScarfId, ToolId};
 
-const TOOLS: [ToolId; 8] = [
+const TOOLS: [ToolId; 9] = [
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
@@ -14,6 +14,7 @@ const TOOLS: [ToolId; 8] = [
     ToolId::from_static("pr.report_review"),
     ToolId::from_static("messages.mail"),
     ToolId::from_static("messages.ask"),
+    ToolId::from_static("messages.withdraw"),
 ];
 
 pub fn scarf() -> Scarf {

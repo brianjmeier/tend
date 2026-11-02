@@ -7,7 +7,8 @@ use tend_sdk::wire::Wait;
 use tend_sdk::{Answer, Asker, Condition, Cx, GardenId, Hand, MachineId, RefusalKind, RosterEntry, ScarfId, SessionId, ToolId, Waits, WorkState};
 
 fn garden() -> Garden {
-    let garden = Garden::new(vec![tool_messages::toolset()], vec![fixture::scarf("builder", &["messages.mail", "messages.ask"], Vec::new())]);
+    let garden =
+        Garden::new(vec![tool_messages::toolset()], vec![fixture::scarf("builder", &["messages.mail", "messages.ask", "messages.withdraw"], Vec::new())]);
     garden.roster().put(RosterEntry {
         id: SessionId::from_static("s-receiver"),
         callsign: "receiver".to_owned(),
@@ -67,4 +68,18 @@ fn an_agents_ask_is_its_own_and_waits_on_the_person() {
     assert_eq!(raised[0].wait, Wait::Blocks);
     assert!(raised[0].answer_by > raised[0].raised_at, "the ask is due as it is raised");
     assert!(matches!(&asked, Answer::Queued(Condition { on: Waits::Ask(id), .. }) if *id == raised[0].id), "{asked:?}");
+}
+
+#[test]
+fn an_agent_withdraws_its_own_ask_saying_why_and_a_withdrawal_with_no_reason_is_refused() {
+    let garden = garden();
+    let question = json!({ "question": "Should refunds go out nightly?", "options": [] });
+    call(&sender(&garden), "messages.ask", json!({ "context": "refunds", "questions": [question], "wait": "blocks" }));
+    let ask = garden.record().asks[0].id.to_string();
+
+    let unsaid = call(&sender(&garden), "messages.withdraw", json!({ "ask": ask }));
+    let withdrawn = call(&sender(&garden), "messages.withdraw", json!({ "ask": ask, "why": "the person said nightly in chat" }));
+
+    assert_eq!(refused_as(&unsaid), Some(&RefusalKind::Invalid), "{unsaid:?}");
+    assert!(matches!(withdrawn, Answer::Done(_)), "{withdrawn:?}");
 }
