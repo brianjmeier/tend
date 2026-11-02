@@ -42,7 +42,7 @@ const reviewerOn = (id: string, caller: string | null, alive = true): Standing =
 type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
 const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
 
-const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean } = {}) => {
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean; unjudged?: boolean } = {}) => {
 	const mailed: { id: string; to?: "user"; body: string }[] = [];
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
@@ -77,8 +77,8 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } }, ...(store.ahead === true ? { memory: { ahead: async ({ session }: { session: string }) => { aheads.push(session); } } } : {}) };
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
-	const review = (caller: string, subject?: string) => reviewer.review(tend, board, callOf(caller, subject), "delta", null, new AbortController().signal);
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); }, unjudged: store.unjudged === true ? (reason) => ({ unjudged: true, reason }) : null });
+	const review = (caller: string, subject?: string, signal = new AbortController().signal) => reviewer.review(tend, board, callOf(caller, subject), "delta", null, signal);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
 	let turns = 0;
@@ -412,6 +412,46 @@ describe("a check's wait", () => {
 	});
 });
 
+describe("a check the reviewer could not judge, on a Tend that understands unjudged", () => {
+	test("a check stopped by its signal settles as unjudged", async () => {
+		const { review } = world({}, { unjudged: true });
+		const stop = new AbortController();
+		const pending = review(A, undefined, stop.signal);
+		await settle();
+		stop.abort();
+		expect(await pending).toEqual({ unjudged: true, reason: "Safety was stopped before it judged this call." });
+	});
+
+	test("a reviewer that does not answer in time settles the check as unjudged", async () => {
+		const { advance, review } = world({}, { unjudged: true });
+		const pending = review(A);
+		await settle();
+		advance(1_000);
+		expect(await pending).toEqual({ unjudged: true, reason: "The Safety reviewer did not answer within 1 seconds." });
+	});
+
+	test("a reviewer whose turn crashed settles its held check as unjudged", async () => {
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50, unjudged: true });
+		const first = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		const held = made.review(A);
+		await settle();
+		made.fail("reviewer-1");
+		await made.reconcile();
+		expect(await held).toEqual({ unjudged: true, reason: "The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why." });
+	});
+
+	test("a real deny stays a deny", async () => {
+		const { review, answer } = world({}, { unjudged: true });
+		const pending = review(A);
+		await settle();
+		answer("reviewer-1", "chk-1", false, "No pushes to main.");
+		expect(await pending).toEqual({ allow: false, reason: "No pushes to main." });
+	});
+});
+
 describe("a reviewer that cannot run", () => {
 	const UNAVAILABLE = "The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.";
 
@@ -670,7 +710,7 @@ describe("Brian's standing words", () => {
 
 	test("a check still reaches the reviewer when they cannot be read", async () => {
 		const made = world({}, {});
-		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
 		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, new AbortController().signal);
 		await settle();
 		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
@@ -682,7 +722,7 @@ describe("Brian's standing words", () => {
 	const staleAfter = (failures: number) => {
 		let reads = 0;
 		const made = world({}, {});
-		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", unjudged: null, clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
 			reads += 1;
 			if (reads <= failures) throw Object.assign(new Error("The conversation timeline changed; refresh this view"), { code: "stale-content" });
 			return "STANDING: yes, request him and Alan";

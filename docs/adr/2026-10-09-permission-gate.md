@@ -241,3 +241,19 @@ agents heard that the review was backed up, and their calls stayed
   other check. The replacement starts before the old reviewer is archived.
 - The gate's patience and its "backed up" words stay as they are, for a
   reviewer that is itself slow.
+
+## Amendment 2026-11-02: a call the checker never judged is not a denial
+
+During devbox reboots on 2 Nov, Safety was stopped mid-judgement and answered
+`{ allow: false, reason: "Safety was stopped before it judged this call." }`:
+the agent heard `PERMISSION_DENIED … Do not retry` for a call nobody judged.
+
+- **A checker may answer `{ unjudged: true, reason }`** when it could not judge
+  the call (stopped, restarting, timed out). The gate journals it as
+  unavailable, never counts it as a refusal, and tells the agent
+  `PERMISSION_CHECKER_UNAVAILABLE` with "Make the same call again", never "do
+  not retry". `{ allow: false }` stays a real deny.
+- **A checker that comes back while the call still waits is asked once more.**
+  When an unjudged answer arrives and the checker station's activation is gone,
+  the gate watches for a new activation until the call's wait ends; a new one
+  is asked once and its verdict is used. A second unjudged answer stands.

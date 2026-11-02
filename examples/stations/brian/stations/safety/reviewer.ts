@@ -46,6 +46,10 @@ export type ReviewerOptions = {
 	outageAlertMs: number;
 	onFresh: (caller: string) => void;
 	report: (line: string) => void;
+	/** Builds `{ unjudged: true, reason }` on a Tend whose gate understands it;
+	 *  null on one that does not, where a stopped check is denied and a timed
+	 *  out or crashed one fails, as before. */
+	unjudged: ((reason: string) => CallVerdict) | null;
 };
 
 type Assigned = { id: string; reviews: number; briefed: boolean };
@@ -58,7 +62,9 @@ const isReviewerOnBoard = (session: Standing): boolean => (session.refs ?? []).s
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const cannotRun = (why: string): Error => new Error(`The Safety reviewer could not run: ${why}`);
 const NO_VERDICT = "The Safety reviewer could not deliver a verdict.";
-export const STOPPED_VERDICT: CallVerdict = { allow: false, reason: "Safety was stopped before it judged this call." };
+const STOPPED_REASON = "Safety was stopped before it judged this call.";
+export const STOPPED_VERDICT: CallVerdict = { allow: false, reason: STOPPED_REASON };
+export const stoppedVerdict = (unjudged: ((reason: string) => CallVerdict) | null): CallVerdict => unjudged?.(STOPPED_REASON) ?? STOPPED_VERDICT;
 const readyIdOf = (caller: string): string => `ready-${caller}`;
 const FAILED_TURN = "its last turn ended in an error";
 const UNSAID = `${FAILED_TURN}, and neither its turn end nor its transcript said why.`;
@@ -112,6 +118,11 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const replaced = new Map<string, string>();
 	const alarmed = new Set<string>();
 	const shown = new Map<string, string>();
+	const stopped = stoppedVerdict(options.unjudged);
+	const notJudged = (check: Pick<HeldCheck, "resolve" | "reject">, error: Error): void => {
+		if (options.unjudged === null) check.reject(error);
+		else check.resolve(options.unjudged(error.message));
+	};
 	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, probeEveryMs: options.restartWaitMostMs, report: options.report });
 
 	const aheadOf = (tend: ReviewerTend): Ahead => {
@@ -171,7 +182,8 @@ export const createReviewer = (options: ReviewerOptions) => {
 			if (!owns) continue;
 			pending.delete(checkId);
 			check.cancel();
-			check.reject(failure.error);
+			if (failure.refusal?.lasting === true) check.reject(failure.error);
+			else notJudged(check, failure.error);
 		}
 		if (heard.has(id)) restarts.delete(caller);
 		else {
@@ -409,7 +421,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, signal: AbortSignal): Promise<CallVerdict> => {
 			const { sessions } = tend;
 			await reconcile(tend, onBoard);
-			if (signal.aborted) return STOPPED_VERDICT;
+			if (signal.aborted) return stopped;
 			const restart = waitingToRestart(call.sessionId);
 			if (restart !== null) throw new Error(restart.failure.error.message);
 			const down = outage.standing();
@@ -422,7 +434,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const answer = new Promise<CallVerdict>((resolve, reject) => {
 				const timer = options.clock.setTimeout(() => {
 					pending.delete(checkId);
-					reject(new Error(`The Safety reviewer did not answer within ${String(options.deadlineMs / 1000)} seconds.`));
+					notJudged({ resolve, reject }, new Error(`The Safety reviewer did not answer within ${String(options.deadlineMs / 1000)} seconds.`));
 				}, options.deadlineMs);
 				pending.set(checkId, { resolve, reject, cancel: () => options.clock.clearTimeout(timer), caller: call.sessionId, reviewer: null, words });
 			});
@@ -431,7 +443,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				if (waiting === undefined) return;
 				pending.delete(checkId);
 				waiting.cancel();
-				waiting.resolve(STOPPED_VERDICT);
+				waiting.resolve(stopped);
 			};
 			signal.addEventListener("abort", stop, { once: true });
 			const unhooked = answer.finally(() => signal.removeEventListener("abort", stop));

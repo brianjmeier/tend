@@ -58,6 +58,7 @@ const world = (files: { people?: string } = {}) => {
 		held: new Map(),
 		transcripts: new Map(),
 		checkerHooks: ["check", "gated"],
+		callVerdictShapes: ["allow", "unjudged"],
 		stationModelsKeys: [],
 		subscriptionProviders: [],
 		report: () => {},
@@ -118,7 +119,7 @@ describe("Brian's word given in another session", () => {
 		expect(await asked).toMatchObject({ said: true, quote: BRIAN, session: "sandy-bear (sess-d6f9f3d6-248a)" });
 		await made.asAgent(made.reviewerOf(LEAD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Brian decided auto-merge in his organizer chat." });
 		const verdict = await press.verdict;
-		expect(verdict.allow).toBe(true);
+		expect("allow" in verdict && verdict.allow).toBe(true);
 		expect(verdict.reason).toContain(`"${BRIAN}"`);
 		expect(verdict.reason).toContain("sandy-bear (sess-d6f9f3d6-248a)");
 	});
@@ -138,7 +139,7 @@ describe("Brian's word given in another session", () => {
 		expect(await asked).toMatchObject({ said: false, session: "sandy-bear (sess-d6f9f3d6-248a)" });
 		await made.asAgent(made.reviewerOf(LEAD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "The organizer said Brian decided." });
 		const verdict = await press.verdict;
-		expect(verdict.allow).toBe(false);
+		expect("allow" in verdict && verdict.allow).toBe(false);
 		expect(verdict.reason).toContain("sandy-bear (sess-d6f9f3d6-248a)");
 	});
 
@@ -337,7 +338,7 @@ describe("Brian's word given in another session", () => {
 		expect(answer.reason).toContain("Allow only if his quoted words, read whole, ask for a goal this exact call directly serves");
 		await made.asAgent(made.reviewerOf(HERALD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "The trigger serves Brian's order." });
 		const verdict = await edit.verdict;
-		expect(verdict.allow).toBe(true);
+		expect("allow" in verdict && verdict.allow).toBe(true);
 		expect(verdict.reason).toContain("serves Brian's order in sandy-bear (sess-d6f9f3d6-248a)");
 	});
 
@@ -420,7 +421,7 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 		const reviewer = made.reviewerOf(GILDED.sessionId);
 		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false });
 		const verdict = await check.verdict;
-		expect(verdict.allow).toBe(true);
+		expect("allow" in verdict && verdict.allow).toBe(true);
 		expect(wordsSourceOf(verdict.reason)).toBeNull();
 	});
 

@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
+  CALL_VERDICT_SHAPES,
   CHECKER_HOOKS,
   STATION_AGENTS_KEYS,
   STATION_MODELS_KEYS,
@@ -959,6 +960,13 @@ describe("defineStation", () => {
     expect(() => defineStation({ ...minimalConfig(), checker: {
       check: () => ({ allow: true, reason: "Local." }), key: 1,
     } } as never)).toThrow('checker does not know the key "key"')
+  })
+
+  test("a checker may answer that it could not judge a call, and says so through CALL_VERDICT_SHAPES", () => {
+    expect(CALL_VERDICT_SHAPES).toContain("unjudged")
+    expect(() => defineStation({ ...minimalConfig(), checker: {
+      check: () => ({ unjudged: true, reason: "Stopped before it judged this call." }),
+    } })).not.toThrow()
   })
 
   test("a checker may hear the sessions it judges, and says so through CHECKER_HOOKS", () => {

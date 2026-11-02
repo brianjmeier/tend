@@ -60,7 +60,17 @@ export type GatedSession = {
  *  to know whether the daemon calls `gated`. */
 export const CHECKER_HOOKS = ["check", "gated"] as const
 
-export type CallVerdict = { readonly allow: true; readonly reason: string } | { readonly allow: false; readonly reason: string }
+/** The answers a checker may give on this Tend: a station reads it to know
+ *  whether the gate understands `{ unjudged: true, reason }`. */
+export const CALL_VERDICT_SHAPES = ["allow", "unjudged"] as const
+
+/** A checker's answer. `unjudged`: the checker couldn't judge this call
+ *  (stopped, restarting, timed out); the gate treats it as unavailable, not
+ *  as a denial, and tells the agent it may make the same call again. */
+export type CallVerdict =
+  | { readonly allow: true; readonly reason: string }
+  | { readonly allow: false; readonly reason: string }
+  | { readonly unjudged: true; readonly reason: string }
 
 export type CheckRequest = {
   readonly call: GatedCall

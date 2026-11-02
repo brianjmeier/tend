@@ -10,7 +10,7 @@ import { wordsOf } from "./lib/lead";
 import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { PassStopped, passSteps } from "./lib/pass-step";
-import { createReviewer, REVIEWER_REF, STOPPED_VERDICT, type HeldChecks } from "./reviewer";
+import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks } from "./reviewer";
 import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
@@ -43,7 +43,7 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
 export const SAFETY_MODELS = {
 	maxInputPerMillion: 0.5,
@@ -175,6 +175,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return { overridden: `Brian overrode working hours in ${confirmed.callsign}: "${confirmed.quote}"` };
 	};
 	const cursors = new Map<string, string | null>();
+	// Cast so this still type-checks against an installed daemon whose CallVerdict predates `unjudged`.
+	const unjudged = seams.callVerdictShapes.includes("unjudged") ? (reason: string) => ({ unjudged: true, reason }) as unknown as CallVerdict : null;
+	const STOPPED = stoppedVerdict(unjudged);
 	const reviewer = createReviewer({
 		stationId: SAFETY_STATION,
 		preamble: () => reviewerPreamble(SAFETY_STATION, policy),
@@ -191,6 +194,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		outageAlertMs: settings.outageAlertMs,
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: seams.report,
+		unjudged,
 	});
 	const brianSaid = createBrianSaid({ stationId: SAFETY_STATION, clock: seams.clock, newId: seams.newId, waitMs: BRIAN_SAID_WAIT_MS, maxPages: BRIAN_SAID_MAX_PAGES, transcripts: seams.transcripts, reviewer });
 
@@ -255,10 +259,10 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const carriesPolicy = (call: GatedCall): boolean => call.kind === "tend" && call.policy !== null;
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
-		if (ctx.signal.aborted) return STOPPED_VERDICT;
+		if (ctx.signal.aborted) return STOPPED;
 		try { return await passSteps(ctx.signal)("permissions.judge", checked(tend, request, ctx)); }
 		catch (error) {
-			if (error instanceof PassStopped) return STOPPED_VERDICT;
+			if (error instanceof PassStopped) return STOPPED;
 			throw error;
 		}
 	};
@@ -271,7 +275,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };
 		const verdict = await judged(tend, request, ctx);
-		if (verdict.allow && pushes.targets.length > 0) await logPush(call.sessionId, pushes.targets);
+		if ("allow" in verdict && verdict.allow && pushes.targets.length > 0) await logPush(call.sessionId, pushes.targets);
 		return verdict;
 	};
 
@@ -282,7 +286,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const offHours = await offHoursSlack(tend, call, ctx);
 		if ("refused" in offHours) return offHours.refused;
 		const verdict = await ruled(tend, request, ctx);
-		return offHours.overridden !== null && verdict.allow ? { allow: true, reason: `${verdict.reason} ${offHours.overridden}` } : verdict;
+		return offHours.overridden !== null && "allow" in verdict && verdict.allow ? { allow: true, reason: `${verdict.reason} ${offHours.overridden}` } : verdict;
 	};
 
 	const ruled = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {

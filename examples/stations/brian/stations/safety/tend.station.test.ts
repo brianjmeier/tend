@@ -32,7 +32,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"]) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"], subscriptionProviders: readonly string[] = ["openai-codex"], callVerdictShapes: readonly string[] = ["allow", "unjudged"]) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -55,6 +55,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		held,
 		transcripts: new Map(),
 		checkerHooks,
+		callVerdictShapes,
 		stationModelsKeys,
 		subscriptionProviders,
 		report: (line) => { reported.push(line); },
@@ -476,7 +477,7 @@ describe("a lead's call", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		advance(REVIEW_GIVE_UP_MS - 1);
 		advance(1);
-		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
+		expect(await pending).toEqual({ unjudged: true, reason: "The Safety reviewer did not answer within 1800 seconds." });
 		await expect(answer("chk-1", false, "Too late.")).rejects.toThrow("No check chk-1 is waiting for a verdict.");
 	});
 
@@ -497,7 +498,7 @@ describe("a lead's call", () => {
 		const pending = Promise.resolve(station.checker!.check(stuck, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		advance(REVIEW_GIVE_UP_MS);
-		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
+		expect(await pending).toEqual({ unjudged: true, reason: "The Safety reviewer did not answer within 1800 seconds." });
 	});
 
 	test("a reviewer whose turn failed is noticed by the station's pass: its check is refused at once, it is deleted, and the next start waits", async () => {
@@ -508,7 +509,7 @@ describe("a lead's call", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		const failed: StationProps = { ...ctx, sessions: [{ id: "reviewer-1", callsign: "safe-owl", identityRevision: 0, asks: [], machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF, reviewsRef("worker-1")], conversation: { program: "pi", status: "failed", revision: 3, epoch: 0, pendingRequests: 0, asks: { open: 0, waiting: 0 } } }] };
 		await station.loop!.run(watched, failed);
-		await expect(pending).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.");
+		expect(await pending).toEqual({ unjudged: true, reason: "The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why." });
 		expect(deleted).toEqual(["reviewer-1"]);
 		await expect(Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, failed))).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.");
 		expect(spawned).toHaveLength(1);
@@ -521,7 +522,7 @@ describe("a lead's call", () => {
 
 describe("a judge stops when told", () => {
 	const leadCall = callOf({ sessionId: "lead-1", door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
-	const STOPPED = { allow: false, reason: "Safety was stopped before it judged this call." };
+	const STOPPED = { unjudged: true, reason: "Safety was stopped before it judged this call." } as const;
 	const within100ms = <A>(work: Promise<A>): Promise<A | "hung"> => Promise.race([work, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 100))]);
 
 	test("a judge waiting on a reviewer that never answers returns as stopped within 100 ms, and a late verdict finds nothing waiting", async () => {
@@ -545,7 +546,18 @@ describe("a judge stops when told", () => {
 		expect(await within100ms(pending)).toEqual(STOPPED);
 	});
 
-	test("a judge asked after its stop is refused as stopped and starts no reviewer", async () => {
+	test("on a Tend whose gate predates unjudged, a stopped judge is refused as before and a reviewer that never answers fails the check", async () => {
+		const { station, tend, ctx, advance } = world({ [RULES]: PI_FILE }, new Map(), undefined, undefined, undefined, []);
+		const stop = new AbortController();
+		stop.abort();
+		expect(await station.checker!.check(tend, { call: leadCall, transcript: async () => ({ items: [] }) as never }, { ...ctx, signal: stop.signal })).toEqual({ allow: false, reason: "Safety was stopped before it judged this call." });
+		const pending = Promise.resolve(station.checker!.check(tend, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		advance(REVIEW_GIVE_UP_MS);
+		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 1800 seconds.");
+	});
+
+	test("a judge asked after its stop settles as unjudged and starts no reviewer", async () => {
 		const { station, tend, ctx, spawned } = world({ [RULES]: PI_FILE });
 		const stop = new AbortController();
 		stop.abort();

@@ -41,7 +41,7 @@ const callOf = (subject: string, over: Partial<GatedCall> = {}): GatedCall => ({
 
 const forSession = (subject: string): GatedCall => callOf(subject, { via: { kind: "on-behalf", stationId: "workers" } })
 
-const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object } = {}) => {
+const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object | undefined } = {}) => {
   const { clock, advance } = manualClock()
   const asked: GatedCall[] = []
   const stopped: string[] = []
@@ -167,7 +167,7 @@ describe("a checker that cannot answer", () => {
 
   test("an answer that is neither verdict shape is unavailable", async () => {
     const { gate } = world({ check: async () => ({ allow: "yes" }) })
-    expect(await gate.judge(callOf("one"), null)).toMatchObject({ verdict: "unavailable", reason: "The checker answered neither { allow: true, reason } nor { allow: false, reason }." })
+    expect(await gate.judge(callOf("one"), null)).toMatchObject({ verdict: "unavailable", reason: "The checker answered neither { allow: true, reason }, { allow: false, reason } nor { unjudged: true, reason }." })
   })
 
   test("a checker that fails after its patience ran out is told as unavailable", async () => {
@@ -182,6 +182,84 @@ describe("a checker that cannot answer", () => {
     await settle()
     expect(told).toEqual([{ sessionId: "worker-1", text: expect.stringMatching(/^PERMISSION_CHECKER_UNAVAILABLE\nCall: Bash one\nDiagnostics: The Safety reviewer could not be asked: spawn refused/) }])
     expect(gate.checks({})).toMatchObject([{ verdict: "unavailable" }])
+  })
+})
+
+describe("a checker that could not judge the call", () => {
+  const unjudged = async () => ({ unjudged: true, reason: "Safety was stopped before it judged this call." })
+
+  test("is answered unavailable and retryable: no denial, no do-not-retry, and no refusal counted", async () => {
+    const generation = {}
+    const { gate, stopped } = world({ checkerGeneration: () => generation, check: unjudged })
+    for (const subject of ["one", "two", "three", "four"]) {
+      const answer = await gate.judge(callOf(subject), null)
+      expect(answer).toMatchObject({ verdict: "unavailable", reason: "Safety was stopped before it judged this call." })
+      expect(answer.verdict === "unavailable" && answer.text).toBe(
+        `PERMISSION_CHECKER_UNAVAILABLE\nCall: Bash ${subject}\nDiagnostics: Safety was stopped before it judged this call.\n\nThe checker did not judge this call, so it did not run. This is not a refusal and does not count as one. Make the same call again.`,
+      )
+    }
+    expect(stopped).toEqual([])
+    expect(gate.checks({}).map((entry) => entry.verdict)).toEqual(["unavailable", "unavailable", "unavailable", "unavailable"])
+    const { gate: after } = world({ check: refusing })
+    const denied = await after.judge(callOf("five"), null)
+    expect(denied.verdict === "refused" && denied.text).toContain("Note: refusal 1 this turn. Do not retry this call")
+  })
+
+  test("is asked once more when the checker comes back while the call still waits, and its real verdict is used", async () => {
+    let generation: object | undefined = {}
+    const answers: unknown[] = [{ unjudged: true, reason: "Safety was stopped before it judged this call." }, { allow: false, reason: "No pushes to main." }]
+    const { gate, asked, advance, settle } = world({ checkerGeneration: () => generation, check: async () => {
+      const answer = answers.shift()
+      if (asked.length === 1) generation = undefined
+      return answer
+    } })
+    const pending = gate.judge(callOf("git push origin main"), null)
+    await settle()
+    advance(2_000)
+    await settle()
+    expect(asked).toHaveLength(1)
+    generation = {}
+    advance(1_000)
+    await settle()
+    const answer = await pending
+    expect(asked).toHaveLength(2)
+    expect(answer.verdict === "refused" && answer.text).toStartWith("PERMISSION_DENIED\nCall: Bash git push origin main\nReason: No pushes to main.")
+  })
+
+  test("is asked at most once more: a second unjudged answer is unavailable and retryable", async () => {
+    let generation = {}
+    const { gate, asked, advance, settle } = world({ checkerGeneration: () => generation, check: async () => {
+      generation = {}
+      return { unjudged: true, reason: "Safety was stopped before it judged this call." }
+    } })
+    const pending = gate.judge(callOf("one"), null)
+    await settle()
+    advance(1_000)
+    await settle()
+    advance(1_000)
+    await settle()
+    expect(await pending).toMatchObject({ verdict: "unavailable", reason: "Safety was stopped before it judged this call." })
+    expect(asked).toHaveLength(2)
+  })
+
+  test("a checker that does not come back within the wait leaves the call unjudged, never refused", async () => {
+    let generation: object | undefined = {}
+    const { gate, asked, told, advance, settle } = world({ checkerGeneration: () => generation, check: async () => {
+      generation = undefined
+      return unjudged()
+    } })
+    const pending = gate.judge(callOf("one"), null)
+    await settle()
+    for (let second = 0; second < 50; second++) {
+      advance(1_000)
+      await settle()
+    }
+    expect(asked).toHaveLength(1)
+    expect(await pending).toMatchObject({ verdict: "pending" })
+    const unjudgedTold = told.filter((message) => message.text.startsWith("PERMISSION_CHECKER_UNAVAILABLE"))
+    expect(unjudgedTold).toHaveLength(1)
+    expect(unjudgedTold[0]!.text).toEndWith("Make the same call again.")
+    expect(gate.checks({}).map((entry) => entry.verdict)).toEqual(["unavailable"])
   })
 })
 

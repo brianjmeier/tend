@@ -10,7 +10,8 @@ const JOURNAL_SIZE = 500
 const MAX_SUBJECT_LENGTH = 500
 const MAX_REASON_LENGTH = 2_000
 const STILL_DECIDING = "The checker has not answered yet."
-const MALFORMED = "The checker answered neither { allow: true, reason } nor { allow: false, reason }."
+const MALFORMED = "The checker answered neither { allow: true, reason }, { allow: false, reason } nor { unjudged: true, reason }."
+const RETURN_POLL_MS = 1_000
 const REPEATED = "This exact call was already refused this turn."
 const ALLOWED_ONCE = "The person allowed this call once."
 
@@ -49,7 +50,7 @@ export type CallGateOptions = {
 
 type Turn = { refused: string[]; labels: string[] }
 type Pass = { readonly reason: string; readonly by: CheckDecider; readonly until: number }
-type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string }
+type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string; readonly retryable: boolean }
 type Deciding = { turn: Turn; waiter: ((decision: Decision) => void) | null }
 type Grounds = { readonly policy: string; readonly checker: object | undefined; readonly epoch: object }
 type Standing = { readonly policy: string; readonly checker: object | undefined; readonly reasons: Map<string, string> }
@@ -59,11 +60,14 @@ const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cw
   JSON.stringify([call.door, call.tool, call.subject, call.input ?? null, call.cwd, call.policy, call.via])
 const labelOf = (call: Pick<GatedCall, "tool" | "subject">): string => `${call.tool} ${clamp(call.subject, MAX_SUBJECT_LENGTH)}`
 
-const verdictOf = (answer: unknown): { allow: boolean; reason: string } | null => {
+const verdictOf = (answer: unknown): Decision | null => {
   if (answer === null || typeof answer !== "object" || Array.isArray(answer)) return null
-  const { allow, reason } = answer as { allow?: unknown; reason?: unknown }
-  if (typeof allow !== "boolean" || typeof reason !== "string" || reason.trim() === "") return null
-  return { allow, reason: clamp(reason.trim(), MAX_REASON_LENGTH) }
+  const { allow, unjudged, reason } = answer as { allow?: unknown; unjudged?: unknown; reason?: unknown }
+  if (typeof reason !== "string" || reason.trim() === "") return null
+  const clamped = clamp(reason.trim(), MAX_REASON_LENGTH)
+  if (unjudged === true && allow === undefined) return { kind: "unavailable", reason: clamped, retryable: true }
+  if (typeof allow !== "boolean" || unjudged !== undefined) return null
+  return { kind: "verdict", allow, reason: clamped }
 }
 
 const refusalFooter = (count: number, permissions: AgentPermissions): string =>
@@ -87,17 +91,16 @@ const backedUpText = (call: GatedCall): string =>
 const HEARD_LATE = "The checker answered after your call stopped waiting; the call did not run. "
 const EARLIER_TURN = "It was made in an earlier turn, so it does not count toward this turn's refusals. Do not retry this call or variants to route around the decision."
 
-const decisionOf = (answer: unknown): Decision => {
-  const verdict = verdictOf(answer)
-  return verdict === null ? { kind: "unavailable", reason: MALFORMED } : { kind: "verdict", ...verdict }
-}
+const decisionOf = (answer: unknown): Decision => verdictOf(answer) ?? { kind: "unavailable", reason: MALFORMED, retryable: false }
 
-const unavailableText = (call: GatedCall, reason: string): string => [
+const unavailableText = (call: GatedCall, reason: string, retryable: boolean): string => [
   "PERMISSION_CHECKER_UNAVAILABLE",
   `Call: ${labelOf(call)}`,
   `Diagnostics: ${reason}`,
   "",
-  "This is not a decision about the call: the checker could not answer, so the call was refused. It does not count as a refusal. Tell the person the checker is down instead of retrying variants of this call.",
+  retryable
+    ? "The checker did not judge this call, so it did not run. This is not a refusal and does not count as one. Make the same call again."
+    : "This is not a decision about the call: the checker could not answer, so the call was refused. It does not count as a refusal. Tell the person the checker is down instead of retrying variants of this call.",
 ].join("\n")
 
 export const createCallGate = (options: CallGateOptions): CallGate => {
@@ -190,9 +193,9 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${heard === "late" ? HEARD_LATE : ""}${refusalFooter(count, permissions)}` }
   }
 
-  const unavailable = (call: GatedCall, reason: string): GateAnswer => {
+  const unavailable = (call: GatedCall, reason: string, retryable: boolean): GateAnswer => {
     record(call, "unavailable", reason, "checker")
-    return { verdict: "unavailable", reason, text: unavailableText(call, reason) }
+    return { verdict: "unavailable", reason, text: unavailableText(call, reason, retryable) }
   }
 
   const passOf = (sessionId: string): Map<string, Pass> => {
@@ -211,7 +214,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     const checker = permissions.checker
     if (decision.kind === "unavailable") {
       record(call, "unavailable", decision.reason, "checker")
-      await tellAgent(checker, call, unavailableText(call, decision.reason))
+      await tellAgent(checker, call, unavailableText(call, decision.reason, decision.retryable))
       return
     }
     if (!decision.allow) {
@@ -239,10 +242,26 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       tellAgent(permissions.checker, call, backedUpText(call))
         .catch((error: unknown) => { options.report("[tend] a permission check whose review is backed up could not be told:", error) })
     })
-    Promise.resolve()
+    const asked = (): Promise<Decision> => Promise.resolve()
       .then(() => options.check(permissions.checker, call))
       .then(decisionOf)
-      .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
+      .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH), retryable: false }))
+    const checkerBack = async (gone: object | undefined): Promise<boolean> => {
+      while (deciding.waiter !== null) {
+        const now = options.checkerGeneration(permissions.checker)
+        if (now !== undefined && now !== gone) return true
+        if (now !== undefined) return false
+        await new Promise<void>((resume) => { options.clock.setTimeout(resume, RETURN_POLL_MS) })
+      }
+      return false
+    }
+    const decided = async (): Promise<Decision> => {
+      const generation = options.checkerGeneration(permissions.checker)
+      const first = await asked()
+      if (first.kind !== "unavailable" || !first.retryable) return first
+      return await checkerBack(generation) ? asked() : first
+    }
+    decided()
       .then(async (decision) => {
         backedUp.release()
         const held = decidings.get(call.sessionId)
@@ -303,7 +322,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     if (turn.refused.includes(key)) return refuse(call, key, permissions, REPEATED, "repeat", "waiting", turn)
     const decision = await heardWithin(decidingOf(call, key, permissions, turn), until - options.clock.now(), stop)
     if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call) }
-    if (decision.kind === "unavailable") return unavailable(call, decision.reason)
+    if (decision.kind === "unavailable") return unavailable(call, decision.reason, decision.retryable)
     if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting", turn)
     record(call, "allowed", decision.reason, "checker")
     if (grounds !== null) keepStanding(call, grounds, decision.reason)
@@ -317,7 +336,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     },
     judge: (call, stop) => {
       const permissions = options.permissions()
-      if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker."))
+      if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker.", false))
       const until = options.clock.now() + CHECK_DEADLINE_MS
       if (call.via !== null) {
         const grounds = groundsOf(call.sessionId, permissions)
