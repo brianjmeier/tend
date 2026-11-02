@@ -113,7 +113,8 @@ fn garden() -> (Garden, SessionId) {
     let builder = fixture::scarf("builder", &["pr.view", "pr.logs", "pr.reply", "pr.progress", "pr.report_fix", "push"], Vec::new());
     let reviewer = fixture::scarf("reviewer", &["pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_review"], Vec::new());
     let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
-    let garden = Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules"], Vec::new())]);
+    let garden =
+        Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place", "pr.merge_rules", "pr.edit"], Vec::new())]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
     garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     let fixer = garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
@@ -200,6 +201,23 @@ fn a_stalled_builder_is_aborted_then_its_fix_is_handed_again() {
     let hand_offs = garden.record().hand_offs;
     assert_eq!(hand_offs.len(), 3, "the retry hands the fix again, a daemon stop climbs nothing: {hand_offs:?}");
     assert_eq!((&hand_offs[2].to, &hand_offs[2].work.brief), (&BUILDER, &hand_offs[1].work.brief));
+}
+
+// traces: S6 test "A stalled Builder's climb ends once its PR's head moves, so a later stall starts at the first rung again"
+#[test]
+fn a_stall_climb_ends_once_the_fix_pushes_a_new_head() {
+    let (garden, fixer) = garden();
+    let conflicting = |version| Pr { mergeable: "CONFLICTING", ci: "SUCCESS", version, ..red(7) };
+    let stalled = || Event::SessionChanged { session: fixer.clone(), state: WorkState::Stalled { silent_for: Duration::from_secs(30 * 60) } };
+    github_shows(&garden, &[Some(conflicting(1))]);
+    tick(&garden);
+    emit(&garden, stalled());
+
+    github_shows(&garden, &[Some(conflicting(2))]);
+    tick(&garden);
+    emit(&garden, stalled());
+
+    assert_eq!(handed(&garden).len(), 2, "the push ended the climb, so the stall after it aborts again rather than retrying: {:?}", handed(&garden));
 }
 
 // traces: S6 not "Leases"
@@ -367,12 +385,11 @@ fn a_forks_branch_never_joins_a_stack_so_no_builder_is_told_to_restack_onto_it()
     assert_eq!(mails, vec![format!("PR o/r#2 moved to {}: rebase o/r#3 onto it.", head(2, 2))], "a fork's PR 1 moved, and no Builder was told");
 }
 
-/// GitHub answers T3's keep of `pr`'s merge rules: its facts, `mutations` writes, its body as
-/// `body`, the banner's edit and the status post.
+/// GitHub answers T3's keep of `pr`'s merge rules, which judges from the facts the tick read:
+/// `mutations` writes, its body as `body`, the banner's edit and the status post.
 fn github_keeps(garden: &Garden, pr: &Pr, mutations: usize, body: &str) {
     let http = &garden.world().http;
     let rest = format!("https://api.github.com/repos/o/r/pulls/{}", pr.n);
-    http.respond(Method::Post, GRAPHQL, Ok(detail(pr)));
     for _ in 0..mutations {
         http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": {} }))));
     }
@@ -419,4 +436,20 @@ fn a_landable_pr_waits_on_its_merge_rules_and_lands_once_the_person_clears_them(
     tick(&garden);
 
     assert_eq!(merges(&garden), 1, "the rules are gone and Tend readied its draft, so it lands");
+}
+
+// traces: S6 test "A PR the person drafted stays unmerged once it is ready and green again, until their own Merge press"
+#[test]
+fn a_pr_the_person_drafted_is_not_landed_when_it_is_ready_again() {
+    let (garden, _) = garden();
+    let person = garden.wear_as(&ScarfId::from_static("home"), Hand::Person).unwrap();
+    let at = pr::PrRef { repo: "o/r".to_owned(), number: 7 };
+    garden.world().http.respond(Method::Post, GRAPHQL, Ok(detail(&landable(7))));
+    garden.world().http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": {} }))));
+    block_on(pr::edit(&person, &at, &pr::Edit { ready: Some(false), ..pr::Edit::default() })).into_done().unwrap();
+
+    github_shows(&garden, &[Some(landable(7))]);
+    tick(&garden);
+
+    assert_eq!(merges(&garden), 0, "the person's Draft press holds it until their Merge press");
 }

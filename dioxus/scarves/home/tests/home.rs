@@ -88,12 +88,21 @@ fn stalls_from_many_gardens_are_one_ask_per_reason() {
     assert_eq!(garden.record().asks.len(), 1);
 }
 
+// traces: S20 keep "The PR presses prs-lead made for Brian"
 // traces: S20 not "Leads per station"
 #[test]
 fn one_home_tendy_oversees_every_garden_and_its_brief_names_no_lead_per_station() {
     let scarf = scarf_home::scarf();
     let picks: Vec<String> = scarf.tools.iter().map(|tool| tool.as_str().to_owned()).collect();
-    assert_eq!(picks, [&OVERSEER_TOOLS[..], &["messages.mail", "messages.ask", "messages.withdraw", "board.page", "board.reply", "board.resolve"]].concat());
+    assert_eq!(
+        picks,
+        [
+            &OVERSEER_TOOLS[..],
+            &["messages.mail", "messages.ask", "messages.withdraw", "board.page", "board.reply", "board.resolve"],
+            &scarf_home::PR_PRESSES[..]
+        ]
+        .concat()
+    );
     let text = scarf_home::brief().text.to_lowercase();
     assert!(text.contains("every garden") && !text.contains("lead"), "{text}");
 }

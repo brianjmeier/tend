@@ -21,7 +21,7 @@ use tend_sdk::world::CommitId;
 use tend_sdk::{
     Answer, BoxFuture, Brief, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, ToolId, Work,
 };
-use unblock::{Holder, ItemId, Rung, StuckReason, WorkRef};
+use unblock::{Cleared, Holder, ItemId, Rung, StuckReason, WorkRef};
 
 const REVIEWED: &str = "reviewed:";
 const FIXING: &str = "fixing:";
@@ -59,23 +59,24 @@ async fn hand(cx: &Cx, role: RoleName, at: &PrRef, brief: Brief) -> Result<Optio
     }
 }
 
-/// What the PR's merge rules leave unmet once T3 keeps them this tick; a keep that failed holds
-/// the PR too.
-async fn unmet_rules(cx: &Cx, at: &PrRef) -> Vec<String> {
-    match pr::keep_rules(cx, at).await {
+/// What holds the PR once T3 keeps its merge rules this tick, judged from the facts and open PRs
+/// this tick read: its unmet rules, the person's hold, or a keep that failed.
+async fn unmet_rules(cx: &Cx, at: &PrRef, pr: &PrFacts, open: &[u64]) -> Vec<String> {
+    match pr::keep_rules(cx, at, Some((pr, open))).await {
         Ok(kept) => {
             for trouble in &kept.troubles {
                 tracing::warn!("lander: {}#{}: merge rules: {trouble}", at.repo, at.number);
             }
-            kept.unmet
+            let hold = kept.held.then(|| "the person's Draft press holds it until their own Merge press".to_owned());
+            kept.unmet.into_iter().chain(hold).collect()
         }
         Err(answer) => vec![format!("its merge rules were not kept: {}", why(&answer))],
     }
 }
 
 /// What one PR's tick does; an error troubles this PR alone.
-async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrFacts) -> Result<(), String> {
-    let held = unmet_rules(cx, &at).await;
+async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrFacts, open: &[u64]) -> Result<(), String> {
+    let held = unmet_rules(cx, &at, pr, open).await;
     if pr::gates(pr, rulings).land.is_empty() {
         return match (working, held.is_empty()) {
             (true, true) => pr::merge(cx, &at, MergeHow::Squash).await.into_done().map(drop).map_err(|answer| format!("it did not land: {}", why(&answer))),
@@ -90,6 +91,9 @@ async fn tend_one(cx: &Cx, rulings: &Rulings, working: bool, at: PrRef, pr: &PrF
     let owed = pr::owes(pr, &Standing::default(), rulings);
     let owes: Vec<String> = owed.fix.iter().map(|owes| owes.id.clone()).collect();
     let handed: Option<Fixing> = cx.store().get(&key(FIXING, &at)).and_then(|kept| serde_json::from_value(kept).ok());
+    if let Some(fixing) = handed.as_ref().filter(|fixing| fixing.head != pr.head) {
+        unstuck(cx, &at, &fixing.head, &pr.head).await;
+    }
     if owes.is_empty() || handed.is_some_and(|handed| handed.owes == owes) {
         return Ok(());
     }
@@ -131,9 +135,10 @@ async fn land_repo(cx: &Cx, rulings: &Rulings, working: bool, repo: &str) -> Res
             Item::Failed { number, fault } => tracing::warn!("lander: {repo}#{number} was skipped this tick: {fault}"),
         }
     }
+    let open: Vec<u64> = read.iter().map(|pr| pr.number).collect();
     for pr in read.iter().filter(|pr| placed.contains(&pr.number) && pr::trusted(pr)) {
         let at = PrRef { repo: repo.to_owned(), number: pr.number };
-        if let Err(trouble) = tend_one(cx, rulings, working, at, pr).await {
+        if let Err(trouble) = tend_one(cx, rulings, working, at, pr, &open).await {
             tracing::warn!("lander: {repo}#{}: {trouble}", pr.number);
         }
     }
@@ -182,6 +187,15 @@ async fn restack(cx: &Cx, repo: &str, prs: &[PrFacts], placed: &[u64]) {
             }
             other => tracing::warn!("lander: {repo}#{}: the restack was not told: {}", upper.number, why(&other)),
         }
+    }
+}
+
+/// The fix of `at` moved past the head it was handed at, so its stall climb ends and the ladder
+/// withdraws its ask, if it raised one, naming the move (UPK-194).
+async fn unstuck(cx: &Cx, at: &PrRef, from: &str, to: &str) {
+    let (Ok(item), Ok(head)) = (ItemId::parse(&format!("{}#{}", at.repo, at.number)), CommitId::parse(to)) else { return };
+    if let Err(answer) = unblock::clear(cx, &WorkRef { item, head, holder: None }, StuckReason::Stalled, Cleared::Unstuck).await {
+        tracing::warn!("lander: {}#{}: the stall from {from} was not cleared: {}", at.repo, at.number, why(&answer));
     }
 }
 
@@ -251,7 +265,7 @@ impl Rule for LanderRule {
     }
 }
 
-const TOOLS: [ToolId; 8] = [
+const TOOLS: [ToolId; 9] = [
     ToolId::from_static("hours.now"),
     ToolId::from_static("github.pulls"),
     ToolId::from_static("pr.placed"),
@@ -260,6 +274,7 @@ const TOOLS: [ToolId; 8] = [
     ToolId::from_static("pr.owes"),
     ToolId::from_static("pr.keep_rules"),
     ToolId::from_static("unblock.step"),
+    ToolId::from_static("unblock.clear"),
 ];
 
 pub fn scarf() -> Scarf {

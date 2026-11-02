@@ -5,7 +5,9 @@
 use tend_sdk::wire::{Skill, SkillName, TemplateId};
 use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
-const TOOLS: [ToolId; 18] = [
+/// TS's PR workers' own writes (`stations/prs/writes.ts:13` edit, attach; `lib/merge-rules.ts`
+/// rules and their proofs; `squash`) are the Builder's here; the Reviewer and Scout write none.
+const TOOLS: [ToolId; 23] = [
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),
@@ -13,6 +15,11 @@ const TOOLS: [ToolId; 18] = [
     ToolId::from_static("pr.reply"),
     ToolId::from_static("pr.progress"),
     ToolId::from_static("pr.report_fix"),
+    ToolId::from_static("pr.edit"),
+    ToolId::from_static("pr.attach"),
+    ToolId::from_static("pr.merge_rules"),
+    ToolId::from_static("pr.rule_met"),
+    ToolId::from_static("squash"),
     ToolId::from_static("database"),
     ToolId::from_static("releaseDatabase"),
     ToolId::from_static("tunnel"),

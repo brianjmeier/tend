@@ -2061,6 +2061,10 @@ Merge rules (`tools/pr/src/rules.rs`), kept per PR in the toolset's store, never
 - Test: A rule met is recorded only with a link into that PR, and only for a rule the PR has (eeb329f39).
 - Test: An after rule holds once the PR it names merged, and approvals count only at the head, never Tend's own (eeb329f39).
 - Test: A PR without rules keeps nothing: no read, no write.
+- Must keep: The person's Draft press holds the PR until their own Merge press: no keep readies it or turns auto-merge on again, and no other hand's merge or ready press passes; T3 has no auto-merge verb, so Draft is the press that holds (aa5d442f5). Only rules the person sets reach other PRs: an `after:` rule holds the PR carrying it and no other, so no agent's rule lands or arms the PR it names (aa5d442f5's chain half; the Lander lands each placed PR on its own gates and rules).
+- Must keep: pr.keep_rules judges from the facts and open PRs its caller read that tick, reading neither again: a PR's facts, and an `after:` rule naming a PR among the open ones counts open without a read (GraphQL budget).
+- Test: After the person's Draft press no other hand merges or readies the PR and no keep readies it or turns auto-merge on, until the person's Merge press (aa5d442f5).
+- Test: A keep given the PR's facts and its repository's open PRs reads no PR again, an after rule naming an open one included.
 - Test: An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval (adce76ccc, UPK-214).
 - Test: A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186).
 - Test: Text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192).
@@ -2321,6 +2325,8 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Must keep: Only a trusted PR reaches an agent: one from the repository itself, never a fork, by an author GitHub names OWNER, MEMBER or COLLABORATOR; any other PR is left on the board unplaced.
 - Must keep: The Lander keeps each placed PR's merge rules every tick through T3's `pr.keep_rules` and never merges a PR whose rules are unmet or could not be kept (eeb329f39).
 - Test: A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with the rule's status pending; once the person clears the rule the banner leaves, Tend readies its draft and it lands (eeb329f39).
+- Test: A PR the person drafted stays unmerged once it is ready and green again, until their own Merge press (aa5d442f5).
+- Test: A stalled Builder's climb ends once its PR's head moves, so a later stall starts at the first rung again (T5's `unblock.clear`, UPK-194).
 - Must not migrate: Leases; revise requests; the lead; KI-3 empty presses
 
 #### S8 `builder` · scarf · S · wave 3
@@ -2339,6 +2345,7 @@ pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, r
 - Must keep: Rebase-only brief for a conflicting draft: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft (d83e05c85, UPK-204).
 - Must keep: A fix round rebases or force-pushes only for a conflict, a stack promotion or a refused rebase; a fix with nothing to change leaves the head alone (report 44).
 - Test: Every push on an ADR PR is held for Push, including a rebase-only pass (cfd70bb04).
+- Must keep: The PR workers' own writes in TS (`prs/writes.ts:13` edit and attach, `lib/merge-rules.ts` rules and their proofs, `squash`) are the Builder's picks: `pr.edit`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `squash`; an `after:` rule it sets holds only its own PR (aa5d442f5).
 - Must not migrate: Workers' `pantry`/`tunnels` switches; revise requests
 
 #### S9 `reviewer` · scarf · S · wave 3
@@ -2469,13 +2476,14 @@ pub fn keeper() -> Scarf;   // the agent holding Home's `keeper` role
 The scarf the Home Tendy wears: its brief, the last rung of the unblock ladder, and the overseer tools.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks overseer, messages
+pub fn scarf() -> Scarf;   // agent scarf; picks overseer, messages, board, and the PR presses it makes for the person through overseer.press
 ```
 
 - `scarves/home` · depends on C5, T14, T15
 - Owner: K13 · reviewed by K7
 - Adapters and fakes: Behavioural asserts on the rendered brief (it names the overseer tools and takes the unblock ladder's last rung); fake garden over many gardens running the real T14.
 - Ports: `prs/lead.ts:18-85` · rows dec-leads, dec-answer-by
+- Must keep: The PR presses prs-lead made for Brian (`prs/lead.ts:17`: set-draft, close, post, mergeRules, ruleMet) and the write actions it reached (`prs/writes.ts:13`: dismiss, attach, requestReview) are Home's picks, `pr.edit`, `pr.close`, `pr.review`, `pr.dismiss`, `pr.attach`, `pr.request_review`, `pr.merge_rules`, `pr.rule_met`, pressed through `overseer.press` on his word; reviewers only the ones he names.
 - Must not migrate: Leads per station
 
 ## Crate layout

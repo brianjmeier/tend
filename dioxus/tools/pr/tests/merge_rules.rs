@@ -208,6 +208,57 @@ fn an_after_rule_holds_once_its_pr_merged_and_approvals_count_at_the_head_withou
 fn a_keep_of_a_pr_without_rules_reads_and_writes_nothing() {
     let garden = garden();
 
-    assert_eq!(block_on(pr::keep_rules(&agent(&garden), &pr_ref())).unwrap(), pr::Kept { unmet: Vec::new(), troubles: Vec::new() });
+    assert_eq!(block_on(pr::keep_rules(&agent(&garden), &pr_ref(), None)).unwrap(), pr::Kept { unmet: Vec::new(), troubles: Vec::new(), held: false });
     assert!(garden.world().http.sent().is_empty());
+}
+
+// traces: T3 keep "The person's Draft press holds the PR until their own Merge press"
+// traces: T3 test "After the person's Draft press no other hand merges or readies the PR and no keep readies it or turns auto-merge on, until the person's Merge press"
+#[test]
+fn the_persons_draft_press_holds_the_pr_from_every_other_hand_until_their_own_merge_press() {
+    let garden = garden();
+    let world = garden.world();
+    let (agent, person) = (agent(&garden), person(&garden));
+    let mut f = approved();
+    f.auto_merge = true;
+    keeps(world, &f, 2, "");
+    set(&person, &["preview"]);
+    let drafted = PrFacts { draft: true, auto_merge: false, ..f.clone() };
+    shows(world, &drafted);
+    answer(world, Method::Post, GRAPHQL, graphql_ok());
+    done(block_on(pr::edit(&person, &pr_ref(), &Edit { ready: Some(false), ..Edit::default() })));
+    shows(world, &drafted);
+    keeps(world, &drafted, 0, "");
+
+    done(block_on(pr::rule_met(&agent, &pr_ref(), ProofKind::Preview, LINK)));
+    shows(world, &drafted);
+    let ready = refused(block_on(pr::edit(&agent, &pr_ref(), &Edit { ready: Some(true), ..Edit::default() })));
+    shows(world, &approved());
+    let merge = refused(block_on(pr::merge(&agent, &pr_ref(), MergeHow::Squash)));
+
+    assert_eq!(mutations(world)[2..], ["convertPullRequestToDraft"], "no keep readied it or turned auto-merge on");
+    assert!(ready.why.starts_with("the person holds #7"), "{}", ready.why);
+    assert_eq!(merge.why, ready.why);
+    shows(world, &approved());
+    answer(world, Method::Put, &format!("{REST}/pulls/7/merge"), ok(json!({ "merged": true })));
+    done(block_on(pr::merge(&person, &pr_ref(), MergeHow::Squash)));
+    assert!(!block_on(pr::keep_rules(&agent, &pr_ref(), Some((&approved(), &[])))).unwrap().held, "their Merge press lifted it");
+}
+
+// traces: T3 keep "pr.keep_rules judges from the facts and open PRs its caller read that tick, reading neither again"
+// traces: T3 test "A keep given the PR's facts and its repository's open PRs reads no PR again, an after rule naming an open one included"
+#[test]
+fn a_keep_given_what_its_caller_read_this_tick_reads_no_pr_again() {
+    let garden = garden();
+    let world = garden.world();
+    keeps(world, &facts(), 0, "");
+    set(&person(&garden), &["after: #8"]);
+    let reads = |world: &FakeWorld| world.http.sent().iter().filter(|sent| sent.url == GRAPHQL || sent.url.ends_with("/pulls/8")).count();
+    let before = reads(world);
+    answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": "" })));
+
+    let kept = block_on(pr::keep_rules(&agent(&garden), &pr_ref(), Some((&facts(), &[7, 8])))).unwrap();
+
+    assert_eq!(kept.unmet, ["merges after #8"]);
+    assert_eq!(reads(world), before, "neither #7's facts nor #8 were read again");
 }

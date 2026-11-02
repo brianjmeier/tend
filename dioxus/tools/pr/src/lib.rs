@@ -221,17 +221,26 @@ pub async fn rule_met(cx: &Cx, pr: &PrRef, rule: ProofKind, link: &str) -> Answe
     call(cx, "pr.rule_met", json!({ "pr": pr, "rule": rule, "link": link })).await
 }
 
-/// What a keep of a PR's merge rules left: the rules unmet, and the writes it could not make.
+/// What a keep of a PR's merge rules left: the rules unmet, the writes it could not make, and
+/// whether the person's Draft press holds the PR until their own Merge press.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Kept {
     pub unmet: Vec<String>,
     #[serde(default)]
     pub troubles: Vec<String>,
+    #[serde(default)]
+    pub held: bool,
 }
 
-/// Judges the PR's merge rules at its head now and writes what they ask.
-pub async fn keep_rules(cx: &Cx, pr: &PrRef) -> Result<Kept, Answer> {
-    let done = call(cx, "pr.keep_rules", json!({ "pr": pr })).await.into_done()?;
+/// Judges the PR's merge rules at its head now and writes what they ask. `seen` is what the caller
+/// read this tick: the PR's facts and the numbers of its repository's open PRs, so neither is read
+/// again.
+pub async fn keep_rules(cx: &Cx, pr: &PrRef, seen: Option<(&github::PrFacts, &[u64])>) -> Result<Kept, Answer> {
+    let input = match seen {
+        Some((facts, open)) => json!({ "pr": pr, "facts": facts, "open": open }),
+        None => json!({ "pr": pr }),
+    };
+    let done = call(cx, "pr.keep_rules", input).await.into_done()?;
     serde_json::from_value(Value::Object(done.fields().clone()))
         .map_err(|error| Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("the kept merge rules did not read: {error}") }))
 }

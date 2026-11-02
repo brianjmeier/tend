@@ -163,6 +163,7 @@ fn every_push_on_an_adr_pr_waits_for_the_persons_push_it_including_a_rebase_only
     assert!(brief::findings(&at()).text.contains("`Push it.`"));
 }
 
+// traces: S8 keep "The PR workers' own writes in TS"
 // traces: S8 not "Workers' pantry/tunnels switches"
 #[test]
 fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declares_no_switch() {
@@ -172,7 +173,22 @@ fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declare
     let declared: Vec<&str> = scarf.settings.iter().map(|setting| setting.id.as_str()).collect();
     assert_eq!(declared, ["builder.repository"], "the Builder declares a setting besides the repository its worktrees check out");
     assert!(scarf.secrets.is_empty());
-    for tool in ["database", "releaseDatabase", "tunnel", "closeTunnel", "push", "pr.report_fix", "messages.mail", "messages.ask", "messages.withdraw"] {
+    for tool in [
+        "database",
+        "releaseDatabase",
+        "tunnel",
+        "closeTunnel",
+        "push",
+        "pr.report_fix",
+        "messages.mail",
+        "messages.ask",
+        "messages.withdraw",
+        "pr.edit",
+        "pr.attach",
+        "pr.merge_rules",
+        "pr.rule_met",
+        "squash",
+    ] {
         assert!(picked.contains(&tool), "{tool}");
     }
     assert!(!scarf.code_only);

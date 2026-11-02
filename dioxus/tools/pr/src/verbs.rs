@@ -126,6 +126,17 @@ struct On {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct KeepIn {
+    pr: PrRef,
+    /// `PrFacts` as `github.pulls` answered them; decoded where it is used.
+    #[serde(default)]
+    facts: Option<Value>,
+    #[serde(default)]
+    open: Vec<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct DiffIn {
     pr: PrRef,
     page: u32,
@@ -324,10 +335,14 @@ async fn edit(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Resu
         if ready && !unmet.is_empty() {
             return Err(gate_refusal(pr.number, "leave draft, so it stays one", &unmet));
         }
-        if let Some(why) = ready.then(|| rules::ready_refusal(cx, &pr, &facts.head)).flatten() {
+        let who = &cx.caller().who;
+        if let Some(why) = ready.then(|| rules::hold_refusal(cx, &pr, who).or_else(|| rules::ready_refusal(cx, &pr, &facts.head))).flatten() {
             return Err(refused(RefusalKind::Denied, why));
         }
         graphql(client, if ready { READY } else { DRAFT }, json!({ "id": facts.id })).await?;
+        if !ready && *who == Hand::Person {
+            rules::hold(cx, &pr, true)?;
+        }
     }
     Ok(Done::new("edited", pr.number))
 }
@@ -362,11 +377,15 @@ async fn merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Res
     if !unmet.is_empty() {
         return Err(gate_refusal(pr.number, "land yet", &unmet));
     }
-    if let Some(why) = rules::merge_refusal(cx, &pr, &facts.head) {
+    let who = &cx.caller().who;
+    if let Some(why) = rules::hold_refusal(cx, &pr, who).or_else(|| rules::merge_refusal(cx, &pr, &facts.head)) {
         return Err(refused(RefusalKind::Denied, why));
     }
     let body = json!({ "merge_method": how, "sha": facts.head });
     rest(client, Method::Put, &pr.pull("/merge"), Some(body)).await?;
+    if *who == Hand::Person {
+        rules::hold(cx, &pr, false)?;
+    }
     Ok(Done::new("merged", pr.number).with("head", facts.head))
 }
 
@@ -637,7 +656,13 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
             let RuleMetIn { pr, rule, link } = parse(verb, input)?;
             rules::met(cx, &rulings, &client, &scope(&rulings, &pr)?, rule, &link).await
         }
-        "pr.keep_rules" => rules::keep(cx, &rulings, &client, &on(input)?).await,
+        "pr.keep_rules" => {
+            let KeepIn { pr, facts, open } = parse(verb, input)?;
+            let facts = facts.map(serde_json::from_value::<PrFacts>).transpose();
+            let facts = facts.map_err(|error| refused(RefusalKind::Invalid, format!("facts are not a PR's facts as github.pulls reads them: {error}")))?;
+            let seen = facts.map(|facts| rules::Seen { facts, open });
+            rules::keep(cx, &rulings, &client, &scope(&rulings, &pr)?, seen).await
+        }
         "pr.place" => place(cx, &rulings, input),
         "pr.placed" => placed(cx, &rulings, input),
         "pr.owes" => {
@@ -746,8 +771,8 @@ fn input_of(verb: &str) -> Schema {
             &["rule", "link"],
         ),
         "pr.keep_rules" => schema(
-            "Judge the PR's merge rules at its head now and write what they ask: the banner, the status, auto-merge and draft. Answers what is unmet.",
-            json!({}),
+            "Judge the PR's merge rules at its head now and write what they ask: the banner, the status, auto-merge and draft. Answers what is unmet and whether the person's Draft press holds it. facts and open, when given, are what you read this tick of the PR and of its repository's open PRs, so neither is read again.",
+            json!({ "facts": { "type": "object" }, "open": { "type": "array", "items": { "type": "integer" } } }),
             &[],
         ),
         "pr.place" => Schema(json!({
@@ -795,7 +820,7 @@ mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
     use super::{
-        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn, Progress, ProgressIn, ReplyIn,
+        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, KeepIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn, Progress, ProgressIn, ReplyIn,
         ReviewIn, ReviewersIn, RuleMetIn, TOOL_DEADLINE,
     };
     use crate::report::ReportIn;
@@ -826,7 +851,7 @@ mod tests {
             ("pr.report_judgment", input::<ReportIn<JudgmentOutcome>>()),
             ("pr.merge_rules", input::<MergeRulesIn>()),
             ("pr.rule_met", input::<RuleMetIn>()),
-            ("pr.keep_rules", input::<On>()),
+            ("pr.keep_rules", input::<KeepIn>()),
             ("pr.place", input::<PlaceIn>()),
             ("pr.placed", input::<PlacedIn>()),
         ];

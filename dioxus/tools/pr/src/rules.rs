@@ -4,7 +4,9 @@
 //! head: one banner block at the top of its body, the `tend/merge-rules` commit status, auto-merge
 //! off and an approved PR back to draft while a rule is unmet, and ready and auto-merge again once
 //! every rule holds. `pr.merge` and `pr.edit`'s ready refuse while a rule is unmet at the head read
-//! from GitHub at the press, the person's press included.
+//! from GitHub at the press, the person's press included. The person's Draft press holds the PR
+//! (aa5d442f5): no keep readies it or turns auto-merge on again, and no hand but theirs merges it
+//! or marks it ready, until their own Merge press.
 
 use std::collections::BTreeMap;
 
@@ -383,6 +385,24 @@ fn refusal(number: u64, book: &Book, head: &str) -> Option<String> {
     })
 }
 
+/// Whether the person's Draft press holds the PR until their own Merge press.
+fn held(cx: &Cx, pr: &Scoped) -> bool {
+    cx.store().get(&pr.key("held")).is_some()
+}
+
+/// Records or lifts the person's hold on the PR.
+pub(crate) fn hold(cx: &Cx, pr: &Scoped, on: bool) -> Result<(), Answer> {
+    let key = pr.key("held");
+    let kept = if on { cx.store().put(&key, json!(true)) } else { cx.store().remove(&key).map(drop) };
+    kept.map_err(|_| refused(RefusalKind::Gone, "the person's hold could not be kept: the call ended"))
+}
+
+/// Why `who`'s merge or ready press is refused while the person holds the PR.
+pub(crate) fn hold_refusal(cx: &Cx, pr: &Scoped, who: &Hand) -> Option<String> {
+    (*who != Hand::Person && held(cx, pr))
+        .then(|| format!("the person holds #{}: their Draft press keeps it from merging or leaving draft until their own Merge press", pr.number))
+}
+
 fn load(cx: &Cx, pr: &Scoped) -> Option<Book> {
     cx.store().get(&pr.key("rules")).and_then(|kept| serde_json::from_value(kept).ok())
 }
@@ -445,7 +465,7 @@ pub(crate) async fn met(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped
 /// Keeps the PR's rules at once, answering them as kept; a keep that failed is said, and the next
 /// keep judges them.
 async fn kept_now(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped) -> Result<Done, Answer> {
-    let kept = keep(cx, rulings, client, pr).await;
+    let kept = keep(cx, rulings, client, pr, None).await;
     let done = view(pr, &load(cx, pr).unwrap_or_default());
     Ok(match kept {
         Ok(_) => done,
@@ -491,15 +511,28 @@ async fn bannered(client: &Client, pr: &Scoped, banner: Option<&str>) -> Result<
     Ok(())
 }
 
+/// What the caller already read this tick: the PR's facts and the open PRs of its repository, so a
+/// keep judges from them instead of reading them again.
+pub(crate) struct Seen {
+    pub(crate) facts: PrFacts,
+    pub(crate) open: Vec<u64>,
+}
+
 /// `pr.keep_rules`: judges the PR's rules at its head now and writes what they ask, answering what
-/// is unmet and what could not be written. A PR without rules reads and writes nothing.
-pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped) -> Result<Done, Answer> {
-    let Some(book) = load(cx, pr) else { return Ok(Done::new("unmet", json!([]))) };
-    let facts = facts(client, pr).await?;
+/// is unmet, what could not be written and whether the person holds it. A PR without rules reads
+/// and writes nothing.
+pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped, seen: Option<Seen>) -> Result<Done, Answer> {
+    let held = held(cx, pr);
+    let Some(book) = load(cx, pr) else { return Ok(Done::new("unmet", json!([])).with("held", held)) };
+    let (facts, open) = match seen {
+        Some(Seen { facts, open }) if facts.number == pr.number => (facts, open),
+        _ => (facts(client, pr).await?, Vec::new()),
+    };
     let mut read = BTreeMap::new();
     for set in &book.rules {
         if let Rule::After { pr: number } = set.rule {
-            read.insert(number, before(cx, client, pr, number).await);
+            let at = if open.contains(&number) { Before::Open } else { before(cx, client, pr, number).await };
+            read.insert(number, at);
         }
     }
     let judged = judged(&book, &facts.head, &approvers_at_head(&facts, rulings), &read);
@@ -509,6 +542,10 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
     let mut wrote = Vec::new();
     let gated = gates(&facts, rulings).ready;
     for write in writes {
+        if held && matches!(write, Write::Ready | Write::AutoMergeOn) {
+            kept = undone(kept, &book, write);
+            continue;
+        }
         let outcome = match write == Write::Ready && !gated.is_empty() {
             true => Err(format!("its gates keep it a draft: {}", gated.iter().map(|gate| gate.words()).collect::<Vec<_>>().join("; "))),
             false => written(client, &facts.id, write).await.map_err(|answer| format!("{answer:?}")),
@@ -535,7 +572,7 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
     }
     let done_with = judged.is_empty() && kept.status.as_ref().is_some_and(|posted| posted.state == State::Success) && !kept.drafted && !kept.requeue;
     kept_since(cx, pr, &book, (!done_with).then_some(kept))?;
-    Ok(Done::new("unmet", json!(unmet)).with("wrote", json!(wrote)).with("troubles", json!(troubles)))
+    Ok(Done::new("unmet", json!(unmet)).with("wrote", json!(wrote)).with("troubles", json!(troubles)).with("held", held))
 }
 
 /// Stores `kept`, unless the rules or proofs changed while it was judged: then their new rules and
