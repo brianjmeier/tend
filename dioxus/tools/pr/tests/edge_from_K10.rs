@@ -64,7 +64,7 @@ fn garden() -> Garden {
         ],
     );
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     garden
 }
 
@@ -160,7 +160,7 @@ fn the_toolset_holds_t2s_read_and_every_pr_verb_once_each_with_an_object_input()
 #[test]
 fn every_ruling_a_verb_reads_is_declared_so_d3s_default_reading_never_panics() {
     let declared: Vec<String> = pr::toolset().settings.iter().map(|s| s.id.to_string()).collect();
-    for ruling in ["pr.repositories", "pr.review_bots", "pr.trunk", "pr.reviewers"] {
+    for ruling in ["github.repositories", "github.review_bots", "github.trunk", "github.reviewers"] {
         assert!(declared.contains(&ruling.to_owned()), "{ruling} is not declared: {declared:?}");
     }
 }
@@ -406,7 +406,7 @@ fn the_persons_own_press_requests_a_reviewer_without_any_words() {
 fn the_reviewer_rule_lets_a_session_request_only_the_logins_it_names() {
     let garden = garden();
     script_github(&garden.world().http, &[]);
-    garden.choose(setting("pr.reviewers"), json!(["alice"]));
+    garden.choose(setting("github.reviewers"), json!(["alice"]));
     let cx = garden.wear(&scarf("lander")).unwrap();
     let both = block_on(pr::request_review(&cx, &pr7(), &["alice".to_owned(), "mallory".to_owned()]));
     assert!(denied(&both), "{both:?}");
@@ -646,7 +646,7 @@ fn side_by_side(host: &Arc<SideBySide>, session: &str, fake: &FakeWorld) -> Cx {
 }
 
 fn managed() -> Vec<(&'static str, Value)> {
-    vec![("github.token", json!("t0ken")), ("pr.repositories", json!(["o/r"]))]
+    vec![("github.token", json!("t0ken")), ("github.repositories", json!(["o/r"]))]
 }
 
 #[test]

@@ -30,7 +30,7 @@ pub fn garden() -> Garden {
     tools.push("github.pulls");
     let garden = Garden::new(vec![pr::toolset()], vec![fixture::scarf("builder", &tools, Vec::new())]);
     garden.choose(SettingId::parse("github.token").unwrap(), json!("t0ken"));
-    garden.choose(SettingId::parse("pr.repositories").unwrap(), json!(["o/r"]));
+    garden.choose(SettingId::parse("github.repositories").unwrap(), json!(["o/r"]));
     garden
 }
 

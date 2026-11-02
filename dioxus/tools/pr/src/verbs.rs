@@ -68,7 +68,10 @@ fn repository(rulings: &Rulings, repo: &str) -> Result<(String, String), Answer>
         (true, Some((owner, name))) => Ok((owner.to_owned(), name.to_owned())),
         _ => Err(refused(
             RefusalKind::Denied,
-            format!("{repo} is not a repository Tend works on ({}); the person adds one in settings, under pr.repositories", rulings.repositories.join(", ")),
+            format!(
+                "{repo} is not a repository Tend works on ({}); the person adds one in settings, under github.repositories",
+                rulings.repositories.join(", ")
+            ),
         )),
     }
 }

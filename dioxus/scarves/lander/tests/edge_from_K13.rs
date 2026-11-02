@@ -72,7 +72,7 @@ fn garden() -> Garden {
     let home = fixture::scarf("home", &["pr.place"], Vec::new());
     let garden = Garden::new(vec![tool_hours::toolset(), pr::toolset(), unblock::toolset()], vec![scarf_lander::scarf(), home]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
-    garden.choose(SettingId::from_static("pr.repositories"), json!(["o/r"]));
+    garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     let home = garden.wear(&ScarfId::from_static("home")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
     block_on(pr::place(&home, "o/r", &GardenId::from_static("garden"), &[7], &[])).unwrap_or_else(|answer| panic!("{answer:?}"));
     garden

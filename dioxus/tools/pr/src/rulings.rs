@@ -19,10 +19,10 @@ pub struct Rulings {
     pub reviewers: Vec<String>,
 }
 
-const REPOSITORIES: &str = "pr.repositories";
-const REVIEW_BOTS: &str = "pr.review_bots";
-const TRUNK: &str = "pr.trunk";
-const REVIEWERS: &str = "pr.reviewers";
+const REPOSITORIES: &str = "github.repositories";
+const REVIEW_BOTS: &str = "github.review_bots";
+const TRUNK: &str = "github.trunk";
+const REVIEWERS: &str = "github.reviewers";
 
 fn id(name: &str) -> SettingId {
     SettingId::parse(name).unwrap_or_else(|error| unreachable!("{error}"))

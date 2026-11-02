@@ -118,7 +118,7 @@ fn edge_github_a_tick_with_nothing_placed_settles_and_reads_nothing() {
 fn edge_github_places_each_pr_once_by_the_tendys_own_hand_across_d24s_restart() {
     let garden = Garden::new(vec![pr::toolset()], vec![scarf_github::scarf(), fixture::scarf("lander", &["pr.placed"], Vec::new())]);
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     garden.choose(setting("github.places"), json!({ "o/r": "garden" }));
     github_lists(&garden, &[1, 2]);
 
@@ -166,7 +166,7 @@ fn detail_by(n: u64, association: &str, fork: bool) -> HttpResponse {
 fn placing_garden() -> Garden {
     let garden = Garden::new(vec![pr::toolset()], vec![scarf_github::scarf(), fixture::scarf("lander", &["pr.placed"], Vec::new())]);
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     garden.choose(setting("github.places"), json!({ "o/r": "garden" }));
     garden
 }

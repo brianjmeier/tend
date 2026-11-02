@@ -131,10 +131,10 @@ fn the_pr_rulings_are_declared_settings_with_their_defaults() {
     assert_eq!(
         declared,
         vec![
-            ("pr.repositories".to_owned(), json!([])),
-            ("pr.review_bots".to_owned(), json!(["coderabbitai"])),
-            ("pr.trunk".to_owned(), json!("main")),
-            ("pr.reviewers".to_owned(), json!([])),
+            ("github.repositories".to_owned(), json!([])),
+            ("github.review_bots".to_owned(), json!(["coderabbitai"])),
+            ("github.trunk".to_owned(), json!("main")),
+            ("github.reviewers".to_owned(), json!([])),
         ]
     );
 }
@@ -142,7 +142,7 @@ fn the_pr_rulings_are_declared_settings_with_their_defaults() {
 #[test]
 fn the_rulings_the_person_chooses_are_the_ones_the_gates_read() {
     let garden = garden();
-    garden.choose(SettingId::parse("pr.trunk").unwrap(), json!("develop"));
+    garden.choose(SettingId::parse("github.trunk").unwrap(), json!("develop"));
     let cx = agent(&garden);
     shows(garden.world(), &approved());
 
@@ -380,7 +380,7 @@ fn an_agents_reviewer_request_outside_the_rule_is_refused_and_one_inside_it_goes
     assert!(refusal.why.contains("Request review from tarun on #7?"));
     assert!(writes(world).is_empty());
 
-    garden.choose(SettingId::parse("pr.reviewers").unwrap(), json!(["tarun"]));
+    garden.choose(SettingId::parse("github.reviewers").unwrap(), json!(["tarun"]));
     answer(world, Method::Post, &format!("{REST}/pulls/7/requested_reviewers"), ok(json!({})));
     let requested = done(block_on(pr::request_review(&cx, &pr_ref(), &["tarun".to_owned()])));
 

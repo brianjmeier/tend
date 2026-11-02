@@ -137,7 +137,7 @@ fn edge_lander_a_change_of_a_session_the_lander_gave_nothing_settles_whatever_it
 fn edge_lander_hands_a_prs_self_review_once_by_its_own_hand_across_d24s_restart() {
     let garden = garden();
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     placed_here(&garden);
     for role in ["reviewer", "builder"] {
         garden.bind(GardenId::from_static("garden"), RoleName::from_static(role), ScarfId::from_static(role));
@@ -165,7 +165,7 @@ fn edge_lander_a_self_review_its_receiver_refused_is_handed_again_on_d24s_next_t
         vec![scarf_lander::scarf(), fixture::scarf("reviewer", &picks, Vec::new()), fixture::scarf("reads-nothing", &[], Vec::new())],
     );
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     placed_here(&garden);
     garden.bind(GardenId::from_static("garden"), pr::brief::REVIEWER, ScarfId::from_static("reads-nothing"));
     let lander = tendy(&garden);
@@ -272,7 +272,7 @@ fn hold_the_roles(garden: &Garden) -> SessionId {
 fn edge_lander_a_pr_placed_in_another_garden_is_never_read_nor_tended_by_this_gardens_lander() {
     let garden = garden();
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     place(&garden, "elsewhere", &[1]);
     hold_the_roles(&garden);
     github_lists(&garden, &[Open::trusted(1, head(1), "main", true)], "2026-01-04T00:00:00Z");
@@ -288,7 +288,7 @@ fn edge_lander_a_pr_placed_in_another_garden_is_never_read_nor_tended_by_this_ga
 fn edge_lander_a_tick_that_cannot_read_a_repository_with_prs_placed_here_fails_so_d24_shows_the_outage() {
     let garden = garden();
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     place(&garden, "garden", &[1]);
     hold_the_roles(&garden);
 
@@ -303,7 +303,7 @@ fn edge_lander_a_tick_that_cannot_read_a_repository_with_prs_placed_here_fails_s
 fn edge_lander_a_placed_pr_that_turns_out_a_fork_reaches_no_agent_and_is_never_merged() {
     let garden = garden();
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     place(&garden, "garden", &[1]);
     hold_the_roles(&garden);
     let fork = Open { fork: true, ..Open::trusted(1, head(1), "main", true) };
@@ -321,7 +321,7 @@ fn edge_lander_a_placed_pr_that_turns_out_a_fork_reaches_no_agent_and_is_never_m
 fn edge_lander_mails_the_session_fixing_a_stacked_pr_once_per_moved_head_and_hands_the_fix_afresh_once_it_is_gone() {
     let garden = garden();
     garden.choose(setting("github.token"), json!("t0ken"));
-    garden.choose(setting("pr.repositories"), json!(["o/r"]));
+    garden.choose(setting("github.repositories"), json!(["o/r"]));
     place(&garden, "garden", &[1, 2]);
     let builder = hold_the_roles(&garden);
     let lander = tendy(&garden);

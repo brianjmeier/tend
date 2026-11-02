@@ -91,7 +91,7 @@ fn edge_scout_ends_a_judgment_by_filing_it_through_a_report_verb_every_judgment_
         judgments.iter().map(|judgment| pr::brief::judge(&at, &facts(), judgment)).filter(|brief| !brief.names(&report)).map(|brief| brief.text).collect();
     assert_eq!(unnamed, Vec::<String>::new(), "a Scout a code Tendy handed work has no supervisor D11 tells, so the brief names how the answer goes back");
     let garden = Garden::new(vec![pr::toolset(), push::toolset(), tickets::toolset()], vec![scarf_scout::scarf()]);
-    let repositories = tend_sdk::SettingId::parse("pr.repositories").unwrap_or_else(|error| panic!("{error:?}"));
+    let repositories = tend_sdk::SettingId::parse("github.repositories").unwrap_or_else(|error| panic!("{error:?}"));
     garden.choose(repositories, tend_sdk::Value::Array(vec![tend_sdk::Value::String("o/r".to_owned())]));
     let scout = garden.wear(&SCOUT).unwrap_or_else(|refusal| panic!("{refusal:?}"));
 

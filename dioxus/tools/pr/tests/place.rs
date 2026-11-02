@@ -58,7 +58,7 @@ fn moving_a_repository_to_another_garden_places_each_of_its_prs_there_anew() {
 fn placing_or_reading_the_placements_of_a_repository_tend_does_not_manage_is_denied() {
     let garden = garden();
     let cx = agent(&garden);
-    garden.choose(SettingId::parse("pr.repositories").unwrap(), json!(["x/y"]));
+    garden.choose(SettingId::parse("github.repositories").unwrap(), json!(["x/y"]));
 
     let place = refused(block_on(pr::place(&cx, "o/r", &HERE, &[1], &[])).unwrap_err());
     let placed = refused(block_on(pr::placed(&cx, "o/r")).unwrap_err());

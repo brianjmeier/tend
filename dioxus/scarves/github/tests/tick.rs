@@ -72,7 +72,7 @@ fn github_shows(garden: &Garden, prs: &[(u64, bool)]) {
 fn garden() -> Garden {
     let garden = Garden::new(vec![pr::toolset()], vec![scarf_github::scarf(), fixture::scarf("lander", &["pr.placed"], Vec::new())]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
-    garden.choose(SettingId::from_static("pr.repositories"), json!(["o/r"]));
+    garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     garden.choose(SettingId::from_static("github.places"), json!({ "o/r": "garden" }));
     garden
 }

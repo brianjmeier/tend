@@ -48,7 +48,7 @@ const HERE: GardenId = GardenId::from_static("garden");
 fn garden() -> Garden {
     let builder = fixture::scarf("builder", &["pr.reply", "pr.report_fix", "push"], Vec::new());
     let garden = Garden::new(vec![pr::toolset(), push::toolset()], vec![scarf_reviewer::scarf(), builder, fixture::scarf("lander", &[], Vec::new())]);
-    garden.choose(SettingId::from_static("pr.repositories"), json!(["o/r"]));
+    garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
     garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
     garden

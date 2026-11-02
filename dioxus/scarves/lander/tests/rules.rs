@@ -108,7 +108,7 @@ fn garden() -> (Garden, SessionId) {
     let toolsets = vec![pr::toolset(), push::toolset(), tool_hours::toolset(), unblock::toolset()];
     let garden = Garden::new(toolsets, vec![scarf_lander::scarf(), builder, reviewer, fixture::scarf("home", &["pr.place"], Vec::new())]);
     garden.choose(SettingId::from_static("github.token"), json!("t0ken"));
-    garden.choose(SettingId::from_static("pr.repositories"), json!(["o/r"]));
+    garden.choose(SettingId::from_static("github.repositories"), json!(["o/r"]));
     let fixer = garden.bind(HERE, BUILDER, ScarfId::from_static("builder"));
     garden.bind(HERE, REVIEWER, ScarfId::from_static("reviewer"));
     place(&garden, HERE, &[7, 8]);

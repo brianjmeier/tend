@@ -165,11 +165,13 @@ fn every_push_on_an_adr_pr_waits_for_the_persons_push_it_including_a_rebase_only
 
 // traces: S8 not "Workers' pantry/tunnels switches"
 #[test]
-fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declares_none() {
+fn the_builder_picks_databases_and_tunnels_whatever_any_setting_says_and_declares_no_switch() {
     let scarf = scarf_builder::scarf();
     let picked: Vec<&str> = scarf.tools.iter().map(|tool| tool.as_str()).collect();
 
-    assert!(scarf.settings.is_empty() && scarf.secrets.is_empty());
+    let declared: Vec<&str> = scarf.settings.iter().map(|setting| setting.id.as_str()).collect();
+    assert_eq!(declared, ["builder.repository"], "the Builder declares a setting besides the repository its worktrees check out");
+    assert!(scarf.secrets.is_empty());
     for tool in ["database", "releaseDatabase", "tunnel", "closeTunnel", "push", "pr.report_fix", "messages.mail", "messages.ask"] {
         assert!(picked.contains(&tool), "{tool}");
     }

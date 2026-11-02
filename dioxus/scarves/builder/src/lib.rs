@@ -3,7 +3,7 @@
 //! is its sender's (T3's `pr::brief::fix`, which the Lander sends).
 
 use tend_sdk::wire::{Skill, SkillName, TemplateId};
-use tend_sdk::{Scarf, ScarfId, ToolId};
+use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
 const TOOLS: [ToolId; 14] = [
     ToolId::from_static("pr.view"),
@@ -41,7 +41,12 @@ pub fn scarf() -> Scarf {
         tools: TOOLS.to_vec(),
         rules: Vec::new(),
         skills: vec![Skill { name: SkillName::from_static("fixing"), body: FIXING.to_owned() }],
-        settings: Vec::new(),
+        settings: vec![SettingDecl {
+            id: SettingId::from_static("builder.repository"),
+            label: "The repository each Builder works in, in a worktree of its own".to_owned(),
+            default: Value::Null,
+            control: Control::Text,
+        }],
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
     }

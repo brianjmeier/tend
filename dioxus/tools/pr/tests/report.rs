@@ -28,7 +28,7 @@ fn garden() -> Garden {
             fixture::scarf("lead", &[], Vec::new()),
         ],
     );
-    garden.choose(SettingId::parse("pr.repositories").unwrap(), json!(["o/r"]));
+    garden.choose(SettingId::parse("github.repositories").unwrap(), json!(["o/r"]));
     garden
 }
 
