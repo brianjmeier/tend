@@ -150,8 +150,9 @@ fn presses(view: &View, found: &mut Vec<Press>) {
     }
 }
 
-const VERBS: [(&str, Does); 6] = [
+const VERBS: [(&str, Does); 7] = [
     ("Open Home", Does::Open(Subject::Home)),
+    ("New window", Does::Run(Command::NewWindow)),
     ("Open Settings", Does::Run(Command::Settings)),
     ("Split right", Does::Run(Command::SplitRight)),
     ("Split down", Does::Run(Command::SplitDown)),
@@ -213,6 +214,8 @@ pub enum Command {
     PreviousTab,
     /// Back to the board the open one was opened from.
     Rise,
+    /// A window of its own on Home.
+    NewWindow,
 }
 
 /// A key with ⌘ (Ctrl off a Mac), and Shift when `shift`.

@@ -91,7 +91,7 @@ pub async fn claim(install: &Install, files: &dyn Files) -> io::Result<Launch> {
 }
 
 #[cfg(feature = "desktop")]
-pub use window::{come_forward, desktop_config};
+pub use window::{chrome, come_forward, desktop_config};
 
 #[cfg(feature = "desktop")]
 mod window {
@@ -115,20 +115,7 @@ mod window {
     /// in `install`'s data folder each time it hides and when the app quits.
     pub async fn desktop_config(install: &Install, store: Arc<dyn Files>) -> Config {
         let frame = saved_frame(install, store.as_ref()).await;
-        let window = WindowBuilder::new()
-            .with_title("Tend")
-            .with_position(LogicalPosition::new(frame.x, frame.y))
-            .with_inner_size(LogicalSize::new(frame.width, frame.height))
-            .with_min_inner_size(LogicalSize::new(SMALLEST.0, SMALLEST.1));
-        #[cfg(target_os = "macos")]
-        let window = {
-            use dioxus::desktop::tao::platform::macos::WindowBuilderExtMacOS;
-            window
-                .with_titlebar_transparent(true)
-                .with_title_hidden(true)
-                .with_fullsize_content_view(true)
-                .with_traffic_light_inset(LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1))
-        };
+        let window = chrome().with_position(LogicalPosition::new(frame.x, frame.y)).with_inner_size(LogicalSize::new(frame.width, frame.height));
         let shown: Rc<RefCell<Option<Arc<Window>>>> = Rc::default();
         let held = shown.clone();
         let install = install.clone();
@@ -144,6 +131,22 @@ mod window {
                     _ => {}
                 }
             })
+    }
+
+    /// Every Tend window's chrome: titled Tend, never smaller than the board lays out in, with the
+    /// traffic lights inset in the top bar.
+    pub fn chrome() -> WindowBuilder {
+        let window = WindowBuilder::new().with_title("Tend").with_min_inner_size(LogicalSize::new(SMALLEST.0, SMALLEST.1));
+        #[cfg(target_os = "macos")]
+        let window = {
+            use dioxus::desktop::tao::platform::macos::WindowBuilderExtMacOS;
+            window
+                .with_titlebar_transparent(true)
+                .with_title_hidden(true)
+                .with_fullsize_content_view(true)
+                .with_traffic_light_inset(LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1))
+        };
+        window
     }
 
     /// Brings the window forward each time a later launch arrives; mount it once, in the root.

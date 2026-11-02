@@ -104,6 +104,7 @@ fn run(mut layout: Signal<Layout>, id: WindowId, mut palette: Signal<bool>, comm
         Command::Palette => palette.toggle(),
         Command::Settings => layout.write().open(id, Subject::Settings, Opening::Here),
         Command::Close => layout.write().close(id),
+        Command::NewWindow => layout.write().open(id, Subject::Home, Opening::Window),
         Command::SplitRight => split(Edge::Right),
         Command::SplitDown => split(Edge::Down),
         Command::NextTab => layout.write().step_tab(id, 1),

@@ -292,6 +292,12 @@ impl Layout {
         self.tidy();
     }
 
+    /// Closes the window `id` with every tab in it, as its close button does.
+    pub fn close_window(&mut self, id: WindowId) {
+        self.windows.retain(|window| window.id != id);
+        self.tidy();
+    }
+
     /// Closes the window's tab `tab`.
     pub fn close_tab(&mut self, window: WindowId, tab: usize) {
         if let Some(held) = self.window_mut(window).and_then(|held| held.tabs.get_mut(tab)) {

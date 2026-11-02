@@ -3,6 +3,8 @@
 
 pub mod daemon;
 pub mod live;
+#[cfg(feature = "desktop")]
+mod open_windows;
 pub mod shell;
 
 #[cfg(feature = "desktop")]
@@ -24,8 +26,8 @@ pub async fn overran(world: &tend_world::World, within: std::time::Duration, see
     format!("SELF-CHECK overran its {}s deadline; it last saw {seen}", within.as_secs())
 }
 
-/// R1's root: the first window of the saved layout, its boards filled from the daemon of this
-/// build, under every root context the catalog's entries read.
+/// R1's root: one window of the saved layout (the first, in the window the app launched with), its
+/// boards filled from the daemon of this build, under every root context the catalog's entries read.
 #[cfg(feature = "desktop")]
 mod root {
     use std::rc::Rc;
@@ -41,6 +43,7 @@ mod root {
 
     use super::daemon::{DaemonLine, connect};
     use super::live::{self, Desk, Link};
+    use super::open_windows::use_windows;
     use super::shell::{Arrivals, come_forward};
     use super::{answered, overran};
     use crate::catalog::ask::Answers;
@@ -54,7 +57,7 @@ mod root {
     use crate::catalog::settings::accounts::AccountWrites;
     use crate::catalog::terminal::TakenOver;
     use crate::options::Options;
-    use crate::windows::{Layout, Opening, Window, save_layout};
+    use crate::windows::{Layout, Opening, Window};
 
     /// The daemon build this app ships: a daemon naming another is replaced, and a stream naming
     /// another is a skew. shortcut: spelled as R2 spells its own, from the crate version both roots
@@ -118,20 +121,12 @@ mod root {
             timers: ports.0.timers.clone(),
         });
         provide(&link, &world);
-        let mut layout = use_context_provider(|| Signal::new(shell.layout.clone()));
-        let saving = (world.clone(), shell.install.clone());
-        use_effect(move || {
-            let (now, files, install) = (layout.read().clone(), saving.0.files.clone(), saving.1.clone());
-            spawn(async move {
-                if let Err(error) = save_layout(&install, files.as_ref(), &now).await {
-                    tracing::warn!("the layout was not kept: {error}");
-                }
-            });
-        });
-        let first = layout.peek().windows.first().map(|window| window.id);
+        let drawn = use_windows(&world, &shell, &options);
+        let (drawn_id, launched) = (drawn.id, drawn.launched);
+        let mut layout = use_context_provider(|| drawn.layout);
         use_hook(|| {
-            let opened = options.session.as_deref().and_then(|id| tend_view::SessionId::parse(id).ok());
-            if let (Some(window), Some(session)) = (first, opened) {
+            let opened = options.session.as_deref().and_then(|id| tend_view::SessionId::parse(id).ok()).filter(|_| launched);
+            if let (Some(window), Some(session)) = (drawn_id, opened) {
                 layout.write().open(window, Subject::Agent(session), Opening::Here);
             }
         });
@@ -151,7 +146,7 @@ mod root {
         use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
         let say = options.say.clone();
         let checking = world.clone();
-        use_future(move || self_check(checking.clone(), options.self_check, say.clone(), data));
+        use_future(move || self_check(checking.clone(), options.self_check.filter(|_| launched), say.clone(), data));
 
         rsx! {
             if let Some(why) = unreached() {
@@ -160,7 +155,7 @@ mod root {
             for why in problems() {
                 p { role: "alert", "data-problem": "", "{why}" }
             }
-            match (templates(), first) {
+            match (templates(), drawn_id) {
                 (Some(templates), Some(id)) => rsx! { Live { templates, id } },
                 _ => rsx! { p { role: "status", "Reading the boards…" } },
             }

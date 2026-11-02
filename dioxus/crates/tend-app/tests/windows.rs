@@ -182,6 +182,19 @@ fn a_window_made_by_dragging_a_tab_out_takes_tabs_and_splits_like_any_other() {
     assert!(matches!(layout.window(out).unwrap().tabs[2].split, Split::Row(_)));
 }
 
+#[test]
+fn closing_a_window_drops_it_with_its_tabs_and_keeps_the_others() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("onboarding"), Opening::Window);
+    let second = layout.windows[1].id;
+    layout.open(second, garden("payments"), Opening::Tab);
+
+    layout.close_window(second);
+
+    assert_eq!(layout.windows.len(), 1);
+    assert_eq!(last(layout.focused(FIRST)), Some(Subject::Home));
+}
+
 fn install() -> Install {
     Install::under(std::path::Path::new("/tend-test"))
 }
