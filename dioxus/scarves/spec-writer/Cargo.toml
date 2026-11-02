@@ -17,4 +17,5 @@ plan.workspace = true
 pr.workspace = true
 push.workspace = true
 tickets.workspace = true
+tool-messages.workspace = true
 unblock.workspace = true

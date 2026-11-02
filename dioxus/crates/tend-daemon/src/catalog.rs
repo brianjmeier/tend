@@ -96,4 +96,15 @@ mod tests {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
     }
+
+    #[test]
+    fn every_agent_scarf_picks_an_agents_mail_and_ask_and_no_code_only_scarf_does() {
+        let messages = [ToolId::from_static("messages.mail"), ToolId::from_static("messages.ask")];
+
+        for scarf in scarves() {
+            let picks = messages.iter().filter(|tool| scarf.tools.contains(tool)).count();
+            let expected = if scarf.code_only { 0 } else { messages.len() };
+            assert_eq!(picks, expected, "the {} scarf picks {picks} of the messages tools", scarf.id);
+        }
+    }
 }

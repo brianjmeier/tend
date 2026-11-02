@@ -9,7 +9,13 @@ pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("safety-reviewer"),
         code_only: false,
-        tools: vec![ToolId::from_static("safety.verdict"), ToolId::from_static("safety.askBrianSaid"), ToolId::from_static("safety.brianSaid")],
+        tools: vec![
+            ToolId::from_static("safety.verdict"),
+            ToolId::from_static("safety.askBrianSaid"),
+            ToolId::from_static("safety.brianSaid"),
+            ToolId::from_static("messages.mail"),
+            ToolId::from_static("messages.ask"),
+        ],
         rules: Vec::new(),
         skills: Vec::new(),
         settings: Vec::new(),

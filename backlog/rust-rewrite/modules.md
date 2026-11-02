@@ -2146,7 +2146,7 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 
 #### T15 `messages` · tool · S · wave 2
 
-An agent's own mail and asks: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person. Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
+An agent's own mail and asks, which every agent scarf picks and no code-only scarf does: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person. Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
 
 ```rust
 pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, body }, messages.ask { context, questions, wait }
@@ -2154,7 +2154,7 @@ pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, bo
 
 - `tools/messages` · depends on C5
 - Owner: K6 · reviewed by K12
-- Used by: S8 `builder`
+- Used by: every agent scarf (S8 `builder`, S9 `reviewer`, S10 `scout`, S11 `spec-writer`, S18 `safety-reviewer`, S20 `home`)
 - Adapters and fakes: `tend_sdk::testing::Garden`.
 - Ports: (new; wiring plan slice 2: no compiled toolset gave an agent `mail` or `ask`)
 - Must keep: An agent's mail and ask go through `Cx::mail` and `Cx::ask` as the calling session; mail to no session is refused as the mail owner refuses it, and an ask is the caller's own, whatever its input names, and waits on the person.
@@ -2232,10 +2232,10 @@ pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, r
 The Reviewer agent scarf: review, re-review, self-review once at open; land or hold with a reason; findings straight to the row's Builder.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks pr (verbs, owes, gates)
+pub fn scarf() -> Scarf;   // agent scarf; picks pr (verbs, owes, gates), messages
 ```
 
-- `scarves/reviewer` · depends on C5, T3
+- `scarves/reviewer` · depends on C5, T3, T15
 - Owner: K12 · reviewed by K7
 - Adapters and fakes: Behavioural asserts on rendered briefs: self-review is briefed once, at open; a hold's brief asks for its reason; findings name the row's Builder as the receiver, never a session the brief picks.
 - Ports: `prs/briefs.ts:189-224`, `B/lib/landing-judgment.ts`, `prs/ask-shape.ts`, `prs/held.tsx` · rows fix-pr-review
@@ -2246,10 +2246,10 @@ pub fn scarf() -> Scarf;   // agent scarf; picks pr (verbs, owes, gates)
 The Scout agent scarf: read-only judgments that hand back (flaky or real, approval follow-ups, stray-comment triage).
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks pr (read verbs), tickets::file
+pub fn scarf() -> Scarf;   // agent scarf; picks pr (read verbs), tickets::file, messages
 ```
 
-- `scarves/scout` · depends on C5, T3, T7
+- `scarves/scout` · depends on C5, T3, T7, T15
 - Owner: K12 · reviewed by K7
 - Adapters and fakes: Behavioural asserts on rendered briefs: a judgment brief names only read verbs and `tickets.file`, and asks for a hand-back, never a write.
 - Ports: `prs/briefs.ts:91,103`, `prs/comment-triage.ts:41` · rows fix-pr-fix (judgments)
@@ -2260,10 +2260,10 @@ pub fn scarf() -> Scarf;   // agent scarf; picks pr (read verbs), tickets::file
 The Spec writer agent scarf.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks tickets
+pub fn scarf() -> Scarf;   // agent scarf; picks tickets, messages
 ```
 
-- `scarves/spec-writer` · depends on C5, T7
+- `scarves/spec-writer` · depends on C5, T7, T15
 - Owner: K12 · reviewed by K7
 - Adapters and fakes: Behavioural asserts on rendered briefs: the brief names only `tickets` tools and the ticket it specs.
 - Ports: `stations/backlog/station.ts:689` (briefs) · rows fix-backlog (Spec writer)
@@ -2323,10 +2323,10 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 The Safety reviewer agent scarf: its brief; it answers through the verdict tools.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks verdicts
+pub fn scarf() -> Scarf;   // agent scarf; picks verdicts, messages
 ```
 
-- `scarves/safety-reviewer` · depends on C5, T12
+- `scarves/safety-reviewer` · depends on C5, T12, T15
 - Owner: K13 · reviewed by K7
 - Adapters and fakes: Behavioural asserts on the rendered brief (it names the verdict tools as the only way to answer and cites Brian's words by session id); fake garden running the real T12.
 - Ports: `stations/safety/reviewer.ts` · rows dec-safety
@@ -2351,10 +2351,10 @@ pub fn scarf() -> Scarf;
 The scarf the Home Tendy wears: its brief, the last rung of the unblock ladder, and the overseer tools.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks overseer
+pub fn scarf() -> Scarf;   // agent scarf; picks overseer, messages
 ```
 
-- `scarves/home` · depends on C5, T14
+- `scarves/home` · depends on C5, T14, T15
 - Owner: K13 · reviewed by K7
 - Adapters and fakes: Behavioural asserts on the rendered brief (it names the overseer tools and takes the unblock ladder's last rung); fake garden over many gardens running the real T14.
 - Ports: `prs/lead.ts:18-85` · rows dec-leads, dec-answer-by

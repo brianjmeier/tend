@@ -40,9 +40,9 @@ fn a_spec_writer_start_whose_brief_names_a_tool_beyond_the_ticket_tools_is_refus
 }
 
 #[test]
-fn the_spec_writer_picks_the_ticket_tools_alone() {
+fn the_spec_writer_picks_the_ticket_tools_and_an_agents_messages_alone() {
     let picked: Vec<String> = scarf_spec_writer::scarf().tools.iter().map(ToString::to_string).collect();
 
-    assert_eq!(picked, vec!["tickets.rows", "tickets.file"]);
+    assert_eq!(picked, vec!["tickets.rows", "tickets.file", "messages.mail", "messages.ask"]);
     assert!(!scarf_spec_writer::scarf().code_only);
 }

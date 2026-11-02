@@ -78,10 +78,13 @@ fn a_judgment_brief_naming_a_write_is_refused_before_the_scout_starts() {
 }
 
 #[test]
-fn the_scout_picks_read_verbs_its_judgment_report_and_tickets_file_alone() {
+fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_and_an_agents_messages_alone() {
     let picked: Vec<String> = scarf_scout::scarf().tools.iter().map(ToString::to_string).collect();
 
-    assert_eq!(picked, vec!["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_judgment", "tickets.file"]);
+    assert_eq!(
+        picked,
+        vec!["pr.find", "pr.view", "pr.diff", "pr.logs", "pr.owes", "pr.gates", "pr.report_judgment", "tickets.file", "messages.mail", "messages.ask"]
+    );
 }
 
 // traces: S10 not "Cheap-model calls with no session"

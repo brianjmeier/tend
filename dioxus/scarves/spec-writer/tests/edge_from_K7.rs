@@ -1,7 +1,7 @@
 //! K7's edge on S11: what D11 takes from the Spec writer when it spawns one. D11's `SpawnSpec`
 //! carries the scarf's id (which D6 resolves a ladder for) and the brief's text, written once into
 //! the session's own part. So the scarf must be an agent scarf under its own id, picking only
-//! ticket tools. Its brief is its sender's (C5: a scarf writes no brief), and one naming a tool
+//! ticket tools and an agent's messages. Its brief is its sender's (C5: a scarf writes no brief), and one naming a tool
 //! it does not pick is refused before D11 ever records it.
 
 use futures::executor::block_on;
@@ -15,7 +15,7 @@ fn sent(ticket: &str) -> Brief {
 }
 
 fn pr_work() -> Vec<Toolset> {
-    vec![tickets::toolset(), pr::toolset(), push::toolset(), unblock::toolset(), plan::toolset()]
+    vec![tickets::toolset(), tool_messages::toolset(), pr::toolset(), push::toolset(), unblock::toolset(), plan::toolset()]
 }
 
 fn every_tool() -> Vec<ToolId> {
@@ -31,12 +31,12 @@ fn the_spec_writer_is_an_agent_scarf_d11_spawns_under_the_id_ladders_name() {
 }
 
 #[test]
-fn the_spec_writer_picks_ticket_tools_and_nothing_else() {
+fn the_spec_writer_picks_ticket_tools_and_an_agents_messages_and_nothing_else() {
     let worn = scarf();
 
     assert!(!worn.tools.is_empty());
     for tool in &worn.tools {
-        assert!(tool.as_str().starts_with("tickets."), "{tool} is not a tickets tool");
+        assert!(["tickets.", "messages."].iter().any(|set| tool.as_str().starts_with(set)), "{tool} is neither a tickets tool nor a messages one");
     }
 }
 
