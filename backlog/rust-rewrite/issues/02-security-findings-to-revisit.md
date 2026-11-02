@@ -13,6 +13,7 @@ Brian's own.
 
 | # | Where | Finding | Why skipped |
 |---|---|---|---|
+| 17 | `tools/github/src/facts.rs`, `tools/pr/src/locks.rs` | A named gate lifts on a check whose latest run is skipped or neutral, matched by check name only, so a PR's own workflow could name itself after the gate's check | Ported TS named gates; Brian's repos only |
 | 16 | `scarves/upkeep` | A filed report's title goes unquoted into the keeper's brief, and the keeper reads every machine's transcripts, so an agent-filed report can steer it | Brian's ruling: the keeper reaches all of Tend; Safety judges what it does |
 | 1 | `scarves/home` | Home picks `pr.close`, `pr.dismiss`, `pr.rule_met` and other PR presses, guarded by Safety's semantic gate rather than a person's confirmation | Follows TS Home; Safety judges each call |
 | 2 | `tools/pr/src/rules.rs` | A merge-rule proof link is checked by prefix, not parsed; auto-merge turns back on between head judgments | Faithful TS port; the next keep judges the new head |
