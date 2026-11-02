@@ -690,6 +690,7 @@ pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Ve
 - Must keep: `Roster::get(&SessionId)` matches ids only; a tool resolving its caller or any session it was handed as an id uses it. `find(&SessionRef)` is for what a person or agent typed, and a callsign never takes the shape of a session id, so a name can never land on another session.
 - Must keep: A tool changes a value its toolset shares with `Store::update`, never a `get` then a `put`: a toolset's calls run on many threads at once, and two that change one ledger, filing list or budget together both land; every store a host hands out keeps an update whole (the stores scenario, on `Garden` and D3 alike).
 - Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
+- Test: every tool's input schema names each field its call decodes, typed as it decodes, required exactly when the field has no default, and nothing else: `testing::input_mismatches` samples each schema against its input type, and each tool crate's test lists every tool of its toolset with that type (a real Safety review was refused when `safety.verdict`'s schema left out `cites`).
 - Must not migrate: KI-3 `{}` success; KI-7 opt-in `ctx.signal`; KI-11 actions that block; KI-15 parks counted as failures; KI-B reading another scarf's files; a budget primitive
 
 #### C6 `program-ports` · core · M · wave 0b
