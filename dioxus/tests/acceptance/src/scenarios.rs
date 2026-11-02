@@ -251,6 +251,8 @@ fn long_text_travels<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let asker = steps::spawn(&person, "asker").await;
         let ask = steps::raise_ask(d, &asker, "Which ledger lines go out tonight?").await;
         steps::answer(&person, &asker, &ask, &long("answer-ledger")).await;
+        // The answer waits out its Undo before it goes to the asker.
+        d.clock().advance(Duration::from_secs(60));
         for (s, head) in [(&receiver, "mail-ledger"), (&briefed, "brief-ledger"), (&asker, "answer-ledger")] {
             let transcript = steps::transcript(&person, s).await;
             assert_eq!(attached(&transcript, head), 1, "the 1 MB {head} arrives once, as an attachment with a preview");

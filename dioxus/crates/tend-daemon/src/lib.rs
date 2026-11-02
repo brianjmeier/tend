@@ -9,8 +9,9 @@
 //! machines open to this one, D16 keeps the `Links` every reader of another machine gets and serves
 //! this machine's memory floor, D17 serves `gateway.*` and `devices.*`, D23 runs the monitors a
 //! session adds, D26 takes every mail a tool or rule sends and the home mail other machines forward,
-//! D27 keeps the asks a tool or rule raises, serves this machine's open ones to the others and the
-//! person's open asks and answers across every machine this one links to, D11
+//! D7 groups each mail D26 refuses and serves those groups, D27 keeps the asks a tool or rule raises,
+//! serves this machine's open ones to the others and the person's open asks, answers (each held for
+//! its Undo) and undos across every machine this one links to, D11
 //! keeps every session's record (on D1's writer, D6's routes and D15's worktrees) and is the roster
 //! and session lookup every reader gets, with its starts, ends, moves and briefs, and `catalog`
 //! lists every compiled toolset and scarf.
@@ -30,6 +31,7 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_asks::Asks;
+use tend_diagnostics::{BuildInfo, Diagnostics, LogEntry, LogKind, ProcessCpu};
 use tend_gate::Gate;
 use tend_link::{FarEnds, Pipe};
 use tend_machines::Machines;
@@ -49,11 +51,14 @@ use tend_serve::{BuildId, ServeFault, Server};
 use tend_state::{OpenRefusal, Writer};
 use tend_terminal::Terminal;
 use tend_turns::Conversations;
-use tend_wire::r#gen::types::{DevicesRevokeInput, GatewayConfigureInput, MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem};
-use tend_wire::r#gen::{devices, gateway, memory, permissions, sessions as wire};
-use tend_wire::next::{Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits};
+use tend_wire::r#gen::types::{
+    DevicesRevokeInput, GatewayConfigureInput, LogGroupKind, LogSubject, LogsGroupsAnswer, LogsGroupsAnswerHostsItem, MemoryMachinesAnswer,
+    MemoryMachinesAnswerHostsItem,
+};
+use tend_wire::r#gen::{devices, gateway, logs, memory, permissions, sessions as wire};
+use tend_wire::next::{AsksUndo, Condition, GardenId, Refusal, RefusalKind, ScarfId, Waits};
 use tend_worktrees::{Root, Worktrees};
-use tend_world::{Files, Install, MachineId, World};
+use tend_world::{CommitId, Files, Install, MachineId, World};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
@@ -112,6 +117,8 @@ pub enum ComposeFault {
     Models(std::io::Error),
     #[error("the worktree root: {0}")]
     Worktrees(String),
+    #[error("the kept reports: {0}")]
+    Diagnostics(std::io::Error),
 }
 
 /// Where the daemon on `install` keeps the credential the person's app sends: a file only the
@@ -211,6 +218,7 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         machines.add(m, pipe);
     }
     let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
+    let diagnostics = diagnostics(&w, &install).await?;
     // shortcut: no code Tendy runs yet (D24), so none raises an ask and an answer D27 hands a code
     // Tendy's rules goes nowhere, until R2 wires D24 and hands this receiver on as `Event::Answered`.
     let (tendies, _answered) = mpsc::unbounded_channel();
@@ -226,7 +234,14 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         judge: Arc::new(gate),
         sessions: records.clone(),
         repo: parts.repo,
-        verbs: Arc::new(ComposedVerbs { sessions: sessions.clone(), mail: mail.clone(), asks: asks.clone(), monitors, w: w.clone() }),
+        verbs: Arc::new(ComposedVerbs {
+            sessions: sessions.clone(),
+            mail: mail.clone(),
+            diagnostics: diagnostics.clone(),
+            asks: asks.clone(),
+            monitors,
+            w: w.clone(),
+        }),
         words: sessions.clone(),
     };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
@@ -272,15 +287,27 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         let s = s.clone();
         async move { s.abort(input).await }
     });
+    let s = sessions.clone();
+    server.handle::<wire::Delete>(move |input| {
+        let s = s.clone();
+        async move { s.delete(input).await }
+    });
+    let m = here.clone();
+    server.handle::<logs::Groups>(move |_| futures::future::ready(Ok(log_groups(&m, diagnostics.groups()))));
     let (a, r, m) = (asks.clone(), records.clone(), here.clone());
     server.handle::<wire::OpenAsks>(move |_| {
         let (a, r, m) = (a.clone(), r.clone(), m.clone());
         async move { Ok(asks::open(&m, a.open().await, r.as_ref())) }
     });
-    let a = asks.clone();
+    let (a, l) = (asks.clone(), links.clone());
     server.handle::<wire::AnswerAsk>(move |input| {
-        let (a, links) = (a.clone(), links.clone());
+        let (a, links) = (a.clone(), l.clone());
         async move { asks::answer(&a, &links, input, Hand::Person).await }
+    });
+    let a = asks.clone();
+    server.handle::<AsksUndo>(move |input| {
+        let (a, links) = (a.clone(), links.clone());
+        async move { asks::undo(&a, &links, input).await }
     });
     server.handle_as::<permissions::Judge>(|_, _| {
         futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
@@ -334,6 +361,41 @@ pub(crate) async fn records(
         turns: Arc::new(conversations.clone()),
     });
     Ok((conversations, records))
+}
+
+/// D7 on the reports kept in the install's data folder.
+/// shortcut: no build names its commits yet, so the build is one placeholder commit, and the
+/// executor watch does not run, until D32's boot hands in the build's commit set and runs it.
+async fn diagnostics(w: &World, install: &Install) -> Result<Diagnostics, ComposeFault> {
+    let unknown = CommitId::parse(&"0".repeat(40)).map_err(|error| ComposeFault::Diagnostics(std::io::Error::other(error)))?;
+    let opened = Diagnostics::open(install.data_dir.join("reports"), w.clone(), Arc::new(ProcessCpu), BuildInfo::new(unknown, []));
+    opened.await.map_err(ComposeFault::Diagnostics)
+}
+
+/// D7's groups as `logs.groups` answers them, all this machine's: one subject each.
+fn log_groups(here: &MachineId, groups: Vec<tend_diagnostics::LogGroup>) -> LogsGroupsAnswer {
+    let groups = groups
+        .into_iter()
+        .map(|group| {
+            let (first_at, last_at) = (group.first.to_string(), group.last.to_string());
+            let kind = match group.kind {
+                LogKind::Fault | LogKind::Refused(_) => LogGroupKind::Error,
+                LogKind::Stall | LogKind::Busy => LogGroupKind::Stall,
+            };
+            tend_wire::r#gen::types::LogGroup {
+                key: format!("{:?}/{}/{}", group.kind, group.reason, group.subject),
+                kind,
+                message: group.words,
+                detail: vec![group.reason.to_owned()],
+                count: group.count.into(),
+                first_at: first_at.clone(),
+                last_at: last_at.clone(),
+                subjects: vec![LogSubject { id: group.subject, count: group.count.into(), first_at, last_at }],
+                more_subjects: 0.into(),
+            }
+        })
+        .collect();
+    LogsGroupsAnswer { hosts: vec![LogsGroupsAnswerHostsItem { machine: here.to_string(), local: true, groups }], unreachable: Vec::new() }
 }
 
 /// Pi's model catalog, which no read fills yet.
@@ -439,17 +501,29 @@ impl McpTools for SessionTools {
 }
 
 /// Each verb handed to the module that owns it, as the caller's hand: starts and ends to D11, mail
-/// to D26, asks and their withdrawals to D27, and a session's monitors added, listed and removed to
-/// D23. The rest wait on their owners: hand-offs (D20) and draws (D21).
+/// to D26 (each refusal logged in D7's groups), asks and their withdrawals to D27, and a session's
+/// monitors added, listed and removed to D23. The rest wait on their owners: hand-offs (D20) and
+/// draws (D21).
 struct ComposedVerbs {
     sessions: Arc<Sessions>,
     mail: Arc<Mail>,
+    diagnostics: Diagnostics,
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
     w: World,
 }
 
 impl ComposedVerbs {
+    /// Sends the caller's mail through D26; a refusal is logged under the address it names.
+    async fn mail(&self, caller: &Caller, to: SessionId, body: String) -> Answer {
+        let address = to.to_string();
+        let sent = self.mail.send(caller.who.clone(), to, Message::new(body)).await;
+        if let Answer::Refused(refusal) = &sent {
+            self.diagnostics.log(LogEntry::refused("mail.send", &address, refusal));
+        }
+        sent
+    }
+
     /// Raises `ask` as the caller's own under an id minted here, whatever id and asker it names.
     fn ask(&self, caller: &Caller, mut ask: tend_sdk::Ask) -> Answer {
         ask.id = match tend_sdk::AskId::parse(format!("ask-{}", self.w.ids.mint())) {
@@ -488,7 +562,7 @@ impl ComposedVerbs {
 impl Verbs for ComposedVerbs {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
         let owner = match verb {
-            Verb::Mail { to, body } => return self.mail.send(caller.who.clone(), to, Message::new(body)).boxed(),
+            Verb::Mail { to, body } => return self.mail(caller, to, body).boxed(),
             Verb::Ask(ask) => return futures::future::ready(self.ask(caller, ask)).boxed(),
             Verb::Withdraw { ask, why } => return futures::future::ready(self.asks.withdraw(&ask, why, &caller.who)).boxed(),
             Verb::Monitor(m) => return self.monitor(caller, m).boxed(),
@@ -519,7 +593,7 @@ mod tests {
     use tend_repo::FakeRepo;
     use tend_terminal::FakeTerminal;
 
-    use tend_wire::r#gen::types::{SessionsAnswerAskInput, SessionsAnswerAskInputSource, SessionsAnswerAskInputSourceKind};
+    use tend_wire::r#gen::types::{SessionsAbortInput, SessionsAnswerAskInput, SessionsAnswerAskInputSource, SessionsAnswerAskInputSourceKind};
 
     use super::*;
 
@@ -604,7 +678,8 @@ mod tests {
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
             let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), w.clone()));
-            Composed { _dir: dir, fake, parts, records, sessions: sessions.clone(), verbs: ComposedVerbs { sessions, mail, asks, monitors, w } }
+            let diagnostics = diagnostics(&w, &install).await.unwrap();
+            Composed { _dir: dir, fake, parts, records, sessions: sessions.clone(), verbs: ComposedVerbs { sessions, mail, diagnostics, asks, monitors, w } }
         }
 
         fn caller(&self, who: Hand) -> Caller {
@@ -743,6 +818,66 @@ mod tests {
         assert_eq!(unanswered.err().map(|refusal| refusal.kind), Some(RefusalKind::Invalid), "an answer with no value was taken");
         assert!(answered.is_ok(), "the person's answer was refused: {answered:?}");
         assert!(r2.verbs.asks.here().is_empty(), "an answered ask is still open");
+    }
+
+    #[tokio::test]
+    async fn the_persons_answer_waits_out_its_undo_and_an_undo_in_time_opens_the_ask_again() {
+        let r2 = Composed::new().await;
+        let asker = r2.spawn("asker").await;
+        r2.verbs.act(&r2.caller(Hand::Session(asker.clone())), Verb::Ask(r2.ask("ask-refunds", &asker))).await;
+        let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
+        let ask = r2.verbs.asks.here()[0].id.clone();
+        let input = SessionsAnswerAskInput {
+            id: asker.to_string(),
+            ask: ask.to_string(),
+            values: vec!["Nightly".to_owned()],
+            source: SessionsAnswerAskInputSource { kind: SessionsAnswerAskInputSourceKind::Widget, board: None, revision: None },
+        };
+        let undo = || asks::undo(&r2.verbs.asks, &links, tend_wire::next::UndoOf { ask: ask.clone() });
+
+        asks::answer(&r2.verbs.asks, &links, input.clone(), Hand::Person).await.unwrap();
+        let answered = r2.verbs.asks.here().len();
+        let undone = undo().await;
+        let reopened = r2.verbs.asks.here().len();
+        asks::answer(&r2.verbs.asks, &links, input, Hand::Person).await.unwrap();
+        r2.fake.clock.advance(tend_asks::UNDO + std::time::Duration::from_secs(1));
+        let late = undo().await;
+
+        assert_eq!(answered, 0, "an answered ask is still open");
+        assert!(undone.is_ok(), "an undo while it lasts was refused: {undone:?}");
+        assert_eq!(reopened, 1, "an undone answer left its ask closed");
+        assert_eq!(late.err().map(|refusal| refusal.kind), Some(RefusalKind::Gone), "an answer past its Undo was taken back");
+    }
+
+    #[tokio::test]
+    async fn every_mail_d26_refuses_is_logged_in_d7_one_group_per_refusal_and_address_with_its_count() {
+        let r2 = Composed::new().await;
+        let sender = r2.caller(Hand::Session(r2.spawn("sender").await));
+        let mail = |to: &str| Verb::Mail { to: SessionId::parse(to).unwrap(), body: "the webhook is ready".to_owned() };
+
+        for to in ["nobody", "nobody", "noone"] {
+            r2.verbs.act(&sender, mail(to)).await;
+        }
+
+        let groups: Vec<_> = r2.verbs.diagnostics.groups().into_iter().map(|group| (group.kind, group.subject, group.count)).collect();
+        let unknown = tend_diagnostics::LogKind::Refused(tend_diagnostics::RefusedAs::Unknown);
+        assert_eq!(groups, vec![(unknown, "nobody".to_owned(), 2), (unknown, "noone".to_owned(), 1)]);
+    }
+
+    #[tokio::test]
+    async fn the_persons_delete_ends_a_session_so_mail_to_it_is_gone_and_a_second_delete_is_refused() {
+        let r2 = Composed::new().await;
+        let (sender, removed) = (r2.spawn("sender").await, r2.spawn("removed").await);
+        let delete = || r2.sessions.delete(SessionsAbortInput { id: removed.to_string() });
+
+        let deleted = delete().await;
+        let mailed = r2.verbs.act(&r2.caller(Hand::Session(sender)), Verb::Mail { to: removed.clone(), body: "still there?".to_owned() }).await;
+        let again = delete().await;
+
+        assert!(deleted.is_ok(), "the person's delete was refused: {deleted:?}");
+        assert!(r2.records.watch().borrow().get(&removed).is_none(), "a deleted session is still on the roster");
+        assert_eq!(refused_as(&mailed), Some(&RefusalKind::Gone), "mail to a deleted session is not gone: {mailed:?}");
+        assert!(again.is_err(), "a second delete was taken");
     }
 
     #[tokio::test]

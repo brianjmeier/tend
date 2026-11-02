@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Done, LinkState, Setting, Subject};
+use super::{AskId, Done, LinkState, Setting, Subject};
 use crate::Procedure;
 use crate::r#gen::types::NoInput;
 
@@ -74,6 +74,13 @@ pub struct FilterOf {
     pub board: Subject,
 }
 
+/// The answered ask whose answer the person takes back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UndoOf {
+    pub ask: AskId,
+}
+
 /// `settings.list`: Home's settings, every one declared, secrets and fences among them, a secret's
 /// value always null.
 pub struct SettingsList;
@@ -134,4 +141,14 @@ impl Procedure for BoardsFilter {
     const NAME: &'static str = "boards.filter";
     type Input = FilterOf;
     type Output = Option<Filter>;
+}
+
+/// `asks.undo`: takes the person's answer back while its Undo lasts, so the ask is open again.
+pub struct AsksUndo;
+
+impl crate::sealed::Sealed for AsksUndo {}
+impl Procedure for AsksUndo {
+    const NAME: &'static str = "asks.undo";
+    type Input = UndoOf;
+    type Output = Done;
 }

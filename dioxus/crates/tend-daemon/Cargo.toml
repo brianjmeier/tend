@@ -28,6 +28,7 @@ scarf-upkeep.workspace = true
 serde_json.workspace = true
 tend-admission.workspace = true
 tend-asks.workspace = true
+tend-diagnostics.workspace = true
 tend-gate.workspace = true
 tend-git.workspace = true
 tend-link.workspace = true

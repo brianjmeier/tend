@@ -97,6 +97,7 @@ tend-mail = { path = "crates/tend-mail" }
 tend-monitors = { path = "crates/tend-monitors" }
 tend-admission = { path = "crates/tend-admission" }
 tend-asks = { path = "crates/tend-asks" }
+tend-diagnostics = { path = "crates/tend-diagnostics" }
 tend-files = { path = "crates/tend-files" }
 tend-boards = { path = "crates/tend-boards" }
 tend-comments = { path = "crates/tend-comments" }

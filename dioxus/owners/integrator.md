@@ -1181,8 +1181,15 @@ and nothing waits on it.
    reaches every other machine); `launch_of` found only daemon 0's launches. Open: an answer finds
    its machine by reading every linked machine's open asks, one round trip each, since C2's
    `sessions.answerAsk` names no host; a `host` field on its input would make it one request.
-4. **D7 → `mail_to_a_session_that_is_not_there`.** Gaps: R2 serves `logs.groups` and routes D26's
-   refusals into D7's groups, and serves `sessions.delete` for the person (D11 `end`).
+4. **D7 → `mail_to_a_session_that_is_not_there`. Landed (below).** Gaps closed: R2 serves
+   `logs.groups` and logs every mail D26 refuses into D7's groups, and serves `sessions.delete` for
+   the person (D11 `end`). Also the person's Undo: a single answer goes through D27's `answer`
+   (held for its Undo), and C2's new `asks.undo` takes it back. Open: D7's build is a placeholder
+   commit and its executor watch does not run, until D32's boot hands in the build's commit set;
+   `sessions.delete` ends only a live session (an archived one waits on D11's sweep); a refusal of
+   D23's monitor mail or of home mail another machine forwards is not logged, since R2 logs at the
+   verb (D26 taking a place to report its refusals would log every one); the person's answer checks
+   its asker against D27's open asks here, which D27's `answer` taking the asker would own.
 5. **D32 → `revive_and_move_through_delivery`.** Gaps: R2 composes D32's `Phases` over D11, D5 and
    D26 and serves `sessions.rest` and `sessions.revive`. The `launch_inputs` step is owed, because no
    card names where a session's launch inputs are kept; lean: D11's record names its launch folder,
@@ -1296,3 +1303,36 @@ line was added to C9.
 edge-tests origin/main, traceability (D27, C9, T15, S9-S20 and the workspace run). All pass.
 Acceptance: `tracer`, `tools_follow_a_move`, `stop_during_mail_delivery`,
 `ask_answered_from_home_across_two_daemons` and `long_text_travels` armed and passing; six wait.
+
+## Wiring slice 4: D7 wired into R2, `mail_to_a_session_that_is_not_there` armed (2026-11-02)
+
+**Wired.** R2 opens D7 on `<data_dir>/reports` (`shortcut:` a placeholder commit for the build and
+no executor watch, until D32's boot hands both in). Every mail a tool or rule sends that D26
+refuses is logged as `LogEntry::refused("mail.send", <address>, …)`, so each refusal kind and
+address is one group with its count; `logs.groups` answers D7's groups as this machine's host, one
+subject each (lean: a refusal reads kind `error`, the wire having no `refused` kind; the message is
+the last words, the detail the reason). The person's `sessions.delete` is D11's `end` (reason
+`Cancelled` by the person, whoever started the session), sharing the close of `Verb::End`. Tests
+first: R2's
+`every_mail_d26_refuses_is_logged_in_d7_one_group_per_refusal_and_address_with_its_count` and
+`the_persons_delete_ends_a_session_so_mail_to_it_is_gone_and_a_second_delete_is_refused`.
+
+**The person's Undo.** Slice 3's lean (answer at once through `answer_all`) is reversed: the
+person's single answer goes through D27's `answer`, so it waits out `UNDO` before it reaches the
+session; `answer_all` stays D31's Send's. An answer whose ask is open under another session is
+refused `Gone`, as `answer_all` refused it. C2 named no undo procedure, so it gains `asks.undo`
+(`UndoOf { ask }`, answering `Done`; test first: `next_shapes`' procedure list). R2 serves it
+through D27's `undo` here, else forwards it to each linked machine while the answer is `Unknown`;
+the far end (`far.rs`) answers D27's `Answer` whole, so its refusal keeps its kind. Lean: try the
+links over naming the host in the input, since the app's `Answers::undo` names only the ask. Test
+first: R2's `the_persons_answer_waits_out_its_undo_and_an_undo_in_time_opens_the_ask_again`.
+Cards: C2 names `asks.undo`; R2's names the answer, the undo, D7's groups and the delete.
+
+**C9.** `WIRED` gains D7. `mail_to_a_session_that_is_not_there` is armed and passes;
+`long_text_travels` moves the clock a minute past the answer before it reads the transcripts. 30 of
+30 runs of the scenarios pass. No card line was added to C9 or D7.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test, boundaries, leaks, scarf-diff and
+edge-tests origin/main, traceability (C2, D7, D11, D26, D27, C9). All pass. Acceptance: `tracer`,
+`tools_follow_a_move`, `stop_during_mail_delivery`, `ask_answered_from_home_across_two_daemons`,
+`long_text_travels` and `mail_to_a_session_that_is_not_there` armed and passing; five wait.

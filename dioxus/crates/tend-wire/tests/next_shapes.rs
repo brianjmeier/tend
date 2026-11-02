@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{self, Visit};
 use tend_wire::next::{
-    Answer, Answered, Answering, Ask, AskId, AskOption, Asker, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done, Face,
-    Fill, Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason, MachinesLinks,
-    Mark, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal, RefusalKind,
-    RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject, Template, TendyId,
-    Thread, ThreadId, Until, View, Waits, WorkState, closest,
+    Answer, Answered, Answering, Ask, AskId, AskOption, Asker, AsksUndo, At, BoardFilter, BoardsFilter, BoardsSaveFilter, CodeTendy, Condition, Control, Done,
+    Face, Fill, Filter, Garden, Hand, HoldLine, Landing, LandingReason, Letter, LinkState, ListedSetting, MachineFault, MachineLink, MachineReason,
+    MachinesLinks, Mark, MemoryConfigure, MemoryFloor, ModelChoice, ModelId, NewComment, PageBody, PageId, Point, ProgramName, Prose, Rect, Refusal,
+    RefusalKind, RefusalRecord, Reply, ScarfId, ScarfInfo, SessionId, SessionsStorage, Setting, SettingId, SettingsList, SkillName, StorageLine, Subject,
+    Template, TendyId, Thread, ThreadId, Until, View, Waits, WorkState, closest,
 };
 
 fn at(text: &str) -> At {
@@ -82,6 +82,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<MemoryConfigure>();
     added.visit::<BoardsSaveFilter>();
     added.visit::<BoardsFilter>();
+    added.visit::<AsksUndo>();
     let mut generated = Refusing(Vec::new());
     r#gen::each(&mut generated);
 
@@ -93,7 +94,8 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("sessions.storage", true),
             ("memory.configure", true),
             ("boards.saveFilter", true),
-            ("boards.filter", true)
+            ("boards.filter", true),
+            ("asks.undo", true)
         ]
     );
     let taken: BTreeSet<&str> = generated.0.iter().map(|(name, _)| *name).collect();

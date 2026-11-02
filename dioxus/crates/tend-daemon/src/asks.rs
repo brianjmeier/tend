@@ -1,19 +1,21 @@
 //! The person's asks over the wire: `sessions.openAsks` lists D27's open asks here and on every
 //! linked machine, each under its host and the session that raised it, and `sessions.answerAsk`
-//! answers one on the machine that raised it, over that machine's link when it is not this one.
+//! answers one on the machine that raised it, over that machine's link when it is not this one, and
+//! `asks.undo` takes that answer back there while its Undo lasts.
 
 use std::collections::BTreeMap;
 
-use tend_asks::{Asks, OpenAsk};
+use tend_asks::{AnswerBody, Asks, OpenAsk};
 use tend_link::{Links, Request};
-use tend_sdk::wire::{Answering, Wait};
-use tend_sdk::{Answer, Ask, AskId, Asker, Hand, Refusal, RefusalKind, SessionId, SessionLookup};
+use tend_sdk::wire::Wait;
+use tend_sdk::{Answer, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, SessionId, SessionLookup};
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::r#gen::types::{
     AskOption, AskQuestion, AskQuestionAnswer, AskRaiser, AskWait, Empty, OpenAskSession, SessionAsk, SessionsAnswerAskInput, SessionsOpenAsksAnswer,
     SessionsOpenAsksAnswerHostsItem,
 };
+use tend_wire::next::{AsksUndo, UndoOf};
 use tend_world::MachineId;
 
 use crate::sessions::invalid;
@@ -107,13 +109,38 @@ pub(crate) async fn answer(asks: &Asks, links: &Links, input: SessionsAnswerAskI
     }
 }
 
-/// Answers the ask `input` names on this machine, as `by`, and hands it to its session at once: the
-/// app's card is the person's last look, so no Undo window holds it.
+/// Answers the ask `input` names on this machine, as `by`: D27 holds the answer for its Undo, then
+/// hands it to its session.
 pub(crate) async fn answer_here(asks: &Asks, input: SessionsAnswerAskInput, by: Hand) -> Result<Empty, Refusal> {
     let ask = AskId::parse(&input.ask).map_err(|error| invalid(error.to_string()))?;
-    let to = SessionId::parse(&input.id).map_err(|error| invalid(error.to_string()))?;
-    match asks.answer_all(&Asker::Session(to), vec![Answering { ask, values: input.values }], by).await {
+    let to = Asker::Session(SessionId::parse(&input.id).map_err(|error| invalid(error.to_string()))?);
+    if asks.here().iter().any(|open| open.id == ask && open.from != to) {
+        return Err(Refusal { kind: RefusalKind::Gone, why: format!("{ask} is not an open ask of {}; no answer was sent", input.id) });
+    }
+    match asks.answer(&ask, AnswerBody { values: input.values }, by).await {
         Answer::Refused(refusal) => Err(refusal),
         Answer::Done(_) | Answer::Queued(_) => Ok(Empty {}),
+    }
+}
+
+/// Takes the person's answer to the ask `input` names back while its Undo lasts: here, or on the
+/// first linked machine that raised it.
+pub(crate) async fn undo(asks: &Asks, links: &Links, input: UndoOf) -> Result<Done, Refusal> {
+    let mut undone = asks.undo(&input.ask);
+    let input = serde_json::to_value(&input).map_err(|error| invalid(error.to_string()))?;
+    let links: Vec<_> = links.borrow().values().cloned().collect();
+    for link in links {
+        if !matches!(&undone, Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. })) {
+            break;
+        }
+        let far = link.request(&Hand::Person, Request { procedure: AsksUndo::NAME.to_owned(), input: input.clone() }).await;
+        if let Ok(Ok(far)) = far.map(serde_json::from_value::<Answer>) {
+            undone = far;
+        }
+    }
+    match undone {
+        Answer::Done(done) => Ok(done),
+        Answer::Refused(refusal) => Err(refusal),
+        Answer::Queued(queued) => Err(invalid(format!("an undo waits on nothing, yet it answered {}", queued.waits_for))),
     }
 }

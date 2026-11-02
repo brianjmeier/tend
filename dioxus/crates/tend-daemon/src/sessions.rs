@@ -156,7 +156,25 @@ impl Sessions {
     /// C5's `Verb::End`: D11 ends `session` for the hand that started it, and its conversation and
     /// credential go with it.
     pub(crate) async fn end(&self, caller: &Caller, session: &SessionId, why: String) -> Answer {
-        match self.records.cancel(&caller.who, session, why).await {
+        let ended = self.records.cancel(&caller.who, session, why).await;
+        self.closed(session, ended)
+    }
+
+    /// The person's delete: D11 ends the live session, whoever started it, and its conversation and
+    /// credential go with it.
+    /// shortcut: only a live session is deleted; an archived one waits on D11's sweep.
+    pub(crate) async fn delete(&self, input: SessionsAbortInput) -> Result<Empty, Refusal> {
+        let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
+        let ended = self.records.end(&id, EndReason::Cancelled { by: Hand::Person, why: "the person deleted it".to_owned() }).await;
+        match self.closed(&id, Ok(ended)) {
+            Answer::Refused(refusal) => Err(refusal),
+            Answer::Done(_) | Answer::Queued(_) => Ok(Empty {}),
+        }
+    }
+
+    /// What D11's end of `session` answers; its conversation and credential go once it is archived.
+    fn closed(&self, session: &SessionId, ended: Result<Ended, Refusal>) -> Answer {
+        match ended {
             Ok(Ended::Archived { kept }) => {
                 for each in &kept {
                     tracing::warn!(session = session.as_str(), why = each.why, "an ended session holds this until the next sweep");
