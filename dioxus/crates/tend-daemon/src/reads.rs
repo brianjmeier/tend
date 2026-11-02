@@ -79,8 +79,11 @@ pub(crate) fn scarves(book: &Registry) -> Vec<ScarfInfo> {
     info.collect()
 }
 
-/// D24's start of a code Tendy on the machine the person names, answered whole.
-pub(crate) async fn start_tendy(tendies: &Tendies, input: TendyStart) -> Answer {
+/// D24's start of a code Tendy on the machine the person names, answered whole; only the person starts one.
+pub(crate) async fn start_tendy(tendies: &Tendies, input: TendyStart, by: &Hand) -> Answer {
+    if *by != Hand::Person {
+        return Answer::Refused(refusal(RefusalKind::Denied, "only the person starts a code Tendy".to_owned()));
+    }
     let machine = match MachineId::parse(&input.machine) {
         Ok(machine) => machine,
         Err(error) => return Answer::Refused(refusal(RefusalKind::Invalid, error.to_string())),

@@ -83,7 +83,7 @@ impl Sessions {
             world: w,
             machine: parts.machine.clone(),
             garden: parts.garden.clone(),
-            wearable: parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect(),
+            wearable: wearable(parts),
             programs: parts.programs.iter().map(|program| (program.name(), program.clone())).collect(),
             helper: parts.helper.clone(),
             socket: install.socket.clone(),
@@ -335,18 +335,18 @@ impl Sessions {
                 own
             }
         };
-        let plan = LaunchPlan { resume, ..self.plan(&credential, program.can().gated(), cwd, view.skills, view.route, view.launch) };
+        let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd, view.skills, view.route, view.launch) };
         let running = program.launch(plan).await?;
         Ok(self.run(view.id, name, program.name(), credential, running).await)
     }
 
-    fn plan(&self, credential: &str, gated: bool, cwd: PathBuf, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
+    fn plan(&self, credential: &str, program: &dyn Program, cwd: PathBuf, skills: Vec<Skill>, route: Route, folder: PathBuf) -> LaunchPlan {
         let env = BTreeMap::from([(CREDENTIAL.to_owned(), credential.to_owned())]);
         let socket = self.socket.display().to_string();
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
         let (command, args) = helper("mcp");
         let mcp = McpServer { command, args, env: env.clone() };
-        let hook = gated.then(|| {
+        let hook = program.can().gated().then(|| {
             let (command, args) = helper("hook");
             Hook { command, args, env }
         });
@@ -434,6 +434,11 @@ impl Sessions {
                 json!([{ "id": self.garden.as_str(), "title": self.garden.as_str(), "sessions": shown, "boards": {}, "draw": null, "frame": null }]);
         });
     }
+}
+
+/// The scarves an agent can wear: every compiled scarf that is not code-only.
+pub(crate) fn wearable(parts: &Parts) -> BTreeSet<ScarfId> {
+    parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect()
 }
 
 /// A launch its program refused, in C2's words.

@@ -1231,8 +1231,7 @@ gardens) that differed. Landed (b0321fdec): `impl From<Refused> for Refusal` in 
 by both. No card names a kind for an illegal, superseded or conflicting transition; R2's reading
 is kept (each changed nothing, so the request reads `Invalid`), so D20 no longer answers them
 `Unreachable`, and a missing session is named by its id, not its debug form.
-`Verb::Start { once: Some(_) }` stays refused until D11 keeps the key, which its card has and its
-code does not.
+`Verb::Start { once: Some(_) }` reaches D11's `spawn_once` (closed in "R2 runs real agents" below).
 
 ## Wiring slice 1: D11 wired into R2, `tools_follow_a_move` armed (2026-11-01)
 
@@ -1669,19 +1668,102 @@ boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (whole wo
 pass. Acceptance: every scenario is armed and passes, `cancel_table` among them, and the
 real-process lane runs.
 
+## R2 runs real agents: P1-P4 composed, Home's agents' ladder, keyed starts (2026-11-02)
+
+**Programs.** The binary's `parts()` composes Claude Code (P2), Codex (P3), OpenCode (P4) and Pi
+(P1); Pi, Claude Code and Codex each take their account homes, `<data_dir>/accounts/<program>` (the
+"Owed by R2" account-homes item, now closed; adding an account, its sign-in and status check, and
+the fresh start when a resume finds no conversation stay unported, D6/A20 and D5/D11), beside P5's
+zellij and P6's git, which it already composed. `Parts.program` became `Parts.programs`; R2's
+launcher keeps them by name and launches the one the session's route names (a route naming a
+program the daemon does not compose is refused `Missing`), gated by that program's own
+capabilities, and the board shows each session's program. Tests and C9 keep `FakeProgram`
+(`tracer::parts` takes the list; the harness hands its one fake).
+
+**Routing.** D6's card: the routing ADR, ladders and fences as Home config (D13). Smallest version,
+lean taken: R2 declares one Home setting, `models.agents` (a `models` toolset with no tools, in
+R2), whose value is the agents' ladder's rungs, declared as Claude Code on its own sign-in. Settings
+lists it like any setting (`settings.list`; the app's Agents section, under `models`), and the
+person changes it there (`stations.configure {name: "models", values: {agents: [...]}}`). At
+compose R2 reads it and writes D6's ladder `agents`, serving every scarf an agent wears; D6's
+credentials are every composed program on its own sign-in. A session that names no program (R2's
+starts, D20's hand-offs, the app's New agent) starts on its first rung; the wire's
+`conversation.program` still names one. Test first:
+`a_session_naming_no_program_starts_on_the_route_homes_agents_setting_shows_until_home_names_another`.
+Open: a changed setting reaches D6 at the next compose (no live re-read); no account home or key
+tag is a credential yet, so a rung naming one is passed over; fences are not read.
+
+**Working folder.** A session that holds no worktree and names no folder used to launch in the data
+folder, which the real adapters refuse (its launch folder is inside it). It now works in a folder of
+its own, `<data_dir>/work/<session>`. Test first:
+`a_session_with_no_worktree_or_folder_works_in_a_folder_of_its_own_apart_from_its_launch_folder`;
+found by the real-process lane, whose daemon now launches real Claude Code (no prompt, so no turn).
+
+**Keyed starts (D11).** `Sessions::spawn_once(spec, key)` keeps `{by, key, session, scarf, brief}`
+at `sessions/once/<id>` in the spawn's commit: the same hand's start again under the key answers
+`Spawned::Already(id)`, live or ended, until the sweep removes the part with the archive; another
+scarf or brief is refused `Invalid`; a spawn whose worktree cannot be checked out frees its key.
+R2 serves `Verb::Start { once: Some(key) }` through it and launches nothing for `Already`, so a
+workflow's `agent()` steps run. Tests first: D11's
+`a_start_made_again_under_its_key_answers_the_session_it_started_live_or_ended_until_swept_and_another_brief_is_invalid`
+and `a_keyed_start_whose_worktree_cannot_be_checked_out_leaves_its_key_free`; R2's
+`a_start_made_again_under_its_key_answers_the_first_session_and_launches_nothing_more`. Open: a
+keyed start whose launch is refused ends its record, and the key keeps answering that ended session.
+
+**Far end.** `tendies.start` forwarded from another machine runs only for the person (`Denied`
+otherwise); the near end forwards the caller's hand. Test first:
+`another_machine_starts_a_code_tendy_here_only_for_the_person`.
+
+**One real turn, end to end.** Claude Code on its own sign-in, which on this Mac is Brian's own
+`claude` setup: `~/.claude/settings.json` points it at his local CLI proxy (`127.0.0.1:8317`,
+CLIProxyAPI, over his subscription). The daemon was given no API key and no litellm: every
+`ANTHROPIC_*`, `CLAUDE*` and API-key variable of the calling session was removed from its
+environment. From `dioxus/`:
+
+```sh
+mise exec -- cargo build -p tend-daemon -p tend-helper -p tend-app --features tend-app/desktop
+BIN=<cargo metadata's target_directory>/debug
+mkdir -p /tmp/tend-r2-repo /tmp/tend-r2-run2
+cd /tmp/tend-r2-repo && git init -q && echo hello > README && git add README && git -c user.email=t@t -c user.name=t commit -qm init
+env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u OPENAI_API_KEY ... \
+  "$BIN/tend-daemon" --under /tmp/tend-r2-run2 > /tmp/tend-r2-daemon2.log 2>&1 &
+# as the app (Bearer = /tmp/tend-r2-run2/credentials/app), over /tmp/tend-r2-run2/daemon.sock:
+#   POST /v1/rpc/sessions.spawn {"stationId":"builder","displayName":"real-turn",
+#                                "conversation":{"cwd":"/tmp/tend-r2-repo","keepAlive":true}}
+#   -> {"id":"s-6c8ae96b-3a51-45a2-9267-9d4442596400"}
+"$BIN/tend-app" --under /tmp/tend-r2-run2 --session s-6c8ae96b-3a51-45a2-9267-9d4442596400 \
+  --say "reply with the word ok" --self-check 40
+#   POST /v1/rpc/sessions.transcript {"id":"s-6c8ae96b-3a51-45a2-9267-9d4442596400"}
+kill -INT <the daemon's pid>
+```
+
+Result: `settings.list` showed `models.agents` = `[{"program":"claude-code","credential":"own"}]`
+(not chosen); the spawn launched `claude -p ... --dangerously-skip-permissions` in
+`/tmp/tend-r2-repo` with the helper as its MCP server and `PreToolUse` hook; the self-check printed
+`SELF-CHECK {"boards":1,"regions":3,"faces":1,"unreached":null,"turns":1,"said":["reply with the word ok"]}`
+and exited 0; `sessions.transcript` read the person's row, then the agent's row `ok` two seconds
+later. SIGINT stopped the daemon (exit 0): its app credential removed, no `claude` left running.
+The self-check's `turns` counts the person's own row, so it passes before the agent answers; the
+agent's answer was read from `sessions.transcript`.
+
+Not taken (the coordinator's "only if cheap"): the mail-between-machines items below, since the
+joined roster (item 3) is not small.
+
+Simplify pass (four reviewers): the person-only rule for a code Tendy's start lives in
+`reads::start_tendy`, which takes the hand; `plan` takes the program, not a bare `gated`; one
+`wearable(parts)` feeds both the launcher and the agents' ladder. Skipped: keying `sessions/once` by
+hand and key (one `get`, not a scan of unswept keys), the key on the session record instead of its
+own part, one `spawn(spec, once)` for both starts, failing compose on a bad `models.agents`, and
+making `work/<id>` at spawn with its removal at end (open: nothing removes it yet).
+
+**Gates (whole workspace).** fmt, clippy -D warnings (and tend-app with `--features desktop`),
+test, boundaries, leaks, scarf-diff and edge-tests origin/main, traceability (D6, D11), acceptance
+and the real-process lane. `cargo clippy -p tend-app --all-targets --features desktop` fails on the
+old POC example `crates/tend-app/examples/seed.rs` (it calls a `Client::rpc` that is gone), which
+this change does not touch.
+
 ## Owed by R2
 
-- **Account homes (P1-P3, ports of 46bf7fb12, 8c5a27bde, 26d7e1816).** `tend_pi::program`,
-  `tend_claude_code::program` and `tend_codex::program` now take `homes: PathBuf`, the folder that
-  holds that program's account homes; a `Credential::Home(name)` runs the program in
-  `<homes>/<name>`. When R2 composes the program adapters (today it runs one program for every
-  session, `shortcut:` in `crates/tend-daemon/src/lib.rs`), it passes
-  `install.data_dir.join("accounts").join(<program name>)` (`pi`, `claude-code`, `codex`), as the TS
-  daemon's `<state>/accounts/<program>/<name>`. Nothing else: each adapter makes and links its home
-  at launch. Not ported, as neither is an adapter's: adding an account, its sign-in, the periodic
-  status check that marks it signed out, the one sign-in ask and the Settings mark (D6/A20;
-  05895b88a, d540c2f2d), and the one fresh start when a resume finds no conversation (D5/D11;
-  26d7e1816).
 - **Mail between machines (D26, ports of 74e1aef0c, b8858539b, e922ace08, ed931476c).** D26 now
   hands up mail a far machine's session sends to a session that machine does not host, and home
   collects it. Three things in `crates/tend-daemon`, each needed for mail to cross in its

@@ -75,7 +75,7 @@ pub(crate) async fn start_tendy(runtime: &Runtime, tendies: &Tendies, links: &Li
         Err(error) => return refused(RefusalKind::Invalid, error.to_string()),
     };
     if machine == *here {
-        return reads::start_tendy(tendies, input).await;
+        return reads::start_tendy(tendies, input, &by).await;
     }
     let link = links.borrow().get(&machine).cloned();
     let Some(link) = link else { return refused(RefusalKind::Unreachable, format!("this machine does not link to {machine}")) };

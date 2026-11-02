@@ -861,7 +861,7 @@ fn agents_ladder(parts: &Parts, settings: &Settings) -> Result<tend_models::Ladd
         rungs,
         rules: tend_models::LadderRules { return_on_reset: false },
         on_refusal: None,
-        serves: parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect(),
+        serves: sessions::wearable(parts).into_iter().collect(),
     })
 }
 

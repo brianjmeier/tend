@@ -114,16 +114,18 @@ fn far_ends(world: World, at: &Path) -> std::io::Result<FarEnds> {
     tend_ssh_iap::ends(world, at, move |said: &[u8]| credential.proves(said))
 }
 
-/// The real machine's parts: P1-P4 for the programs a session runs (each on the route D11 resolves),
+/// The real machine's parts: P1-P4 for the programs a session runs (each on the route D11 resolves,
+/// a program's account homes in the install's `accounts/<program>`),
 /// P5's zellij for its pane, P6's git for its worktree, and the helper beside this binary.
 /// shortcut: the tracer's stand-ins beside them, until each lands for real.
 fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
+    let homes = |program: &str| install.data_dir.join("accounts").join(program);
     let programs: Vec<Arc<dyn Program>> = vec![
-        Arc::new(tend_claude_code::program(world.clone())),
-        Arc::new(tend_codex::program(world.clone())),
+        Arc::new(tend_claude_code::program(world.clone(), homes("claude-code"))),
+        Arc::new(tend_codex::program(world.clone(), homes("codex"))),
         Arc::new(tend_opencode::program(world.clone())),
-        Arc::new(tend_pi::program(world.clone())),
+        Arc::new(tend_pi::program(world.clone(), homes("pi"))),
     ];
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
