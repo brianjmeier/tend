@@ -234,9 +234,9 @@ impl Cx {
     }
 
     /// Closes an open ask, saying why: this caller's own, as `withdraw` does, or another session's
-    /// that went stale or was answered elsewhere, its asker then told who closed it and why, or
-    /// handed `answered_elsewhere` as its answer (4ecaf956b). A code Tendy's ask closes only through
-    /// it or the person.
+    /// that went stale or was answered elsewhere, its asker then told by this caller who closed it, why
+    /// and `answered_elsewhere`, what it says the person answered (4ecaf956b). A code Tendy's ask
+    /// closes only through it or the person.
     pub async fn close(&self, ask: &AskId, why: String, answered_elsewhere: Option<String>) -> Answer {
         self.act(|host| host.close(self, ask, why, answered_elsewhere)).await
     }

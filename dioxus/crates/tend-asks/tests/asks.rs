@@ -17,7 +17,7 @@ use tend_programs::{
 use tend_sdk::testing::{FakeLookup, FakeRoster};
 use tend_sdk::world::{Clock, FakeWorld, MachineId};
 use tend_sdk::{RosterEntry, SessionLookup};
-use tend_turns::{Conversations, Launcher, Turns};
+use tend_turns::{Conversations, Cursor, Launcher, Turns};
 use tend_wire::next::{
     Answer, Answered, AnsweredBy, Ask, AskId, AskOption, Asker, GardenId, Hand, MachineReason, Question, Refusal, RefusalKind, ScarfId, TendyId, Wait,
     WorkState,
@@ -149,6 +149,14 @@ impl Daemon {
     async fn pass(&self, by: Duration) {
         self.fake.clock.advance(by);
         settle().await;
+    }
+
+    /// Who said each row of the asking conversations whose words hold `words`, as its said marker names them.
+    fn said_by(&self, words: &str) -> Vec<String> {
+        let turns = self.turns.lock().unwrap();
+        let rows = turns.iter().flat_map(|turns| turns.page(Cursor::Recent).rows);
+        let said = rows.filter(|row| serde_json::to_string(&row.item).unwrap().contains(words)).map(|row| serde_json::to_value(&row.said).unwrap());
+        said.map(|said| said["letters"][0]["from"]["name"].as_str().unwrap_or("Tend").to_owned()).collect()
     }
 
     fn open_here(&self) -> Vec<AskId> {
@@ -376,12 +384,13 @@ async fn another_session_closes_a_stale_ask_with_who_and_why_and_its_asker_hears
     assert!(matches!(closed, Answer::Done(_)), "{closed:?}");
     assert_eq!(d.open_here(), Vec::<AskId>::new(), "a closed ask is open no more");
     assert_eq!(d.handed("was closed by s-other-sign (s-other): the PR it was about merged"), 1, "its asker hears who closed it and why, once");
+    assert_eq!(d.said_by("was closed by"), ["s-other"], "the closer's words reach the asker as the closer's, never in Tend's voice");
     assert_eq!(kind(&answered), Some(&RefusalKind::Gone));
     assert!(why(&answered).contains("closed by s-other") && why(&answered).contains("the PR it was about merged"), "{answered:?}");
 }
 
 #[tokio::test]
-async fn an_ask_answered_elsewhere_reaches_its_asker_as_its_answer_passed_on_by_the_closer() {
+async fn an_ask_answered_elsewhere_reaches_its_asker_in_the_closers_words_never_as_the_persons_answer() {
     let d = Daemon::new("home");
     let asker = d.session("s-asker").await;
     let other = d.session("s-other").await;
@@ -391,8 +400,9 @@ async fn an_ask_answered_elsewhere_reaches_its_asker_as_its_answer_passed_on_by_
     settle().await;
 
     assert!(matches!(closed, Answer::Done(_)), "{closed:?}");
-    assert_eq!(d.handed("Which store keeps refunds? → Files"), 1);
-    assert_eq!(d.handed("Answered elsewhere; s-other-sign (s-other) passed it on."), 1);
+    assert_eq!(d.handed("was closed by s-other-sign (s-other): the person said so in chat. It says the person answered it elsewhere: Files"), 1);
+    assert_eq!(d.handed("Answer to your ask"), 0, "a closer's words never take the shape of the person's answer");
+    assert_eq!(d.said_by("was closed by"), ["s-other"]);
 }
 
 #[tokio::test]

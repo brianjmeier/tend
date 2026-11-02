@@ -4,7 +4,7 @@
 //! or to a code Tendy's rules. Only the asker withdraws its
 //! ask, saying why, and a withdrawn ask tells no one. Another session may close a session's ask that
 //! went stale or was answered elsewhere (`close`), saying why: it settles with the closer and why,
-//! and the asker hears it, with the answer given elsewhere as its answer (4ecaf956b). A code Tendy's
+//! and the asker hears it from the closer, never in Tend's voice or as the person's answer (4ecaf956b). A code Tendy's
 //! ask closes only through it or the person. An answered, withdrawn or closed ask stays so. An ask whose asker has ended is open no
 //! more, and an answer to it is refused naming that asker (KI-26). `answer_by` only informs. Open
 //! asks come from this machine and from every linked machine, each machine's fault beside the
@@ -192,7 +192,7 @@ impl Asks {
 
     /// Closes the open ask `id` as `by`: its asker's own withdraws it as `withdraw` does; another
     /// session closes a session's ask that went stale or was answered elsewhere, saying why, and its
-    /// asker hears who closed it and why, or `answered_elsewhere` as its answer. A code Tendy's ask
+    /// asker hears from the closer who closed it, why, and what it says the person answered elsewhere. A code Tendy's ask
     /// closes only through it or the person, and only a session closes another's: anything else is
     /// refused `Denied`.
     pub fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer {
@@ -214,10 +214,10 @@ impl Asks {
         let elsewhere = answered_elsewhere.map(|words| words.trim().to_owned()).filter(|words| !words.is_empty());
         let words = self.inner.closed_words(&kept.ask, closer, &why, elsewhere.as_deref());
         kept.state = State::Closed { by: closer.clone(), why };
-        let (inner, asker) = (self.inner.clone(), asker.clone());
+        let (inner, asker, closer) = (self.inner.clone(), asker.clone(), closer.clone());
         drop(asks);
         tokio::spawn(async move {
-            let told = inner.conversations.deliver(&asker, Delivery { words, from: Hand::Tend, when: When::Queue }).await;
+            let told = inner.conversations.deliver(&asker, Delivery { words, from: Hand::Session(closer), when: When::Queue }).await;
             if let Err(refusal) | Ok(Delivered::Refused(refusal)) = told {
                 tracing::warn!(session = %asker, why = %refusal.why, "a closed ask's asker did not hear it");
             }
@@ -374,19 +374,15 @@ impl Inner {
         }
     }
 
-    /// The closed ask as its asking session reads it: the answer given elsewhere, or who closed it and why.
+    /// The closed ask as its asking session reads it, in the closer's words: who closed it and why,
+    /// and what the closer says the person answered elsewhere, never shaped as the person's answer.
     fn closed_words(&self, ask: &Ask, closer: &SessionId, why: &str, elsewhere: Option<&str>) -> String {
         let who = self.sessions.get(closer).map_or_else(|| closer.to_string(), |entry| format!("{} ({closer})", entry.callsign));
-        let Some(answer) = elsewhere else {
-            return format!("Your ask {}, raised while {}, was closed by {who}: {why}", ask.id, ask.context);
-        };
-        let mut lines = vec![format!("Answer to your ask {}, raised while {}:", ask.id, ask.context)];
-        lines.extend(ask.questions.iter().enumerate().map(|(n, q)| format!("{}. {} → {answer}", n + 1, q.question)));
-        if let Wait::Assumption(assumed) = &ask.wait {
-            lines.push(format!("You went on assuming: {assumed}. Check the work that relied on it."));
+        let closed = format!("Your ask {}, raised while {}, was closed by {who}: {why}", ask.id, ask.context);
+        match elsewhere {
+            Some(answer) => format!("{closed}. It says the person answered it elsewhere: {answer}"),
+            None => closed,
         }
-        lines.push(format!("Answered elsewhere; {who} passed it on."));
-        lines.join("\n")
     }
 
     /// The answer as its asking session reads it.

@@ -1827,7 +1827,7 @@ pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn 
 - Owner: K6 · reviewed by K3, K7, K9, K11
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; `FakePipe` links; manual clock.
 - Ports: `C:473-602`, `D/sessions/session-asks.ts:42`, `sign-in-asks.ts:37`, `open-asks.ts`, `packages/protocol/src/open-asks-wire.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, dec-answer-by, dec-undo
-- Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); another session closes a session's ask that went stale or was answered elsewhere (`close`, the agent's `messages.withdraw` with `answeredElsewhere`), settled with the closer and why, its asker told who closed it and why or handed the answer given elsewhere, and a code Tendy's ask closes only through it or the person (4ecaf956b, UPK-288); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
+- Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); another session closes a session's ask that went stale or was answered elsewhere (`close`, the agent's `messages.withdraw` with `answeredElsewhere`), settled with the closer and why, its asker told in the closer's own voice (mail, never Tend's and never shaped as the person's answer) who closed it, why and what it says the person answered elsewhere, and a code Tendy's ask closes only through it or the person (4ecaf956b, UPK-288); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
 - Must keep: The person's words to a session that holds open asks it raised carry one Tend line naming each by id and first question, with how to withdraw one the words answer (3ca18c192).
 - Must keep: An ask field with a display cap (an option's label, its consequence) is clipped at a character boundary by its constructor, the full text kept in the option's `whole` (C2); a capped field never refuses the ask (reports 100, 101).
 - Must keep: only the hand that answered takes its answer back: an answer keeps the hand that gave it, and `undo` refuses any other hand `Denied`, here or forwarded from another machine.
@@ -2204,7 +2204,7 @@ pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overse
 
 #### T15 `messages` · tool · S · wave 2
 
-An agent's own mail and asks, which every agent scarf picks and no code-only scarf does: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person, `messages.withdraw` closes an ask, saying why: the caller's own, or another session's that went stale or was answered elsewhere (`answeredElsewhere` then reaches its asker as the answer, through `Cx::close`). Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
+An agent's own mail and asks, which every agent scarf picks and no code-only scarf does: `messages.mail` mails another session by id or callsign, `messages.ask` asks the person, `messages.withdraw` closes an ask, saying why: the caller's own, or another session's that went stale or was answered elsewhere (`answeredElsewhere` then reaches its asker in the caller's words, through `Cx::close`). Each goes through `Cx` as the calling session, so D26 and D27 decide it as they decide any tool's or rule's call, and D19 admits it like any tool a scarf picks.
 
 ```rust
 pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, body }, messages.ask { context, questions, wait }, messages.withdraw { ask, why, answeredElsewhere? }
@@ -2216,6 +2216,7 @@ pub fn toolset() -> Toolset;   // toolset messages; tools messages.mail { to, bo
 - Adapters and fakes: `tend_sdk::testing::Garden`.
 - Ports: (new; wiring plan slice 2: no compiled toolset gave an agent `mail` or `ask`)
 - Must keep: An agent's mail and ask go through `Cx::mail` and `Cx::ask` as the calling session; mail to no session is refused as the mail owner refuses it, and an ask is the caller's own, whatever its input names, and waits on the person.
+- Must keep: `messages.withdraw` closes the caller's own ask, or another session's that went stale or was answered elsewhere, through `Cx::close`, its `answeredElsewhere` told to the asker in the caller's words (4ecaf956b, UPK-288).
 
 ### Scarves
 
