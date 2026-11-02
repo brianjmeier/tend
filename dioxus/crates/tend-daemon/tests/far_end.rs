@@ -431,6 +431,15 @@ async fn the_persons_show_move_await_holdings_landing_and_desk_write_on_a_devbox
     assert!(format!("{written:?}").contains("works in no worktree"), "Home did not write on the devbox session's desk: {written:?}");
 }
 
+#[tokio::test]
+async fn another_machine_reads_the_log_groups_here_named_for_this_machine() {
+    let h = home().await;
+
+    let answer = h.reached.link.request(&Hand::Tend, ask("logs.groups", json!({}))).await.unwrap();
+
+    assert_eq!(answer["hosts"][0]["machine"], "devbox", "{answer}");
+}
+
 // traces: D24 keep "A Tendy outage on any machine reaches Home's keeper"
 #[tokio::test]
 async fn a_code_tendy_failing_on_the_devbox_is_handed_to_homes_keeper_who_holds_the_keeper_role() {

@@ -386,6 +386,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         mail: composed.mail.clone(),
         asks: composed.asks.clone(),
         tendies: composed.tendies.clone(),
+        logs: composed.diagnostics.clone(),
+        machine: composed.here.clone(),
     };
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(forwarded)));
     drop(composed);
@@ -697,6 +699,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         gardens: gardens.clone(),
         tendies: code_tendies.clone(),
         machines: linking.machines.clone(),
+        here: parts.machine.clone(),
+        links: links.clone(),
         w: w.clone(),
     };
     let ports =
@@ -1266,7 +1270,7 @@ async fn diagnostics(w: &World, install: &Install, build: BuildInfo) -> Result<D
 }
 
 /// D7's groups as `logs.groups` answers them, all this machine's: one subject each.
-fn log_groups(here: &MachineId, groups: Vec<tend_diagnostics::LogGroup>) -> LogsGroupsAnswer {
+pub(crate) fn log_groups(here: &MachineId, groups: Vec<tend_diagnostics::LogGroup>) -> LogsGroupsAnswer {
     let groups = groups
         .into_iter()
         .map(|group| {
@@ -1421,6 +1425,9 @@ struct ComposedVerbs {
     tendies: Arc<OnceLock<Weak<Tendies>>>,
     /// D16, whose memory floor a station's start asks (`Cx::memory_ask`).
     machines: Arc<Machines>,
+    /// This machine and the ones it links to, which `Verb::Machines` reads.
+    here: MachineId,
+    links: Links,
     w: World,
 }
 
@@ -1522,6 +1529,36 @@ impl ComposedVerbs {
         taken.map_or_else(Answer::Refused, |()| resolved.answer(&to))
     }
 
+    /// This machine's code Tendies and log groups, then each linked machine's; one that does not
+    /// answer is named with why.
+    async fn machines_read(&self, caller: &Caller) -> Answer {
+        let Some(tendies) = self.tendies() else {
+            return Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "the Tendies are not up yet".to_owned() });
+        };
+        let mut read = vec![next::MachineRead::Read {
+            machine: self.here.to_string(),
+            tendies: tendies.list(),
+            groups: log_groups(&self.here, self.diagnostics.groups()).hosts.into_iter().flat_map(|host| host.groups).collect(),
+        }];
+        let links = self.links.borrow().clone();
+        for (machine, link) in &links {
+            let name = machine.to_string();
+            let far = async {
+                let tendies = lookup::forward::<next::TendiesList>(link, &caller.who, &name, tend_wire::r#gen::types::NoInput {}).await?;
+                let answer = lookup::forward::<logs::Groups>(link, &caller.who, &name, tend_wire::r#gen::types::NoInput {}).await?;
+                Ok::<_, Refusal>((tendies, answer.hosts.into_iter().flat_map(|host| host.groups).collect()))
+            };
+            read.push(match far.await {
+                Ok((tendies, groups)) => next::MachineRead::Read { machine: name, tendies, groups },
+                Err(refusal) => next::MachineRead::Unread { machine: name, why: refusal.why },
+            });
+        }
+        match serde_json::to_value(&read) {
+            Ok(machines) => Answer::Done(Done::new("machines", machines)),
+            Err(error) => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: error.to_string() }),
+        }
+    }
+
     /// What the caller says of gardens, kept for the person: nothing is made or closed here.
     async fn gardens_call(&self, caller: &Caller, call: tend_sdk::GardensCall) -> Answer {
         let gardens = match &self.gardens {
@@ -1590,6 +1627,7 @@ impl Verbs for ComposedVerbs {
             Verb::Resolve { thread } => async move { self.comments.resolve(caller.who.clone(), &thread).await }.boxed(),
             Verb::HandOff { garden, to, work } => self.hand_off(caller, garden, to, work).boxed(),
             Verb::Gardens(call) => self.gardens_call(caller, call).boxed(),
+            Verb::Machines => self.machines_read(caller).boxed(),
             Verb::Memory(call) => self.memory(caller, call).boxed(),
         }
     }
@@ -1930,6 +1968,8 @@ mod tests {
                 gardens,
                 tendies: Arc::new(OnceLock::new()),
                 machines,
+                here: parts.machine.clone(),
+                links: watch::channel(BTreeMap::new()).1,
                 w,
             };
             Composed { _dir: dir, fake, parts, records, sessions, settings, desk, verbs }

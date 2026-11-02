@@ -305,6 +305,10 @@ impl Host for RunHost {
         }
     }
 
+    fn machines<'a>(&'a self, cx: &'a Cx) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, "reading every machine".to_owned(), Verb::Machines)
+    }
+
     fn gardens<'a>(&'a self, cx: &'a Cx, call: GardensCall) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, "saying something of a garden".to_owned(), Verb::Gardens(call))
     }

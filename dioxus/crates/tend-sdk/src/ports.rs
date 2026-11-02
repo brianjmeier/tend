@@ -363,6 +363,8 @@ pub enum Verb {
     },
     /// What a Tendy says of gardens, for the person to act on (D20).
     Gardens(GardensCall),
+    /// A read of every machine's code Tendies and log groups.
+    Machines,
     Monitor(MonitorSpec),
     Unmonitor {
         monitor: MonitorId,

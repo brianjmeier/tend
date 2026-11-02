@@ -58,6 +58,11 @@ pub struct SettingValue {
 pub trait Host: Send + Sync {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer>;
     fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
+    /// Reads every machine; a host that reaches none refuses it.
+    fn machines<'a>(&'a self, cx: &'a Cx) -> BoxFuture<'a, Answer> {
+        let _ = cx;
+        futures::future::ready(refused(RefusalKind::Unreachable, "this host reaches no machines".to_owned())).boxed()
+    }
     /// Says something of gardens for the person; a host that keeps no gardens refuses it.
     fn gardens<'a>(&'a self, cx: &'a Cx, call: GardensCall) -> BoxFuture<'a, Answer> {
         let _ = (cx, call);
@@ -227,6 +232,12 @@ impl Cx {
     /// Says something of gardens for the person to act on; only the person makes or closes one.
     pub async fn gardens(&self, call: GardensCall) -> Answer {
         self.act(|host| host.gardens(self, call)).await
+    }
+
+    /// Reads every machine's code Tendies and log groups: `Done` with `machines`, a list of
+    /// `MachineRead`.
+    pub async fn machines(&self) -> Answer {
+        self.act(|host| host.machines(self)).await
     }
 
     pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer {

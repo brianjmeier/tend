@@ -99,6 +99,15 @@ pub struct CodeTendy {
     pub state: TendyState,
 }
 
+/// What a read of every machine found on one: its code Tendies and log groups, or why it answered
+/// nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum MachineRead {
+    Read { machine: String, tendies: Vec<CodeTendy>, groups: Vec<crate::r#gen::types::LogGroup> },
+    Unread { machine: String, why: String },
+}
+
 /// A code Tendy's health, explicit rather than inferred: after its one restart it is `Stopped`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]

@@ -22,6 +22,7 @@ use tend_sdk::SessionLookup;
 use tend_serve::Snapshot;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
+use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
     AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, TendiesList,
@@ -48,6 +49,10 @@ pub(crate) struct Forwarded {
     pub(crate) asks: Arc<Asks>,
     /// D24, which starts the code Tendies another machine's person starts here.
     pub(crate) tendies: Arc<Tendies>,
+    /// D30's log groups here, which another machine's scarf reads.
+    pub(crate) logs: tend_diagnostics::Diagnostics,
+    /// This machine, as those groups name it.
+    pub(crate) machine: tend_world::MachineId,
 }
 
 impl Served for Forwarded {
@@ -55,6 +60,7 @@ impl Served for Forwarded {
     // take the caller and a forwarded call runs as the hand D10 hands in.
     fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
+        let (logs, machine) = (self.logs.clone(), self.machine.clone());
         let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
         async move {
             match r.procedure.as_str() {
@@ -68,6 +74,10 @@ impl Served for Forwarded {
                 }
                 TendiesList::NAME => {
                     serde_json::to_value(tendies.list()).map_err(|error| format!("{} answered what it cannot write: {error}", TendiesList::NAME))
+                }
+                logs::Groups::NAME => {
+                    let answer = crate::log_groups(&machine, logs.groups());
+                    serde_json::to_value(answer).map_err(|error| format!("{} answered what it cannot write: {error}", logs::Groups::NAME))
                 }
                 TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input, &by).await) }).await,
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
