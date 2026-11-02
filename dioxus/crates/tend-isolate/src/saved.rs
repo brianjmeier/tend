@@ -33,8 +33,9 @@ pub const BYTES_PER_SESSION: usize = 1024 * 1024;
 /// The runs a record keeps, newest last.
 pub const RUNS_KEPT: usize = 20;
 pub const RUN_ERROR_MAX: usize = 200;
-/// How long a run may take, the time its calls wait to be judged included.
-pub const RUN_WITHIN: Duration = Duration::from_mins(1);
+/// How long a run may take, the time its calls wait to be judged included: inside the call
+/// deadline every tool call has, so a run past it is refused and noted as this one, never cut unseen.
+pub const RUN_WITHIN: Duration = tend_sdk::TOOL_DEADLINE.saturating_sub(Duration::from_secs(5));
 /// The most a run's answer, its log included, may hold, as a tool result may.
 pub const ANSWER_MAX_BYTES: usize = 64 * 1024;
 
@@ -227,12 +228,12 @@ impl Saved {
     /// What `s` saved, sources and all, by name: the person's read (28d542fe7). No session reads
     /// another's.
     pub fn held(&self, s: &SessionId) -> Vec<SavedCode> {
-        self.shelf(s).into_values().collect()
+        self.shelf(s).values().cloned().collect()
     }
 
-    fn shelf(&self, s: &SessionId) -> Shelf {
+    fn shelf(&self, s: &SessionId) -> Arc<Shelf> {
         let doc = self.writer.watch().borrow().clone();
-        key_of(s).ok().and_then(|key| doc.get::<Shelf>(&key).ok().flatten()).map(|shelf| (*shelf).clone()).unwrap_or_default()
+        key_of(s).ok().and_then(|key| doc.get::<Shelf>(&key).ok().flatten()).unwrap_or_default()
     }
 
     /// Changes `s`'s shelf as `f` leaves it, writing nothing when `f` refuses.
@@ -310,6 +311,22 @@ impl Saved {
             }
         })
         .await
+    }
+
+    /// Forgets what `ended` saved: saved code goes with its session's archive, as D11's sweep
+    /// removes it.
+    pub async fn forget(&self, ended: &[SessionId]) {
+        let keys: Vec<Key> = ended.iter().filter_map(|s| key_of(s).ok()).collect();
+        let forgotten = self
+            .writer
+            .commit(|doc| {
+                keys.iter().for_each(|key| doc.remove(key));
+                Change::Write
+            })
+            .await;
+        if let Err(fault) = forgotten {
+            tracing::warn!(%fault, "the saved code of ended sessions was not forgotten");
+        }
     }
 
     fn list(&self, cx: &Cx) -> Result<SavedCodeListing, Refusal> {
@@ -421,11 +438,8 @@ fn decode<T: DeserializeOwned>(input: Value) -> Result<T, Refusal> {
     serde_json::from_value(input).map_err(|error| invalid(error.to_string()))
 }
 
-fn answered(value: Result<impl Serialize, Refusal>) -> Answer {
-    match value.and_then(|value| serde_json::to_value(value).and_then(serde_json::from_value::<Done>).map_err(|error| invalid(error.to_string()))) {
-        Ok(done) => Answer::Done(done),
-        Err(refused) => Answer::Refused(refused),
-    }
+fn json_of(value: impl Serialize) -> Result<Value, Refusal> {
+    serde_json::to_value(value).map_err(|error| invalid(error.to_string()))
 }
 
 fn name_schema() -> Value {
@@ -465,32 +479,27 @@ impl Tool for Verb {
                 "properties": { "name": name_schema(), "args": { "type": "object" } },
                 "required": ["name"],
                 "additionalProperties": false,
-                "description": "Runs a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.messages_mail(input)`, the same by the MCP name your program shows (`tools.mcp__tend_…__messages_mail(input)`) or `tool(\"messages.mail\", input)` calls a Tend tool as your session, judged exactly as your own call, so a program adds no reach; it reaches only Tend's tools. Each call resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. Your session runs one program at a time. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past a minute (waits to be judged included) or answers more than 64 KiB is refused, saying why. A run is cut after 128 calls to Tend.",
+                "description": "Runs a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.messages_mail(input)`, the same by the MCP name your program shows (`tools.mcp__tend_…__messages_mail(input)`) or `tool(\"messages.mail\", input)` calls a Tend tool as your session, judged exactly as your own call, so a program adds no reach; it reaches only Tend's tools. Each call resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. Your session runs one program at a time. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past 55 s (waits to be judged included) or answers more than 64 KiB is refused, saying why. A run is cut after 128 calls to Tend.",
             }),
         })
     }
 
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
         async move {
-            let saved = match self.late.saved() {
-                Ok(saved) => saved,
-                Err(refused) => return Answer::Refused(refused),
+            let saved = self.late.saved();
+            let answer = async {
+                let saved = saved?;
+                match self.id.as_str() {
+                    "code.save" => json_of(saved.save(cx, decode(input)?).await?),
+                    "code.list" => json_of(saved.list(cx)?),
+                    "code.get" => json_of(saved.get(cx, &decode(input)?)?),
+                    "code.remove" => json_of(saved.remove(cx, decode(input)?).await?),
+                    _ => json_of(saved.run(cx, decode(input)?).await?),
+                }
             };
-            match self.id.as_str() {
-                "code.save" => match decode(input) {
-                    Ok(input) => answered(saved.save(cx, input).await),
-                    Err(refused) => Answer::Refused(refused),
-                },
-                "code.list" => answered(saved.list(cx)),
-                "code.get" => answered(decode(input).and_then(|input| saved.get(cx, &input))),
-                "code.remove" => match decode(input) {
-                    Ok(input) => answered(saved.remove(cx, input).await),
-                    Err(refused) => Answer::Refused(refused),
-                },
-                _ => match decode(input) {
-                    Ok(input) => answered(saved.run(cx, input).await),
-                    Err(refused) => Answer::Refused(refused),
-                },
+            match answer.await.and_then(|value| serde_json::from_value::<Done>(value).map_err(|error| invalid(error.to_string()))) {
+                Ok(done) => Answer::Done(done),
+                Err(refused) => Answer::Refused(refused),
             }
         }
         .boxed()

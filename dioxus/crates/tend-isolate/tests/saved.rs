@@ -5,7 +5,6 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use futures::FutureExt;
 use futures::channel::oneshot;
@@ -246,14 +245,15 @@ async fn a_session_runs_one_program_at_a_time_and_a_run_past_a_minute_is_cut() {
             tokio::task::yield_now().await;
         }
         let busy = bench.call("code.run", json!({ "name": "waits" })).await;
-        bench.garden.world().clock.advance(Duration::from_mins(1));
+        bench.garden.world().clock.advance(saved::RUN_WITHIN);
         busy
     };
 
     let (cut, busy) = futures::join!(first, second);
 
     assert_eq!(why(busy), (RefusalKind::Invalid, "your session is already running a saved program; run the next when it answers".to_owned()));
-    assert_eq!(why(cut), (RefusalKind::Invalid, "the saved program \"waits\" was stopped: it ran past 60 s".to_owned()));
+    assert_eq!(why(cut), (RefusalKind::Invalid, "the saved program \"waits\" was stopped: it ran past 55 s".to_owned()));
+    assert_eq!(bench.saved.held(&mira())[0].runs.as_ref().map(|runs| runs.recent[0].ok), Some(false), "the cut run is noted");
 }
 
 #[tokio::test]
@@ -264,4 +264,14 @@ async fn only_a_session_reaches_saved_code() {
     let refused = person.call(&ToolId::from_static("code.list"), json!({})).await;
 
     assert_eq!(why(refused).0, RefusalKind::Denied);
+}
+
+#[tokio::test]
+async fn saved_code_goes_with_its_sessions_archive() {
+    let bench = Bench::new().await;
+    bench.save("page", "program", "async () => 1").await;
+
+    bench.saved.forget(&[mira()]).await;
+
+    assert!(bench.saved.held(&mira()).is_empty());
 }

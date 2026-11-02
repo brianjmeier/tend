@@ -195,11 +195,7 @@ pub fn Desk(session: SessionId) -> Element {
                     h2 { "{path}" }
                     // shortcut: a read-only listing, not CodeMirror, until the editor lands in a
                     // later step.
-                    ol { "data-lines": "",
-                        for (at, line) in text.lines().enumerate() {
-                            li { key: "{at}", "{line}" }
-                        }
-                    }
+                    Lines { text }
                 }
             }
             if !shown.saved.is_empty() {
@@ -250,11 +246,7 @@ pub fn Saved(records: Vec<SavedCode>) -> Element {
                     if let Some(ran) = last_run(&record) {
                         p { "data-last-run": "", "{ran}" }
                     }
-                    ol { "data-lines": "",
-                        for (at, line) in record.source.lines().enumerate() {
-                            li { key: "{at}", "{line}" }
-                        }
-                    }
+                    Lines { text: record.source.clone() }
                 }
             }
         }
@@ -266,6 +258,18 @@ pub fn ShowDesk(entry: DeskEntry) -> Element {
     rsx! {
         div { "data-view": "desk",
             Desk { session: entry.session }
+        }
+    }
+}
+
+/// A text as numbered read-only lines.
+#[component]
+fn Lines(text: String) -> Element {
+    rsx! {
+        ol { "data-lines": "",
+            for (at, line) in text.lines().enumerate() {
+                li { key: "{at}", "{line}" }
+            }
         }
     }
 }

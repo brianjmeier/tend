@@ -522,7 +522,13 @@ impl Phases for Booting {
             let (far, board) = (joined.board(), composed.sessions.clone());
             let mut tasks = lock(&self.tasks);
             tasks.push(tokio::spawn(show_far(far, board)));
-            tasks.push(tokio::spawn(sweep(composed.records.clone(), composed.settings.clone(), composed.garden.clone(), self.w.clone())));
+            tasks.push(tokio::spawn(sweep(
+                composed.records.clone(),
+                composed.saved.clone(),
+                composed.settings.clone(),
+                composed.garden.clone(),
+                self.w.clone(),
+            )));
             tasks.push(tokio::spawn(async move { records.follow().await }));
             tasks.push(tokio::spawn(async move { workflows.follow(roster).await }));
             tasks.push(tokio::spawn(async move { joined.follow().await }));
@@ -582,12 +588,14 @@ pub(crate) fn sweeping() -> Result<Toolset, tend_wire::next::IdError> {
 
 /// D11's sweep at boot and every `SWEEP_EVERY`, on the windows Home's settings name.
 /// shortcut: every garden reads its windows through `garden`, the one garden, until gardens are many.
-async fn sweep(records: Arc<tend_sessions::Sessions>, settings: Arc<Settings>, garden: GardenId, w: World) {
+async fn sweep(records: Arc<tend_sessions::Sessions>, saved: Arc<Saved>, settings: Arc<Settings>, garden: GardenId, w: World) {
     loop {
         let days = |id: &'static str| settings.read::<u64>(&garden, &SettingId::from_static(id)).map(|days| Duration::from_secs(days.saturating_mul(86_400)));
         match days(ARCHIVE_DAYS).and_then(|home| Ok(tend_sessions::ArchiveWindows { home, gardens: BTreeMap::new(), idle: days(IDLE_DAYS)? })) {
             Ok(windows) => {
-                if let Some(why) = records.sweep(w.clock.wall(), &windows).await.unread {
+                let swept = records.sweep(w.clock.wall(), &windows).await;
+                saved.forget(&swept.removed).await;
+                if let Some(why) = swept.unread {
                     tracing::warn!(why, "the sweep freed no orphan worktree");
                 }
             }
