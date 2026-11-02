@@ -1,7 +1,9 @@
 //! Upkeep as an ordinary garden's code Tendy. On every tick its watcher files each report group
-//! whose errors are still happening to the `keeper` role, once, and tells the reporters of a
-//! landed fix when the running build holds its commit. Each tick is one short run: what it cannot
-//! read now it names and leaves for the next tick, so nothing of Upkeep's runs on past its run.
+//! whose errors are still happening to its garden's `keeper` role, once, hands that role each new
+//! outage of a code Tendy on any machine, once, and tells the reporters of a landed fix when the
+//! running build holds its commit. Each tick is one short run: what it cannot read now it names and
+//! leaves for the next tick, so nothing of Upkeep's runs on past its run. Its reach over every
+//! machine is `overseer.machines`, the tool its scarf picks.
 //!
 //! What it reads lives under the `upkeep.root` folder: `reports/*.json` (one report group each),
 //! `fixes.json` (the fixes that landed, with whom they answer) and `build.json` (the commits the
@@ -14,10 +16,10 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tend_sdk::wire::{Control, TemplateId};
+use tend_sdk::wire::{Control, MachineRead, TemplateId, TendyState};
 use tend_sdk::{
-    Answer, At, BoxFuture, Brief, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId, SettingDecl,
-    SettingId, Work,
+    Answer, At, BoxFuture, Brief, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, Report as Failure, RoleName, Rule, RuleId, Scarf, ScarfId, SessionId,
+    SettingDecl, SettingId, ToolId, Work,
 };
 
 const ROOT: SettingId = SettingId::from_static("upkeep.root");
@@ -156,10 +158,43 @@ async fn installed(cx: &Cx) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Hands each code Tendy's new outage, on any machine, to the garden's keeper, once per outage. A
+/// machine that does not answer is left for the next tick.
+async fn outages(cx: &Cx) -> Result<(), Refusal> {
+    let done = match cx.call(&ToolId::from_static("overseer.machines"), json!({})).await {
+        Answer::Done(done) => done,
+        Answer::Refused(refused) => return Err(refused),
+        Answer::Queued(waits) => return Err(unreachable(format!("Upkeep's read of every machine waits for {}", waits.waits_for))),
+    };
+    let machines = done.fields().get("machines").cloned().unwrap_or_default();
+    let machines: Vec<MachineRead> = serde_json::from_value(machines).map_err(|error| unreachable(format!("every machine read as something else: {error}")))?;
+    for read in machines {
+        let MachineRead::Read { machine, tendies, .. } = read else { continue };
+        for tendy in tendies {
+            let TendyState::Outage { cause, since, .. } = tendy.state else { continue };
+            let key = format!("outage:{machine}/{}/{since}", tendy.id);
+            if cx.store().get(&key).is_some() {
+                continue;
+            }
+            let brief = Brief::new(format!(
+                "The code Tendy {}, wearing {} on {machine}, started failing in its own code. Its failure is the report beside this brief, as data. Find why, and make its rules run cleanly again.",
+                tendy.id, tendy.scarf
+            ));
+            let work = Work { title: format!("{} Tendy {} is failing", tendy.scarf, tendy.id), brief, report: Some(Failure::new(cause)) };
+            if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), KEEPER, work).await {
+                return Err(refused);
+            }
+            keep(cx, &key, json!(since.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy)]
 enum Which {
     Watch,
     Installed,
+    Outages,
 }
 
 struct UpkeepRule(Which);
@@ -169,6 +204,7 @@ impl Rule for UpkeepRule {
         RuleId::from_static(match self.0 {
             Which::Watch => "upkeep.watch",
             Which::Installed => "upkeep.installed",
+            Which::Outages => "upkeep.outages",
         })
     }
 
@@ -182,13 +218,14 @@ impl Rule for UpkeepRule {
             ended(match self.0 {
                 Which::Watch => watch(cx, at).await,
                 Which::Installed => installed(cx).await,
+                Which::Outages => outages(cx).await,
             })
         })
     }
 }
 
-/// The scarf Upkeep's keeper wears: the agent holding Home's `keeper` role, to which Upkeep's filed
-/// reports and every machine's failing Tendies are handed. It reaches sessions and the person
+/// The scarf Upkeep's keeper wears: the agent holding its garden's `keeper` role, to which Upkeep's
+/// filed reports and every machine's failing Tendies are handed. It reaches sessions and the person
 /// through Tend's mail and asks.
 pub fn keeper() -> Scarf {
     Scarf {
@@ -207,8 +244,8 @@ pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("upkeep"),
         code_only: true,
-        tools: Vec::new(),
-        rules: vec![Arc::new(UpkeepRule(Which::Watch)), Arc::new(UpkeepRule(Which::Installed))],
+        tools: vec![ToolId::from_static("overseer.machines")],
+        rules: vec![Arc::new(UpkeepRule(Which::Watch)), Arc::new(UpkeepRule(Which::Installed)), Arc::new(UpkeepRule(Which::Outages))],
         skills: Vec::new(),
         settings: vec![SettingDecl {
             id: ROOT,

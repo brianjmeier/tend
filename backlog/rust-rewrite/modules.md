@@ -2245,10 +2245,10 @@ pub async fn push(cx: &Cx, how: PushHow) -> Answer;
 
 #### T14 `overseer` · tool · M · wave 1
 
-The overseer tools: grouped stall asks, station trouble, presses made for Brian (done only when the answer says so), cross-garden work, the stand-up and "stepped in" notes, raising an expired ask once, suggesting a garden and saying one met its end.
+The overseer tools: grouped stall asks, station trouble, presses made for Brian (done only when the answer says so), cross-garden work, the stand-up and "stepped in" notes, raising an expired ask once, suggesting a garden and saying one met its end, and reading every machine's code Tendies and log groups for whichever scarf picks it.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overseer.press overseer.cross_garden overseer.note overseer.raise_expired overseer.suggest_garden overseer.end_met
+pub fn toolset() -> Toolset;   // toolset overseer; tools overseer.stalls overseer.press overseer.cross_garden overseer.note overseer.raise_expired overseer.suggest_garden overseer.end_met overseer.machines
 ```
 
 - `tools/overseer` · depends on C5
@@ -2487,6 +2487,7 @@ pub fn keeper() -> Scarf;   // the agent holding Home's `keeper` role
 - Owner: K13 · reviewed by K11
 - Adapters and fakes: Fake garden; fixture reports.
 - Ports: `stations/upkeep/station.ts:652` · rows dec-upkeep
+- Must keep: `upkeep.outages` reads every machine through `overseer.machines`, the tool its scarf picks, and hands each new outage of a code Tendy to its own garden's `keeper` role, once per outage; a machine that does not answer waits for the next tick.
 - Test: The keeper is an agent's scarf (`keeper()`), the one Home's `keeper` role is held in: it mails and asks through Tend's messages tools.
 - Must not migrate: KI-D: a health run past the grace
 

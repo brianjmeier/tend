@@ -1,13 +1,16 @@
 //! Upkeep's code Tendy in a fake garden over fixture reports, landed fixes and a build.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::FutureExt;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
+use tend_sdk::wire::Done;
 use tend_sdk::world::Bytes;
-use tend_sdk::{Cx, Event, MachineId, Outcome, RefusalKind, RosterEntry, SessionId, WorkState};
+use tend_sdk::{Answer, Cx, Event, MachineId, Outcome, RefusalKind, RosterEntry, SessionId, WorkState};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -19,15 +22,22 @@ where
 struct Upkeep {
     garden: Garden,
     cx: Cx,
+    machines: Arc<Mutex<Value>>,
 }
 
 impl Upkeep {
     fn new() -> Upkeep {
-        let garden = Garden::new(Vec::new(), vec![scarf_upkeep::scarf(), fixture::scarf("keeper", &[], Vec::new())]);
+        let machines = Arc::new(Mutex::new(json!([])));
+        let read = machines.clone();
+        let reach = fixture::tool("overseer.machines", move |_, _| {
+            let read = read.lock().unwrap_or_else(|error| panic!("{error}")).clone();
+            async move { Answer::Done(Done::new("machines", read)) }.boxed()
+        });
+        let garden = Garden::new(vec![fixture::toolset(vec![reach])], vec![scarf_upkeep::scarf(), fixture::scarf("keeper", &[], Vec::new())]);
         garden.choose(id("upkeep.root"), json!("/upkeep"));
         let cx = garden.wear(&id("upkeep")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
         garden.bind(cx.caller().garden.clone(), id("keeper"), id("keeper"));
-        let upkeep = Upkeep { garden, cx };
+        let upkeep = Upkeep { garden, cx, machines };
         for reporter in ["session-7", "session-8"] {
             upkeep.reporter(reporter);
         }
@@ -185,9 +195,44 @@ fn without_its_folder_set_upkeep_reads_nothing_and_says_which_setting() {
     let upkeep = Upkeep::new();
     upkeep.garden.choose(id("upkeep.root"), Value::Null);
     let outcomes = upkeep.tick();
-    for (_, outcome) in &outcomes {
+    for (_, outcome) in outcomes.iter().filter(|(rule, _)| rule != "upkeep.outages") {
         let Outcome::Failed(refusal) = outcome else { panic!("{outcome:?}") };
         assert_eq!(refusal.kind, RefusalKind::Invalid);
         assert!(refusal.why.contains("upkeep.root"), "{}", refusal.why);
     }
+}
+
+fn outage(tendy: &str, since: &str) -> Value {
+    json!({ "id": tendy, "name": "pantry", "scarf": "pantry", "garden": "home", "state": { "state": "outage", "cause": "the pool is full", "since": since, "failed": 3 } })
+}
+
+// traces: S19 keep "`upkeep.outages` reads every machine"
+#[test]
+fn each_new_outage_on_any_machine_reaches_the_gardens_keeper_once_and_a_silent_machine_waits() {
+    let upkeep = Upkeep::new();
+    let healthy = json!({ "id": "t-3", "name": "gate", "scarf": "gate", "garden": "home", "state": { "state": "working", "word": "working" } });
+    *upkeep.machines.lock().unwrap() = json!([
+        { "read": { "machine": "devbox", "tendies": [outage("t-1", "2026-11-02T06:00:00Z"), healthy], "groups": [] } },
+        { "unread": { "machine": "laptop", "why": "it is asleep" } },
+    ]);
+
+    upkeep.write("/upkeep/reports/quiet.json", &report("gone quiet", "warning", 1));
+
+    assert!(settled(&upkeep.tick()), "a silent machine failed the tick");
+    assert!(settled(&upkeep.tick()));
+    assert_eq!(upkeep.filed(), ["pantry Tendy t-1 is failing"]);
+    let handed = upkeep.garden.record().hand_offs;
+    assert_eq!((handed[0].garden.clone(), handed[0].to.as_str()), (upkeep.cx.caller().garden.clone(), "keeper"));
+    assert!(handed[0].work.brief.text.as_str().contains("on devbox"), "{:?}", handed[0].work.brief);
+
+    *upkeep.machines.lock().unwrap() = json!([{ "read": { "machine": "devbox", "tendies": [outage("t-1", "2026-11-02T08:00:00Z")], "groups": [] } }]);
+    upkeep.tick();
+    assert_eq!(upkeep.filed().len(), 2, "a new outage of the same Tendy was not handed on");
+}
+
+#[test]
+fn upkeep_reaches_every_machine_only_through_the_tool_its_scarf_picks() {
+    let picks: Vec<String> = scarf_upkeep::scarf().tools.iter().map(ToString::to_string).collect();
+
+    assert_eq!(picks, ["overseer.machines"]);
 }

@@ -8,8 +8,15 @@ use std::str::FromStr;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::Garden;
-use tend_sdk::{At, Event, EventKind, Hand, Outcome};
+use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::wire::Done;
+use tend_sdk::{Answer, At, Event, EventKind, Hand, Outcome};
+
+/// Upkeep over a reach that finds no Tendy on any machine.
+fn upkeep() -> Garden {
+    let reach = fixture::tool("overseer.machines", |_, _| async { Answer::Done(Done::new("machines", json!([]))) }.boxed());
+    Garden::new(vec![fixture::toolset(vec![reach])], vec![scarf_upkeep::scarf()])
+}
 
 fn parse<T: FromStr>(text: &str) -> T
 where
@@ -30,7 +37,7 @@ fn upkeeps_rules_wake_only_on_ticks_and_none_judges() {
 
 #[test]
 fn mail_wakes_no_upkeep_rule() {
-    let garden = Garden::new(Vec::new(), vec![scarf_upkeep::scarf()]);
+    let garden = upkeep();
     garden.choose(parse("upkeep.root"), json!("/upkeep"));
     let cx = garden.wear_as(&parse("upkeep"), Hand::Tend).unwrap();
 
@@ -42,7 +49,7 @@ fn mail_wakes_no_upkeep_rule() {
 
 #[test]
 fn a_tick_over_an_empty_root_ends_every_run_at_once_and_files_nothing() {
-    let garden = Garden::new(Vec::new(), vec![scarf_upkeep::scarf()]);
+    let garden = upkeep();
     garden.choose(parse("upkeep.root"), json!("/upkeep"));
     let cx = garden.wear_as(&parse("upkeep"), Hand::Tend).unwrap();
 
