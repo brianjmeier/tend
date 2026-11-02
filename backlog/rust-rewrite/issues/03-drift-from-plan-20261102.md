@@ -35,7 +35,7 @@ Tick each off here with its commit.
 
 ### 2. Stylesheet
 - [x] Compile and load `tend-app/tailwind.css`, set `data-appearance`, load fonts (96d2c4837).
-- [ ] Commit the design page's sprites. They are only in the artifact `EAW5MnpqBA9wCD6bz8WUKU` (with its `mini-*.png`, `tendy-quiet-teal.png`), whose files the artifact tools refuse to serve because others have written to it. Brian has to export them.
+- [x] Commit the design page's sprites, from the export Brian supplied. They are in `backlog/rust-rewrite/design/`.
 
 ### 3. Screens, smallest first, a real-window screenshot for each
 - [ ] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out.
