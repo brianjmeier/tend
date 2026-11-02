@@ -81,7 +81,7 @@ impl Bench {
     }
 
     async fn start(&self, scarf: &str) -> TendyId {
-        self.tendies.start(&ScarfId::parse(scarf).unwrap(), &mac()).await.unwrap()
+        self.tendies.start(&ScarfId::parse(scarf).unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await.unwrap()
     }
 
     async fn advance(&self, by: Duration) {

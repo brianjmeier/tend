@@ -73,7 +73,7 @@ impl Runtime {
 
     /// The context `caller` acts in outside any run, over its scarf's store.
     pub fn cx(&self, caller: Caller) -> Cx {
-        let store = self.inner.scarf_store(&caller.scarf);
+        let store = self.inner.scarf_store(&caller.garden, &caller.scarf);
         let origin = Origin::of(&caller.who);
         self.inner.cx(caller, None, store, origin)
     }

@@ -186,12 +186,15 @@ impl Sessions {
     }
 
     pub(crate) async fn spawn(&self, input: SessionsSpawnInput) -> Result<SpawnAnswer, Refusal> {
+        self.spawn_in(self.garden.clone(), input).await
+    }
+
+    pub(crate) async fn spawn_in(&self, garden: GardenId, input: SessionsSpawnInput) -> Result<SpawnAnswer, Refusal> {
         let Some(conversation) = input.conversation else { return Err(invalid("this daemon spawns only conversations so far")) };
         let skills = conversation.skills.unwrap_or_default().into_iter().map(|(name, body)| Ok(Skill { name: SkillName::parse(name)?, body }));
         let skills = skills.collect::<Result<Vec<_>, IdError>>().map_err(|error| invalid(error.to_string()))?;
         let program = conversation.program.map(ProgramName::parse).transpose().map_err(|error| invalid(error.to_string()))?;
-        let spec =
-            SpawnSpec { scarf: self.scarf(&input.station_id)?, garden: self.garden.clone(), by: Hand::Person, program, credential: None, brief: None, skills };
+        let spec = SpawnSpec { scarf: self.scarf(&input.station_id)?, garden, by: Hand::Person, program, credential: None, brief: None, skills };
         let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
         let answer = SpawnAnswer { id: id.to_string(), fallback_from: None };
         let (name, cwd) = (input.display_name, conversation.cwd.map(PathBuf::from));
@@ -589,9 +592,10 @@ impl Sessions {
         self.publish();
     }
 
-    /// The board the app follows: the sessions here, then each linked machine's.
+    /// The board the app follows: Home, then each garden a session is in, with the sessions here
+    /// and then each linked machine's.
     /// shortcut: the board is today's station-shaped stream the POC app decodes, until A2 fills
-    /// C2's garden board from D21; every machine's sessions sit in this daemon's one garden.
+    /// C2's garden board from D21; a garden with no session is not on it.
     pub(crate) fn publish(&self) {
         let waiting = lock(&self.waiting).clone();
         let row = |id: &SessionId, name: &str, program: ProgramName, status: Option<&str>| {
@@ -604,17 +608,30 @@ impl Sessions {
             })
         };
         let live = lock(&self.live);
-        let mut shown: Vec<Value> =
-            live.iter().map(|(id, live)| row(id, &live.name, live.program.name(), Some(if live.working { "running" } else { "idle" }))).collect();
         let roster = self.records.watch().borrow().clone();
+        let garden_of =
+            |id: &SessionId| roster.entries.iter().find(|entry| entry.id == *id).map_or_else(|| self.garden.to_string(), |entry| entry.garden.to_string());
+        let mut gardens: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for (id, live) in live.iter() {
+            gardens.entry(garden_of(id)).or_default().push(row(id, &live.name, live.program.name(), Some(if live.working { "running" } else { "idle" })));
+        }
         let resting = roster.entries.iter().filter(|entry| entry.host == self.machine && !live.contains_key(&entry.id));
-        shown.extend(resting.filter_map(|entry| Some(row(&entry.id, &entry.callsign, self.records.get(&SessionRef::from(&entry.id))?.route.program, None))));
+        for entry in resting {
+            let Some(view) = self.records.get(&SessionRef::from(&entry.id)) else { continue };
+            gardens.entry(entry.garden.to_string()).or_default().push(row(&entry.id, &entry.callsign, view.route.program, None));
+        }
         drop(live);
-        shown.extend(lock(&self.far).iter().cloned());
+        for far in lock(&self.far).iter() {
+            let mut far = far.clone();
+            let named = far.as_object_mut().and_then(|row| row.remove(crate::lookup::GARDEN_OF_ROW)).and_then(|garden| garden.as_str().map(str::to_owned));
+            gardens.entry(named.unwrap_or_else(|| self.garden.to_string())).or_default().push(far);
+        }
+        let home = gardens.remove(self.garden.as_str()).unwrap_or_default();
+        let station = |id: &str, shown: &[Value]| json!({ "id": id, "title": id, "sessions": shown, "boards": {}, "draw": null, "frame": null });
+        let stations: Vec<Value> = std::iter::once(station(self.garden.as_str(), &home)).chain(gardens.iter().map(|(id, shown)| station(id, shown))).collect();
         self.board.send_modify(|board| {
             board.revision += 1;
-            board.stations =
-                json!([{ "id": self.garden.as_str(), "title": self.garden.as_str(), "sessions": shown, "boards": {}, "draw": null, "frame": null }]);
+            board.stations = Value::Array(stations);
         });
     }
 }
@@ -914,6 +931,23 @@ mod tests {
 
     fn with_skill(name: &str, body: &str) -> SessionsSpawnInput {
         on("builder", Some(BTreeMap::from([(name.to_owned(), body.to_owned())])))
+    }
+
+    #[tokio::test]
+    async fn the_board_shows_home_first_then_each_garden_a_session_is_in() {
+        let (sessions, _program) = spawning().await;
+        sessions.publish();
+        let empty = sessions.board().borrow().stations.clone();
+
+        let at_home = spawned(&sessions, on("builder", None)).await;
+        let in_garden = sessions.spawn_in(GardenId::from_static("billing"), on("builder", None)).await.unwrap().id;
+        sessions.publish();
+        let shown = sessions.board().borrow().stations.clone();
+
+        let ids = |station: &Value| station["sessions"].as_array().unwrap().iter().map(|row| row["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert_eq!(empty[0]["id"], "home");
+        assert_eq!((shown[0]["id"].as_str(), ids(&shown[0])), (Some("home"), vec![at_home.to_string()]));
+        assert_eq!((shown[1]["id"].as_str(), ids(&shown[1])), (Some("billing"), vec![in_garden]));
     }
 
     async fn spawned(sessions: &Sessions, input: SessionsSpawnInput) -> SessionId {

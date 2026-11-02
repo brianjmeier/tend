@@ -149,6 +149,7 @@ pub struct TendyOf {
 #[serde(deny_unknown_fields)]
 pub struct TendyStart {
     pub scarf: ScarfId,
+    pub garden: super::GardenId,
     pub machine: String,
 }
 
@@ -530,5 +531,6 @@ pub struct ThreadOf {
 #[serde(deny_unknown_fields)]
 pub struct SpawnOn {
     pub machine: String,
+    pub garden: super::GardenId,
     pub spawn: SessionsSpawnInput,
 }

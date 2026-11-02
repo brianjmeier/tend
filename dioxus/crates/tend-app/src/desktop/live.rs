@@ -154,7 +154,10 @@ impl Starts for Link {
                 unlisted: None,
             };
             let spawned = match on {
-                Some(machine) => self.call::<SessionsSpawnOn>(&SpawnOn { machine: machine.to_owned(), spawn: input }).await?,
+                Some(machine) => {
+                    self.call::<SessionsSpawnOn>(&SpawnOn { machine: machine.to_owned(), garden: tend_wire::next::GardenId::from_static("home"), spawn: input })
+                        .await?
+                }
                 None => self.call::<sessions::Spawn>(&input).await?,
             };
             SessionId::parse(spawned.id).map_err(|error| error.to_string())

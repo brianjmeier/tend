@@ -97,7 +97,11 @@ pub async fn link(person: &Client, machine: &str, host: &str) {
 /// A session held by the builder station on `machine`, one the person's daemon links to, with no
 /// first prompt.
 pub async fn spawn_there(person: &Client, machine: &str, name: &str) -> SessionId {
-    let on = tend_wire::next::SpawnOn { machine: machine.to_owned(), spawn: spawn_input(BUILDER, name, None) };
+    let on = tend_wire::next::SpawnOn {
+        machine: machine.to_owned(),
+        garden: tend_wire::next::GardenId::from_static("home"),
+        spawn: spawn_input(BUILDER, name, None),
+    };
     let answer = person.call::<tend_wire::next::SessionsSpawnOn>(&on).await.unwrap_or_else(|error| refused("sessions.spawnOn", error));
     answer.id.parse().unwrap_or_else(|error| refused("sessions.spawnOn", error))
 }
@@ -335,7 +339,7 @@ pub const REVIEW: &str = "Review o/r#7.";
 
 /// The person starts the code Tendy wearing `scarf` on Home's machine.
 pub async fn start_tendy(d: &Daemons<'_>, scarf: &'static str) {
-    let start = TendyStart { scarf: ScarfId::from_static(scarf), machine: d.machine(0).to_string() };
+    let start = TendyStart { scarf: ScarfId::from_static(scarf), garden: tend_wire::next::GardenId::from_static("home"), machine: d.machine(0).to_string() };
     let answer = d.client(0).call::<TendiesStart>(&start).await.unwrap_or_else(|error| refused("tendies.start", error));
     assert!(matches!(answer, Answer::Done(_)), "the person starts the {scarf} Tendy: {answer:?}");
 }
@@ -387,7 +391,7 @@ fn calls_meanwhile(d: &Daemons<'_>, s: &SessionId, tool: &str) {
 
 /// Starts the cancel table's Tendy on daemon `on`'s machine, from Home, on a task of its own.
 fn tendy_meanwhile(d: &Daemons<'_>, on: usize) {
-    let start = TendyStart { scarf: ScarfId::from_static(HOLD), machine: d.machine(on).to_string() };
+    let start = TendyStart { scarf: ScarfId::from_static(HOLD), garden: tend_wire::next::GardenId::from_static("home"), machine: d.machine(on).to_string() };
     meanwhile::<TendiesStart>(d.client(0), start);
 }
 

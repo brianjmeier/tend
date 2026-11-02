@@ -473,8 +473,8 @@ async fn after_a_handover_the_code_tendies_that_ran_run_again_as_themselves_and_
     let writer = Arc::new(at.writer().take().await.unwrap());
     let earlier = support::tendies(&at.w(), writer.clone(), code_scarves());
     let mac = MachineId::parse("mac").unwrap();
-    let pantry = earlier.start(&ScarfId::parse("pantry").unwrap(), &mac).await.unwrap();
-    let gate = earlier.start(&ScarfId::parse("gate").unwrap(), &mac).await.unwrap();
+    let pantry = earlier.start(&ScarfId::parse("pantry").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac).await.unwrap();
+    let gate = earlier.start(&ScarfId::parse("gate").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac).await.unwrap();
     earlier.stop(&gate).await;
     drop((earlier, writer));
     let newcomer = Newcomer::new(&at, Health::Passing, with_programs(&at.fw, &[]));

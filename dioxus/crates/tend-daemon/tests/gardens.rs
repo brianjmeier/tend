@@ -14,7 +14,7 @@ use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::NoInput;
 use tend_wire::next::{
     GardenEnding, GardenId, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen, GardensList, GardensSettings,
-    GardensSuggestions, NewGarden, ScarfId, SettingChoice, SettingId, SettingsWrite,
+    GardensSuggestions, NewGarden, ScarfId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn, TendiesList, TendiesStart, TendyStart,
 };
 use tend_world::{Install, MachineId, World};
 
@@ -152,4 +152,35 @@ async fn tend_reads_stay_in_home_a_garden_nobody_has_takes_no_choice_and_no_sess
     assert!(matches!(nobody, Err(ClientError::Refused { .. })), "{nobody:?}");
     assert!(matches!(by_session, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{by_session:?}");
     assert!(matches!(read_by_session, Err(ClientError::Refused { .. } | ClientError::Status(..))), "{read_by_session:?}");
+}
+
+fn spawn_in(garden: &GardenId, scarf: &str) -> SpawnOn {
+    let spawn = serde_json::json!({
+        "stationId": scarf,
+        "displayName": "worker",
+        "conversation": { "program": "claude-code", "keepAlive": true },
+    });
+    SpawnOn { machine: "home".to_owned(), garden: garden.clone(), spawn: serde_json::from_value(spawn).unwrap() }
+}
+
+// traces: D20 keep "A session and a code Tendy start in the garden the person names"
+#[tokio::test]
+async fn sessions_and_code_tendies_start_in_the_garden_named_and_go_when_it_ends() {
+    let bed = bed().await;
+    let garden = GardenId::parse("billing-rewrite").unwrap();
+    let new = NewGarden { scarves: vec![ScarfId::from_static("builder"), ScarfId::from_static("pantry")], ..billing() };
+    bed.person.call::<GardensCreate>(&new).await.unwrap();
+
+    let session = bed.person.call::<SessionsSpawnOn>(&spawn_in(&garden, "builder")).await.unwrap();
+    let start = TendyStart { scarf: ScarfId::from_static("pantry"), garden: garden.clone(), machine: "home".to_owned() };
+    bed.person.call::<TendiesStart>(&start).await.unwrap();
+    let nowhere = bed.person.call::<SessionsSpawnOn>(&spawn_in(&GardenId::parse("nobody").unwrap(), "builder")).await;
+    let listed = bed.person.call::<TendiesList>(&NoInput {}).await.unwrap();
+    assert_eq!(listed.iter().map(|tendy| &tendy.garden).collect::<Vec<_>>(), [&garden]);
+    assert!(matches!(nowhere, Err(ClientError::Refused { .. })), "{nowhere:?}");
+
+    let ended = bed.person.call::<GardensEnd>(&GardenEnding { garden, why: "done".to_owned() }).await.unwrap();
+
+    assert_eq!(ended.fields()["sessions"], serde_json::json!([session.id]));
+    assert!(bed.person.call::<TendiesList>(&NoInput {}).await.unwrap().is_empty());
 }

@@ -144,7 +144,7 @@ async fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -
 
 impl Bed {
     async fn start(&self, scarf: &str) -> TendyId {
-        self.tendies.start(&scarf_id(scarf), &mac()).await.unwrap()
+        self.tendies.start(&scarf_id(scarf), &tend_sdk::GardenId::from_static("home"), &mac()).await.unwrap()
     }
 
     /// What the scarf's store holds under `key`, as D3 keeps it.
@@ -371,7 +371,7 @@ fn start_refuses_an_agent_scarf_the_registry_holds() {
     run(async {
         let bed = bed(Vec::new(), vec![fixture::scarf("talker", &[], Vec::new())], FakeJudge::answering(allow())).await;
 
-        let started = bed.tendies.start(&scarf_id("talker"), &mac()).await;
+        let started = bed.tendies.start(&scarf_id("talker"), &tend_sdk::GardenId::from_static("home"), &mac()).await;
 
         assert_eq!(started.map_err(|refusal| refusal.kind), Err(RefusalKind::Invalid));
     });
@@ -382,7 +382,7 @@ fn start_refuses_a_scarf_the_registry_lacks_as_unknown_and_starts_nothing() {
     run(async {
         let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
 
-        let started = bed.tendies.start(&scarf_id("keepr"), &mac()).await;
+        let started = bed.tendies.start(&scarf_id("keepr"), &tend_sdk::GardenId::from_static("home"), &mac()).await;
 
         assert!(matches!(started, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "{started:?}");
         assert_eq!(bed.kept("keeper", "starts"), None);
@@ -395,7 +395,7 @@ fn a_second_start_of_a_scarf_whose_tendy_runs_starts_no_second_tendy_over_its_sc
         let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
         let first = bed.start("keeper").await;
 
-        let again = bed.tendies.start(&scarf_id("keeper"), &mac()).await;
+        let again = bed.tendies.start(&scarf_id("keeper"), &tend_sdk::GardenId::from_static("home"), &mac()).await;
 
         match again {
             Ok(t) => assert_eq!(t, first, "a second Tendy wears keeper"),

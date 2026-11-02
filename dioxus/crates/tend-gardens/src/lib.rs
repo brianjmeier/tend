@@ -232,6 +232,20 @@ impl Gardens {
         Ok(picks)
     }
 
+    /// Whether `scarf` may be worn in `g`: Home holds every scarf; another garden those it picks.
+    ///
+    /// # Errors
+    /// `Unknown` when no garden is called `g`; `Invalid`, naming what it picks, when it does not pick
+    /// `scarf`.
+    pub fn holds(&self, g: &GardenId, scarf: &ScarfId) -> Result<(), Refusal> {
+        let picks = self.picks(g)?;
+        if *g == HOME || picks.contains(scarf) {
+            return Ok(());
+        }
+        let names: Vec<&str> = picks.iter().map(ScarfId::as_str).collect();
+        Err(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {}", names.join(", "))))
+    }
+
     /// The id `g` would take, once its name, goal, scarves and roles make a garden: a name another
     /// garden's id takes or that gives no id, or a blank goal, is refused `Invalid`, a scarf the
     /// registry does not hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`.
@@ -389,13 +403,8 @@ impl Gardens {
     /// session records it as its brief in the commit that starts it, so the draft is finished when
     /// this answers. The answer names the session whose board opens.
     pub async fn start(&self, g: &GardenId, scarf: &ScarfId, first: Brief, by: Hand) -> Answer {
-        let picks = match self.picks(g) {
-            Ok(picks) => picks,
-            Err(refusal) => return Answer::Refused(refusal),
-        };
-        if !picks.contains(scarf) {
-            let names: Vec<&str> = picks.iter().map(ScarfId::as_str).collect();
-            return Answer::Refused(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {}", names.join(", "))));
+        if let Err(refusal) = self.holds(g, scarf) {
+            return Answer::Refused(refusal);
         }
         let spec = SpawnSpec { scarf: scarf.clone(), garden: g.clone(), by, program: None, credential: None, brief: Some(first), skills: Vec::new() };
         match self.sessions.spawn(spec).await {

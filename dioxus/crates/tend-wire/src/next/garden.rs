@@ -95,6 +95,7 @@ pub struct CodeTendy {
     pub id: TendyId,
     pub name: String,
     pub scarf: ScarfId,
+    pub garden: GardenId,
     pub state: TendyState,
 }
 

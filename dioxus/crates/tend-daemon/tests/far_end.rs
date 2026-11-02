@@ -240,7 +240,11 @@ async fn a_devbox_session_shows_on_homes_board_with_its_machine_and_state() {
 #[tokio::test]
 async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {
     let h = home().await;
-    let on = |machine: &str, name: &str| SpawnOn { machine: machine.to_owned(), spawn: serde_json::from_value(spawn(name)).unwrap() };
+    let on = |machine: &str, name: &str| SpawnOn {
+        machine: machine.to_owned(),
+        garden: tend_wire::next::GardenId::from_static("home"),
+        spawn: serde_json::from_value(spawn(name)).unwrap(),
+    };
 
     let far = h.person.call::<SessionsSpawnOn>(&on("devbox", "far")).await.unwrap();
     let here = h.person.call::<SessionsSpawnOn>(&on("home", "near")).await.unwrap();
@@ -257,7 +261,8 @@ async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {
 #[tokio::test]
 async fn the_person_reads_and_ends_a_devbox_session_through_home_and_it_then_reads_gone() {
     let h = home().await;
-    let on = SpawnOn { machine: "devbox".to_owned(), spawn: serde_json::from_value(spawn("far")).unwrap() };
+    let on =
+        SpawnOn { machine: "devbox".to_owned(), garden: tend_wire::next::GardenId::from_static("home"), spawn: serde_json::from_value(spawn("far")).unwrap() };
     let id = h.person.call::<SessionsSpawnOn>(&on).await.unwrap().id;
     let of = SessionOf { session: SessionId::parse(&id).unwrap() };
 
@@ -403,7 +408,8 @@ async fn the_persons_show_move_await_holdings_landing_and_desk_write_on_a_devbox
     use tend_wire::r#gen::types::{SessionsAwaitInput, SessionsAwaitInputSession, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsShowInput};
     use tend_wire::next::{FileWrite, FilesWrite, SessionsHoldings, SessionsLanded};
     let h = home().await;
-    let on = SpawnOn { machine: "devbox".to_owned(), spawn: serde_json::from_value(spawn("far")).unwrap() };
+    let on =
+        SpawnOn { machine: "devbox".to_owned(), garden: tend_wire::next::GardenId::from_static("home"), spawn: serde_json::from_value(spawn("far")).unwrap() };
     let id = h.person.call::<SessionsSpawnOn>(&on).await.unwrap().id;
     let of = SessionOf { session: SessionId::parse(&id).unwrap() };
     eventually(async || h.person.call::<SessionsState>(&of).await.ok()).await;
@@ -431,7 +437,7 @@ async fn a_code_tendy_failing_on_the_devbox_is_handed_to_homes_keeper_who_holds_
     let h = home().await;
     let on = StationsConfigureInput { name: "automations".to_owned(), values: BTreeMap::from([("run".to_owned(), json!("on"))]) };
     h.person.call::<stations::Configure>(&on).await.unwrap();
-    let start = json!({ "scarf": "upkeep", "machine": "devbox" });
+    let start = json!({ "scarf": "upkeep", "garden": "home", "machine": "devbox" });
     let started = h.reached.link.request(&Hand::Person, ask("tendies.start", start)).await.unwrap();
     // No session runs anywhere before the outage, so the one that starts is the keeper.
     let keepers = async || {

@@ -952,6 +952,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
         let ended = reads::done(gardens_of(&c)?.end(&input.garden, why).await)?;
         c.settings.forget(&input.garden).await?;
+        c.tendies.end_garden(&input.garden).await;
         Ok(ended)
     });
     served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.keep_open(&input.garden).await) });
@@ -961,6 +962,9 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
+        if input.machine == c.here.as_str() {
+            gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
+        }
         Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input, Hand::Person).await)
     });
     served.handle::<next::RunsList, _, _>(&mut server, |c, _| async move { Ok(runs::list(&c.tools.runtime)) });
@@ -1090,11 +1094,13 @@ async fn hold_line((mut roster, said): (watch::Receiver<Arc<Roster>>, Option<usi
     }
 }
 
-/// The person's spawn on the machine it names: here, or on a machine this one links to, as that
-/// machine's `sessions.spawn`.
+/// The person's spawn in the garden it names, on the machine it names: here, or on a machine this
+/// one links to.
 async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusal> {
     if on.machine == c.here.as_str() {
-        return c.sessions.spawn(on.spawn).await;
+        let scarf = ScarfId::parse(&on.spawn.station_id).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
+        gardens_of(c)?.holds(&on.garden, &scarf)?;
+        return c.sessions.spawn_in(on.garden, on.spawn).await;
     }
     let links = c.links.borrow().clone();
     let link = MachineId::parse(&on.machine).ok().and_then(|m| links.get(&m).cloned());
@@ -1103,7 +1109,9 @@ async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusa
         let closest = next::closest(&on.machine, known);
         return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("this machine links to no machine {}", on.machine) });
     };
-    lookup::forward::<wire::Spawn>(&link, &Hand::Person, &on.machine, on.spawn).await
+    // shortcut: a garden lives on the machine that made it, so a session on a far machine only carries the id: a hand-off there is refused and it reads that machine's Home, until gardens span machines.
+    let machine = on.machine.clone();
+    lookup::forward::<next::SessionsSpawnOn>(&link, &Hand::Person, &machine, on).await
 }
 
 /// The person's `sessions.show`: every live session is listed already, so it lists nothing new;
@@ -2229,7 +2237,11 @@ mod tests {
         let daemon = compose(fake.world.clone(), install.clone(), parts(&fake.world, no_lanes())).await.unwrap();
         let app = String::from_utf8(fake.world.files.read(&app_credential(&install)).await.unwrap().to_vec()).unwrap();
         let person = tend_client::Client::for_app(install.socket.clone(), &app).unwrap();
-        let start = |scarf: &'static str, machine: &str| next::TendyStart { scarf: ScarfId::from_static(scarf), machine: machine.to_owned() };
+        let start = |scarf: &'static str, machine: &str| next::TendyStart {
+            scarf: ScarfId::from_static(scarf),
+            garden: tend_gardens::HOME,
+            machine: machine.to_owned(),
+        };
 
         let started = person.call::<next::TendiesStart>(&start("pantry", "mac")).await.unwrap();
         let again = person.call::<next::TendiesStart>(&start("pantry", "mac")).await.unwrap();
@@ -2257,7 +2269,7 @@ mod tests {
         let daemon = compose(fake.world.clone(), Install::under(dir.path()), parts(&fake.world, Box::new(move || Ok(lanes)))).await.unwrap();
         let link = tend_link::Link::start(mac, Arc::new(pipe), fake.world.clone());
         let start = |by: Hand| {
-            let input = serde_json::json!({ "scarf": "pantry", "machine": "mac" });
+            let input = serde_json::json!({ "scarf": "pantry", "garden": "home", "machine": "mac" });
             let link = &link;
             async move {
                 serde_json::from_value::<Answer>(link.request(&by, tend_link::Request { procedure: next::TendiesStart::NAME.to_owned(), input }).await.unwrap())

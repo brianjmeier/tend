@@ -57,17 +57,22 @@ pub(crate) fn listed(roster: &Roster) -> Result<Value, String> {
     serde_json::to_value(listed).map_err(|error| format!("{ROSTER} answered what it cannot write: {error}"))
 }
 
+/// Where a far row carries the garden it belongs to, until the board groups it by that.
+pub(crate) const GARDEN_OF_ROW: &str = "garden";
+
 /// The rows `board`, a machine's board, draws for the sessions it `listed`, each naming `machine`:
 /// never a row it shows for a machine it links to in turn.
 fn rows_of(machine: &MachineId, board: &Value, listed: &[RosterEntry]) -> Vec<Value> {
     let rows = board.as_array().into_iter().flatten().filter_map(|station| station.get("sessions")?.as_array()).flatten();
-    rows.filter(|row| listed.iter().any(|entry| row.get("id").and_then(Value::as_str) == Some(entry.id.as_str())))
-        .map(|row| {
-            let mut row = row.clone();
-            row["machine"] = Value::String(machine.to_string());
-            row
-        })
-        .collect()
+    let entry_of = |row: &Value| listed.iter().find(|entry| row.get("id").and_then(Value::as_str) == Some(entry.id.as_str()));
+    rows.filter_map(|row| {
+        let entry = entry_of(row)?;
+        let mut row = row.clone();
+        row["machine"] = Value::String(machine.to_string());
+        row[GARDEN_OF_ROW] = Value::String(entry.garden.to_string());
+        Some(row)
+    })
+    .collect()
 }
 
 pub(crate) struct Joined {

@@ -73,8 +73,8 @@ impl Inner {
         lock(&self.stores).entry(scope).or_default().clone()
     }
 
-    pub(crate) fn scarf_store(&self, scarf: &ScarfId) -> Arc<MemStore> {
-        self.store(format!("scarf:{scarf}"))
+    pub(crate) fn scarf_store(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<MemStore> {
+        self.store(format!("scarf:{garden}:{scarf}"))
     }
 
     /// The context `caller` acts in over `store`, for `origin`; inside `run`, its verbs are that
@@ -132,7 +132,7 @@ impl Inner {
             let (e, id, origin) = (e.clone(), rule.id(), origin.clone());
             async move {
                 let ran = self.runs.scoped(&self.world, what, Some(RUN_DEADLINE), Outcome::Crashed, |live| async move {
-                    let store = self.scarf_store(&to.scarf);
+                    let store = self.scarf_store(&to.garden, &to.scarf);
                     let (cx, _open) = self.cx(to.clone(), Some(live), store.clone(), origin).for_run(store);
                     rule.run(&cx, e).await
                 });

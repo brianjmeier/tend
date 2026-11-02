@@ -202,7 +202,10 @@ pub const SERVED: &[Served] = &[
     ("garden.json", |person, _| decodes::<next::GardensList>(person, NoInput {})),
     ("scarf-info.json", |person, _| decodes::<next::ScarvesList>(person, NoInput {})),
     ("answer.json", |person, round| {
-        decodes::<next::TendiesStart>(person, next::TendyStart { scarf: next::ScarfId::from_static("pantry"), machine: round.machine.clone() })
+        decodes::<next::TendiesStart>(
+            person,
+            next::TendyStart { garden: next::GardenId::from_static("home"), scarf: next::ScarfId::from_static("pantry"), machine: round.machine.clone() },
+        )
     }),
     ("code-tendy.json", |person, _| decodes::<next::TendiesList>(person, NoInput {})),
     ("work-state.json", |person, round| decodes::<next::SessionsState>(person, next::SessionOf { session: round.session.clone() })),

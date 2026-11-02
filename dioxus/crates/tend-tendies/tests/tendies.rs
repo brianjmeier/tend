@@ -110,7 +110,7 @@ impl Bench {
     }
 
     async fn start(&self, scarf: &str) -> TendyId {
-        self.tendies.start(&ScarfId::parse(scarf).unwrap(), &mac()).await.unwrap()
+        self.tendies.start(&ScarfId::parse(scarf).unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await.unwrap()
     }
 
     async fn advance(&self, by: Duration) {
@@ -157,9 +157,10 @@ async fn a_code_tendy_runs_its_scarfs_rules_as_its_own_hand_from_started_on() {
 async fn a_tendy_starts_only_for_a_code_only_scarf_this_registry_holds_on_this_machine() {
     let bench = Bench::new(vec![fixture::scarf("coder", &[], Vec::new()), code("pantry", Vec::new())]).await;
 
-    let agent = bench.tendies.start(&ScarfId::parse("coder").unwrap(), &mac()).await;
-    let unknown = bench.tendies.start(&ScarfId::parse("pantri").unwrap(), &mac()).await;
-    let elsewhere = bench.tendies.start(&ScarfId::parse("pantry").unwrap(), &MachineId::parse("devbox").unwrap()).await;
+    let agent = bench.tendies.start(&ScarfId::parse("coder").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await;
+    let unknown = bench.tendies.start(&ScarfId::parse("pantri").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await;
+    let elsewhere =
+        bench.tendies.start(&ScarfId::parse("pantry").unwrap(), &tend_sdk::GardenId::from_static("home"), &MachineId::parse("devbox").unwrap()).await;
 
     assert!(matches!(&agent, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("coder")), "{agent:?}");
     assert!(
@@ -407,7 +408,13 @@ async fn the_listing_holds_every_tendy_this_daemon_started_named_for_its_scarf_w
     let mut listed = bench.tendies.list();
     listed.sort_by(|a, b| a.name.cmp(&b.name));
 
-    let tendy = |id: TendyId, scarf: &str, state| CodeTendy { id, name: scarf.to_owned(), scarf: ScarfId::parse(scarf).unwrap(), state };
+    let tendy = |id: TendyId, scarf: &str, state| CodeTendy {
+        id,
+        name: scarf.to_owned(),
+        scarf: ScarfId::parse(scarf).unwrap(),
+        garden: GardenId::parse("home").unwrap(),
+        state,
+    };
     assert_eq!(
         listed,
         vec![tendy(lander, "lander", TendyState::Working { word: "working".to_owned() }), tendy(pantry, "pantry", TendyState::WaitingOnYou { ask, since })]
@@ -485,6 +492,35 @@ async fn after_a_handover_the_tendies_that_ran_run_again_as_themselves_and_the_o
     assert_eq!(after.state(&pantry), TendyState::Working { word: "working".to_owned() });
     assert!(matches!(after.state(&gate), TendyState::Stopped { since } if since == at), "the person's stop stands");
     assert_eq!(after.tendies.state(&retired), None, "a scarf no longer compiled in brings back no Tendy");
-    assert_eq!(after.tendies.start(&ScarfId::parse("pantry").unwrap(), &mac()).await, Ok(pantry), "and it is the one pantry runs");
+    assert_eq!(
+        after.tendies.start(&ScarfId::parse("pantry").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await,
+        Ok(pantry),
+        "and it is the one pantry runs"
+    );
     assert_eq!(after.tendies.revive().await, 0, "a second revive brings back none");
+}
+
+// traces: D24 keep "A code Tendy runs in the garden the person starts it in"
+#[tokio::test]
+async fn a_scarf_runs_once_in_each_garden_each_tendy_acts_in_its_own_and_ending_a_garden_ends_only_its_own() {
+    let scarves = || vec![code("pantry", Vec::new())];
+    let bench = Bench::new(scarves()).await;
+    let (billing, docs) = (GardenId::parse("billing").unwrap(), GardenId::parse("docs").unwrap());
+    let pantry = ScarfId::parse("pantry").unwrap();
+
+    let in_billing = bench.tendies.start(&pantry, &billing, &mac()).await.unwrap();
+    let again = bench.tendies.start(&pantry, &billing, &mac()).await.unwrap();
+    let in_docs = bench.tendies.start(&pantry, &docs, &mac()).await.unwrap();
+    let garden_of = |id: &TendyId| bench.tendies.list().into_iter().find(|tendy| tendy.id == *id).map(|tendy| tendy.garden);
+
+    assert_eq!(in_billing, again);
+    assert_ne!(in_billing, in_docs);
+    assert_eq!((garden_of(&in_billing), garden_of(&in_docs)), (Some(billing.clone()), Some(docs.clone())));
+
+    bench.tendies.end_garden(&billing).await;
+
+    assert_eq!((garden_of(&in_billing), garden_of(&in_docs)), (None, Some(docs)));
+    let after = bench.next(scarves()).await;
+    after.tendies.revive().await;
+    assert_eq!(after.tendies.list().len(), 1, "an ended garden's Tendy came back: {:?}", after.tendies.list());
 }

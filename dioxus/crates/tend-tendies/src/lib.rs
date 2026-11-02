@@ -72,6 +72,7 @@ pub struct LogRow {
 
 struct Tendy {
     scarf: ScarfId,
+    garden: GardenId,
     next_tick: Instant,
     restarted: bool,
     restarting: Option<At>,
@@ -90,14 +91,26 @@ struct Tendy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Kept {
     scarf: ScarfId,
+    garden: GardenId,
     stopped: Option<At>,
 }
 
 type Record = BTreeMap<TendyId, Kept>;
 
 impl Tendy {
-    fn new(scarf: ScarfId, next_tick: Instant, stopped: Option<At>, first: LogRow) -> Tendy {
-        Tendy { scarf, next_tick, restarted: false, restarting: None, stopped, asks: BTreeMap::new(), outage: None, failing: BTreeSet::new(), log: vec![first] }
+    fn new(scarf: ScarfId, garden: GardenId, next_tick: Instant, stopped: Option<At>, first: LogRow) -> Tendy {
+        Tendy {
+            scarf,
+            garden,
+            next_tick,
+            restarted: false,
+            restarting: None,
+            stopped,
+            asks: BTreeMap::new(),
+            outage: None,
+            failing: BTreeSet::new(),
+            log: vec![first],
+        }
     }
 
     fn note(&mut self, at: At, kind: LogKind, words: String) {
@@ -159,14 +172,14 @@ impl Tendies {
         }
     }
 
-    /// Starts a Tendy wearing the code-only `scarf` on this machine, and answers once its rules
-    /// have heard `Started`; while one already runs wearing `scarf`, answers that one, as D3 keeps
-    /// one store per scarf.
+    /// Starts a Tendy wearing the code-only `scarf` in `garden` on this machine, and answers once
+    /// its rules have heard `Started`; while one already runs wearing `scarf` there, answers that
+    /// one, as D3 keeps one store per scarf in a garden.
     ///
     /// # Errors
     /// `Invalid` for another machine (its own daemon starts it) or a scarf agents wear; `Unknown`,
     /// with the closest, for a scarf the registry lacks.
-    pub async fn start(&self, scarf: &ScarfId, on: &MachineId) -> Result<TendyId, Refusal> {
+    pub async fn start(&self, scarf: &ScarfId, garden: &GardenId, on: &MachineId) -> Result<TendyId, Refusal> {
         let refused = |kind: RefusalKind, why: String| Err(Refusal { kind, why });
         if *on != self.machine {
             return refused(RefusalKind::Invalid, format!("this daemon runs Tendies on {}, not on {on}", self.machine));
@@ -182,18 +195,18 @@ impl Tendies {
         }
         let id = {
             let mut tendies = self.lock();
-            if let Some((running, _)) = tendies.iter().find(|(_, tendy)| tendy.scarf == *scarf && tendy.stopped.is_none()) {
+            if let Some((running, _)) = tendies.iter().find(|(_, tendy)| tendy.scarf == *scarf && tendy.garden == *garden && tendy.stopped.is_none()) {
                 return Ok(running.clone());
             }
             let id =
                 TendyId::parse(format!("t-{}", self.w.ids.mint().as_str())).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
             let started = LogRow { at: self.w.clock.wall(), kind: LogKind::Did, words: format!("started, wearing {scarf}") };
-            tendies.insert(id.clone(), Tendy::new(scarf.clone(), self.w.clock.now() + self.every, None, started));
+            tendies.insert(id.clone(), Tendy::new(scarf.clone(), garden.clone(), self.w.clock.now() + self.every, None, started));
             id
         };
         self.keep(&id, |record| {
-            record.retain(|_, kept| kept.scarf != *scarf);
-            record.insert(id.clone(), Kept { scarf: scarf.clone(), stopped: None });
+            record.retain(|_, kept| kept.scarf != *scarf || kept.garden != *garden);
+            record.insert(id.clone(), Kept { scarf: scarf.clone(), garden: garden.clone(), stopped: None });
         })
         .await;
         self.started.notify_one();
@@ -225,6 +238,20 @@ impl Tendies {
         Answer::Done(Done::new("stopped", t.as_str()))
     }
 
+    /// Ends every Tendy in `garden` for good: its rules hear nothing more, and no later daemon or
+    /// garden of that name brings it back.
+    pub async fn end_garden(&self, garden: &GardenId) {
+        let gone: Vec<TendyId> = {
+            let mut tendies = self.lock();
+            let gone = tendies.iter().filter(|(_, tendy)| tendy.garden == *garden).map(|(id, _)| id.clone()).collect();
+            tendies.retain(|_, tendy| tendy.garden != *garden);
+            gone
+        };
+        if let Some(any) = gone.first() {
+            self.keep(any, |record| record.retain(|_, kept| kept.garden != *garden)).await;
+        }
+    }
+
     /// Brings back each Tendy the state document says ran here, as the same Tendy hearing
     /// `Started`, and lists each stopped one as stopped; one already here, or whose scarf is no
     /// longer a code-only scarf compiled in, is left out. Answers how many run again.
@@ -239,7 +266,7 @@ impl Tendies {
             let mut tendies = self.lock();
             record
                 .into_iter()
-                .filter_map(|(id, Kept { scarf, stopped })| {
+                .filter_map(|(id, Kept { scarf, garden, stopped })| {
                     if tendies.contains_key(&id) || !self.book.scarf(&scarf).is_some_and(|worn| worn.code_only) {
                         return None;
                     }
@@ -247,7 +274,7 @@ impl Tendies {
                         Some(_) => format!("kept stopped, wearing {scarf}, across a handover"),
                         None => format!("started again, wearing {scarf}, after a handover"),
                     };
-                    tendies.insert(id.clone(), Tendy::new(scarf, next_tick, stopped, LogRow { at, kind: LogKind::Did, words }));
+                    tendies.insert(id.clone(), Tendy::new(scarf, garden, next_tick, stopped, LogRow { at, kind: LogKind::Did, words }));
                     stopped.is_none().then_some(id)
                 })
                 .collect()
@@ -300,7 +327,13 @@ impl Tendies {
         self.lock()
             .iter()
             // shortcut: named by the scarf's id, as no scarf declares a display name yet; take the scarf's own once C5's `Scarf` carries one.
-            .map(|(id, tendy)| CodeTendy { id: id.clone(), name: tendy.scarf.to_string(), scarf: tendy.scarf.clone(), state: tendy.state() })
+            .map(|(id, tendy)| CodeTendy {
+                id: id.clone(),
+                name: tendy.scarf.to_string(),
+                scarf: tendy.scarf.clone(),
+                garden: tendy.garden.clone(),
+                state: tendy.state(),
+            })
             .collect()
     }
 
@@ -377,7 +410,7 @@ impl Tendies {
     fn caller(&self, t: &TendyId) -> Option<Caller> {
         let tendies = self.lock();
         let tendy = tendies.get(t).filter(|tendy| tendy.stopped.is_none())?;
-        Some(Caller { who: Hand::Tendy(t.clone()), scarf: tendy.scarf.clone(), garden: self.home.clone() })
+        Some(Caller { who: Hand::Tendy(t.clone()), scarf: tendy.scarf.clone(), garden: tendy.garden.clone() })
     }
 
     /// Runs the Tendy's rules that wake on `e`, and keeps what their ends say of its health.

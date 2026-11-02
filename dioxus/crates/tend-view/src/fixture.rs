@@ -36,7 +36,7 @@ fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) ->
 }
 
 fn tendy(id: &str, name: &str, scarf: &str, state: TendyState) -> CodeTendy {
-    CodeTendy { id: parsed(id), name: name.to_owned(), scarf: parsed(scarf), state }
+    CodeTendy { id: parsed(id), name: name.to_owned(), scarf: parsed(scarf), garden: parsed("home"), state }
 }
 
 fn option(label: &str, consequence: &str, lean: bool) -> AskOption {

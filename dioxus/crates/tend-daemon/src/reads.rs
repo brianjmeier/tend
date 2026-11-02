@@ -88,7 +88,7 @@ pub(crate) async fn start_tendy(tendies: &Tendies, input: TendyStart, by: &Hand)
         Ok(machine) => machine,
         Err(error) => return Answer::Refused(refusal(RefusalKind::Invalid, error.to_string())),
     };
-    match tendies.start(&input.scarf, &machine).await {
+    match tendies.start(&input.scarf, &input.garden, &machine).await {
         Ok(tendy) => Answer::Done(Done::new("tendy", tendy.as_str())),
         Err(refused) => Answer::Refused(refused),
     }
