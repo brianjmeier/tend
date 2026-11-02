@@ -414,6 +414,40 @@ async fn the_desk_writes_a_file_whole_and_reads_its_agents_saved_code_again_as_i
 }
 
 #[tokio::test]
+async fn the_refusals_region_lists_and_dismisses_through_d28_and_the_logs_region_reads_d7s_groups() {
+    use tend_app::catalog::logs::Logs;
+    use tend_app::catalog::refusals::Refusals;
+    let asked = Asked::default();
+    let dismisses = asked.clone();
+    let record: tend_wire::next::RefusalRecord = serde_json::from_value(json!({
+        "check": "chk-1", "session": "s-bold-finch", "garden": "payments", "scarf": "builder", "kind": "tool",
+        "subject": "messages.mail", "reason": "mails a stranger", "at": "2026-01-05T08:00:00Z", "dismissed": false,
+    }))
+    .unwrap();
+    let listed = vec![record.clone()];
+    let live = daemon(move |server| {
+        server.handle::<tend_wire::next::RefusalsList>(move |_: NoInput| futures::future::ready(Ok(listed.clone())));
+        server.handle::<tend_wire::next::RefusalsDismiss>(move |input: tend_wire::next::CheckOf| {
+            dismisses.note("refusals.dismiss", &input);
+            futures::future::ready(Ok(Done::new("dismissed", input.check.to_string())))
+        });
+        server.handle::<tend_wire::r#gen::logs::Groups>(|_: NoInput| {
+            futures::future::ready(Ok(tend_wire::r#gen::types::LogsGroupsAnswer { hosts: Vec::new(), unreachable: Vec::new() }))
+        });
+    })
+    .await;
+
+    let read = live.link.list().await;
+    let dismissed = live.link.dismiss(&record.check).await;
+    let groups = live.link.groups().await;
+
+    assert_eq!(read, Ok(vec![record]));
+    assert_eq!(dismissed, Ok(()));
+    assert_eq!(asked.all(), [("refusals.dismiss", json!({ "check": "chk-1" }))]);
+    assert_eq!(groups.map(|answer| answer.hosts.len()), Ok(0));
+}
+
+#[tokio::test]
 async fn settings_read_home_s_settings_with_secrets_apart_and_a_write_goes_to_its_owner() {
     let asked = Asked::default();
     let configures = asked.clone();

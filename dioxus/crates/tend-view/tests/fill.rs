@@ -29,13 +29,14 @@ fn own(filled: &Filled, id: &str) -> Option<Own> {
 }
 
 #[test]
-fn each_settings_section_shows_the_apps_own_section_region() {
+fn each_settings_section_shows_the_apps_own_section_region_beside_the_refusals_and_the_logs() {
     let filled = board(Subject::Settings);
 
     let sections: Vec<Own> = filled.views.iter().filter_map(|(id, _)| own(&filled, id.as_str())).collect();
 
     assert!(!sections.is_empty(), "the Settings board showed no section");
-    assert!(sections.iter().all(|own| matches!(own, Own::Section(_))), "{sections:?}");
+    assert!(sections.iter().all(|own| matches!(own, Own::Section(_) | Own::Refusals | Own::Logs)), "{sections:?}");
+    assert_eq!(sections.iter().filter(|own| matches!(own, Own::Refusals | Own::Logs)).count(), 2, "{sections:?}");
 }
 
 fn filled_regions(filled: &Filled) -> Vec<&str> {

@@ -21,12 +21,14 @@ pub mod header;
 mod heading;
 pub mod health;
 mod list;
+pub mod logs;
 mod note;
 mod opens;
 pub mod page;
 pub mod press;
 mod progress;
 mod prose;
+pub mod refusals;
 mod row;
 pub mod setting;
 pub mod settings;
@@ -90,5 +92,7 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::Log(tendy) => rsx! { code_tendy::ShowLog { tendy } },
         Own::Section(section) => rsx! { settings::SettingsSection { section } },
         Own::Health => rsx! { health::ShowHealth {} },
+        Own::Refusals => rsx! { refusals::ShowRefusals {} },
+        Own::Logs => rsx! { logs::ShowLogs {} },
     }
 }

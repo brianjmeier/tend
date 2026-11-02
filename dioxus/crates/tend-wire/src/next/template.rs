@@ -54,6 +54,10 @@ pub enum Source {
     /// Home's health: the daemon's build, its links, its log groups and the work held while automations are off.
     Health,
     Section(SettingsSection),
+    /// Each call the safety gate refused, which the person dismisses (D28).
+    Refusals,
+    /// This machine's log groups (D7).
+    Logs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

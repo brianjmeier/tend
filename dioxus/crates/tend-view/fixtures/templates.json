@@ -52,7 +52,9 @@
       { "id": "appearance", "source": { "section": "appearance" }, "area": { "columns": [1, 13], "rows": [5, 6] }, "stacked": 4 },
       { "id": "machines", "source": { "section": "machines" }, "area": { "columns": [1, 13], "rows": [6, 7] }, "stacked": 5 },
       { "id": "updates", "source": { "section": "updates" }, "area": { "columns": [1, 13], "rows": [7, 8] }, "stacked": 6 },
-      { "id": "storage", "source": { "section": "storage" }, "area": { "columns": [1, 13], "rows": [8, 9] }, "stacked": 7 }
+      { "id": "storage", "source": { "section": "storage" }, "area": { "columns": [1, 13], "rows": [8, 9] }, "stacked": 7 },
+      { "id": "refusals", "source": "refusals", "area": { "columns": [1, 13], "rows": [9, 10] }, "stacked": 8 },
+      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 }
     ]
   }
 ]

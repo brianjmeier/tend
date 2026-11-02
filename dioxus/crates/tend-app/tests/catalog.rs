@@ -195,6 +195,8 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Log(_) => "log",
         Own::Section(_) => "section",
         Own::Health => "health",
+        Own::Refusals => "refusals",
+        Own::Logs => "logs",
     }
 }
 
@@ -211,6 +213,8 @@ fn own_regions() -> Vec<Own> {
         Own::Header(data.agents[0].session.clone()),
         Own::Log(data.code_tendies[0].id.clone()),
         Own::Section(SettingsSection::Models),
+        Own::Refusals,
+        Own::Logs,
     ]
 }
 

@@ -15,6 +15,7 @@ use tend_view::{Agent, At, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId,
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
+use tend_wire::r#gen::types::LogsGroupsAnswer;
 use tend_wire::r#gen::types::{
     AccountRow, AccountsAddInput, AccountsRemoveInput, AccountsScheduleInput, AccountsSignInBeginInput, AccountsSignInCompleteInput, ConversationTranscriptRow,
     NoInput, SessionFileReading, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput, SessionsFilesReadInput,
@@ -22,13 +23,14 @@ use tend_wire::r#gen::types::{
     SessionsReviveInputThen, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput, SessionsTranscriptInputRead, SignInStarted,
     SignInStatus, StationsConfigureInput,
 };
-use tend_wire::r#gen::{accounts, memory, sessions};
+use tend_wire::r#gen::{accounts, logs, memory, sessions};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
     CommentsThreads, Control, FileWrite, FilesWrite, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting,
     SessionOf, SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn,
     TemplatesList, TendiesList, ThreadOf, UndoOf,
 };
+use tend_wire::next::{CheckId, CheckOf, RefusalRecord, RefusalsDismiss, RefusalsList};
 use tend_world::{Clock, Timers};
 
 use crate::catalog::ask::{Answer, Answers};
@@ -37,6 +39,8 @@ use crate::catalog::conversation::Transcripts;
 use crate::catalog::conversation::composer::{Call, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
+use crate::catalog::logs::Logs;
+use crate::catalog::refusals::Refusals;
 use crate::catalog::setting::SettingWrites;
 use crate::catalog::settings::accounts::AccountWrites;
 use crate::catalog::settings::machines::{self, MachineView};
@@ -313,6 +317,22 @@ impl DeskFiles for Desk {
             }
         })
         .boxed_local()
+    }
+}
+
+impl Refusals for Link {
+    fn list(&self) -> Call<'_, Vec<RefusalRecord>> {
+        Box::pin(async move { self.call::<RefusalsList>(&NoInput {}).await })
+    }
+
+    fn dismiss<'a>(&'a self, check: &'a CheckId) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<RefusalsDismiss>(&CheckOf { check: check.clone() }).await.map(drop) })
+    }
+}
+
+impl Logs for Link {
+    fn groups(&self) -> Call<'_, LogsGroupsAnswer> {
+        Box::pin(async move { self.call::<logs::Groups>(&NoInput {}).await })
     }
 }
 

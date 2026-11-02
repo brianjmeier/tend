@@ -53,6 +53,8 @@ mod root {
     use crate::catalog::conversation::{READ_EVERY, Transcripts};
     use crate::catalog::desk::DeskFiles;
     use crate::catalog::header::SessionVerbs;
+    use crate::catalog::logs::Logs;
+    use crate::catalog::refusals::Refusals;
     use crate::catalog::setting::SettingWrites;
     use crate::catalog::settings::SettingsReads;
     use crate::catalog::settings::accounts::AccountWrites;
@@ -183,6 +185,8 @@ mod root {
         use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
         use_context_provider(|| shared.clone() as Rc<dyn Outbox>);
         use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::health::HealthReads>);
+        use_context_provider(|| shared.clone() as Rc<dyn Refusals>);
+        use_context_provider(|| shared.clone() as Rc<dyn Logs>);
         use_context_provider(|| shared as Rc<dyn SettingWrites>);
         let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
         use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);

@@ -46,6 +46,10 @@ pub enum Own {
     Log(TendyId),
     Section(SettingsSection),
     Health,
+    /// Each call the safety gate refused, newest first.
+    Refusals,
+    /// The log groups of this machine and those it links to.
+    Logs,
 }
 
 /// A state as a face shows it. `fill` resolves each state once; no component picks its own dot,
