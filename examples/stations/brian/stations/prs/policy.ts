@@ -43,7 +43,7 @@ const hasRound = (f: OwedFacts) => {
   const generation = generationOf(f.ledger, route)
   return onRoute(f.ledger, route).assignments.some((assignment) => assignment.generation === generation && assignment.status !== "abandoned")
 }
-const isFixTaken = (f: OwedFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
+const isFixTaken = (f: OwedFacts) => f.pr.memory.pending === "fix" || f.pr.memory.instruction?.by === "station" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
 const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))
 const fixAssignmentIds = (f: SelfReviewFacts) => f.fix.assigned.flatMap((standing) => standing.assignmentIds)
 const isReviseWaitedOn = (f: SelfReviewFacts) => f.revise.assigned.length > 0 || f.revise.outstanding.length > 0

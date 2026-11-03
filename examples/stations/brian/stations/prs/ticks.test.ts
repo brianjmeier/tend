@@ -3785,6 +3785,148 @@ describe("a question's option armed with a press runs in the station when picked
 	});
 });
 
+describe("an answer to a question whose Worker is gone is kept for the next Worker", () => {
+	const OPTIONS = [
+		{ label: "Fix both in this PR", consequence: "The fixer closes both gaps now.", press: "say" as const },
+		{ label: "Leave it for the flip", consequence: "Nothing changes in this PR.", press: "say" as const },
+	];
+	const QUESTION = "Close the dispatcher's gap in this PR or at the flip?";
+	const KEPT = `You asked: ${QUESTION} Brian chose: Fix both in this PR. The fixer closes both gaps now.`;
+	const GONE = "The Worker that asked is gone; your answer goes to the next one";
+	const askedThenGone = async (switches: Partial<Record<"fixing" | "reviewing", "on">>) => {
+		const tend = await standing({ switches, prs: [red(3260)] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		await tend.reports.question("sess-1", { pr: 3260, question: QUESTION, options: OPTIONS });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		tend.daemonLoses("sess-1");
+		await tend.refresh();
+		return tend;
+	};
+	const memoryOf = (tend: Tend) => tend.store().read().memories.get(3260);
+
+	test("the press succeeds, closes the question, forgets the Worker, keeps the question with the choice, and the row says so", async () => {
+		const tend = await askedThenGone({});
+		await tend.press.choose(3260, 0);
+		expect(memoryOf(tend)).toMatchObject({ question: null, instruction: { text: KEPT }, pressed: false });
+		expect(memoryOf(tend)?.sessions.fix).toBeUndefined();
+		expect(row(tend, 3260).refusal).toBe(GONE);
+		expect(spoken(tend)).toEqual([]);
+	});
+
+	test("words of Brian's own are kept with the question too", async () => {
+		const tend = await askedThenGone({});
+		await tend.press.answer(3260, "Only the audit step");
+		expect(memoryOf(tend)?.instruction?.text).toBe(`You asked: ${QUESTION} Brian answered: Only the audit step.`);
+		expect(memoryOf(tend)?.question).toBeNull();
+	});
+
+	test("a lead's pick is named as the lead's, never as Brian's", async () => {
+		const tend = await askedThenGone({});
+		await tend.press.answer(3260, "Fix both in this PR", "agent");
+		expect(memoryOf(tend)?.instruction?.text).not.toContain("Brian");
+	});
+
+	test("the next fixer's brief carries the kept answer", async () => {
+		const tend = await askedThenGone({});
+		await tend.press.choose(3260, 0);
+		await tend.press.fix(3260);
+		await tend.tick();
+		await tend.tick();
+		const next = started(tend).at(-1)!;
+		expect(next.session).not.toBe("sess-1");
+		expect(next.goal).toContain(KEPT);
+		expect(row(tend, 3260).refusal).toBeNull();
+	});
+
+	test("with fixing off the answer is kept and no Worker starts, until the switch goes on", async () => {
+		const tend = await askedThenGone({});
+		await tend.press.choose(3260, 0);
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(memoryOf(tend)?.instruction?.text).toBe(KEPT);
+	});
+
+	test("on a muted PR the answer is kept and no Worker starts, whatever the switch says", async () => {
+		const tend = await askedThenGone({ fixing: "on" });
+		await tend.press.mute(3260);
+		await tend.press.choose(3260, 0);
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(memoryOf(tend)?.instruction?.text).toBe(KEPT);
+	});
+
+	test("a Worker forgotten before the press is treated the same: words said first are kept, and no press starts a Worker past the switch", async () => {
+		const tend = await askedThenGone({});
+		tend.github(3260, { ci: "green" });
+		await tend.refresh();
+		await tend.press.talk(3260, "Mind the audit step");
+		expect(memoryOf(tend)?.sessions.fix).toBeUndefined();
+		await tend.press.choose(3260, 0);
+		expect(memoryOf(tend)).toMatchObject({ question: null, pressed: false, instruction: { text: `Mind the audit step\n${KEPT}` } });
+		expect(row(tend, 3260).refusal).toBe(GONE);
+		await tend.tick();
+		expect(started(tend).filter((event) => event.goal.includes("Fix PR #3260"))).toHaveLength(1);
+	});
+
+	test("a reviewer's gone: the next reviewer's brief carries the kept answer", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: 7, ci: "green", requestedReviewers: [ME] }] });
+		await tend.tick();
+		tend.drawAsk("sess-1");
+		await tend.reports.question("sess-1", { pr: 7, question: QUESTION, options: OPTIONS });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		tend.daemonLoses("sess-1");
+		await tend.refresh();
+		await tend.press.choose(7, 0);
+		await tend.tick();
+		await tend.tick();
+		const next = started(tend).at(-1)!;
+		expect(next.session).not.toBe("sess-1");
+		expect(next.goal).toContain(KEPT);
+	});
+
+	test("a question whose Worker is gone stays open and holds the lanes until it is answered", async () => {
+		const tend = await askedThenGone({ fixing: "on" });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(memoryOf(tend)?.question?.text).toBe(QUESTION);
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Answer" });
+	});
+
+	test("a living asker still hears the answer at once and closes the question", async () => {
+		const tend = await standing({ prs: [red(3260)] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		await tend.reports.question("sess-1", { pr: 3260, question: QUESTION, options: OPTIONS });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.press.choose(3260, 0);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Fix both in this PR", from: "user" }]);
+		expect(memoryOf(tend)).toMatchObject({ question: null, instruction: null });
+		expect(memoryOf(tend)?.sessions.fix?.id).toBe("sess-1");
+		expect(row(tend, 3260).refusal).toBeNull();
+	});
+
+	test("a relay that fails any other way leaves the question open and the press shows the error", async () => {
+		const tend = await standing({ prs: [red(3260)] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		await tend.reports.question("sess-1", { pr: 3260, question: QUESTION, options: OPTIONS });
+		tend.worker("sess-1", "archived");
+		await tend.tick();
+		tend.daemonRefusesRestoreOnce("the hook did not answer within 60 seconds");
+		await expect(tend.press.choose(3260, 0)).rejects.toThrow("the hook did not answer within 60 seconds");
+		expect(memoryOf(tend)?.question?.text).toBe(QUESTION);
+		expect(memoryOf(tend)?.sessions.fix?.id).toBe("sess-1");
+		expect(memoryOf(tend)?.instruction).toBeNull();
+	});
+});
+
 describe("a PR of mine the merge queue ejected", () => {
 	const ejected = (over: Partial<WorldPull> = {}) => reviewed(mine(3813, { ci: "green", isApproved: true, dequeuedReason: "failed_checks", ...over }));
 	const ticketsFiled = (tend: Tend) => tend.happened.filter((event) => event.kind === "ticketFiled");

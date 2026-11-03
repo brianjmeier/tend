@@ -491,6 +491,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-336 — A fixer stops after 3 rounds in a row that only answer review bots, and batches the rest for a person](upkeep/issues/336-a-fixer-stops-after-3-bot-only-rounds-and-batches-the-rest.md) | bug | done |
 | [UPK-337 — Words Brian typed in a lead's chat are confirmed by matching them, and a "not said" answer says why](upkeep/issues/337-words-brian-typed-in-a-leads-chat-are-confirmed-by-matching-them.md) | bug | done |
 | [UPK-338 — A station's page on a lead creates its board when missing, and a failure logs once instead of on every pass](upkeep/issues/338-a-stations-page-on-a-lead-creates-its-board-and-a-failure-logs-once.md) | bug | done |
+| [UPK-339 — Answering a question whose Worker is gone keeps the answer for the next Worker instead of failing](upkeep/issues/339-answering-a-question-whose-worker-is-gone-keeps-the-answer.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

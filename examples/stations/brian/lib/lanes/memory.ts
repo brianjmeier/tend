@@ -272,6 +272,19 @@ export const hasEndedByItself = (session: Session): boolean =>
 export const sessionsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): [L, Session][] => Object.entries(memory.sessions) as [L, Session][]
 export const cardRefusalOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string | null =>
   sessionsOf(memory).find(([, session]) => session.cardRefused !== undefined)?.[1].cardRefused ?? null
+export const ANSWER_KEPT = "The Worker that asked is gone; your answer goes to the next one"
+const asSentence = (text: string): string => /[.?!]$/.test(text) ? text : `${text}.`
+const pickedIn = (question: Question, said: Said): string => {
+  const who = said.by === "agent" ? said.callsign : "Brian"
+  const option = question.options.find((candidate) => candidate.label === said.text)
+  if (option === undefined) return `${who} answered: ${asSentence(said.text)}`
+  return `${who} chose: ${asSentence(option.label)} ${option.consequence}`
+}
+export const answerForNext = <D, L extends string, C extends string>(memory: Memory<D, L, C>, said: Said): Said => {
+  const answered = memory.question === null ? said.text : `You asked: ${asSentence(memory.question.text)} ${pickedIn(memory.question, said)}`
+  return { by: "station", text: memory.instruction === null ? answered : `${memory.instruction.text}\n${answered}` }
+}
+
 export const currentSession = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null
 export const isBusy = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session))

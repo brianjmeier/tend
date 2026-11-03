@@ -6,6 +6,7 @@ import { startWorker, type Lane, type LaneIo } from "./lane"
 import { emptyMemory, encodeState, type Memory, type Session } from "./memory"
 import { makeLaneStore } from "./store"
 import { UNWATCHED } from "../tick-watch"
+import { SessionGone } from "../find-or-create-session"
 
 type Name = "fix"
 type Report = { assignmentId: string }
@@ -29,7 +30,7 @@ const finished = (() => {
   return { engine: creditAssignment(begun.engine, begun.assignment, "head-0"), id: begun.assignment.id }
 })()
 
-const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean }) => {
+const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean; relay?: (session: Session) => Promise<void> }) => {
   const checkouts = new Set<string>(how.isCheckoutThere ? [kept.checkout] : [])
   const created: string[] = []
   const continued: string[] = []
@@ -56,7 +57,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean }) => 
         return { session, isNew: true }
       },
       send: async (session, body) => { briefs.push({ session: session.id, body }) },
-      relay: async () => {},
+      relay: how.relay ?? (async () => {}),
       stop: async () => {},
       retire: async () => {},
     },
@@ -155,5 +156,40 @@ describe("a kept worker whose checkout was freed", () => {
     expect(setup.continued()).toEqual(["sess-old"])
     expect(setup.memory().sessions.fix?.id).toBe("sess-old")
     expect(setup.warnings()).toEqual([])
+  })
+})
+
+describe("an answer to a question", () => {
+  const QUESTION = { text: "Which column?", options: [{ label: "Keep both", consequence: "Both columns stay.", press: null, guidance: null }] }
+  const asked = async (relay: (session: Session) => Promise<void>) => {
+    const setup = fixture({ isCheckoutThere: true, relay })
+    await setup.store.load()
+    await setup.store.refresh()
+    await setup.store.update("101", (memory) => ({ ...memory, question: QUESTION }))
+    return setup
+  }
+
+  test("a gone asker: the question closes, the Worker is forgotten, and the answer waits with the question it answers", async () => {
+    const setup = await asked(async (session) => { throw new SessionGone(session.id) })
+    await setup.store.actions.answer("101", { by: "user", text: "Keep both" })
+    expect(setup.memory()).toMatchObject({ question: null, pressed: false, instruction: { text: "You asked: Which column? Brian chose: Keep both. Both columns stay." } })
+    expect(setup.memory().sessions.fix).toBeUndefined()
+    expect(setup.memory().actionError).toBe("The Worker that asked is gone; your answer goes to the next one")
+  })
+
+  test("any other failure throws and leaves the question open", async () => {
+    const setup = await asked(async () => { throw new Error("the hook did not answer") })
+    await expect(setup.store.actions.answer("101", { by: "user", text: "Keep both" })).rejects.toThrow("the hook did not answer")
+    expect(setup.memory()).toMatchObject({ question: QUESTION, instruction: null })
+    expect(setup.memory().sessions.fix?.id).toBe("sess-old")
+  })
+
+  test("a living asker hears it and the question closes", async () => {
+    const heard: string[] = []
+    const setup = await asked(async (session) => { heard.push(session.id) })
+    await setup.store.actions.answer("101", { by: "user", text: "Keep both" })
+    expect(heard).toEqual(["sess-old"])
+    expect(setup.memory()).toMatchObject({ question: null, instruction: null, actionError: null })
+    expect(setup.memory().sessions.fix?.id).toBe("sess-old")
   })
 })

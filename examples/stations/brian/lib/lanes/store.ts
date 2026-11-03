@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
-import { ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ANSWER_KEPT, answerForNext, ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -887,8 +887,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const holding = sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => lane)
       if (holding.length === 0) return { next: current, result: [] }
       const forgotten = holding.reduce((standing, lane) => {
-        const reserved = standing.engine.assignments.find((entry) => entry.id === standing.memory.reserved[lane] && entry.status === "assigned")
-        const engine = reserved === undefined ? standing.engine : abandonAssignment(standing.engine, reserved, "closed")
+        const held = new Set([standing.memory.reserved[lane], standing.memory.bindings[lane]?.assignmentId, standing.memory.heldBindings[lane]?.assignmentId])
+        const engine = standing.engine.assignments
+          .filter((entry) => held.has(entry.id) && entry.status === "assigned")
+          .reduce((ledger, entry) => abandonAssignment(ledger, entry, "closed"), standing.engine)
         const memory = { ...standing.memory, sessions: without(standing.memory.sessions, lane), bindings: without(standing.memory.bindings, lane), heldBindings: without(standing.memory.heldBindings, lane), reserved: without(standing.memory.reserved, lane) }
         return { engine, memory }
       }, { engine: current.engine, memory })
@@ -1523,10 +1525,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return owned === undefined ? null : { lane: owned[0], session: owned[1] }
   }
 
+  const keepForNext = (memory: Memory<D, L, C>, said: Said): Memory<D, L, C> =>
+    ({ ...memory, question: null, instruction: answerForNext(memory, said), refusal: null, actionError: ANSWER_KEPT })
+
   const answer = async (key: K, said: Said) => {
     const asking = askingOf(memoryOf(key))
-    if (asking === null) { await update(key, (memory) => presses.answer(memory, said)); return }
-    await io.workers.relay(asking.session, said)
+    if (asking === null) { await update(key, (memory) => memory.question === null ? presses.answer(memory, said) : keepForNext(memory, said)); return }
+    try { await io.workers.relay(asking.session, said) }
+    catch (error) {
+      if (!(error instanceof SessionGone)) throw error
+      await forgetWorker(key, error.sessionId, sessionGoneOf(error.sessionId))
+      await update(key, (memory) => keepForNext(memory, said))
+      return
+    }
     const { reported: _, ...told } = asking.session
     await update(key, (memory) => memory.sessions[asking.lane]?.id === asking.session.id ? { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: { ...told, lastActiveAt: io.now() } } } : memory)
   }

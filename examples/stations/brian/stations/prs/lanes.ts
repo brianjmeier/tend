@@ -289,7 +289,7 @@ export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(p
 const onProject = (brief: string, pr: PullRequest, io: LaneWorld): string => withProjectPeers(brief, io.refsOf(pr), io.backlogStation)
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: LaneWorld, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
-  const start = () => startWorker(pr, route.lane, io, onProject(brief, pr, io), pr.memory.instruction, handoff, execution, route.launch(io.settings))
+  const start = () => startWorker(pr, route.lane, io, onProject(lines([brief, othersWords(pr.memory.instruction)]), pr, io), pr.memory.instruction, handoff, execution, route.launch(io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
 
