@@ -255,3 +255,132 @@
   [data-phase] { flex-direction: row; flex-wrap: wrap; }
   [data-edge-list] { position: static; width: auto; height: auto; clip-path: none; margin: 0; padding: 0; list-style: none; color: var(--color-muted); font-size: var(--text-meta); }
 }
+
+/* A dotted state word: the design's one way to say how something stands. */
+[data-st] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+[data-st]::before {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+  content: "";
+}
+
+[data-st="ok"],
+[data-st="work"] { color: var(--color-green); }
+[data-st="you"] { color: var(--color-amber); }
+[data-st="stall"] { color: var(--color-red); }
+
+[data-st="work"]::before {
+  animation: st-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes st-pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-st="work"]::before { animation: none; }
+}
+
+[data-own="goal"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+
+[data-own="goal"] > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+[data-own="goal"] h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+[data-own="goal"] p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-ui);
+}
+
+[data-new-agent] {
+  position: relative;
+}
+
+[data-new-agent] > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 8px;
+  color: var(--color-control-ink);
+  font-size: 12px;
+  list-style: none;
+  background: var(--color-control);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+[data-new-agent] > summary:hover {
+  background: var(--color-control-hover);
+}
+
+[data-new-agent] [data-glyph] {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-new-agent] > form {
+  position: absolute;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  gap: calc(var(--spacing) * 2);
+  width: min(28rem, calc(100vw - 2rem));
+  margin-top: calc(var(--spacing) * 2);
+  padding: calc(var(--spacing) * 3);
+  color: var(--color-ink);
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-pop);
+}
+
+[data-new-agent] textarea {
+  min-height: 6rem;
+  font: inherit;
+}
+
+[data-new-agent] button[type="submit"] {
+  justify-self: end;
+  min-height: 28px;
+  padding: 3px 10px;
+  color: var(--color-control-ink);
+  background: var(--color-control);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+[data-new-agent] button[type="submit"]:hover {
+  background: var(--color-control-hover);
+}

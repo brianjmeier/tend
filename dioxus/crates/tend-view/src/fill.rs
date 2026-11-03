@@ -20,6 +20,7 @@ pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Fil
 fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Shown> {
     match (&region.source, subject) {
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
+        (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
@@ -50,7 +51,8 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
             data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
         Source::State => Some(state(tendy(subject, data)?, now)),
-        Source::Header
+        Source::Goal
+        | Source::Header
         | Source::Standup
         | Source::PlanGrid
         | Source::Notes

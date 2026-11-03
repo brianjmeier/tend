@@ -1001,7 +1001,7 @@ The composer: `sessions.prompt` as the person's turn, Stop and Continue, steer a
 
 ```rust
 #[component] pub fn Composer(session: SessionId) -> Element;   pub fn draft_store(files: Arc<dyn Files>) -> Drafts;
-pub trait Starts { fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId>; fn machines(&self) -> Call<'_, Vec<String>>; }   #[component] pub fn NewAgent() -> Element;   // the top bar's New agent: a scarf an agent can wear, the machine it starts on (this one unless the person picks a linked one) and its first message, drawn where R1 gives `Rc<dyn Starts>`
+pub trait Starts { fn start<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId>; fn machines(&self) -> Call<'_, Vec<String>>; }   #[component] pub fn NewAgent() -> Element;   // the top bar's New agent: a scarf an agent can wear, the machine it starts on (this one unless the person picks a linked one) and its first message, drawn where R1 gives `Rc<dyn Starts>`
 ```
 
 - `tend-app/src/catalog/conversation/composer.rs` · depends on A4, C1, C3 · old app slice 6

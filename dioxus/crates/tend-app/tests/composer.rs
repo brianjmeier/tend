@@ -10,9 +10,10 @@ use futures::channel::{mpsc, oneshot};
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use tend_app::catalog::conversation::composer::{
-    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, steer, stop,
+    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starting, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, steer,
+    stop,
 };
-use tend_wire::next::{ScarfId, SessionId};
+use tend_wire::next::{ERRANDS, GardenId, ScarfId, SessionId};
 use tend_world::{FakeWorld, Files};
 
 /// The daemon as the composer sees it: it takes prompts (or refuses them), and answers a Stop
@@ -71,7 +72,7 @@ impl Turns for Daemon {
 }
 
 impl Starts for Daemon {
-    fn start<'a>(&'a self, _scarf: &'a ScarfId, words: &'a str, _on: Option<&'a str>) -> Call<'a, SessionId> {
+    fn start<'a>(&'a self, _scarf: &'a ScarfId, _garden: &'a GardenId, words: &'a str, _on: Option<&'a str>) -> Call<'a, SessionId> {
         Box::pin(async move {
             if let Some(why) = self.refuse.borrow().clone() {
                 return Err(why);
@@ -190,8 +191,7 @@ impl App {
             .spawn_local(async move {
                 start(
                     &*daemon,
-                    &ScarfId::parse("painter").unwrap(),
-                    None,
+                    Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: None },
                     words,
                     &mut apply,
                     &move |words| keep.unbounded_send(words).unwrap(),

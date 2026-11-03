@@ -35,6 +35,8 @@ pub struct Area {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
+    /// A garden's name, what it is for, when it ends and how its agents stand.
+    Goal,
     Standup,
     Gardens,
     CodeTendies,

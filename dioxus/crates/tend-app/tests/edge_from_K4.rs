@@ -6,7 +6,7 @@
 mod common;
 
 use common::{El, render};
-use tend_app::board::{Board, Route, TopBar};
+use tend_app::board::{Board, PaneHead, Route};
 use tend_view::{BoardPath, Filled, Shown, Subject, Template, View};
 use tend_wire::next::Heading;
 
@@ -63,7 +63,7 @@ fn crumbs(page: &El) -> Vec<&El> {
 #[test]
 fn a_deep_link_to_an_agent_shows_home_its_garden_and_the_agent_as_crumbs() {
     let path = deep_link(&[garden("payments"), agent("s-bold-finch")]);
-    let page = render(TopBar, tend_app::board::TopBarProps { path: path.clone(), asks: 0, working: 0 }, path);
+    let page = render(PaneHead, tend_app::board::PaneHeadProps { path: path.clone() }, path);
     let crumbs = crumbs(&page);
     let words: Vec<String> = crumbs.iter().map(|el| el.words()).collect();
     assert_eq!(words, ["Home", "Payments", "bold-finch"]);
@@ -74,7 +74,7 @@ fn a_deep_link_to_an_agent_shows_home_its_garden_and_the_agent_as_crumbs() {
 #[test]
 fn a_deep_link_to_a_board_the_data_does_not_hold_still_draws_its_crumb() {
     let path = deep_link(&[agent("s-long-gone")]);
-    let page = render(TopBar, tend_app::board::TopBarProps { path: path.clone(), asks: 0, working: 0 }, path);
+    let page = render(PaneHead, tend_app::board::PaneHeadProps { path: path.clone() }, path);
     let words: Vec<String> = crumbs(&page).iter().map(|el| el.words()).collect();
     assert_eq!(words.len(), 2);
     assert!(words[1].contains("s-long-gone"), "a linked board the phone has no data for is named by its id, got {words:?}");
@@ -99,15 +99,15 @@ fn a_deep_link_to_home_or_settings_is_a_path_like_any_other() {
 #[test]
 fn the_route_shows_the_board_path_a_deep_link_wrote_to_the_root_context() {
     let path = deep_link(&[garden("payments")]);
-    let page = render(Route, tend_app::board::RouteProps { board: filled(phone_template(), &["wide"]), asks: 0, working: 0 }, path);
+    let page = render(Route, tend_app::board::RouteProps { board: filled(phone_template(), &["wide"]) }, path);
     let open: Vec<&El> = crumbs(&page).into_iter().filter(|el| el.attr("aria-current") == Some("page")).collect();
     assert_eq!(open.len(), 1);
-    assert_eq!(open[0].words(), "Payments", "the route's top bar reads the root path, the one place a deep link writes");
+    assert_eq!(open[0].words(), "Payments", "the pane's head reads the root path, the one place a deep link writes");
 }
 
 #[test]
 fn the_route_holds_the_toasts_pairing_raises() {
-    let page = render(Route, tend_app::board::RouteProps { board: filled(phone_template(), &["wide"]), asks: 0, working: 0 }, BoardPath::home());
+    let page = render(Route, tend_app::board::RouteProps { board: filled(phone_template(), &["wide"]) }, BoardPath::home());
     assert!(!page.with("data-toasts").is_empty(), "a notice raised with use_toast() under the route has somewhere to show");
 }
 

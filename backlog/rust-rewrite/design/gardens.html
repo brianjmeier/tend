@@ -1,4 +1,12 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+.gutter{display:flex;align-items:center;gap:8px;width:78px;flex:none}
+.tabs{display:flex;align-items:center;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px 0 10px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px;white-space:nowrap;cursor:pointer;flex:none}
+.tab.on{background:var(--control,var(--line));color:var(--ink);font-weight:500}
+.tab .x{width:16px;height:16px;display:inline-grid;place-items:center;opacity:.7}.tab .x svg.i{width:11px;height:11px}
+.pane-head{display:flex;align-items:center;height:28px;padding:0 8px;border-bottom:1px solid var(--line);flex:none}
+.pane-head .crumbs{font-size:12px}
+</style></head><body>
 <title>Tend Gardens (Copy)</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -373,11 +381,12 @@ a.askmini{color:inherit;text-decoration:none}
   <div class="scroller">
     <div class="win">
       <div class="bar">
-        <div class="lights"><i></i><i></i><i></i></div>
-        <nav class="crumbs" aria-label="Path"><b>Home</b></nav>
+        <div class="gutter"><div class="lights"><i></i><i></i><i></i></div></div>
+        <div class="tabs"><button type="button" class="tab on">Home</button><button type="button" class="icon-press" aria-label="New tab"><svg class="i"><use href="#i-plus"/></svg></button></div>
         <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
         <div class="facts"><a class="st you" href="#home-asks">3 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
       </div>
+      <div class="pane-head"><nav class="crumbs" aria-label="Path"><b>Home</b></nav></div>
       <div class="regions" style="grid-template-columns:300px minmax(0,1fr) 340px">
         <div class="col">
           <div class="reg">
@@ -577,11 +586,12 @@ a.askmini{color:inherit;text-decoration:none}
   <div class="scroller">
     <div class="win">
       <div class="bar">
-        <div class="lights"><i></i><i></i><i></i></div>
-        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Billing rewrite</b></nav>
+        <div class="gutter"><div class="lights"><i></i><i></i><i></i></div></div>
+        <div class="tabs"><button type="button" class="tab">Home</button><button type="button" class="tab on">Billing rewrite<span class="x"><svg class="i"><use href="#i-x"/></svg></span></button><button type="button" class="icon-press" aria-label="New tab"><svg class="i"><use href="#i-plus"/></svg></button></div>
         <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
         <div class="facts"><a class="st you" href="#home-asks">3 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
       </div>
+      <div class="pane-head"><nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Billing rewrite</b></nav></div>
       <div class="regions" style="grid-template-columns:minmax(0,1fr) 270px;grid-template-areas:'goal goal' 'plan roster' 'notes roster'">
         <div class="reg" style="grid-area:goal">
           <header><h3>Goal</h3></header>
@@ -686,11 +696,12 @@ a.askmini{color:inherit;text-decoration:none}
   <div class="scroller">
     <div class="win">
       <div class="bar">
-        <div class="lights"><i></i><i></i><i></i></div>
-        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><a href="#garden">Billing rewrite</a><span class="sep">›</span><b>tidal-wren</b></nav>
+        <div class="gutter"><div class="lights"><i></i><i></i><i></i></div></div>
+        <div class="tabs"><button type="button" class="tab">Home</button><button type="button" class="tab on">tidal-wren<span class="x"><svg class="i"><use href="#i-x"/></svg></span></button><button type="button" class="icon-press" aria-label="New tab"><svg class="i"><use href="#i-plus"/></svg></button></div>
         <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
         <div class="facts"><a class="st you" href="#home-asks">3 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
       </div>
+      <div class="pane-head"><nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><a href="#garden">Billing rewrite</a><span class="sep">›</span><b>tidal-wren</b></nav></div>
       <div class="regions" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:'state state' 'left chat'">
         <div class="reg" style="grid-area:state">
           <header><h3>State</h3></header>
@@ -828,11 +839,12 @@ a.askmini{color:inherit;text-decoration:none}
   <div class="scroller">
     <div class="win">
       <div class="bar">
-        <div class="lights"><i></i><i></i><i></i></div>
-        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Pantry</b></nav>
+        <div class="gutter"><div class="lights"><i></i><i></i><i></i></div></div>
+        <div class="tabs"><button type="button" class="tab">Home</button><button type="button" class="tab on">Pantry<span class="x"><svg class="i"><use href="#i-x"/></svg></span></button><button type="button" class="icon-press" aria-label="New tab"><svg class="i"><use href="#i-plus"/></svg></button></div>
         <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
         <div class="facts"><a class="st you" href="#home-asks">3 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
       </div>
+      <div class="pane-head"><nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Pantry</b></nav></div>
       <div class="regions" style="grid-template-columns:minmax(0,1fr) 340px">
         <div class="reg">
           <header><h3>State</h3></header>
@@ -909,11 +921,12 @@ a.askmini{color:inherit;text-decoration:none}
   <div class="scroller">
     <div class="win">
       <div class="bar">
-        <div class="lights"><i></i><i></i><i></i></div>
-        <nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Settings</b></nav>
+        <div class="gutter"><div class="lights"><i></i><i></i><i></i></div></div>
+        <div class="tabs"><button type="button" class="tab">Home</button><button type="button" class="tab on">Settings<span class="x"><svg class="i"><use href="#i-x"/></svg></span></button><button type="button" class="icon-press" aria-label="New tab"><svg class="i"><use href="#i-plus"/></svg></button></div>
         <div class="search"><svg class="i"><use href="#i-search"/></svg>Jump to a garden, agent or PR<kbd>⌘K</kbd></div>
         <div class="facts"><a class="st you" href="#home-asks">3 asks</a><span class="st ok work">14 working</span><span class="clock">Tue 10:42</span></div>
       </div>
+      <div class="pane-head"><nav class="crumbs" aria-label="Path"><a href="#home">Home</a><span class="sep">›</span><b>Settings</b></nav></div>
       <div class="regions" style="grid-template-columns:repeat(2,minmax(0,1fr))">
         <div class="reg">
           <header><h3>Agent programs</h3></header>

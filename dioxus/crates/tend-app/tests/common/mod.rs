@@ -50,7 +50,10 @@ pub fn render_with<P: Clone + 'static>(component: fn(P) -> Element, props: P, da
 /// is a `FakeWorld`'s unless `provide` gives another.
 pub fn render_in<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath, provide: impl FnOnce(&VirtualDom)) -> El {
     let mut dom = VirtualDom::new_with_props(component, props);
-    dom.provide_root_context(FakeWorld::new().world.clock);
+    let world = FakeWorld::new().world;
+    dom.provide_root_context(world.clock);
+    dom.provide_root_context(world.timers);
+    dom.provide_root_context(jiff::tz::TimeZone::UTC);
     provide(&dom);
     let data = dom.in_scope(ScopeId::ROOT, || Signal::new(data));
     let path = dom.in_scope(ScopeId::ROOT, || Signal::new(path));

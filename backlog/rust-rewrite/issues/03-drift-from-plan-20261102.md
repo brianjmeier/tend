@@ -58,7 +58,7 @@ Tick each off here with its commit.
 - [x] Window look: tab looks, a pane moved by its head and its focus border, region frame and padding, visible fields.
 
 ### 3. Screens, smallest first, a real-window screenshot for each
-- [ ] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out.
+- [x] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out. One bar; a pane's head keeps only the path; New agent on Errands' Goal; tab marks and "A + B". Left: the tilted drag ghost, a garden's tile on a tab (no colour on the wire).
 - [ ] Faces and colours: D2 slots, real scarf per session (`tend-daemon/src/reads.rs:72-75`, `tend-app/src/desktop/live.rs:471`).
 - [ ] Code Tendies region: faces, one line each.
 - [ ] Code Tendy board: state, facts, Buttons, Log, Scarf.

@@ -1,0 +1,53 @@
+[data-route] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-pane-head] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-line);
+}
+
+[data-pane-head] > nav {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-crumb] + [data-crumb]::before {
+  content: "›" / "";
+  padding: 0 6px;
+  color: var(--color-faint);
+}
+
+/* The handle lies over the whole head; the head's presses stand above it. */
+[data-pane-head] button {
+  position: relative;
+  z-index: 2;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+[data-pane-head] button:hover {
+  color: var(--color-ink);
+}
+
+[data-crumb][aria-current="page"] {
+  color: var(--color-ink);
+  font-weight: 600;
+}

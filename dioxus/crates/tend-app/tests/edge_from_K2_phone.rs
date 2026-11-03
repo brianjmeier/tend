@@ -8,7 +8,7 @@ mod common;
 
 use common::{El, render, render_bare};
 use dioxus::prelude::*;
-use tend_app::board::{TopBar, TopBarProps};
+use tend_app::board::{PaneHead, PaneHeadProps};
 use tend_app::mobile::opened;
 use tend_app::pairing::PairPhone;
 use tend_view::{BoardPath, Subject};
@@ -92,7 +92,7 @@ fn a_linked_path_is_the_one_a_pane_restores_from_its_subjects() {
 #[test]
 fn the_board_draws_a_linked_path_as_its_crumbs_with_the_linked_board_open() {
     let path = link("tend://open/garden/payments/agent/s-bold-finch");
-    let page = render(TopBar, TopBarProps { path: path.clone(), asks: 0, working: 0 }, path);
+    let page = render(PaneHead, PaneHeadProps { path: path.clone() }, path);
     let crumbs = page.with("data-crumb");
     let words: Vec<String> = crumbs.iter().map(|el| el.words()).collect();
     assert_eq!(words, ["Home", "Payments", "bold-finch"]);
@@ -125,7 +125,7 @@ fn off_alone() -> Element {
 }
 
 fn board_chrome(page: &El) -> Vec<&'static str> {
-    ["data-board", "data-region", "data-top-bar", "data-crumb", "data-toasts"].into_iter().filter(|name| !page.with(name).is_empty()).collect()
+    ["data-board", "data-region", "data-pane-head", "data-crumb", "data-toasts"].into_iter().filter(|name| !page.with(name).is_empty()).collect()
 }
 
 #[test]

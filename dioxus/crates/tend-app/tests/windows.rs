@@ -8,9 +8,11 @@ mod common;
 use common::{El, render_in};
 use dioxus::prelude::*;
 use futures::executor::block_on;
-use tend_app::windows::{Edge, Layout, Opening, Piece, Split, Tab, Target, Window, WindowId, WindowLayout, WindowProps, save_layout, saved_layout};
+use tend_app::windows::{
+    Edge, Layout, Mark, Opening, Piece, Seen, Split, Tab, Target, Window, WindowId, WindowLayout, WindowProps, facts, mark_of, save_layout, saved_layout,
+};
 use tend_view::fixture::templates;
-use tend_view::{BoardPath, Data, Subject, Templates};
+use tend_view::{BoardPath, Data, Pose, Subject, Templates, WorkState};
 use tend_world::{Files, Install, MemFiles};
 
 const FIRST: WindowId = WindowId(0);
@@ -261,7 +263,7 @@ fn the_bar_holds_the_tabs_and_presses_to_split_and_to_open_a_window() {
     let bar = shown.with("data-tab-bar");
     assert_eq!(bar.len(), 1);
     let labels: Vec<&str> = bar[0].with("aria-label").iter().map(|press| press.attr("aria-label").unwrap()).collect();
-    assert_eq!(labels, ["Tabs", "Close Home", "New tab", "Split", "New window"]);
+    assert_eq!(labels, ["Tabs", "New tab", "Split", "New window", "Jump to a garden, agent or PR"]);
 }
 
 #[test]
@@ -274,7 +276,7 @@ fn a_window_draws_its_tabs_with_the_active_one_selected_and_each_pane_on_its_own
 
     let tabs: Vec<(String, Option<&str>)> =
         shown.with("role").into_iter().filter(|el| el.attr("role") == Some("tab")).map(|tab| (tab.words(), tab.attr("aria-selected"))).collect();
-    assert_eq!(tabs, [("Home".to_owned(), Some("false")), ("bold-finch".to_owned(), Some("true"))]);
+    assert_eq!(tabs, [("Home".to_owned(), Some("false")), ("Payments + bold-finch".to_owned(), Some("true"))]);
     let boards: Vec<&str> = shown.with("data-board").iter().map(|board| board.attr("data-board").unwrap()).collect();
     assert_eq!(boards, ["garden", "agent"]);
     let focused: Vec<&str> = shown.with("data-pane").iter().map(|pane| pane.attr("data-focused").unwrap()).collect();
@@ -290,8 +292,97 @@ fn each_pane_breadcrumb_shows_its_own_path() {
     let shown = drawn(layout);
 
     let crumbs: Vec<String> =
-        shown.with("data-top-bar").iter().map(|bar| bar.with("data-crumb").iter().map(|crumb| crumb.words()).collect::<Vec<_>>().join(" › ")).collect();
+        shown.with("data-pane-head").iter().map(|bar| bar.with("data-crumb").iter().map(|crumb| crumb.words()).collect::<Vec<_>>().join(" › ")).collect();
     assert_eq!(crumbs, ["Home › Payments", "Home › Payments › Settings"]);
+}
+
+fn tab_titles(shown: &El) -> Vec<String> {
+    shown.with("data-tab").iter().flat_map(|tab| tab.all()).filter(|el| el.attr("role") == Some("tab")).map(|el| el.words()).collect()
+}
+
+#[test]
+fn a_tab_is_named_for_every_pane_it_holds() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Here);
+    layout.open(FIRST, agent("s-bold-finch"), Opening::Beside(Edge::Right));
+
+    assert_eq!(tab_titles(&drawn(layout)), ["Payments + bold-finch"]);
+}
+
+#[test]
+fn the_first_tab_on_home_has_no_close_and_every_other_tab_does() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, Subject::Home, Opening::Tab);
+    layout.open(FIRST, garden("payments"), Opening::Tab);
+
+    let shown = drawn(layout);
+
+    let closes: Vec<usize> = shown.with("data-tab").iter().map(|tab| tab.tagged("button").len()).collect();
+    assert_eq!(closes, [1, 2, 2], "title and close, but only the title on the first Home");
+}
+
+#[test]
+fn the_window_has_one_bar_with_the_jump_the_counts_and_the_clock_and_a_pane_head_holds_only_its_path() {
+    let shown = drawn(Layout::default());
+
+    let bar = shown.with("data-tab-bar")[0];
+    assert_eq!(shown.with("data-tab-bar").len(), 1);
+    assert_eq!(bar.with("data-jump").len(), 1);
+    assert_eq!(bar.with("data-clock").len(), 1);
+    assert!(!bar.with("data-count").is_empty());
+    let head = shown.with("data-pane-head")[0];
+    assert!(head.with("data-count").is_empty() && head.with("data-new-agent").is_empty(), "a pane's head keeps only the path");
+}
+
+#[test]
+fn the_bars_counts_say_the_asks_and_who_works_in_words() {
+    let mut data = Data::fixture();
+    data.code_tendies.retain(|tendy| tendy.scarf.as_str() != "safety-gate");
+    let counts = |data: Data| {
+        render_in(Window, WindowProps { id: FIRST }, data, BoardPath::home(), |dom| {
+            let layout = dom.in_scope(ScopeId::ROOT, || Signal::new(Layout::default()));
+            dom.provide_root_context(layout);
+            dom.provide_root_context(Templates::new(templates()).unwrap());
+        })
+        .with("data-count")
+        .iter()
+        .map(|el| (el.tag, el.words()))
+        .collect::<Vec<_>>()
+    };
+
+    let busy = facts(&data);
+    assert_eq!(counts(data.clone()), [("button", format!("{} asks", busy.asks)), ("span", format!("{} working", busy.working))]);
+    data.asks.truncate(1);
+    assert_eq!(counts(data.clone())[0], ("button", "1 ask".to_owned()));
+    data.asks.clear();
+    data.agents.clear();
+    assert_eq!(counts(data), [("span", "no asks".to_owned()), ("span", "nothing running".to_owned())]);
+}
+
+#[test]
+fn a_stopped_safety_gate_takes_the_working_counts_place() {
+    let page = drawn(Layout::default());
+
+    let counts: Vec<String> = page.with("data-count").iter().map(|el| el.attr("data-count").unwrap().to_owned()).collect();
+    assert_eq!(counts, ["outage", "asks"]);
+    assert_eq!(page.with("data-count")[0].words(), "Safety gate stopped · all tools refused");
+}
+
+#[test]
+fn a_tab_is_marked_when_an_agent_in_it_waits_or_has_moved_on_since_it_was_seen() {
+    let data = Data::fixture();
+    let of = |state: &str| data.agents.iter().find(|agent| agent.callsign == state).unwrap();
+    let waiting = data.agents.iter().find(|agent| matches!(agent.state, WorkState::WaitingOnYou { .. })).unwrap();
+    let working = of("bold-finch");
+    let mut idle = working.clone();
+    idle.state = WorkState::Idle;
+
+    let seen_working: Seen = [(working.session.clone(), Pose::Working)].into();
+
+    assert_eq!(mark_of(&[waiting], &Seen::new()), Mark::Waiting);
+    assert_eq!(mark_of(&[working], &seen_working), Mark::Quiet, "still at it is nothing new");
+    assert_eq!(mark_of(&[&idle], &seen_working), Mark::Unread, "it finished while the tab was away");
+    assert_eq!(mark_of(&[&idle], &Seen::new()), Mark::Quiet, "an agent never seen has not moved on");
 }
 
 // traces: A24 not "the tab strip snapping back to the active tab while scrolled (report 50)"

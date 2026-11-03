@@ -1,14 +1,14 @@
 //! What K3's regions (A8 home regions, A9 asks, A10 transcript, A12 agent header, A13 desk, A15
 //! plan grid, A20/A21 settings, A25 workflow) need from K2's A1 tokens, A3 catalog, A4 board and A5
 //! face: the tokens they style on, the entries they compose, the region a view lands in, the counts
-//! in the top bar, toasts under the route, and a face drawn from live data.
+//! in the pane's head, toasts under the route, and a face drawn from live data.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
 use common::{El, render, render_with};
 use serde_json::json;
-use tend_app::board::{Board, BoardProps, Route, RouteProps, TopBar, TopBarProps};
+use tend_app::board::{Board, BoardProps, Route, RouteProps};
 use tend_app::catalog::{Show, ShowProps};
 use tend_app::face::{Face, FaceProps};
 use tend_view::fixture::templates;
@@ -59,20 +59,10 @@ fn an_agent_board_lands_desk_and_chat_in_their_regions() {
 }
 
 #[test]
-fn the_top_bar_counts_asks_and_working_in_words() {
-    let page = render(TopBar, TopBarProps { path: BoardPath::home(), asks: 2, working: 3 }, BoardPath::home());
-    let counts: Vec<String> = page.with("data-count").iter().map(|el| el.words()).collect();
-    assert!(counts.iter().any(|w| w == "2 asks"), "{counts:?}");
-    assert!(counts.iter().any(|w| w == "3 working"), "{counts:?}");
-    let one = render(TopBar, TopBarProps { path: BoardPath::home(), asks: 1, working: 0 }, BoardPath::home());
-    assert!(one.with("data-count").iter().any(|el| el.words() == "1 ask"));
-}
-
-#[test]
 fn the_route_puts_a_toast_host_over_the_board() {
-    let page = render(Route, RouteProps { board: filled(&Subject::Home), asks: 0, working: 0 }, BoardPath::home());
+    let page = render(Route, RouteProps { board: filled(&Subject::Home) }, BoardPath::home());
     assert!(!page.with("data-toasts").is_empty(), "an entry under the route can raise a toast");
-    assert!(!page.with("data-top-bar").is_empty());
+    assert!(!page.with("data-pane-head").is_empty());
     assert!(!page.with("data-board").is_empty());
 }
 

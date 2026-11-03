@@ -186,6 +186,7 @@ fn marked(vnode: &VNode, attr: &TemplateAttribute, mark: &str) -> Vec<String> {
 /// to build here until this test draws it.
 fn own_mark(own: &Own) -> &'static str {
     match own {
+        Own::Goal(_) => "goal",
         Own::Standup => "standup",
         Own::Gardens => "gardens",
         Own::CodeTendies => "codeTendies",
@@ -209,6 +210,7 @@ fn own_regions() -> Vec<Own> {
         Own::CodeTendies,
         Own::Asks(None),
         Own::Asks(Some(data.asks[0].from.clone())),
+        Own::Goal(data.gardens[0].id.clone()),
         Own::Roster(data.gardens[0].id.clone()),
         Own::Header(data.agents[0].session.clone()),
         Own::Log(data.code_tendies[0].id.clone()),

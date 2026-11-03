@@ -37,6 +37,8 @@ pub enum Shown {
 /// A region the app draws with its own component, from the data, for what `fill` resolved it to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Own {
+    /// A garden's Goal region.
+    Goal(GardenId),
     Standup,
     Gardens,
     CodeTendies,

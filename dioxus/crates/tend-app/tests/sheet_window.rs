@@ -9,16 +9,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
+use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tend_app::desktop::overran;
 use tend_app::desktop::shell::desktop_config;
 use tend_app::desktop::standing::shows;
 use tend_app::face::{Edition, Face};
 use tend_app::fixture::ports;
-use tend_app::windows::{Layout, Window, WindowId};
+use tend_app::windows::{Layout, Opening, Window, WindowId};
 use tend_view::fixture::templates;
-use tend_view::{Data, Dot, Pose, Resolved, Templates};
-use tend_world::{Clock, Install, World};
+use tend_view::{Data, Dot, Pose, Resolved, Subject, Templates};
+use tend_world::{Clock, Install, Timers, World};
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(60);
 
@@ -41,7 +42,7 @@ const LAID_OUT: &str = r"
 const box = (query) => document.querySelector(query).getBoundingClientRect();
 const style = (query) => getComputedStyle(document.querySelector(query));
 const title = document.createRange();
-title.selectNodeContents(document.querySelector('[data-tab] [role=tab]'));
+title.selectNodeContents(document.querySelector('[data-tab]:has([role=tab] + button) [role=tab]'));
 const regions = [...document.querySelectorAll('[data-region]')].map((region) => region.getBoundingClientRect());
 const overlapping = regions.some((a, n) => regions.slice(n + 1).some((b) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
@@ -58,13 +59,18 @@ const colour = (token) => {
   return painted;
 };
 const grabbed = () => {
-  const head = box('[data-top-bar]');
+  const head = box('[data-pane-head]');
   const at = document.elementFromPoint(head.left + head.width / 2, head.top + head.height / 2);
   return at.matches('[data-pane-handle]');
 };
 const crumb_press = () => {
-  const count = box('[data-count=asks]');
-  return document.elementFromPoint(count.left + 2, count.top + 2).matches('[data-count=asks]');
+  const press = document.createElement('button');
+  press.textContent = 'crumb';
+  document.querySelector('[data-pane-head] nav').append(press);
+  const at = press.getBoundingClientRect();
+  const hit = document.elementFromPoint(at.left + 2, at.top + 2) === press;
+  press.remove();
+  return hit;
 };
 const shown = (query) => { const field = style(query); return `${field.borderTopWidth} ${field.borderTopStyle}`; };
 return {
@@ -84,7 +90,10 @@ return {
   control: colour('--color-control'),
   region_edge: style('[data-region]').borderTopColor,
   line_strong: colour('--color-line-strong'),
-  head_height: box('[data-top-bar]').height,
+  head_height: box('[data-pane-head]').height,
+  jump_right_of_tabs: box('[data-jump]').left >= box('[data-tabs]').right,
+  clock_at_the_end: box('[data-tab-bar]').right - box('[data-clock]').right,
+  facts_in_bar: document.querySelector('[data-tab-bar] [data-count=asks]') !== null && document.querySelector('[data-pane] [data-count]') === null,
   grabbed_at_head: grabbed(),
   crumb_stays_a_press: crumb_press(),
   regions: regions.length,
@@ -130,6 +139,9 @@ fn laid_out(page: &Value) -> Result<(), String> {
         ("the open tab wears the control colour", page["tab_on"] == page["control"]),
         ("a region wears the strong line", page["region_edge"] == page["line_strong"]),
         ("a pane's head is the board's height", number("head_height") == 28.0),
+        ("the jump stands right of the tabs", page["jump_right_of_tabs"] == true),
+        ("the clock ends the bar", number("clock_at_the_end") == 12.0),
+        ("the counts are the bar's, not a pane's", page["facts_in_bar"] == true),
         ("a pane is grabbed by its head", page["grabbed_at_head"] == true),
         ("the head's presses still press", page["crumb_stays_a_press"] == true),
         ("the template's areas hold", number("regions") > 1.0 && page["overlapping"] == false),
@@ -166,11 +178,18 @@ async fn check() -> Result<(), String> {
 
 #[component]
 fn Page() -> Element {
-    use_context_provider(|| Signal::new(Layout::default()));
+    use_context_provider(|| {
+        let mut layout = Layout::default();
+        layout.open(WindowId(0), Subject::Home, Opening::Tab);
+        layout.show_tab(WindowId(0), 0);
+        Signal::new(layout)
+    });
     use_context_provider(|| Signal::new(Data::fixture()));
     use_context_provider(|| Templates::new(templates()).unwrap_or_else(|missing| panic!("the fixture has {missing}")));
     let clock = use_hook(|| World::fake().clock);
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Clock>);
+    use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
+    use_context_provider(|| TimeZone::UTC);
     use_context_provider(|| ports(&clock));
     use_future(|| async {
         match check().await {

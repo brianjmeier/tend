@@ -128,8 +128,16 @@ impl Transcripts for Link {
     }
 }
 
+impl Link {
+    /// The name the daemon this link reaches knows its own machine by.
+    async fn here(&self) -> Result<String, String> {
+        let hosts = self.call::<memory::Machines>(&NoInput {}).await?.hosts;
+        hosts.into_iter().find(|host| host.local).map(|host| host.machine).ok_or_else(|| "Tend's local service names no machine of its own.".to_owned())
+    }
+}
+
 impl Starts for Link {
-    fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId> {
+    fn start<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId> {
         Box::pin(async move {
             let input = SessionsSpawnInput {
                 station_id: scarf.to_string(),
@@ -153,10 +161,11 @@ impl Starts for Link {
                 parent: None,
                 unlisted: None,
             };
-            let spawned = match on {
-                Some(machine) => self.call::<SessionsSpawnOn>(&SpawnOn { machine: machine.to_owned(), garden: tend_wire::next::HOME, spawn: input }).await?,
-                None => self.call::<sessions::Spawn>(&input).await?,
+            let machine = match on {
+                Some(machine) => machine.to_owned(),
+                None => self.here().await?,
             };
+            let spawned = self.call::<SessionsSpawnOn>(&SpawnOn { machine, garden: garden.clone(), spawn: input }).await?;
             SessionId::parse(spawned.id).map_err(|error| error.to_string())
         })
     }

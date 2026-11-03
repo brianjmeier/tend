@@ -164,7 +164,7 @@ fn the_standup_counts_agree_with_roll_up_over_every_agent() {
 
     let words = own(Own::Standup).words();
 
-    assert!(words.contains(&format!("{} working", attention.working)), "the top bar's count and the stand-up agree: {words:?}");
+    assert!(words.contains(&format!("{} working", attention.working)), "the bar's count and the stand-up agree: {words:?}");
 }
 
 #[test]
@@ -412,7 +412,7 @@ const REGIONS: &str = include_str!("../src/catalog/regions.css");
 const SETTERS: [&str; 24] = [
     include_str!("../tailwind.css"),
     include_str!("../src/board/board.css"),
-    include_str!("../src/board/top_bar.css"),
+    include_str!("../src/board/pane_head.css"),
     include_str!("../src/board/mod.rs"),
     include_str!("../src/catalog/catalog.css"),
     REGIONS,

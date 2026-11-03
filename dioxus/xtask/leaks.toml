@@ -21,3 +21,6 @@ lane = "R2 serves D10's far end on C7's `Lane`s, which P7 hands over at the link
 github = "R2's catalog lists every compiled toolset by its crate, and T2's crate is `github` (tool `github.pulls`)"
 ticket = "R2's catalog lists every compiled toolset by its crate, and T7's crate is `tickets` (tools `tickets.*`)"
 pr = "R2's catalog lists every compiled toolset by its crate, and T3's crate is `pr` (tools `pr.*`, its verbs `pr::VERBS`)"
+
+[tend-app]
+pr = "the top bar's jump says what it finds in the design's words: a garden, agent or PR"

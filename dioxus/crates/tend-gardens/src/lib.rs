@@ -13,10 +13,7 @@ use tend_sdk::{Brief, Caller, ScarfBook, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
 use tend_wire::next::{Answer, At, Done, EndMet, Garden, GardenId, GardenSuggestion, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
-pub use tend_wire::next::{HOME, NewGarden};
-
-/// The standing garden one-off work starts in; it has no end.
-pub const ERRANDS: GardenId = GardenId::from_static("errands");
+pub use tend_wire::next::{ERRANDS, HOME, NewGarden};
 
 const FOLDER: &str = "gardens";
 const SUGGESTED: &str = "garden-suggestions";

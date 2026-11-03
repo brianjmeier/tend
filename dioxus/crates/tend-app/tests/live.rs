@@ -19,17 +19,19 @@ use tend_app::desktop::live::{Desk, Link, data};
 use tend_client::Client;
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
 use tend_view::{Asker, At, Data, PageBody, PageId, RegionId, ScarfId, SessionId, Subject, Thread, ThreadId, View, WorkState};
+use tend_wire::r#gen::memory;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, NoInput, SessionFileReading, SessionFileStamp,
     SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsAbortInput, SessionsFilesListInput, SessionsFilesReadInput, SessionsPromptInput,
-    SessionsRestInput, SessionsReviveInput, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SpawnAnswer, StationsConfigureInput,
+    SessionsRestInput, SessionsReviveInput, SessionsTranscriptAnswer, SessionsTranscriptInput, SpawnAnswer, StationsConfigureInput,
 };
 use tend_wire::next::{
     Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, Done, GardensList, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind, ReplyOn, ScarvesList,
-    Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesList, ThreadOf, UndoOf,
+    CommentsThreads, Control, Done, ERRANDS, GardensList, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind, ReplyOn,
+    ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesList, ThreadOf,
+    UndoOf,
 };
 use tend_world::FakeWorld;
 use tokio::task::JoinHandle;
@@ -192,15 +194,26 @@ async fn a_conversation_reads_its_recent_rows_and_its_composer_queues_steers_and
     assert_eq!(withdrawn, ["and then"]);
 }
 
+fn here_is_mac() -> tend_wire::r#gen::types::MemoryMachinesAnswer {
+    serde_json::from_value(serde_json::json!({
+        "hosts": [{ "machine": "mac", "local": true, "memory": {
+            "totalBytes": 1, "availableBytes": 1, "floorBytes": 0, "floor": "derived", "waiting": 0, "reservedBytes": 0,
+        } }],
+        "unreachable": [],
+    }))
+    .unwrap()
+}
+
 #[tokio::test]
 async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the_header_ends_rests_and_restarts_it() {
     let asked = Asked::default();
     let (spawns, ends, rests, revives) = (asked.clone(), asked.clone(), asked.clone(), asked.clone());
     let live = daemon(move |server| {
-        server.handle::<sessions::Spawn>(move |input: SessionsSpawnInput| {
-            spawns.note("sessions.spawn", &input);
+        server.handle::<SessionsSpawnOn>(move |input: SpawnOn| {
+            spawns.note("sessions.spawnOn", &input);
             futures::future::ready(Ok(SpawnAnswer { id: "s-new-wren".to_owned(), fallback_from: None }))
         });
+        server.handle::<memory::Machines>(|_: NoInput| futures::future::ready(Ok(here_is_mac())));
         server.handle::<sessions::Delete>(move |input: SessionsAbortInput| {
             ends.note("sessions.delete", &input);
             futures::future::ready(Ok(Empty {}))
@@ -217,17 +230,19 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
     .await;
     let wren = session("s-new-wren");
 
-    let started = live.link.start(&ScarfId::parse("painter").unwrap(), "paint the fence blue please", None).await;
+    let started = live.link.start(&ScarfId::parse("painter").unwrap(), &ERRANDS, "paint the fence blue please", None).await;
     live.link.press(&wren, &Verb::Restart).await.unwrap();
     live.link.press(&wren, &Verb::End).await.unwrap();
     let pinned = live.link.press(&wren, &Verb::Pin("careful".to_owned())).await;
 
     assert_eq!(started, Ok(wren));
     let calls = asked.all();
-    assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.spawn", "sessions.rest", "sessions.revive", "sessions.delete"]);
-    assert_eq!(calls[0].1["stationId"], "painter");
-    assert_eq!(calls[0].1["displayName"], "paint the fence blue");
-    assert_eq!(calls[0].1["conversation"]["prompt"], "paint the fence blue please");
+    assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.spawnOn", "sessions.rest", "sessions.revive", "sessions.delete"]);
+    assert_eq!(calls[0].1["machine"], "mac");
+    assert_eq!(calls[0].1["garden"], "errands");
+    assert_eq!(calls[0].1["spawn"]["stationId"], "painter");
+    assert_eq!(calls[0].1["spawn"]["displayName"], "paint the fence blue");
+    assert_eq!(calls[0].1["spawn"]["conversation"]["prompt"], "paint the fence blue please");
     assert_eq!(calls[2].1["then"], "continue");
     assert!(pinned.is_err(), "a verb the daemon does not serve was answered");
 }
@@ -296,13 +311,14 @@ async fn a_new_agent_on_a_linked_machine_is_spawned_there_and_new_agent_offers_e
     .await;
 
     let machines = live.link.machines().await;
-    let started = live.link.start(&ScarfId::parse("painter").unwrap(), "paint the shed", Some("devbox")).await;
+    let started = live.link.start(&ScarfId::parse("painter").unwrap(), &ERRANDS, "paint the shed", Some("devbox")).await;
 
     assert_eq!(machines, Ok(vec!["devbox".to_owned()]));
     assert_eq!(started, Ok(session("s-far-wren")));
     let calls = asked.all();
     assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.spawnOn"]);
     assert_eq!(calls[0].1["machine"], "devbox");
+    assert_eq!(calls[0].1["garden"], "errands");
     assert_eq!(calls[0].1["spawn"]["stationId"], "painter");
     assert_eq!(calls[0].1["spawn"]["conversation"]["prompt"], "paint the shed");
 }
@@ -570,11 +586,11 @@ async fn every_port_says_why_while_the_app_has_no_daemon() {
     assert_eq!(link.recent(&session("s-bold-finch")).await.err().as_deref(), Some("Tend is not connected to its local service yet."));
 }
 
-fn top_bar(starts: Option<Link>) -> common::El {
+fn errands_goal(starts: Option<Link>) -> common::El {
     use std::rc::Rc;
 
-    use tend_app::board::{TopBar, TopBarProps};
     use tend_app::catalog::conversation::composer::{ComposerPorts, draft_store};
+    use tend_app::catalog::goal::{ShowGoal, ShowGoalProps};
     use tend_view::BoardPath;
 
     let world = FakeWorld::new().world;
@@ -584,7 +600,7 @@ fn top_bar(starts: Option<Link>) -> common::El {
         clock: world.clock,
         timers: world.timers,
     };
-    common::render_in(TopBar, TopBarProps { path: BoardPath::home(), asks: 0, working: 0 }, Data::fixture(), BoardPath::home(), move |dom| {
+    common::render_in(ShowGoal, ShowGoalProps { garden: ERRANDS }, Data::fixture(), BoardPath::home(), move |dom| {
         dom.provide_root_context(ports);
         if let Some(starts) = starts {
             dom.provide_root_context(Rc::new(starts) as Rc<dyn Starts>);
@@ -593,15 +609,17 @@ fn top_bar(starts: Option<Link>) -> common::El {
 }
 
 #[test]
-fn the_top_bar_offers_a_new_agent_in_each_scarf_an_agent_can_wear_where_the_root_can_start_one() {
-    let offered = top_bar(Some(Link::default()));
-    let without = top_bar(None);
+fn errands_offers_a_new_agent_in_each_scarf_it_picks_where_the_root_can_start_one() {
+    let offered = errands_goal(Some(Link::default()));
+    let without = errands_goal(None);
 
     let scarves: Vec<String> = offered.tagged("option").into_iter().map(common::El::words).collect();
-    let wearable: Vec<String> = Data::fixture().scarves.into_iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.name).collect();
+    let data = Data::fixture();
+    let wearable: Vec<String> = data.wearable_in(&ERRANDS).map(|scarf| scarf.name.clone()).collect();
+    assert!(!wearable.is_empty(), "the fixture's Errands picks scarves");
     assert_eq!(scarves, wearable);
     assert_eq!(offered.with("data-new-agent").len(), 1);
-    assert!(without.with("data-new-agent").is_empty(), "a top bar with no way to start an agent offered one");
+    assert!(without.with("data-new-agent").is_empty(), "a Goal with no way to start an agent offered one");
 }
 
 // traces: A20 keep "Settings › Models edits each scarf's fence beside the ladders"

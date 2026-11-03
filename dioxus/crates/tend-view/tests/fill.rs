@@ -121,7 +121,7 @@ fn each_garden_card_opens_its_garden_and_shows_its_goal_and_its_roster() {
     let Some(View::Stack(Stack { items: cards })) = region(&filled, "gardens") else { panic!("no garden cards") };
     let payments = Subject::Garden("payments".parse().unwrap());
     let faces = row(["calm-otter", "bold-finch", "quiet-heron", "swift-wren"].map(face).to_vec());
-    assert_eq!(cards.len(), 2);
+    assert_eq!(cards.len(), 3);
     assert_eq!(cards[0], View::Card(Card { items: vec![opens("Payments", payments), prose("Refunds go out the day they are asked for"), faces] }));
 }
 
@@ -176,7 +176,7 @@ fn a_gardens_roster_shows_its_agents_faces_grouped_by_scarf_in_the_gardens_order
     let filled = board(Subject::Garden("payments".parse().unwrap()));
 
     let by_scarf = row(["calm-otter", "bold-finch", "quiet-heron", "swift-wren"].map(face).to_vec());
-    assert_eq!(filled_regions(&filled), ["roster"]);
+    assert_eq!(filled_regions(&filled), ["goal", "roster"]);
     assert_eq!(region(&filled, "roster"), Some(by_scarf));
 }
 

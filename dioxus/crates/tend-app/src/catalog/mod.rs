@@ -16,6 +16,7 @@ pub mod conversation;
 pub mod desk;
 mod face;
 pub mod garden_card;
+pub mod goal;
 pub mod grid;
 pub mod header;
 mod heading;
@@ -83,6 +84,7 @@ pub fn Show(view: View) -> Element {
 #[component]
 pub fn ShowOwn(own: Own) -> Element {
     match own {
+        Own::Goal(garden) => rsx! { goal::ShowGoal { garden } },
         Own::Standup => rsx! { standup::ShowStandup {} },
         Own::Gardens => rsx! { garden_card::ShowGardens {} },
         Own::CodeTendies => rsx! { code_tendies::ShowCodeTendies {} },

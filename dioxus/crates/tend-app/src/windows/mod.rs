@@ -3,6 +3,7 @@
 //! new window; any tab, split or pane moves to another window, into a new one, or back. The layout
 //! is kept in the app's own data folder and comes back at launch.
 
+mod bar;
 mod view;
 
 use std::io;
@@ -12,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use tend_view::{BoardPath, Subject};
 use tend_world::{Files, Install};
 
-pub use self::view::{Window, WindowProps};
+pub use self::bar::{Facts, facts};
+pub use self::view::{Mark, Seen, Window, WindowProps, mark_of};
 
 /// A window, by an id that stays its own while others open and close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -88,6 +90,13 @@ pub enum Opening {
 const HOLE: Split = Split::Row(Vec::new());
 
 impl Split {
+    fn open_boards(&self) -> Vec<&Subject> {
+        match self {
+            Split::Pane(path) => path.subjects().last().into_iter().collect(),
+            Split::Row(parts) | Split::Column(parts) => parts.iter().flat_map(|(part, _)| part.open_boards()).collect(),
+        }
+    }
+
     fn at(&self, at: &[usize]) -> Option<&Split> {
         let Some((first, rest)) = at.split_first() else { return Some(self) };
         match self {
@@ -145,6 +154,11 @@ impl Split {
 impl Tab {
     pub fn of(path: BoardPath) -> Tab {
         Tab { split: Split::Pane(path), focus: Vec::new() }
+    }
+
+    /// What each of its panes has open, in reading order.
+    pub fn open_boards(&self) -> Vec<&Subject> {
+        self.split.open_boards()
     }
 
     /// The focused pane's path.

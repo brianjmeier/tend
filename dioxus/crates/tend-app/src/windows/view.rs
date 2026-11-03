@@ -1,17 +1,56 @@
 //! One window drawn from the layout: its tab strip, the active tab's split tree, and in each pane
 //! the one route on that pane's own board path. Every window is drawn the same way.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use tend_view::{BoardPath, Data, Subject, Templates, fill, roll_up};
+use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, Templates, fill, resolve};
 use tend_world::Clock;
 
-use super::{Edge, Layout, Opening, Piece, Split, Target, WindowId};
+use super::bar::BarFacts;
+use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
 use crate::board::{Route, name};
 use crate::palette::{Command, Palette, command_of, index};
 
 const SHEET: &str = include_str!("windows.css");
+
+/// How each agent stood when the person last had its tab open.
+pub type Seen = HashMap<SessionId, Pose>;
+
+/// What a tab says of the agents it holds while its pane isn't looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Quiet,
+    /// One has moved on since the person last had this tab open.
+    Unread,
+    Waiting,
+}
+
+/// The mark for a tab showing `agents`, given how they stood when last `seen`.
+pub fn mark_of(agents: &[&Agent], seen: &Seen) -> Mark {
+    let states = || agents.iter().map(|agent| (agent, resolve(&agent.state)));
+    if states().any(|(_, state)| state.dot == Dot::You) {
+        Mark::Waiting
+    } else if states().any(|(agent, state)| state.pose != Pose::Working && seen.get(&agent.session).is_some_and(|was| *was != state.pose)) {
+        Mark::Unread
+    } else {
+        Mark::Quiet
+    }
+}
+
+/// The agents `tab` holds: those its panes have open, and those in the gardens its panes have open.
+fn agents_of<'a>(tab: &Tab, data: &'a Data) -> Vec<&'a Agent> {
+    let boards = tab.open_boards();
+    let shown = |agent: &&Agent| {
+        boards.iter().any(|board| match board {
+            Subject::Agent(session) => *session == agent.session,
+            Subject::Garden(garden) => agent.garden.as_ref() == Some(garden),
+            Subject::Home | Subject::Settings | Subject::CodeTendy(_) => false,
+        })
+    };
+    data.agents.iter().filter(shown).collect()
+}
 
 /// The window `id` of the root's `Signal<Layout>`: tabs over the active tab's panes. Reads the
 /// shipped `Templates`, the data and the wall clock from the root, and the piece being dragged from
@@ -22,12 +61,42 @@ pub fn Window(id: WindowId) -> Element {
     let data = use_context::<Signal<Data>>();
     let mut dragging = use_hook(|| try_consume_context::<Signal<Option<Piece>>>().unwrap_or_else(|| provide_context(Signal::new(None))));
     let palette = use_signal(|| false);
+    let mut seen = use_signal(Seen::new);
+    use_effect(move || {
+        let layout = layout.read();
+        let Some(window) = layout.window(id) else { return };
+        let data = data.read();
+        let mut noted = seen.peek().clone();
+        for (at, tab) in window.tabs.iter().enumerate() {
+            for agent in agents_of(tab, &data) {
+                let pose = resolve(&agent.state).pose;
+                if at == window.active {
+                    noted.insert(agent.session.clone(), pose);
+                } else {
+                    noted.entry(agent.session.clone()).or_insert(pose);
+                }
+            }
+        }
+        if *seen.peek() != noted {
+            seen.set(noted);
+        }
+    });
     let Some(window) = layout.read().window(id).cloned() else { return rsx! {} };
     let active = window.active;
-    let tabs: Vec<String> = window
+    let tabs: Vec<(String, Mark, bool)> = window
         .tabs
         .iter()
-        .map(|tab| tab.focused().and_then(|path| path.subjects().last()).map_or_else(String::new, |subject| name(subject, &data.read())))
+        .enumerate()
+        .map(|(at, tab)| {
+            let data = data.read();
+            let boards = tab.open_boards();
+            let label = boards.iter().map(|subject| name(subject, &data)).collect::<Vec<_>>().join(" + ");
+            let mark = match mark_of(&agents_of(tab, &data), &seen.read()) {
+                Mark::Unread if at == active => Mark::Quiet,
+                mark => mark,
+            };
+            (label, mark, at > 0 || boards != [&Subject::Home])
+        })
         .collect();
     rsx! {
         style { {SHEET} }
@@ -55,11 +124,16 @@ pub fn Window(id: WindowId) -> Element {
                             layout.write().move_to(piece, Target::Tab(id));
                         }
                     },
-                    for (tab, label) in tabs.into_iter().enumerate() {
+                    for (tab, (label, mark, closes)) in tabs.into_iter().enumerate() {
                         div {
                             key: "{tab}",
                             "data-tab": "",
                             "data-lifted": dragging() == Some(Piece::Tab { window: id, tab }),
+                            match mark {
+                                Mark::Quiet => rsx! {},
+                                Mark::Unread => rsx! { span { "data-tab-mark": "unread", role: "img", aria_label: "Something new" } },
+                                Mark::Waiting => rsx! { span { "data-tab-mark": "waiting", role: "img", aria_label: "Waiting on you" } },
+                            }
                             button {
                                 r#type: "button",
                                 role: "tab",
@@ -70,11 +144,13 @@ pub fn Window(id: WindowId) -> Element {
                                 onclick: move |_| layout.write().show_tab(id, tab),
                                 "{label}"
                             }
-                            button {
-                                r#type: "button",
-                                aria_label: "Close {label}",
-                                onclick: move |_| layout.write().close_tab(id, tab),
-                                Glyph { path: "M18 6 6 18M6 6l12 12" }
+                            if closes {
+                                button {
+                                    r#type: "button",
+                                    aria_label: "Close {label}",
+                                    onclick: move |_| layout.write().close_tab(id, tab),
+                                    Glyph { path: "M18 6 6 18M6 6l12 12" }
+                                }
                             }
                         }
                     }
@@ -100,6 +176,16 @@ pub fn Window(id: WindowId) -> Element {
                     onclick: move |_| run(layout, id, palette, Command::NewWindow),
                     Glyph { path: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20" }
                 }
+                button {
+                    r#type: "button",
+                    "data-jump": "",
+                    aria_label: "Jump to a garden, agent or PR",
+                    onclick: move |_| run(layout, id, palette, Command::Palette),
+                    Glyph { path: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" }
+                    span { "Jump to a garden, agent or PR" }
+                    kbd { "⌘K" }
+                }
+                BarFacts { id }
             }
             if dragging().is_some() {
                 div {
@@ -207,8 +293,6 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
 
     let subject = own.read().subjects().last().cloned().unwrap_or(Subject::Home);
     let board = fill(&subject, templates.for_subject(&subject), &data.read(), clock.wall());
-    let asks = u32::try_from(data.read().asks.len()).unwrap_or(u32::MAX);
-    let working = roll_up(&data.read().agents.iter().map(|agent| agent.state.clone()).collect::<Vec<_>>()).working;
     let (focus_at, drag_at, drop_at) = (at.clone(), at.clone(), at.clone());
     rsx! {
         div {
@@ -241,7 +325,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 ondragstart: move |_| dragging.set(Some(Piece::Split { window, tab, at: drag_at.clone() })),
                 ondragend: move |_| dragging.set(None),
             }
-            Route { board, asks, working }
+            Route { board }
             if over() && dragging().is_some() {
                 div { "data-drop": "" }
             }

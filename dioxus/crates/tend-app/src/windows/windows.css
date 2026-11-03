@@ -22,7 +22,7 @@
 
 [data-tabs] {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   align-items: center;
   gap: 2px;
   min-width: 0;
@@ -112,6 +112,79 @@
   height: 11px;
 }
 
+[data-tab-mark] {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 10px;
+  border-radius: 50%;
+}
+
+[data-tab-mark] + [role="tab"] {
+  padding-left: 6px;
+}
+
+[data-tab-mark="unread"] {
+  background: var(--color-accent);
+}
+
+[data-tab-mark="waiting"] {
+  background: var(--color-amber);
+}
+
+[data-jump] {
+  display: flex;
+  flex: 0 1 260px;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  background: var(--color-card);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+[data-jump] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-jump] kbd {
+  margin-left: auto;
+  color: var(--color-faint);
+  font: 11px var(--font-mono);
+}
+
+[data-facts] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+}
+
+[data-clock] {
+  color: var(--color-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-facts] [data-st] {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+[data-facts] button[data-st] {
+  cursor: pointer;
+}
+
 /* Over the panes: a drag under way must not move what it is being dragged across. */
 [data-new-window] {
   position: absolute;
@@ -169,31 +242,6 @@
   outline-offset: -1px;
 }
 
-/* The pane's head is its top bar. The handle lies over the whole head; the head's presses stand above it. */
-[data-pane] [data-top-bar] {
-  flex: none;
-  flex-wrap: nowrap;
-  gap: calc(var(--spacing) * 2);
-  height: 28px;
-  padding: 0 8px;
-  font-size: var(--text-meta);
-  white-space: nowrap;
-}
-
-[data-pane] [data-top-bar] > nav {
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
-
-[data-pane] [data-top-bar] :is(button, details) {
-  position: relative;
-  z-index: 2;
-}
-
-[data-pane] [data-new-agent] > form {
-  white-space: normal;
-}
-
 [data-pane-handle] {
   position: absolute;
   inset: 0 0 auto;
@@ -211,6 +259,17 @@
   box-shadow: inset 0 0 0 2px var(--color-accent);
   opacity: 0.85;
   pointer-events: none;
+}
+
+@container (width < 760px) {
+  [data-jump],
+  [data-clock] {
+    display: none;
+  }
+
+  [data-facts] {
+    margin-left: auto;
+  }
 }
 
 @container (width < 640px) {

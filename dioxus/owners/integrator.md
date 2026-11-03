@@ -1557,7 +1557,7 @@ by `desktop/live.rs` through one `Link` to the client N1's `connect` holds:
 |---|---|---|
 | Board and stream | `Signal<Data>`, `Templates` | board stream's sessions, `sessions.state`, `boards.drawn`, `gardens.list`, `scarves.list`, `tendies.list`, `asks.list` (every second); `templates.list` (once) |
 | Conversation | `Transcripts` (new), `Turns` | `sessions.transcript` (every second), `sessions.prompt` queue and steer, `sessions.recall` with the words taken back |
-| Starting, ending | `Starts` (now takes the scarf), `SessionVerbs` | top bar's New agent: `sessions.spawn`; header's End (new): `sessions.delete`; Rest, Revive, Restart: `sessions.rest`, `sessions.revive` |
+| Starting, ending | `Starts` (now takes the scarf), `SessionVerbs` | New agent on Errands' Goal: `sessions.spawnOn`; header's End (new): `sessions.delete`; Rest, Revive, Restart: `sessions.rest`, `sessions.revive` |
 | Asks | `Answers` | `asks.answer`, `asks.undo` |
 | Desk | `DeskFiles` (`live::Desk`) | `sessions.files.list`, `sessions.files.read`, `sessions.revealed` (new, every second) |
 | Settings | `SettingsReads`, `SettingWrites` | `settings.list` (secrets apart), `machines.links`, `sessions.storage`; a write of `<owner>.<name>` through `stations.configure` |
@@ -1582,7 +1582,7 @@ other program adapters) in place of the fake.
 
 Tests first: `tests/live.rs` (a real D2 server on a temp socket per region: the board's data, a
 refused list, the conversation and composer, New agent and the header's verbs, answer and Undo, the
-desk with a reveal, settings, the unreached link, and the top bar's New agent), C2's
+desk with a reveal, settings, the unreached link, and the New agent on Errands), C2's
 `next_shapes` procedure list, R2's desk test reading `sessions.revealed`, A2's `fill` tests
 (`Own::Header`, `Own::Section`).
 
@@ -1614,7 +1614,7 @@ behind another app is blank.
 
 The app finds the daemon of its own build already serving at `$U/daemon.sock`, so N1 never asks
 launchd (a missing daemon is started through launchd as `dev.tend.test`, its plist in
-`~/Library/LaunchAgents`). Start an agent from the top bar's "＋ New agent". Self-check without a
+`~/Library/LaunchAgents`). Start an agent from "New agent" on the Errands garden's board. Self-check without a
 window driver: `"$BIN/tend-app" --under "$U" --session <id> --say "hello" --self-check 40` opens that
 agent's board, types and sends, and prints `SELF-CHECK {...}`, exiting 0 when a board drew, the
 words came back as a turn and the agent answered them: `answers` counts the agent's turns, and
@@ -2011,7 +2011,7 @@ changed.
 6. Settings › Agents › `models.agents`:
    `[{"program":"claude-code","credential":{"home":"work"}},{"program":"claude-code","credential":"own"}]`.
    Stop the daemon (Ctrl-C) and start it again: the ladder is read at compose.
-7. "＋ New agent", say something. It runs with `CLAUDE_CONFIG_DIR=/tmp/tend-accounts/accounts/claude-code/work`
+7. "New agent" on Errands, say something. It runs with `CLAUDE_CONFIG_DIR=/tmp/tend-accounts/accounts/claude-code/work`
    (`ps eww -o command= $(pgrep -f 'claude -p') | tr ' ' '\n' | grep CLAUDE_CONFIG_DIR`).
 8. Stop the daemon; `pgrep -fl 'claude -p'` prints nothing.
 

@@ -86,6 +86,14 @@ impl Data {
                     }),
                     scarves: vec![parsed("builder")],
                 },
+                Garden {
+                    id: tend_wire::next::ERRANDS,
+                    name: "Errands".to_owned(),
+                    goal: "One-off work that needs no garden of its own".to_owned(),
+                    end_condition: None,
+                    end_met: None,
+                    scarves: vec![parsed("builder")],
+                },
             ],
             scarves: vec![
                 scarf("home", "Home", 0, false),
@@ -113,7 +121,7 @@ impl Data {
                     TendyState::Outage { cause: "devbox unreachable".to_owned(), since: at("2026-01-05T08:40:00Z"), failed: 2 },
                 ),
                 tendy("upkeep", "Upkeep", "pantry", TendyState::Restarting { since: at("2026-01-05T08:58:00Z") }),
-                tendy("safety-gate", "Safety gate", "pantry", TendyState::Stopped { since: at("2026-01-05T07:30:00Z") }),
+                tendy("safety-gate", "Safety gate", "safety-gate", TendyState::Stopped { since: at("2026-01-05T07:30:00Z") }),
                 tendy("lander", "Lander", "pantry", TendyState::WaitingOnYou { ask: parsed("ask-9"), since: at("2026-01-05T08:30:00Z") }),
             ],
             asks: vec![

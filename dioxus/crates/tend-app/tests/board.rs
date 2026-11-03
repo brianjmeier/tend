@@ -3,7 +3,7 @@
 mod common;
 
 use common::{El, render};
-use tend_app::board::{Board, Route, TopBar};
+use tend_app::board::{Board, PaneHead, Route};
 use tend_view::fixture::templates;
 use tend_view::{BoardPath, Filled, Shown, Subject, Template, View};
 use tend_wire::next::{Card, Conversation, Heading};
@@ -161,8 +161,8 @@ fn path(subjects: &[Subject]) -> BoardPath {
     path
 }
 
-fn top_bar(path: BoardPath, asks: u32, working: u32) -> El {
-    render(TopBar, tend_app::board::TopBarProps { path: path.clone(), asks, working }, path)
+fn head(path: BoardPath) -> El {
+    render(PaneHead, tend_app::board::PaneHeadProps { path: path.clone() }, path)
 }
 
 fn crumbs(page: &El) -> Vec<String> {
@@ -173,7 +173,7 @@ fn crumbs(page: &El) -> Vec<String> {
 fn the_breadcrumb_names_each_board_on_the_path_from_home() {
     let open = path(&[Subject::Garden("payments".parse().unwrap()), Subject::Agent("s-bold-finch".parse().unwrap())]);
 
-    let page = top_bar(open, 0, 0);
+    let page = head(open);
 
     assert_eq!(crumbs(&page), ["Home", "Payments", "bold-finch"]);
 }
@@ -182,7 +182,7 @@ fn the_breadcrumb_names_each_board_on_the_path_from_home() {
 fn the_breadcrumb_names_a_code_tendy_and_settings_by_their_names() {
     let open = path(&[Subject::CodeTendy("tunnels".parse().unwrap()), Subject::Settings]);
 
-    let page = top_bar(open, 0, 0);
+    let page = head(open);
 
     assert_eq!(crumbs(&page), ["Home", "Tunnels", "Settings"]);
 }
@@ -191,7 +191,7 @@ fn the_breadcrumb_names_a_code_tendy_and_settings_by_their_names() {
 fn a_board_the_data_no_longer_holds_is_named_by_its_id() {
     let open = path(&[Subject::Agent("s-gone-lark".parse().unwrap())]);
 
-    let page = top_bar(open, 0, 0);
+    let page = head(open);
 
     assert_eq!(crumbs(&page), ["Home", "s-gone-lark"]);
 }
@@ -200,55 +200,31 @@ fn a_board_the_data_no_longer_holds_is_named_by_its_id() {
 fn the_open_board_is_the_current_crumb_and_every_board_above_it_is_a_press() {
     let open = path(&[Subject::Garden("payments".parse().unwrap()), Subject::Settings]);
 
-    let page = top_bar(open, 0, 0);
+    let page = head(open);
 
     let kinds: Vec<(&str, Option<&str>)> = page.with("data-crumb").iter().map(|el| (el.tag, el.attr("aria-current"))).collect();
     assert_eq!(kinds, [("button", None), ("button", None), ("span", Some("page"))]);
 }
 
 #[test]
-fn the_top_bar_counts_open_asks_and_working_agents_in_words() {
-    let counts = |asks, working| top_bar(BoardPath::home(), asks, working).with("data-count").iter().map(|el| el.words()).collect::<Vec<_>>();
-
-    assert_eq!(counts(2, 3), ["2 asks", "3 working"]);
-    assert_eq!(counts(1, 0), ["1 ask", "0 working"]);
-}
-
-#[test]
-fn the_asks_count_is_a_press_that_opens_home_and_stands_out_only_while_asks_are_open() {
-    let count = |asks| {
-        let page = top_bar(BoardPath::home(), asks, 0);
-        let el = page
-            .with("data-count")
-            .into_iter()
-            .find(|el| el.attr("data-count") == Some("asks"))
-            .map(|el| (el.tag, el.attr("data-waiting").map(str::to_owned), el.attr("onclick").is_some()));
-        el.unwrap()
-    };
-
-    assert_eq!(count(2), ("button", Some("true".to_owned()), true));
-    assert_eq!(count(0), ("button", Some("false".to_owned()), true));
-}
-
-#[test]
-fn the_route_draws_the_top_bar_over_the_board_that_is_open() {
+fn the_route_draws_the_panes_head_over_the_board_that_is_open() {
     let open = path(&[Subject::Agent("s-bold-finch".parse().unwrap())]);
     let template = shipped("agent");
     let views = vec![("chat".parse().unwrap(), Shown::View(View::Conversation(Conversation { session: "s-bold-finch".parse().unwrap() })))];
-    let props = tend_app::board::RouteProps { board: Filled { template, views }, asks: 1, working: 2 };
+    let props = tend_app::board::RouteProps { board: Filled { template, views } };
 
     let page = render(Route, props, open);
 
     let parts: Vec<&str> =
-        page.all().into_iter().filter_map(|el| el.attr("data-top-bar").map(|_| "top bar").or(el.attr("data-board").map(|_| "board"))).collect();
-    assert_eq!(parts, ["top bar", "board"]);
+        page.all().into_iter().filter_map(|el| el.attr("data-pane-head").map(|_| "head").or(el.attr("data-board").map(|_| "board"))).collect();
+    assert_eq!(parts, ["head", "board"]);
     assert_eq!(crumbs(&page), ["Home", "bold-finch"]);
     assert_eq!(region_ids(&page), ["chat"]);
 }
 
 #[test]
 fn the_route_holds_one_region_for_the_toasts_any_entry_raises() {
-    let props = tend_app::board::RouteProps { board: Filled { template: shipped("home"), views: Vec::new() }, asks: 0, working: 0 };
+    let props = tend_app::board::RouteProps { board: Filled { template: shipped("home"), views: Vec::new() } };
 
     let page = render(Route, props, BoardPath::home());
 

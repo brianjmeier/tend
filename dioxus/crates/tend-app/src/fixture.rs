@@ -1,4 +1,4 @@
-//! The web build's root: the one route over C8's shipped templates and fixture `Data`, under the
+//! The web build's root: a window of the one route over C8's shipped templates and fixture `Data`, under the
 //! root contexts C8 names, so a browser draws the boards a daemon would serve.
 
 use std::path::PathBuf;
@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dioxus::prelude::*;
+use jiff::tz::TimeZone;
 use tend_view::fixture::templates;
-use tend_view::{At, BoardPath, Data, SessionId, Subject, Templates, fill, roll_up};
-use tend_world::{Clock, ManualClock, MemFiles};
+use tend_view::{At, Data, SessionId, Templates};
+use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
-use crate::board::Route;
 use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
+use crate::windows::{Layout, Window, WindowId};
 
 /// 2026-01-05T09:00:00Z, twenty minutes into the fixture's tunnels outage, the wall time the
 /// fixture's own times are read against. The fixture's clock stands still there.
@@ -55,24 +56,20 @@ fn Sheet() -> Element {
 #[component]
 pub fn App() -> Element {
     let clock = use_hook(|| ManualClock::starting_at(NOW));
-    let wall: Arc<dyn Clock> = use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Clock>);
+    use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Clock>);
+    use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
+    use_context_provider(|| TimeZone::UTC);
     use_context_provider(|| ports(&clock));
-    let data = use_context_provider(|| Signal::new(Data::fixture()));
-    let path = use_context_provider(|| Signal::new(BoardPath::home()));
+    use_context_provider(|| Signal::new(Data::fixture()));
+    use_context_provider(|| Signal::new(Layout::default()));
     let shipped = use_hook(|| Templates::new(templates()));
     let shipped = match shipped {
         Ok(shipped) => shipped,
         Err(missing) => return rsx! { p { role: "alert", "The fixture has {missing}" } },
     };
-    let data = data.read();
-    let path = path.read();
-    let subject = path.subjects().last().unwrap_or(&Subject::Home);
-    let board = fill(subject, shipped.for_subject(subject), &data, wall.wall());
-    let asks = u32::try_from(data.asks.len()).unwrap_or(u32::MAX);
-    let states: Vec<_> = data.agents.iter().map(|agent| agent.state.clone()).collect();
-    let working = roll_up(&states).working;
+    use_context_provider(|| shipped);
     rsx! {
         Sheet {}
-        Route { board, asks, working }
+        Window { id: WindowId(0) }
     }
 }

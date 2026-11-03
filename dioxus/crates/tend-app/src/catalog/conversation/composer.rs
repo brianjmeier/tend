@@ -13,7 +13,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
 use tend_view::{BoardPath, Data, ScarfInfo, Subject};
-use tend_wire::next::{HOME, ScarfId, SessionId, WorkState};
+use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
@@ -35,10 +35,19 @@ pub trait Turns {
 /// Starts a new agent with its first message, on this machine or one it links to.
 pub trait Starts {
     /// Answers once the first message is delivered, with the new agent's session, which wears `scarf`
-    /// on the linked machine `on` names, or on this one for none.
-    fn start<'a>(&'a self, scarf: &'a ScarfId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId>;
+    /// in `garden`, on the linked machine `on` names, or on this one for none.
+    fn start<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId>;
     /// The machines this one links to, which a new agent may start on instead.
     fn machines(&self) -> Call<'_, Vec<String>>;
+}
+
+/// Who a new agent will be: the scarf it wears, its garden, and the linked machine it runs on, or
+/// this one for none.
+#[derive(Clone, Copy)]
+pub struct Starting<'a> {
+    pub scarf: &'a ScarfId,
+    pub garden: &'a GardenId,
+    pub on: Option<&'a str>,
 }
 
 /// What the composer needs from the app, provided once as Dioxus context by the app root.
@@ -223,11 +232,11 @@ fn delivered(answer: Result<(), String>, words: &str, apply: Apply<'_>, keep: &d
 
 /// Starts a new agent with the draft's words. Delivered, the agent's board opens and the draft
 /// clears in the same step, so the next New press starts another agent; refused, the words stay.
-pub async fn start(starts: &dyn Starts, scarf: &ScarfId, on: Option<&str>, words: String, apply: Apply<'_>, keep: &dyn Fn(String), open: &dyn Fn(SessionId)) {
+pub async fn start(starts: &dyn Starts, starting: Starting<'_>, words: String, apply: Apply<'_>, keep: &dyn Fn(String), open: &dyn Fn(SessionId)) {
     if words.trim().is_empty() {
         return;
     }
-    match starts.start(scarf, &words, on).await {
+    match starts.start(starting.scarf, starting.garden, &words, starting.on).await {
         Ok(session) => {
             keep(apply(Change::Sent(words)));
             open(session);
@@ -339,10 +348,10 @@ pub fn Composer(session: SessionId) -> Element {
     }
 }
 
-/// New agent: the person picks a scarf an agent can wear and writes its first message; started, its
-/// board opens in this pane. Drawn only where the root gives `Rc<dyn Starts>`.
+/// New agent: the person picks a scarf an agent can wear in `garden` and writes its first message;
+/// started, its board opens in this pane. Drawn only where the root gives `Rc<dyn Starts>`.
 #[component]
-pub fn NewAgent() -> Element {
+pub fn NewAgent(garden: GardenId) -> Element {
     let (Some(starts), Some(ports)) = (try_use_context::<Rc<dyn Starts>>(), try_use_context::<ComposerPorts>()) else { return rsx! {} };
     let data = use_context::<Signal<Data>>();
     let path = use_context::<Signal<BoardPath>>();
@@ -377,22 +386,27 @@ pub fn NewAgent() -> Element {
         }
     });
     let linked = linked.read().clone().unwrap_or_default();
-    let wearable: Vec<ScarfInfo> = data.read().wearable_in(&HOME).cloned().collect();
+    let wearable: Vec<ScarfInfo> = data.read().wearable_in(&garden).cloned().collect();
     let scarf = picked.read().clone().or_else(|| wearable.first().map(|scarf| scarf.id.clone()));
     let composing = state.read().clone();
     let on_start = move |event: FormEvent| {
         event.prevent_default();
-        let (starts, words, scarf, machine) = (starts.clone(), state.peek().text.clone(), scarf.clone(), on.peek().clone());
+        let (starts, garden, words, scarf, machine) = (starts.clone(), garden.clone(), state.peek().text.clone(), scarf.clone(), on.peek().clone());
         if let Some(scarf) = scarf {
             spawn(async move {
                 let open = move |session| path.clone().write().open(Subject::Agent(session));
-                start(starts.as_ref(), &scarf, machine.as_deref(), words, &mut changer(), &keep, &open).await
+                start(starts.as_ref(), Starting { scarf: &scarf, garden: &garden, on: machine.as_deref() }, words, &mut changer(), &keep, &open).await
             });
         }
     };
     rsx! {
         details { "data-new-agent": "",
-            summary { "＋ New agent" }
+            summary { "data-action": "", aria_label: "New agent",
+                svg { "data-glyph": "", "aria-hidden": "true", view_box: "0 0 24 24",
+                    path { d: "M5 12h14M12 5v14" }
+                }
+                "New agent"
+            }
             form { onsubmit: on_start,
                 select { aria_label: "Scarf", onchange: move |event| picked.set(ScarfId::parse(event.value()).ok()),
                     for info in wearable {
@@ -407,7 +421,7 @@ pub fn NewAgent() -> Element {
                         }
                     }
                 }
-                textarea { aria_label: "First message", value: composing.text, oninput: move |event: FormEvent| edit(event.value(), &mut changer(), &keep) }
+                textarea { aria_label: "First message", placeholder: "First message", value: composing.text, oninput: move |event: FormEvent| edit(event.value(), &mut changer(), &keep) }
                 button { r#type: "submit", "▶ Start" }
             }
             if let Some(why) = composing.refused {

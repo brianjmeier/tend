@@ -120,6 +120,9 @@ mod root {
         let data = use_context_provider(|| Signal::new(Data::default()));
         let wall = world.clock.clone();
         use_context_provider(move || wall);
+        let timers = world.timers.clone();
+        use_context_provider(move || timers);
+        use_context_provider(jiff::tz::TimeZone::system);
         let ports = (world.clone(), link.clone(), shell.install.data_dir.join("drafts"));
         use_context_provider(move || ComposerPorts {
             turns: Rc::new(ports.1.clone()),

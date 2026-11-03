@@ -85,7 +85,7 @@ fn the_gardens_region_draws_a_card_per_garden_and_a_roster_only_its_gardens_agen
     let page = render(gardens, (), BoardPath::home());
     let cards: Vec<_> = page.with("data-garden-card").iter().map(|card| card.attr("data-garden-card").unwrap()).collect();
     assert_eq!(page.with("data-own")[0].attr("data-own"), Some("gardens"));
-    assert_eq!(cards, ["payments", "onboarding"]);
+    assert_eq!(cards, ["payments", "onboarding", "errands"]);
 
     let roster = render(ShowRoster, ShowRosterProps { garden: "onboarding".parse().unwrap() }, BoardPath::home());
     let rows: Vec<_> = roster.with("data-roster-row").iter().map(|row| row.attr("data-roster-row").unwrap()).collect();
