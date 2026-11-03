@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_view::{Attention, BoardPath, Data, Garden, GardenId, SessionId, Subject, View, roll_up};
-use tend_wire::next::Face;
+use tend_wire::next::{Face, Hand};
 
 use super::Show;
 use super::new_garden::{GardenVerb, GardenVerbs, NewGardenCard};
@@ -20,8 +20,8 @@ pub struct GardenCardView {
     pub name: String,
     pub goal: String,
     pub end_condition: Option<String>,
-    /// Why its end condition holds. A garden with no end condition never has one.
-    pub end_met: Option<String>,
+    /// Who says its end condition holds, and why. A garden with no end condition never has one.
+    pub end_met: Option<(String, String)>,
     pub attention: Attention,
     /// The garden's agents, grouped by scarf in the order the garden lists its scarves.
     pub roster: Vec<SessionId>,
@@ -38,7 +38,7 @@ impl GardenCardView {
             name: garden.name.clone(),
             goal: garden.goal.clone(),
             end_condition: garden.end_condition.clone(),
-            end_met: garden.end_condition.as_ref().and(garden.end_met.as_ref()).map(|met| met.why.clone()),
+            end_met: garden.end_condition.as_ref().and(garden.end_met.as_ref()).map(|met| (who(&met.by, data), met.why.clone())),
             attention: roll_up(&states),
             roster: agents.into_iter().map(|agent| agent.session.clone()).collect(),
         }
@@ -46,18 +46,34 @@ impl GardenCardView {
 
     /// Its state word and how it looks: what most needs the person, once.
     fn word(&self) -> Option<(&'static str, String)> {
-        let Attention { working, stalled, waiting, .. } = self.attention;
         if self.end_met.is_some() {
-            Some(("done", "end met".to_owned()))
-        } else if stalled > 0 {
-            Some(("stall", format!("{stalled} stalled")))
-        } else if waiting > 0 {
-            Some(("you", format!("{waiting} {}", if waiting == 1 { "ask" } else { "asks" })))
-        } else if working > 0 {
-            Some(("work", format!("{working} working")))
-        } else {
-            None
+            return Some(("done", "end met".to_owned()));
         }
+        self.trouble().into_iter().next().or_else(|| (self.attention.working > 0).then(|| ("work", format!("{} working", self.attention.working))))
+    }
+
+    /// What still needs the person, stalled first: an end said to be met doesn't hide it.
+    fn trouble(&self) -> Vec<(&'static str, String)> {
+        let Attention { stalled, waiting, .. } = self.attention;
+        let asks = format!("{waiting} {}", if waiting == 1 { "ask" } else { "asks" });
+        [(stalled > 0, "stall", format!("{stalled} stalled")), (waiting > 0, "you", asks)]
+            .into_iter()
+            .filter(|(some, ..)| *some)
+            .map(|(_, look, word)| (look, word))
+            .collect()
+    }
+}
+
+/// Who `hand` is, by the name the person knows it by.
+fn who(hand: &Hand, data: &Data) -> String {
+    match hand {
+        Hand::Session(session) => {
+            data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone())
+        }
+        Hand::Tendy(tendy) => data.code_tendies.iter().find(|code| code.id == *tendy).map_or_else(|| tendy.to_string(), |code| code.name.clone()),
+        Hand::Person => "You".to_owned(),
+        Hand::Tend => "Tend".to_owned(),
+        Hand::Machine(machine) => machine.to_string(),
     }
 }
 
@@ -120,6 +136,7 @@ pub fn Action(label: &'static str, glyph: &'static str, look: &'static str, verb
 pub fn GardenCard(card: GardenCardView) -> Element {
     let mut path = use_context::<Signal<BoardPath>>();
     let word = card.word();
+    let trouble = if card.end_met.is_some() { card.trouble() } else { Vec::new() };
     let GardenCardView { garden, slot, name, goal, end_condition, end_met, roster, .. } = card;
     let (open, close, keep) = (garden.clone(), garden.clone(), garden.clone());
     rsx! {
@@ -140,12 +157,19 @@ pub fn GardenCard(card: GardenCardView) -> Element {
                     }
                 }
             }
-            if let Some(why) = end_met {
+            if let Some((who, why)) = end_met {
+                if !trouble.is_empty() {
+                    div { "data-garden-actions": "",
+                        for (look, word) in trouble {
+                            span { key: "{look}", "data-st": look, "{word}" }
+                        }
+                    }
+                }
                 p { "data-garden-end": "",
                     if let Some(end) = end_condition {
                         "Ends when {end}. "
                     }
-                    span { "{why}" }
+                    span { "{who} says: {why}" }
                 }
                 div { "data-garden-actions": "",
                     Action { label: "Confirm and close", glyph: "M5 12l5 5 9-10", look: "sm", verb: GardenVerb::Close(close) }

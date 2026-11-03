@@ -82,6 +82,20 @@ fn a_garden_whose_end_is_met_says_why_with_its_two_answers() {
 }
 
 #[test]
+fn an_end_met_card_names_who_says_so_and_keeps_what_still_needs_you() {
+    let mut data = Data::fixture();
+    let quiet_heron = "s-quiet-heron".parse().unwrap();
+    data.gardens[0].end_met =
+        Some(tend_wire::next::EndMet { why: "It all shipped.".to_owned(), by: tend_wire::next::Hand::Session(quiet_heron), at: at("2026-01-05T08:00:00Z") });
+
+    let page = card(payments(&data));
+
+    assert!(page.with("data-garden-end")[0].words().ends_with("quiet-heron says: It all shipped."), "{}", page.with("data-garden-end")[0].words());
+    let words: Vec<_> = page.with("data-st").iter().map(|st| st.words()).collect();
+    assert_eq!(words, ["end met", "1 stalled", "1 ask"]);
+}
+
+#[test]
 fn end_met_shows_only_on_a_garden_with_an_end_condition() {
     let mut data = Data::fixture();
     data.gardens[1].end_condition = None;
