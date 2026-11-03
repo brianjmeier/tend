@@ -87,7 +87,18 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Home has a colour no scarf or garden gets.
 - [ ] Knitting: propose a scarf, tool or layout; Brian locks it in. Garden-only scarves wait for this.
 
-Leans not yet ruled by Brian:
+Ruled by Brian 2026-11-02:
 - A garden's rules cover everything below it, and a lower garden can only add rules.
-- A new garden inherits its parent's scarf picks, as it does settings, at any depth.
 - A garden's "end met" appears only with an end condition; a worker's garden ends with the worker, and its helpers with it.
+- A new garden does NOT inherit its parent's scarf picks: that would hand every agent Home's scarves. What a helper may wear is open.
+
+Open, from the second debate:
+- [ ] Was D5 meant literally? The model now answers it (a garden's rules are one code scarf; the view survives from state), unless Brian remembers a stricter ruling.
+- [ ] Home's notes can't reach a garden: a note only writes to the caller's own board and a code Tendy's draw is refused. Notes become state.
+- [ ] Home can't read the plan: its scarf has no plan or board read tool.
+- [ ] Spend at Home: trouble reaches Home as mail, the pattern behind 76% of spend, and one conversation over many gardens may bottleneck. Measure it in Rust.
+- [ ] Work across machines: what a garden shows when its work spans several.
+- [ ] Garden cards show only agents' faces, so a garden's code Tendies don't appear.
+- [ ] `port-rebuild.md` cites "design Q2" for dropping leads; the page has no Q2. `coverage-check.md:151` is what is left. Correct the citation.
+
+Sprites, ruled by Brian 2026-11-02: Home is blue; slot 6 is indigo. Landing waits for his look at the motion.
