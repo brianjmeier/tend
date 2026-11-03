@@ -314,8 +314,8 @@ fn ScarfRowView(row: ScarfRow) -> Element {
                 span { "data-code-chip": "", "code" }
             } else if row.garden_only {
                 span { "data-chip": "", "garden-only" }
-            } else {
-                span { "data-scarf-count": "", "{row.at_work}" }
+            } else if row.at_work > 0 {
+                span { "data-scarf-count": "", "{row.at_work} working" }
             }
             if !row.faces.is_empty() {
                 div { "data-scarf-wearers": "",

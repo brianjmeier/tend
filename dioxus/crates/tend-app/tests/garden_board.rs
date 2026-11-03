@@ -112,3 +112,21 @@ fn a_cell_says_what_is_on_it_in_the_boards_words() {
     assert_eq!(looks[3].0, "you");
     assert!(looks[3].1.contains("asked you") && looks[3].1.contains("calm-otter"), "{:?}", looks[3]);
 }
+
+#[test]
+fn a_scarfs_count_says_working_and_shows_only_when_any_are() {
+    let mut data = Data::fixture();
+    let garden = data.gardens[0].id.clone();
+    data.agents.retain(|agent| agent.garden.as_ref() != Some(&garden));
+    let mut idle = Data::fixture().agents[0].clone();
+    idle.garden = Some(garden.clone());
+    idle.state = tend_view::WorkState::Idle;
+    let mut working = idle.clone();
+    working.session = "s-at-work".parse().unwrap();
+    working.state = tend_view::WorkState::Working { verb: "building".to_owned() };
+    data.agents.push(idle);
+    let quiet = roster(data.clone());
+    assert!(quiet.with("data-scarf-count").is_empty());
+    data.agents.push(working);
+    assert_eq!(roster(data).with("data-scarf-count")[0].words(), "1 working");
+}
