@@ -25,7 +25,6 @@ pub enum View {
     Progress(Progress),
     Board(Board),
     Conversation(Conversation),
-    Terminal(Terminal),
     Desk(Desk),
     Setting(Setting),
     Press(Press),
@@ -173,12 +172,6 @@ pub struct Board {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Conversation {
-    pub session: SessionId,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Terminal {
     pub session: SessionId,
 }
 
@@ -350,7 +343,7 @@ macro_rules! kinds {
 kinds! {
     Stack => "stack", Row => "row", Card => "card", Heading => "heading", Prose => "prose", List => "list", Chip => "chip",
     Face => "face", Grid => "grid", Ask => "ask", Note => "note", Progress => "progress", Board => "board",
-    Conversation => "conversation", Terminal => "terminal", Desk => "desk", Setting => "setting", Press => "press",
+    Conversation => "conversation", Desk => "desk", Setting => "setting", Press => "press",
     TimeLeft => "timeLeft", Opens => "opens", Page => "page", Word => "word",
 }
 

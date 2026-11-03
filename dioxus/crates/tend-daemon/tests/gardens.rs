@@ -10,7 +10,6 @@ use tend_client::{Client, ClientError};
 use tend_daemon::{Daemon, compose, tracer};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
-use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{NoInput, SessionsMoveInput};
 use tend_wire::next::{
@@ -33,16 +32,7 @@ async fn bed() -> Bed {
     let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
     let machine = MachineId::parse("home").unwrap();
-    let parts = tracer::parts(
-        "test",
-        machine,
-        vec![Arc::new(program)],
-        PathBuf::from("/helper"),
-        Arc::new(FakeRepo::default()),
-        Arc::new(FakeTerminal::default()),
-        far,
-    )
-    .unwrap();
+    let parts = tracer::parts("test", machine, vec![Arc::new(program)], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap();
     let install = Install::under(dir.path());
     let daemon = compose(fake.world.clone(), install.clone(), parts).await.unwrap();
     let app = fake.world.files.read(&tend_daemon::app_credential(&install)).await.unwrap();

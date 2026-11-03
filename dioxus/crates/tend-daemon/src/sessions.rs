@@ -946,7 +946,6 @@ mod tests {
     use tend_programs::{Capabilities, FakeProgram, Step};
     use tend_repo::FakeRepo;
     use tend_state::Writer;
-    use tend_terminal::FakeTerminal;
     use tend_wire::r#gen::types::{SessionsAwaitInputSession, SessionsSpawnInputConversation};
     use tend_world::{FakeWorld, Script};
 
@@ -991,10 +990,7 @@ mod tests {
         let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
         let repo = FakeRepo::default();
         repo.serve(&Remote::parse(REPOSITORY).unwrap());
-        let terminal = Arc::new(FakeTerminal::default());
-        let parts =
-            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), Arc::new(repo), terminal, no_lanes)
-                .unwrap();
+        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), Arc::new(repo), no_lanes).unwrap();
         let install = Install::under(Path::new("/tend"));
         let (state, _) = Writer::open(&install.state_dir(), &w).await.unwrap();
         let state = Arc::new(state);
@@ -1037,16 +1033,8 @@ mod tests {
         let w = fake.world.clone();
         let program = Arc::new(NeverStarts(Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()))));
         let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
-        let parts = tracer::parts(
-            "test",
-            MachineId::parse("mac").unwrap(),
-            vec![program],
-            PathBuf::from("/helper"),
-            Arc::new(FakeRepo::default()),
-            Arc::new(FakeTerminal::default()),
-            no_lanes,
-        )
-        .unwrap();
+        let parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), no_lanes).unwrap();
         let install = Install::under(Path::new("/tend"));
         let state = Arc::new(Writer::open(&install.state_dir(), &w).await.unwrap().0);
         let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
@@ -1076,16 +1064,8 @@ mod tests {
         let (claude, pi) = (program("claude-code"), program("pi"));
         let programs: Vec<Arc<dyn Program>> = vec![claude.clone(), pi.clone()];
         let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
-        let parts = tracer::parts(
-            "test",
-            MachineId::parse("mac").unwrap(),
-            programs,
-            PathBuf::from("/helper"),
-            Arc::new(FakeRepo::default()),
-            Arc::new(FakeTerminal::default()),
-            no_lanes,
-        )
-        .unwrap();
+        let parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), programs, PathBuf::from("/helper"), Arc::new(FakeRepo::default()), no_lanes).unwrap();
         let install = Install::under(Path::new("/tend"));
         let state = Arc::new(Writer::open(&install.state_dir(), &w).await.unwrap().0);
         let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());

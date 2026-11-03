@@ -12,7 +12,6 @@ use tend_daemon::{compose, tracer};
 use tend_programs::home::{HomeKind, Shared, SignIn};
 use tend_programs::{Capabilities, Credential, FakeProgram, LaunchPlan, LaunchRefusal, Program, ProgramEvent, ProgramName, Running};
 use tend_repo::FakeRepo;
-use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::{
     AccountState, AccountsAddInput, AccountsScheduleInput, AccountsSignInBeginInput, CredentialAvailabilityInput, CredentialAvailabilityKind, NoInput,
     SessionsSpawnInput, SessionsSpawnInputConversation, StationsConfigureInput,
@@ -56,7 +55,7 @@ fn parts(_fake: &FakeWorld, program: &Arc<FakeProgram>) -> tend_daemon::Parts {
     let programs: Vec<Arc<dyn Program>> = vec![Arc::new(Homed(program.clone()))];
     let home = MachineId::parse("home").unwrap();
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
-    tracer::parts("test", home, programs, PathBuf::from("/helper"), Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()), far).unwrap()
+    tracer::parts("test", home, programs, PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap()
 }
 
 async fn person(fake: &FakeWorld, install: &Install) -> tend_client::Client {

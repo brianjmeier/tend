@@ -62,14 +62,12 @@ tend-sessions.workspace = true
 tend-ssh-iap.workspace = true
 tend-state.workspace = true
 tend-templates.workspace = true
-tend-terminal.workspace = true
 tend-tendies.workspace = true
 tend-turns.workspace = true
 tend-wire.workspace = true
 tend-workflows.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 tend-worktrees.workspace = true
-tend-zellij.workspace = true
 thiserror.workspace = true
 tickets.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal", "io-std"] }

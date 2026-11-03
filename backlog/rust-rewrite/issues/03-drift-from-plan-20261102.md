@@ -74,7 +74,7 @@ Tick each off here with its commit.
 
 Root cause in `tend-view/src/fill.rs`: `Source::Standup`, `PlanGrid`, `Notes`, `Log` and `Buttons`
 return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep the board engine,
-`face`, `ask`, `grid`, `conversation`, `desk`, `terminal`, `palette`, `press`, `time_left` and the
+`face`, `ask`, `grid`, `conversation`, `desk`, `palette`, `press`, `time_left` and the
 `live.rs` ports; rewrite the regions, the templates and Settings' presentation.
 
 ### 4. Agent tools and daily habits

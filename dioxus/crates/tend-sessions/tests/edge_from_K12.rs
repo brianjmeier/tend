@@ -15,7 +15,6 @@ use tend_repo::{Branch, FakeRepo, Remote};
 use tend_sdk::{Brief, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Holding, Parts, Sessions, SpawnSpec};
 use tend_state::Writer;
-use tend_terminal::FakeTerminal;
 use tend_wire::next::{GardenId, Hand, RefusalKind, ScarfId, SessionId, TendyId};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
 use tend_world::{BoxFuture, FakeWorld, MachineId, World};
@@ -75,7 +74,6 @@ impl Bench {
             machine: MachineId::parse("mac").unwrap(),
             worktrees: worktrees.clone(),
             models: models.clone(),
-            terminal: Arc::new(FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
             launches: std::path::PathBuf::from("/data/launches"),
             never_idle: Default::default(),

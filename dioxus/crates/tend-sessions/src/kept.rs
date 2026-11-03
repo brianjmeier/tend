@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use tend_programs::Route;
 use tend_repo::{Branch, Remote};
 use tend_state::{Key, KeyError};
-use tend_terminal::PaneId;
 use tend_wire::next::{Fill, GardenId, Hand, RegionId, RoleName, ScarfId, SessionId, Skill};
 use tend_worktrees::Worktree;
 use tend_world::{At, GroupId};
@@ -20,9 +19,6 @@ use crate::SessionState;
 pub enum Holding {
     Worktree(Worktree),
     Group(GroupId),
-    /// The terminal pane the session's program runs in, under the host's server and outside any
-    /// group it holds; kept while the host cannot be reached (CS-08).
-    Pane(PaneId),
     /// A board region the session filled, and what with; one per region.
     Fill(RegionId, Fill),
     /// A file given to the person.
@@ -155,7 +151,6 @@ pub(crate) enum KeptHolding {
     },
     /// A process group by the text it is stored as (`4242@1793044763`).
     Group(String),
-    Pane(PaneId),
     Fill(RegionId, Fill),
     File(GivenFile),
 }
@@ -167,7 +162,6 @@ impl From<&Holding> for KeptHolding {
                 KeptHolding::Worktree { owner: wt.owner.clone(), remote: wt.remote.to_string(), branch: wt.branch.to_string(), path: wt.path.clone() }
             }
             Holding::Group(group) => KeptHolding::Group(group.to_string()),
-            Holding::Pane(pane) => KeptHolding::Pane(pane.clone()),
             Holding::Fill(region, fill) => KeptHolding::Fill(region.clone(), fill.clone()),
             Holding::File(given) => KeptHolding::File(given.clone()),
         }
@@ -185,7 +179,6 @@ impl TryFrom<&KeptHolding> for Holding {
                 path: path.clone(),
             }),
             KeptHolding::Group(text) => Holding::Group(GroupId::parse(text).map_err(|error| error.to_string())?),
-            KeptHolding::Pane(pane) => Holding::Pane(pane.clone()),
             KeptHolding::Fill(region, fill) => Holding::Fill(region.clone(), fill.clone()),
             KeptHolding::File(given) => Holding::File(given.clone()),
         })

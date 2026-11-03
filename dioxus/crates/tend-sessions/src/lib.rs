@@ -1,6 +1,6 @@
 //! Every session from spawn to gone: its record, callsign, scarf and garden, the machine that hosts
-//! it, its state, and what it holds. A session's record owns its worktree, process group, terminal
-//! pane, board fills and given files, and `end` frees them in one pass; what cannot be freed yet
+//! it, its state, and what it holds. A session's record owns its worktree, process group, board
+//! fills and given files, and `end` frees them in one pass; what cannot be freed yet
 //! stays held for `sweep`, the one other pass. An ended session leaves the live document at once:
 //! a slim row stays there, its record moves to a part of its own, and `sweep` removes both once
 //! its garden's window has passed. States move only through `TABLE`. Turns reach this crate as
@@ -23,7 +23,6 @@ use tend_programs::{Credential, ModelId, ProgramName, ResumeToken, Route, Skill,
 use tend_repo::{Branch, Remote};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
-use tend_terminal::{PaneFault, Terminal};
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState, closest};
 use tend_worktrees::{CheckoutRefusal, CheckoutSpec, Released, Worktree, Worktrees};
 use tend_world::{At, MachineId, World};
@@ -42,7 +41,6 @@ pub struct Parts {
     pub machine: MachineId,
     pub worktrees: Arc<Worktrees>,
     pub models: Arc<Models>,
-    pub terminal: Arc<dyn Terminal>,
     pub turns: Arc<dyn TurnEvents>,
     /// Where each session's launch folder is, one per session by its id.
     pub launches: PathBuf,
@@ -259,7 +257,6 @@ pub struct Sessions {
     machine: MachineId,
     worktrees: Arc<Worktrees>,
     models: Arc<Models>,
-    terminal: Arc<dyn Terminal>,
     turns: Arc<dyn TurnEvents>,
     launches: PathBuf,
     repositories: Repositories,
@@ -336,22 +333,10 @@ fn worktree_of(record: &Record) -> Option<Worktree> {
 impl Sessions {
     /// The sessions the state document holds.
     pub fn new(parts: Parts) -> Sessions {
-        let Parts { world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle } = parts;
+        let Parts { world, writer, machine, worktrees, models, turns, launches, repositories, never_idle } = parts;
         let roster = watch::Sender::new(Arc::default());
-        let sessions = Sessions {
-            w: world,
-            writer,
-            machine,
-            worktrees,
-            models,
-            terminal,
-            turns,
-            launches,
-            repositories,
-            never_idle,
-            roster,
-            refused_turns: Mutex::default(),
-        };
+        let sessions =
+            Sessions { w: world, writer, machine, worktrees, models, turns, launches, repositories, never_idle, roster, refused_turns: Mutex::default() };
         sessions.publish();
         sessions
     }
@@ -712,7 +697,7 @@ impl Sessions {
     }
 
     /// Frees one holding, or answers why it stays held: a worktree's unpushed commits go to its
-    /// archive ref before it is removed, and a pane stays while its host cannot be reached.
+    /// archive ref before it is removed.
     async fn free(&self, holding: &Holding) -> Result<(), String> {
         match holding {
             Holding::Worktree(wt) => self.free_worktree(wt).await,
@@ -720,10 +705,6 @@ impl Sessions {
                 self.w.processes.kill(group);
                 Ok(())
             }
-            Holding::Pane(pane) => match self.terminal.close(pane).await {
-                Ok(()) | Err(PaneFault::Gone(_)) => Ok(()),
-                Err(PaneFault::Unavailable(why)) => Err(why),
-            },
             Holding::Fill(..) => Ok(()),
             Holding::File(given) => self.w.files.remove(&given.path).await.map_err(|error| error.to_string()),
         }

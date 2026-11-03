@@ -23,7 +23,6 @@ tend-models.workspace = true
 tend-programs.workspace = true
 tend-registry.workspace = true
 tend-repo.workspace = true
-tend-terminal.workspace = true
 tend-world.workspace = true
 tend-worktrees.workspace = true
 tokio.workspace = true

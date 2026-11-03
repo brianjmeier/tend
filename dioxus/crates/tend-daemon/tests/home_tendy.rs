@@ -11,7 +11,6 @@ use tend_client::Client;
 use tend_daemon::{Daemon, app_credential, compose, tracer};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
-use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{NoInput, SessionsPromptInput, SessionsPromptInputDelivery};
 use tend_wire::next::{HomeTendyOf, SessionId};
@@ -39,16 +38,9 @@ impl Bed {
 
     async fn daemon(&self) -> Daemon {
         let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
-        let parts = tracer::parts(
-            "test",
-            MachineId::parse("mac").unwrap(),
-            vec![self.program.clone()],
-            PathBuf::from("/helper"),
-            Arc::new(FakeRepo::default()),
-            Arc::new(FakeTerminal::default()),
-            far,
-        )
-        .unwrap();
+        let parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![self.program.clone()], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far)
+                .unwrap();
         let parts = tracer::home_tendies(tracer::safety(parts));
         compose(self.fake.world.clone(), self.install.clone(), parts).await.unwrap()
     }

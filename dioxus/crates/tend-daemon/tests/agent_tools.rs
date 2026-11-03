@@ -12,7 +12,6 @@ use tend_client::{Client, McpPosted};
 use tend_daemon::{Daemon, compose, tracer};
 use tend_programs::{Capabilities, FakeProgram, LaunchPlan, Resume, Step};
 use tend_repo::FakeRepo;
-use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{
     SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
@@ -39,16 +38,8 @@ async fn bed_on(tools_list_changed: bool) -> Bed {
     let can = Capabilities { blocking_hook: true, tools_list_changed, ..Capabilities::default() };
     let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, fake.world.clone()));
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
-    let parts = tracer::parts(
-        "test",
-        MachineId::parse("home").unwrap(),
-        vec![program.clone()],
-        PathBuf::from("/helper"),
-        Arc::new(FakeRepo::default()),
-        Arc::new(FakeTerminal::default()),
-        far,
-    )
-    .unwrap();
+    let parts =
+        tracer::parts("test", MachineId::parse("home").unwrap(), vec![program.clone()], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap();
     let install = Install::under(dir.path());
     let daemon = compose(fake.world.clone(), install.clone(), parts).await.unwrap();
     let app = fake.world.files.read(&tend_daemon::app_credential(&install)).await.unwrap();

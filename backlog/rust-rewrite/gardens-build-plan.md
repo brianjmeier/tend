@@ -108,7 +108,6 @@ below is a region kind (a catalog `View`) or part of one, except the top bar.
 | **Plan grid** (Garden region) | Own `PlanGrid`: a CSS grid with `role="grid"`, a sticky ticket column, roving-tabindex arrow keys, and primitive `scroll_area` for overflow. Cells hold `Face` and a state word. In a container under 640 px the same `Grid` entry draws one row per ticket as an own `StepTrack` of segments. | Primitives have only a 1-D `virtual_list`, and a plan board is tens of rows, so it needs no virtualisation. |
 | **Agent header** | Own `Face` (sprite, scarf ring, state dot; §4) wrapped in primitive `tooltip`, dx `badge`, dx `button`s (Revive, Open PR), primitive `progress` (context), and read-only `checkbox` for findings. | The face is art, not a control. |
 | **Chat region** (Agent and Home) | The POC's chat. The composer is a dx `textarea` that sends with `sessions.prompt`, the person's own turn and never mail, plus primitive `dropdown_menu` for the program and model menu. Home's chat region is bound to the Home Tendy (a chosen session until Tendy is on `main`). | Built in the POC. |
-| Terminal | dxterm `TerminalView` over `sessions.attach`, where a board draws the `Terminal` view; no press opens one | Spike 4. No primitive. |
 | **Drawn regions** (Agent) | Each is a region in the board's grid, filled by the agent. A drawn board is the POC's SVG fitted to the region's width (its `viewBox` scales), scrolling inside the region when taller. No pan or zoom. The agent's card (`sessions.draw`) fills a drawn region too. | Fitting an SVG needs no primitive. |
 | Desk region (files, editor, reveal) | Primitive `collapsible` tree rows, CodeMirror kept as a web island (README), and a reveal chip in dx `badge` | No tree or editor primitive. |
 | **Ask card** (Agent region; collected by Home's asks region) | Own `AskCard`: options as dx `button`s showing label, consequence and the lean mark, a `radio_group` per question when there are several, a `textarea` for the person's own words, and an own `TimeLeft` hairline (a port of the kit's CSS keyframe). It answers through `sessions.answerAsk` optimistically, and a refusal rolls it back with its reason beside the card. Home's asks region groups by `wait` (blocks / assumption), and answered rows carry Undo. In a container under 640 px the asks region shows one card at a time: pointer swipe plus visible Previous/Next buttons, "1 of 4", and "Read the whole ask". A new ask raises a primitive `toast` with an Answer press that opens the asking agent's board. | Composition. One ask shape everywhere. No swipe primitive exists. |
@@ -261,8 +260,7 @@ each dropped whole before the header truncates; the row's press and its ⋯
 menu) · `Ask { from,
 ask }` (embeds the live ask; `from` is the session or code Tendy that asks) · `Note { by, at, text }` (stepped in, refused) ·
 `Progress` · `Board { session, board }` (a drawn board fitted to its region) ·
-`Conversation { session }` (chat and composer) · `Terminal { session }` (a
-session's terminal) · `Desk { session }` · `Setting { id, path, label, value, control }` (a
+`Conversation { session }` (chat and composer) · `Desk { session }` · `Setting { id, path, label, value, control }` (a
 select, toggle, text, secret or JSON field, the last for a number, a list or an
 object, on the whole setting or on the place inside it `path` names, such as one
 column's Auto in a setting kept per column; one write procedure per id, where
@@ -317,7 +315,6 @@ slice 0. The procedures each slice calls:
 | 5 | `sessions.openAsks`, `sessions.answerAsk`, `sessions.askOpen`, `sessions.withdrawAsk` |
 | 6 | `sessions.prompt`, `sessions.steer`, `sessions.abort`, `sessions.withdraw`, `sessions.recall`, `sessions.revive`, `sessions.rest`, `sessions.restart`, `sessions.rename`, `sessions.configure`, `files.give` |
 | 7 | `stations.actions`, `stations.press` (stand-in code Tendies' buttons) |
-| 8 | `sessions.attach` |
 | 9 | `sessions.desk`, `sessions.reveal` |
 | 10 | `board.patch`, `board.comments.*` |
 | 11 | `filters.read`, `filters.write`, `stations.actions` |
@@ -405,9 +402,8 @@ slice 0. The procedures each slice calls:
    *Proof:* a fixture code Tendy renders its state, log and buttons and no
    composer. A daemon test presses a stand-in Pantry button from its board.
 8. **Take over: dropped** (Brian, 2026-11-03). Opening an agent shows its chat,
-   and typing there is a plain message in any state. The `Terminal` view and
-   its attach stay as they are until Brian answers the shell question
-   (`issues/04-overnight-run.md`, For Brian).
+   and typing there is a plain message in any state. No Shell either (Brian,
+   2026-11-03: "no"), so there is no terminal view and no attach.
 9. **Desk region.** Files explorer, one open file, and reveal (`sessions.desk`,
    `sessions.reveal`) as a region on the Agent template. CodeMirror is kept as
    the editor, per the README.

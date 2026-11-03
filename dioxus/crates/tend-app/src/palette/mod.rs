@@ -189,7 +189,6 @@ fn presses(view: &View, found: &mut Vec<Press>) {
         | View::Progress(_)
         | View::Board(_)
         | View::Conversation(_)
-        | View::Terminal(_)
         | View::Desk(_)
         | View::Setting(_)
         | View::TimeLeft(_)

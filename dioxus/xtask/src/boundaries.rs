@@ -11,7 +11,7 @@ use crate::workspace::{Kind, Member, On, Workspace, kind_of};
 const SDK: &str = "crates/tend-sdk";
 const SDK_DEPS: &[&str] = &["crates/tend-wire", "crates/tend-world"];
 const WORLD: &str = "crates/tend-world";
-const PORTS: &[&str] = &["crates/tend-programs", "crates/tend-terminal", "crates/tend-repo", "crates/tend-link"];
+const PORTS: &[&str] = &["crates/tend-programs", "crates/tend-repo", "crates/tend-link"];
 const DAEMON: &str = "crates/tend-daemon";
 const APP: &str = "crates/tend-app";
 const ACCEPTANCE: &str = "tests/acceptance";

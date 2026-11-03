@@ -21,7 +21,6 @@
         "crates/tend-programs",
         "crates/tend-repo",
         "crates/tend-sdk",
-        "crates/tend-terminal",
         "crates/tend-view (types)",
         "crates/tend-wire (src/gen/",
         "crates/tend-wire (src/next/)",
@@ -241,12 +240,10 @@
         "N1",
         "N2",
         "N3",
-        "N4",
         "P7"
       ],
       "crates": [
         "adapters/ssh-iap",
-        "crates/tend-attach",
         "crates/tend-line",
         "crates/tend-supervise",
         "crates/tend-update"
@@ -273,7 +270,6 @@
         "P2",
         "P3",
         "P4",
-        "P5",
         "D6"
       ],
       "crates": [
@@ -281,7 +277,6 @@
         "adapters/codex",
         "adapters/opencode",
         "adapters/pi",
-        "adapters/zellij",
         "crates/tend-models"
       ],
       "reviewers": [
@@ -803,14 +798,12 @@
       "effort": "mid",
       "priority": 1,
       "modules": [
-        "A17",
         "A20",
         "A21"
       ],
       "crates": [
         "tend-app/src/catalog/settings/{agents,models,accounts,secrets,appearance}.rs",
-        "tend-app/src/catalog/settings/{machines,updates,storage}.rs",
-        "tend-app/src/catalog/terminal.rs"
+        "tend-app/src/catalog/settings/{machines,updates,storage}.rs"
       ],
       "reviewers": [
         "K2",

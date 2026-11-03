@@ -26,7 +26,6 @@ use tend_repo::{FakeRepo, Remote};
 use tend_sdk::{Answer, Brief, SessionLookup};
 use tend_sessions::{EndReason, Parts, Sessions, SpawnSpec};
 use tend_state::Writer;
-use tend_terminal::FakeTerminal;
 use tend_turns::{Conversations, Cursor, Launcher, Turns};
 use tend_wire::r#gen::types::LetterSender;
 use tend_wire::next::{GardenId, Hand, ScarfId, SessionId, WorkState};
@@ -140,7 +139,6 @@ struct NewDaemon {
     world: World,
     worktrees: Arc<Worktrees>,
     models: Arc<Models>,
-    terminal: FakeTerminal,
     conversations: Conversations,
     relauncher: Arc<Relauncher>,
     /// What `compose` built, until `serve` hands it out.
@@ -163,7 +161,6 @@ impl Phases for NewDaemon {
                 machine: MachineId::parse("mac").unwrap(),
                 worktrees: self.worktrees.clone(),
                 models: self.models.clone(),
-                terminal: Arc::new(self.terminal.clone()),
                 turns: Arc::new(self.conversations.clone()),
                 launches: std::path::PathBuf::from("/data/launches"),
                 never_idle: Default::default(),
@@ -195,7 +192,6 @@ struct Bench {
     fake: FakeWorld,
     worktrees: Arc<Worktrees>,
     models: Arc<Models>,
-    terminal: FakeTerminal,
 }
 
 impl Bench {
@@ -215,7 +211,7 @@ impl Bench {
         let credentials = vec![CredentialSetup { account: Account::of(&route()), resets: Vec::new() }];
         let setup = Setup { credentials, ladders: vec![main], fences: BTreeMap::new() };
         let models = Arc::new(Models::open(fake.world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
-        Bench { fake, worktrees, models, terminal: FakeTerminal::default() }
+        Bench { fake, worktrees, models }
     }
 
     /// The old daemon: it spawns one session per entry of `prior`, D5 (here a fake) moves each into
@@ -230,7 +226,6 @@ impl Bench {
             machine: MachineId::parse("mac").unwrap(),
             worktrees: self.worktrees.clone(),
             models: self.models.clone(),
-            terminal: Arc::new(self.terminal.clone()),
             turns: events.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
             never_idle: Default::default(),
@@ -277,7 +272,6 @@ impl Bench {
             world: self.fake.world.clone(),
             worktrees: self.worktrees.clone(),
             models: self.models.clone(),
-            terminal: self.terminal.clone(),
             conversations,
             relauncher,
             composing: Mutex::default(),

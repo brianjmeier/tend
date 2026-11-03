@@ -28,7 +28,6 @@ tend-registry.workspace = true
 tend-repo.workspace = true
 tend-runtime.workspace = true
 tend-serve.workspace = true
-tend-terminal.workspace = true
 tend-wire.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 tend-worktrees.workspace = true

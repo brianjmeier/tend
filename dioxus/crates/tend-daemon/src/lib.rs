@@ -83,7 +83,6 @@ use tend_settings::{Declarations, Scope, Settings};
 use tend_state::{OpenRefusal, Writer};
 use tend_templates::Templates;
 use tend_tendies::Tendies;
-use tend_terminal::Terminal;
 use tend_turns::Conversations;
 use tend_wire::Procedure;
 use tend_wire::r#gen::machines as machine_files;
@@ -125,8 +124,6 @@ pub struct Parts {
     /// shortcut: one garden for all, until a station names its garden.
     pub garden: GardenId,
     pub repo: Arc<dyn Repo>,
-    /// The terminal host every session's pane runs under: zellij, or C6's fake.
-    pub terminal: Arc<dyn Terminal>,
     pub toolsets: Vec<Toolset>,
     pub scarves: Vec<Scarf>,
     /// The scarf whose rules answer the gate's judge events; none while no scarf judges.
@@ -1423,7 +1420,7 @@ pub(crate) fn own_sign_ins(parts: &Parts) -> Setup {
 }
 
 /// This install's conversations, and D11 following their turns: its records in the state document
-/// `state`, its panes on the parts' terminal, each session's launch folder in the install's data
+/// `state`, each session's launch folder in the install's data
 /// folder, and each spawn's worktree of the repository its scarf's setting names in `settings`.
 pub(crate) fn records_on(
     w: &World,
@@ -1443,7 +1440,6 @@ pub(crate) fn records_on(
         machine: parts.machine.clone(),
         worktrees: Arc::new(Worktrees::new(parts.repo.clone(), opened.root)),
         models: opened.models,
-        terminal: parts.terminal.clone(),
         turns: Arc::new(opened.conversations.clone()),
         launches: install.data_dir.join("launches"),
         never_idle: parts.home_tendy.iter().map(|home| home.scarf.clone()).collect(),
@@ -1909,7 +1905,6 @@ mod tests {
     use tend_programs::{Capabilities, FakeProgram};
     use tend_repo::FakeRepo;
     use tend_sdk::{SessionCall, TranscriptPage};
-    use tend_terminal::FakeTerminal;
 
     use tend_wire::r#gen::types::{SessionsAbortInput, SessionsAnswerAskInput, SessionsAnswerAskInputSource, SessionsAnswerAskInputSourceKind};
 
@@ -1917,8 +1912,8 @@ mod tests {
 
     fn parts(w: &World, far: TakeLanes) -> Parts {
         let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()));
-        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, terminal, far).unwrap()
+        let repo = Arc::new(FakeRepo::default());
+        tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, far).unwrap()
     }
 
     /// A folder for an install, named without a dot: D15's worktree root under it has no dot-folder.
@@ -2011,9 +2006,8 @@ mod tests {
         let install = Install::under(dir.path());
         let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone()));
         let compose_once = || {
-            let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-            let parts =
-                tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
+            let repo = Arc::new(FakeRepo::default());
+            let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), repo, no_lanes()).unwrap();
             compose(fake.world.clone(), install.clone(), parts)
         };
         let first = compose_once().await.unwrap();
@@ -2153,8 +2147,8 @@ mod tests {
 
     /// A daemon judging by the Safety gate on `fake`, and the person's client.
     async fn judged(fake: &tend_world::FakeWorld, install: &Install, program: Arc<Reading>) -> (Daemon, tend_client::Client) {
-        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
+        let repo = Arc::new(FakeRepo::default());
+        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, no_lanes()).unwrap();
         let daemon = compose(fake.world.clone(), install.clone(), tracer::safety(parts)).await.unwrap();
         let app = String::from_utf8(fake.world.files.read(&app_credential(install)).await.unwrap().to_vec()).unwrap();
         let person = tend_client::Client::for_app(install.socket.clone(), &app).unwrap();

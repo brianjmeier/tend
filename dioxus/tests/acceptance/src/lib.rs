@@ -19,7 +19,6 @@ use tend_client::Client;
 use tend_link::FakePipe;
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
-use tend_terminal::FakeTerminal;
 use tend_world::{FakeWorld, Install, MachineId, ManualClock, SeededRandom, SeqIds, World};
 
 /// A known-issues group by its heading: `"1"` to `"33"`, or `"A"` to `"F"`.
@@ -50,7 +49,6 @@ pub struct Fakes {
     pub program: Arc<FakeProgram>,
     pub pipe: FakePipe,
     pub repo: FakeRepo,
-    pub terminal: FakeTerminal,
     /// The machines this daemon links to over the pipe: from Home (the first machine), every other
     /// machine of the scenario; from any other, none.
     pub reaches: Vec<MachineId>,
@@ -77,13 +75,12 @@ pub const PROGRAM: &str = "claude-code";
 const CAN: Capabilities =
     Capabilities { steer: true, queue: true, follow_up: false, own_approval_asks: false, blocking_hook: true, tools_list_changed: true, fork: false };
 
-/// One machine's processes and files, its install, its program and its terminal.
+/// One machine's processes and files, its install, and its program.
 struct Machine {
     id: MachineId,
     world: FakeWorld,
     install: Install,
     program: Arc<FakeProgram>,
-    terminal: FakeTerminal,
     reaches: Vec<MachineId>,
 }
 
@@ -100,20 +97,13 @@ impl Machine {
         let folder = sockets.join(name);
         std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display()));
         let program = Arc::new(FakeProgram::new(PROGRAM.parse().unwrap_or_else(|error| panic!("{PROGRAM}: {error}")), CAN, world.world.clone()));
-        Machine { id, world, install: Install::under(&folder), program, terminal: FakeTerminal::default(), reaches }
+        Machine { id, world, install: Install::under(&folder), program, reaches }
     }
 
     /// A daemon composed on this machine and its install, with the pipe and the repository every
     /// machine of the scenario shares.
     fn compose<'h>(&self, h: &'h dyn Harness, pipe: &FakePipe, repo: &FakeRepo) -> BoxFuture<'h, DaemonHandle> {
-        let fakes = Fakes {
-            machine: self.id.clone(),
-            program: self.program.clone(),
-            pipe: pipe.clone(),
-            repo: repo.clone(),
-            terminal: self.terminal.clone(),
-            reaches: self.reaches.clone(),
-        };
+        let fakes = Fakes { machine: self.id.clone(), program: self.program.clone(), pipe: pipe.clone(), repo: repo.clone(), reaches: self.reaches.clone() };
         h.compose(self.world.world.clone(), self.install.clone(), fakes)
     }
 }

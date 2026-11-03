@@ -178,10 +178,6 @@
     "session": "s-quiet-heron"
   },
   {
-    "kind": "terminal",
-    "session": "s-quiet-heron"
-  },
-  {
     "kind": "desk",
     "session": "s-quiet-heron"
   },

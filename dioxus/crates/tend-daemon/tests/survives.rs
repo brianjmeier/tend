@@ -15,7 +15,6 @@ use tend_repo::FakeRepo;
 use tend_sdk::testing::fixture;
 use tend_sdk::{EventKind, Outcome, Scarf};
 use tend_state::{Change, Key, Writer};
-use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
     GatewayConfigureInput, NoInput, SessionsAbortInput, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsSpawnInput,
@@ -65,9 +64,8 @@ impl Bed {
     async fn daemon(&self) -> Daemon {
         let (lanes, at) = (self.pipe.clone(), MachineId::parse("mac").unwrap());
         let far: tend_daemon::TakeLanes = Box::new(move || Ok(lanes.serve(&at)));
-        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        let mut parts =
-            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![self.program.clone()], PathBuf::from("/helper"), repo, terminal, far).unwrap();
+        let repo = Arc::new(FakeRepo::default());
+        let mut parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![self.program.clone()], PathBuf::from("/helper"), repo, far).unwrap();
         parts.scarves.push(counting_starts());
         compose(self.fake.world.clone(), self.install.clone(), parts).await.unwrap()
     }

@@ -95,7 +95,6 @@ impl Bench {
             machine: MachineId::parse("mac").unwrap(),
             worktrees,
             models,
-            terminal: Arc::new(tend_terminal::FakeTerminal::default()),
             turns: Arc::new(FakeTurnEvents::default()),
             launches: std::path::PathBuf::from("/data/launches"),
             never_idle: Default::default(),

@@ -28,8 +28,8 @@ app and is **not the product yet**.
   `.cache/dioxus-poc/`.
 - `crates/tend-app` — the Dioxus desktop app: sessions, the picked session's
   board and chat. Run commands are in [its README](crates/tend-app/README.md).
-- `spikes/` — throwaway proofs from Phase 0 (components, board-decode, mermaid,
-  terminal). Results in `backlog/rust-rewrite/issues/00-spikes.md`.
+- `spikes/` — throwaway proofs from Phase 0 (components, board-decode, mermaid).
+  Results in `backlog/rust-rewrite/issues/00-spikes.md`.
 
 ## Toolchain
 

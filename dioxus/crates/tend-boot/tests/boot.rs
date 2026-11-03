@@ -27,7 +27,6 @@ use tend_serve::{BuildId, Server, Speakers};
 use tend_sessions::{EndReason, Event, Parts, SessionState, Sessions, SpawnSpec};
 use tend_state::{OpenRefusal, Writer};
 use tend_tendies::Tendies;
-use tend_terminal::FakeTerminal;
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{GardenId, RoleName, ScarfId, SessionId, TendyState};
 use tend_worktrees::{Root, Worktrees};
@@ -103,7 +102,6 @@ async fn sessions(w: &World, writer: Arc<Writer>, turns: Arc<dyn TurnEvents>) ->
         machine: MachineId::parse("mac").unwrap(),
         worktrees: Arc::new(Worktrees::new(Arc::new(FakeRepo::default()), Root::parse(Path::new("/home/tend/worktrees")).unwrap())),
         models: Arc::new(models),
-        terminal: Arc::new(FakeTerminal::default()),
         turns,
         launches: std::path::PathBuf::from("/data/launches"),
         never_idle: Default::default(),

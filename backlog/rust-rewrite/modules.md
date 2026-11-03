@@ -26,9 +26,9 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 |---|---|---|---|---|
 | K1 | Contracts and acceptance | C1, C2, C3, C4, C5, C6, C7, C8, C9 | max | One reviewer per contract group: C1, C2, C8 by K2; C3, C7 by K7; C5 by K10; C6 by K5; C4, C9 by K8 |
 | K2 | App shell and board | A1, A2, A3, A4, A5, A6, A14, A18, A19, A24 | high | K3 App regions, K4 Native crates, phone and ssh, K9 Link, serve and helper, K11 Gardens, boards and workflows |
-| K3 | App regions | A8, A9, A10, A11, A12, A13, A15, A17, A20, A21, A25 | mid | K2 App shell and board, K4 Native crates, phone and ssh, K5 Programs and models, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work |
-| K4 | Native crates, phone and ssh | N1, N2, N3, N4, A16, A22, A23, P7 | mid | K2 App shell and board, K3 App regions, K8 State, boot and handover, K9 Link, serve and helper |
-| K5 | Programs and models | P1, P2, P3, P4, P5, D6 | high | K3 App regions, K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper |
+| K3 | App regions | A8, A9, A10, A11, A12, A13, A15, A20, A21, A25 | mid | K2 App shell and board, K4 Native crates, phone and ssh, K5 Programs and models, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work |
+| K4 | Native crates, phone and ssh | N1, N2, N3, A16, A22, A23, P7 | mid | K2 App shell and board, K3 App regions, K8 State, boot and handover, K9 Link, serve and helper |
+| K5 | Programs and models | P1, P2, P3, P4, D6 | high | K3 App regions, K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper |
 | K6 | Conversations | D5, D23, D26, D27, T15 | high | K3 App regions, K5 Programs and models, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K10 Runtime, admission and gate, K11 Gardens, boards and workflows |
 | K7 | Sessions and worktrees | D11, D15, D24, D29, P6 | high | K3 App regions, K5 Programs and models, K6 Conversations, K8 State, boot and handover, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K8 | State, boot and handover | D1, D7, D32, D34 | high | K3 App regions, K4 Native crates, phone and ssh, K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper, K11 Gardens, boards and workflows |
@@ -54,8 +54,8 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 | tracer | K9 | D2, D8 |  | – |
 | tracer | K10 | D3 |  | – |
 | 1 | K2 | A1, A2, A3, A4, A5 | yes | K3 (24), K4 (2) |
-| 1 | K4 | N1, N2, N3, N4, P7 |  | K9 (4), K2 (1) |
-| 1 | K5 | P1, P2, P3, P4, P5, D6 |  | K6 (4), K7 (2) |
+| 1 | K4 | N1, N2, N3, P7 |  | K9 (4), K2 (1) |
+| 1 | K5 | P1, P2, P3, P4, D6 |  | K6 (4), K7 (2) |
 | 1 | K6 | D5 | yes | K5 (4), K3 (2) |
 | 1 | K7 | D15, P6 | yes | K10 (1), K12 (1) |
 | 1 | K8 | D1, D7 | yes | K11 (3), K3 (1) |
@@ -74,7 +74,7 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 | 2 | K12 | T3, S2, S11 |  | K7 (1), K10 (1) |
 | 2 | K13 | S13, S15, S17, S18, S20 |  | K7 (4), K10 (1) |
 | 3 | K2 | A18, A19, A24 |  | K11 (2), K4 (1) |
-| 3 | K3 | A17, A20, A21 |  | K2 (4), K4 (1) |
+| 3 | K3 | A20, A21 |  | K2 (4), K4 (1) |
 | 3 | K4 | A22, A23 |  | K2 (3), K9 (2) |
 | 3 | K6 | D23, D27 |  | K7 (2), K3 (1) |
 | 3 | K7 | D24, D29 | yes | K3 (2), K10 (2) |
@@ -101,9 +101,9 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 | 0a | Bottom contracts: the wire, the world ports, the boundary checks, `[workspace.dependencies]` | C1, C2, C3, C4 | 4 modules (4 contract), 1 owner |
 | 0b | The SDK with the shared session types and ports, program and machine ports, the app's view contract, then the acceptance scenarios | C5, C6, C7, C8, C9 | 5 modules (5 contract), 1 owner |
 | tracer | After wave 0 and Brian's C5 review: one thin slice across every layer, real processes | thin slices of D2, D3, D5, D8, D11, P2, A4, A10, A11 | their owners and the integrator |
-| 1 | Everything that needs only contracts: app foundation, native crates, adapters, the first core modules (admission and the gate among them), most tools | A1, A2, A3, A4, A5, N1, N2, N3, N4, P1, P2, P3, P4, P5, P6, P7, D1, D2, D3, D4, D5, D6, D7, D8, D10, D15, D19, D28, T1, T2, T5, T6, T7, T8, T10, T11, T12, T13, T14, S19 | 40 modules (5 app, 4 native crate, 7 adapter, 12 core, 11 tool, 1 scarf), 10 owners |
+| 1 | Everything that needs only contracts: app foundation, native crates, adapters, the first core modules (admission and the gate among them), most tools | A1, A2, A3, A4, A5, N1, N2, N3, P1, P2, P3, P4, P6, P7, D1, D2, D3, D4, D5, D6, D7, D8, D10, D15, D19, D28, T1, T2, T5, T6, T7, T8, T10, T11, T12, T13, T14, S19 | 38 modules (5 app, 3 native crate, 6 adapter, 12 core, 11 tool, 1 scarf), 10 owners |
 | 2 | App regions and the desktop shell, sessions, mail, the handover, the isolate, the stores built on state, the PR tool, the scarves whose tools are ready | A6, A8, A9, A10, A11, A12, A13, A14, A25, A15, A16, D11, D13, D14, D16, D17, D26, D30, D34, T3, S2, S11, S13, S15, S17, S18, S20 | 27 modules (11 app, 8 core, 1 tool, 7 scarf), 10 owners |
-| 3 | App screens that sit on regions, the core that sits on sessions (monitors, gardens, boards, code Tendies, asks, workflows), the scarves that pick wave 2 tools | A24, A17, A18, A19, A20, A21, A22, A23, D20, D21, D23, D24, D27, D29, D33, S3, S6, S8, S9, S10 | 20 modules (8 app, 7 core, 5 scarf), 7 owners |
+| 3 | App screens that sit on regions, the core that sits on sessions (monitors, gardens, boards, code Tendies, asks, workflows), the scarves that pick wave 2 tools | A24, A18, A19, A20, A21, A22, A23, D20, D21, D23, D24, D27, D29, D33, S3, S6, S8, S9, S10 | 19 modules (7 app, 7 core, 5 scarf), 7 owners |
 | 4 | Comments, and boot with the revive the handover drives | D31, D32 | 2 modules (2 core), 2 owners |
 | roots | Landed continuously as modules finish | R1, R2 | the integrator |
 
@@ -142,12 +142,10 @@ flowchart LR
     N1["N1 supervise"]
     N2["N2 line"]
     N3["N3 update-core"]
-    N4["N4 attach"]
     P1["P1 pi"]
     P2["P2 claude-code"]
     P3["P3 codex"]
     P4["P4 opencode"]
-    P5["P5 zellij"]
     P6["P6 git"]
     P7["P7 ssh-iap"]
     D1["D1 state"]
@@ -208,7 +206,6 @@ flowchart LR
   subgraph W3["Wave 3"]
     direction TB
     A24["A24 windows"]
-    A17["A17 terminal"]
     A18["A18 comments"]
     A19["A19 palette"]
     A20["A20 settings-agents"]
@@ -271,9 +268,6 @@ flowchart LR
   A3 --> A15
   A5 --> A15
   N3 --> A16
-  N4 --> A17
-  A10 --> A17
-  A11 --> A17
   A14 --> A18
   A2 --> A19
   A4 --> A19
@@ -350,7 +344,6 @@ flowchart LR
   T12 --> S18
   T14 --> S20
   A18 --> R1
-  A17 --> R1
   D32 --> R2
   D31 --> R2
   classDef c fill:#e8f1fb,stroke:#4280b2,color:#292430
@@ -361,9 +354,9 @@ flowchart LR
   classDef t fill:#f4e9eb,stroke:#ac606d,color:#292430
   classDef r fill:#f6e8e6,stroke:#a64743,color:#292430
   class C1,C2,C3,C4,C5,C6,C7,C8,C9 c
-  class A1,A2,A3,A4,A5,A6,A24,A8,A9,A10,A11,A12,A13,A14,A25,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
-  class N1,N2,N3,N4 a
-  class P1,P2,P3,P4,P5,P6,P7 p
+  class A1,A2,A3,A4,A5,A6,A24,A8,A9,A10,A11,A12,A13,A14,A25,A15,A16,A18,A19,A20,A21,A22,A23 a
+  class N1,N2,N3 a
+  class P1,P2,P3,P4,P6,P7 p
   class D1,D2,D3,D4,D5,D6,D7,D8,D10,D11,D13,D14,D15,D16,D17,D19,D20,D21,D23,D24,D26,D27,D28,D29,D30,D33,D31,D34,D32 k
   class T1,T2,T3,T5,T6,T7,T8,T10,T11,T12,T13,T14 t
   class S2,S3,S6,S8,S9,S10,S11,S13,S15,S17,S18,S19,S20 s
@@ -401,7 +394,6 @@ flowchart LR
 | A25 | `workflow` | App | M | 2 | A3, A4, A5 |
 | A15 | `plan-grid` | App | M | 2 | A3, A5 |
 | A16 | `updater` | App | M | 2 | N3, C1 |
-| A17 | `terminal` | App | M | 3 | N4, A10, A11 |
 | A18 | `comments` | App | M | 3 | A14, C1 |
 | A19 | `palette` | App | M | 3 | A2, A4, C1 |
 | A20 | `settings-agents` | App | M | 3 | A3, A4, C1 |
@@ -411,12 +403,10 @@ flowchart LR
 | N1 | `supervise` | Native crate | M | 1 | C3 |
 | N2 | `line` | Native crate | M | 1 | C2, C3 |
 | N3 | `update-core` | Native crate | M | 1 | C3 |
-| N4 | `attach` | Native crate | S | 1 | C3 |
 | P1 | `pi` | Adapter | M | 1 | C6 |
 | P2 | `claude-code` | Adapter | M | 1 | C6 |
 | P3 | `codex` | Adapter | M | 1 | C6 |
 | P4 | `opencode` | Adapter | M | 1 | C6 |
-| P5 | `zellij` | Adapter | M | 1 | C6 |
 | P6 | `git` | Adapter | S | 1 | C7 |
 | P7 | `ssh-iap` | Adapter | M | 1 | C7 |
 | D1 | `state` | Core | L | 1 | C2, C3 |
@@ -698,7 +688,7 @@ pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Ve
 
 #### C6 `program-ports` · core · M · wave 0b
 
-The port every agent program fills (Pi, Claude Code, Codex, OpenCode) and the terminal host port, each with a fake and a contract suite every adapter must pass. Every program reaches Tend's tools one way: the helper (D8) as a standard stdio MCP server, launched by absolute path. The port has no other tool path. The program's own commands (Claude Code's Bash and the like) go through exactly one hook per program, also the helper (its `hook` job), which asks the gate (D28) and blocks the command whenever the gate can't answer. A program that asks before its own commands (Codex) is gated through its asks instead: its port runs the same hook for each ask and declines when there is no answer, and the commands it treats as safe, which it never asks about, run unjudged (Brian, spike 7). A program with neither runs without the gate: its own commands are not judged, its capabilities say so, and its Tendy's row says it runs ungated (ruling A, F8). Its tools still go through MCP and D3's admit, gate, call. The port also declares `TurnEvents`, the turn events of every conversation: D5 fills it, R2 hands it to D11 (working, resting, stalled; the conversation a revive continues; each model refusal, which D6 marks and retries from; the routing decision between turns) and D28 (the person's words, and the turn it stops at `stopAfter`). Spike 7 answers, per program, whether a blocking hook exists and whether its MCP client acts on `tools/list_changed`; the answers set each adapter's `Capabilities`.
+The port every agent program fills (Pi, Claude Code, Codex, OpenCode), with a fake and a contract suite every adapter must pass. Every program reaches Tend's tools one way: the helper (D8) as a standard stdio MCP server, launched by absolute path. The port has no other tool path. The program's own commands (Claude Code's Bash and the like) go through exactly one hook per program, also the helper (its `hook` job), which asks the gate (D28) and blocks the command whenever the gate can't answer. A program that asks before its own commands (Codex) is gated through its asks instead: its port runs the same hook for each ask and declines when there is no answer, and the commands it treats as safe, which it never asks about, run unjudged (Brian, spike 7). A program with neither runs without the gate: its own commands are not judged, its capabilities say so, and its Tendy's row says it runs ungated (ruling A, F8). Its tools still go through MCP and D3's admit, gate, call. The port also declares `TurnEvents`, the turn events of every conversation: D5 fills it, R2 hands it to D11 (working, resting, stalled; the conversation a revive continues; each model refusal, which D6 marks and retries from; the routing decision between turns) and D28 (the person's words, and the turn it stops at `stopAfter`). Spike 7 answers, per program, whether a blocking hook exists and whether its MCP client acts on `tools/list_changed`; the answers set each adapter's `Capabilities`.
 
 ```rust
 pub trait Program: Send + Sync { fn name(&self) -> ProgramName; fn can(&self) -> Capabilities; fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>;
@@ -722,18 +712,15 @@ pub enum ModelRefusal { Spent { window: WindowName, resets: Option<At> }, SpendL
 pub trait TurnEvents: Send + Sync { fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>; fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>>;
                                     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>>; }   // D5 fills it; switch lands between turns and answers once it has landed (after `Switched`) or was refused, so one asked mid-turn answers only after that turn ends, and whoever reads the events awaits it apart from them; stop interrupts the running turn and answers once the interrupt is sent, never waiting for the turn to end (the gate stops a turn from inside one of its calls)
 pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration }, Working, Compacting, Switched(Route), Stopped(Hand), Resumable(ResumeToken), ModelRefused(ModelRefusal) }   // a stall lasts until Working (its program spoke again) or Ended; Resumable: each time the program names its conversation, which D11 keeps for a revive (the latest counts); ModelRefused: each time the program reports one, which D11 hands D6
-pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>>; }   // close: Ok once the pane is gone, as is a pane already gone (closed, or never opened); Unavailable when the host cannot be reached, and the pane may still run, so D11's end keeps holding it for its next pass (CS-08)
-pub struct Attach { pub screen: BoxStream<'static, Bytes>, pub keys: Box<dyn Keys> }   // what the pane shows, until it closes, and the keys it takes
-pub trait Keys: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), PaneFault>>; fn resize(&mut self, size: Size) -> BoxFuture<'_, Result<(), PaneFault>>; }   pub struct Size { pub cols: u16, pub rows: u16 }
-pub mod contract { pub async fn program(p: &dyn Program, on: [Route; 2], w: &World); pub fn translation(p: &dyn Program, recording: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // program: on two routes the install under test has, in a folder it makes through `w.files`, a plan carrying a skill whose launch writes nothing into the working folder; terminal: its pane's program prints each size it is given, so a size that never reaches the pane fails, and closing a pane already gone must answer Ok
+pub mod contract { pub async fn program(p: &dyn Program, on: [Route; 2], w: &World); pub fn translation(p: &dyn Program, recording: &Recording); }   // program: on two routes the install under test has, in a folder it makes through `w.files`, a plan carrying a skill whose launch writes nothing into the working folder
 pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */
                  pub struct Tap; /* the processes a real-lane run hands its port (C3's Processes over the real ones): traffic() is each line a program started with pipes was sent and printed, in the order it passed */ }   // the run keeps the port's traffic from its Tap and its events; D5's manual lane fills each recording's transcript from its events, since no port may depend on D5
 ```
 
-- `crates/tend-programs, crates/tend-terminal` · depends on C2, C3
+- `crates/tend-programs` · depends on C2, C3
 - Owner: K1 · reviewed by K5
-- Adapters and fakes: `FakeProgram` (scripted events, records deliveries, writes the guidance it reads into its plan's launch folder at each launch, reaches tools only through the MCP server in its plan, runs its own commands only past the hook in its plan), `FakeTerminal`, `FakeTurnEvents`. The contract suite fails an adapter that offers tools any other way; for a program whose capabilities declare a blocking hook, it fails one that lets a command run without the hook's answer or runs one when the hook can't reach the gate; for one gated by its own asks, it checks that the launch carries the plan's hook; for one that declares neither, it checks that the launch carries no hook and the session reads as ungated. Event replay fixtures come only from `record::Recorder` in a real-lane run; a hand-edited fixture fails its checksum test.
-- Ports: `packages/tend/src/programs/*.ts`, `D/conversations/transport-client.ts`, `D/sessions/terminal-runtime.ts` · rows port-skills, fix-mcp (guidance through one seam), fix-carried (never change a program's setup), dec-gate-asks
+- Adapters and fakes: `FakeProgram` (scripted events, records deliveries, writes the guidance it reads into its plan's launch folder at each launch, reaches tools only through the MCP server in its plan, runs its own commands only past the hook in its plan), `FakeTurnEvents`. The contract suite fails an adapter that offers tools any other way; for a program whose capabilities declare a blocking hook, it fails one that lets a command run without the hook's answer or runs one when the hook can't reach the gate; for one gated by its own asks, it checks that the launch carries the plan's hook; for one that declares neither, it checks that the launch carries no hook and the session reads as ungated. Event replay fixtures come only from `record::Recorder` in a real-lane run; a hand-edited fixture fails its checksum test.
+- Ports: `packages/tend/src/programs/*.ts`, `D/conversations/transport-client.ts` · rows port-skills, fix-mcp (guidance through one seam), fix-carried (never change a program's setup), dec-gate-asks
 - Must keep: Each adapter's launch guidance names where that program's MCP client puts the helper's tools, read from the program's own setup, never hard-coded; Pi's code-mode tool is Brian's setup, not core (f146f7ca7, UPK-232).
 - Must keep: Every adapter's launch carries Tend's guidance where its model reads it (Pi through an appended system prompt file); `files.give` names its trigger: whenever you would point the person at a path on your machine, give the file instead (UPK-195).
 - Must keep: Recorded scenarios per program, shared by every program port: approval allow and deny, compaction, fork, resume, steer, stop mid-turn, subagent, question, auth failure, a tool list that changes mid-conversation. Each scenario keeps both directions of the program's traffic as recorded lanes; an accepted difference between programs is listed with its reason, and the recorder redacts on re-record.
@@ -816,7 +803,7 @@ The Rust daemon's finish line. One named Rust scenario per known-issues group th
 ```rust
 pub struct Scenario { pub name: &'static str, pub groups: &'static [KiGroup], pub needs: &'static [ModuleId], pub run: for<'d, 'h> fn(&'d mut Daemons<'h>) -> BoxFuture<'d, ()> }
 pub trait Harness: Sync { fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle>; }   // src/harness.rs calls R2's compose; the integrator writes that one file
-pub struct Fakes { pub machine: MachineId, pub program: Arc<FakeProgram>, pub pipe: FakePipe, pub repo: FakeRepo, pub terminal: FakeTerminal }   // what one daemon is composed on; daemons composed together share the pipe and the repository
+pub struct Fakes { pub machine: MachineId, pub program: Arc<FakeProgram>, pub pipe: FakePipe, pub repo: FakeRepo }   // what one daemon is composed on; daemons composed together share the pipe and the repository
 pub struct DaemonHandle(pub Box<dyn Any + Send>);   // whatever keeps a composed daemon running; dropping it stops that daemon
 pub struct Daemons<'h>; impl Daemons<'_> { pub fn one(h: &dyn Harness) -> Daemons<'_>; pub fn two(h: &dyn Harness) -> Daemons<'_>; pub fn client(&self, at: usize) -> Client;   // keeps the harness that composed it
                                    pub fn program(&self, at: usize) -> &FakeProgram; pub fn pipe(&self) -> &FakePipe; pub fn repo(&self) -> &FakeRepo; pub fn clock(&self) -> &ManualClock;   // every session daemon `at` launches runs on its one program, so no launch has to name its session
@@ -1099,19 +1086,6 @@ pub async fn run_updates(core: &UpdateCore, ui: UpdateUi) -> UpdateOutcome;
 - Ports: `native/tend-shell/src/updater.rs:77`, `update_hold.rs:152` · rows dec-updater
 - Manual lane checklist: On a real install: an update stages while an agent works and swaps only when idle; a refused signature leaves the running build; a build under the version floor refuses to start; the install handover keeps the daemon serving through the swap.
 
-#### A17 `terminal` · core · M · wave 3
-
-A dxterm terminal over `sessions.attach`, where a board draws the `Terminal` view. No press opens one.
-
-```rust
-#[component] pub fn Terminal(session: SessionId) -> Element;
-```
-
-- `tend-app/src/catalog/terminal.rs` · depends on N4, A10, A11 · old app slice 8
-- Owner: K3 · reviewed by K4, K7
-- Adapters and fakes: Fake attach stream from N4.
-- Ports: `renderer/platform/TerminalAttachmentPanel.tsx:154` · rows port-terminal
-
 #### A18 `comments` · core · M · wave 3
 
 Comments on page elements: pins, threads, resolve, drafts, the outbox, the Smart draw mark that rides on a comment, pins and marks that never cover each other.
@@ -1250,19 +1224,6 @@ pub struct UpdateCore; impl UpdateCore { pub async fn check(&self) -> Option<Rel
 - Must keep: A signature counts only for the release it names: the release tooling signs the version, floor, file name and digest in the signature's trusted comment, every one is read from there rather than the unsigned feed, and an update whose unpacked build's own version differs from the signed version is refused; no update installs a version at or below the one running.
 - Must not migrate: The TS app's feed and alpha numbers
 
-#### N4 `attach` · core · S · wave 1
-
-PTY attach for the `Terminal` view, client side: one write per frame, resize, detach.
-
-```rust
-pub async fn attach(socket: &SocketPath, session: &SessionId) -> Result<AttachStream, AttachFault>;
-```
-
-- `crates/tend-attach` · depends on C3
-- Owner: K4 · reviewed by K3
-- Adapters and fakes: Fake socket.
-- Ports: `native/tend-shell` PTY attach, spike 4 (`dioxus/spikes/terminal`) · rows port-terminal
-
 ### Adapters
 
 #### P1 `pi` · core · M · wave 1
@@ -1351,19 +1312,6 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: The gate skips only Tend's own tools, named as P2 names them: each launch draws a random server name from the world (`tend_` and at least 16 hex characters), hands it to `session/new`, and the plugin skips exactly that server's tools; every other tool, any other `tend`-named one included, is gated.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
-
-#### P5 `zellij` · core · M · wave 1
-
-The zellij adapter of `Terminal`.
-
-```rust
-pub fn terminal(w: World) -> impl Terminal;
-```
-
-- `adapters/zellij` · depends on C6
-- Owner: K5 · reviewed by K7
-- Adapters and fakes: Contract suite from C6.
-- Ports: `D/sessions/terminal-runtime.ts`, `terminal-attachments.ts:58` · rows port-terminal
 
 #### P6 `git` · core · S · wave 1
 
@@ -1631,7 +1579,7 @@ pub struct LinkCredential; impl LinkCredential { pub fn mint(w: &World) -> LinkC
 
 #### D11 `sessions` · core · L · wave 2
 
-Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden (`wear` moves a live session to another scarf, the person's `sessions.move`, which R2 hands on), which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session the daemon stops keeps `stopped_from`, the state it was stopped from, on its record (and its `SessionView`) until it moves again, and its revive (`Revived`) returns it there when that was resting or handed off. A session's record owns its worktree, process group, terminal pane, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, pane closed, fills and files dropped). A tool's or a rule's `Cx::end` reaches `end` as C5's `Verb::End`, which R2 hands on with its caller: the record keeps the hand that started the session beside its parent (a Tendy or Tend starts one with no parent), any other hand is refused `Denied`, and a session that has ended already is `Gone`. Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in, and the sweep ends a live session resting past the idle window (Home default 3 days), its work kept as `end` keeps it (1719dceef, 5321c149d); the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`. A start under a key (C5's `Verb::Start { once }`, from `Cx::start_once`) keeps the key, by the hand that made it, on the session's record in the spawn's commit: a start that hand makes again under the key answers that session, live or ended until its archive is swept, and starts none; one with another scarf or brief is refused `Invalid`; a start that spawned nothing leaves the key free. At each turn end it asks `decide` and hands a move back through `TurnEvents::switch`; `end` has D6 `forget` the session in the same pass. `checkout` checks a worktree out for a live session through D15 and holds it in its record in one call (an ended one is `Gone`), and every spawn checks out the repository R2's `Parts.repositories` names for its scarf in its garden (the scarf's `repository` setting), on a branch named for the session, ending a spawn whose worktree cannot be checked out, so every spawn path (R2's, D20's) works in its own worktree, and the record keeps the skills a spawn names (`SpawnSpec.skills`, `SessionView.skills`), so every launch of the session, a relaunch's among them, carries them and works in the worktree it holds. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup` (`ended` answers from its slim ended rows, by id or callsign), and keeps the brief each session was started with for C5's `Words`, which R2 composes with D5's person lines.
+Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden (`wear` moves a live session to another scarf, the person's `sessions.move`, which R2 hands on), which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session the daemon stops keeps `stopped_from`, the state it was stopped from, on its record (and its `SessionView`) until it moves again, and its revive (`Revived`) returns it there when that was resting or handed off. A session's record owns its worktree, process group, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, pane closed, fills and files dropped). A tool's or a rule's `Cx::end` reaches `end` as C5's `Verb::End`, which R2 hands on with its caller: the record keeps the hand that started the session beside its parent (a Tendy or Tend starts one with no parent), any other hand is refused `Denied`, and a session that has ended already is `Gone`. Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in, and the sweep ends a live session resting past the idle window (Home default 3 days), its work kept as `end` keeps it (1719dceef, 5321c149d); the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`. A start under a key (C5's `Verb::Start { once }`, from `Cx::start_once`) keeps the key, by the hand that made it, on the session's record in the spawn's commit: a start that hand makes again under the key answers that session, live or ended until its archive is swept, and starts none; one with another scarf or brief is refused `Invalid`; a start that spawned nothing leaves the key free. At each turn end it asks `decide` and hands a move back through `TurnEvents::switch`; `end` has D6 `forget` the session in the same pass. `checkout` checks a worktree out for a live session through D15 and holds it in its record in one call (an ended one is `Gone`), and every spawn checks out the repository R2's `Parts.repositories` names for its scarf in its garden (the scarf's `repository` setting), on a branch named for the session, ending a spawn whose worktree cannot be checked out, so every spawn path (R2's, D20's) works in its own worktree, and the record keeps the skills a spawn names (`SpawnSpec.skills`, `SessionView.skills`), so every launch of the session, a relaunch's among them, carries them and works in the worktree it holds. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup` (`ended` answers from its slim ended rows, by id or callsign), and keeps the brief each session was started with for C5's `Words`, which R2 composes with D5's person lines.
 
 ```rust
 pub struct Sessions; impl Sessions { pub fn spawn(&self, s: SpawnSpec) -> Result<SessionId, SpawnRefusal>; pub fn spawn_once(&self, s: SpawnSpec, once: &str) -> Result<Spawned, SpawnRefusal>; pub fn get(&self, id: &SessionRef) -> Option<SessionView>; pub fn host_of(&self, id: &SessionRef) -> Option<MachineId>;
@@ -1640,13 +1588,13 @@ pub struct Sessions; impl Sessions { pub fn spawn(&self, s: SpawnSpec) -> Result
                                      pub fn hold(&self, id: &SessionId, h: Holding) -> Result<(), AlreadyEnded>; pub async fn end(&self, id: &SessionId, why: EndReason) -> Ended;
                                      pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept; pub fn storage(&self) -> StorageLine; }
 impl From<Refused> for Refusal;   // the one C2 reading of a refusal, which R2 and D20 hand on: a refused transition (illegal, superseded, conflict) changed nothing and reads `Invalid`
-pub enum Holding { Worktree(Worktree), Group(GroupId), Pane(PaneId), Fill(RegionId, Fill), File(GivenFile) }   // Pane: the terminal pane the session's program runs in, under the host's server and outside any group it holds; end closes it through C6's Terminal, and keeps holding it while the host cannot be reached (CS-08)
+pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), File(GivenFile) }
 pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start under a key did: started this session, or answered the one its hand started under the key and started none
 ```
 
 - `crates/tend-sessions` · depends on D1, D15, D6, C2, C3, C6
 - Owner: K7 · reviewed by K3, K5, K6, K8, K10, K11, K12, K13
-- Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; `FakeTurnEvents` and `FakeTerminal` from C6; D6 with fake probes; fake processes; manual clock.
+- Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; `FakeTurnEvents` from C6; D6 with fake probes; fake processes; manual clock.
 - Ports: `D/sessions/session-host.ts` (incl. :3445), `D/state/callsign.ts:41`, `D/sessions/session-peers.ts`, `C:368,410,613,631,653`, `lib/finished-pr-archive.ts`, `lib/worker-retirement.ts`, `stations/upkeep/clones.ts`, Backlog `io.ts` · rows port-callsigns, port-rename, port-peers, port-session-verbs, dec-handed-off, rebuild-lifecycle, rebuild-archive-page
 - Must keep: A session's heading is always its callsign. The name its start gave it is kept on its record at identity revision 0, so a rename after it starts from 0 and a restart keeps it.
 - Must keep: The run records `home`, `left_from` and `pinned {ladder, by, at}` (80559029c, 30f8dc18c, UPK-203, UPK-218).
@@ -2569,9 +2517,9 @@ dioxus/
                       [workspace.dependencies] fixed in wave 0; a new third-party crate goes through the integrator
   crates/             Tend core
     tend-wire  tend-world  tend-sdk                      contracts (wave 0)
-    tend-programs  tend-terminal  tend-repo  tend-link   ports, fakes, contract suites (link also holds D10's actor)
+    tend-programs  tend-repo  tend-link   ports, fakes, contract suites (link also holds D10's actor)
     tend-view  tend-client  tend-app                     app
-    tend-supervise  tend-line  tend-update  tend-attach  Tauri-free native crates
+    tend-supervise  tend-line  tend-update  Tauri-free native crates
     tend-state  tend-serve  tend-runtime  tend-registry  tend-turns  tend-models
     tend-diagnostics  tend-worktrees  tend-sessions  tend-settings
     tend-templates  tend-machines  tend-phone  tend-admission  tend-gardens
@@ -2579,7 +2527,7 @@ dioxus/
     tend-files  tend-isolate  tend-workflows  tend-comments  tend-handover
     tend-boot                                            daemon modules
     tend-daemon  tend-helper                             binaries (R2 is tend-daemon; the helper ships inside the app bundle)
-  adapters/           pi  claude-code  codex  opencode  zellij  git  ssh-iap
+  adapters/           pi  claude-code  codex  opencode  git  ssh-iap
   tools/              hours  github  pr  unblock  plan  tickets  databases  tunnels
                       safety-rules  verdicts  push  overseer
   scarves/            plan  github  lander  builder  reviewer  scout  spec-writer
@@ -2605,7 +2553,7 @@ dioxus/
 ## Composition roots
 
 - **R1 app root** (`tend-app/src/main.rs, desktop.rs, desktop/live.rs, mobile/main.rs`). Builds `World::real()` and the Rust app's `Install` (`dev.tend`), the client (local socket through N1 on desktop, the sealed line on the phone), and mounts the first window of A4's saved layout (`Window`, each pane the one `Route`) under the root contexts C8's card names. The desktop's adapters are `desktop/live.rs`'s, every one through one `Link` to the client N1's `connect` holds (refused in words while none): the board's `Data` is the stream's sessions (each one's state from `sessions.state`, else the stream's status, and its drawings from `boards.drawn`) with `gardens.list`, `scarves.list`, `tendies.list` and `asks.list`, read every second, a read the daemon refuses leaving its part empty and its words over the board; the templates are `templates.list`'s, read once; a conversation's rows are `sessions.transcript`'s and its composer sends, steers and stops through `sessions.prompt` and `sessions.recall`; the top bar's New agent is `sessions.spawn`, wearing the scarf picked, or `sessions.spawnOn` on the linked machine picked from `machines.links`; the header's End is `sessions.delete`, Rest, Revive and Restart `sessions.rest` and `sessions.revive`; an answer and its Undo are `asks.answer` and `asks.undo`; the desk lists and reads through `sessions.files.list` and `sessions.files.read` and shows each reveal `sessions.revealed` names; Settings reads `settings.list` (secrets apart), `machines.links` and `sessions.storage`, and writes `<owner>.<name>` through `stations.configure`. `shortcut:` an agent wears its program's name and reads as gated, since the stream names neither; a session resting since before the daemon started reads no rows until words wake it; Models, Accounts, Appearance, Updates, the palette's filters and reports, a drawn press and logs have no served procedure yet. The only place that picks fixture or daemon.
-- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts and ends, D27's asks, D26's mail, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets (a session the person spawns wears the scarf its station names, and `sessions.move` is D11's `wear`, its notice held by D5 for the next real turn, and a resting program whose `tools_list_changed` is false launching again on its conversation), the `Words` it composes from D11's briefs and D5's person lines for D3, D4 as the `ScarfBook`, D32's `Phases` (every procedure waits until the revive serves what was composed over the writer; its relaunch is R2's launch from D11's record, in the launch folder the record names, which the person's `sessions.revive` also runs, after `sessions.rest` ends a session's program, and the person's `sessions.prompt` to a session resting here, which revives it once however many words arrive while it launches and then delivers them through D5 in the order they came, after the words it held when it was rested; a rested session stays on the board, not alive, its rows read from its last conversation's pages) and the `Parts` D32 makes of them for D34 (a compose on an install another Rust daemon serves takes over from it through D34's `take_over`, keeping the app's credential, else boots; the running daemon lets go of the state writer when a newcomer asks and when it is dropped, and logs the work it found cut off as one warning), D7 on the build's commits, which R2's build script reads from the checkout, with its executor watch spawned at release, D34's update holds for D2's `update_hold`, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. `sessions.openAsks` lists D27's `open` under each host and asking session, `sessions.answerAsk` answers through D27's `answer`, held for its Undo, on the machine whose open asks hold the ask, over that machine's link when it is another, and `asks.undo` takes it back through D27's `undo`, as the person, here or on the first linked machine that raised it. Every mail D26 refuses is logged in D7's groups (`mail.send`, under the address it names), which `logs.groups` serves, and the person's `sessions.delete` is D11's `end`. D26 reads a roster joined from D11's and each linked machine's own sessions (`sessions.roster`, read again whenever that machine's board moves, `host` that machine); the far end serves `mail.collect`, and R2 runs D26's courier for the daemon's life; the person's `sessions.transcript`, `sessions.prompt` and `sessions.recall` for a session another machine hosts run on that machine over its link. D13 holds every declared setting over the writer (its declarations checked before the boot), and `stations.configure` writes Home's choice of each named setting of the station's scarf (`repository` is `<scarf>.repository`); R2 hands D11 that setting as its `Parts.repositories`, so every spawn checks out the remote it names in D11's spawn, and a launch works in the worktree the record holds. The person's app reads Home's settings (`settings.list`, each with whether it is chosen), the links (`machines.links`), this machine's storage line (`sessions.storage`), D14's templates, D20's gardens (Home shares every compiled scarf), the scarves compiled in, D24's code Tendies (`tendies.start`, `tendies.press` and `tendies.stop` reach D24, whose loop R2 spawns; a Tendy's ask and withdrawal reach D24's `asked` and `withdrawn`, and D27's answers to a Tendy its `answered`), a session's state and landing, D21's fills, presence and filters (`boards.saveFilter`, `boards.filter`), D27's open asks and an answer (`asks.list`, `asks.answer`), D28's refusals, a session's desk through D29 (`sessions.files.list`, `sessions.files.read`, `files.write`; a session's own `sessions.reveal`, whose latest the person's `sessions.revealed` reads), sets this machine's memory floor (`memory.configure`), and holds the daemon for an update (D2's `update_hold`, over D11's roster). A session's draw is D21's `fill` on its own board, its `files.give` D29's `give`, `sessions.holdings` counts the fills and given files its record still holds, and `sessions.show` refuses an ended session `Gone`. D33 runs a session's workflow (`workflows.run`, its own) in D30's isolate, wearing its scarf through D3's `wear`, each pass one listed run of D3's (`Runtime::run`), and `workflows.view` draws it; `runs.list` and `runs.cancel` serve D3's runs, so one cancel ends every kind of hook; `tendies.start` for another machine is forwarded over its link as one listed run, which D10's `Cancel` ends there too; a `Verb::HandOff` launches the holder D20 starts or revives (the work's brief its first words) and mails the one it reaches; D6's setup is every composed program on its own sign-in, and one ladder, `agents`, serving every scarf an agent wears, whose rungs are Home's `models.agents` setting (declared by R2, shown in Settings, Claude Code on its own sign-in until Home names another), read at compose, plus every account home added in Settings › Accounts (D6's `SignIns` over each program's C6 `home()`, homes in the install's `accounts/<program>/<name>`), so a rung naming one is walked once it is added (`accounts.list`, `accounts.add`, `accounts.remove`, `accounts.schedule`, `accounts.signIn.begin|complete|status`, this machine's only); a session launches the program its route names; C5's `Verb::Start { once }` reaches D11's `spawn_once`, so a start made again under its key answers the first session and launches nothing; a code Tendy's start another machine forwards runs only for the person. A program's own call reaches `permissions.judge` from its hook: the port of the program the calling session runs reads it (C6's `own_call`), and D28 judges it as that session, in the folder it was launched in (the hook's own when inside it); the binary's judging scarf is the Safety gate (S17, `tracer::safety`) in place of the tracer's allow-all, which C9's harness keeps, and D3 reads D13's settings, so S17 finds Home's `safety.rulesFile`. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Declares Home's automations switch (`automations.run`, `off · on`, D3's declaration), writes it down as off the first time an install composes without the person's choice (and likewise writes T11's `STARTER` to `safety/rules.json` in the install's data folder, leaving any file already there, and names it as Home's `safety.rulesFile`), and resolves it once into the value D3's runtime and D23's monitors read; `stations.configure` of `automations` hands the new value on and, once on, lets go of what D3 held (Brian, 2026-11-02: automations stay off on the Rust daemon until the TS one is retired). Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
+- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts and ends, D27's asks, D26's mail, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets (a session the person spawns wears the scarf its station names, and `sessions.move` is D11's `wear`, its notice held by D5 for the next real turn, and a resting program whose `tools_list_changed` is false launching again on its conversation), the `Words` it composes from D11's briefs and D5's person lines for D3, D4 as the `ScarfBook`, D32's `Phases` (every procedure waits until the revive serves what was composed over the writer; its relaunch is R2's launch from D11's record, in the launch folder the record names, which the person's `sessions.revive` also runs, after `sessions.rest` ends a session's program, and the person's `sessions.prompt` to a session resting here, which revives it once however many words arrive while it launches and then delivers them through D5 in the order they came, after the words it held when it was rested; a rested session stays on the board, not alive, its rows read from its last conversation's pages) and the `Parts` D32 makes of them for D34 (a compose on an install another Rust daemon serves takes over from it through D34's `take_over`, keeping the app's credential, else boots; the running daemon lets go of the state writer when a newcomer asks and when it is dropped, and logs the work it found cut off as one warning), D7 on the build's commits, which R2's build script reads from the checkout, with its executor watch spawned at release, D34's update holds for D2's `update_hold`, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. `sessions.openAsks` lists D27's `open` under each host and asking session, `sessions.answerAsk` answers through D27's `answer`, held for its Undo, on the machine whose open asks hold the ask, over that machine's link when it is another, and `asks.undo` takes it back through D27's `undo`, as the person, here or on the first linked machine that raised it. Every mail D26 refuses is logged in D7's groups (`mail.send`, under the address it names), which `logs.groups` serves, and the person's `sessions.delete` is D11's `end`. D26 reads a roster joined from D11's and each linked machine's own sessions (`sessions.roster`, read again whenever that machine's board moves, `host` that machine); the far end serves `mail.collect`, and R2 runs D26's courier for the daemon's life; the person's `sessions.transcript`, `sessions.prompt` and `sessions.recall` for a session another machine hosts run on that machine over its link. D13 holds every declared setting over the writer (its declarations checked before the boot), and `stations.configure` writes Home's choice of each named setting of the station's scarf (`repository` is `<scarf>.repository`); R2 hands D11 that setting as its `Parts.repositories`, so every spawn checks out the remote it names in D11's spawn, and a launch works in the worktree the record holds. The person's app reads Home's settings (`settings.list`, each with whether it is chosen), the links (`machines.links`), this machine's storage line (`sessions.storage`), D14's templates, D20's gardens (Home shares every compiled scarf), the scarves compiled in, D24's code Tendies (`tendies.start`, `tendies.press` and `tendies.stop` reach D24, whose loop R2 spawns; a Tendy's ask and withdrawal reach D24's `asked` and `withdrawn`, and D27's answers to a Tendy its `answered`), a session's state and landing, D21's fills, presence and filters (`boards.saveFilter`, `boards.filter`), D27's open asks and an answer (`asks.list`, `asks.answer`), D28's refusals, a session's desk through D29 (`sessions.files.list`, `sessions.files.read`, `files.write`; a session's own `sessions.reveal`, whose latest the person's `sessions.revealed` reads), sets this machine's memory floor (`memory.configure`), and holds the daemon for an update (D2's `update_hold`, over D11's roster). A session's draw is D21's `fill` on its own board, its `files.give` D29's `give`, `sessions.holdings` counts the fills and given files its record still holds, and `sessions.show` refuses an ended session `Gone`. D33 runs a session's workflow (`workflows.run`, its own) in D30's isolate, wearing its scarf through D3's `wear`, each pass one listed run of D3's (`Runtime::run`), and `workflows.view` draws it; `runs.list` and `runs.cancel` serve D3's runs, so one cancel ends every kind of hook; `tendies.start` for another machine is forwarded over its link as one listed run, which D10's `Cancel` ends there too; a `Verb::HandOff` launches the holder D20 starts or revives (the work's brief its first words) and mails the one it reaches; D6's setup is every composed program on its own sign-in, and one ladder, `agents`, serving every scarf an agent wears, whose rungs are Home's `models.agents` setting (declared by R2, shown in Settings, Claude Code on its own sign-in until Home names another), read at compose, plus every account home added in Settings › Accounts (D6's `SignIns` over each program's C6 `home()`, homes in the install's `accounts/<program>/<name>`), so a rung naming one is walked once it is added (`accounts.list`, `accounts.add`, `accounts.remove`, `accounts.schedule`, `accounts.signIn.begin|complete|status`, this machine's only); a session launches the program its route names; C5's `Verb::Start { once }` reaches D11's `spawn_once`, so a start made again under its key answers the first session and launches nothing; a code Tendy's start another machine forwards runs only for the person. A program's own call reaches `permissions.judge` from its hook: the port of the program the calling session runs reads it (C6's `own_call`), and D28 judges it as that session, in the folder it was launched in (the hook's own when inside it); the binary's judging scarf is the Safety gate (S17, `tracer::safety`) in place of the tracer's allow-all, which C9's harness keeps, and D3 reads D13's settings, so S17 finds Home's `safety.rulesFile`. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Declares Home's automations switch (`automations.run`, `off · on`, D3's declaration), writes it down as off the first time an install composes without the person's choice (and likewise writes T11's `STARTER` to `safety/rules.json` in the install's data folder, leaving any file already there, and names it as Home's `safety.rulesFile`), and resolves it once into the value D3's runtime and D23's monitors read; `stations.configure` of `automations` hands the new value on and, once on, lets go of what D3 held (Brian, 2026-11-02: automations stay off on the Rust daemon until the TS one is retired). Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
 
 Production code never defaults to a real adapter; tests build the same modules with fakes. The helper (D8) is its own small root over `tend-client`. It ships inside the app bundle, is never on PATH, and every program launches it by absolute path, as its stdio MCP server and as its one hook.
 
@@ -2721,7 +2669,6 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 | 5 | Asks | A9 `asks` |
 | 6 | Chat region and Agent header | A10 `transcript`, A11 `composer`, A12 `agent-header` |
 | 7 | Code Tendy template | A12 `agent-header` |
-| 8 | Terminal view (Take over dropped) | N4 `attach`, A17 `terminal` |
 | 9 | Desk region | A13 `desk` |
 | 10 | Drawn regions (rebuilt: pages and comments) | A14 `pages`, A18 `comments` |
 | 11 | ⌘K and keys | A19 `palette` |

@@ -91,6 +91,17 @@ pub(crate) fn gardens_pick_their_own(doc: &mut Doc) {
     });
 }
 
+/// A session's holdings lose the terminal pane: there is no Shell (Brian, 2026-11-03), so nothing
+/// opens one or closes one, and a record that still named one would not read.
+pub(crate) fn sessions_hold_no_pane(doc: &mut Doc) {
+    for records in ["sessions/live", "sessions/archive"] {
+        edit(doc, records, |record| {
+            let Some(holdings) = record.get_mut("holdings").and_then(Value::as_array_mut) else { return };
+            holdings.retain(|held| held.get("pane").is_none());
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -190,6 +201,17 @@ mod tests {
         assert_eq!(read(&doc, "gardens/quiet")["garden"]["scarves"], json!(["coder"]), "it relied on nothing of Home's, so it keeps none");
         assert_eq!(read(&doc, "gardens/broken"), json!("not a garden"), "a part that is no garden is its owner's to refuse");
         assert_eq!(read(&doc, "garden-suggestions/ops")["new"]["scarves"], json!(["coder", "tender"]));
+    }
+
+    #[tokio::test]
+    async fn a_session_kept_holding_a_pane_climbs_to_hold_everything_else_it_held() {
+        let held = || json!({ "holdings": [{ "pane": "p-1" }, { "group": "4242@1793044763" }] });
+        let (doc, _, _temp) =
+            climbed(&[("sessions/live/s-1", held()), ("sessions/archive/s-2", held()), ("sessions/live/broken", json!("not a record"))]).await;
+
+        assert_eq!(read(&doc, "sessions/live/s-1")["holdings"], json!([{ "group": "4242@1793044763" }]));
+        assert_eq!(read(&doc, "sessions/archive/s-2")["holdings"], json!([{ "group": "4242@1793044763" }]));
+        assert_eq!(read(&doc, "sessions/live/broken"), json!("not a record"), "a part that is no record is its owner's to refuse");
     }
 
     #[tokio::test]

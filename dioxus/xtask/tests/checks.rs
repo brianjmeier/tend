@@ -133,7 +133,7 @@ fn an_adapter_is_reached_only_from_the_daemon_root_and_depends_only_on_port_crat
         ("crates/tend-world/Cargo.toml", package("tend-world", "")),
         ("crates/tend-wire/Cargo.toml", package("tend-wire", "")),
         ("adapters/git/Cargo.toml", package("git", "tend-repo = { path = \"../../crates/tend-repo\" }\ntend-world = { path = \"../../crates/tend-world\" }")),
-        ("adapters/zellij/Cargo.toml", package("zellij", "tend-wire = { path = \"../../crates/tend-wire\" }")),
+        ("adapters/pi/Cargo.toml", package("pi", "tend-wire = { path = \"../../crates/tend-wire\" }")),
         ("crates/tend-daemon/Cargo.toml", package("tend-daemon", to_git)),
         ("crates/tend-app/Cargo.toml", package("tend-app", to_git)),
         ("crates/tend-sessions/Cargo.toml", package("tend-sessions", to_git)),
@@ -143,7 +143,7 @@ fn an_adapter_is_reached_only_from_the_daemon_root_and_depends_only_on_port_crat
         vec![
             format!("crates/tend-app depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
             format!("crates/tend-sessions depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
-            "adapters/zellij depends on crates/tend-wire: an adapter depends only on its port crate and tend-world".to_owned(),
+            "adapters/pi depends on crates/tend-wire: an adapter depends only on its port crate and tend-world".to_owned(),
         ]
     );
 }
@@ -156,12 +156,12 @@ fn a_core_crates_tests_may_run_on_the_adapter_of_a_port_it_uses_and_nothing_else
     let found = boundaries_of(&[
         ("Cargo.toml", root),
         ("crates/tend-repo/Cargo.toml", package("tend-repo", "")),
-        ("crates/tend-terminal/Cargo.toml", package("tend-terminal", "")),
+        ("crates/tend-programs/Cargo.toml", package("tend-programs", "")),
         ("adapters/git/Cargo.toml", package("git", "tend-repo = { path = \"../../crates/tend-repo\" }")),
-        ("adapters/zellij/Cargo.toml", package("zellij", "tend-terminal = { path = \"../../crates/tend-terminal\" }")),
+        ("adapters/pi/Cargo.toml", package("pi", "tend-programs = { path = \"../../crates/tend-programs\" }")),
         ("crates/tend-worktrees/Cargo.toml", package("tend-worktrees", &tests_on(repo, git))),
         ("crates/tend-sessions/Cargo.toml", package("tend-sessions", &format!("{repo}\n{git}"))),
-        ("crates/tend-mail/Cargo.toml", package("tend-mail", &tests_on(repo, "zellij = { path = \"../../adapters/zellij\" }"))),
+        ("crates/tend-mail/Cargo.toml", package("tend-mail", &tests_on(repo, "pi = { path = \"../../adapters/pi\" }"))),
         ("crates/tend-files/Cargo.toml", package("tend-files", &tests_on("", &format!("{repo}\n{git}")))),
         ("tests/acceptance/Cargo.toml", package("acceptance", &tests_on("tend-repo = { path = \"../../crates/tend-repo\" }", git))),
     ]);
@@ -169,7 +169,7 @@ fn a_core_crates_tests_may_run_on_the_adapter_of_a_port_it_uses_and_nothing_else
         found,
         [
             format!("crates/tend-files depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
-            format!("crates/tend-mail depends on adapters/zellij: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
+            format!("crates/tend-mail depends on adapters/pi: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
             format!("crates/tend-sessions depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
             format!("tests/acceptance depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
         ]

@@ -140,7 +140,7 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
   with a Dioxus web build; Brian ruled it out (2026-10-27): the rewrite is already
   whole, so avoiding a shell rewrite is no reason. UI code runs native, no wasm in
   the app. The Tauri-free half of `native/tend-shell` (daemon supervision, uds
-  bridge, PTY attach, seal, connection, updater core) becomes plain crates; the
+  bridge, seal, connection, updater core) becomes plain crates; the
   Tauri glue (updater signing/swap, barcode scanner, deep links, pairing,
   notifications, window-state, single-instance) is rewritten on Dioxus/wry/tao.
   The same UI crate also builds for web, only to drive component tests in
@@ -149,7 +149,7 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
   engine for agent `html` pages; the phone carries Tendy, boards and backlog, so
   one renderer for both wins. Taken from GPUI's side: a shared accessibility test
   suite for our components (module A3 owns it: axe in the WebKit lane over every
-  catalog entry), and `alacritty_terminal` as dxterm's fallback.
+  catalog entry).
 - **Toolchain from mise only**: the root `mise.toml` pins Rust with
   `wasm32-unknown-unknown`, `dx` 0.7.10, `wasm-bindgen` and the rest; `mise exec --` runs a
   command with them. Mise itself is the one Homebrew install (Brian, 2026-10-29).
@@ -170,7 +170,7 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
 |---|---|---|
 | Mermaid 12 | **merman** 0.9.2, port now | Targets Mermaid 12 parity on upstream fixtures, Zed uses it. Without its EPL-2.0 ELK feature (spike 5). |
 | Markdown preview | **comrak** or pulldown-cmark, port now | Pure render to HTML. |
-| xterm.js | **dxterm** spike, port later | Dioxus 0.7 `TerminalView` (rio-vt parser) is the right shape but one day old; vt100 + own renderer is the fallback. |
+| xterm.js | Dropped | No terminal: no Take over and no Shell (Brian, 2026-11-03). |
 | CodeMirror 6 | keep for now | dioxus-code-editor is a thin textarea (no virtualisation, undo, search). Revisit with ropey + arborium. |
 
 ## Phases

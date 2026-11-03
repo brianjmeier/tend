@@ -24,7 +24,6 @@ tend-repo.workspace = true
 tend-sdk.workspace = true
 tend-sessions.workspace = true
 tend-templates.workspace = true
-tend-terminal.workspace = true
 tend-turns.workspace = true
 tend-worktrees.workspace = true
 tokio.workspace = true

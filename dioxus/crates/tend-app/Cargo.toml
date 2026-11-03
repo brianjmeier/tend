@@ -9,15 +9,14 @@ workspace = true
 
 [features]
 default = []
-desktop = ["dioxus/desktop", "dxterm/desktop", "tend-world/real"]
-web = ["dioxus/web", "dioxus-primitives/web", "dxterm/web"]
+desktop = ["dioxus/desktop", "tend-world/real"]
+web = ["dioxus/web", "dioxus-primitives/web"]
 
 [dependencies]
 comrak.workspace = true
 merman.workspace = true
 dioxus.workspace = true
 dioxus-primitives.workspace = true
-dxterm.workspace = true
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true

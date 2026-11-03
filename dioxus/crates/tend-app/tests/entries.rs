@@ -205,7 +205,6 @@ fn arm(view: &View) -> &'static str {
         View::Progress(_) => "progress",
         View::Board(_) => "board",
         View::Conversation(_) => "conversation",
-        View::Terminal(_) => "terminal",
         View::Desk(_) => "desk",
         View::Setting(_) => "setting",
         View::Press(_) => "press",
@@ -216,7 +215,7 @@ fn arm(view: &View) -> &'static str {
     }
 }
 
-const ARMS: [&str; 23] = [
+const ARMS: [&str; 22] = [
     "word",
     "stack",
     "row",
@@ -232,7 +231,6 @@ const ARMS: [&str; 23] = [
     "progress",
     "board",
     "conversation",
-    "terminal",
     "desk",
     "setting",
     "press",

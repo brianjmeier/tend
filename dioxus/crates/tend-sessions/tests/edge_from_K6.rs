@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! K6's edges into D11, written from the cards: what D11 reads from D5's `TurnEvents` and what it
 //! answers D26 (mail), D27 (asks) and D23 (monitors) through C5's `SessionLookup` and `Words`.
-//! D1 on in-memory files, D15 on `FakeRepo`, D6 with no catalog, C6's `FakeTerminal`, manual clock.
+//! D1 on in-memory files, D15 on `FakeRepo`, D6 with no catalog, manual clock.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,6 @@ use tend_repo::{FakeRepo, Remote};
 use tend_sdk::{Brief, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Ended, Parts, Sessions, SpawnSpec, Window};
 use tend_state::Writer;
-use tend_terminal::FakeTerminal;
 use tend_wire::next::{GardenId, Hand, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{At, BoxFuture, Clock, FakeWorld, MachineId, World};
@@ -123,7 +122,6 @@ struct Bench {
     world: World,
     worktrees: Arc<Worktrees>,
     models: Arc<Models>,
-    terminal: FakeTerminal,
     events: Arc<FakeTurnEvents>,
     turns: Arc<dyn TurnEvents>,
     sessions: Arc<Sessions>,
@@ -152,16 +150,14 @@ impl Bench {
         let credentials = [first(), second()].iter().map(|on| CredentialSetup { account: Account::of(on), resets: Vec::new() }).collect();
         let setup = Setup { credentials, ladders: vec![main], fences: BTreeMap::new() };
         let models = Arc::new(Models::open(world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
-        let terminal = FakeTerminal::default();
-        let (sessions, follower) = Bench::sessions(&world, &worktrees, &models, &terminal, &turns).await;
-        Bench { fake, world, worktrees, models, terminal, events, turns, sessions, follower }
+        let (sessions, follower) = Bench::sessions(&world, &worktrees, &models, &turns).await;
+        Bench { fake, world, worktrees, models, events, turns, sessions, follower }
     }
 
     async fn sessions(
         world: &World,
         worktrees: &Arc<Worktrees>,
         models: &Arc<Models>,
-        terminal: &FakeTerminal,
         turns: &Arc<dyn TurnEvents>,
     ) -> (Arc<Sessions>, tokio::task::JoinHandle<()>) {
         let (writer, _) = Writer::open(Path::new("/data/state"), world).await.unwrap();
@@ -171,7 +167,6 @@ impl Bench {
             machine: mac(),
             worktrees: worktrees.clone(),
             models: models.clone(),
-            terminal: Arc::new(terminal.clone()),
             turns: turns.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
             never_idle: Default::default(),
@@ -185,12 +180,12 @@ impl Bench {
 
     /// The daemon again on the same files, as after a restart.
     async fn restart(self) -> Bench {
-        let Bench { fake, world, worktrees, models, terminal, events, turns, sessions, follower } = self;
+        let Bench { fake, world, worktrees, models, events, turns, sessions, follower } = self;
         follower.abort();
         let _ = follower.await;
         drop(sessions);
-        let (sessions, follower) = Bench::sessions(&world, &worktrees, &models, &terminal, &turns).await;
-        Bench { fake, world, worktrees, models, terminal, events, turns, sessions, follower }
+        let (sessions, follower) = Bench::sessions(&world, &worktrees, &models, &turns).await;
+        Bench { fake, world, worktrees, models, events, turns, sessions, follower }
     }
 
     async fn spawn(&self, spec: SpawnSpec) -> SessionId {

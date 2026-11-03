@@ -25,8 +25,6 @@ comrak = { version = "0.59", default-features = false }
 criterion = "0.7"
 dioxus = { version = "=0.7.10" }
 dioxus-primitives = { git = "https://github.com/DioxusLabs/dioxus-components", rev = "9a758255ea26e2b20c8cecf4c1c946feb9e71da7", default-features = false }
-dxterm = { git = "https://github.com/theduke/dxutil", rev = "b38310b661c1d45ff058590f49eedbfbfd7e6397" }
-dxterm_core = { git = "https://github.com/theduke/dxutil", rev = "b38310b661c1d45ff058590f49eedbfbfd7e6397" }
 flate2 = "1"
 futures = "0.3"
 getrandom = "0.4"
@@ -43,7 +41,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 quircs = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 rquickjs = "0.14"
-rustix = { version = "1", features = ["process", "pty", "termios"] }
+rustix = { version = "1", features = ["process"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 # The features merman turns on, so the daemon built alone orders and reads JSON as the workspace's tests do.
@@ -62,7 +60,6 @@ toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 uuid = { version = "1", features = ["v4"] }
-vt100 = "0.15"
 walkdir = "2"
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "0.4"
@@ -121,14 +118,12 @@ tend-state = { path = "crates/tend-state" }
 tend-supervise = { path = "crates/tend-supervise" }
 tend-templates = { path = "crates/tend-templates" }
 tend-tendies = { path = "crates/tend-tendies" }
-tend-terminal = { path = "crates/tend-terminal" }
 tend-turns = { path = "crates/tend-turns" }
 tend-update = { path = "crates/tend-update" }
 tend-view = { path = "crates/tend-view" }
 tend-wire = { path = "crates/tend-wire" }
 tend-workflows = { path = "crates/tend-workflows" }
 tend-worktrees = { path = "crates/tend-worktrees" }
-tend-zellij = { path = "adapters/zellij" }
 tend-claude-code = { path = "adapters/claude-code" }
 tend-codex = { path = "adapters/codex" }
 tend-opencode = { path = "adapters/opencode" }

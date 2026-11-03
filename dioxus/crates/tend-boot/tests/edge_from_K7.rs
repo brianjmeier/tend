@@ -2,7 +2,7 @@
 //! K7's edges into D32, written from the cards and the two owners' notes: what a boot does to the
 //! sessions D11 holds. The old daemon leaves sessions in every state on the state files; the
 //! newcomer's `Booted`, driven as D34's `Parts`, revives them over the real D11 and D5. D1 on
-//! in-memory files, D15 on `FakeRepo`, C6's `FakeTerminal`, a manual clock.
+//! in-memory files, D15 on `FakeRepo`, a manual clock.
 
 mod support;
 
@@ -25,7 +25,6 @@ use tend_repo::{FakeRepo, Remote};
 use tend_sdk::{Brief, SessionRef};
 use tend_sessions::{EndReason, Event, Parts, SessionState, SessionView, Sessions, SpawnSpec};
 use tend_state::Writer;
-use tend_terminal::FakeTerminal;
 use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{GardenId, Hand, RoleName, ScarfId, SessionId};
 use tend_worktrees::{Root, Worktrees};
@@ -88,7 +87,6 @@ struct Machine {
     world: World,
     worktrees: Arc<Worktrees>,
     models: Arc<Models>,
-    terminal: FakeTerminal,
     _fake: FakeWorld,
 }
 
@@ -109,7 +107,7 @@ impl Machine {
         let setup =
             Setup { credentials: vec![CredentialSetup { account: Account::of(&route()), resets: Vec::new() }], ladders: vec![main], fences: BTreeMap::new() };
         let models = Arc::new(Models::open(world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
-        Machine { world, worktrees, models, terminal: FakeTerminal::default(), _fake: fake }
+        Machine { world, worktrees, models, _fake: fake }
     }
 
     fn sessions(&self, writer: Arc<Writer>, turns: Arc<dyn TurnEvents>) -> Arc<Sessions> {
@@ -119,7 +117,6 @@ impl Machine {
             machine: mac(),
             worktrees: self.worktrees.clone(),
             models: self.models.clone(),
-            terminal: Arc::new(self.terminal.clone()),
             turns,
             launches: std::path::PathBuf::from("/data/launches"),
             never_idle: Default::default(),

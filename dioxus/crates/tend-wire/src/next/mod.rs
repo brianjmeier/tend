@@ -45,7 +45,7 @@ pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{
     AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Fill, Grid, GridColumn, GridRow, Heading, List, Note, Opens, Page, PageBody, Press,
-    PressGlyph, Progress, Prose, Row, Setting, Stack, Subject, Terminal, TimeLeft, Tone, View, Word,
+    PressGlyph, Progress, Prose, Row, Setting, Stack, Subject, TimeLeft, Tone, View, Word,
 };
 
 /// A wall-clock moment on the wire: RFC 3339 in UTC.

@@ -13,7 +13,6 @@ use tend_daemon::{Daemon, compose, tracer};
 use tend_link::{FakePipe, Link, LinkCredential, Pipe, Request, Revision};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
-use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::{
     ConversationGlanceStatus, NoInput, SessionsAbortInput, SessionsFilesListInput, SessionsPromptInput as PromptInput,
     SessionsPromptInputDelivery as PromptDelivery, SessionsSpawnInput, SessionsSpawnInputConversation, SessionsTranscriptInput as TranscriptInput,
@@ -52,8 +51,7 @@ async fn reached_on(fake: FakeWorld) -> Reached {
 
 fn parts(fake: &FakeWorld, machine: MachineId, far: tend_daemon::TakeLanes) -> tend_daemon::Parts {
     let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
-    tracer::parts("test", machine, vec![Arc::new(program)], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()), far)
-        .unwrap()
+    tracer::parts("test", machine, vec![Arc::new(program)], PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap()
 }
 
 fn spawn(name: &str) -> Value {

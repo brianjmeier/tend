@@ -30,7 +30,7 @@ type Rung = fn(&mut Doc);
 
 /// Rung `n` takes schema `n + 1` to `n + 2`. Every change of shape is a rung here; nothing else
 /// rewrites a stored document.
-const LADDER: &[Rung] = &[ladder::gardens_say_their_end, ladder::tendies_name_their_garden, ladder::gardens_pick_their_own];
+const LADDER: &[Rung] = &[ladder::gardens_say_their_end, ladder::tendies_name_their_garden, ladder::gardens_pick_their_own, ladder::sessions_hold_no_pane];
 
 /// The schema this build writes.
 pub const SCHEMA: u32 = schema_of(LADDER);

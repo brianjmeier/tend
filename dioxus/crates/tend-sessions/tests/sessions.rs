@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! D11 on D1 over in-memory files, D15 on `FakeRepo`, D6 with no catalog, C6's `FakeTurnEvents`
-//! and `FakeTerminal`, fake processes and a manual clock.
+//! D11 on D1 over in-memory files, D15 on `FakeRepo`, D6 with no catalog, C6's `FakeTurnEvents`,
+//! fake processes and a manual clock.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -20,7 +20,6 @@ use tend_sessions::{
     lifecycle,
 };
 use tend_state::{Change, Doc, Key, Writer};
-use tend_terminal::{FakeTerminal, PaneFault, PaneSpec, Terminal};
 use tend_wire::next::{Fill, GardenId, Hand, Prose, RefusalKind, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
 use tend_worktrees::{CheckoutSpec, Root, Worktrees};
 use tend_world::{At, BoxFuture, Bytes, Clock, Command, FakeWorld, FileKind, Files, Lock, LockFault, MachineId, MemFiles, Script, World};
@@ -160,7 +159,6 @@ struct Bench {
     counting: Arc<Counting>,
     repo: FakeRepo,
     worktrees: Arc<Worktrees>,
-    terminal: FakeTerminal,
     turns: Arc<FakeTurnEvents>,
     models: Arc<Models>,
     sessions: Arc<Sessions>,
@@ -190,16 +188,15 @@ impl Bench {
         let credentials = [first(), second()].iter().map(|on| CredentialSetup { account: Account::of(on), resets: Vec::new() }).collect();
         let setup = Setup { credentials, ladders: vec![main], fences: BTreeMap::new() };
         let models = Arc::new(Models::open(world.clone(), PathBuf::from("/data/models.json"), setup, Arc::new(NoCatalog)).await.unwrap());
-        let (terminal, turns) = (FakeTerminal::default(), Arc::new(FakeTurnEvents::default()));
-        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns, repositories).await;
-        Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
+        let turns = Arc::new(FakeTurnEvents::default());
+        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &turns, repositories).await;
+        Bench { fake, world, counting, repo, worktrees, turns, models, sessions, follower }
     }
 
     async fn sessions(
         world: &World,
         worktrees: &Arc<Worktrees>,
         models: &Arc<Models>,
-        terminal: &FakeTerminal,
         turns: &Arc<FakeTurnEvents>,
         repositories: Repositories,
     ) -> (Arc<Sessions>, tokio::task::JoinHandle<()>) {
@@ -210,7 +207,6 @@ impl Bench {
             machine: MachineId::parse("mac").unwrap(),
             worktrees: worktrees.clone(),
             models: models.clone(),
-            terminal: Arc::new(terminal.clone()),
             turns: turns.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
             repositories,
@@ -229,7 +225,7 @@ impl Bench {
 
     /// The daemon again after `plant` wrote into its document while it was down.
     async fn restart_after(self, plant: impl FnOnce(&mut Doc)) -> Bench {
-        let Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower } = self;
+        let Bench { fake, world, counting, repo, worktrees, turns, models, sessions, follower } = self;
         follower.abort();
         let _ = follower.await;
         drop(sessions);
@@ -242,8 +238,8 @@ impl Bench {
             .await
             .unwrap();
         drop(writer);
-        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &terminal, &turns, nowhere()).await;
-        Bench { fake, world, counting, repo, worktrees, terminal, turns, models, sessions, follower }
+        let (sessions, follower) = Self::sessions(&world, &worktrees, &models, &turns, nowhere()).await;
+        Bench { fake, world, counting, repo, worktrees, turns, models, sessions, follower }
     }
 
     async fn spawn(&self, spec: SpawnSpec) -> SessionId {
@@ -550,43 +546,41 @@ async fn a_live_session_checks_out_its_worktree_into_its_record_and_an_ended_one
 
 // traces: D11 not "CS-08 leaked processes"
 #[tokio::test]
-async fn end_frees_every_holding_in_one_pass_and_a_pane_whose_host_is_unreachable_waits_for_the_sweep() {
+async fn end_frees_every_holding_in_one_pass_and_a_worktree_it_cannot_archive_yet_waits_for_the_sweep() {
     let bench = Bench::new().await;
     let id = bench.spawn(coder("work")).await;
     let wt = bench.worktrees.checkout(&id, CheckoutSpec { remote: remote(), branch: Branch::parse("feature").unwrap() }).await.unwrap();
     let made = bench.repo.commit(&wt.path).unwrap();
     bench.fake.processes.script("/bin/agent", Script::Runs);
     let group = bench.world.processes.group(Command::new("/bin/agent", "/")).await.unwrap();
-    let pane = bench.terminal.open(PaneSpec { name: "work".to_owned(), command: Command::new("/bin/agent", "/") }).await.unwrap();
     let given = GivenFile { path: PathBuf::from("/data/given/id-1"), name: "report.md".to_owned(), bytes: 6 };
     bench.fake.files.write_atomic(&given.path, Bytes::from("report")).await.unwrap();
     for holding in [
         Holding::Worktree(wt.clone()),
         Holding::Group(group.id()),
-        Holding::Pane(pane.clone()),
         Holding::Fill(RegionId::parse("status").unwrap(), note("green")),
         Holding::File(given.clone()),
     ] {
         bench.sessions.hold(&id, holding).await.unwrap();
     }
-    bench.terminal.refuse_close("zellij is not running");
+    bench.repo.cut(&remote());
 
     let ended = bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
 
-    assert!(matches!(&ended, Ended::Archived { kept } if kept.len() == 1 && kept[0].holding == Holding::Pane(pane.clone())), "{ended:?}");
-    assert_eq!(bench.view(&id).holdings, vec![Holding::Pane(pane.clone())]);
-    let archived = RefName::parse(&format!("refs/tend/archive/{id}/feature")).unwrap();
-    assert_eq!(bench.repo.tip(&remote(), &archived), Some(made));
-    assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
+    assert!(matches!(&ended, Ended::Archived { kept } if kept.len() == 1 && kept[0].holding == Holding::Worktree(wt.clone())), "{ended:?}");
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Worktree(wt.clone())]);
     assert!(!bench.fake.processes.live().contains(&group.id()));
     assert!(bench.fake.files.read(&given.path).await.is_err());
     assert_eq!(bench.sessions.hold(&id, Holding::Fill(RegionId::parse("late").unwrap(), note("late"))).await, Err(Refused::Ended(id.clone())));
 
+    bench.repo.mend(&remote());
     let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: Window { archive: 7 * DAY, idle: 365 * DAY }, gardens: BTreeMap::new() }).await;
 
     assert_eq!(swept.kept, Vec::new());
     assert_eq!(bench.view(&id).holdings, Vec::new());
-    assert!(matches!(bench.terminal.attach(&pane).await, Err(PaneFault::Gone(_))));
+    let archived = RefName::parse(&format!("refs/tend/archive/{id}/feature")).unwrap();
+    assert_eq!(bench.repo.tip(&remote(), &archived), Some(made));
+    assert_eq!(bench.worktrees.held().await.unwrap(), Vec::new());
 }
 
 // A contract pin: callsign.ts mints a session's word pair from its id, and a session ported from it
@@ -612,20 +606,24 @@ async fn a_callsign_is_the_word_pair_callsign_ts_mints_for_the_same_id() {
 async fn a_sweep_frees_what_it_can_and_the_archive_holds_only_what_stayed() {
     let bench = Bench::new().await;
     let id = bench.spawn(coder("work")).await;
-    let spec = || PaneSpec { name: "work".to_owned(), command: Command::new("/bin/agent", "/") };
-    let (first, second) = (bench.terminal.open(spec()).await.unwrap(), bench.terminal.open(spec()).await.unwrap());
-    for pane in [&first, &second] {
-        bench.sessions.hold(&id, Holding::Pane(pane.clone())).await.unwrap();
-        bench.terminal.refuse_close("zellij is not running");
+    let (stays, goes) = (remote(), Remote::parse("git@example.com:team/other.git").unwrap());
+    bench.repo.serve(&goes);
+    let mut held = Vec::new();
+    for from in [&stays, &goes] {
+        let checked_out_by = bench.spawn(coder("work")).await;
+        let wt = bench.worktrees.checkout(&checked_out_by, CheckoutSpec { remote: from.clone(), branch: Branch::parse("feature").unwrap() }).await.unwrap();
+        bench.repo.commit(&wt.path).unwrap();
+        bench.sessions.hold(&id, Holding::Worktree(wt.clone())).await.unwrap();
+        bench.repo.cut(from);
+        held.push(wt);
     }
     bench.sessions.end(&id, EndReason::Reported("done".to_owned())).await;
-    bench.terminal.refuse_close("zellij is still not running");
+    bench.repo.mend(&goes);
 
     let swept = bench.sessions.sweep(bench.now(), &ArchiveWindows { home: Window { archive: 7 * DAY, idle: 365 * DAY }, gardens: BTreeMap::new() }).await;
 
-    assert_eq!(swept.kept.iter().map(|(_, kept)| kept.holding.clone()).collect::<Vec<_>>(), vec![Holding::Pane(first.clone())]);
-    assert_eq!(bench.view(&id).holdings, vec![Holding::Pane(first)]);
-    assert!(matches!(bench.terminal.attach(&second).await, Err(PaneFault::Gone(_))));
+    assert_eq!(swept.kept.iter().map(|(_, kept)| kept.holding.clone()).collect::<Vec<_>>(), vec![Holding::Worktree(held[0].clone())]);
+    assert_eq!(bench.view(&id).holdings, vec![Holding::Worktree(held[0].clone())]);
 }
 
 #[tokio::test]
