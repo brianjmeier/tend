@@ -212,6 +212,7 @@ impl Bench {
             turns: turns.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
             repositories,
+            never_idle: Default::default(),
         }));
         let following = sessions.clone();
         let follower = tokio::spawn(async move { following.follow().await });

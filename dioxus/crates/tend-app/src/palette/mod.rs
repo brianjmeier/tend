@@ -50,8 +50,8 @@ pub trait TendyStarts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Does {
     Open(Subject),
-    /// Runs the press, as its button on the board does.
-    Press(Press),
+    /// Runs the press, as its button on the board it was drawn on does.
+    Press(Subject, Press),
     /// Starts a code Tendy wearing the scarf in the garden.
     Start(ScarfId, GardenId),
     Run(Command),
@@ -109,7 +109,27 @@ pub fn index(data: &Data) -> PaletteIndex {
         let mut found = Vec::new();
         presses(&drawn.view, &mut found);
         let by = callsign(&drawn.session);
-        found.into_iter().map(move |press| Entry { kind: Kind::Action, label: press.label.clone(), detail: by.clone(), does: Does::Press(press), keys: None })
+        let on = Subject::Agent(drawn.session.clone());
+        found.into_iter().map(move |press| Entry {
+            kind: Kind::Action,
+            label: press.label.clone(),
+            detail: by.clone(),
+            does: Does::Press(on.clone(), press),
+            keys: None,
+        })
+    });
+    let tendy_actions = data.tendy_drawn.iter().flat_map(|drawn| {
+        let mut found = Vec::new();
+        presses(&drawn.view, &mut found);
+        let by = data.code_tendies.iter().find(|tendy| tendy.id == drawn.tendy).map_or_else(|| drawn.tendy.to_string(), |tendy| tendy.name.clone());
+        let on = Subject::CodeTendy(drawn.tendy.clone());
+        found.into_iter().map(move |press| Entry {
+            kind: Kind::Action,
+            label: press.label.clone(),
+            detail: by.clone(),
+            does: Does::Press(on.clone(), press),
+            keys: None,
+        })
     });
     let verbs = VERBS.iter().map(|(label, does)| Entry {
         kind: Kind::Verb,
@@ -117,7 +137,7 @@ pub fn index(data: &Data) -> PaletteIndex {
         detail: String::new(),
         keys: match does {
             Does::Run(command) => keymap().iter().find(|binding| binding.command == *command).map(|binding| binding.chord),
-            Does::Open(_) | Does::Press(_) | Does::Start(..) | Does::Report => None,
+            Does::Open(_) | Does::Press(..) | Does::Start(..) | Does::Report => None,
         },
         does: does.clone(),
     });
@@ -134,7 +154,7 @@ pub fn index(data: &Data) -> PaletteIndex {
             keys: None,
         })
     });
-    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(actions).chain(starts).chain(verbs).collect() }
+    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(actions).chain(tendy_actions).chain(starts).chain(verbs).collect() }
 }
 
 /// Every press in `view`, in the order it draws them: a grid row's own press before its menu.
@@ -320,8 +340,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
     let ports = try_use_context::<PalettePorts>();
     let actions = try_use_context::<Rc<dyn Actions>>();
     let tendy_starts = try_use_context::<Rc<dyn TendyStarts>>();
-    let board = path.peek().subjects().last().cloned().unwrap_or(Subject::Home);
-    let pressed_on = board.clone();
+    let board = path.peek().open_board();
     let mut filter = use_signal(|| saved.map(|saved| saved.peek().of(&board)).unwrap_or_default());
     let mut highlighted = use_signal(|| 0_usize);
     let mut refused = use_signal(|| None::<String>);
@@ -330,6 +349,11 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
     let at = highlighted().min(results.len().saturating_sub(1));
     let count = results.len();
     let keyed = results.clone();
+    let mut settled = move |now| match now {
+        Pressing::Ready => on_close.call(()),
+        Pressing::Refused(why) => refused.set(Some(why)),
+        Pressing::Busy => refused.set(None),
+    };
     let choose = {
         let ports = ports.clone();
         move |entry: Entry| match entry.does {
@@ -337,26 +361,13 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                 path.write().open(subject);
                 on_close.call(());
             }
-            Does::Press(press) => {
+            Does::Press(on, press) => {
                 let Some(actions) = actions.clone() else { return };
-                let on = pressed_on.clone();
-                spawn(async move {
-                    run(actions.invoke(&on, &press.action, &press.input), &mut |now| match now {
-                        Pressing::Ready => on_close.call(()),
-                        Pressing::Refused(why) => refused.set(Some(why)),
-                        Pressing::Busy => refused.set(None),
-                    })
-                    .await;
-                });
+                spawn(async move { run(actions.invoke(&on, &press.action, &press.input), &mut settled).await });
             }
             Does::Start(scarf, garden) => {
                 let Some(starts) = tendy_starts.clone() else { return };
-                spawn(async move {
-                    match starts.start_tendy(&scarf, &garden).await {
-                        Ok(()) => on_close.call(()),
-                        Err(why) => refused.set(Some(why)),
-                    }
-                });
+                spawn(async move { run(starts.start_tendy(&scarf, &garden), &mut settled).await });
             }
             Does::Run(command) => {
                 on_close.call(());

@@ -110,6 +110,11 @@ fn filter_key(b: &BoardRef) -> Option<Key> {
     Key::parse(&format!("{FILTERS}/{board}")).ok()
 }
 
+fn left_to_template(who: &str, region: &RegionId, free: &[RegionId]) -> Answer {
+    let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
+    refused(RefusalKind::Invalid, format!("{who}'s board leaves {region} to its template; it may fill {}", names.join(", ")))
+}
+
 pub struct Boards {
     writer: Arc<tend_state::Writer>,
     sessions: Arc<Sessions>,
@@ -153,9 +158,14 @@ impl Boards {
     /// The regions of `s`'s board its template leaves to it to fill.
     fn free(&self, s: &SessionId) -> Option<Vec<RegionId>> {
         let view = self.sessions.get(&SessionRef::from(s)).filter(|view| view.state != SessionState::Archived)?;
-        let template = self.book.scarf(&view.scarf)?.template.clone();
+        self.regions_of(&view.scarf, &[Source::Drawn])
+    }
+
+    /// The regions the template `scarf` opens on fills from `sources`.
+    fn regions_of(&self, scarf: &ScarfId, sources: &[Source]) -> Option<Vec<RegionId>> {
+        let template = self.book.scarf(scarf)?.template.clone();
         let template = self.templates.list().into_iter().find(|t| t.id == template)?;
-        Some(template.regions.into_iter().filter(|region| region.source == Source::Drawn).map(|region| region.id).collect())
+        Some(template.regions.into_iter().filter(|region| sources.contains(&region.source)).map(|region| region.id).collect())
     }
 
     /// Fills `region` of `s`'s own board with `f`, in place of what filled it. A region its
@@ -167,8 +177,7 @@ impl Boards {
             return refused(RefusalKind::Gone, format!("{s} is not live, so it fills no board"));
         };
         if !free.contains(region) {
-            let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
-            return refused(RefusalKind::Invalid, format!("{s}'s board leaves {region} to its template; it may fill {}", names.join(", ")));
+            return left_to_template(s.as_str(), region, &free);
         }
         match &f {
             Fill::View(View::Page(_)) => return refused(RefusalKind::Invalid, "a page is filled with its body, never as a view naming it"),
@@ -185,13 +194,9 @@ impl Boards {
     /// Fills `region` of code Tendy `t`'s own board with `view`, in place of what filled it: a region
     /// its template leaves to be drawn, or its buttons. Any other is refused naming the ones it may fill.
     pub async fn fill_tendy(&self, t: &TendyId, scarf: &ScarfId, region: &RegionId, view: View) -> Answer {
-        let template = self.book.scarf(scarf).map(|worn| worn.template.clone());
-        let regions = self.templates.list().into_iter().find(|known| Some(&known.id) == template.as_ref()).map(|known| known.regions).unwrap_or_default();
-        let free: Vec<RegionId> =
-            regions.into_iter().filter(|region| matches!(region.source, Source::Drawn | Source::Buttons)).map(|region| region.id).collect();
+        let free = self.regions_of(scarf, &[Source::Drawn, Source::Buttons]).unwrap_or_default();
         if !free.contains(region) {
-            let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
-            return refused(RefusalKind::Invalid, format!("{t}'s board leaves {region} to its template; it may fill {}", names.join(", ")));
+            return left_to_template(t.as_str(), region, &free);
         }
         if matches!(view, View::Page(_)) {
             return refused(RefusalKind::Invalid, "a page is filled with its body, never as a view naming it");

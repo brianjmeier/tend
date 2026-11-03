@@ -18,7 +18,7 @@ use tend_app::catalog::settings::{SectionView, SettingsReads};
 use tend_app::desktop::live::{Desk, Link, data};
 use tend_client::Client;
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
-use tend_view::{Asker, At, Data, PageBody, PageId, RegionId, ScarfId, SessionId, Subject, Thread, ThreadId, View, WorkState};
+use tend_view::{Asker, At, Data, PageBody, PageId, RegionId, ScarfId, SessionId, Subject, TendyDrawn, Thread, ThreadId, View, WorkState};
 use tend_wire::r#gen::memory;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::stations;
@@ -29,9 +29,9 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::next::{
     Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, Done, ERRANDS, GardensList, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind, ReplyOn,
-    ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesList, ThreadOf,
-    UndoOf,
+    CommentsThreads, Control, Done, ERRANDS, GardensList, HomeTendyOf, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind, ReplyOn,
+    ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesDrawn,
+    TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::FakeWorld;
 use tokio::task::JoinHandle;
@@ -144,11 +144,17 @@ async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_an
     let state = waiting.clone();
     let drawn = View::Prose(Prose { markdown: "plan".to_owned() });
     let card = drawn.clone();
+    let (sweeper, swept) = (fixture.code_tendies[0].id.clone(), drawn.clone());
+    let tendy = sweeper.clone();
     let live = daemon(move |server| {
         server.handle::<GardensList>(move |_: NoInput| futures::future::ready(Ok(gardens.clone())));
         server.handle::<ScarvesList>(move |_: NoInput| futures::future::ready(Ok(scarves.clone())));
         server.handle::<TendiesList>(move |_: NoInput| futures::future::ready(Ok(tendies.clone())));
         server.handle::<AsksList>(move |_: NoInput| futures::future::ready(Ok(asks.clone())));
+        server.handle::<HomeTendyOf>(move |_: NoInput| futures::future::ready(Ok(Some(session("s-calm-otter")))));
+        server.handle::<TendiesDrawn>(move |_: NoInput| {
+            futures::future::ready(Ok(BTreeMap::from([(sweeper.clone(), BTreeMap::from([(RegionId::parse("card").unwrap(), swept.clone())]))])))
+        });
         server.handle::<SessionsState>(move |of: SessionOf| {
             let answer = if of.session.as_str() == "s-bold-finch" { Ok(state.clone()) } else { Err(refused("no roster row")) };
             futures::future::ready(answer)
@@ -163,6 +169,8 @@ async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_an
     let (filled, problems) = data(&live.link, &board()).await;
 
     assert_eq!(problems, Vec::<String>::new());
+    assert_eq!(filled.home_tendy, Some(session("s-calm-otter")));
+    assert_eq!(filled.tendy_drawn, [TendyDrawn { tendy, region: RegionId::parse("card").unwrap(), view: drawn.clone() }]);
     assert_eq!((filled.gardens, filled.scarves, filled.code_tendies, filled.asks), (fixture.gardens, fixture.scarves, fixture.code_tendies, fixture.asks));
     let agents: Vec<_> = filled.agents.iter().map(|agent| (agent.callsign.as_str(), agent.garden.as_ref().map(|g| g.as_str()), agent.state.clone())).collect();
     assert_eq!(

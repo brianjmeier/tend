@@ -143,9 +143,6 @@ pub(crate) fn agent_of(input: &BoardOf) -> String {
 }
 
 pub(crate) fn drawn(boards: &tend_boards::Boards, board: &Subject) -> BTreeMap<RegionId, View> {
-    if let Subject::CodeTendy(tendy) = board {
-        return boards.tendy_fills(tendy);
-    }
     boards.read(board).drawn.into_iter().map(|drawn| (drawn.region, drawn.view)).collect()
 }
 

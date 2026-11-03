@@ -169,6 +169,7 @@ impl Bench {
             terminal: Arc::new(terminal.clone()),
             turns: turns.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
+            never_idle: Default::default(),
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
         let following = sessions.clone();

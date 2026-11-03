@@ -52,7 +52,7 @@ pub fn ShowPress(entry: Press) -> Element {
                 onclick: move |_| {
                     if let Some(actions) = actions.clone() {
                         let press = entry.clone();
-                        let board = path.and_then(|path| path.peek().subjects().last().cloned()).unwrap_or(Subject::Home);
+                        let board = path.map_or(Subject::Home, |path| path.peek().open_board());
                         spawn(async move { run(actions.invoke(&board, &press.action, &press.input), &mut |now| pressing.set(now)).await });
                     }
                 },

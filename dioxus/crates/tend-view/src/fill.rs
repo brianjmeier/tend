@@ -47,8 +47,8 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Source::Chat => Some(View::Conversation(Conversation { session: chat(subject, agent, data)?.clone() })),
         Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
         Source::Drawn | Source::Buttons if matches!(subject, Subject::CodeTendy(_)) => {
-            let tendy = tendy(subject, data)?;
-            data.tendy_drawn.iter().find(|drawn| drawn.tendy == tendy.id && drawn.region == region.id).map(|drawn| drawn.view.clone())
+            let Subject::CodeTendy(tendy) = subject else { return None };
+            data.tendy_drawn.iter().find(|drawn| drawn.tendy == *tendy && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
         Source::Drawn => {
             let session = agent?;

@@ -165,6 +165,7 @@ impl Phases for NewDaemon {
                 terminal: Arc::new(self.terminal.clone()),
                 turns: Arc::new(self.conversations.clone()),
                 launches: std::path::PathBuf::from("/data/launches"),
+                never_idle: Default::default(),
                 repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
             }));
             let following = sessions.clone();
@@ -231,6 +232,7 @@ impl Bench {
             terminal: Arc::new(self.terminal.clone()),
             turns: events.clone(),
             launches: std::path::PathBuf::from("/data/launches"),
+            never_idle: Default::default(),
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
         let following = sessions.clone();

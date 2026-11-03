@@ -48,6 +48,9 @@ pub struct Parts {
     pub launches: PathBuf,
     /// The repository each spawn checks out a worktree of.
     pub repositories: Repositories,
+    /// The scarves whose resting sessions wait for words however long that takes: the idle sweep
+    /// leaves them.
+    pub never_idle: BTreeSet<ScarfId>,
 }
 
 /// The repository a session of a scarf in a garden works in, as R2 reads it from the scarf's
@@ -259,8 +262,7 @@ pub struct Sessions {
     turns: Arc<dyn TurnEvents>,
     launches: PathBuf,
     repositories: Repositories,
-    /// The scarves whose resting sessions the idle sweep leaves alone.
-    never_idle: std::sync::Mutex<BTreeSet<ScarfId>>,
+    never_idle: BTreeSet<ScarfId>,
     roster: watch::Sender<Arc<Roster>>,
 }
 
@@ -332,10 +334,9 @@ fn worktree_of(record: &Record) -> Option<Worktree> {
 impl Sessions {
     /// The sessions the state document holds.
     pub fn new(parts: Parts) -> Sessions {
-        let Parts { world, writer, machine, worktrees, models, terminal, turns, launches, repositories } = parts;
+        let Parts { world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle } = parts;
         let roster = watch::Sender::new(Arc::default());
-        let sessions =
-            Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle: std::sync::Mutex::default(), roster };
+        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle, roster };
         sessions.publish();
         sessions
     }
@@ -810,10 +811,9 @@ impl Sessions {
     /// garden's window that holds nothing.
     pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept {
         let mut swept = Swept::default();
-        let never_idle = self.never_idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let rested = |record: &Record| {
             record.state == SessionState::Resting
-                && !never_idle.contains(&record.scarf)
+                && !self.never_idle.contains(&record.scarf)
                 && record.since.unwrap_or(record.born).checked_add(windows.of(&record.garden).idle).is_ok_and(|until| until <= now)
         };
         for record in all::<Record>(&self.doc(), kept::LIVE).iter().filter(|record| rested(record)) {
@@ -977,12 +977,6 @@ impl Sessions {
         })
         .await;
         Ok(())
-    }
-
-    /// Resting sessions wearing `scarf` wait for words however long that takes: the idle sweep leaves
-    /// them.
-    pub fn never_idle(&self, scarf: ScarfId) {
-        self.never_idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(scarf);
     }
 
     /// Asks D6 where the session runs next, and hands a move back to its conversation: the switch

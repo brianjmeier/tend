@@ -78,6 +78,7 @@ impl Inner {
 
     /// A scarf's store in a garden. The judging scarf has one, wherever a call it judges comes from
     /// and wherever its Tendy stands: its reviewers are the gate's, not a garden's.
+    // shortcut: one branch on the judging scarf; it goes once what a scarf keeps is found by looking in its garden and upwards (README).
     pub(crate) fn scarf_store(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<KeptStore> {
         match self.rules.judging() == Some(scarf) {
             true => self.stores.of_judging(scarf),

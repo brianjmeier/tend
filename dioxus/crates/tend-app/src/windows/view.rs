@@ -291,7 +291,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
         }
     });
 
-    let subject = own.read().subjects().last().cloned().unwrap_or(Subject::Home);
+    let subject = own.read().open_board();
     let board = fill(&subject, templates.for_subject(&subject), &data.read(), clock.wall());
     let (focus_at, drag_at, drop_at) = (at.clone(), at.clone(), at.clone());
     rsx! {

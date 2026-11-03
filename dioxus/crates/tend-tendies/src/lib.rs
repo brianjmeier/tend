@@ -506,9 +506,12 @@ impl Tendies {
         let mut roster = self.roster.clone();
         let mut seen = states(&roster.borrow_and_update());
         let mut listening = true;
-        let mut waiting: BTreeMap<TendyId, VecDeque<Event>> = BTreeMap::new();
-        let mut busy: BTreeSet<TendyId> = BTreeSet::new();
+        let mut busy: BTreeMap<TendyId, VecDeque<Event>> = BTreeMap::new();
         let mut running = FuturesUnordered::new();
+        let run_one = |t: TendyId, event: Event| async move {
+            self.deliver(&t, event).await;
+            t
+        };
         loop {
             let next = self.lock().values().filter(|tendy| tendy.stopped.is_none()).map(|tendy| tendy.next_tick).min();
             let tick = match next {
@@ -519,8 +522,9 @@ impl Tendies {
                 () = tick => {
                     let at = self.w.clock.wall();
                     for t in self.due() {
-                        if !busy.contains(&t) && !waiting.contains_key(&t) {
-                            waiting.entry(t).or_default().push_back(Event::Tick { at });
+                        if !busy.contains_key(&t) {
+                            busy.insert(t.clone(), VecDeque::new());
+                            running.push(run_one(t, Event::Tick { at }));
                         }
                     }
                 }
@@ -528,30 +532,32 @@ impl Tendies {
                     Ok(()) => {
                         let now = states(&roster.borrow_and_update());
                         let events = changes(&seen, &now);
-                        let ids: Vec<TendyId> = self.lock().keys().cloned().collect();
-                        for t in ids {
-                            waiting.entry(t).or_default().extend(events.iter().cloned());
-                        }
                         seen = now;
+                        let running_here: Vec<TendyId> = self.lock().iter().filter(|(_, tendy)| tendy.stopped.is_none()).map(|(id, _)| id.clone()).collect();
+                        for t in running_here {
+                            let mut events = events.iter().cloned();
+                            match busy.get_mut(&t) {
+                                Some(line) => line.extend(events),
+                                None => {
+                                    let Some(first) = events.next() else { continue };
+                                    busy.insert(t.clone(), events.collect());
+                                    running.push(run_one(t, first));
+                                }
+                            }
+                        }
                     }
                     Err(_) => listening = false,
                 },
                 () = self.started.notified() => {}
-                Some(t) = running.next() => { busy.remove(&t); }
-            }
-            for (t, events) in &mut waiting {
-                if !busy.contains(t)
-                    && let Some(event) = events.pop_front()
-                {
-                    busy.insert(t.clone());
-                    let t = t.clone();
-                    running.push(async move {
-                        self.deliver(&t, event).await;
-                        t
-                    });
+                Some(t) = running.next() => {
+                    match busy.get_mut(&t).and_then(VecDeque::pop_front) {
+                        Some(event) => running.push(run_one(t, event)),
+                        None => {
+                            busy.remove(&t);
+                        }
+                    }
                 }
             }
-            waiting.retain(|_, events| !events.is_empty());
         }
     }
 }

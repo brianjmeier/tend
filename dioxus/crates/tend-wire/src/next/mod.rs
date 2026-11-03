@@ -30,8 +30,8 @@ pub use procedures::{
     GardensEnd, GardensKeepOpen, GardensList, GardensSettings, GardensSuggestions, Holdings, HoldingsOf, HomeTendyOf, ListedSetting, MachineLink,
     MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarvesList, Sending,
     SessionHosting, SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage,
-    SettingChoice, SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress,
-    TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
+    SettingChoice, SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesDrawn, TendiesList, TendiesPress, TendiesStart, TendiesStop,
+    TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use standing::{AutomationsHeld, FenceView, Health, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView};
 pub use state::{HoldLine, LinkState, WorkState};

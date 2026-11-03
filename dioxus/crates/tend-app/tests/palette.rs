@@ -10,7 +10,7 @@ use common::{El, render_in};
 use dioxus::prelude::*;
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::palette::{Command, Does, Filter, FilterStore, Kind, Palette, PaletteIndex, PalettePorts, Reports, SavedFilters, command_of, index, keymap};
-use tend_view::{BoardPath, Data, Drawn, Subject};
+use tend_view::{BoardPath, Data, Drawn, Subject, TendyDrawn};
 use tend_wire::next::{Grid, GridRow, Press, Stack, View};
 
 fn labels(index: &PaletteIndex, filter: &Filter) -> Vec<String> {
@@ -202,6 +202,23 @@ fn with_presses() -> Data {
 }
 
 #[test]
+fn a_press_a_code_tendy_drew_goes_to_that_tendys_board() {
+    let mut data = Data::fixture();
+    let tendy = data.code_tendies[0].clone();
+    data.tendy_drawn.push(TendyDrawn { tendy: tendy.id.clone(), region: "buttons".parse().unwrap(), view: View::Press(press("Sweep", "sweep")) });
+
+    let all = index(&data);
+    let actions: Vec<(String, Does)> = all
+        .search(&Filter { kinds: vec![Kind::Action], ..Filter::default() })
+        .into_iter()
+        .filter(|entry| entry.detail == tendy.name)
+        .map(|entry| (entry.label.clone(), entry.does.clone()))
+        .collect();
+
+    assert_eq!(actions, [("Sweep".to_owned(), Does::Press(Subject::CodeTendy(tendy.id.clone()), press("Sweep", "sweep")))]);
+}
+
+#[test]
 fn every_press_a_session_drew_is_an_action_named_by_its_label_beside_its_drawers_callsign() {
     let all = index(&with_presses());
 
@@ -211,12 +228,14 @@ fn every_press_a_session_drew_is_an_action_named_by_its_label_beside_its_drawers
         .map(|entry| (entry.label.clone(), entry.detail.clone(), entry.does.clone()))
         .collect();
 
+    let heron = Subject::Agent("s-quiet-heron".parse().unwrap());
+    let finch = Subject::Agent("s-bold-finch".parse().unwrap());
     assert_eq!(
         actions,
         [
-            ("Merge".to_owned(), "quiet-heron".to_owned(), Does::Press(press("Merge", "merge-412"))),
-            ("Close".to_owned(), "quiet-heron".to_owned(), Does::Press(press("Close", "close-412"))),
-            ("Ship it".to_owned(), "bold-finch".to_owned(), Does::Press(press("Ship it", "ship"))),
+            ("Merge".to_owned(), "quiet-heron".to_owned(), Does::Press(heron.clone(), press("Merge", "merge-412"))),
+            ("Close".to_owned(), "quiet-heron".to_owned(), Does::Press(heron.clone(), press("Close", "close-412"))),
+            ("Ship it".to_owned(), "bold-finch".to_owned(), Does::Press(finch.clone(), press("Ship it", "ship"))),
         ],
         "the very press each drawer drew, so Enter runs what its button runs"
     );

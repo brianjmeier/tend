@@ -24,7 +24,7 @@ use tend_wire::r#gen::types::{
     SignInStatus, StationsConfigureInput,
 };
 use tend_wire::r#gen::{accounts, logs, memory, sessions};
-use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesPress, TendiesStart, TendyPress, TendyStart};
+use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesDrawn, TendiesPress, TendiesStart, TendyPress, TendyStart};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
     CommentsThreads, Control, FileWrite, FilesWrite, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting,
@@ -458,7 +458,7 @@ pub async fn templates(link: &Link) -> Result<tend_view::Templates, String> {
 /// pages and the comment threads on them, and the gardens, scarves, code Tendies and asks the daemon serves. A read that fails
 /// leaves its part empty and says why among the problems.
 pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
-    let home_tendy = link.call::<HomeTendyOf>(&NoInput {});
+    let standing = futures::future::join(link.call::<HomeTendyOf>(&NoInput {}), link.call::<TendiesDrawn>(&NoInput {}));
     let lists = futures::future::join4(
         link.call::<GardensList>(&NoInput {}),
         link.call::<ScarvesList>(&NoInput {}),
@@ -487,21 +487,21 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
             (agent, (drawn, (pages, threads.unwrap_or_default())))
         },
     );
-    let (home_tendy, (gardens, scarves, code_tendies, asks), read) = futures::future::join3(home_tendy, lists, futures::future::join_all(each)).await;
-    let drew = code_tendies
-        .iter()
-        .flatten()
-        .map(|tendy| async move { (tendy.id.clone(), link.call::<BoardsDrawn>(&BoardOf { board: Subject::CodeTendy(tendy.id.clone()) }).await) });
-    let tendy_drawn: Vec<TendyDrawn> = futures::future::join_all(drew)
-        .await
-        .into_iter()
-        .flat_map(|(tendy, shown)| shown.unwrap_or_default().into_iter().map(move |(region, view)| TendyDrawn { tendy: tendy.clone(), region, view }))
-        .collect();
+    let ((home_tendy, tendies_drew), (gardens, scarves, code_tendies, asks), read) =
+        futures::future::join3(standing, lists, futures::future::join_all(each)).await;
     let mut problems = Vec::new();
     let home_tendy = home_tendy.unwrap_or_else(|why| {
         problems.push(why);
         None
     });
+    let tendies_drew = tendies_drew.unwrap_or_else(|why| {
+        problems.push(why);
+        BTreeMap::new()
+    });
+    let tendy_drawn: Vec<TendyDrawn> = tendies_drew
+        .into_iter()
+        .flat_map(|(tendy, shown)| shown.into_iter().map(move |(region, view)| TendyDrawn { tendy: tendy.clone(), region, view }))
+        .collect();
     let (gardens, scarves) = (part(gardens, &mut problems), part(scarves, &mut problems));
     let (code_tendies, asks) = (part(code_tendies, &mut problems), part(asks, &mut problems));
     let (agents, (drawn, (pages, threads))): (Vec<_>, (Vec<_>, (Vec<_>, Vec<_>))) = read.into_iter().unzip();

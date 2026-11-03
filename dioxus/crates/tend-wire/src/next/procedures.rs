@@ -395,6 +395,10 @@ procedure!(
     TendiesStart, "tendies.start", TendyStart, Answer
 );
 procedure!(
+    /// `tendies.drawn`: what each code Tendy here drew on its own board, by Tendy and region (D21).
+    TendiesDrawn, "tendies.drawn", NoInput, std::collections::BTreeMap<super::TendyId, std::collections::BTreeMap<RegionId, View>>
+);
+procedure!(
     /// `home.tendy`: the session that tends Home, none while no Tendy stands there (R2).
     HomeTendyOf, "home.tendy", NoInput, Option<super::SessionId>
 );

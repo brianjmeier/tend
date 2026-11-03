@@ -25,6 +25,11 @@ impl BoardPath {
         }
     }
 
+    /// The board open now.
+    pub fn open_board(&self) -> Subject {
+        self.0.last().cloned().unwrap_or(Subject::Home)
+    }
+
     pub fn subjects(&self) -> &[Subject] {
         &self.0
     }

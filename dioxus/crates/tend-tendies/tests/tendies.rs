@@ -194,7 +194,7 @@ async fn a_tendy_ticks_once_per_cadence_with_the_wall_time_and_never_before() {
     assert_eq!(at(1), bench.w.clock.wall());
 }
 
-// traces: D24 keep "Home's standing Tendies start at boot"
+// traces: D24 keep "the Safety gate) start in Home at boot"
 #[tokio::test]
 async fn a_standing_tendy_starts_at_boot_once_and_one_the_person_stopped_stays_stopped() {
     let w = World::fake();

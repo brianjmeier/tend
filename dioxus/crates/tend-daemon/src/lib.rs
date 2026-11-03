@@ -102,8 +102,6 @@ use tokio::task::JoinHandle;
 
 use crate::sessions::{NoSwitch, Sessions, empty_board, lock};
 
-/// What a daemon is composed on besides its world and install: the binary hands the real ones
-/// (and the tracer's stand-ins), C9's harness hands fakes.
 /// The agent that tends Home: the scarf it wears, and what it reads standing, as it speaks only once
 /// spoken to.
 #[derive(Clone)]
@@ -112,6 +110,8 @@ pub struct HomeTendy {
     pub brief: tend_sdk::Brief,
 }
 
+/// What a daemon is composed on besides its world and install: the binary hands the real ones
+/// (and the tracer's stand-ins), C9's harness hands fakes.
 pub struct Parts {
     pub build: BuildId,
     pub machine: MachineId,
@@ -1010,6 +1010,9 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
+    served.handle::<next::TendiesDrawn, _, _>(&mut server, |c, _| async move {
+        Ok(c.tendies.list().into_iter().map(|tendy| (tendy.id.clone(), c.boards.tendy_fills(&tendy.id))).filter(|(_, fills)| !fills.is_empty()).collect())
+    });
     served.handle::<next::HomeTendyOf, _, _>(&mut server, |c, _| async move { Ok(c.sessions.home_tendy()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
         gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
@@ -1292,6 +1295,7 @@ pub(crate) fn records_on(
         terminal: parts.terminal.clone(),
         turns: Arc::new(opened.conversations.clone()),
         launches: install.data_dir.join("launches"),
+        never_idle: parts.home_tendy.iter().map(|home| home.scarf.clone()).collect(),
         repositories: Arc::new(move |scarf: &ScarfId, garden: &GardenId| repository(&settings, scarf, garden)),
     });
     (opened.conversations, records)
@@ -2158,7 +2162,7 @@ mod tests {
 
         assert!(matches!(drawn, Answer::Done(_)), "{drawn:?}");
         assert_eq!(refused_as(&page), Some(&RefusalKind::Invalid), "{page:?}");
-        let shown = reads::drawn(&r2.verbs.boards, &next::Subject::CodeTendy(t));
+        let shown = r2.verbs.boards.tendy_fills(&t);
         assert_eq!(shown.into_iter().collect::<Vec<_>>(), [(RegionId::parse("buttons").unwrap(), press)]);
     }
 

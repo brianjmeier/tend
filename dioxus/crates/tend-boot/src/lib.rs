@@ -39,7 +39,7 @@ pub trait Phases: Send + Sync {
     /// Builds the daemon's parts over `writer`, serving none of them yet.
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival>;
     /// Hands the server the handlers composed over the state, once every session the revive brings
-    /// back reads stopped by the daemon.
+    /// back reads stopped by the daemon, and stands whoever must stand from the first boot on.
     fn serve(&self) -> BoxFuture<'_, ()>;
     fn release(&self) -> BoxFuture<'_, ()>;
 }

@@ -148,6 +148,12 @@ impl Sessions {
         sessions
     }
 
+    /// Whether `view` is the session that tends Home: one wearing its scarf there.
+    // shortcut: read off the scarf and garden, so a session moved onto Home's scarf counts too; a kept mark on the record once the state ladder takes one.
+    fn tends_home(&self, view: &SessionView) -> bool {
+        self.home_tendy.as_ref().is_some_and(|home| home.scarf == view.scarf) && view.garden == self.garden
+    }
+
     /// The session that tends Home: the one wearing its scarf there.
     pub(crate) fn home_tendy(&self) -> Option<SessionId> {
         let home = self.home_tendy.as_ref()?;
@@ -159,7 +165,6 @@ impl Sessions {
     /// the person's words wake it.
     pub(crate) async fn stand_home_tendy(&self) {
         let Some(home) = &self.home_tendy else { return };
-        self.records.never_idle(home.scarf.clone());
         if self.home_tendy().is_some() {
             return;
         }
@@ -512,10 +517,9 @@ impl Sessions {
                 own
             }
         };
+        let brief = self.home_tendy.as_ref().filter(|_| self.tends_home(&view)).map(|home| home.brief.text.clone());
         let mut plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
-        if let Some(home) = self.home_tendy.as_ref().filter(|home| home.scarf == view.scarf) {
-            plan.guidance.items.push(home.brief.text.clone());
-        }
+        plan.guidance.items.extend(brief);
         let running = program.launch(plan).await?;
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
@@ -588,11 +592,9 @@ impl Sessions {
     /// once it is admitted, until a prompt answers `queued` once its launch is in line.
     async fn woken(&self, id: &str, unknown: Refusal) -> Result<Turns, Refusal> {
         let Ok(at) = SessionId::parse(id).map(|id| SessionRef::from(&id)) else { return Err(unknown) };
-        if self.records.get(&at).is_none_or(|_| self.records.ended(&at)) {
-            return Err(unknown);
-        }
-        if let Ok(session) = SessionId::parse(id) {
-            self.records.route_anew(&session).await.map_err(Refusal::from)?;
+        let Some(view) = self.records.get(&at).filter(|_| !self.records.ended(&at)) else { return Err(unknown) };
+        if self.tends_home(&view) {
+            self.records.route_anew(&view.id).await.map_err(Refusal::from)?;
         }
         let Some(view) = self.records.get(&at) else { return Err(unknown) };
         let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
@@ -786,8 +788,7 @@ impl Relaunch for Sessions {
         let s = s.clone();
         Box::pin(async move {
             let view = self.records.get(&SessionRef::from(&s));
-            let home = self.home_tendy.as_ref();
-            if view.is_some_and(|view| home.is_some_and(|home| home.scarf == view.scarf) && view.stopped_from == Some(tend_sessions::SessionState::Resting)) {
+            if view.is_some_and(|view| self.tends_home(&view) && view.stopped_from == Some(tend_sessions::SessionState::Resting)) {
                 return Ok(());
             }
             let rest =
