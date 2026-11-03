@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use tend_view::{Asker, Data};
+use tend_view::{Asker, BoardPath, Data, Subject};
 use tend_wire::next::{AskId, Wait};
 use tend_world::Clock;
 
@@ -44,6 +44,7 @@ pub fn AsksRegion(#[props(!optional)] asker: Option<Asker>) -> Element {
 #[component]
 pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)] only: Option<AskId>) -> Element {
     let data = use_context::<Signal<Data>>();
+    let mut path = use_context::<Signal<BoardPath>>();
     let clock = use_context::<Arc<dyn Clock>>();
     // shortcut: until C8 names `Rc<dyn Answers>` as a root context, a region without it shows its
     // asks and offers no answer or Undo.
@@ -75,7 +76,12 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
         (true, _) => Shape::Row,
     };
     let view = |ask: &tend_view::Ask| AskView::of(ask, &data.read());
-    let rest: Vec<String> = if home { code.iter().chain(&waits).chain(&guesses).skip(PHONE_SHOWS).map(|ask| view(ask).who).collect() } else { Vec::new() };
+    let rest: Vec<(AskId, String, Subject)> = if home {
+        code.iter().chain(&waits).chain(&guesses).skip(PHONE_SHOWS).map(|ask| (ask.id.clone(), view(ask).who, ask::board_of(&ask.from))).collect()
+    } else {
+        Vec::new()
+    };
+    let named = rest.len();
     let nothing = code.is_empty() && waits.is_empty() && guesses.is_empty() && undoable.is_empty();
     let chosen: Vec<(AskId, String, String)> = undoable
         .iter()
@@ -105,7 +111,19 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
                 AskCard { key: "{asked.id}", ask: view(asked), shape: shape(at), on_answer: on_answer.clone() }
             }
             if !rest.is_empty() {
-                p { "data-asks-more": "", {format!("{} more: {}", rest.len(), rest.join(", "))} }
+                p { "data-asks-more": "",
+                    "{named} more: "
+                    for (at, (id, who, opens)) in rest.into_iter().enumerate() {
+                        button {
+                            key: "{id}",
+                            r#type: "button",
+                            aria_label: "Open {who}",
+                            onclick: move |_| path.write().open(opens.clone()),
+                            "{who}"
+                        }
+                        if at + 1 < named { ", " }
+                    }
+                }
             }
             for (id, why) in refused {
                 p { key: "refused-{id}", role: "alert", "data-refused": "{id}", "{why}" }

@@ -11,33 +11,73 @@ use jiff::tz::TimeZone;
 use serde_json::Value;
 use tend_view::fixture::templates;
 use tend_view::{At, Data, SessionId, Templates};
-use tend_wire::next::{Chip, Control, Face, GardenPlan, Grid, GridColumn, GridRow, Press, PressGlyph, Prose, Setting, View, WorkState};
+use tend_wire::next::{
+    ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, NewGarden, Press, PressGlyph, Prose,
+    RungUse, Setting, SettingId, Subject, View, WorkState,
+};
 use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
 use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
+use crate::catalog::home_foot::FootReads;
+use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
+use crate::catalog::press::Actions;
 use crate::windows::{Layout, Window, WindowId};
 
 /// 2026-01-05T09:00:00Z, twenty minutes into the fixture's tunnels outage, the wall time the
 /// fixture's own times are read against. The fixture's clock stands still there.
 const NOW: At = At::constant(1_767_603_600, 0);
 
-/// The fixture has no daemon, so every turn the composer asks for is refused in words.
+/// The fixture has no daemon, so every turn and every press is refused in words.
 struct NoDaemon;
 
-const NO_DAEMON: &str = "This board is the fixture; no daemon runs behind it.";
+fn refused<'a, T>() -> Call<'a, T> {
+    Box::pin(async { Err("This board is the fixture; no daemon runs behind it.".to_owned()) })
+}
 
 impl Turns for NoDaemon {
     fn prompt<'a>(&'a self, _session: &'a SessionId, _words: &'a str) -> Call<'a, ()> {
-        Box::pin(async { Err(NO_DAEMON.to_owned()) })
+        refused()
     }
 
     fn steer<'a>(&'a self, _session: &'a SessionId, _words: &'a str) -> Call<'a, ()> {
-        Box::pin(async { Err(NO_DAEMON.to_owned()) })
+        refused()
     }
 
     fn stop<'a>(&'a self, _session: &'a SessionId) -> Call<'a, Vec<String>> {
-        Box::pin(async { Err(NO_DAEMON.to_owned()) })
+        refused()
     }
+}
+
+impl GardenVerbs for NoDaemon {
+    fn create<'a>(&'a self, _new: &'a NewGarden) -> Call<'a, ()> {
+        refused()
+    }
+
+    fn act<'a>(&'a self, _verb: &'a GardenVerb) -> Call<'a, ()> {
+        refused()
+    }
+
+    fn set<'a>(&'a self, _garden: &'a GardenId, _id: &'a SettingId, _path: &'a [String], _value: &'a Value) -> Call<'a, ()> {
+        refused()
+    }
+}
+
+impl Actions for NoDaemon {
+    fn invoke<'a>(&'a self, _board: &'a Subject, _action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
+        refused()
+    }
+}
+
+impl FootReads for NoDaemon {
+    fn foot(&self) -> Call<'_, HealthFoot> {
+        Box::pin(async { Ok(foot()) })
+    }
+}
+
+/// The health the fixture's own story tells: the devbox gone since its tunnels' outage began.
+pub fn foot() -> HealthFoot {
+    let down = MachineLink { machine: "devbox".to_owned(), link: LinkState::Down { since: known("2026-01-05T08:40:00Z") }, seen: None };
+    HealthFoot { main: Some(RungUse::Ready), fallback: None, links: vec![down], phones: Vec::new(), hours: None }
 }
 
 /// The composer's ports with no daemon behind them, on `clock`.
@@ -121,6 +161,9 @@ pub fn App() -> Element {
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
     use_context_provider(|| TimeZone::UTC);
     use_context_provider(|| ports(&clock));
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn GardenVerbs>);
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn Actions>);
+    use_context_provider(|| Rc::new(NoDaemon) as Rc<dyn FootReads>);
     use_context_provider(|| Signal::new(with_a_plan(Data::fixture())));
     use_context_provider(|| Signal::new(Layout::default()));
     let shipped = use_hook(|| Templates::new(templates()));

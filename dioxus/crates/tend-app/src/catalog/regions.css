@@ -2,7 +2,6 @@
 
 /* The Gardens region: cards two by two, on the design's `.card.isl`. */
 [data-own="gardens"] {
-  container: gardens / inline-size;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 10px;

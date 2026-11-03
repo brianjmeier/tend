@@ -1,6 +1,6 @@
 /* What a phone changes: the same regions in one column, drawn as `11-platform` and the Gardens page's
-   phone windows draw them. The window's own query takes the bar and the head; a board's or a grid's
-   takes what is inside it, so a narrow pane on a Mac reads the regions this way and keeps its bar. */
+   phone windows draw them. The window's own query takes the bar and the head; a board's takes what is
+   inside it, so a narrow pane on a Mac reads the regions this way and keeps its bar. A grid asks its own. */
 
 [data-pane-back],
 [data-asks-more],
@@ -8,7 +8,7 @@
   display: none;
 }
 
-@container (width < 640px) {
+@container pane (width < 640px) {
   /* No tabs, no splits: the bar leaves its counts in the title row. */
   [data-tab-bar] {
     position: absolute;
@@ -107,12 +107,18 @@
     overflow: visible;
   }
 
-  /* Home's asks: the first two with no groups, the first with its options, the rest counted. */
+  /* Home's asks: the first two with no groups, the first with its options, the rest named. */
   [data-board="home"] [data-asks-more] {
     display: block;
     margin: 0;
     color: var(--color-muted);
     font-size: 12.5px;
+  }
+
+  [data-asks-more] button {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
   }
 
   [data-board="home"] [data-asks-group],
@@ -127,15 +133,15 @@
     display: none;
   }
 
-  /* Home's gardens: a row each, tile, name and word. An end said to be met keeps its two answers,
-     as the garden's board has them nowhere else. */
+  /* Home's gardens: a row each, tile, name and word, spaced as the board's, the whole row the name's
+     press. An end said to be met keeps its two answers, as the garden's board has them nowhere else. */
   [data-board="home"] [data-own="gardens"] {
     gap: 0;
   }
 
   [data-garden-card] {
-    gap: 8px;
-    padding: 6px 0;
+    gap: 0;
+    padding: 0;
     background: none;
     border: 0;
     border-radius: var(--radius-row);
@@ -147,12 +153,22 @@
   }
 
   [data-garden-card] > header {
-    min-height: 32px;
+    position: relative;
   }
 
-  [data-garden-card] > header [data-gname] button {
-    font-size: 14px;
+  [data-garden-card] > header,
+  [data-tendy-row] > button {
+    min-height: 29px;
+  }
+
+  [data-garden-card] > header [data-gname] button,
+  [data-tendy-row] > button > b {
+    font-size: 13.5px;
     font-weight: 600;
+  }
+
+  [data-garden-card] > [data-garden-actions] {
+    padding-bottom: 6px;
   }
 
   [data-garden-card] > :is([data-roster], [data-garden-line], [data-garden-meta], [data-track], [data-garden-end]) {
@@ -163,13 +179,16 @@
     margin-top: 8px;
   }
 
-  /* Home's code Tendies: a name and its word, apart. */
+  /* Home's code Tendies: a name and its word, apart, spaced as the gardens above them. */
+  [data-code-tendies] {
+    gap: 0;
+  }
+
   [data-tendy-row] > button {
     display: flex;
     justify-content: space-between;
     gap: 12px;
     width: 100%;
-    min-height: 32px;
     align-items: center;
     text-align: left;
   }
@@ -202,6 +221,21 @@
     content: "";
     background: currentColor;
     border-radius: 50%;
+  }
+
+  /* The foot on a phone: one run of words, as the board draws it. */
+  [data-own="foot"] {
+    gap: 4px;
+    padding: 9px 72px 9px 11px;
+  }
+
+  [data-own="foot"] > [data-glyph] {
+    margin-right: 14px;
+  }
+
+  [data-own="foot"] > span + span::before {
+    margin-right: 4px;
+    content: "·";
   }
 
   /* The title row says who, so State keeps a face, its word and its scarf; Goal its words. */
@@ -497,7 +531,7 @@
   }
 }
 
-/* A touch: a press is 36 in a 44 target, a row and an option 44. */
+/* A touch: a press is 36 in a 44 target, an option and a menu's row 44, a name in a line 44 tall. */
 @media (pointer: coarse) {
   [data-btn] {
     min-height: 36px;
@@ -512,9 +546,14 @@
     min-height: 44px;
   }
 
-  [data-tendy-row] > button,
-  [data-garden-card] > header {
-    min-height: 44px;
+  [data-asks-more] button {
+    position: relative;
+  }
+
+  [data-asks-more] button::after {
+    position: absolute;
+    inset: -13px -3px;
+    content: "";
   }
 
   [data-more],

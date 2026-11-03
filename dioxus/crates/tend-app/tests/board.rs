@@ -178,9 +178,18 @@ fn under_640px_the_same_dom_stacks_every_region_into_one_column() {
     let page = board(filled(shipped("home")));
 
     let sheet = page.all().into_iter().find(|el| el.tag == "style").map(|el| el.text.clone()).unwrap();
-    let narrow = sheet.split("@container (width < 640px)").nth(1).unwrap();
+    let narrow = sheet.split("@container pane (width < 640px)").nth(1).unwrap();
     assert!(narrow.contains("grid-template-columns: minmax(0, 1fr)"), "{narrow}");
     assert!(narrow.contains("display: contents") && narrow.contains("order: var(--stacked)"), "{narrow}");
+}
+
+/// Contract pin, as above: a phone's rules answer the pane by name. An unnamed query answers whichever
+/// container is nearest, so a region that became one would lose a Mac's cards to the phone's rows.
+#[test]
+fn a_phones_rules_name_the_pane_they_answer() {
+    for sheet in [include_str!("../src/board/phone.css"), include_str!("../src/board/board.css"), include_str!("../src/windows/windows.css")] {
+        assert!(!sheet.contains("@container ("), "{sheet}");
+    }
 }
 
 fn path(subjects: &[Subject]) -> BoardPath {

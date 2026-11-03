@@ -4,7 +4,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  container-type: inline-size;
+  container: pane / inline-size;
   background: var(--color-paper);
 }
 
@@ -328,7 +328,7 @@
   pointer-events: none;
 }
 
-@container (width < 760px) {
+@container pane (width < 760px) {
   [data-jump],
   [data-clock] {
     display: none;
@@ -339,7 +339,7 @@
   }
 }
 
-@container (width < 640px) {
+@container pane (width < 640px) {
   [data-split] {
     display: block;
   }

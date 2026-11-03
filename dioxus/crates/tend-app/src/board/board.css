@@ -4,7 +4,7 @@
   flex-direction: column;
   min-height: 0;
   overflow: auto;
-  container-type: inline-size;
+  container: pane / inline-size;
 }
 
 [data-board] > [data-grid] {
@@ -37,7 +37,7 @@
   box-shadow: var(--shadow-card);
 }
 
-@container (width < 640px) {
+@container pane (width < 640px) {
   [data-board] > [data-grid] {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -64,7 +64,7 @@
   box-shadow: none;
 }
 
-@container (width < 640px) {
+@container pane (width < 640px) {
   [data-foot] { position: static; margin: 0 14px 12px; border-width: 1px; border-radius: var(--radius-pane); }
 }
 

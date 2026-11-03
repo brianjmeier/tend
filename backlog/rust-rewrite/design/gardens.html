@@ -64,6 +64,7 @@ button{font:inherit;color:inherit}
 svg.i{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mono{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
+.link-press{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .row{display:flex;align-items:center;gap:8px;min-width:0}
 .between{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .grow{flex:1;min-width:0}
@@ -537,7 +538,7 @@ a.askmini{color:inherit;text-decoration:none}
                 <div class="tl"><i style="width:62%"></i></div>
               </div>
               <div class="card askmini"><div class="q" style="font-size:12.5px">Rotate the relay signing key now, or at the next release?</div><span class="st you" style="font-size:11.5px">09:30 passed · still waits</span><div class="tl gone"></div></div>
-              <span class="muted" style="font-size:12.5px">2 more: tidal-wren, Spec writer</span>
+              <span class="muted" style="font-size:12.5px">2 more: <button type="button" class="link-press">tidal-wren</button>, <button type="button" class="link-press">Spec writer</button></span>
             </div>
           </div>
           <div class="reg">
@@ -566,7 +567,7 @@ a.askmini{color:inherit;text-decoration:none}
     </div>
     <div class="notes">
       <div class="note-d"><h4>Home's template ships with Tend</h4><p>It doesn't change. Every other template is your config, kept in the daemon. All of them use the same regions; nothing in Tend branches on Home.</p></div>
-      <div class="note-d"><h4>Asks collect here</h4><p>Each ask lives on its agent's board. Home's asks region ranks them across gardens. Answer in place, or open the agent.</p></div>
+      <div class="note-d"><h4>Asks collect here</h4><p>Each ask lives on its agent's board. Home's asks region ranks them across gardens. Answer in place, or open the agent. On a phone the rest are named; a name opens its agent.</p></div>
       <div class="note-d"><h4>Two kinds of wait</h4><p>An ask either blocks the agent or carries on with a stated guess. The region groups them that way.</p></div>
       <div class="note-d"><h4>Past its time, still waiting</h4><p>"Rotate the relay signing key" passed its 09:30 answer-by. Nothing was decided for you: the bar has run out, the builder still waits, and Tendy raised it once (D9).</p></div>
       <div class="note-d"><h4>Undo while it stands</h4><p>An answer you just gave keeps an Undo until its bar runs out. A new ask simply joins the region.</p></div>

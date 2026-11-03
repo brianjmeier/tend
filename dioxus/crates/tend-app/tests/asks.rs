@@ -419,7 +419,10 @@ fn past_the_two_a_phone_shows_home_counts_the_rest_by_who_asks() {
     extra.id = "ask-10".parse().unwrap();
     data.asks.push(extra);
     let page = common::render_with(ShowAsks, ShowAsksProps { asker: None }, data, BoardPath::home());
-    assert_eq!(page.with("data-asks-more")[0].words(), "2 more: bold-finch, bold-finch");
+    let more = page.with("data-asks-more")[0];
+    assert_eq!(more.text.trim(), "2 more: ,");
+    let names: Vec<_> = more.tagged("button").into_iter().map(|name| (name.words(), name.attr("aria-label").unwrap().to_owned())).collect();
+    assert_eq!(names, [("bold-finch".to_owned(), "Open bold-finch".to_owned()), ("bold-finch".to_owned(), "Open bold-finch".to_owned())]);
 }
 
 #[test]
