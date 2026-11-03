@@ -49,7 +49,7 @@ fn at() -> PrRef {
 }
 
 fn rulings() -> pr::Rulings {
-    pr::Rulings { repositories: vec!["o/r".to_owned()], review_bots: Vec::new(), trunk: "main".to_owned(), reviewers: Vec::new() }
+    pr::Rulings { repositories: vec!["o/r".to_owned()], review_bots: Vec::new(), trunk: "main".to_owned(), reviewers: Vec::new(), bot_nudge: String::new() }
 }
 
 fn fix_brief(pr: &PrFacts, standing: &Standing) -> Brief {

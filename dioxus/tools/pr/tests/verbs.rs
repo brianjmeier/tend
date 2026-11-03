@@ -161,6 +161,7 @@ fn the_pr_rulings_are_declared_settings_with_their_defaults() {
             ("github.review_bots".to_owned(), json!(["coderabbitai"])),
             ("github.trunk".to_owned(), json!("main")),
             ("github.reviewers".to_owned(), json!([])),
+            ("github.bot_nudge".to_owned(), json!("@coderabbitai resolve")),
         ]
     );
 }

@@ -451,21 +451,22 @@ async fn attach(rulings: &Rulings, client: &Client, input: Value) -> Result<Done
     Ok(Done::new("attached", name).with("url", posted["html_url"].clone()))
 }
 
-/// The one comment `pr.resolve_bot` posts: CodeRabbit resolves its threads, and nothing else.
-const RESOLVE_BOT: &str = "@coderabbitai resolve";
-
-/// `pr.resolve_bot` (bf0247ffd): posts exactly [`RESOLVE_BOT`] on the PR, once per head. A post
+/// `pr.resolve_bot` (bf0247ffd): posts exactly the person's `github.bot_nudge` on the PR, once per head. A post
 /// GitHub did not answer that landed anyway (one more of Tend's own such comments on a read after
 /// it) counts as posted, so it is never repeated.
-async fn resolve_bot(cx: &Cx, client: &Client, pr: &Scoped) -> Result<Done, Answer> {
+async fn resolve_bot(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped) -> Result<Done, Answer> {
+    let nudge = rulings.bot_nudge.trim();
+    if nudge.is_empty() {
+        return Err(refused(RefusalKind::Invalid, "github.bot_nudge is empty: no comment asks the review bot to resolve its threads"));
+    }
     let before = facts(client, pr).await?;
     let asked = pr.key(&format!("resolve:{}", before.head));
     let at = before.head.get(..7).unwrap_or(&before.head).to_owned();
     if cx.store().get(&asked).is_some() {
-        return Ok(Done::new("posted", Value::Null).with("done", format!("#{}: CodeRabbit was already asked at {at}; nothing was posted", pr.number)));
+        return Ok(Done::new("posted", Value::Null).with("done", format!("#{}: the review bot was already asked at {at}; nothing was posted", pr.number)));
     }
-    let mine = |f: &PrFacts| f.comments.iter().filter(|comment| f.tends(&comment.by) && comment.body.trim() == RESOLVE_BOT).count();
-    let url = match rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": RESOLVE_BOT }))).await {
+    let mine = |f: &PrFacts| f.comments.iter().filter(|comment| f.tends(&comment.by) && comment.body.trim() == nudge).count();
+    let url = match rest(client, Method::Post, &pr.issue("/comments"), Some(json!({ "body": nudge }))).await {
         Ok(posted) => posted["html_url"].clone(),
         Err(answer) => match facts(client, pr).await {
             Ok(after) if mine(&after) > mine(&before) => Value::Null,
@@ -473,7 +474,7 @@ async fn resolve_bot(cx: &Cx, client: &Client, pr: &Scoped) -> Result<Done, Answ
         },
     };
     let _ = cx.store().put(&asked, json!(true));
-    Ok(Done::new("posted", url).with("done", format!("Asked CodeRabbit to resolve its threads on #{} at {at}", pr.number)))
+    Ok(Done::new("posted", url).with("done", format!("Asked the review bot to resolve its threads on #{} at {at}", pr.number)))
 }
 
 fn claim(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
@@ -686,7 +687,7 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.request_review" => request_review(cx, &rulings, &client, input).await,
         "pr.dismiss" => dismiss(&rulings, &client, input).await,
         "pr.attach" => attach(&rulings, &client, input).await,
-        "pr.resolve_bot" => resolve_bot(cx, &client, &on(input)?).await,
+        "pr.resolve_bot" => resolve_bot(cx, &rulings, &client, &on(input)?).await,
         "pr.claim" => claim(cx, &rulings, input),
         "pr.progress" => progress(cx, &rulings, &client, input).await,
         "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
@@ -833,7 +834,7 @@ fn input_of(verb: &str) -> Schema {
             &["name", "check"],
         ),
         "pr.resolve_bot" => schema(
-            "Ask CodeRabbit to resolve its review threads: posts exactly the comment \"@coderabbitai resolve\" on the PR and nothing else, once per head; asked again at the same head, it posts nothing and says so.",
+            "Ask the review bot to resolve its review threads: posts exactly the comment the person's github.bot_nudge setting names on the PR and nothing else, once per head; asked again at the same head, it posts nothing and says so.",
             json!({}),
             &[],
         ),

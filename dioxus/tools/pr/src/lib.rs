@@ -245,7 +245,7 @@ pub async fn set_gate(cx: &Cx, pr: &PrRef, name: &str, check: &str) -> Answer {
     call(cx, "pr.set_gate", json!({ "pr": pr, "name": name, "check": check })).await
 }
 
-/// Asks CodeRabbit to resolve its threads on the PR, once per head.
+/// Asks the review bot to resolve its threads on the PR, once per head.
 pub async fn resolve_bot(cx: &Cx, pr: &PrRef) -> Answer {
     call(cx, "pr.resolve_bot", json!({ "pr": pr })).await
 }

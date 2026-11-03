@@ -47,7 +47,13 @@ pub fn pr_ref() -> PrRef {
 }
 
 pub fn rulings() -> Rulings {
-    Rulings { repositories: vec!["o/r".to_owned()], review_bots: vec!["coderabbitai".to_owned()], trunk: "main".to_owned(), reviewers: Vec::new() }
+    Rulings {
+        repositories: vec!["o/r".to_owned()],
+        review_bots: vec!["coderabbitai".to_owned()],
+        trunk: "main".to_owned(),
+        reviewers: Vec::new(),
+        bot_nudge: "@coderabbitai resolve".to_owned(),
+    }
 }
 
 pub fn person_author(login: &str) -> Author {
