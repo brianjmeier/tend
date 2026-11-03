@@ -68,6 +68,7 @@ impl Bench {
             by: Hand::Tend,
             program: Some(ProgramName::parse("claude-code").unwrap()),
             credential: Some(Credential::Own),
+            model: None,
             brief: None,
             skills: Vec::new(),
         };

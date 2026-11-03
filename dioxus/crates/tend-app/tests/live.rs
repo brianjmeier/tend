@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tend_app::catalog::ask::{Answer, Answers};
 use tend_app::catalog::comments::outbox::{self, Draft, Outbox};
 use tend_app::catalog::conversation::Transcripts;
-use tend_app::catalog::conversation::composer::{Starts, Turns};
+use tend_app::catalog::conversation::composer::{OfferedModel, Starting, Starts, Turns};
 use tend_app::catalog::desk::{DeskFiles, Entry};
 use tend_app::catalog::header::{SessionVerbs, Verb};
 use tend_app::catalog::setting::SettingWrites;
@@ -293,14 +293,24 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
     .await;
     let wren = session("s-new-wren");
 
-    let started = live.link.start(&ScarfId::parse("painter").unwrap(), &ERRANDS, "paint the fence blue please", None).await;
+    let started =
+        live.link.start(Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: None, model: None }, "paint the fence blue please").await;
     live.link.press(&wren, &Verb::Restart).await.unwrap();
     live.link.press(&wren, &Verb::End).await.unwrap();
     let pinned = live.link.press(&wren, &Verb::Pin("careful".to_owned())).await;
+    live.link.press(&wren, &Verb::Reload).await.unwrap();
+    let chosen = OfferedModel { program: "pi".to_owned(), model: "anthropic/claude-sonnet".to_owned() };
+    live.link.start(Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: None, model: Some(&chosen) }, "paint the shed").await.unwrap();
 
     assert_eq!(started, Ok(wren));
     let calls = asked.all();
-    assert_eq!(calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["sessions.spawnOn", "sessions.rest", "sessions.revive", "sessions.delete"]);
+    assert_eq!(
+        calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        ["sessions.spawnOn", "sessions.rest", "sessions.revive", "sessions.delete", "sessions.rest", "sessions.revive", "sessions.spawnOn"]
+    );
+    assert_eq!(calls[5].1["then"], "words", "a reload tells the program nothing");
+    assert_eq!(calls[6].1["spawn"]["conversation"]["program"], "pi");
+    assert_eq!(calls[6].1["spawn"]["conversation"]["model"]["modelId"], "anthropic/claude-sonnet");
     assert_eq!(calls[0].1["machine"], "mac");
     assert_eq!(calls[0].1["garden"], "errands");
     assert_eq!(calls[0].1["spawn"]["stationId"], "painter");
@@ -377,7 +387,8 @@ async fn a_new_agent_on_a_linked_machine_is_spawned_there_and_new_agent_offers_e
     .await;
 
     let machines = live.link.machines().await;
-    let started = live.link.start(&ScarfId::parse("painter").unwrap(), &ERRANDS, "paint the shed", Some("devbox")).await;
+    let started =
+        live.link.start(Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: Some("devbox"), model: None }, "paint the shed").await;
 
     assert_eq!(machines, Ok(vec!["devbox".to_owned()]));
     assert_eq!(started, Ok(session("s-far-wren")));

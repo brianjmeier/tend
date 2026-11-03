@@ -61,6 +61,7 @@ fn coder(brief: &str) -> SpawnSpec {
         by: Hand::Tend,
         program: None,
         credential: None,
+        model: None,
         brief: Some(Brief::new(brief)),
         skills: Vec::new(),
     }
@@ -79,6 +80,7 @@ fn child_of(parent: &SessionId) -> SpawnSpec {
         by: Hand::Session(parent.clone()),
         program: Some(ProgramName::parse("claude-code").unwrap()),
         credential: Some(Credential::Own),
+        model: None,
         brief: Some(Brief::new("read it over")),
         skills: Vec::new(),
     }

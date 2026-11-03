@@ -93,16 +93,16 @@ fn fake() -> FakeWorld {
 async fn an_added_account_home_is_a_credential_its_rung_starts_on_and_it_survives_a_restart() {
     let fake = fake();
     let models = models_on(&fake.world).await;
-    assert_eq!(models.resolve_spawn(&scarf(), None, None).unwrap(), on(Credential::Own), "a rung naming an account not added is passed over");
+    assert_eq!(models.resolve_spawn(&scarf(), None, None, None).unwrap(), on(Credential::Own), "a rung naming an account not added is passed over");
     let added = sign_ins(&fake.world, &models).add(claude(), work()).await;
     assert!(matches!(added, Answer::Done(_)), "{added:?}");
-    assert_eq!(models.resolve_spawn(&scarf(), None, None).unwrap(), on(Credential::Home(work())));
+    assert_eq!(models.resolve_spawn(&scarf(), None, None, None).unwrap(), on(Credential::Home(work())));
     assert!(fake.world.files.list(Path::new("/data/accounts/claude-code/work")).await.unwrap().is_empty(), "its home is made");
     let again = models_on(&fake.world).await;
-    assert_eq!(again.resolve_spawn(&scarf(), None, None).unwrap(), on(Credential::Home(work())));
+    assert_eq!(again.resolve_spawn(&scarf(), None, None, None).unwrap(), on(Credential::Home(work())));
     assert!(matches!(sign_ins(&fake.world, &again).add(claude(), work()).await, Answer::Refused(_)), "the same account twice is refused");
     assert!(matches!(sign_ins(&fake.world, &again).remove(&work_account()).await, Answer::Done(_)));
-    assert_eq!(again.resolve_spawn(&scarf(), None, None).unwrap(), on(Credential::Own), "a removed account's rung is passed over again");
+    assert_eq!(again.resolve_spawn(&scarf(), None, None, None).unwrap(), on(Credential::Own), "a removed account's rung is passed over again");
 }
 
 // traces: D6 keep "A ladder falls to its next rung when an added account is spent or signed out (05895b88a)"

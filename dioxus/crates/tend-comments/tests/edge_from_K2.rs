@@ -165,6 +165,7 @@ impl App {
             by: Hand::Tend,
             program: None,
             credential: None,
+            model: None,
             brief: Some(Brief::new("draw")),
             skills: Vec::new(),
         };

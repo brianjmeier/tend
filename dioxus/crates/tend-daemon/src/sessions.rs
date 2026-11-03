@@ -16,7 +16,7 @@ use tend_files::Uploads;
 use tend_machines::{Machines, StartedBy};
 use tend_programs::calls::OwnCall;
 use tend_programs::{
-    Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, ProgramName, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents,
+    Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, ModelId, Program, ProgramName, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents,
 };
 use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
@@ -177,6 +177,7 @@ impl Sessions {
             by: Hand::Tend,
             program: None,
             credential: None,
+            model: None,
             brief: Some(home.brief.clone()),
             skills: Vec::new(),
         };
@@ -235,7 +236,8 @@ impl Sessions {
         let skills = conversation.skills.unwrap_or_default().into_iter().map(|(name, body)| Ok(Skill { name: SkillName::parse(name)?, body }));
         let skills = skills.collect::<Result<Vec<_>, IdError>>().map_err(|error| invalid(error.to_string()))?;
         let program = conversation.program.map(ProgramName::parse).transpose().map_err(|error| invalid(error.to_string()))?;
-        let spec = SpawnSpec { scarf: self.scarf(&input.station_id)?, garden, by: Hand::Person, program, credential: None, brief: None, skills };
+        let model = conversation.model.map(|model| ModelId::parse(model.model_id)).transpose().map_err(|error| invalid(error.to_string()))?;
+        let spec = SpawnSpec { scarf: self.scarf(&input.station_id)?, garden, by: Hand::Person, program, credential: None, model, brief: None, skills };
         let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
         let answer = SpawnAnswer { id: id.to_string(), fallback_from: None };
         let (name, cwd) = (input.display_name, conversation.cwd.map(PathBuf::from));
@@ -261,6 +263,7 @@ impl Sessions {
                 by: caller.who.clone(),
                 program: None,
                 credential: None,
+                model: None,
                 brief: Some(brief),
                 skills: Vec::new(),
             };

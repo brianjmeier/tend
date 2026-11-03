@@ -178,6 +178,8 @@ pub struct Agent {
     pub state: WorkState,
     /// What it works on, where and on what, as its State line says them.
     pub facts: Vec<String>,
+    /// The program it runs, the composer's chip.
+    pub runs: Option<String>,
     /// Whether it holds a worktree: with none, its board has no desk.
     pub worktree: bool,
     /// False when its program has no blocking hook (F8): its own commands run unjudged, and its

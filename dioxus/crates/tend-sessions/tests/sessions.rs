@@ -77,6 +77,7 @@ fn coder(brief: &str) -> SpawnSpec {
         by: Hand::Tend,
         program: None,
         credential: None,
+        model: None,
         brief: Some(Brief::new(brief)),
         skills: Vec::new(),
     }
@@ -90,6 +91,7 @@ fn reviewer(parent: &SessionId) -> SpawnSpec {
         by: Hand::Session(parent.clone()),
         program: Some(ProgramName::parse("claude-code").unwrap()),
         credential: Some(Credential::Own),
+        model: None,
         brief: Some(Brief::new("check it")),
         skills: Vec::new(),
     }

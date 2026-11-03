@@ -424,8 +424,8 @@ async fn a_program_whose_output_ends_has_exited_and_takes_nothing_more() {
 
 #[tokio::test]
 async fn an_image_goes_in_the_prompts_images_field() {
-    let mut p = played(plan()).await;
-    let image = InlineImage { mime_type: "image/png".to_owned(), base64: "AQID".to_owned(), path_line: "[saved]".to_owned() };
+    let mut p = played().await;
+    let image = tend_programs::InlineImage { mime_type: "image/png".to_owned(), base64: "AQID".to_owned(), path_line: "[saved]".to_owned() };
 
     let (delivered, command) = p.deliver(Delivery { text: "look".to_owned(), mode: Mode::Prompt, images: vec![image] }, None).await;
 

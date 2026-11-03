@@ -19,6 +19,17 @@ fn unreachable(name: &str, error: &std::io::Error) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why: format!("Tend could not keep {name}: {error}") }
 }
 
+/// A file's name as a path and a prompt line may hold it: no control or format characters, no
+/// quotes or brackets, so a crafted name forges nothing where the agent reads it.
+fn safe_name(name: &str) -> String {
+    let format_char = |c: char| matches!(c, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
+    let kept: String = name.chars().filter(|c| !c.is_control() && !format_char(*c) && !matches!(c, '"' | '[' | ']')).collect();
+    match kept.trim() {
+        "" | "." | ".." => "file".to_owned(),
+        kept => kept.to_owned(),
+    }
+}
+
 /// A file as the person named it, once it is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Uploaded {
@@ -127,11 +138,12 @@ impl Uploads {
         let held = self.stored.lock().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
         let Some(held) = held else { return Err(invalid("That uploaded file is no longer available on this machine. Attach it again.")) };
         let folder = into.join(&held.id);
-        let path = folder.join(&held.name);
+        let name = safe_name(&held.name);
+        let path = folder.join(&name);
         self.w.files.create_dir_all(&folder).await.map_err(|error| unreachable(&held.name, &error))?;
         self.w.files.rename(&self.folder.join(id), &path).await.map_err(|error| unreachable(&held.name, &error))?;
         self.stored.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
-        Ok(Claimed { name: held.name, mime_type: held.mime_type, size_bytes: held.size_bytes, path })
+        Ok(Claimed { name, mime_type: held.mime_type, size_bytes: held.size_bytes, path })
     }
 
     /// Lets go of a stored file nothing carried; a file already gone changes nothing.

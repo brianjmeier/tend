@@ -90,6 +90,37 @@ pub(crate) struct Conversation {
 
 /// The file in a conversation's folder that holds what the next conversation takes on. Its rows
 /// are `.json`, its attachments `.txt`, and mail's receipts `.mail`.
+/// The image types that go with the words; a provider refuses others, and a refused message would
+/// hold the conversation.
+const INLINE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// The image type `bytes` start as.
+fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => Some("image/png"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// A file's name as a line of the prompt may hold it: no control or format characters, quotes or
+/// brackets, which could forge text there.
+fn plain_name(name: &str) -> String {
+    let format_char = |c: char| matches!(c, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
+    name.chars().filter(|c| !c.is_control() && !format_char(*c) && !matches!(c, '"' | '[' | ']')).collect()
+}
+
+/// A MIME type as a line of the prompt may hold it: a `type/subtype` token, else unknown.
+fn plain_type(mime_type: &str) -> &str {
+    let token = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "!#$&^_.+-".contains(c));
+    match mime_type.split_once('/') {
+        Some((kind, sub)) if token(kind) && token(sub) => mime_type,
+        _ => "application/octet-stream",
+    }
+}
+
 /// An image past this goes by its path alone.
 const MOST_INLINE_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 const MOST_INLINE_IMAGES: usize = 4;
@@ -587,12 +618,21 @@ impl Conversation {
         let mut images = Vec::new();
         let mut lines = Vec::new();
         for file in &d.files {
-            let line = format!("[Attached file \"{}\" ({}, {} bytes) is saved at: {}]", file.name, file.mime_type, file.size_bytes, file.path.display());
-            if file.mime_type.starts_with("image/") && file.size_bytes <= MOST_INLINE_IMAGE_BYTES && images.len() < MOST_INLINE_IMAGES {
+            let line = format!(
+                "[Attached file \"{}\" ({}, {} bytes) is saved at: {}]",
+                plain_name(&file.name),
+                plain_type(&file.mime_type),
+                file.size_bytes,
+                file.path.display()
+            );
+            if INLINE_TYPES.contains(&file.mime_type.as_str()) && file.size_bytes <= MOST_INLINE_IMAGE_BYTES && images.len() < MOST_INLINE_IMAGES {
                 match self.hub.world.files.read(&file.path).await {
-                    Ok(bytes) => {
+                    Ok(bytes) if image_type(&bytes) == Some(file.mime_type.as_str()) => {
                         images.push(tend_programs::InlineImage { mime_type: file.mime_type.clone(), base64: STANDARD.encode(&bytes), path_line: line });
                         continue;
+                    }
+                    Ok(_) => {
+                        tracing::warn!(session = %self.id, path = %file.path.display(), "an attached file is not the image it claims; it goes by its path")
                     }
                     Err(error) => tracing::warn!(session = %self.id, path = %file.path.display(), %error, "an attached image goes by its path alone"),
                 }

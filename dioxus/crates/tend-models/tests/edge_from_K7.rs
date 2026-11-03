@@ -103,7 +103,7 @@ async fn a_spawn_naming_no_program_starts_on_the_first_rung_of_the_ladder_servin
     };
     let models = models_on(&w.world, setup).await;
 
-    assert_eq!(models.resolve_spawn(&scarf("coder"), None, None), Ok(pi_first()));
+    assert_eq!(models.resolve_spawn(&scarf("coder"), None, None, None), Ok(pi_first()));
 }
 
 #[tokio::test]
@@ -116,7 +116,7 @@ async fn a_spawn_naming_a_program_but_no_credential_runs_on_that_programs_first_
     };
     let models = models_on(&w.world, setup).await;
 
-    let route = models.resolve_spawn(&scarf("coder"), Some(program("pi")), None).unwrap();
+    let route = models.resolve_spawn(&scarf("coder"), Some(program("pi")), None, None).unwrap();
 
     assert_eq!((route.program, route.credential), (program("pi"), tag("second-tag")));
 }
@@ -127,8 +127,8 @@ async fn a_start_every_rung_refuses_is_refused_alike_each_time_and_named_as_held
     let setup = Setup { credentials: Vec::new(), ladders: vec![ladder("main", vec![pi_first(), pi_second()], &["coder"])], fences: BTreeMap::new() };
     let models = models_on(&w.world, setup).await;
 
-    let first = models.resolve_spawn(&scarf("coder"), None, None);
-    let again = models.resolve_spawn(&scarf("coder"), None, None);
+    let first = models.resolve_spawn(&scarf("coder"), None, None, None);
+    let again = models.resolve_spawn(&scarf("coder"), None, None, None);
 
     assert!(first.is_err(), "a start no rung of which this machine has must be refused: {first:?}");
     assert_eq!(first, again, "D11 holds a start once: the same refusal must come back the same, not as a new failure");
@@ -147,7 +147,7 @@ async fn a_scarf_fenced_off_a_program_is_never_spawned_or_moved_onto_it() {
     };
     let models = models_on(&w.world, setup).await;
 
-    assert!(models.resolve_spawn(&scarf("coder"), Some(program("pi")), None).is_err());
+    assert!(models.resolve_spawn(&scarf("coder"), Some(program("pi")), None, None).is_err());
     let decision = refused(&models, &session("s-1"), &scarf("coder"), &standing(claude(), "main"), &spent(Some(after(now, HOUR))), now).await;
     assert_eq!(decision, Decision::Hold { until: Some(after(now, HOUR)) });
 }
@@ -336,7 +336,7 @@ async fn a_conversation_whose_standing_names_no_home_still_moves_back_up_on_idle
         Setup { credentials: having(&[claude(), pi_first()]), ladders: vec![ladder("main", vec![claude(), pi_first()], &["coder"])], fences: BTreeMap::new() };
     let models = models_on(&w.world, setup).await;
     let (s, coder) = (session("s-1"), scarf("coder"));
-    let at_spawn = models.resolve_spawn(&coder, None, None).unwrap();
+    let at_spawn = models.resolve_spawn(&coder, None, None, None).unwrap();
     refused(&models, &s, &coder, &Standing { route: at_spawn.clone() }, &spent(Some(after(now, HOUR))), now).await;
 
     w.clock.advance(HOUR + MINUTE);
@@ -405,13 +405,13 @@ async fn a_held_start_is_let_through_once_the_settings_change() {
     let setup = Setup { credentials: having(&[claude()]), ladders: vec![ladder("main", vec![pi_first()], &["coder"])], fences: BTreeMap::new() };
     let models = models_on(&w.world, setup).await;
     let coder = scarf("coder");
-    assert!(models.resolve_spawn(&coder, None, None).is_err());
+    assert!(models.resolve_spawn(&coder, None, None, None).is_err());
 
     let written = models.write_ladder(ladder("main", vec![pi_first(), claude()], &["coder"]));
 
     assert!(matches!(written, Answer::Done(_)), "{written:?}");
     assert_eq!(models.held(&coder), None, "a held start waits only until the settings change");
-    assert_eq!(models.resolve_spawn(&coder, None, None), Ok(claude()));
+    assert_eq!(models.resolve_spawn(&coder, None, None, None), Ok(claude()));
 }
 
 #[tokio::test]
@@ -475,7 +475,7 @@ async fn a_spawn_naming_a_program_passes_over_a_rung_whose_credential_this_machi
     };
     let models = models_on(&w.world, setup).await;
 
-    let route = models.resolve_spawn(&scarf("coder"), Some(program("pi")), None);
+    let route = models.resolve_spawn(&scarf("coder"), Some(program("pi")), None, None);
 
     assert_eq!(route.map(|on| on.credential), Ok(tag("first-tag")), "a rung whose credential this machine does not have is passed over");
 }

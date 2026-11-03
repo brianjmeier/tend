@@ -262,11 +262,11 @@ async fn a_spawn_takes_its_serving_ladders_first_rung_or_its_credential_on_the_p
     let main = ladder("main", vec![pi_backup(), pi_base(), claude()], &["builder"]);
     let models = models_on(&fake.world, setup(vec![default, main])).await;
     let builder = scarf("builder");
-    assert_eq!(models.resolve_spawn(&builder, None, None).unwrap(), pi_backup(), "the serving ladder's first rung, not the default ladder");
-    assert_eq!(models.resolve_spawn(&builder, Some(program("pi")), None).unwrap().credential, tag("tend-backup"));
-    assert_eq!(models.resolve_spawn(&builder, Some(program("codex")), None).unwrap().credential, Credential::Own);
+    assert_eq!(models.resolve_spawn(&builder, None, None, None).unwrap(), pi_backup(), "the serving ladder's first rung, not the default ladder");
+    assert_eq!(models.resolve_spawn(&builder, Some(program("pi")), None, None).unwrap().credential, tag("tend-backup"));
+    assert_eq!(models.resolve_spawn(&builder, Some(program("codex")), None, None).unwrap().credential, Credential::Own);
     assert_eq!(
-        models.resolve_spawn(&scarf("scout"), Some(program("pi")), None).unwrap().credential,
+        models.resolve_spawn(&scarf("scout"), Some(program("pi")), None, None).unwrap().credential,
         Credential::Own,
         "a pi pick with no ladder runs on its own sign-in"
     );
@@ -334,8 +334,8 @@ async fn no_rung_outside_a_scarfs_fence_is_walked_pinned_or_spawned_on() {
     home.fences.insert(scarf("safety"), Fence { programs: Some(vec![program("pi")]), ..Fence::default() });
     let models = models_on(&fake.world, home).await;
     let safety = scarf("safety");
-    assert_eq!(models.resolve_spawn(&safety, None, None).unwrap(), pi_base(), "the fenced-off first rung is passed over");
-    assert!(matches!(models.resolve_spawn(&safety, Some(program("claude-code")), None), Err(refusal) if refusal.kind == RefusalKind::Denied));
+    assert_eq!(models.resolve_spawn(&safety, None, None, None).unwrap(), pi_base(), "the fenced-off first rung is passed over");
+    assert!(matches!(models.resolve_spawn(&safety, Some(program("claude-code")), None, None), Err(refusal) if refusal.kind == RefusalKind::Denied));
     models.mark(&Account::of(&pi_base()), &spent(None), fake.world.clock.wall()).await.unwrap();
     let refused = models.decide(&session("s-a"), &safety, &standing(pi_base()), &RoutingEvent::Refused(spent(None)));
     assert_eq!(refused, Decision::Hold { until: None }, "Claude Code is never walked");
@@ -351,15 +351,15 @@ async fn a_start_every_rung_refuses_is_held_naming_the_setting_until_the_setting
     let elsewhere = route("pi", tag("devbox-only"), "deepseek/v4-flash");
     let models = models_on(&fake.world, setup(vec![ladder("main", vec![elsewhere.clone(), pi_base()], &["builder"])])).await;
     let builder = scarf("builder");
-    assert_eq!(models.resolve_spawn(&builder, None, None).unwrap(), pi_base(), "the devbox's tag is passed over");
+    assert_eq!(models.resolve_spawn(&builder, None, None, None).unwrap(), pi_base(), "the devbox's tag is passed over");
 
     models.write_ladder(ladder("main", vec![elsewhere], &["builder"]));
-    let held = models.resolve_spawn(&builder, None, None).unwrap_err();
+    let held = models.resolve_spawn(&builder, None, None, None).unwrap_err();
     assert!(held.why.contains("main") && held.why.contains("Settings"), "{}", held.why);
     assert_eq!(models.held(&builder), Some(held.why.clone()));
     models.write_ladder(ladder("main", vec![pi_base()], &["builder"]));
     assert_eq!(models.held(&builder), None, "the settings changed");
-    assert_eq!(models.resolve_spawn(&builder, None, None).unwrap(), pi_base());
+    assert_eq!(models.resolve_spawn(&builder, None, None, None).unwrap(), pi_base());
 }
 
 // traces: D6 keep "Retries follow the failure: an overload backs off doubling, a server error starts at one minute, and a subscription limit retries just after the reset the provider reports, with injected jitter so sessions spent together do not wake together. At most four retries per turn; a credit or spend limit never retries"
@@ -448,9 +448,13 @@ async fn serving_a_scarf_from_a_ladder_takes_it_off_the_default_and_again_change
     let builder = scarf("builder");
     for _ in 0..2 {
         assert!(matches!(models.serve(&builder, &ladder_name("cheap")), Answer::Done(_)));
-        assert_eq!(models.resolve_spawn(&builder, None, None).unwrap(), pi_backup());
+        assert_eq!(models.resolve_spawn(&builder, None, None, None).unwrap(), pi_backup());
     }
-    assert_eq!(models.resolve_spawn(&scarf("other"), None, None).map_err(|refusal| refusal.kind), Err(RefusalKind::Invalid), "the default serves nothing now");
+    assert_eq!(
+        models.resolve_spawn(&scarf("other"), None, None, None).map_err(|refusal| refusal.kind),
+        Err(RefusalKind::Invalid),
+        "the default serves nothing now"
+    );
 }
 
 // traces: D6 not "Brian's credentials, tags and reset times in core: they are his setup (46b45d128, UPK-221)"
@@ -459,7 +463,7 @@ async fn core_ships_no_credentials_ladders_or_fences() {
     assert_eq!(Setup::default(), Setup { credentials: Vec::new(), ladders: Vec::new(), fences: BTreeMap::new() });
     let fake = World::fake();
     let models = models_on(&fake.world, Setup::default()).await;
-    assert!(models.resolve_spawn(&scarf("builder"), None, None).is_err());
+    assert!(models.resolve_spawn(&scarf("builder"), None, None, None).is_err());
 }
 
 // traces: D6 not "KI-12: wording derived per surface"
@@ -485,4 +489,19 @@ async fn the_catalog_reads_as_it_last_did_when_it_cannot_be_read_now() {
     *listed.0.lock().unwrap() = Err("Pi is not running".to_owned());
     assert_eq!(models.catalog().await, first);
     assert_eq!(first.models.len(), 1);
+}
+
+#[tokio::test]
+async fn a_start_naming_a_model_starts_on_it_and_its_scarfs_fence_still_holds() {
+    let fake = World::fake();
+    let mut home = setup(vec![ladder("main", vec![claude(), pi_base()], &["builder", "safety"])]);
+    home.fences.insert(scarf("safety"), Fence { programs: Some(vec![program("pi")]), ..Fence::default() });
+    let models = models_on(&fake.world, home).await;
+    let chosen = ModelId::parse("haiku").unwrap();
+
+    let route = models.resolve_spawn(&scarf("builder"), None, None, Some(chosen.clone())).unwrap();
+    assert_eq!((route.program, route.model), (program("claude-code"), Some(chosen.clone())));
+
+    let refused = models.resolve_spawn(&scarf("safety"), Some(program("claude-code")), None, Some(chosen));
+    assert!(refused.is_err(), "the fence refuses the program whatever the model");
 }

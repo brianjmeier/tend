@@ -163,9 +163,16 @@ impl Models {
 
     /// The route a new session of `scarf` starts on. Naming a program but no credential takes the
     /// credential of its serving ladder's first rung on that program this machine may walk (`own`
-    /// if none); naming no program starts on that ladder's first rung this machine may walk. A
-    /// start every rung refuses is held, naming the setting, until the settings change.
-    pub fn resolve_spawn(&self, scarf: &ScarfId, program: Option<ProgramName>, credential: Option<Credential>) -> Result<Route, Refusal> {
+    /// if none); naming no program starts on that ladder's first rung this machine may walk; a model
+    /// named is the one it starts on, within the scarf's fence. A start every rung refuses is held,
+    /// naming the setting, until the settings change.
+    pub fn resolve_spawn(
+        &self,
+        scarf: &ScarfId,
+        program: Option<ProgramName>,
+        credential: Option<Credential>,
+        model: Option<ModelId>,
+    ) -> Result<Route, Refusal> {
         let mut state = self.state();
         let ladder = state.setup.ladders.iter().find(|ladder| ladder.serves.contains(scarf)).cloned();
         let ladder = ladder.as_ref();
@@ -193,6 +200,7 @@ impl Models {
                 }
             },
         };
+        let route = Route { model: model.or(route.model), ..route };
         let fence = state.setup.fences.get(scarf).cloned().unwrap_or_default();
         if let Some(why) = fence.refuses(&route) {
             return Err(refused(RefusalKind::Denied, format!("The scarf {} may not start on this: {why}.", scarf.as_str())));

@@ -53,6 +53,7 @@ fn coder(brief: &str) -> SpawnSpec {
         by: Hand::Tend,
         program: None,
         credential: None,
+        model: None,
         brief: Some(Brief::new(brief)),
         skills: Vec::new(),
     }

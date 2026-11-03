@@ -48,7 +48,9 @@ pub trait Turns {
 pub trait Starts {
     /// Answers once the first message is delivered, with the new agent's session, which wears `scarf`
     /// in `garden`, on the linked machine `on` names, or on this one for none.
-    fn start<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId>;
+    fn start<'a>(&'a self, starting: Starting<'a>, words: &'a str) -> Call<'a, SessionId>;
+    /// The models a start may name, each as its program and id.
+    fn models(&self) -> Call<'_, Vec<OfferedModel>>;
     /// The machines this one links to, which a new agent may start on instead.
     fn machines(&self) -> Call<'_, Vec<String>>;
 }
@@ -60,6 +62,23 @@ pub struct Starting<'a> {
     pub scarf: &'a ScarfId,
     pub garden: &'a GardenId,
     pub on: Option<&'a str>,
+    /// None starts on what its ladder says.
+    pub model: Option<&'a OfferedModel>,
+}
+
+/// A model on offer: the program it runs under, and its id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfferedModel {
+    pub program: String,
+    pub model: String,
+}
+
+impl OfferedModel {
+    /// Reads Settings › Models' "program: model".
+    pub fn parse(offered: &str) -> Option<OfferedModel> {
+        let (program, model) = offered.split_once(": ")?;
+        Some(OfferedModel { program: program.to_owned(), model: model.to_owned() })
+    }
 }
 
 /// What the composer needs from the app, provided once as Dioxus context by the app root.
@@ -267,7 +286,7 @@ pub async fn start(starts: &dyn Starts, starting: Starting<'_>, words: String, a
     if words.trim().is_empty() {
         return;
     }
-    match starts.start(starting.scarf, starting.garden, &words, starting.on).await {
+    match starts.start(starting, &words).await {
         Ok(session) => {
             keep(apply(Change::Sent(words)));
             open(session);
@@ -833,7 +852,10 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                 match &silent {
                     Some(word) => rsx! { span { "data-st": "stall", "{word}" } },
                     None if is_running => rsx! { span { "data-st": "work", "working" } },
-                    None => rsx! {},
+                    None => match data.read().agents.iter().find(|agent| agent.session == session).and_then(|agent| agent.runs.clone()).filter(|_| attaches) {
+                        Some(runs) => rsx! { span { "data-composer-chip": "", "{runs}" } },
+                        None => rsx! {},
+                    },
                 }
                 span { "data-grow": "" }
                 match (&silent, taken_over) {
@@ -860,8 +882,8 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     }
 }
 
-/// What a `/` word does. `/compact` and `/continue` are words the program takes; `/reload` restarts
-/// its program as the header's Restart does.
+/// What a `/` word does. `/compact` and `/continue` are words the program takes; `/reload` starts its
+/// program again on this chat and tells it nothing.
 async fn slash_answer(slash: Slash, ports: &ComposerPorts, session: &SessionId, verbs: Option<&dyn SessionVerbs>, running: bool) -> Result<(), String> {
     match slash {
         Slash::Compact if running => Err("Compact after the current run settles.".to_owned()),
@@ -869,7 +891,7 @@ async fn slash_answer(slash: Slash, ports: &ComposerPorts, session: &SessionId, 
         Slash::Continue if running => Err("It is still running.".to_owned()),
         Slash::Continue => ports.turns.prompt(session, "Continue").await,
         Slash::Reload => match verbs {
-            Some(verbs) => verbs.press(session, &Verb::Restart).await,
+            Some(verbs) => verbs.press(session, &Verb::Reload).await,
             None => Err("This window cannot restart a program.".to_owned()),
         },
     }
@@ -945,6 +967,7 @@ pub fn NewAgent(garden: GardenId) -> Element {
             })
         }
     };
+    let drafts = ports.drafts.clone();
     let saver = use_coroutine({
         let ports = ports.clone();
         move |drafts: UnboundedReceiver<String>| {
@@ -958,6 +981,15 @@ pub fn NewAgent(garden: GardenId) -> Element {
         async move { restore(&ports.drafts, &DraftOf::NewAgent, &mut changer()).await }
     });
     let mut on = use_signal(|| None::<String>);
+    let mut model = use_signal(|| None::<OfferedModel>);
+    let offered = use_resource({
+        let starts = starts.clone();
+        move || {
+            let starts = starts.clone();
+            async move { starts.models().await.unwrap_or_default() }
+        }
+    });
+    let offered = offered.read().clone().unwrap_or_default();
     let linked = use_resource({
         let starts = starts.clone();
         move || {
@@ -971,11 +1003,30 @@ pub fn NewAgent(garden: GardenId) -> Element {
     let composing = state.read().clone();
     let on_start = move |event: FormEvent| {
         event.prevent_default();
-        let (starts, garden, words, scarf, machine) = (starts.clone(), garden.clone(), state.peek().text.clone(), scarf.clone(), on.peek().clone());
+        let (starts, garden, words, scarf, machine, chosen) =
+            (starts.clone(), garden.clone(), state.peek().text.clone(), scarf.clone(), on.peek().clone(), model.peek().clone());
         if let Some(scarf) = scarf {
+            let drafts = drafts.clone();
             spawn(async move {
                 let open = move |session| path.clone().write().open(Subject::Agent(session));
-                start(starts.as_ref(), Starting { scarf: &scarf, garden: &garden, on: machine.as_deref() }, words, &mut changer(), &keep, &open).await
+                // Opening the agent's board leaves this one, so the cleared draft cannot wait on this form's saver.
+                let settled = move |words: String| {
+                    let drafts = drafts.clone();
+                    dioxus::dioxus_core::spawn_forever(async move {
+                        if let Err(error) = drafts.keep(&DraftOf::NewAgent, &words).await {
+                            tracing::warn!(%error, "a new agent's draft was not cleared");
+                        }
+                    });
+                };
+                start(
+                    starts.as_ref(),
+                    Starting { scarf: &scarf, garden: &garden, on: machine.as_deref(), model: chosen.as_ref() },
+                    words,
+                    &mut changer(),
+                    &settled,
+                    &open,
+                )
+                .await
             });
         }
     };
@@ -998,6 +1049,14 @@ pub fn NewAgent(garden: GardenId) -> Element {
                         option { value: "", "This machine" }
                         for machine in linked {
                             option { key: "{machine}", value: "{machine}", "{machine}" }
+                        }
+                    }
+                }
+                if !offered.is_empty() {
+                    select { aria_label: "Model", onchange: move |event| model.set(OfferedModel::parse(&event.value())),
+                        option { value: "", "The model its ladder starts on" }
+                        for choice in offered {
+                            option { key: "{choice.program}: {choice.model}", value: "{choice.program}: {choice.model}", "{choice.model}" }
                         }
                     }
                 }

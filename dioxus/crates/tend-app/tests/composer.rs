@@ -10,8 +10,8 @@ use futures::channel::{mpsc, oneshot};
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use tend_app::catalog::conversation::composer::{
-    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starting, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, steer,
-    stop,
+    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, OfferedModel, STOP_GRACE, Starting, Starts, Turns, draft_store, edit, keep_drafts, restore, send,
+    start, steer, stop,
 };
 use tend_wire::next::{ERRANDS, GardenId, ScarfId, SessionId};
 use tend_world::{FakeWorld, Files};
@@ -72,7 +72,11 @@ impl Turns for Daemon {
 }
 
 impl Starts for Daemon {
-    fn start<'a>(&'a self, _scarf: &'a ScarfId, _garden: &'a GardenId, words: &'a str, _on: Option<&'a str>) -> Call<'a, SessionId> {
+    fn models(&self) -> Call<'_, Vec<OfferedModel>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn start<'a>(&'a self, _starting: Starting<'a>, words: &'a str) -> Call<'a, SessionId> {
         Box::pin(async move {
             if let Some(why) = self.refuse.borrow().clone() {
                 return Err(why);
@@ -191,7 +195,7 @@ impl App {
             .spawn_local(async move {
                 start(
                     &*daemon,
-                    Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: None },
+                    Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: None, model: None },
                     words,
                     &mut apply,
                     &move |words| keep.unbounded_send(words).unwrap(),
@@ -523,4 +527,13 @@ fn a_new_agents_draft_and_a_sessions_draft_are_kept_apart() {
     session.restore();
 
     assert_eq!(session.shown().text, "");
+}
+
+#[test]
+fn a_model_on_offer_reads_as_its_program_and_id() {
+    assert_eq!(
+        OfferedModel::parse("pi: anthropic/claude-sonnet"),
+        Some(OfferedModel { program: "pi".to_owned(), model: "anthropic/claude-sonnet".to_owned() })
+    );
+    assert_eq!(OfferedModel::parse("no separator"), None);
 }

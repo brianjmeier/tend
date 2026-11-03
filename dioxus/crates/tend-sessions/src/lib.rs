@@ -19,7 +19,7 @@ use futures::StreamExt;
 use futures::future::BoxFuture;
 use futures::stream::FuturesUnordered;
 use tend_models::{Account, Decision, Models, Pinned, RoutingEvent, Standing};
-use tend_programs::{Credential, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
+use tend_programs::{Credential, ModelId, ProgramName, ResumeToken, Route, Skill, TurnEvent, TurnEvents};
 use tend_repo::{Branch, Remote};
 use tend_sdk::{Brief, Held, OwnerState, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{CommitFault, Doc, Key, KeyError, Writer};
@@ -67,6 +67,7 @@ pub struct SpawnSpec {
     pub by: Hand,
     pub program: Option<ProgramName>,
     pub credential: Option<Credential>,
+    pub model: Option<ModelId>,
     pub brief: Option<Brief>,
     pub skills: Vec<Skill>,
 }
@@ -422,7 +423,7 @@ impl Sessions {
     }
 
     async fn started(&self, s: SpawnSpec, once: Option<&str>) -> Result<Spawned, Refused> {
-        let route = self.models.resolve_spawn(&s.scarf, s.program.clone(), s.credential.clone()).map_err(Refused::Held)?;
+        let route = self.models.resolve_spawn(&s.scarf, s.program.clone(), s.credential.clone(), s.model.clone()).map_err(Refused::Held)?;
         let remote = (self.repositories)(&s.scarf, &s.garden).map_err(Refused::Worktree)?;
         let id = match self.record(s, route, once).await? {
             Spawned::Started(id) => id,
@@ -969,7 +970,7 @@ impl Sessions {
     /// `Held` when D6 has no route for its scarf.
     pub async fn route_anew(&self, id: &SessionId) -> Result<(), Refused> {
         let Some(view) = self.get(&SessionRef::from(id)).filter(|view| view.resume.is_none()) else { return Ok(()) };
-        let route = self.models.resolve_spawn(&view.scarf, None, None).map_err(Refused::Held)?;
+        let route = self.models.resolve_spawn(&view.scarf, None, None, None).map_err(Refused::Held)?;
         self.landed(id, |record| {
             record.left_from = None;
             record.route = route.clone();

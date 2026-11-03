@@ -118,6 +118,8 @@ pub enum Verb {
     TakeOver,
     Rest,
     Restart,
+    /// Its program starts again on its conversation, told nothing.
+    Reload,
     Revive,
     /// Names the session for the person, from the identity revision the header read.
     Rename {

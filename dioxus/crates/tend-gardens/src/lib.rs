@@ -424,7 +424,8 @@ impl Gardens {
         if let Err(refusal) = self.holds(g, scarf) {
             return Answer::Refused(refusal);
         }
-        let spec = SpawnSpec { scarf: scarf.clone(), garden: g.clone(), by, program: None, credential: None, brief: Some(first), skills: Vec::new() };
+        let spec =
+            SpawnSpec { scarf: scarf.clone(), garden: g.clone(), by, program: None, credential: None, model: None, brief: Some(first), skills: Vec::new() };
         match self.sessions.spawn(spec).await {
             Ok(session) => Answer::Done(Done::new("started", session.as_str()).with("opens", session.as_str())),
             Err(r) => Answer::Refused(r.into()),
@@ -470,6 +471,7 @@ impl Gardens {
             by: Hand::Tend,
             program: None,
             credential: None,
+            model: None,
             brief: Some(brief.clone()),
             skills: Vec::new(),
         };

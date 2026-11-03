@@ -378,5 +378,8 @@ async fn an_image_goes_as_a_block_beside_the_words() {
 
     let said = line(&mut p).await;
     assert_eq!(said["message"]["content"][0]["text"], "look");
-    assert_eq!(said["message"]["content"][1], json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AQID" } }));
+    assert_eq!(
+        said["message"]["content"][1],
+        serde_json::json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AQID" } })
+    );
 }

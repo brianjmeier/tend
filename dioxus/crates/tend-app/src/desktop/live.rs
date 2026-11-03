@@ -40,12 +40,12 @@ use crate::catalog::comments::outbox::{self, Outbox};
 use crate::catalog::conversation::Transcripts;
 use tend_wire::r#gen::machines as machine_files;
 use tend_wire::r#gen::types::{
-    MachinesDiscardInput, MachinesUploadAppendInput, MachinesUploadBeginInput, MachinesUploadCompleteInput, SessionsPromptInputAttachmentsItem,
-    SessionsPromptInputAttachmentsItemType, UploadedFile,
+    MachinesDiscardInput, MachinesUploadAppendInput, MachinesUploadBeginInput, MachinesUploadCompleteInput, SessionsLandingInputModel,
+    SessionsPromptInputAttachmentsItem, SessionsPromptInputAttachmentsItemType, UploadedFile,
 };
 
 use crate::catalog::conversation::attaching::Uploads;
-use crate::catalog::conversation::composer::{Call, Starts, Turns};
+use crate::catalog::conversation::composer::{Call, OfferedModel, Starting, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::logs::Logs;
@@ -233,7 +233,14 @@ impl Link {
 }
 
 impl Starts for Link {
-    fn start<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId, words: &'a str, on: Option<&'a str>) -> Call<'a, SessionId> {
+    fn models(&self) -> Call<'_, Vec<OfferedModel>> {
+        Box::pin(
+            async move { Ok(self.call::<next::ModelsShow>(&NoInput {}).await?.offered.iter().filter_map(|offered| OfferedModel::parse(offered)).collect()) },
+        )
+    }
+
+    fn start<'a>(&'a self, starting: Starting<'a>, words: &'a str) -> Call<'a, SessionId> {
+        let Starting { scarf, garden, on, model } = starting;
         Box::pin(async move {
             let input = SessionsSpawnInput {
                 station_id: scarf.to_string(),
@@ -243,11 +250,11 @@ impl Starts for Link {
                 launch: None,
                 conversation: Some(SessionsSpawnInputConversation {
                     prompt: Some(words.to_owned()),
-                    program: None,
+                    program: model.map(|model| model.program.clone()),
                     cwd: None,
                     env: None,
                     skills: None,
-                    model: None,
+                    model: model.map(|model| SessionsLandingInputModel { provider: None, model_id: model.model.clone() }),
                     thinking_level: None,
                     account: None,
                     keep_alive: false,
@@ -361,6 +368,10 @@ impl SessionVerbs for Link {
                 Verb::Restart => {
                     self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await?;
                     self.call::<sessions::Revive>(&revive()).await.map(drop)
+                }
+                Verb::Reload => {
+                    self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await?;
+                    self.call::<sessions::Revive>(&SessionsReviveInput { then: SessionsReviveInputThen::Words, ..revive() }).await.map(drop)
                 }
                 Verb::End => self.call::<sessions::Delete>(&SessionsAbortInput { id }).await.map(drop),
                 Verb::Rename { name, revision } => {
@@ -663,6 +674,7 @@ fn agent(session: SessionId, streamed: &Session, hosting: Option<SessionHosting>
         None => ScarfId::parse(program.as_deref()?).ok()?,
     };
     let machine = Some(streamed.machine.clone()).filter(|machine| machine != "local");
+    let runs = program.clone();
     let facts = streamed.subtitle.iter().cloned().chain(machine).chain(program).collect();
-    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, worktree, gated: true, away: None })
+    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, runs, worktree, gated: true, away: None })
 }

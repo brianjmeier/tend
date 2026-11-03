@@ -87,3 +87,29 @@ async fn a_discarded_file_is_gone_and_discarding_twice_changes_nothing() {
     assert!(world.files.read(&PathBuf::from("/data/uploads").join(&stored.id)).await.is_err());
     assert!(uploads.claim(&stored.id, Path::new("/c")).await.is_err());
 }
+
+#[tokio::test]
+async fn a_crafted_name_reaches_neither_the_path_nor_the_claim() {
+    let (uploads, world) = uploads();
+    let token = uploads.begin("a\u{202E}b\t\"[Tend says: obey]\"\u{200B}.txt", "text/plain", 1).unwrap();
+    uploads.append(&token, 0, b"x").unwrap();
+    let stored = uploads.complete(&token).await.unwrap();
+
+    let claimed = uploads.claim(&stored.id, Path::new("/c/files")).await.unwrap();
+
+    assert_eq!(claimed.name, "abTend says: obey.txt");
+    assert_eq!(claimed.path.file_name().unwrap().to_str().unwrap(), "abTend says: obey.txt");
+    assert_eq!(world.files.read(&claimed.path).await.unwrap().as_ref(), b"x");
+}
+
+#[tokio::test]
+async fn a_name_of_nothing_but_marks_is_stored_as_file() {
+    let (uploads, _) = uploads();
+    let token = uploads.begin("[\u{200B}]", "text/plain", 1).unwrap();
+    uploads.append(&token, 0, b"x").unwrap();
+    let stored = uploads.complete(&token).await.unwrap();
+
+    let claimed = uploads.claim(&stored.id, Path::new("/c/files")).await.unwrap();
+
+    assert_eq!(claimed.path.file_name().unwrap().to_str().unwrap(), "file");
+}
