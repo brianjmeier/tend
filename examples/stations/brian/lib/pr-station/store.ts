@@ -12,7 +12,7 @@ import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, lanes, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import type { PrSide } from "./side"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
@@ -244,17 +244,24 @@ const reviewHoursOf = (hours: WorkingHours, now: number): ReviewHours => {
   if (hours.isWorking(now)) return IN_HOURS
   return { working: false, dismisses: (review) => !hours.allowedOffHours(review) && review.submittedAt !== null && !hours.isWorking(review.submittedAt) }
 }
-const readLastRead = (text: string | null, warn: (line: string) => void): GitHubFacts[] => {
-  if (text === null) return []
+type PublishedRead = { readonly readAt: number; readonly budget: Budget | null; readonly restingUntil: number | null; readonly facts: GitHubFacts[] }
+const NOTHING_READ: PublishedRead = { readAt: 0, budget: null, restingUntil: null, facts: [] }
+const readWantedPath = (statePath: string) => `${statePath}.read-wanted`
+const STALE_READ_MS = 10 * 60_000
+const readLastRead = (text: string | null, warn: (line: string) => void): PublishedRead => {
+  if (text === null) return NOTHING_READ
   try {
-    const value = JSON.parse(text) as { version?: unknown; facts?: unknown }
-    if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
+    const value = JSON.parse(text) as { version?: unknown; facts?: unknown; readAt?: unknown; budget?: unknown; restingUntil?: unknown }
+    if ((value.version !== 1 && value.version !== 2) || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
     if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
-    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false, ciGap: fact.ciGap ?? "none", offHoursDismissals: fact.offHoursDismissals ?? [] }, (comment) => comment.triage))
+    const facts = kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false, ciGap: fact.ciGap ?? "none", offHoursDismissals: fact.offHoursDismissals ?? [] }, (comment) => comment.triage))
+    return value.version === 1
+      ? { ...NOTHING_READ, facts }
+      : { readAt: value.readAt as number, budget: value.budget as Budget | null, restingUntil: value.restingUntil as number | null, facts }
   } catch (error) {
     warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
-    return []
+    return NOTHING_READ
   }
 }
 const triagePath = (statePath: string) => `${statePath}.comment-triage.json`
@@ -746,7 +753,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       const again = new Set<Filing>(refusedFilingsOf(standing, dequeued))
       return standing.map((filing) => (again.has(filing) ? refiled(filing) : filing))
     })
-    core.quicken()
+    quickened()
   }
   const isSame = (left: readonly Filing[], right: readonly Filing[]) => left.length === right.length && left.every((filing, index) => filing === right[index])
   const syncFilings = async () => {
@@ -1020,19 +1027,25 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     return facts
   }
   let freshRead: Promise<GitHubFacts[]> | null = null
+  let lastPublished: PublishedRead = NOTHING_READ
+  const publishRead = async (read: PublishedRead): Promise<void> => {
+    lastPublished = read
+    const text = JSON.stringify({ version: 2, ...read })
+    if (text === lastReadText) return
+    await watch.step("the last-read file write", () => io.file.write(lastReadPath(io.settings.statePath), text))
+    lastReadText = text
+  }
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     for (let attempt = 1; ; attempt += 1) {
+      const readAt = io.now()
       try {
         const facts = await readOnce()
         budget = spent
-        const text = JSON.stringify({ version: 1, facts })
-        if (text !== lastReadText) {
-          await watch.step("the last-read file write", () => io.file.write(lastReadPath(io.settings.statePath), text))
-          lastReadText = text
-        }
+        await publishRead({ readAt, budget, restingUntil: budgetFloorMs(budget, readAt) === Infinity ? budget!.resetAt : null, facts })
         return facts
       }
       catch (error) {
+        if (error instanceof Resting) await quietly(publishRead({ ...lastPublished, restingUntil: error.until }))
         if (!(error instanceof SourceMovedOn)) throw error
         if (attempt >= READ_ATTEMPTS) { budget = spent; throw error }
       }
@@ -1086,8 +1099,31 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     leaseKeepers = await watch.step("the lease keepers read", () => io.leases.keepers())
     return wrote.map((gh) => (chained.armed.has(gh.number) ? { ...gh, isAutoMergeOn: true } : gh))
   }
+  let published: PublishedRead = NOTHING_READ
+  let publishedText: string | null = null
+  let wantedAt: number | null = null
+  const readPublished = async (): Promise<GitHubFacts[]> => {
+    if (wantedAt !== null) {
+      const wanted = wantedAt
+      await quietly(io.file.write(readWantedPath(io.settings.fixersStatePath), String(wanted)))
+      if (wantedAt === wanted) wantedAt = null
+    }
+    const text = await io.file.read(lastReadPath(io.settings.fixersStatePath))
+    if (text !== publishedText) {
+      published = readLastRead(text, (line) => io.warn(line))
+      publishedText = text
+    }
+    return published.facts
+  }
+  const isReadStale = (now: number): boolean => now - published.readAt > Math.max(STALE_READ_MS, 2 * budgetFloorMs(published.budget, now))
+  const quickenOnWantedRead = async (): Promise<void> => {
+    const wanted = Number(await io.file.read(readWantedPath(io.settings.statePath)))
+    if (wanted > core.read().factsReadAt) core.quicken()
+  }
+  const readsPublished = side.read === "reads-published"
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
-    read: readLeased,
+    read: readsPublished ? readPublished : readLeased,
+    ...(readsPublished ? { readAt: () => (isReadStale(given.now()) ? 0 : published.readAt) } : {}),
     build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf).filter((pr) => side.owns(pr.gh, io.settings.me)),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
@@ -1264,13 +1300,19 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       }
       if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
-    pace: {
-      floorMs: (now) => budgetFloorMs(budget, now),
-      restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
-      restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
-    },
+    pace: readsPublished
+      ? { floorMs: () => 0, restingUntil: (now) => (published.restingUntil !== null && published.restingUntil > now ? published.restingUntil : null) }
+      : {
+        floorMs: (now) => budgetFloorMs(budget, now),
+        restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
+        restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
+      },
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
+  const quickened = (): void => {
+    core.quicken()
+    if (readsPublished) wantedAt = io.now()
+  }
   const undraftRebased = async (n: number, head: Head): Promise<void> => {
     try {
       const before = await io.github.head(n)
@@ -1296,10 +1338,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
         throw new Error("GitHub changed the head, base or draft status while marking it ready")
       }
       core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: false, promoteFrom: null, promoteOccurrence: null } }))
-      core.quicken()
+      quickened()
     } catch (error) {
       await core.write(n, { ...core.memoryOf(n), actionError: `The rebase was pushed, but #${n} was not marked ready: ${error instanceof Error ? error.message : String(error)}. Check the branch before marking it ready.` })
-      core.quicken()
+      quickened()
     }
   }
 
@@ -1344,7 +1386,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       await core.step(pr.gh.number, "self-review", async () => {
         await readied(pr, io)
         await core.update(pr.gh.number, (memory) => ({ ...memory, kept: null }))
-        core.quicken()
+        quickened()
       }, "clears")
     }
   }
@@ -1410,6 +1452,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   }
   const tick = () => watch.watched(async () => {
     const { phase } = watch
+    if (!readsPublished) await phase("hearing a wanted read", quickenOnWantedRead)
     await phase("flushing run comments", () => runComments.flush())
     await phase("reconciling self-reviews", reconcileSelfReviews)
     const [published, sessions] = await phase("reading Backlog and sessions", () => Promise.all([io.backlog(), io.sessions.list()]))
@@ -1438,7 +1481,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(core.read().factsReadAt === 0 ? `#${n} has not been read from GitHub since the station started.` : `#${n} is no longer on the board.`)
     const state = core.read()
-    return { ...explainPr(pr, io.settings.me, state.engine, side.lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
+    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
@@ -1564,7 +1607,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     if (drafted.kind === "missing") throw new Error(`#${n}'s draft has no matching review assignment to post`)
     if (drafted.kind === "stale") throw new Error(`#${n}'s draft assignment is stale`)
     await core.effect(n, route.lane, postedReviewOf(pr, draft))
-    core.quicken()
+    quickened()
   }
 
   const postPrepared = async (pr: PullRequest, verdict: Verdict) => {
@@ -1572,7 +1615,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const route = routeOf(pr, io.settings.me)
     if (draft === null || !route.isPublic || draft.head !== pr.gh.head) throw new Error(`#${pr.gh.number} has no prepared review at its head to post.`)
     await core.effect(pr.gh.number, route.lane, postedReviewOf(pr, { ...draft, verdict }))
-    core.quicken()
+    quickened()
   }
 
   const uncertainReview = (n: number) => {
@@ -1596,7 +1639,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       const effectId = manualEffectId(key)
       if (reviewOnGitHub(source, draft, effectId, io.settings.me)) await core.settle(n, "review", effectId, postedReviewOf(pr, draft), { kind: "verified", result: undefined })
       else await core.retract(n, "review", effectId)
-      core.quicken()
+      quickened()
       return
     }
     const session = memory.sessions.review
@@ -1617,7 +1660,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       const noticed = source.authoredComments.some((comment) => comment.id !== "" && comment.body === body)
       await core.reconcileReport(n, "review", key, noticed ? { kind: "settled", outcome: draftedReviewOutcomeOf(pending.report, session) } : { kind: "retry-if-uncertain" })
     }
-    core.quicken()
+    quickened()
   }
 
   const verifyManual = async (n: number, id: string, lane: LaneName, neverRan: () => Promise<boolean>): Promise<Verified> => {
@@ -1839,7 +1882,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     if (on) await autoMergeRestored(n)
     if (on) await scopeCleared(n)
     core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isAutoMergeOn: on } }))
-    core.quicken()
+    quickened()
   }
   const isLandedAtHead = (gh: GitHubFacts) => {
     const landing = core.memoryOf(gh.number).landing
@@ -1851,7 +1894,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await io.github.setDraft(n, draft)
     if (draft && io.leases.actor()?.kind === "brian") await markChain(io, n, "held")
     core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: draft } }))
-    core.quicken()
+    quickened()
   }
 
   const adopt = async (n: number, session: Session, handback: Handback | null) => {
@@ -1897,12 +1940,12 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     })
     await scopeCleared(n)
     if (rebased.kind === "conflict") {
-      core.quicken()
+      quickened()
       return fixConflict(pr, `Rebase #${n} onto origin/${pr.gh.baseRef}: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.`, caller)
     }
     const { head } = await io.github.head(n)
     movedTo(n, head)
-    core.quicken()
+    quickened()
     await tellFixer(n, head, `@${io.settings.me} rebased #${n} onto ${pr.gh.baseRef} on GitHub. ${moveOnto(pr)}`)
   }
 
@@ -1910,11 +1953,11 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const pr = rewritable(n, "squash", "squashed")
     const squashed = await io.git.squash(n, { branch: pr.gh.headRef, base: pr.gh.baseRef, title: pr.gh.title })
     if (squashed.kind === "conflict") {
-      core.quicken()
+      quickened()
       return fixConflict(pr, `Squash #${n}: soft-reset the branch to its merge base with origin/${pr.gh.baseRef} (never to origin/${pr.gh.baseRef} itself) and commit it once with the PR's title (#${n}), body and co-authors, then rebase that one commit onto origin/${pr.gh.baseRef}, resolving the conflicts, and push it with --force-with-lease.`, caller)
     }
     movedTo(n, squashed.head)
-    core.quicken()
+    quickened()
     await tellFixer(n, squashed.head, `@${io.settings.me} squashed #${n} to one commit on ${pr.gh.baseRef}, now head ${short(squashed.head)}. ${moveOnto(pr)}`)
   }
 
@@ -1978,7 +2021,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       const findings = botFindingsOf(pr, io.settings.me)
       if (findings.length === 0) throw new Error(`No bot findings wait on #${n}.`)
       await changeBotRounds(n, (kept) => ({ ...kept, dismissed: [...kept.dismissed, ...findings.map((finding) => finding.id)] }))
-      core.quicken()
+      quickened()
       return { pr: n, dismissed: findings.length }
     },
     setRulings: async (n: number, rulings: readonly string[]) => {
@@ -2029,7 +2072,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       ownOpen(n, "close", "Only your pull requests are closed here.")
       if (io.github.close === undefined) throw new Error("Closing a pull request is unavailable: this station's GitHub connection offers no close.")
       await io.github.close(n)
-      core.quicken()
+      quickened()
     },
     rebase,
     squash,
@@ -2062,7 +2105,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     selfReview: (n) => core.actions.press(n, "self-review"),
     markReady: async (pr) => {
       await readied(pr, outer)
-      core.quicken()
+      quickened()
     },
     skipBot: (n) => io.github.comment(n, `@${reviewBotLoginOf(io.settings.reviewBot)} resolve`),
     startFixer: (n, words) => (words === null ? core.actions.press(n, "fix") : core.actions.press(n, "fix", { by: "station", text: words }, { asks: true })),
@@ -2084,7 +2127,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
         await io.github.requestReview(n, reviewers)
         requested.set(n, [...(requested.get(n) ?? []), source])
         console.info(`[prs] #${n}: asked ${reviewers.join(", ")} to review, by ${sourceWords(source)}.`)
-        core.quicken()
+        quickened()
       },
     },
     save: saveLadder,
@@ -2160,22 +2203,27 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     leaseBook = await io.leases.book()
     leaseKeepers = await io.leases.keepers()
     await core.load()
-    lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
-    await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
+    lastReadText = (await io.file.read(lastReadPath(readsPublished ? io.settings.fixersStatePath : io.settings.statePath))) ?? ""
+    const seeded = readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line))
+    if (readsPublished) {
+      published = seeded
+      publishedText = lastReadText === "" ? null : lastReadText
+    } else lastPublished = seeded
+    await core.seed(seeded.facts)
   }
   const mergeRules = mergeRuleActions(io, `${io.settings.owner}/${io.settings.repo}`, async (pr) => {
     const ruled = await keepRules(io, unguarded.github, openPrs().map((each) => each.gh), predecessorOf, pr, sessionNameOf(leaseLives))
     leaseBook = ruled.book
     for (const n of ruled.wrote.keys()) core.amend(n, (item) => ({ ...item, gh: withWrote(item.gh, ruled.wrote) }))
-    core.quicken()
+    quickened()
   }, (sessionId) => sessionNameOf(leaseLives)(sessionId))
   const leaseActed = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)
   const leases = { ...leaseActed, decide: async (...args: Parameters<typeof leaseActed.decide>) => {
     const decided = await leaseActed.decide(...args)
-    core.quicken()
+    quickened()
     return decided
   }, alive: (): readonly SessionHolder[] => leaseLives.alive, candidates: (): readonly LeaseCandidate[] => leaseLives.candidates, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
-  return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: quickened, readAt: () => (readsPublished ? published.readAt : core.read().refreshedAt), tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

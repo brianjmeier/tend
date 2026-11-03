@@ -244,7 +244,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			readings: monitor.readingsOf(standing.listed()),
 			switches: state.switches,
 			repository,
-			readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
+			readAge: standing.readAt() === 0 ? null : now() - standing.readAt(),
 			restingUntil: standing.restingUntil(),
 			isSeeded: standing.isSeeded(),
 			unreadable: null,

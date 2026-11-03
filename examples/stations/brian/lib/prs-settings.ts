@@ -4,7 +4,7 @@ import { defaultRosterRoot } from "./worker-roster";
 import { join } from "node:path";
 import { BRIAN_WORKING_HOURS, type WorkingHoursConfig } from "./working-hours";
 
-export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string
+export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string; fixersStatePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
 	flakyTickets: { team: string; project: string }
 	/** The cheap model a fixer's guided option runs on; null leaves guided options refused. */
@@ -32,6 +32,7 @@ export const settingsOf = (station: string, environment: Readonly<Record<string,
 		workspaceRepo,
 		capacity: Number(environment.PRS_CAPACITY ?? 30),
 		statePath: prsStatePath(environment, station),
+		fixersStatePath: prsStatePath(environment, station === "prs" ? "prs" : "fixers"),
 		guided: environment.PRS_GUIDED_MODEL === undefined || environment.PRS_GUIDED_MODEL === "" ? guided : { model: environment.PRS_GUIDED_MODEL, thinkingLevel: environment.PRS_GUIDED_THINKING_LEVEL ?? null },
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },

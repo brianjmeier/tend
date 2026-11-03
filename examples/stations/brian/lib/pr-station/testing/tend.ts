@@ -92,6 +92,7 @@ export type ReviewConnectionFixture = {
 
 export type TendFixtureOptions = {
   readonly side?: PrSide
+  readonly filesFrom?: Map<string, string>
   readonly reviewConnections?: ReadonlyMap<number, ReviewConnectionFixture>
   readonly cheap?: CheapModel
   readonly workers?: readonly { readonly sessionId: string; readonly slot: string; readonly branch: string }[]
@@ -319,7 +320,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let isCheckerAnswering = true
   const mailbox = new Map<string, { id: string; report: Report }[]>()
   let reportSequence = 0
-  const files = new Map<string, string>()
+  const files = options.filesFrom ?? new Map<string, string>()
   let spawns = 0
   const clonesOnBranch = new Map<string, number>()
   const freshClone = (branch: string): string => {
@@ -458,7 +459,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     })),
     engine,
   })
-  const statePath = "/state/prs.json"
+  const statePath = side.name === "prs" ? "/state/prs.json" : `/state/${side.name}/prs.json`
+  const fixersStatePath = side.name === "prs" ? statePath : "/state/fixers/prs.json"
   files.set(statePath, memoriesText)
 
   const isOnBoard = (id: string) => roster.has(id) && !lost.has(id) && !shelved.has(id)
@@ -556,7 +558,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     pause,
     githubLine: () => null,
     leases,
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, fixersStatePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     cheap: options.cheap ?? NO_CHEAP_MODEL,
     backlog: async () => world.backlog ?? NO_ITEMS,
@@ -978,6 +980,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
 
   return {
     happened,
+    files,
+    githubQueryCount: () => githubQueries.length,
+    readAt: () => store.readAt(),
+    restingUntil: () => store.restingUntil(),
     leases: {
       book: () => leases.book(),
       feed: (project = "unfiled") => leases.feedOf(project),

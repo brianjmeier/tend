@@ -20,7 +20,8 @@ const listedOn = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.rows().map((
 const startedOn = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.happened.flatMap((event) => (event.kind === "started" ? [event.pr] : []))
 
 test("Reviewers lists only other authors' pull requests and never starts a fix", async () => {
-  const tend = await tendOf(both(), { side: REVIEWERS })
+  const fixers = await tendOf(both(), { side: FIXERS })
+  const tend = await tendOf(both(), { side: REVIEWERS, filesFrom: fixers.files })
   await tend.tick()
   expect(listedOn(tend)).toEqual([theirs])
   expect(startedOn(tend)).toEqual([theirs])
@@ -42,10 +43,12 @@ test("a merged pull request's worker retires on either side", async () => {
   await fixers.tick()
   expect(fixers.happened.some((event) => event.kind === "retired" && event.session === "sess-1")).toBe(true)
 
-  const reviewers = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: theirs, requestedReviewers: [ME], ci: "green" }] }, { side: REVIEWERS })
+  const reading = await tendOf({ prs: [{ number: theirs, requestedReviewers: [ME], ci: "green" }] }, { side: FIXERS })
+  const reviewers = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: theirs, requestedReviewers: [ME], ci: "green" }] }, { side: REVIEWERS, filesFrom: reading.files })
   await reviewers.tick()
   reviewers.worker("sess-1", "resting")
-  reviewers.github(theirs, { isMerged: true })
+  reading.github(theirs, { isMerged: true })
+  await reading.refresh()
   await reviewers.refresh()
   await reviewers.tick()
   expect(reviewers.happened.some((event) => event.kind === "retired" && event.session === "sess-1")).toBe(true)

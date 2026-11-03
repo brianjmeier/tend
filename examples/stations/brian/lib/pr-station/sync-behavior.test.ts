@@ -64,7 +64,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   let fail = true
   const draftCalls: boolean[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "unused", fixersStatePath: "unused" },
     pause: () => new Promise(() => {}),
     githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
@@ -106,7 +106,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
   const memory = remember(EMPTY_MEMORY, { kind: "started", relayed: null, session: fixer, stamp: gh.head }, "fix")
   const unused = async (): Promise<never> => { throw new Error("unused") }
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "unused", fixersStatePath: "unused" },
     pause: () => new Promise(() => {}),
     githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: unused, standing: async () => [], forget: async () => {} },
@@ -138,7 +138,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const two = factsOf({ number: 2, author: DEV, ci: "failing", failingChecks: ["unit"] }, { prs: [] })
   const started: number[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "unused", fixersStatePath: "unused" },
     pause: () => new Promise(() => {}),
     githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
@@ -171,7 +171,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 
 test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "prs.json" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "prs.json", fixersStatePath: "prs.json" },
     pause: () => new Promise(() => {}),
     githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },

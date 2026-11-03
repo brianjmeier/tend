@@ -66,6 +66,8 @@ export class LaneBusy extends Refusal {
 }
 
 export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K extends Key, C extends string = string> = {
+  /** When another station read these facts, for a source that does not read them itself. */
+  readAt?: () => number
   read: () => Promise<F[]>
   build: (facts: F[], memories: Map<K, Memory<D, L, C>>) => S[]
   keyOf: (subject: S) => K
@@ -528,10 +530,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const refresh = async () => {
-    const readAt = stamp()
+    const stampedAt = stamp()
     const factsReadAt = io.now()
     const facts = await source.read()
     isSeededOnly = false
+    const readAt = source.readAt === undefined ? stampedAt : source.readAt()
     const { roster, observedAt } = await readRoster()
     const quits = await spec.watch.step("the state write", () => commit((current) => {
       if (current.factsReadAt > factsReadAt) return { next: current, result: null, durable: false }
