@@ -41,11 +41,16 @@ fn port_of(input: Value) -> Result<u16, Refusal> {
         .ok_or_else(|| refusal(RefusalKind::Invalid, format!("{} is no port a tunnel takes: ask for a whole number from 1024 to 65535", asked.port)))
 }
 
+/// The remote host and user, when both are set.
+fn remote(cx: &Cx) -> Result<Option<(String, String)>, Refusal> {
+    let named = |key: &SettingId| cx.setting::<Option<String>>(key).map(|value| value.filter(|value| !value.is_empty()));
+    Ok(named(&HOST)?.zip(named(&USER)?))
+}
+
 /// The script and its environment, or the setting that is missing.
 fn command(cx: &Cx, args: &[String]) -> Result<Command, Refusal> {
     let script: String = cx.setting(&SCRIPT)?;
-    let named = |key: &SettingId| cx.setting::<Option<String>>(key).map(|value| value.filter(|value| !value.is_empty()));
-    let (Some(host), Some(user)) = (named(&HOST)?, named(&USER)?) else {
+    let Some((host, user)) = remote(cx)? else {
         return Err(refusal(RefusalKind::Invalid, format!("the tunnel script needs the remote host and user: set {HOST} and {USER} in Home's settings")));
     };
     Ok(Command::new(script, "/").args(args.iter().cloned()).env("WORK_HOST", host).env("WORK_USER", user))
@@ -85,12 +90,15 @@ pub async fn close(cx: &Cx, port: u16) -> Result<(), Refusal> {
     }
 }
 
-/// Every tunnel that is up, by port.
+/// Every tunnel that is up, by port: none while no remote host is set, as none can be.
 ///
 /// # Errors
 ///
-/// As `open`, when the script cannot list them.
+/// `Unreachable` when the script cannot list them.
 pub async fn list(cx: &Cx) -> Result<Vec<Tunnel>, Refusal> {
+    if remote(cx)?.is_none() {
+        return Ok(Vec::new());
+    }
     let out = cx.world().processes.run(command(cx, &["ls".to_owned()])?).await;
     if !out.succeeded() {
         return Err(refusal(RefusalKind::Unreachable, format!("tunnel ls failed: {}", said(&out))));

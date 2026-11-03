@@ -77,6 +77,17 @@ fn without_the_remote_host_set_nothing_runs_and_the_refusal_names_the_setting() 
 }
 
 #[test]
+fn without_the_remote_host_set_no_tunnel_is_up_and_nothing_runs() {
+    let (garden, cx) = garden();
+    garden.choose(id("tunnels.host"), Value::Null);
+
+    let Answer::Done(done) = call(&cx, "tunnels.list", json!({})) else { panic!("the list failed") };
+
+    assert_eq!(done.fields()["tunnels"], json!([]));
+    assert!(garden.world().processes.ran().is_empty());
+}
+
+#[test]
 fn closing_a_port_with_no_tunnel_is_already_done() {
     let (garden, cx) = garden();
     garden.world().processes.script("tunnel", ends(1, "No tunnel on :3000\n", ""));
