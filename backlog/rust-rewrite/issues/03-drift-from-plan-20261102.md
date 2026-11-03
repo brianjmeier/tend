@@ -97,7 +97,7 @@ Open, from the second debate:
 - [ ] Home's notes can't reach a garden: a note only writes to the caller's own board and a code Tendy's draw is refused. Notes become state.
 - [ ] Home can't read the plan: its scarf has no plan or board read tool.
 - [ ] Spend at Home: trouble reaches Home as mail, the pattern behind 76% of spend, and one conversation over many gardens may bottleneck. Measure it in Rust.
-- [ ] Work across machines: what a garden shows when its work spans several.
+- [ ] One garden, one machine (ruled below). Port from TS: rows and the last snapshot surviving a restart; away marks with last seen on rows; refusing ambiguous ids (`find` takes the local match, then the first far one); answering a far ask; hand-offs across machines (`Garden` needs its machine); separate rules for updating, signed out and away. Hold mail to an away Mac durably, unlike TS.
 - [ ] Garden cards show only agents' faces, so a garden's code Tendies don't appear.
 - [ ] `port-rebuild.md` cites "design Q2" for dropping leads; the page has no Q2. `coverage-check.md:151` is what is left. Correct the citation.
 

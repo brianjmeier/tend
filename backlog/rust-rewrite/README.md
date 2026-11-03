@@ -46,6 +46,9 @@ garden.
   own garden. Home's Tendy can only suggest one: at Home, Brian creates it.
 - **Every garden has a colour and a lifecycle.** A worker's colour comes from its scarf. A goal is
   something a template may show, not something a garden must have.
+- **One garden, one machine.** A garden lives on one machine, chosen when it is created, and everything
+  in it runs there, as TS stations do. Home sits on the Mac and shows the gardens on every machine.
+  Work that needs two machines is two gardens, crossing through Home.
 - **Settings are part of Home's garden.** A garden's own settings are only what it changes.
 - **Scarves are a fixed catalogue for now**, shipped with Tend; which ones a garden uses is Brian's
   config. Knitting, where a Tendy with the right tool proposes a scarf, tool or layout and Brian
