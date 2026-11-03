@@ -59,3 +59,6 @@ Hand-offs across machines reach home's `Verb::HandOff` with the sender's scarf a
 `plain_file_name` strips the common format characters but not all of them: tag characters (U+E0000 up) and U+FFF9 to U+FFFB pass into the `[Attached file ...]` line of a prompt. Skipped: the name comes from a file someone chose to attach, and the common cases are closed. Fix when revisited: an allow list by Unicode category.
 ## A refusal route is not checked when written (2026-11-03)
 `models.ladders`: a ladder's `onRefusal` is held to the scarf's fence and accounts when a refusal walks it (`Walk::new`, `decide`), not checked for an account this machine lacks when the setting is written. A bad route is passed over silently. Skipped: no harm reaches past the fence; say it at the write when Settings draws ladders.
+
+## A plan row's PR can name any repository Tend works on (2026-11-03)
+`plan.rows` takes a row's PR from an agent, and its Auto merge press runs on that repository once the person presses it. The press names `owner/name#number` in full, and `pr.auto_merge` refuses a repository outside `github.repositories`, so it can't reach further than the person's own settings. It isn't held to the PRs placed in the row's own garden. Skipped: that needs the plan to read `pr.placed`, which a board read with no Tendy doesn't do today.

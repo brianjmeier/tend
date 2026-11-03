@@ -301,13 +301,27 @@ fn a_code_tendy_answers_no_check_and_requests_no_review() {
 
 // traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"
 #[test]
-fn a_call_in_any_other_hand_with_no_session_still_finds_no_reviewer_and_fails_closed() {
-    for who in [Hand::Tend, Hand::Person] {
+fn any_other_hand_with_no_session_still_finds_no_reviewer_and_fails_closed() {
+    for who in [Hand::Tend, Hand::Machine("devbox".to_owned())] {
         let garden = denying("pool.reclaim");
 
-        let outcomes = emit(&garden, gated("check-1", who.clone(), "builder", Gated::Tool { tool: parse("overseer.machines"), input: json!({}) }));
+        let outcomes = emit(&garden, gated("check-1", who.clone(), "home", Gated::Tool { tool: parse("pr.auto_merge"), input: json!({}) }));
 
         assert!(failed(&outcomes), "{who:?}: {outcomes:?}");
         assert_eq!(verdict_of(&garden, "check-1"), None, "{who:?}");
     }
+}
+
+// A press on a garden's board is the person's own act, so no reviewer stands for them; the rules' deny still does.
+#[test]
+fn the_persons_own_press_is_allowed_in_code_and_the_rules_deny_still_refuses_it() {
+    let garden = denying("pool.reclaim");
+
+    let pressed = emit(&garden, gated("check-1", Hand::Person, "home", Gated::Tool { tool: parse("pr.auto_merge"), input: json!({}) }));
+    let refused = emit(&garden, gated("check-2", Hand::Person, "home", Gated::Tool { tool: parse("pool.reclaim"), input: json!({}) }));
+
+    assert!(!failed(&pressed), "{pressed:?}");
+    assert!(matches!(verdict_of(&garden, "check-1"), Some(Verdict::Allow { .. })), "{:?}", garden.record().verdicts);
+    assert!(!failed(&refused), "{refused:?}");
+    assert!(matches!(verdict_of(&garden, "check-2"), Some(Verdict::Refuse { .. })), "{:?}", garden.record().verdicts);
 }

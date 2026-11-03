@@ -7,7 +7,8 @@ use tend_sdk::{Control, Scarf, ScarfId, SettingDecl, SettingId, ToolId, Value};
 
 /// TS's PR workers' own writes (`stations/prs/writes.ts:13` edit, attach; `lib/merge-rules.ts`
 /// rules and their proofs; `squash`) are the Builder's here; the Reviewer and Scout write none.
-const TOOLS: [ToolId; 33] = [
+const TOOLS: [ToolId; 34] = [
+    ToolId::from_static("plan.rows"),
     ToolId::from_static("pr.view"),
     ToolId::from_static("pr.diff"),
     ToolId::from_static("pr.logs"),

@@ -998,13 +998,12 @@ fn server(app: &str, served: &Served) -> Server {
         Ok(c.settings.own(&input.garden))
     });
     served.handle::<next::GardensPress, _, _>(&mut server, |c, input| async move {
-        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
-            let answer = lookup::forward::<next::GardensPress>(&link, &Hand::Person, machine.as_str(), input).await?;
-            c.joined.read_gardens(&machine, &link).await;
-            return Ok(answer);
-        }
-        gardens_of(&c)?.picks(&input.garden)?;
-        Ok(reads::garden_press(&c.tools.runtime, &Hand::Person, None, input).await)
+        let picks = gardens_of(&c)?.picks(&input.garden).map_err(|_| Refusal {
+            kind: RefusalKind::Denied,
+            why: format!("{} is not on this machine: a press runs only on the machine it was made on", input.garden),
+        })?;
+        let shown = catalog::plan_of(&c.tools.runtime, &input.garden, &picks);
+        Ok(reads::garden_press(&c.tools.runtime, shown.as_ref().map(|plan| &plan.view), input).await)
     });
     let given = served.clone();
     server.handle_as::<files::Give>(move |caller: SessionId, input: FilesGiveInput| {
@@ -1065,7 +1064,8 @@ fn server(app: &str, served: &Served) -> Server {
     );
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move {
-        let here = gardens_of(&c)?.list().into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
+        let here =
+            catalog::with_plans(&c.tools.runtime, gardens_of(&c)?.list()).into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
         let far = c.joined.far_gardens().into_iter().filter(|garden| gardens_of(&c).is_ok_and(|kept| kept.picks(&garden.id).is_err()));
         Ok(here.chain(far).collect())
     });
@@ -1088,7 +1088,7 @@ fn server(app: &str, served: &Served) -> Server {
             c.joined.read_gardens(&machine, &link).await;
             return Ok(ended);
         }
-        end_garden(gardens_of(&c)?, &c.tendies, &c.boards, &c.settings, input).await
+        end_garden(gardens_of(&c)?, &c.tendies, &c.boards, &c.settings, &c.tools.runtime, input).await
     });
     served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move {
         if let Some((machine, link)) = far_garden(&c, &input.garden)? {
@@ -1203,12 +1203,20 @@ fn server(app: &str, served: &Served) -> Server {
 }
 
 /// Ends `input`'s garden here: its sessions, its code Tendies and what it chose.
-pub(crate) async fn end_garden(gardens: &Gardens, tendies: &Tendies, boards: &Boards, settings: &Settings, input: next::GardenEnding) -> Result<Done, Refusal> {
+pub(crate) async fn end_garden(
+    gardens: &Gardens,
+    tendies: &Tendies,
+    boards: &Boards,
+    settings: &Settings,
+    runtime: &Runtime,
+    input: next::GardenEnding,
+) -> Result<Done, Refusal> {
     let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
     let ended = reads::done(gardens.end(&input.garden, why).await)?;
     for tendy in tendies.end_garden(&input.garden).await {
         boards.forget_tendy(&tendy).await;
     }
+    catalog::forget_plan(runtime, &input.garden).await?;
     settings.forget(&input.garden).await?;
     Ok(ended)
 }

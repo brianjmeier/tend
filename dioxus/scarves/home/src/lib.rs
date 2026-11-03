@@ -32,6 +32,8 @@ pub fn scarf() -> Scarf {
         "overseer.raise_expired",
         "overseer.suggest_garden",
         "overseer.end_met",
+        "plan.start",
+        "plan.draft",
         "messages.mail",
         "messages.ask",
         "messages.withdraw",

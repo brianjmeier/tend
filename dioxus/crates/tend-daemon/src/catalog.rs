@@ -1,7 +1,9 @@
 //! Every `tools/*` toolset and `scarves/*` scarf the daemon is compiled with: the list R2 builds
 //! the registry, the tool table and the rule table from. A new tool or scarf is listed here.
 
-use tend_sdk::{Scarf, ScarfId, Toolset};
+use tend_runtime::Runtime;
+use tend_sdk::wire::{Garden, GardenId, GardenPlan};
+use tend_sdk::{Caller, Hand, Refusal, Scarf, ScarfId, Toolset, ToolsetId};
 
 pub fn toolsets() -> Vec<Toolset> {
     vec![
@@ -46,6 +48,30 @@ pub fn scarves() -> Vec<Scarf> {
 /// What the Errands garden picks: the scarves one-off work wears.
 pub fn errands() -> Vec<ScarfId> {
     ["builder", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static).to_vec()
+}
+
+/// The caller a read of `garden`'s plan acts for.
+fn plan_reader(garden: &GardenId) -> Caller {
+    Caller { who: Hand::Tend, scarf: ScarfId::from_static("plan"), garden: garden.clone() }
+}
+
+/// What is kept of `garden`'s plan, when it `picks` the plan's rules.
+pub(crate) fn plan_of(runtime: &Runtime, garden: &GardenId, picks: &[ScarfId]) -> Option<GardenPlan> {
+    let picks_it = picks.iter().any(|scarf| scarf.as_str() == "plan");
+    picks_it.then(|| plan::view(&runtime.reading(plan_reader(garden), &ToolsetId::from_static("plan"))).ok()).flatten()
+}
+
+/// `gardens`, each that picks the plan's rules with what is kept of its plan.
+pub(crate) fn with_plans(runtime: &Runtime, gardens: Vec<Garden>) -> Vec<Garden> {
+    gardens.into_iter().map(|garden| Garden { plan: plan_of(runtime, &garden.id, &garden.scarves), ..garden }).collect()
+}
+
+/// `garden`'s plan goes with it.
+pub(crate) async fn forget_plan(runtime: &Runtime, garden: &GardenId) -> Result<(), Refusal> {
+    let toolset = ToolsetId::from_static("plan");
+    plan::forget(&runtime.reading(plan_reader(garden), &toolset))?;
+    runtime.keep(&toolset).await;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -101,6 +127,8 @@ mod tests {
             "plan.claim",
             "plan.settle",
             "plan.board",
+            "plan.rows",
+            "plan.draft",
             "push",
             "squash",
             "tickets.rows",

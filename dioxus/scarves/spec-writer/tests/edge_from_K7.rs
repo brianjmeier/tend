@@ -36,7 +36,10 @@ fn the_spec_writer_picks_ticket_tools_and_an_agents_messages_and_nothing_else() 
 
     assert!(!worn.tools.is_empty());
     for tool in &worn.tools {
-        assert!(["tickets.", "messages."].iter().any(|set| tool.as_str().starts_with(set)), "{tool} is neither a tickets tool nor a messages one");
+        assert!(
+            ["tickets.", "messages.", "plan.rows"].iter().any(|set| tool.as_str().starts_with(set)),
+            "{tool} is not a tickets tool, a messages one or the plan's rows"
+        );
     }
 }
 

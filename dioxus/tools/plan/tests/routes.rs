@@ -162,7 +162,7 @@ fn a_board_read_touches_only_its_own_route() {
     let small = block_on(board(&cx, "small")).unwrap();
 
     assert_eq!(small.held.len(), 1);
-    assert_eq!(*store.read.lock().unwrap(), vec!["route:small".to_owned()]);
+    assert_eq!(*store.read.lock().unwrap(), vec!["route:garden/small".to_owned()]);
 }
 
 // traces: T6 keep "a live session already named for the cell is adopted, never a second one started (UPK-179)"

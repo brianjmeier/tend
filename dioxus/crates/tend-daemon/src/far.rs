@@ -27,8 +27,8 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensPress, GardensSettings, Hand, Refusal,
-    RefusalKind, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SettingsWrite, TendiesList, TendiesStart, UndoOf,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, Hand, Refusal, RefusalKind,
+    ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SettingsWrite, TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -61,7 +61,7 @@ pub(crate) struct Forwarded {
     pub(crate) logs: tend_diagnostics::Diagnostics,
     /// This machine, as those groups name it.
     pub(crate) machine: tend_world::MachineId,
-    /// The runtime a press another machine's person makes on a garden here runs through.
+    /// The runtime whose kept state a garden here shows, and forgets when it ends.
     pub(crate) runtime: tend_runtime::Runtime,
 }
 
@@ -112,23 +112,17 @@ impl Served for Forwarded {
                     serde_json::to_value(verbs.act(&caller, Verb::HandOff { garden, to, work }).await)
                         .map_err(|error| format!("{HAND_OFF} answered what it cannot write: {error}"))
                 }
-                GardensList::NAME => run::<GardensList, _>(r.input, |_| async move { Ok(gardens?.list()) }).await,
+                GardensList::NAME => run::<GardensList, _>(r.input, |_| async move { Ok(crate::catalog::with_plans(&runtime, gardens?.list())) }).await,
                 GardensCreate::NAME => run::<GardensCreate, _>(r.input, |new| async move { crate::reads::done(gardens?.create(new).await) }).await,
                 GardensKeepOpen::NAME => run::<GardensKeepOpen, _>(r.input, |of| async move { crate::reads::done(gardens?.keep_open(&of.garden).await) }).await,
                 GardensEnd::NAME => {
-                    run::<GardensEnd, _>(r.input, |ending| async move { crate::end_garden(&*gardens?, &tendies, &boards, &settings, ending).await }).await
+                    run::<GardensEnd, _>(r.input, |ending| async move { crate::end_garden(&*gardens?, &tendies, &boards, &settings, &runtime, ending).await })
+                        .await
                 }
                 GardensSettings::NAME => {
                     run::<GardensSettings, _>(r.input, |of| async move {
                         gardens?.picks(&of.garden)?;
                         Ok(settings.own(&of.garden))
-                    })
-                    .await
-                }
-                GardensPress::NAME => {
-                    run::<GardensPress, _>(r.input, |press| async move {
-                        gardens?.picks(&press.garden)?;
-                        Ok(crate::reads::garden_press(&runtime, &by, None, press).await)
                     })
                     .await
                 }

@@ -357,21 +357,19 @@ fn presses_in(view: &View) -> Vec<&Press> {
     }
 }
 
-/// The press the person's hand may run on a garden showing `shown`: one it drew, that action with
-/// that input. Anything else is refused, and so is any other hand.
-fn bound(by: &Hand, shown: Option<&View>, press: &next::GardenPress) -> Result<Press, Refusal> {
-    if *by != Hand::Person {
-        return Err(refusal(RefusalKind::Denied, format!("only the person presses on {}'s board", press.garden)));
-    }
+/// The press that may run on a garden showing `shown`: one it drew, that action with that input.
+/// Anything else is refused.
+fn bound(shown: Option<&View>, press: &next::GardenPress) -> Result<Press, Refusal> {
     let drawn = shown.map(presses_in).unwrap_or_default().into_iter().find(|drawn| drawn.action == press.action && drawn.input == press.input);
     drawn.cloned().ok_or_else(|| refusal(RefusalKind::Denied, format!("{}'s board draws no such {} press", press.garden, press.action)))
 }
 
 /// The person's press on a garden's board, as `shown` drew it: the tool it names with the input it
 /// was drawn with, as the person in that garden, under what Home's scarf picks, through the one call
-/// path and its gate. Anything `shown` did not draw is refused, as is any other hand.
-pub(crate) async fn garden_press(runtime: &Runtime, by: &Hand, shown: Option<&View>, press: next::GardenPress) -> Answer {
-    let drawn = match bound(by, shown, &press) {
+/// path and its gate. The only tool call in the person's hand: served to the person's app alone, for
+/// a garden on this machine, so the gate may take that hand at its word.
+pub(crate) async fn garden_press(runtime: &Runtime, shown: Option<&View>, press: next::GardenPress) -> Answer {
+    let drawn = match bound(shown, &press) {
         Ok(drawn) => drawn,
         Err(refused) => return Answer::Refused(refused),
     };
@@ -389,7 +387,7 @@ mod tests {
         use serde_json::json;
         use tend_wire::next::{ActionId, Card, Chip, GardenId, GardenPress, Grid, GridRow, View, WorkState};
 
-        use super::super::{Hand, Press, View as Shown, bound};
+        use super::super::{Press, View as Shown, bound};
 
         fn drawn(action: &str, input: serde_json::Value) -> Press {
             Press { label: "Press".to_owned(), action: ActionId::parse(action).unwrap(), input, glyph: None }
@@ -409,29 +407,20 @@ mod tests {
         #[test]
         fn a_press_the_plan_drew_runs_with_the_input_it_was_drawn_with() {
             let shown = plan();
-            let menu = bound(&Hand::Person, Some(&shown), &pressed("pr.auto_merge", json!({ "pr": 1, "on": true }))).unwrap();
-            let cell = bound(&Hand::Person, Some(&shown), &pressed("plan.start", json!({ "cell": "a" }))).unwrap();
+            let menu = bound(Some(&shown), &pressed("pr.auto_merge", json!({ "pr": 1, "on": true }))).unwrap();
+            let cell = bound(Some(&shown), &pressed("plan.start", json!({ "cell": "a" }))).unwrap();
             assert_eq!(menu.action.as_str(), "pr.auto_merge");
             assert_eq!(cell.input, json!({ "cell": "a" }));
             let empty = View::Card(Card { items: vec![View::Press(drawn("plan.draft", json!({})))] });
-            assert!(bound(&Hand::Person, Some(&empty), &pressed("plan.draft", json!({}))).is_ok());
+            assert!(bound(Some(&empty), &pressed("plan.draft", json!({}))).is_ok());
         }
 
         #[test]
         fn a_tool_or_an_input_the_plan_did_not_draw_is_refused_and_so_is_a_garden_with_no_plan() {
             let shown = plan();
-            assert!(bound(&Hand::Person, Some(&shown), &pressed("overseer.note", json!({ "kind": "steppedIn" }))).is_err(), "a tool it never drew");
-            assert!(bound(&Hand::Person, Some(&shown), &pressed("pr.auto_merge", json!({ "pr": 2, "on": true }))).is_err(), "another row's input");
-            assert!(bound(&Hand::Person, None, &pressed("plan.start", json!({ "cell": "a" }))).is_err());
-        }
-
-        #[test]
-        fn only_the_persons_own_hand_presses() {
-            let shown = plan();
-            for hand in [Hand::Tend, Hand::Machine("devbox".to_owned()), Hand::Session("s-1".parse().unwrap())] {
-                let refused = bound(&hand, Some(&shown), &pressed("plan.start", json!({ "cell": "a" }))).unwrap_err();
-                assert_eq!(refused.kind, super::super::RefusalKind::Denied, "{hand:?}");
-            }
+            assert!(bound(Some(&shown), &pressed("overseer.note", json!({ "kind": "steppedIn" }))).is_err(), "a tool it never drew");
+            assert!(bound(Some(&shown), &pressed("pr.auto_merge", json!({ "pr": 2, "on": true }))).is_err(), "another row's input");
+            assert!(bound(None, &pressed("plan.start", json!({ "cell": "a" }))).is_err());
         }
     }
     use super::*;

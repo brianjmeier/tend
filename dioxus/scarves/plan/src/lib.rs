@@ -17,8 +17,6 @@ use tend_sdk::{
 };
 use tickets::{Project, RowsQuery, TicketRow};
 
-const ROUTE: SettingId = SettingId::from_static("plan.route");
-const STEPS: SettingId = SettingId::from_static("plan.steps");
 const TEAM: SettingId = SettingId::from_static("plan.team");
 
 // shortcut: a flat pace, not the person's working hours (T1, which this scarf does not pick); pick hours.now when the pace needs the calendar.
@@ -37,7 +35,7 @@ fn held_by(board: &plan::Board, session: &Hand) -> Option<(String, String)> {
 /// The holder of a cell is done: its cell settles, and the ticket's next step starts when its
 /// column is on Auto, in the scarf that column names.
 async fn advance(cx: &Cx, session: Hand) -> Outcome {
-    let route: String = match cx.setting(&ROUTE) {
+    let route: String = match cx.setting(&plan::route_id()) {
         Ok(route) => route,
         Err(refusal) => return Outcome::Failed(refusal),
     };
@@ -50,7 +48,7 @@ async fn advance(cx: &Cx, session: Hand) -> Outcome {
     if let answer @ (Answer::Refused(_) | Answer::Queued(_)) = plan::settle(cx, &cell, Settle::Done).await {
         return Outcome::from(answer);
     }
-    let (steps, columns): (Vec<String>, BTreeMap<String, Column>) = match (cx.setting(&STEPS), cx.setting(&plan::columns_id())) {
+    let (steps, columns): (Vec<String>, BTreeMap<String, Column>) = match (cx.setting(&plan::steps_id()), cx.setting(&plan::columns_id())) {
         (Ok(steps), Ok(columns)) => (steps, columns),
         (Err(refusal), _) | (_, Err(refusal)) => return Outcome::Failed(refusal),
     };
@@ -126,6 +124,13 @@ async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
     let team: String = cx.setting(&TEAM)?;
     let projects = tickets::led(cx).await.map_err(refused)?;
     let rows = tickets::rows(cx, RowsQuery { team }).await.map_err(refused)?;
+    plan::told(
+        cx,
+        &cx.setting::<String>(&plan::route_id())?,
+        rows.iter().map(|row| plan::Row { ticket: row.identifier.clone(), title: Some(row.title.clone()), pr: None }).collect(),
+    )
+    .await
+    .map_err(refused)?;
     let today = at.to_zoned(jiff::tz::TimeZone::UTC).date();
     let risks = at_risk(projects, &rows, today)?;
     let wanted: Vec<String> = risks.iter().map(|risk| asked_key(&risk.project.id, risk.due)).collect();
@@ -194,18 +199,14 @@ fn setting(id: SettingId, label: &str, default: Value, control: Control) -> Sett
 }
 
 pub fn scarf() -> Scarf {
-    let tools = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "tickets.rows", "tickets.led"];
+    let tools = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "tickets.rows", "tickets.led"];
     Scarf {
         id: ScarfId::from_static("plan"),
         code_only: true,
         tools: tools.into_iter().map(|tool| ToolId::parse(tool).unwrap_or_else(|error| unreachable!("{error}"))).collect(),
         rules: vec![Arc::new(PlanRule(Which::Advance)), Arc::new(PlanRule(Which::DueDates))],
         skills: Vec::new(),
-        settings: vec![
-            setting(ROUTE, "The plan board this garden's rules work", json!("plan"), Control::Text),
-            setting(STEPS, "The plan's steps, in order", json!([]), Control::Json),
-            setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text),
-        ],
+        settings: vec![setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text)],
         secrets: Vec::new(),
         template: TemplateId::from_static("code-tendy"),
     }

@@ -8,13 +8,14 @@ mod ledger;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use pr::PrRef;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tend_sdk::wire::{Chip, Face, Grid, GridColumn, GridRow, Note, Prose, Setting};
+use tend_sdk::wire::{ActionId, Card, Chip, Face, GardenPlan, Grid, GridColumn, GridRow, Heading, Note, Press, PressGlyph, Prose, Setting};
 use tend_sdk::{Answer, At, Brief, Control, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, ToolsetId, View, WorkState};
 use tickets::TicketRow;
 
-pub use ledger::{Board, Holding, Receipt};
+pub use ledger::{Board, Holding, Receipt, Row};
 
 fn id<T: std::str::FromStr<Err = tend_sdk::wire::IdError>>(text: &str) -> T {
     text.parse().unwrap_or_else(|error| unreachable!("{error}"))
@@ -25,6 +26,20 @@ fn id<T: std::str::FromStr<Err = tend_sdk::wire::IdError>>(text: &str) -> T {
 pub fn columns_id() -> SettingId {
     id("plan.columns")
 }
+
+/// The setting naming the plan's steps, in order.
+pub fn steps_id() -> SettingId {
+    id("plan.steps")
+}
+
+/// The setting naming the board a garden's plan rules work.
+pub fn route_id() -> SettingId {
+    id("plan.route")
+}
+
+/// The steps a new plan runs, and the scarf each starts: every one off Auto until the person turns it on.
+const STEPS: [(&str, &str); 6] =
+    [("Spec", "spec-writer"), ("Spec review", "reviewer"), ("Build", "builder"), ("Self-review", "reviewer"), ("Review", "reviewer"), ("Land", "lander")];
 
 /// One column as the person set it: its Auto switch and, beside it, the scarf its work starts in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,13 +83,22 @@ pub enum Settle {
 }
 
 pub fn toolset() -> Toolset {
-    let columns =
-        SettingDecl { id: columns_id(), label: "Plan columns: Auto and the scarf each starts".to_owned(), default: json!({}), control: Control::Json };
-    let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"]
+    let default_columns: BTreeMap<&str, Column> = STEPS.into_iter().map(|(step, scarf)| (step, Column { auto: false, scarf: id(scarf) })).collect();
+    let settings = vec![
+        SettingDecl {
+            id: columns_id(),
+            label: "Plan columns: Auto and the scarf each starts".to_owned(),
+            default: json!(default_columns),
+            control: Control::Json,
+        },
+        SettingDecl { id: steps_id(), label: "The plan's steps, in order".to_owned(), default: json!(STEPS.map(|(step, _)| step)), control: Control::Json },
+        SettingDecl { id: route_id(), label: "The plan board this garden's rules work".to_owned(), default: json!("plan"), control: Control::Text },
+    ];
+    let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.draft"]
         .into_iter()
         .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
         .collect();
-    Toolset { id: ToolsetId::from_static("plan"), tools, settings: vec![columns], secrets: Vec::new() }
+    Toolset { id: ToolsetId::from_static("plan"), tools, settings, secrets: Vec::new() }
 }
 
 /// Claims `cell` for the caller. Claiming a cell the caller already holds is a no-op answering the
@@ -98,6 +122,11 @@ pub async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: &Brief) -> A
 /// Whether `column` is on Auto.
 pub async fn rail(cx: &Cx, column: &str) -> Result<bool, Answer> {
     decode(cx.call(&id("plan.rail"), json!({ "column": column })).await.into_done()?, "auto")
+}
+
+/// Tells `route`'s board of `rows`: new ones join it, and one it holds takes what is said of it.
+pub async fn told(cx: &Cx, route: &str, rows: Vec<Row>) -> Result<(), Answer> {
+    cx.call(&id("plan.rows"), json!({ "route": route, "rows": rows })).await.into_done().map(drop)
 }
 
 /// Who holds what on `route`'s board, and how its cells settled.
@@ -160,6 +189,100 @@ pub fn grid(board: &Board, columns: &BTreeMap<String, Column>, tickets: &[Ticket
         })
         .collect();
     Grid { columns, rows }
+}
+
+/// Forgets what is kept of the garden `cx` reads for: its plan goes with it.
+pub fn forget(cx: &Cx) -> Result<(), Refusal> {
+    ledger::forget(cx)
+}
+
+/// What the garden `cx` reads for shows of its plan, from what is kept of it alone: its grid, or with
+/// no rows yet, the way to draft them.
+pub fn view(cx: &Cx) -> Result<GardenPlan, Refusal> {
+    let route: String = cx.setting(&route_id())?;
+    let steps: Vec<String> = cx.setting(&steps_id())?;
+    Ok(drawn(&ledger::read(cx, &route), &route, &steps, &cx.setting(&columns_id())?))
+}
+
+/// `board` as a garden shows it.
+pub fn drawn(board: &Board, route: &str, steps: &[String], columns: &BTreeMap<String, Column>) -> GardenPlan {
+    let rows = board.every_row();
+    let corner = "Ticket".to_owned();
+    if rows.is_empty() {
+        return GardenPlan { corner, view: empty(steps, columns), finished: Vec::new() };
+    }
+    let titled: Vec<TicketRow> = rows
+        .iter()
+        .map(|row| TicketRow {
+            identifier: row.ticket.clone(),
+            title: row.title.clone().unwrap_or_else(|| row.ticket.clone()),
+            url: String::new(),
+            state: String::new(),
+            priority: 0,
+            project: None,
+            assignee: None,
+        })
+        .collect();
+    let mut drawn = grid(board, columns, &titled, steps);
+    for column in &mut drawn.columns {
+        column.beside.retain(|view| matches!(view, View::Setting(_)));
+    }
+    for (row, kept) in drawn.rows.iter_mut().zip(&rows) {
+        row.beside = vec![prose(&match &kept.pr {
+            Some(pr) => format!("{} · PR #{}", kept.ticket, pr.number),
+            None => kept.ticket.clone(),
+        })];
+        row.menu = kept.pr.iter().flat_map(auto_merge).collect();
+        if let Some(at) = next_free(&row.cells)
+            && let Some(step) = steps.get(at)
+            && let Some(column) = columns.get(step).filter(|column| !column.auto)
+            && ledger::is_ticket(&kept.ticket)
+        {
+            row.cells[at] = start_press(route, &kept.ticket, step, &column.scarf);
+        }
+    }
+    let finished = drawn.rows.iter().map(|row| matches!(row.cells.last(), Some(View::Chip(Chip { state: WorkState::Done { .. } })))).collect();
+    GardenPlan { corner, view: View::Grid(drawn), finished }
+}
+
+fn press(label: &str, action: &str, input: serde_json::Value, glyph: PressGlyph) -> Press {
+    Press { label: label.to_owned(), action: id::<ActionId>(action), input, glyph: Some(glyph) }
+}
+
+fn auto_merge(pr: &PrRef) -> [Press; 2] {
+    let of = |on| json!({ "pr": { "repo": pr.repo, "number": pr.number }, "on": on });
+    let label = |word| format!("Auto merge {word} {}#{}", pr.repo, pr.number);
+    [press(&label("on"), "pr.auto_merge", of(true), PressGlyph::On), press(&label("off"), "pr.auto_merge", of(false), PressGlyph::Off)]
+}
+
+fn start_press(route: &str, ticket: &str, step: &str, scarf: &ScarfId) -> View {
+    let cell = CellRef { route: route.to_owned(), ticket: ticket.to_owned(), step: step.to_owned() };
+    let brief = format!("Ticket {ticket} is at {step}. Take it through {step}.");
+    View::Press(press("Start", "plan.start", json!({ "cell": cell, "scarf": scarf, "brief": brief }), PressGlyph::Play))
+}
+
+/// Where a row is ready for its next step: the first cell not done, when nothing is on it yet.
+fn next_free(cells: &[View]) -> Option<usize> {
+    let at = cells.iter().position(|cell| !matches!(cell, View::Chip(Chip { state: WorkState::Done { .. } })))?;
+    matches!(cells.get(at)?, View::Chip(Chip { state: WorkState::Idle })).then_some(at)
+}
+
+/// A scarf's id as words: `spec-writer` is a Spec writer.
+fn named(scarf: &ScarfId) -> String {
+    let words = scarf.as_str().replace('-', " ");
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+fn empty(steps: &[String], columns: &BTreeMap<String, Column>) -> View {
+    let first = steps.first().and_then(|step| columns.get(step)).map(|column| column.scarf.clone());
+    let mut items = vec![View::Heading(Heading { text: "No tickets in this plan".to_owned(), level: 4 })];
+    if let Some(scarf) = first {
+        let name = named(&scarf);
+        items.push(prose(&format!("Ask a {name} to draft them.")));
+        items.push(View::Press(press(&format!("Start a {name}"), "plan.draft", json!({}), PressGlyph::Play)));
+    }
+    View::Card(Card { items })
 }
 
 fn decode<T: serde::de::DeserializeOwned>(done: Done, field: &str) -> Result<T, Answer> {

@@ -105,6 +105,8 @@ fn one_home_tendy_oversees_every_garden_and_its_brief_names_no_lead_per_station(
         [
             &OVERSEER_TOOLS[..],
             &[
+                "plan.start",
+                "plan.draft",
                 "messages.mail",
                 "messages.ask",
                 "messages.withdraw",

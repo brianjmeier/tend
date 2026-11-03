@@ -134,6 +134,15 @@ fn work_for_another_garden_goes_to_the_role_that_garden_binds_and_waits_while_no
 }
 
 #[test]
+fn a_stepped_in_note_naming_a_garden_is_kept_on_that_gardens_board() {
+    let (garden, cx) = garden();
+    done(call(&cx, "overseer.note", json!({ "kind": "steppedIn", "text": "Merged it into BIL-36.", "garden": "billing" })));
+    let said = garden.record().gardens;
+    let [(_, tend_sdk::GardensCall::Note { garden: on, kind: tend_sdk::wire::NoteKind::SteppedIn, text })] = said.as_slice() else { panic!("{said:?}") };
+    assert_eq!((on.as_str(), text.as_str()), ("billing", "Merged it into BIL-36."));
+}
+
+#[test]
 fn the_stand_up_and_a_stepped_in_note_are_drawn_by_the_overseer_at_the_time() {
     let (garden, cx) = garden();
     done(call(&cx, "overseer.note", json!({ "kind": "standup", "text": "3 PRs landed overnight; 1 waits for you." })));

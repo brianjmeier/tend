@@ -147,6 +147,9 @@ enum NoteKind {
 struct NoteInput {
     kind: NoteKind,
     text: String,
+    /// The garden a stepped-in note goes on, whose board keeps it; none draws it on the caller's own.
+    #[serde(default)]
+    garden: Option<GardenId>,
 }
 
 async fn draw_note(cx: &Cx, region: RegionId, text: String) -> Answer {
@@ -160,6 +163,9 @@ async fn note(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     let text = noted.text.trim().to_owned();
     if text.is_empty() {
         return Err(refusal(RefusalKind::Invalid, "a note says something"));
+    }
+    if let (NoteKind::SteppedIn, Some(garden)) = (&noted.kind, noted.garden) {
+        return Ok(cx.gardens(GardensCall::Note { garden, kind: tend_sdk::wire::NoteKind::SteppedIn, text }).await);
     }
     let region = match noted.kind {
         NoteKind::Standup => STANDUP,
@@ -302,8 +308,8 @@ impl Tool for OverseerTool {
                 json!(["garden", "role", "title", "brief"]),
             ),
             Which::Note => (
-                "Draws the stand-up, in markdown, or a note saying where you stepped in for the person.",
-                json!({ "kind": { "enum": ["standup", "steppedIn"] }, "text": text }),
+                "Draws the stand-up, in markdown, or a note saying where you stepped in for the person. Name a garden to keep a stepped-in note on that garden's board.",
+                json!({ "kind": { "enum": ["standup", "steppedIn"] }, "text": text, "garden": text }),
                 json!(["kind", "text"]),
             ),
             Which::RaiseExpired => (

@@ -4,9 +4,10 @@
 use tend_sdk::wire::TemplateId;
 use tend_sdk::{Scarf, ScarfId, ToolId};
 
-const TOOLS: [ToolId; 5] = [
+const TOOLS: [ToolId; 6] = [
     ToolId::from_static("tickets.rows"),
     ToolId::from_static("tickets.file"),
+    ToolId::from_static("plan.rows"),
     ToolId::from_static("messages.mail"),
     ToolId::from_static("messages.ask"),
     ToolId::from_static("messages.withdraw"),

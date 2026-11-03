@@ -59,7 +59,7 @@ fn the_toolset_has_the_cards_tools_each_listed_with_an_object_input() {
 #[test]
 fn every_setting_the_plan_tools_read_is_declared_with_a_default_the_runtime_can_serve() {
     let toolset = plan::toolset();
-    assert_eq!(toolset.settings.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), vec![plan::columns_id()]);
+    assert_eq!(toolset.settings.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), vec![plan::columns_id(), plan::steps_id(), plan::route_id()]);
     let default = &toolset.settings[0].default;
     assert!(serde_json::from_value::<std::collections::BTreeMap<String, plan::Column>>(default.clone()).is_ok(), "{default}");
 }

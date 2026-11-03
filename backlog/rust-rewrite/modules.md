@@ -2153,6 +2153,7 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async
 - Used by: S2 `plan`, S6 `lander`
 - Adapters and fakes: Fake garden.
 - Ports: `lib/lanes/`, `prs/lanes.ts:294,402,411` · rows dec-rail, fix-lanes
+- Must keep: A garden's board reads its plan from what is kept of it, with no Tendy running: a row per ticket, a Start press where a step off Auto waits for the person, and Auto merge on a row with a PR.
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a board read touches only its own route (b92424153, UPK-212).
 - Must keep: A start records its holder in the same step as the spawn, even when the pass is cancelled after the spawn; recording the same holder twice is a no-op; a live session already named for the cell is adopted, never a second one started (UPK-179).
 - Must keep: Only a cell's holder, the person or Tend settles it; another session's `plan.settle` is refused `Denied` with who holds the cell.
