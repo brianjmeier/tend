@@ -13,7 +13,7 @@ use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
     Judgment, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId,
-    SettingId, SettingValue, Settle, ThreadId, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
+    SettingId, SettingValue, Settle, ThreadId, Told, ToolId, VERDICT_TOOL, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
@@ -357,6 +357,10 @@ impl Host for RunHost {
     }
 
     fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer> {
+        let scarf = &cx.caller().scarf;
+        if !self.inner.rules.picks(scarf).contains(&VERDICT_TOOL) {
+            return ready(refused(RefusalKind::Denied, format!("{scarf} settles no check: it does not pick {VERDICT_TOOL}"))).boxed();
+        }
         ready(self.inner.settle(check, s.by(cx.caller().who.clone()))).boxed()
     }
 

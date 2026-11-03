@@ -21,7 +21,7 @@ use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
     Allowed, BoxFuture, Brief, Caller, Cx, Event, GardensCall, Host, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf,
-    ScarfBook, Schema, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, Verdict, Words, Work, run_tool,
+    ScarfBook, Schema, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, VERDICT_TOOL, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -601,6 +601,10 @@ impl Host for Grounds {
     }
 
     fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer> {
+        let scarf = &cx.caller().scarf;
+        if !self.scarves.get(scarf).is_some_and(|worn| worn.tools.contains(&VERDICT_TOOL)) {
+            return ready(refused(RefusalKind::Denied, format!("{scarf} settles no check: it does not pick {VERDICT_TOOL}"))).boxed();
+        }
         let mut state = lock(&self.state);
         let answer = if state.waiting.remove(check) {
             state.record.verdicts.push((check.clone(), s.by(cx.caller().who.clone())));

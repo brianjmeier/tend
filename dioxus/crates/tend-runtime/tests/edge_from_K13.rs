@@ -385,7 +385,7 @@ fn verdict_tool() -> Arc<dyn Tool> {
 #[test]
 fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_reviewers_hand() {
     let heard = Heard::default();
-    let b = bench(vec![fixture::toolset(vec![verdict_tool()])], vec![safety_gate(heard.clone())], Some("safety-gate"), allow(), Vec::new());
+    let b = bench(vec![fixture::toolset(vec![verdict_tool()])], vec![safety_gate(heard.clone()), fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new())], Some("safety-gate"), allow(), Vec::new());
     let checker = b.rt.checker();
     let reviewer = session("r1", "safety-reviewer", "g1");
 
@@ -404,7 +404,7 @@ fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_revi
 #[test]
 fn a_check_settled_once_is_gone_and_an_unknown_one_names_no_other_check() {
     let heard = Heard::default();
-    let b = bench(vec![fixture::toolset(vec![verdict_tool()])], vec![safety_gate(heard)], Some("safety-gate"), allow(), Vec::new());
+    let b = bench(vec![fixture::toolset(vec![verdict_tool()])], vec![safety_gate(heard), fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new())], Some("safety-gate"), allow(), Vec::new());
     let checker = b.rt.checker();
     let reviewer = session("r1", "safety-reviewer", "g1");
 
@@ -433,7 +433,7 @@ fn the_judging_rules_own_verdict_answers_the_check() {
         }
         .boxed()
     });
-    let b = bench(Vec::new(), vec![fixture::scarf("safety-gate", &[], vec![check])], Some("safety-gate"), allow(), Vec::new());
+    let b = bench(Vec::new(), vec![fixture::scarf("safety-gate", &["safety.verdict"], vec![check])], Some("safety-gate"), allow(), Vec::new());
 
     let verdict = block_on(b.rt.checker().check(gated("chk-1")));
 
@@ -446,7 +446,7 @@ fn a_judging_rule_that_fails_leaves_the_check_unavailable() {
     let check = fixture::rule("check", &[EventKind::Judge], |_, _| {
         async { Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the rules file is unreadable".to_owned() }) }.boxed()
     });
-    let b = bench(Vec::new(), vec![fixture::scarf("safety-gate", &[], vec![check])], Some("safety-gate"), allow(), Vec::new());
+    let b = bench(Vec::new(), vec![fixture::scarf("safety-gate", &["safety.verdict"], vec![check])], Some("safety-gate"), allow(), Vec::new());
 
     let verdict = block_on(b.rt.checker().check(gated("chk-1")));
 

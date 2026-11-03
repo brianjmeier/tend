@@ -233,6 +233,10 @@ pub enum Verdict {
     Unavailable { why: String },
 }
 
+/// The tool that settles a check: only a scarf picking it reaches `Cx::verdict`, from its rules or
+/// through the tool itself.
+pub const VERDICT_TOOL: ToolId = ToolId::from_static("safety.verdict");
+
 /// What a reviewer settles a check with, through `Cx::verdict`. It names no hand: the host stamps
 /// the settling caller's.
 #[derive(Debug, Clone, PartialEq, Eq)]

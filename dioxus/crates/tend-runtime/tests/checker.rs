@@ -12,7 +12,7 @@ use futures::future::{join, ready};
 use serde_json::json;
 use tend_runtime::{RuleTable, Runtime};
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Answer, At, CheckId, Event, EventKind, Gated, GatedCall, Hand, Outcome, Refusal, RefusalKind, Rule, Settle, Verdict};
+use tend_sdk::{Answer, At, CheckId, Event, EventKind, Gated, GatedCall, Hand, Outcome, Refusal, RefusalKind, Rule, Settle, VERDICT_TOOL, Verdict};
 
 fn gated(check: &str) -> GatedCall {
     GatedCall {
@@ -41,7 +41,7 @@ fn judges(settle: Settle) -> Arc<dyn Rule> {
 
 /// A runtime whose `gateholder`, named to answer judge events, wears `rules`.
 fn checker_over(rules: Vec<Arc<dyn Rule>>) -> Runtime {
-    let scarves = vec![scarf("worker", &[], vec![]), scarf("gateholder", &[], rules)];
+    let scarves = vec![scarf("worker", &[], vec![]), scarf("gateholder", &[VERDICT_TOOL.as_str()], rules)];
     bed_of(vec![fixture::toolset(vec![])], scarves, Some(id("gateholder")), FakeJudge::answering(allow())).runtime
 }
 
@@ -107,6 +107,27 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_revi
 
 async fn run_verdict(cx: &tend_sdk::Cx, check: &str, settle: Settle) -> Answer {
     cx.verdict(&id::<CheckId, _>(check), settle).await
+}
+
+// traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
+#[test]
+fn a_verdict_from_a_scarf_that_does_not_pick_the_verdict_tool_is_refused_and_leaves_the_check_waiting() {
+    let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| {
+        ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned(), on: tend_sdk::Waits::Authored })).boxed()
+    });
+    let runtime = checker_over(vec![parks]);
+    let (worker, reviewer) = (runtime.cx(caller("s-1", "worker")), runtime.cx(caller("s-9", "gateholder")));
+
+    let later = async {
+        yield_now().await;
+        let refused = run_verdict(&worker, "check-1", reads()).await;
+        run_verdict(&reviewer, "check-1", Settle::Refuse { reason: "not this".to_owned() }).await;
+        refused
+    };
+    let (verdict, refused) = run(join(runtime.checker().check(gated("check-1")), later));
+
+    assert!(matches!(&refused, Answer::Refused(r) if r.kind == RefusalKind::Denied), "{refused:?}");
+    assert!(matches!(verdict, Verdict::Refuse { .. }), "{verdict:?}");
 }
 
 #[test]
