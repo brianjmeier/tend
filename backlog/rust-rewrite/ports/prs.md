@@ -21,7 +21,7 @@ PRs, which wears that garden's PR rules. **PRs adds no new agent scarf.**
 | Acting on self-review findings | **Agent Tendy, Builder scarf** (the author), in the PR's garden | It is the author's own work to revise. |
 | Was a queue ejection flaky? What follow-ups does an approval ask for? Does a stray comment ask for work? | **Agent Tendy, Scout scarf**, started by a Lander rule | Read-only judgment that hands back. The Lander acts on the answer. Stray-comment triage was a cheap-model call with no session; a code Tendy never calls a model, so it becomes a Scout ask. |
 | GitHub read, caught-up rule, GraphQL budget, per-item read failures | **GitHub code Tendy**, Home | No judgment. One reader, because the budget is per user. |
-| Every PR verb (find, diff, logs, reply, review, merge, request review…) | **Tools** in the shared library, in a Home shared scarf; calls are served by the GitHub Tendy | Mechanics. The budget is the GitHub Tendy's state, so every call crosses through Home. Scoping is read from owner state (KI-5). |
+| Every PR verb (find, diff, logs, reply, review, merge, request review…) | **Tools** in the shared library, on the scarves that pick them; calls are served by the GitHub Tendy | Mechanics. The budget is the GitHub Tendy's state, so every call crosses through Home. Scoping is read from owner state (KI-5). |
 | Restacks, claims, progress comments | **GitHub code Tendy**, Home | Protocol shared across gardens and with outside agents. |
 | Leases, the lease book, the lock keeper | **Proposed drop** | Each PR lives in one garden, so one project's work is no longer spread across stations (decision 8). |
 | Placing a PR into a garden | **GitHub code Tendy**, Home | It crosses gardens, so it goes through Home (Q7). |

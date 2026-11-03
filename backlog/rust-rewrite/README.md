@@ -50,6 +50,8 @@ What you are looking at is his garden of gardens. Open one, and you are looking 
 - **Scarves are a fixed catalogue for now**, shipped with Tend; which ones a garden uses is Brian's
   config. Knitting, where a Tendy with the right tool proposes a scarf, tool or layout and Brian
   locks it in, comes later and is on the work list. Hot reload is a development tool only.
+- **A garden inherits no scarf.** Settings and stores look upward; scarves don't. Outside Home, a
+  Tendy starts in, changes into or holds a role in only a scarf its garden picks itself.
 - **Sprites:** one base and a recolour per colour. No rings. A code Tendy has no ring either.
 - **Code still says `Board`.** Those names go after the screen round.
 
@@ -72,7 +74,8 @@ This is the charter. It changes only by Brian's ruling.
 - **Settings** are Brian's buttons. They are set once in Home, and every new
   garden starts with Home's settings; a garden changes only what differs, and
   nothing is set again per garden.
-- **Home**: the top garden. Its **shared** scarves serve every garden. No
+- **Home**: the top garden. No garden inherits its scarves: each garden picks
+  its own (Brian, 2026-11-02). No
   tool belongs to a scarf: every tool is its own crate that any scarf can
   pick, the overseer tools included. The Home Tendy is an agent in Home
   wearing the Home scarf. Pantry,

@@ -1772,7 +1772,7 @@ pub fn reach_held(caller: &SessionId, held: &Held, owners: &OwnerState) -> Resul
 
 #### D20 `gardens` · core · M · wave 3
 
-Gardens: create, goal, end condition, delete (which ends its sessions), Home with shared scarves, which scarves a garden picks, hand-off to a role resolved by the rule of the garden the hand-off names (C5's `Verb::HandOff { garden, .. }`), answering the session it reached, the standing Errands garden.
+Gardens: create, goal, end condition, delete (which ends its sessions), which scarves a garden picks, hand-off to a role resolved by the rule of the garden the hand-off names (C5's `Verb::HandOff { garden, .. }`), answering the session it reached, the standing Errands garden.
 
 ```rust
 pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer; pub fn end(&self, g: &GardenId, why: EndReason) -> Answer; pub fn resolve(&self, g: &GardenId, role: &RoleName) -> Resolved<SessionId>; }
@@ -1786,6 +1786,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Test: A hand-off whose resolved holder is gone (not archived) drops that holder from every binding naming it and resolves again, starting a new holder under the same role; an archived holder is revived; the answer says which (64ba05134).
 - Must keep: Home holds the standing roles R2 names at open, each in its scarf, its holder kept across a restart while its scarf stays the same; a role R2 no longer names is dropped.
 - Must keep: A session and a code Tendy start in the garden the person names, one that picks their scarf, and go when it ends; the board groups sessions by garden.
+- Must keep: A garden picks its own scarves and inherits none: outside Home, starting a Tendy, changing its scarf and holding a role each take only a scarf its garden picks, and a refusal names what it picks.
 - Must keep: Only the person starts a garden: `gardens.create` and `gardens.end` answer the person's app alone, no session's credential reaches them, and a Tendy may only suggest one.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 

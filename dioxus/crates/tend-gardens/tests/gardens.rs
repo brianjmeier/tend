@@ -73,7 +73,7 @@ struct Bench {
     gardens: Gardens,
 }
 
-const SCARVES: [&str; 3] = ["coder", "mender", "steward"];
+const SCARVES: [&str; 6] = ["coder", "mender", "steward", "reviewers", "home", "workers"];
 
 impl Bench {
     async fn new() -> Bench {
@@ -104,13 +104,16 @@ impl Bench {
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
         let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
-        let gardens = Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")], BTreeMap::new()).await.unwrap();
+        let gardens =
+            Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")], vec![scarf("workers")], BTreeMap::new()).await.unwrap();
         Bench { fake, writer, sessions, book, gardens }
     }
 
     /// The gardens again on the same document, as after a restart.
     async fn reopened(&self) -> Gardens {
-        Gardens::open(self.writer.clone(), self.sessions.clone(), self.book.clone(), vec![scarf("steward")], BTreeMap::new()).await.unwrap()
+        Gardens::open(self.writer.clone(), self.sessions.clone(), self.book.clone(), vec![scarf("steward")], vec![scarf("workers")], BTreeMap::new())
+            .await
+            .unwrap()
     }
 
     /// `billing`, picking the coder and the mender, its `mender` role held in the mender scarf and its
@@ -184,11 +187,91 @@ async fn a_draft_in_a_scarf_its_garden_does_not_pick_is_refused_naming_what_it_p
 
     let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
     assert_eq!(refusal.kind, RefusalKind::Invalid);
-    assert!(refusal.why.contains("coder, steward"), "{}", refusal.why);
-    assert!(
-        matches!(bench.gardens.start(&billing, &scarf("steward"), work("steward it"), Hand::Person).await, Answer::Done(_)),
-        "Home's shared scarves serve every garden"
-    );
+    assert!(refusal.why.ends_with("it picks coder"), "{}", refusal.why);
+    assert!(matches!(bench.gardens.start(&billing, &scarf("coder"), work("code it"), Hand::Person).await, Answer::Done(_)));
+}
+
+#[tokio::test]
+async fn a_reviewers_garden_starts_only_reviewers_never_home_or_workers_and_home_picks_nothing_for_it() {
+    let bench = Bench::new().await;
+    let made = bench.gardens.create(new_garden("reviewers", vec![scarf("reviewers")], BTreeMap::new())).await;
+    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    let reviewers = garden("reviewers");
+
+    for other in ["home", "workers", "steward"] {
+        let refused = bench.gardens.start(&reviewers, &scarf(other), work("read it"), Hand::Person).await;
+        let Answer::Refused(refusal) = refused else { panic!("{other}: {refused:?}") };
+        assert_eq!(refusal.kind, RefusalKind::Invalid, "{other}");
+        assert!(refusal.why.contains(other) && refusal.why.ends_with("it picks reviewers"), "{}", refusal.why);
+    }
+
+    assert_eq!(bench.gardens.picks(&reviewers).unwrap(), [scarf("reviewers")]);
+    assert!(matches!(bench.gardens.start(&reviewers, &scarf("reviewers"), work("read it"), Hand::Person).await, Answer::Done(_)));
+    assert_eq!(bench.live().len(), 1, "only the reviewer started");
+}
+
+#[tokio::test]
+async fn home_still_holds_every_scarf_the_person_may_start_there() {
+    let bench = Bench::new().await;
+
+    let started = bench.gardens.start(&HOME, &scarf("coder"), work("code"), Hand::Person).await;
+
+    assert!(matches!(started, Answer::Done(_)), "{started:?}");
+    assert_eq!(bench.gardens.picks(&HOME).unwrap(), [scarf("steward")]);
+}
+
+#[tokio::test]
+async fn a_garden_picking_nothing_says_so_when_it_refuses() {
+    let bench = Bench::new().await;
+    bench.gardens.create(new_garden("bare", Vec::new(), BTreeMap::new())).await;
+
+    let refused = bench.gardens.start(&garden("bare"), &scarf("steward"), work("tidy"), Hand::Person).await;
+
+    let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+    assert!(refusal.why.ends_with("it picks nothing"), "{}", refusal.why);
+}
+
+#[tokio::test]
+async fn a_role_is_held_only_in_a_scarf_its_garden_picks_itself_even_one_home_picks() {
+    let bench = Bench::new().await;
+
+    let refused = bench.gardens.create(new_garden("ops", vec![scarf("coder")], BTreeMap::from([(role("steward"), scarf("steward"))]))).await;
+
+    let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("steward"), "{}", refusal.why);
+}
+
+#[tokio::test]
+async fn a_role_binds_only_a_session_wearing_what_its_garden_picks() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let started = bench.gardens.start(&HOME, &scarf("steward"), work("tidy"), Hand::Person).await;
+    let steward = SessionId::parse(field(&started, "started")).unwrap();
+
+    let refused = bench.gardens.bind(&billing, &role("mender"), &steward).await;
+
+    let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.ends_with("it picks coder, mender"), "{}", refusal.why);
+}
+
+#[tokio::test]
+async fn errands_picks_what_opening_names_even_when_it_was_kept_picking_nothing() {
+    let bench = Bench::new().await;
+    assert_eq!(bench.gardens.picks(&ERRANDS).unwrap(), [scarf("workers")]);
+    plant(
+        &bench,
+        "gardens/errands",
+        serde_json::json!({ "garden": { "id": "errands", "name": "Errands", "goal": "One-off work", "endCondition": null, "endMet": null, "scarves": [] }, "roles": {} }),
+    )
+    .await;
+
+    let gardens = bench.reopened().await;
+
+    assert_eq!(gardens.picks(&ERRANDS).unwrap(), [scarf("workers")]);
+    assert!(matches!(gardens.start(&ERRANDS, &scarf("workers"), work("errand"), Hand::Person).await, Answer::Done(_)));
+    assert!(matches!(gardens.start(&ERRANDS, &scarf("home"), work("errand"), Hand::Person).await, Answer::Refused(_)));
 }
 
 // traces: D20 keep "Home holds the standing roles R2 names"
@@ -196,10 +279,12 @@ async fn a_draft_in_a_scarf_its_garden_does_not_pick_is_refused_naming_what_it_p
 async fn a_hand_off_to_a_standing_role_of_home_starts_its_holder_who_holds_it_across_a_restart() {
     let bench = Bench::new().await;
     let roles = || BTreeMap::from([(role("holder"), scarf("steward"))]);
-    let gardens = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], roles()).await.unwrap();
+    let gardens =
+        Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], vec![scarf("workers")], roles()).await.unwrap();
 
     let first = gardens.resolve(&HOME, &role("holder"), &work("Pantry is failing")).await.unwrap();
-    let again = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], roles()).await.unwrap();
+    let again =
+        Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], vec![scarf("workers")], roles()).await.unwrap();
     let second = again.resolve(&HOME, &role("holder"), &work("Pantry is failing again")).await.unwrap();
     let unbound = bench.reopened().await.resolve(&HOME, &role("holder"), &work("anyone?")).await;
 
@@ -310,14 +395,14 @@ async fn a_hand_off_to_a_role_or_garden_nobody_has_is_refused_with_the_closest_n
 }
 
 #[tokio::test]
-async fn home_and_errands_stand_from_the_first_open_and_every_garden_picks_homes_shared_scarves() {
+async fn home_and_errands_stand_from_the_first_open_and_a_garden_picks_only_its_own_scarves() {
     let bench = Bench::new().await;
     let billing = bench.billing().await;
 
     let ids: Vec<GardenId> = bench.gardens.list().into_iter().map(|g| g.id).collect();
     assert_eq!(ids, [HOME, billing.clone(), ERRANDS]);
-    assert_eq!(bench.gardens.picks(&billing).unwrap(), [scarf("coder"), scarf("mender"), scarf("steward")]);
-    assert_eq!(bench.gardens.picks(&ERRANDS).unwrap(), [scarf("steward")]);
+    assert_eq!(bench.gardens.picks(&billing).unwrap(), [scarf("coder"), scarf("mender")]);
+    assert_eq!(bench.gardens.picks(&ERRANDS).unwrap(), [scarf("workers")]);
     for standing in [HOME, ERRANDS] {
         let refused = bench.gardens.end(&standing, EndReason::Cancelled { by: Hand::Person, why: "tidy".to_owned() }).await;
         assert!(matches!(refused, Answer::Refused(ref r) if r.kind == RefusalKind::Denied), "{refused:?}");
@@ -465,7 +550,7 @@ async fn opening_stops_at_a_standing_garden_that_does_not_read_and_leaves_it() {
     let broken = serde_json::json!({ "garden": { "id": "errands", "bogus": true }, "roles": {} });
     plant(&bench, "gardens/errands", broken.clone()).await;
 
-    let opened = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), Vec::new(), BTreeMap::new()).await;
+    let opened = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), Vec::new(), Vec::new(), BTreeMap::new()).await;
 
     assert!(matches!(&opened, Err(r) if r.kind == RefusalKind::Unreachable));
     assert_eq!(stored(&bench, "gardens/errands"), Some(broken));
@@ -538,7 +623,7 @@ async fn ending_a_garden_ends_every_session_in_it_and_no_other() {
     let bench = Bench::new().await;
     let billing = bench.billing().await;
     let inside = field(&bench.gardens.start(&billing, &scarf("coder"), work("one"), Hand::Person).await, "started");
-    let outside = field(&bench.gardens.start(&ERRANDS, &scarf("steward"), work("two"), Hand::Person).await, "started");
+    let outside = field(&bench.gardens.start(&ERRANDS, &scarf("workers"), work("two"), Hand::Person).await, "started");
 
     let ended = bench.gardens.end(&billing, EndReason::Cancelled { by: Hand::Person, why: "shipped".to_owned() }).await;
 

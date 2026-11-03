@@ -18,7 +18,7 @@ use tend_app::catalog::header::{
 use tend_app::catalog::press::{Actions, Pressing, ShowPress, ShowPressProps, run};
 use tend_view::{At, BoardPath, Data, SessionId};
 use tend_wire::next::SessionHosting;
-use tend_wire::next::{ActionId, Press};
+use tend_wire::next::{ActionId, GardenId, Press};
 
 fn session() -> SessionId {
     "s-bold-finch".parse().unwrap()
@@ -175,14 +175,34 @@ fn served(alive: bool, pinned: Option<&str>) -> SessionHosting {
 fn the_header_reads_its_life_pin_name_and_the_stations_it_can_move_to_from_what_the_daemon_hosts() {
     let data = Data::fixture();
 
-    let running = Hosting::of(served(true, None), &data);
-    let resting = Hosting::of(served(false, Some("careful")), &data);
+    let at_home = "s-home".parse().unwrap();
+    let running = Hosting::of(served(true, None), &at_home, &data);
+    let resting = Hosting::of(served(false, Some("careful")), &at_home, &data);
 
     assert_eq!((running.life, running.name.as_str(), running.revision), (Life::Running, "Refund builder", 2));
     assert_eq!(running.pin, Pin::Unpinned { ladders: vec!["agents".to_owned(), "careful".to_owned()] });
     assert_eq!((resting.life, resting.pin), (Life::Resting, Pin::Pinned { ladder: "careful".to_owned() }));
     let moves: Vec<&str> = running.moves.iter().map(|station| station.scarf.as_str()).collect();
-    assert_eq!(moves, ["home", "checker", "spec-writer"], "every agent scarf but the one it wears, never a code-only one");
+    assert_eq!(moves, ["home", "checker", "spec-writer"], "at Home, every agent scarf but the one it wears, never a code-only one");
+}
+
+#[test]
+fn a_tendy_in_a_garden_is_offered_only_the_scarves_its_garden_picks() {
+    let mut data = Data::fixture();
+    let garden: GardenId = "reviewers".parse().unwrap();
+    let mut reviewers = data.gardens[0].clone();
+    reviewers.id = garden.clone();
+    reviewers.scarves = vec!["checker".parse().unwrap(), "builder".parse().unwrap()];
+    data.gardens.push(reviewers);
+    let mut agent = data.agents[0].clone();
+    agent.session = "s-reviewer".parse().unwrap();
+    agent.garden = Some(garden);
+    data.agents.push(agent);
+
+    let hosting = Hosting::of(served(true, None), &"s-reviewer".parse().unwrap(), &data);
+
+    let moves: Vec<&str> = hosting.moves.iter().map(|station| station.scarf.as_str()).collect();
+    assert_eq!(moves, ["checker"], "only what the garden picks, never Home's or the one it wears");
 }
 
 #[test]

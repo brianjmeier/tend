@@ -11,10 +11,12 @@ use tend_daemon::{Daemon, compose, tracer};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_wire::r#gen::types::NoInput;
+use tend_wire::r#gen::sessions;
+use tend_wire::r#gen::types::{NoInput, SessionsMoveInput};
 use tend_wire::next::{
     GardenEnding, GardenId, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen, GardensList, GardensSettings,
-    GardensSuggestions, NewGarden, ScarfId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn, TendiesList, TendiesStart, TendyStart,
+    GardensSuggestions, NewGarden, ScarfId, SessionId, SessionOf, SessionsHosting, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn,
+    TendiesList, TendiesStart, TendyStart,
 };
 use tend_world::{Install, MachineId, World};
 
@@ -183,4 +185,60 @@ async fn sessions_and_code_tendies_start_in_the_garden_named_and_go_when_it_ends
 
     assert_eq!(ended.fields()["sessions"], serde_json::json!([session.id]));
     assert!(bed.person.call::<TendiesList>(&NoInput {}).await.unwrap().is_empty());
+}
+
+fn refused_naming<T: std::fmt::Debug>(answer: Result<T, ClientError>, picks: &str) {
+    let Err(ClientError::Refused { message, .. }) = &answer else { panic!("{answer:?}") };
+    assert!(message.ends_with(&format!("it picks {picks}")), "{message}");
+}
+
+fn reviewers() -> NewGarden {
+    NewGarden { name: "Reviewers".to_owned(), scarves: vec![ScarfId::from_static("reviewer")], ..billing() }
+}
+
+// traces: D20 keep "A garden picks its own scarves"
+#[tokio::test]
+async fn a_reviewers_garden_cannot_start_or_change_a_tendy_into_home_or_a_builder_and_each_refusal_names_what_it_picks() {
+    let bed = bed().await;
+    let garden = GardenId::from_static("reviewers");
+    bed.person.call::<GardensCreate>(&reviewers()).await.unwrap();
+
+    for scarf in ["home", "builder"] {
+        refused_naming(bed.person.call::<SessionsSpawnOn>(&spawn_in(&garden, scarf)).await, "reviewer");
+    }
+    let code = TendyStart { scarf: ScarfId::from_static("pantry"), garden: garden.clone(), machine: "home".to_owned() };
+    refused_naming(bed.person.call::<TendiesStart>(&code).await, "reviewer");
+
+    let session = bed.person.call::<SessionsSpawnOn>(&spawn_in(&garden, "reviewer")).await.unwrap();
+    for scarf in ["home", "builder"] {
+        let change = SessionsMoveInput { id: session.id.clone(), station_id: scarf.to_owned() };
+        refused_naming(bed.person.call::<sessions::Move>(&change).await, "reviewer");
+    }
+    let of = SessionOf { session: SessionId::parse(&session.id).unwrap() };
+    assert_eq!(bed.person.call::<SessionsHosting>(&of).await.unwrap().scarf, ScarfId::from_static("reviewer"));
+}
+
+// traces: D20 keep "A garden picks its own scarves"
+#[tokio::test]
+async fn home_holds_every_scarf_and_errands_only_the_ones_it_picks_itself() {
+    let bed = bed().await;
+    let (home, errands) = (GardenId::from_static("home"), GardenId::from_static("errands"));
+
+    let builder = bed.person.call::<SessionsSpawnOn>(&spawn_in(&home, "builder")).await.unwrap();
+    let change = SessionsMoveInput { id: builder.id, station_id: "scout".to_owned() };
+    bed.person.call::<sessions::Move>(&change).await.unwrap();
+    bed.person.call::<SessionsSpawnOn>(&spawn_in(&errands, "builder")).await.unwrap();
+
+    refused_naming(bed.person.call::<SessionsSpawnOn>(&spawn_in(&errands, "home")).await, "builder, reviewer, scout, spec-writer");
+}
+
+// traces: D20 keep "A garden picks its own scarves"
+#[tokio::test]
+async fn a_role_cannot_be_held_in_a_scarf_only_home_picks() {
+    let bed = bed().await;
+    let new = NewGarden { roles: BTreeMap::from([("steward".parse().unwrap(), ScarfId::from_static("home"))]), ..reviewers() };
+
+    let refused = bed.person.call::<GardensCreate>(&new).await;
+
+    assert!(matches!(refused, Err(ClientError::Refused { .. })), "{refused:?}");
 }

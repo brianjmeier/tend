@@ -1,5 +1,5 @@
-//! Gardens: each one's goal, end condition, the scarves it picks (Home's shared ones beside its
-//! own) and the roles its hand-offs reach. Home and the Errands garden always stand; ending any
+//! Gardens: each one's goal, end condition, the scarves it picks and the roles its hand-offs reach.
+//! A garden inherits no scarf: outside Home, a Tendy wears only what its garden picks itself. Home and the Errands garden always stand; ending any
 //! other garden ends every session in it. A hand-off to a role reaches the session the garden binds
 //! to it: a holder the daemon stopped is revived, and one that is gone is dropped from every binding
 //! naming it and a new holder starts under the role. Bindings live in the state document (D1),
@@ -12,11 +12,9 @@ use serde::{Deserialize, Serialize};
 use tend_sdk::{Brief, Caller, ScarfBook, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
-pub use tend_wire::next::NewGarden;
 use tend_wire::next::{Answer, At, Done, EndMet, Garden, GardenId, GardenSuggestion, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
+pub use tend_wire::next::{HOME, NewGarden};
 
-/// The top garden, whose scarves every garden picks.
-pub const HOME: GardenId = GardenId::from_static("home");
 /// The standing garden one-off work starts in; it has no end.
 pub const ERRANDS: GardenId = GardenId::from_static("errands");
 
@@ -165,9 +163,8 @@ pub struct Gardens {
 }
 
 impl Gardens {
-    /// The gardens the state document keeps, Home picking `shared` and holding `roles` (each in its
-    /// scarf, a holder kept while its scarf stays the same), and the Errands garden made the first
-    /// time.
+    /// The gardens the state document keeps, Home picking `home` and holding `roles` (each in its
+    /// scarf, a holder kept while its scarf stays the same), and the Errands garden picking `errands`.
     ///
     /// # Errors
     /// When a standing garden does not read, or they cannot be written.
@@ -175,27 +172,28 @@ impl Gardens {
         writer: Arc<tend_state::Writer>,
         sessions: Arc<Sessions>,
         book: Arc<dyn ScarfBook>,
-        shared: Vec<ScarfId>,
+        home: Vec<ScarfId>,
+        errands: Vec<ScarfId>,
         roles: BTreeMap<RoleName, ScarfId>,
     ) -> Result<Gardens, Refusal> {
         let gardens = Gardens { writer, sessions, book };
         gardens
             .write(|doc| {
-                let mut home = found(doc, &HOME)?.unwrap_or_else(|| standing(HOME, "Home", "Everything Tend tends", Vec::new()));
-                home.garden.scarves = shared;
-                let held = std::mem::take(&mut home.roles);
-                home.roles = roles
+                let mut top = found(doc, &HOME)?.unwrap_or_else(|| standing(HOME, "Home", "Everything Tend tends", Vec::new()));
+                top.garden.scarves = home;
+                let held = std::mem::take(&mut top.roles);
+                top.roles = roles
                     .into_iter()
                     .map(|(role, scarf)| {
                         let holder = held.get(&role).filter(|was| was.scarf == scarf).and_then(|was| was.holder.clone());
                         (role, Role { scarf, holder })
                     })
                     .collect();
-                put(doc, &home)?;
-                match found(doc, &ERRANDS)? {
-                    Some(_) => Ok(()),
-                    None => put(doc, &standing(ERRANDS, "Errands", "One-off work that needs no garden of its own", Vec::new())),
-                }
+                put(doc, &top)?;
+                let mut one_offs =
+                    found(doc, &ERRANDS)?.unwrap_or_else(|| standing(ERRANDS, "Errands", "One-off work that needs no garden of its own", Vec::new()));
+                one_offs.garden.scarves = errands;
+                put(doc, &one_offs)
             })
             .await?;
         Ok(gardens)
@@ -227,19 +225,12 @@ impl Gardens {
         all
     }
 
-    /// The scarves `g` picks: its own, then Home's shared ones.
+    /// The scarves `g` picks itself: no garden inherits another's.
     ///
     /// # Errors
     /// `Unknown` when no garden is called `g`.
     pub fn picks(&self, g: &GardenId) -> Result<Vec<ScarfId>, Refusal> {
-        let doc = self.doc();
-        let mut picks = kept(&doc, g)?.garden.scarves;
-        for shared in kept(&doc, &HOME)?.garden.scarves {
-            if !picks.contains(&shared) {
-                picks.push(shared);
-            }
-        }
-        Ok(picks)
+        Ok(kept(&self.doc(), g)?.garden.scarves)
     }
 
     /// Whether `scarf` may be worn in `g`: Home holds every scarf; another garden those it picks.
@@ -253,7 +244,8 @@ impl Gardens {
             return Ok(());
         }
         let names: Vec<&str> = picks.iter().map(ScarfId::as_str).collect();
-        Err(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {}", names.join(", "))))
+        let picked = if names.is_empty() { "nothing".to_owned() } else { names.join(", ") };
+        Err(refused(RefusalKind::Invalid, format!("{g} does not pick {scarf}; it picks {picked}")))
     }
 
     /// The id `g` would take, once its name, goal, scarves and roles make a garden: a name another
@@ -267,8 +259,7 @@ impl Gardens {
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
             return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
         }
-        let home = kept(doc, &HOME)?.garden.scarves;
-        if let Some((role, scarf)) = g.roles.iter().find(|(_, scarf)| !g.scarves.contains(scarf) && !home.contains(scarf)) {
+        if let Some((role, scarf)) = g.roles.iter().find(|(_, scarf)| !g.scarves.contains(scarf)) {
             return Err(refused(RefusalKind::Invalid, format!("the role {role} is held in {scarf}, which {id} does not pick")));
         }
         if found(doc, &id)?.is_some() {
@@ -395,10 +386,15 @@ impl Gardens {
     }
 
     /// Puts the live session `holder` in `role` of `g`, in place of any holder before it. One that
-    /// ended is refused `Gone`; one nobody has `Unknown`, naming the closest live sessions.
+    /// ended is refused `Gone`; one nobody has `Unknown`, naming the closest live sessions; one
+    /// wearing what `g` does not pick `Invalid`, naming what it picks.
     pub async fn bind(&self, g: &GardenId, role: &RoleName, holder: &SessionId) -> Answer {
         match self.sessions.get(&SessionRef::from(holder)) {
-            Some(view) if view.state != SessionState::Archived => {}
+            Some(view) if view.state != SessionState::Archived => {
+                if let Err(refusal) = self.holds(g, &view.scarf) {
+                    return Answer::Refused(refusal);
+                }
+            }
             Some(_) => return Answer::Refused(refused(RefusalKind::Gone, format!("{holder} has ended, so it holds no role"))),
             None => {
                 let closest = closest(holder.as_str(), self.sessions.watch().borrow().entries.iter().map(|entry| entry.id.as_str()));

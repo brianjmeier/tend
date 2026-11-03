@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SkillName, TendyId};
 
+/// The top garden: it holds every scarf the person may start there, and no other garden shares them.
+pub const HOME: GardenId = GardenId::from_static("home");
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Garden {

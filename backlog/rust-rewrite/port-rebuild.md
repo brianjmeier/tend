@@ -376,7 +376,7 @@ layer above it is rebuilt. Revisit the relay line after launch.
 | dec-pr-settings | Reviewer rule, review bot, held approvals, review window | `lib/prs-settings.ts:7` | Lander settings; Home defaults. | [ports/prs.md](ports/prs.md) |
 | dec-budget-gate | GitHub GraphQL budget | `lib/github-budget.ts:123` | GitHub code Tendy in Home. | [ports/prs.md](ports/prs.md) |
 | dec-leads | Leads | `lib/lead.ts:30` | Dropped; their watch, overview and policed presses go to the Home Tendy. | design Q2 |
-| dec-pantry | Pantry databases | `stations/pantry/station.ts:90` | Code Tendy in Home; tools on a Home shared scarf. KI-23. | [ports/pantry.md](ports/pantry.md) |
+| dec-pantry | Pantry databases | `stations/pantry/station.ts:90` | Code Tendy in Home; tools on the scarves that pick them. KI-23. | [ports/pantry.md](ports/pantry.md) |
 | dec-tunnels | Tunnels | `stations/tunnels/tend.station.ts:52` | Code Tendy in Home. | [ports/pantry.md](ports/pantry.md) |
 | dec-safety | Safety: gate and checker | `D/permissions/call-gate.ts:103`, `stations/safety/station.ts:297` | Gate is Tend; checker is the Safety gate code Tendy plus the Safety reviewer. KI-13, KI-14. | [ports/safety.md](ports/safety.md) |
 | dec-gate-asks | Permission-gate asks | `D/permissions/gated-asks.ts:24` | Ordinary asks that show the command. | [ports/safety.md](ports/safety.md) |

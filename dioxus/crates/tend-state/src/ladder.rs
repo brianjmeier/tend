@@ -1,6 +1,8 @@
 //! The rungs: each takes a document from the schema before it to its own, by the bytes the shape
 //! was stored as, so a part that does not read as that shape stays for its owner to refuse.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde_json::{Value, json};
 
 use crate::doc::{Doc, Key};
@@ -45,6 +47,47 @@ pub(crate) fn tendies_name_their_garden(doc: &mut Doc) {
         for tendy in tendies.values_mut().filter_map(Value::as_object_mut) {
             tendy.entry("garden").or_insert_with(|| json!("home"));
         }
+    });
+}
+
+/// Who wears what: a record's garden and scarf.
+fn worn_in(record: &Value) -> Option<(&str, &str)> {
+    Some((record.get("garden")?.as_str()?, record.get("scarf")?.as_str()?))
+}
+
+/// Adds to `picks` each of `more` it lacks, in order.
+fn pick_too<'a>(picks: Option<&mut Value>, more: impl IntoIterator<Item = &'a str>) {
+    let Some(picks) = picks.and_then(Value::as_array_mut) else { return };
+    for scarf in more.into_iter().collect::<BTreeSet<_>>() {
+        if !picks.iter().any(|picked| picked.as_str() == Some(scarf)) {
+            picks.push(json!(scarf));
+        }
+    }
+}
+
+/// Schema 4: a garden picks its own scarves, where it used to share every one Home picked. It goes
+/// on picking what it relied on that for, what its roles are held in and what its sessions and code
+/// Tendies wear now, and nothing else of Home's. A suggestion picks what its roles are held in.
+pub(crate) fn gardens_pick_their_own(doc: &mut Doc) {
+    let mut records: Vec<Value> = doc.keys("sessions/live").filter_map(|key| doc.get::<Value>(key).ok()?).map(|held| (*held).clone()).collect();
+    let tendies = Key::parse("tendies").ok().and_then(|key| doc.get::<Value>(&key).ok()?);
+    records.extend(tendies.iter().filter_map(|held| held.as_object()).flat_map(|tendies| tendies.values().cloned()));
+    let mut worn: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (garden, scarf) in records.iter().filter_map(worn_in) {
+        worn.entry(garden.to_owned()).or_default().push(scarf.to_owned());
+    }
+    edit(doc, "gardens", |kept| {
+        let roles: Vec<String> =
+            kept.get("roles").and_then(Value::as_object).into_iter().flatten().filter_map(|(_, role)| Some(role.get("scarf")?.as_str()?.to_owned())).collect();
+        let Some(garden) = kept.get_mut("garden") else { return };
+        let wearing = garden.get("id").and_then(Value::as_str).and_then(|id| worn.get(id)).cloned().unwrap_or_default();
+        pick_too(garden.get_mut("scarves"), roles.iter().chain(&wearing).map(String::as_str));
+    });
+    edit(doc, "garden-suggestions", |waiting| {
+        let Some(new) = waiting.get_mut("new") else { return };
+        let roles: Vec<String> =
+            new.get("roles").and_then(Value::as_object).into_iter().flatten().filter_map(|(_, scarf)| Some(scarf.as_str()?.to_owned())).collect();
+        pick_too(new.get_mut("scarves"), roles.iter().map(String::as_str));
     });
 }
 
@@ -121,6 +164,32 @@ mod tests {
         let record = read(&doc, "tendies");
         assert_eq!(record["old"]["garden"], json!("home"));
         assert_eq!(record["new"]["garden"], json!("billing"));
+    }
+
+    #[tokio::test]
+    async fn a_garden_kept_when_it_shared_homes_scarves_climbs_to_pick_what_its_roles_and_tendies_wear_and_nothing_else() {
+        let kept = |id: &str, scarves: Value, roles: Value| json!({ "garden": { "id": id, "name": id, "goal": "g", "endCondition": null, "endMet": null, "scarves": scarves }, "roles": roles });
+        let (doc, _, _temp) = climbed(&[
+            (
+                "gardens/billing",
+                kept("billing", json!(["coder"]), json!({ "mender": { "scarf": "mender", "holder": null }, "reader": { "scarf": "coder", "holder": null } })),
+            ),
+            ("gardens/quiet", kept("quiet", json!(["coder"]), json!({}))),
+            ("gardens/broken", json!("not a garden")),
+            ("sessions/live/s-1", json!({ "id": "s-1", "scarf": "steward", "garden": "billing" })),
+            ("sessions/live/s-2", json!({ "id": "s-2", "scarf": "painter", "garden": "elsewhere" })),
+            ("tendies", json!({ "lander": { "scarf": "lander", "garden": "billing", "stopped": null }, "old": { "scarf": "pantry", "stopped": null } })),
+            (
+                "garden-suggestions/ops",
+                json!({ "garden": "ops", "new": { "name": "Ops", "goal": "g", "scarves": ["coder"], "roles": { "tender": "tender", "reader": "coder" } } }),
+            ),
+        ])
+        .await;
+
+        assert_eq!(read(&doc, "gardens/billing")["garden"]["scarves"], json!(["coder", "lander", "mender", "steward"]));
+        assert_eq!(read(&doc, "gardens/quiet")["garden"]["scarves"], json!(["coder"]), "it relied on nothing of Home's, so it keeps none");
+        assert_eq!(read(&doc, "gardens/broken"), json!("not a garden"), "a part that is no garden is its owner's to refuse");
+        assert_eq!(read(&doc, "garden-suggestions/ops")["new"]["scarves"], json!(["coder", "tender"]));
     }
 
     #[tokio::test]

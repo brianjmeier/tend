@@ -493,7 +493,7 @@ port, the lead jobs, and every coverage-check "drop?" row.
   Sessions and stations have ids; gardens and code Tendies have none, so
   stations stand in (D8).
 - **Gardens.** No create, goal, end condition, delete, per-garden scarves, or
-  Home settings that new gardens start with. No Home garden with shared scarves. Until then,
+  Home settings that new gardens start with. No Home garden. Until then,
   stations stand in.
 - **Code Tendies.** Nothing runs rules as a Tendy with a sprite, a log,
   buttons and the four states; stations do that work today. No "one restart,
@@ -574,6 +574,8 @@ reference. The kit's tokens stay (D1).
 - **Vocabulary:** a Tendy's scarf changes; nothing "moves". The word Move leaves the app.
 - **The model:** README "Gardens all the way down" overrides this plan's boards, D4, D5's Garden wording and
   garden-only scarves until they are rewritten. The screens stay as the design draws them.
+- **Scarf picks:** a garden inherits no scarf, from Home or its parent. Outside Home a Tendy wears only what
+  its garden picks itself. Older docs saying "Home shared scarf" mean a scarf a garden picks.
 - **Upkeep:** an ordinary garden, and its keeper reaches every machine. No keeper
   role in core.
 - **One-press ask answer, any agent closes a stale ask, merge rules:** follow TS.

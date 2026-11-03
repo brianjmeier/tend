@@ -56,13 +56,13 @@ wraps the `tunnel` script: one `ssh -L` per port through IAP. Brian has
 60 s (`controller.ts:58`). The Worker never learns the outcome. A tunnel has no
 owner and stays up until someone closes it.
 
-## 1. Where they live — decided by the model: code Tendies in Home, with a shared scarf any garden uses
+## 1. Where they live — decided by the model: code Tendies in Home, with tools any scarf picks
 
 **Are they scarves? Not agent ones.** Pantry and Tunnels judge nothing. Every
 decision they make is already a rules table or a timer (`lease-policy.ts:8–162`,
 `pool.ts:97`), and no agent runs inside either one today. In the model (README
 "The model") each is a **code Tendy in Home** wearing a code-only scarf of its
-rules. Their tools sit in a **Home shared scarf** that serves every garden.
+rules. Their tools are picked by each scarf that needs them; a garden picks its own scarves.
 Each part sorts as follows:
 
 | Part | Who wears it, where | Why |
@@ -70,9 +70,9 @@ Each part sorts as follows:
 | Lease rules: placement, needs, disk floor, running cap, memory, generations, timers | **Pantry code Tendy**, Home (runs on the devbox) | Pure rules: an `if` decides every step. |
 | Golden volumes, preflight, failure cleanup, stray listing | **Pantry code Tendy** | Mechanical lifecycle of resources Pantry owns. |
 | Port forwards, Brian's open/close/list | **Tunnels code Tendy**, Home (runs on the Mac) | A script wrapper with no judgment. |
-| `database` / `releaseDatabase` / `tunnel` / `closeTunnel` | **Tools** in the shared library, on a Home shared scarf ("Databases and tunnels") | The agent decides *when* it needs a database or port; the code Tendy decides everything else. A call from a garden crosses into Home. The agent holds the lease. |
+| `database` / `releaseDatabase` / `tunnel` / `closeTunnel` | **Tools** in the shared library, on the scarves that pick them | The agent decides *when* it needs a database or port; the code Tendy decides everything else. A call from a garden crosses into Home. The agent holds the lease. |
 | Writing `.env` into a checkout | The `database` tool's answer, written in the **caller's own checkout** | The agent owns its checkout. The tool runs as the caller's call; Pantry never writes there itself. |
-| The `supabase` shim and the `done` drift refusal | **Rules on the shared scarf**, holding its wearer | A refusal in code: "done is refused while the diff carries a Pantry port or key". |
+| The `supabase` shim and the `done` drift refusal | **Rules on those scarves**, holding the wearer | A refusal in code: "done is refused while the diff carries a Pantry port or key". |
 | Session-end and session-state feed, cross-machine tool routing, which machine a Tendy runs on, carried setup | **Tend** | Generic to every Tendy; nothing in it is Pantry-specific. |
 | The Databases and Tunnels pages, and their presses | **The code Tendies' logs and buttons**, also opened from Settings › Machines | Brian's view and controls; not tied to any garden. |
 | A garden's plan board | Nothing here | Pantry has no tickets or steps; no garden's rules need to know about it. |
@@ -86,7 +86,7 @@ in whatever scarf it already wears, because it has the refusal text. No
 |---|---|
 | A resource each garden owns | No. Sharing is keyed by schema digest, and the running cap, memory and disk floor belong to the machine. Per-garden pools would duplicate goldens and stacks for two gardens on one repository. |
 | Their own garden | No. A garden is an area of work with a plan board. Pantry has no tickets and no steps, so it would be a fake garden that clutters Home. |
-| Code Tendies in Home, with tools on a Home shared scarf and the lease on the agent | **Yes (the model).** |
+| Code Tendies in Home, with tools on the scarves that pick them and the lease on the agent | **Yes (the model).** |
 
 A lease is held by a session. Pantry knows sessions, never gardens. Which
 machine each code Tendy runs on is a setting: Pantry on the devbox, Tunnels on
@@ -161,7 +161,7 @@ the Mac.
    - `inbucket` for a Supabase CLI older than 2.17, which would become a floor
      of ≥ 2.17.
 5. Gating the tools behind Workers' `pantry` and `tunnels` switches. A garden
-   picks the shared scarf or does not.
+   picks those tools or does not.
 
 **Must keep.** These invariants cover all of KI-23:
 - the three needs and their memory, and "never a weaker database";
@@ -214,8 +214,8 @@ the Mac.
 
 | # | Question | Recommendation |
 |---|---|---|
-| P1 | Where Pantry and Tunnels live | **Decided by the model (Brian 2026-10-28):** code Tendies in Home, with tools on a Home shared scarf (§1) |
-| P2 | Which gardens pick the shared scarf | All of them, for every agent scarf. Code refuses where the checkout has no `supabase/`. A Scout may need a read-only look too. |
+| P1 | Where Pantry and Tunnels live | **Decided by the model (Brian 2026-10-28):** code Tendies in Home, with tools on the scarves that pick them (§1) |
+| P2 | Which scarves pick the database tools | Every agent scarf, so every agent in every garden. Code refuses where the checkout has no `supabase/`. A Scout may need a read-only look too. |
 | P3 | How long an agent's tunnel lives | Held by the agent that opened it and closed when that agent ends. Brian's own tunnels stay until he closes them. |
 | P4 | Does a stalled agent keep its database? | Yes. A stall is the Home Tendy's business. Only resting or ended changes a lease. |
 | P5 | The paused clock | Keep a day plus the Keep press, unchanged |

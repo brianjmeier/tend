@@ -13,7 +13,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
 use tend_view::{BoardPath, Data, ScarfInfo, Subject};
-use tend_wire::next::{ScarfId, SessionId, WorkState};
+use tend_wire::next::{HOME, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
@@ -377,7 +377,7 @@ pub fn NewAgent() -> Element {
         }
     });
     let linked = linked.read().clone().unwrap_or_default();
-    let wearable: Vec<ScarfInfo> = data.read().scarves.iter().filter(|scarf| !scarf.code_only).cloned().collect();
+    let wearable: Vec<ScarfInfo> = data.read().wearable_in(&HOME).cloned().collect();
     let scarf = picked.read().clone().or_else(|| wearable.first().map(|scarf| scarf.id.clone()));
     let composing = state.read().clone();
     let on_start = move |event: FormEvent| {

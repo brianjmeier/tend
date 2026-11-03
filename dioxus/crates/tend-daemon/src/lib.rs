@@ -685,9 +685,9 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let sessions = Sessions::new(w.clone(), install, &parts, conversations.clone(), records.clone(), board, linking.machines.clone());
     let templates = Arc::new(Templates::new(writer.clone()));
     let boards = boards_on(&writer, &records, &templates, &book);
-    // shortcut: Home shares every compiled scarf, until the person picks Home's scarves.
-    let shared = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
-    let gardens = Gardens::open(writer.clone(), records.clone(), book.clone(), shared, parts.roles.clone()).await.map(Arc::new);
+    // shortcut: Home picks every compiled scarf, until the person picks Home's scarves.
+    let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
+    let gardens = Gardens::open(writer.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
     let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
     let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
@@ -879,7 +879,11 @@ fn server(app: &str, served: &Served) -> Server {
     );
     served.handle_on_host::<wire::Recall, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.recall(input).await });
     served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input).await });
-    served.handle_on_host::<wire::Move, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.move_to(input).await });
+    served.handle::<wire::Move, _, _>(&mut server, |c, input| async move {
+        wears_what_its_garden_picks(&c, &input)?;
+        let id = input.id.clone();
+        lookup::on_host::<wire::Move, _>(&c.joined, &Hand::Person, &id, input, |input| c.sessions.move_to(input)).await
+    });
     served.handle_on_host::<wire::Await, _, _>(
         &mut server,
         |input| input.session.as_ref().map(|session| session.id.clone()).unwrap_or_default(),
@@ -1108,6 +1112,13 @@ async fn hold_line((mut roster, said): (watch::Receiver<Arc<Roster>>, Option<usi
             return None;
         }
     }
+}
+
+/// A session changes only into a scarf its garden picks. Its garden is this machine's wherever the
+/// session runs, so this is asked here. A session or scarf nobody has is `move_to`'s to refuse.
+fn wears_what_its_garden_picks(c: &Composed, input: &tend_wire::r#gen::types::SessionsMoveInput) -> Result<(), Refusal> {
+    let (Some(session), Ok(scarf)) = (c.joined.find(&SessionRef::new(input.id.as_str())), ScarfId::parse(&input.station_id)) else { return Ok(()) };
+    gardens_of(c)?.holds(&session.garden, &scarf)
 }
 
 /// The person's spawn in the garden it names, on the machine it names: here, or on a machine this
@@ -1607,6 +1618,14 @@ impl ComposedVerbs {
         }
     }
 
+    /// `Verb::Start`, of a scarf the caller's garden picks.
+    async fn start(&self, caller: &Caller, scarf: ScarfId, brief: tend_sdk::Brief, once: Option<String>) -> Answer {
+        match self.gardens.as_ref().map_err(Clone::clone).and_then(|gardens| gardens.holds(&caller.garden, &scarf)) {
+            Ok(()) => self.sessions.start(caller, scarf, brief, once).await,
+            Err(refusal) => Answer::Refused(refusal),
+        }
+    }
+
     /// Removes `monitor` for the caller, D23 refusing anyone but its owner or the person.
     async fn unmonitor(&self, caller: &Caller, monitor: &MonitorId) -> Answer {
         match self.monitors.remove(&caller.who, monitor).await {
@@ -1627,7 +1646,7 @@ impl Verbs for ComposedVerbs {
             }
             Verb::Monitor(m) => self.monitor(caller, m).boxed(),
             Verb::Unmonitor { monitor } => async move { self.unmonitor(caller, &monitor).await }.boxed(),
-            Verb::Start { scarf, brief, once } => self.sessions.start(caller, scarf, brief, once).boxed(),
+            Verb::Start { scarf, brief, once } => self.start(caller, scarf, brief, once).boxed(),
             Verb::End { session, why } => async move { self.sessions.end(caller, &session, why).await }.boxed(),
             Verb::Draw { region, view } => self.draw(caller, region, Fill::View(view)).boxed(),
             Verb::Page { region, page, body } => self.draw(caller, region, Fill::Page { page, body }).boxed(),
@@ -1963,8 +1982,8 @@ mod tests {
             let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
             let boards = boards_on(&state, &records, &Arc::new(Templates::new(state.clone())), &book);
             let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
-            let shared = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
-            let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), shared, parts.roles.clone()).await.map(Arc::new);
+            let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
+            let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
             let comments = Arc::new(Comments::new(state.clone(), boards.clone(), mail.clone(), w.ids.clone()));
             let verbs = ComposedVerbs {
                 sessions: sessions.clone(),
@@ -2046,6 +2065,32 @@ mod tests {
         (field("reached"), field("how"))
     }
 
+    // traces: D20 keep "A garden picks its own scarves"
+    #[tokio::test]
+    async fn a_tendy_in_a_reviewers_garden_starts_only_a_reviewer_and_at_home_any_scarf() {
+        let r2 = Composed::new().await;
+        let reviewers = GardenId::parse("reviewers").unwrap();
+        let new = tend_gardens::NewGarden {
+            name: "Reviewers".to_owned(),
+            goal: "PRs get read".to_owned(),
+            end_condition: None,
+            scarves: vec![ScarfId::from_static("reviewer")],
+            roles: BTreeMap::new(),
+        };
+        assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));
+        let at_home = r2.caller(Hand::Session(r2.spawn("sender").await));
+        let in_reviewers = Caller { garden: reviewers, ..at_home.clone() };
+        let start = |scarf: &'static str| Verb::Start { scarf: ScarfId::from_static(scarf), brief: tend_sdk::Brief::new("read it"), once: None };
+
+        for scarf in ["home", "builder"] {
+            let refused = r2.verbs.act(&in_reviewers, start(scarf)).await;
+            let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
+            assert!(refusal.why.ends_with("it picks reviewer"), "{}", refusal.why);
+        }
+        assert!(matches!(r2.verbs.act(&in_reviewers, start("reviewer")).await, Answer::Done(_)));
+        assert!(matches!(r2.verbs.act(&at_home, start("builder")).await, Answer::Done(_)));
+    }
+
     #[tokio::test]
     async fn a_hand_off_launches_the_holder_d20_starts_with_the_work_as_its_first_words_and_mails_the_holder_it_reaches() {
         let r2 = Composed::new().await;
@@ -2055,7 +2100,7 @@ mod tests {
             name: "Refunds".to_owned(),
             goal: "refunds go out".to_owned(),
             end_condition: Some("refunds ship".to_owned()),
-            scarves: Vec::new(),
+            scarves: vec![builder.clone()],
             roles: [(role.clone(), builder)].into(),
         };
         assert!(matches!(r2.verbs.gardens.as_ref().unwrap().create(new).await, Answer::Done(_)));

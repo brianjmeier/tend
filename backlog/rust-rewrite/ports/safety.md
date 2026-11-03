@@ -19,7 +19,7 @@ scarf**. The plumbing every gated call passes through is Tend itself.
 | The PR lease check (refuse a push to another session's leased branch) | **Proposed drop** | Each PR lives in one garden (`ports/prs.md` decision 8). |
 | The push log, "Brian chooses reviewers" | **Safety gate** | Its own refusals and its own record. |
 | The reviewer's lifecycle: one per session, started with it, replaced on failure, recycled after 50 checks, outage mail | **Safety gate** | Liveness rules, not judgment. |
-| **The Safety reviewer**: reads the conversation and judges a call the rules left open | **Agent Tendy, Safety reviewer scarf** (a Home shared scarf) | The only judgment in Safety. One agent wears it for one session. |
+| **The Safety reviewer**: reads the conversation and judges a call the rules left open | **Agent Tendy, Safety reviewer scarf** (Home picks it) | The only judgment in Safety. One agent wears it for one session. |
 | `verdict`, `askBrianSaid`, `brianSaid` | **Tools only the Safety reviewer scarf holds** | The scarf's hands. The Safety gate's rules check who may call them and the quote they carry. |
 | Rule edits, Allow once, Always allow, Dismiss | **The person's own actions**: the Safety gate's buttons and the refusal card | These are Brian's decisions. No agent holds them. |
 

@@ -12,6 +12,7 @@ pub use fill::fill;
 pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
+use tend_wire::next::HOME;
 pub use tend_wire::next::{
     Ask, Asker, At, CodeTendy, Garden, GardenId, Hand, Mark, PageBody, PageId, Point, Rect, RegionId, Reply, ScarfId, ScarfInfo, SessionId, SettingsSection,
     Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
@@ -95,6 +96,14 @@ pub struct Data {
     pub pages: Vec<DrawnPage>,
     /// The comment threads on the pages' elements, resolved ones among them.
     pub threads: Vec<Thread>,
+}
+
+impl Data {
+    /// The scarves an agent in `garden` can wear: those it picks itself, and at Home every agent scarf.
+    pub fn wearable_in<'a>(&'a self, garden: &GardenId) -> impl Iterator<Item = &'a ScarfInfo> + use<'a> {
+        let picks = (*garden != HOME).then(|| self.gardens.iter().find(|shown| shown.id == *garden).map_or(&[][..], |shown| &shown.scarves[..]));
+        self.scarves.iter().filter(move |scarf| !scarf.code_only && picks.is_none_or(|picks| picks.contains(&scarf.id)))
+    }
 }
 
 /// An agent's session as boards show it: its callsign, its scarf, its garden, what it is doing, and

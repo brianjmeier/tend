@@ -33,8 +33,8 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - [ ] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
       Home Tendy starts (`03` Foundation). A wedged link must not stall the other code Tendies.
 - [x] 4. Phone flake fixed: `tend-phone` `answers_the_phone_dropped_free_their_flights_for_the_next_requests`.
-- [ ] 5. Per-garden picks really narrow. Brian: "A Reviewers garden cannot have all the same tools as
-      Home." Today Home shares every compiled scarf, and `holds` passes everything on Home.
+- [x] 5. Per-garden picks really narrow. Brian: "A Reviewers garden cannot have all the same tools as
+      Home." A garden picks its own scarves; only Home holds every compiled scarf.
 - [ ] 6. Rest of `03` Foundation: core leaks, CodeRabbit nudge, direct `Cx::verdict`, one garden one machine. Also the `tend-line` writer send limit from `02`.
 - [x] 7. Redraw `design/system/` without rings, with the rulings: indigo in slot 6, Home blue, Pantry no ask,
       stalled = word only, terminal paper and ink. Fix `design/gardens.html`'s stale "wears no scarf at
@@ -54,3 +54,5 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - Scarf colours: the daemon gives each scarf its place in the catalogue as its slot, so the first scarf and any past the sixth wear grey, though Home is matched by name. Thirteen scarves are compiled and there are six colours. Which scarf gets which colour?
 - A face with no edition (a code-only scarf, a session that has gone) is grey, leaf and body too. Taken without a ruling; say if you want something else.
 - Sprite display budget: without the ring `feet` reads about .30, so its budget went from .30 to .40, and `uneven` now counts a pair of late refreshes as one, with a 5% budget. Main failed at 41-44% uneven; this reads 0%.
+- Picks (step 5): does Home still hold every scarf the person may start there? The rulings stop new gardens inheriting Home's scarves but don't say what Home itself holds, so Home keeps today's behaviour: it holds every compiled scarf. Should it narrow too, and to what?
+- Picks (step 5): Errands picks builder, reviewer, scout and spec-writer (`tend-daemon/src/catalog.rs`). No ruling names its list; this is one-off work without Home's or the Safety reviewer's scarf. Right list?

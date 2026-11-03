@@ -1,7 +1,7 @@
 //! Every `tools/*` toolset and `scarves/*` scarf the daemon is compiled with: the list R2 builds
 //! the registry, the tool table and the rule table from. A new tool or scarf is listed here.
 
-use tend_sdk::{Scarf, Toolset};
+use tend_sdk::{Scarf, ScarfId, Toolset};
 
 pub fn toolsets() -> Vec<Toolset> {
     vec![
@@ -42,12 +42,17 @@ pub fn scarves() -> Vec<Scarf> {
     .collect()
 }
 
+/// What the Errands garden picks: the scarves one-off work wears.
+pub fn errands() -> Vec<ScarfId> {
+    ["builder", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static).to_vec()
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use tend_registry::Registry;
-    use tend_sdk::{ScarfBook, ScarfId, ToolId};
+    use tend_sdk::{ScarfBook, ToolId};
 
     use super::*;
 
@@ -101,6 +106,17 @@ mod tests {
         }
         for scarf in ["builder", "github", "home", "lander", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"] {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
+        }
+    }
+
+    #[test]
+    fn errands_picks_only_scarves_an_agent_can_wear_and_never_homes_or_the_safety_reviewers() {
+        let compiled = scarves();
+
+        for pick in errands() {
+            let scarf = compiled.iter().find(|scarf| scarf.id == pick);
+            assert!(scarf.is_some_and(|scarf| !scarf.code_only), "{pick} is no agent scarf");
+            assert!(pick.as_str() != "home" && pick.as_str() != "safety-reviewer", "{pick} is not one-off work");
         }
     }
 

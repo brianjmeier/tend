@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_view::{Data, ScarfId, SessionId, View, resolve};
-use tend_wire::next::{Face, SessionHosting};
+use tend_wire::next::{Face, HOME, SessionHosting};
 
 use super::Show;
 use super::conversation::READ_EVERY;
@@ -55,10 +55,11 @@ pub struct Hosting {
 }
 
 impl Hosting {
-    /// The header's reading of what the daemon `served`: it moves to any agent scarf in `data` but
-    /// the one it wears.
-    pub fn of(served: SessionHosting, data: &Data) -> Hosting {
-        let moves = data.scarves.iter().filter(|scarf| !scarf.code_only && scarf.id != served.scarf);
+    /// The header's reading of what the daemon `served` for `session`: it moves to any agent scarf
+    /// its garden picks but the one it wears.
+    pub fn of(served: SessionHosting, session: &SessionId, data: &Data) -> Hosting {
+        let garden = data.agents.iter().find(|agent| agent.session == *session).and_then(|agent| agent.garden.as_ref());
+        let moves = data.wearable_in(garden.unwrap_or(&HOME)).filter(|scarf| scarf.id != served.scarf);
         Hosting {
             life: if served.alive { Life::Running } else { Life::Resting },
             pin: served.pinned.map_or(Pin::Unpinned { ladders: served.ladders }, |ladder| Pin::Pinned { ladder }),
@@ -249,7 +250,7 @@ pub fn ShowHeader(session: SessionId) -> Element {
         }
     });
     let mut h = HeaderView::of(&session, &data.read());
-    h.hosting = served.read().clone().map(|served| Hosting::of(served, &data.read()));
+    h.hosting = served.read().clone().map(|served| Hosting::of(served, &session, &data.read()));
     // The rename field starts from the name the daemon read, once it has read one.
     let key = h.hosting.as_ref().map_or_else(String::new, |hosting| format!("{}-{}", hosting.revision, hosting.name));
     rsx! {
