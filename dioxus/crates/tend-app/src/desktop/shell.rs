@@ -122,6 +122,9 @@ mod window {
     /// What brings a window's keys to it when the focus is on nothing.
     const KEYS_SCRIPT: &str = include_str!("../windows/keys.js");
 
+    /// What walks the pane under the pointer on the mouse's back and forward buttons and a swipe.
+    const WALK_SCRIPT: &str = include_str!("../windows/walk.js");
+
     /// The tab strip's height, which the native traffic lights are centred in. The app has no page
     /// zoom, so a CSS pixel stays a point.
     const TAB_STRIP: f64 = 44.0;
@@ -242,7 +245,7 @@ mod window {
     pub fn sheeted(window: WindowBuilder) -> Config {
         let strip_rule = strip_rule();
         let head = format!(
-            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{TIP_SCRIPT}</script><script>{KEYS_SCRIPT}</script>"#
+            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{TIP_SCRIPT}</script><script>{KEYS_SCRIPT}</script><script>{WALK_SCRIPT}</script>"#
         );
         Config::new().with_window(window).with_menu(menu()).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| {
             match atlas(request.uri().path()) {

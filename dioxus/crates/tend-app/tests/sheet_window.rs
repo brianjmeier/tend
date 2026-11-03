@@ -84,7 +84,44 @@ const crumb_press = () => {
   return hit;
 };
 const shown = (query) => { const field = style(query); return `${field.borderTopWidth} ${field.borderTopStyle}`; };
+let walked = 0;
+const counting = (event) => { if (event.metaKey && (event.key === '[' || event.key === ']')) walked += 1; };
+document.addEventListener('keydown', counting, true);
+const settle = (ms) => new Promise((done) => setTimeout(done, ms));
+const swipe = async (on, deltaX, deltaY, events) => {
+  walked = 0;
+  for (let at = 0; at < events; at += 1) {
+    on.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true }));
+    await settle(16);
+  }
+  await settle(240);
+  return walked;
+};
+const board_el = document.querySelector('[data-board]');
+const wide = document.createElement('div');
+wide.style.cssText = 'overflow-x:auto;width:100px';
+const within = document.createElement('div');
+within.style.cssText = 'width:400px;height:4px';
+wide.append(within);
+board_el.append(wide);
+const walks = {
+  long: await swipe(board_el, -12, 0, 30),
+  again: await swipe(board_el, -12, 0, 30),
+  down: await swipe(board_el, -1, 14, 10),
+  nudge: await swipe(board_el, -2, 0, 3),
+  scroller_with_room: await swipe(within, 12, 0, 10),
+  scroller_scrolled_back: await swipe(within, -12, 0, 10),
+  scroller_at_its_edge: await swipe(within, -12, 0, 10),
+};
+wide.remove();
+walked = 0;
+board_el.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true }));
+board_el.dispatchEvent(new MouseEvent('mouseup', { button: 4, bubbles: true }));
+board_el.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true }));
+walks.mouse = walked;
+document.removeEventListener('keydown', counting, true);
 return {
+  walks,
   scrolls: document.documentElement.scrollHeight > innerHeight,
   height: innerHeight,
   board: box('[data-board]').bottom,
@@ -166,6 +203,11 @@ fn laid_out(page: &Value) -> Result<(), String> {
         ("pressing puts the tip away", page["tip_gone"] == true),
         ("a key with the focus on nothing reaches the focused pane", page["keys_reach_pane"] == true),
         ("the arrows stand before the tabs", page["arrows_before_tabs"] == true),
+        (
+            "a swipe walks once however long, and a scroll, a nudge or a scroller with room does not",
+            page["walks"]
+                == json!({ "long": 1, "again": 1, "down": 0, "nudge": 0, "scroller_with_room": 0, "scroller_scrolled_back": 0, "scroller_at_its_edge": 1, "mouse": 2 }),
+        ),
         ("a textarea shows", page["textarea"] == "1px solid"),
         ("an input shows", page["input"] == "1px solid"),
         ("a select shows", page["select"] == "1px solid"),
