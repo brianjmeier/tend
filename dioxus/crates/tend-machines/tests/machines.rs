@@ -36,6 +36,10 @@ fn machines(w: World, install: Install) -> Fixture {
     Fixture { machines: Machines::new(w.clone(), install, links_sender), links, w }
 }
 
+async fn state(fixture: &Fixture) -> tend_state::Writer {
+    tend_state::Writer::open(Path::new("/state"), &fixture.w).await.unwrap().0
+}
+
 /// `FakePipe`, counting every script run handed to it, answered or refused, so a run sent again
 /// by itself, at once or later, shows.
 #[derive(Default)]
@@ -460,10 +464,11 @@ async fn with_no_reading_every_start_is_admitted() {
 async fn the_floor_is_a_quarter_of_memory_unless_the_person_set_one() {
     let (_fake, fixture, _pipe) = faked();
     reading(&fixture, 16, 8).await;
-    fixture.machines.set_floor(Some(6 * GIB));
+    let state = state(&fixture).await;
+    fixture.machines.set_floor(&state, Some(6 * GIB)).await.unwrap();
     assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)).await, Admission::Waiting { ahead: 0 });
 
-    fixture.machines.set_floor(None);
+    fixture.machines.set_floor(&state, None).await.unwrap();
     assert_eq!(fixture.machines.admit(ask("a", 3, StartedBy::Person)).await, Admission::Admitted);
 }
 
@@ -475,7 +480,7 @@ async fn the_memory_facts_show_the_floor_in_effect_the_waiting_line_and_what_adm
     fixture.machines.admit(ask("waits", 3, StartedBy::Automatic)).await;
 
     let derived = fixture.machines.memory().await.unwrap();
-    fixture.machines.set_floor(Some(6 * GIB));
+    fixture.machines.set_floor(&state(&fixture).await, Some(6 * GIB)).await.unwrap();
     let set = fixture.machines.memory().await.unwrap();
     fake.clock.advance(Duration::from_secs(60));
     let settled = fixture.machines.memory().await.unwrap();
@@ -635,4 +640,32 @@ async fn on_a_mac_the_memory_is_the_free_level_sysctl_reads() {
     fake.processes.script_args("/usr/sbin/sysctl", ["-n", "kern.memorystatus_level"], tend_world::Script::Ends(level));
     let read = tend_machines::read_memory(&fake.world).await;
     assert_eq!(read, Ok(tend_machines::MemoryReading { total_bytes: 16 * GIB, available_bytes: 4 * GIB }));
+}
+
+// traces: D16 keep "The person's floor is kept across a restart and a handover; the floor taken away stays away"
+#[tokio::test]
+async fn the_next_daemons_machines_read_the_floor_the_person_kept_and_none_once_it_was_taken_away() {
+    let (_fake, fixture, _pipe) = faked();
+    reading(&fixture, 16, 8).await;
+    let state = state(&fixture).await;
+    fixture.machines.set_floor(&state, Some(6 * GIB)).await.unwrap();
+
+    let next = machines(fixture.w.clone(), Install::under(Path::new("/next")));
+    next.machines.floor_from(&state.watch().borrow());
+    assert_eq!(next.machines.memory().await.unwrap().floor_bytes.as_u64(), Some(6 * GIB));
+
+    fixture.machines.set_floor(&state, None).await.unwrap();
+    next.machines.floor_from(&state.watch().borrow());
+    assert_eq!(next.machines.memory().await.unwrap().floor_bytes.as_u64(), Some(4 * GIB));
+}
+
+#[tokio::test]
+async fn a_floor_the_state_document_refused_is_not_in_effect() {
+    let (_fake, fixture, _pipe) = faked();
+    reading(&fixture, 16, 8).await;
+    let state = state(&fixture).await;
+    state.let_go();
+
+    assert!(fixture.machines.set_floor(&state, Some(6 * GIB)).await.is_err());
+    assert_eq!(fixture.machines.memory().await.unwrap().floor_bytes.as_u64(), Some(4 * GIB));
 }

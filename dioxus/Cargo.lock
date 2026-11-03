@@ -7104,6 +7104,7 @@ version = "0.0.0"
 dependencies = [
  "tempfile",
  "tend-link",
+ "tend-state",
  "tend-wire",
  "tend-world",
  "tokio",

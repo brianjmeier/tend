@@ -166,10 +166,11 @@ async fn the_memory_floor_a21_sets_holds_back_a_start_that_would_cross_it() {
     let meminfo = format!("MemTotal: {} kB\nMemAvailable: {} kB\n", 16 << 20, 8 << 20);
     home._world.world.files.create_dir_all(Path::new("/proc")).await.unwrap();
     home._world.world.files.write_atomic(Path::new("/proc/meminfo"), Bytes::from(meminfo)).await.unwrap();
-    home.machines.set_floor(Some(6 << 30));
+    let state = tend_state::Writer::open(Path::new("/state"), &home._world.world).await.unwrap().0;
+    home.machines.set_floor(&state, Some(6 << 30)).await.unwrap();
     assert!(matches!(home.machines.admit(ask("big", 3 << 30)).await, Admission::Waiting { .. }), "8 GiB free less 3 crosses the person's 6 GiB floor");
     home.machines.withdraw("person", "big");
 
-    home.machines.set_floor(None);
+    home.machines.set_floor(&state, None).await.unwrap();
     assert_eq!(home.machines.admit(ask("small", 3 << 30)).await, Admission::Admitted, "without the person's floor, a quarter of 16 GiB holds");
 }

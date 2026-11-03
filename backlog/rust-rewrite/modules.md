@@ -1713,12 +1713,13 @@ pub fn far_command(install: &Install) -> Vec<String>;   // each lane's command t
 pub async fn read_memory(w: &World) -> Result<MemoryReading, String>;   // this machine's memory through the world: `/proc/meminfo`'s `MemAvailable`, else macOS's `kern.memorystatus_level`
 ```
 
-- `crates/tend-machines` · depends on D10
+- `crates/tend-machines` · depends on D1, D10
 - Owner: K9 · reviewed by K3
 - Adapters and fakes: Fake `Link` requests; `FakePipe`'s `shell` for the scripts a machine runs, and its `refuse` for a machine signed out or out of reach. The memory line reads the machine through the world's files and processes (a fake `/proc/meminfo`, a scripted `sysctl`), each pass anew, and what a started program holds through `/proc/<pid>/status` or `ps` on `Running::pid`.
 - Ports: `D/machines/machine-provisioner.ts`, `remote-user-service*.ts`, `remote-daemon-plan.ts`, `remote-downgrade.ts`, `remote-update-hold.ts`, `machine-files.ts`, `downloads.ts`, `memory-admission.ts:64` · rows port-ssh, port-memory, port-host-presses, port-downloads
 - Must keep: The far daemon learns the link's credential only on its input, from the near daemon that starts it over ssh, never from a file or its command line.
 - Must keep: Home's board shows each linked machine's sessions as that machine draws them, each naming its machine, never a session it shows for a machine it links to in turn.
+- Must keep: The person's floor is kept across a restart and a handover; the floor taken away stays away.
 - Must keep: Only an agent start waits for memory (R2's launch): it asks what its program was seen to hold (the 90th percentile, at least 256 MiB, 1 GiB before it was measured), a start Tend's judgment waits on goes ahead of every other, and its reservation ends once its program runs (2fd791825, 1b7f5e2a8).
 - Test: A spawn short of memory answers at once, its session reads waits for memory on the board, and it launches once memory frees.
 - Test: A machine the person adds in Home's `machines.linked` is linked at once and its daemon started with the link's credential on its input.

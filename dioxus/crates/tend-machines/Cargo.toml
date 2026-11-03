@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 tend-link.workspace = true
+tend-state.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 tokio.workspace = true

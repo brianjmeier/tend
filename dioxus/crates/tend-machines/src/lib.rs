@@ -10,11 +10,15 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tend_link::{Link, LinkCredential, LinkFault, Pipe};
+use tend_state::{Change, CommitFault, Doc, Key, Writer};
 use tend_wire::r#gen::types::MemoryFacts;
 use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, closest};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, Install, MachineId, Output, World};
 use tokio::sync::watch;
+
+/// The part of the state document that keeps the person's floor for this machine.
+const FLOOR: &str = "machines/floor";
 
 pub use memory::{
     ADMITTED_SETTLE, Admission, AgentAdmitted, CONVERSATION_START_BYTES, HEAD_PATIENCE, MemoryAsk, MemoryReading, START_FLOOR_BYTES, START_SAMPLE, StartedBy,
@@ -186,11 +190,35 @@ impl Machines {
         self.memory.bytes_of(program)
     }
 
-    /// The person's floor, or none for a quarter of the machine's memory.
-    /// shortcut: the person's floor lives in memory, so a daemon restart forgets it; keep it in D1's
-    /// owner state once a card line names where.
-    pub fn set_floor(&self, bytes: Option<u64>) {
+    /// The person's floor the state document keeps, in effect from now.
+    pub fn floor_from(&self, doc: &Doc) {
+        let kept = Key::parse(FLOOR).ok().and_then(|key| doc.get::<u64>(&key).ok().flatten());
+        self.memory.set_floor(kept.as_deref().copied());
+    }
+
+    /// The person's floor, or none for a quarter of the machine's memory: kept over `writer` for
+    /// the next daemon, then in effect.
+    ///
+    /// # Errors
+    /// The commit that did not land, with the floor as it was.
+    pub async fn set_floor(&self, writer: &Writer, bytes: Option<u64>) -> Result<(), CommitFault> {
+        writer
+            .commit(|doc| {
+                let Ok(key) = Key::parse(FLOOR) else { return Change::Discard };
+                match bytes {
+                    Some(bytes) => match doc.put(key, bytes) {
+                        Ok(()) => Change::Write,
+                        Err(_) => Change::Discard,
+                    },
+                    None => {
+                        doc.remove(&key);
+                        Change::Write
+                    }
+                }
+            })
+            .await?;
         self.memory.set_floor(bytes);
+        Ok(())
     }
 
     /// This machine's memory as read now, the floor in effect, and the line; none while it cannot

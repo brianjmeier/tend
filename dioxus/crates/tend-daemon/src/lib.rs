@@ -414,6 +414,8 @@ struct Prepared {
 
 /// What every procedure is served from, once the revive serves it.
 struct Composed {
+    /// The state document's one writer, for what R2 serves straight from it.
+    state: Arc<Writer>,
     sessions: Arc<Sessions>,
     records: Arc<tend_sessions::Sessions>,
     settings: Arc<Settings>,
@@ -657,6 +659,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let accounts = Arc::new(SignIns::new(w.clone(), opened_models.clone(), install.data_dir.join("accounts"), homes));
     let (conversations, records) = records_on(w, install, opened, &parts, writer.clone(), &settings);
     let records = Arc::new(records);
+    linking.machines.floor_from(&writer.watch().borrow());
     if let Err(refusal) = standing::reread(&opened_models, &settings, &parts.garden, &book) {
         tracing::warn!(why = refusal.why, "Home's fences or agents' ladder did not reach D6");
     }
@@ -717,7 +720,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));
     let code = Arc::new(Tendies::new(tend_tendies::Parts {
         world: w.clone(),
-        writer,
+        writer: writer.clone(),
         runtime: runtime.clone(),
         book: book.clone(),
         roster: roster.clone(),
@@ -730,6 +733,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     tools.0.get_or_init(|| Arc::downgrade(&late));
     let revival = Revival { sessions: records.clone(), conversations, relaunch: sessions.clone(), tendies: code.clone() };
     let composed = Composed {
+        state: writer,
         sessions,
         records,
         settings,
@@ -1042,16 +1046,14 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
             Ok(MemoryMachinesAnswer { hosts: hosts.into_iter().collect(), unreachable: Vec::new() })
         }
     });
-    let (here, machines) = (served.here.clone(), served.machines.clone());
-    server.handle::<next::MemoryConfigure>(move |input: next::MemoryFloor| {
-        let set = if input.machine == here.as_str() {
-            machines.set_floor(input.floor_bytes);
-            Ok(Done::new("floor", input.machine))
-        } else {
+    served.handle::<next::MemoryConfigure, _, _>(&mut server, |c, input: next::MemoryFloor| async move {
+        if input.machine != c.here.as_str() {
             // shortcut: another machine's floor is refused, until it is forwarded over that machine's link.
-            Err(unwired("a memory floor for another machine waits on forwarding it over its link"))
-        };
-        futures::future::ready(set)
+            return Err(unwired("a memory floor for another machine waits on forwarding it over its link"));
+        }
+        let kept = c.linking.machines.set_floor(&c.state, input.floor_bytes).await;
+        kept.map_err(|fault| Refusal { kind: RefusalKind::Unreachable, why: fault.to_string() })?;
+        Ok(Done::new("floor", input.machine))
     });
     server
 }
