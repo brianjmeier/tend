@@ -49,6 +49,11 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       (b) "We should have the Tendy of the current garden always on the bottom right corner, floating, you can always click on it to chat. There's no 'talk to Tendy' text, clicking it will be natural and the chat just opens." The Home Tendy region goes. Ruled: every agent is a Tendy, and an agent's board is that Tendy's garden. So the face appears wherever the current garden's Tendy isn't already chatting on screen: on an agent's board there is no floating face, and its chat region stays ("A"). In a garden with no Tendy of its own, the face is Home's ("that's ok, showing home in that case").
       (c) "There's some text that's not wrapping when it should." Sweep every screen.
       (d) "There are some borders that are sharp, but most are rounded. Keep them all rounded." Sweep every screen and the design.
+- [ ] 9e. Brian's answers on the Garden board, 2026-11-03, design first:
+      (a) A new garden's personal defaults. The Safety reviewer is not imposed: "if someone wants to go YOLO mode they should be able to but I agree that it should not be a default so we should be able to customize our personal defaults for a new garden... a set of scarves... a set of configurations... a default template for the UI of that new garden... we should solve this by building that instead of by enforcing the safety reviewer".
+      (b) A new garden's dialog offers `plan`, and an option you can't pick is never listed anywhere: "why would we list an option you can't pick?" That includes Start on a step whose scarf can't start (Land).
+      (c) Start a Spec writer stays without a goal: "we should be ok with agent having no goal at the beginning". Nothing to build.
+      (d) Far gardens' presses work once what may cross between machines is ruled ("agreed"): still open.
 - [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
       "After the screen round: the model".
 - [ ] 11. Finish line: every TS fix on main since the audit is on this version; QA with computer use;
