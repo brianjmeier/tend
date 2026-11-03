@@ -495,7 +495,7 @@ async fn after_a_handover_the_code_tendies_that_ran_run_again_as_themselves_and_
     let writer = Arc::new(at.writer().take().await.unwrap());
     let earlier = support::tendies(&at.w(), writer.clone(), code_scarves());
     let mac = MachineId::parse("mac").unwrap();
-    let pantry = earlier.start(&ScarfId::parse("pantry").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac).await.unwrap();
+    let larder = earlier.start(&ScarfId::parse("larder").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac).await.unwrap();
     let gate = earlier.start(&ScarfId::parse("gate").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac).await.unwrap();
     earlier.stop(&gate).await;
     drop((earlier, writer));
@@ -504,13 +504,13 @@ async fn after_a_handover_the_code_tendies_that_ran_run_again_as_themselves_and_
     boot(BootParts { phases: newcomer.clone(), writer: at.writer(), socket: at.socket() }).await.unwrap();
 
     let tendies = newcomer.tendies.lock().unwrap().clone().unwrap();
-    assert_eq!(tendies.state(&pantry), Some(TendyState::Working { word: "working".to_owned() }));
+    assert_eq!(tendies.state(&larder), Some(TendyState::Working { word: "working".to_owned() }));
     assert!(matches!(tendies.state(&gate), Some(TendyState::Stopped { .. })), "{:?}", tendies.state(&gate));
 }
 
-/// Two code-only scarves, `pantry` and `gate`, with no rules.
+/// Two code-only scarves, `larder` and `gate`, with no rules.
 fn code_scarves() -> Vec<tend_sdk::Scarf> {
-    ["pantry", "gate"].into_iter().map(|name| tend_sdk::Scarf { code_only: true, ..tend_sdk::testing::fixture::scarf(name, &[], Vec::new()) }).collect()
+    ["larder", "gate"].into_iter().map(|name| tend_sdk::Scarf { code_only: true, ..tend_sdk::testing::fixture::scarf(name, &[], Vec::new()) }).collect()
 }
 
 #[tokio::test]

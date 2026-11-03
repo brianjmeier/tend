@@ -297,7 +297,7 @@ async fn a_newer_schema_is_refused_and_left_in_place() {
 async fn the_ts_state_document_is_never_read() {
     let d = disk();
     std::fs::create_dir_all(&d.dir).unwrap();
-    let ts = r#"{"schemaVersion":42,"revision":900,"stations":[{"id":"workers","sessions":[]}]}"#;
+    let ts = r#"{"schemaVersion":42,"revision":900,"workers":[]}"#;
     std::fs::write(d.dir.join("state-document.json"), ts).unwrap();
 
     let (writer, doc) = Writer::open(&d.dir, &d.world).await.unwrap();

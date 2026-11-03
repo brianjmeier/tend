@@ -30,7 +30,7 @@ pub const OFF: &str = "Automations are off";
 pub fn toolset() -> Toolset {
     let run = SettingDecl {
         id: SETTING,
-        label: "Automations: off holds every agent a station, a monitor or a Tendy would start or wake on its own, and what it would post, push or merge for them, until you turn them on; what you start yourself always runs".to_owned(),
+        label: "Automations: off holds every agent a rule, a monitor or a Tendy would start or wake on its own, and what it would post, push or merge for them, until you turn them on; what you start yourself always runs".to_owned(),
         default: json!("off"),
         control: Control::Select { options: vec!["off".to_owned(), "on".to_owned()] },
     };

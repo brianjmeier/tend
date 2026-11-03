@@ -118,7 +118,7 @@ fn homes_code_tendies_region_is_the_apps_own() {
 
 #[test]
 fn every_code_tendy_state_reads_as_one_line() {
-    let lines: Vec<View> = ["pantry", "tunnels", "upkeep", "safety-gate", "lander"]
+    let lines: Vec<View> = ["larder", "tunnels", "upkeep", "safety-gate", "lander"]
         .into_iter()
         .map(|id| region(&board(Subject::CodeTendy(id.parse().unwrap())), "state").unwrap())
         .collect();

@@ -164,7 +164,7 @@ fn homes_scarf_is_blue_whatever_its_slot_and_a_code_only_scarf_has_no_edition() 
 
     assert_eq!(Edition::of(&scarf("home", 2, false)), Edition::Blue);
     assert_eq!(Edition::of(&scarf("builder", 2, false)), Edition::Lavender);
-    assert_eq!(Edition::of(&scarf("pantry", 2, true)), Edition::Grey);
+    assert_eq!(Edition::of(&scarf("larder", 2, true)), Edition::Grey);
 }
 
 #[test]

@@ -14,7 +14,8 @@ use crate::workspace::{Kind, Workspace};
 
 /// Matched case-insensitively, plurals included, except `Linear`, which is only the product when
 /// capitalised.
-pub const WORDS: &[&str] = &["github", "Linear", "supabase", "gcloud", "pr", "ticket", "lane", "lead", "review", "fix", "keeper"];
+pub const WORDS: &[&str] =
+    &["github", "Linear", "supabase", "gcloud", "pr", "ticket", "lane", "lead", "review", "fix", "keeper", "station", "pantry", "coderabbit"];
 
 /// Words a crate keeps, each with the reason it is kept.
 #[derive(Debug, Default)]

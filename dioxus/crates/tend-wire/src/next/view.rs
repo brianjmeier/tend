@@ -1,4 +1,4 @@
-//! The catalog: every region shows one `View`, whether a station or agent drew it or `fill` built
+//! The catalog: every region shows one `View`, whether a code Tendy or agent drew it or `fill` built
 //! it. Entries are generic, so no workflow concept enters the catalog. On the wire an entry is an
 //! object tagged by `kind`; a kind this build does not know, or a known kind it cannot read, decodes
 //! as `Unknown` and renders the "can't show this" box: one bad draw never blanks a board.

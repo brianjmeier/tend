@@ -114,7 +114,7 @@ impl Data {
                 scarf("builder", "Builder", 1, false),
                 scarf("checker", "Checker", 3, false),
                 scarf("spec-writer", "Spec writer", 4, false),
-                scarf("pantry", "Pantry", 2, true),
+                scarf("larder", "Larder", 2, true),
             ],
             agents: vec![
                 agent("bold-finch", "builder", Some("payments"), WorkState::Working { verb: "building".to_owned() }),
@@ -127,16 +127,16 @@ impl Data {
             ],
             home_tendy: Some(parsed("s-tendy")),
             code_tendies: vec![
-                tendy("pantry", "Pantry", "pantry", TendyState::Working { word: "3 databases".to_owned() }),
+                tendy("larder", "Larder", "larder", TendyState::Working { word: "3 databases".to_owned() }),
                 tendy(
                     "tunnels",
                     "Tunnels",
-                    "pantry",
+                    "larder",
                     TendyState::Outage { cause: "devbox unreachable".to_owned(), since: at("2026-01-05T08:40:00Z"), failed: 2 },
                 ),
-                tendy("upkeep", "Upkeep", "pantry", TendyState::Restarting { since: at("2026-01-05T08:58:00Z") }),
+                tendy("upkeep", "Upkeep", "larder", TendyState::Restarting { since: at("2026-01-05T08:58:00Z") }),
                 tendy("safety-gate", "Safety gate", "safety-gate", TendyState::Stopped { since: at("2026-01-05T07:30:00Z") }),
-                tendy("lander", "Lander", "pantry", TendyState::WaitingOnYou { ask: parsed("ask-9"), since: at("2026-01-05T08:30:00Z") }),
+                tendy("lander", "Lander", "larder", TendyState::WaitingOnYou { ask: parsed("ask-9"), since: at("2026-01-05T08:30:00Z") }),
             ],
             asks: vec![
                 Ask {

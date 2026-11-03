@@ -26,7 +26,7 @@ pub struct Filled {
     pub views: Vec<(RegionId, Shown)>,
 }
 
-/// What a region shows: a catalog entry, which a station, an agent or `fill` drew, or one of the
+/// What a region shows: a catalog entry, which a code Tendy, an agent or `fill` drew, or one of the
 /// app's own regions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shown {

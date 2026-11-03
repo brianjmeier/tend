@@ -285,10 +285,10 @@ async fn a_hand_off_to_a_standing_role_of_home_starts_its_holder_who_holds_it_ac
     let gardens =
         Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], vec![scarf("workers")], roles()).await.unwrap();
 
-    let first = gardens.resolve(&HOME, &role("holder"), &work("Pantry is failing")).await.unwrap();
+    let first = gardens.resolve(&HOME, &role("holder"), &work("Larder is failing")).await.unwrap();
     let again =
         Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], vec![scarf("workers")], roles()).await.unwrap();
-    let second = again.resolve(&HOME, &role("holder"), &work("Pantry is failing again")).await.unwrap();
+    let second = again.resolve(&HOME, &role("holder"), &work("Larder is failing again")).await.unwrap();
     let unbound = bench.reopened().await.resolve(&HOME, &role("holder"), &work("anyone?")).await;
 
     let Resolved::Started(holder) = first else { panic!("{first:?}") };

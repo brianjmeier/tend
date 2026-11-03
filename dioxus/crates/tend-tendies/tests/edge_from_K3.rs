@@ -165,8 +165,8 @@ async fn a_tendy_waiting_on_you_reads_waiting_while_its_ticks_fail_and_is_still_
 
 #[tokio::test]
 async fn an_outage_reads_since_its_first_failure_so_home_says_how_long_it_has_been_out() {
-    let bench = Bench::new(vec![code("pantry", vec![rule("reclaim", &[EventKind::Tick], fails)])]).await;
-    let t = bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![rule("reclaim", &[EventKind::Tick], fails)])]).await;
+    let t = bench.start("larder").await;
 
     bench.advance(EVERY).await;
     let first = bench.w.clock.wall();
@@ -179,8 +179,8 @@ async fn an_outage_reads_since_its_first_failure_so_home_says_how_long_it_has_be
 
 #[tokio::test]
 async fn a_tendy_this_daemon_never_started_has_no_state_so_home_draws_no_row_for_it() {
-    let bench = Bench::new(vec![code("pantry", vec![rule("reclaim", &[EventKind::Tick], settles)])]).await;
-    bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![rule("reclaim", &[EventKind::Tick], settles)])]).await;
+    bench.start("larder").await;
 
     assert_eq!(bench.tendies.state(&TendyId::parse("t-elsewhere").unwrap()), None);
 }

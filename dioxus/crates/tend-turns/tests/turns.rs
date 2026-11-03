@@ -496,8 +496,8 @@ async fn a_rest_hands_back_every_held_word_in_order_and_refuses_words_after_it()
     let (turns, program) = b.started(Interrupt::Accepted).await;
     turns.deliver(person("go")).await;
     program.send([ProgramEvent::TurnStarted]).await;
-    let station = said("You were moved here; carry on.", Hand::Tend, When::Queue);
-    let held = [person("and then this"), station, said("mail for you", mail_from(), When::Queue)];
+    let moved = said("You were moved here; carry on.", Hand::Tend, When::Queue);
+    let held = [person("and then this"), moved, said("mail for you", mail_from(), When::Queue)];
     for words in held.clone() {
         assert_eq!(turns.deliver(words).await, Delivered::Queued);
     }
@@ -1352,13 +1352,13 @@ async fn words_held_through_a_rest_reach_the_conversation_that_wakes_it_and_the_
     let b = bench();
     let (turns, _program) = b.started(Interrupt::Accepted).await;
     turns.stop(Hand::Person).await;
-    turns.deliver(said("the station says carry on", Hand::Tend, When::Queue)).await;
+    turns.deliver(said("Tend says carry on", Hand::Tend, When::Queue)).await;
     turns.rest(Hand::Person).await;
 
     let (next, program) = b.started(Interrupt::Accepted).await;
     next.deliver(said("Continue", Hand::Tend, When::Queue)).await;
 
-    assert_eq!(program.taken(), [(Mode::Prompt, "the station says carry on".to_owned())], "a revive after a rest is held by no stop");
+    assert_eq!(program.taken(), [(Mode::Prompt, "Tend says carry on".to_owned())], "a revive after a rest is held by no stop");
 }
 
 #[tokio::test]

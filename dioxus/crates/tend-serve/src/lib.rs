@@ -89,7 +89,7 @@ pub trait Speakers: Send + Sync {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
     pub revision: u64,
-    pub stations: Value,
+    pub rows: Value,
 }
 
 /// Where the board stream reads the board: the latest snapshot, and a wake on each new one.
@@ -347,7 +347,7 @@ impl Routes {
             loop {
                 let due = {
                     let snapshot = board.borrow_and_update();
-                    held.is_none_or(|held| snapshot.revision > held).then(|| (snapshot.revision, json!({ "type": "snapshot", "snapshot": { "revision": snapshot.revision, "stations": snapshot.stations } })))
+                    held.is_none_or(|held| snapshot.revision > held).then(|| (snapshot.revision, json!({ "type": "snapshot", "snapshot": { "revision": snapshot.revision, "stations": snapshot.rows } })))
                 };
                 if let Some((revision, event)) = due {
                     yield head.line(sequence, event);

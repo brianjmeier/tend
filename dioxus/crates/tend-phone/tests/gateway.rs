@@ -56,7 +56,7 @@ impl Drop for Home {
 }
 
 fn board(revision: u64) -> Snapshot {
-    Snapshot { revision, stations: json!([]) }
+    Snapshot { revision, rows: json!([]) }
 }
 
 /// A daemon whose `host.release` answers the person's app only; when `held`, only once `release` opens.

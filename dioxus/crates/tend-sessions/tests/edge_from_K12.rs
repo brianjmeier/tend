@@ -171,7 +171,7 @@ async fn a_reviewer_a_code_tendy_started_has_no_parent_and_that_tendy_retires_it
 
     let bench = bench.restart().await;
 
-    let elsewhere = Hand::Tendy(TendyId::parse("pantry").unwrap());
+    let elsewhere = Hand::Tendy(TendyId::parse("larder").unwrap());
     assert_eq!(bench.sessions.cancel(&elsewhere, &reviewer, "no".into()).await.unwrap_err().kind, RefusalKind::Denied);
     assert!(bench.sessions.cancel(&reviewers, &reviewer, "its builder ended".into()).await.is_ok());
     assert!(bench.sessions.ended(&SessionRef::from(&reviewer)));

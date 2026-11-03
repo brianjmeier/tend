@@ -386,7 +386,7 @@ pub enum GardensCall {
     EndMet { garden: GardenId, why: String },
 }
 
-/// What a station asks of the machine's memory floor (D16) for one start it keys: TS's
+/// What a scarf asks of the machine's memory floor (D16) for one start it keys: TS's
 /// `tend.memory.ask`, `settle`, `withdraw` and `ahead` (`packages/tend/src/catalogue.ts:34-37`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MemoryCall {

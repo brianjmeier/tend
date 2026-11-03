@@ -179,5 +179,5 @@ fn a_subject_names_a_garden_and_a_code_tendy_by_their_ids() {
     let tendy = Subject::CodeTendy(data.code_tendies[0].id.clone());
 
     assert_eq!(serde_json::to_value(&garden).unwrap(), serde_json::json!({ "garden": "payments" }));
-    assert_eq!(serde_json::to_value(&tendy).unwrap(), serde_json::json!({ "codeTendy": "pantry" }));
+    assert_eq!(serde_json::to_value(&tendy).unwrap(), serde_json::json!({ "codeTendy": "larder" }));
 }

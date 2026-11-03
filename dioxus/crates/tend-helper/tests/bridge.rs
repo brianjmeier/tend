@@ -84,7 +84,7 @@ struct FakeDaemon {
 impl FakeDaemon {
     async fn up(socket: &Path, tools: &[&str]) -> FakeDaemon {
         let tools = Changing::serving(tools);
-        let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
+        let (board, watching) = watch::channel(Snapshot { revision: 1, rows: json!([]) });
         let mut server = Server::new(BuildId::from_static("build-7"), APP.to_owned(), Arc::new(OneSpeaker));
         server.stream(watching);
         server.mcp(tools.clone());
@@ -352,7 +352,7 @@ async fn five_helpers_hear_nothing_of_board_changes_and_one_sessions_change_reac
     let dir = tempfile::tempdir().unwrap();
     let socket = socket_in(&dir);
     let five = Arc::new(Five { tools: Mutex::new(vec![listing(&["echo"]); 5]), looked: Mutex::new(vec![0; 5]) });
-    let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
+    let (board, watching) = watch::channel(Snapshot { revision: 1, rows: json!([]) });
     let mut server = Server::new(BuildId::from_static("build-7"), APP.to_owned(), five.clone());
     server.stream(watching);
     server.mcp(five.clone());

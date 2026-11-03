@@ -374,7 +374,7 @@ impl Sessions {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(Refusal::from)?;
         if let Ok(turns) = self.turns(id.as_str()) {
-            let words = format!("The person moved you to the {} station.", input.station_id);
+            let words = format!("The person moved you: you wear the {} scarf now.", input.station_id);
             prompted(turns.deliver(Delivery { words, from: Hand::Tend, when: When::Queue }).await)?;
         }
         Ok(Empty {})
@@ -684,7 +684,7 @@ impl Sessions {
         let stations: Vec<Value> = std::iter::once(station(self.garden.as_str(), &home)).chain(gardens.iter().map(|(id, shown)| station(id, shown))).collect();
         self.board.send_modify(|board| {
             board.revision += 1;
-            board.stations = Value::Array(stations);
+            board.rows = Value::Array(stations);
         });
     }
 }
@@ -706,7 +706,7 @@ fn launch_refused(refused: LaunchRefusal) -> Refusal {
 /// daemon here gave, so whoever follows this machine across a restart takes its frames.
 pub(crate) fn empty_board(w: &World) -> watch::Sender<Snapshot> {
     let revision = u64::try_from(w.clock.wall().as_millisecond()).unwrap_or(0);
-    watch::Sender::new(Snapshot { revision, stations: json!([]) })
+    watch::Sender::new(Snapshot { revision, rows: json!([]) })
 }
 
 /// What a delivery answers the person, or the refusal it met.
@@ -1060,12 +1060,12 @@ mod tests {
     async fn the_board_shows_home_first_then_each_garden_a_session_is_in() {
         let (sessions, _program) = spawning().await;
         sessions.publish();
-        let empty = sessions.board().borrow().stations.clone();
+        let empty = sessions.board().borrow().rows.clone();
 
         let at_home = spawned(&sessions, on("builder", None)).await;
         let in_garden = sessions.spawn_in(GardenId::from_static("billing"), on("builder", None)).await.unwrap().id;
         sessions.publish();
-        let shown = sessions.board().borrow().stations.clone();
+        let shown = sessions.board().borrow().rows.clone();
 
         let ids = |station: &Value| station["sessions"].as_array().unwrap().iter().map(|row| row["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
         assert_eq!(empty[0]["id"], "home");
@@ -1195,7 +1195,7 @@ mod tests {
 
         sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
 
-        let board = sessions.board().borrow().stations.clone();
+        let board = sessions.board().borrow().rows.clone();
         let shown = board[0]["sessions"].as_array().unwrap().iter().find(|session| session["id"] == id.as_str()).cloned();
         assert_eq!(shown.as_ref().map(|session| session["alive"].clone()), Some(json!(false)), "the board does not show it resting: {board}");
         let read = sessions.transcript(&SessionsTranscriptInput { id: id.to_string(), read: None, cursor: None, content_id: None, offset: None }).await;
@@ -1242,7 +1242,7 @@ mod tests {
         let id = spawned(&sessions, on("builder", None)).await;
         let turns = sessions.turns(id.as_str()).unwrap();
         turns.stop(Hand::Person).await;
-        let held = turns.deliver(Delivery { words: "the station says carry on".to_owned(), from: Hand::Tend, when: When::Queue }).await;
+        let held = turns.deliver(Delivery { words: "Tend says carry on".to_owned(), from: Hand::Tend, when: When::Queue }).await;
         assert!(matches!(held, Delivered::Held(_)), "{held:?}");
         drop(turns);
 
@@ -1254,7 +1254,7 @@ mod tests {
 
         let said: Vec<String> = program.deliveries().into_iter().map(|delivery| delivery.text).collect();
         let at = |words: &str| said.iter().enumerate().filter(|(_, text)| text.contains(words)).map(|(n, _)| n).collect::<Vec<_>>();
-        let (station, person) = (at("the station says carry on"), at("are you there?"));
+        let (station, person) = (at("Tend says carry on"), at("are you there?"));
         assert!(
             station.len() == 1 && person.len() == 1 && station[0] < person[0],
             "the held words did not reach it once, before the words that woke it: {said:?}"
@@ -1429,7 +1429,7 @@ mod tests {
         memory_free(&fake.world, 4).await;
 
         let id = spawned(&sessions, on("builder", None)).await;
-        let row = sessions.board().borrow().stations[0]["sessions"][0]["conversation"]["waitingForMemory"].clone();
+        let row = sessions.board().borrow().rows[0]["sessions"][0]["conversation"]["waitingForMemory"].clone();
         assert!(sessions.waits_for_memory(&id), "its launch waits for memory");
         assert!(row["since"].is_string(), "the board row says since when it waits: {row}");
         assert!(program.launches().is_empty(), "nothing launched past the floor");
@@ -1441,6 +1441,6 @@ mod tests {
         }
         assert_eq!(program.launches().len(), 1, "it launched once memory freed");
         assert!(!sessions.waits_for_memory(&id));
-        assert_eq!(sessions.board().borrow().stations[0]["sessions"][0]["conversation"]["waitingForMemory"], Value::Null);
+        assert_eq!(sessions.board().borrow().rows[0]["sessions"][0]["conversation"]["waitingForMemory"], Value::Null);
     }
 }

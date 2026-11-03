@@ -122,7 +122,7 @@ fn board_past(board: watch::Receiver<Snapshot>, from: Revision) -> BoxStream<'st
             let snapshot = board.borrow_and_update().clone();
             let revision = Revision(snapshot.revision);
             if revision > at {
-                return Some((Frame { revision, body: snapshot.stations }, (board, revision)));
+                return Some((Frame { revision, body: snapshot.rows }, (board, revision)));
             }
             board.changed().await.ok()?;
         }

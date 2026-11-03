@@ -215,13 +215,13 @@ async fn an_unsealed_close_with_the_refusal_code_is_a_plain_drop_that_reconnects
 async fn a_request_rides_the_line_sealed_and_its_answer_streams_back_in_chunks() {
     let mut b = bench();
     let (line, mut home) = b.open().await;
-    let posted = Request { method: "POST".into(), path: "/v1/rpc/stations.load".into(), headers: vec![], body: Some(Bytes::from_static(b"{}")) };
+    let posted = Request { method: "POST".into(), path: "/v1/rpc/gardens.load".into(), headers: vec![], body: Some(Bytes::from_static(b"{}")) };
 
     let (answer, ()) = tokio::join!(line.request(posted), async {
         let request = home.heard().await;
         assert_eq!(request["t"], "req");
         assert_eq!(request["method"], "POST");
-        assert_eq!(request["path"], "/v1/rpc/stations.load");
+        assert_eq!(request["path"], "/v1/rpc/gardens.load");
         assert_eq!(request["body"], "e30=");
         home.control(json!({ "t": "res", "id": request["id"], "status": 201, "headers": { "content-type": "application/json" } })).await;
         let id = u32::try_from(request["id"].as_u64().unwrap()).unwrap();
@@ -338,7 +338,7 @@ async fn a_head_that_does_not_come_in_time_is_a_timeout_and_the_home_is_told_to_
 fn every_wait_on_the_home_has_a_deadline_and_the_parked_call_names_its_own() {
     let d = Deadlines::STANDARD;
     assert_eq!(d.head_for("GET", "/v1/board/stream", 0), Duration::from_secs(30));
-    assert_eq!(d.head_for("POST", "/v1/rpc/stations.load", 512), Duration::from_secs(30));
+    assert_eq!(d.head_for("POST", "/v1/rpc/gardens.load", 512), Duration::from_secs(30));
     assert_eq!(d.head_for("POST", "/v1/rpc/sessions.await?x=1", 64), Duration::from_secs(2 * 60 * 60 + 60));
     assert_eq!(d.head_for("POST", "/v1/rpc/sessions.prompt", 64), Duration::from_secs(10 * 60 + 10));
     assert_eq!(d.head_for("POST", "/v1/rpc/actions.workers.replyToWorker", 64), Duration::from_secs(12 * 60 + 20));

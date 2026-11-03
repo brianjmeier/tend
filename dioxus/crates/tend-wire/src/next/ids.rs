@@ -148,7 +148,7 @@ crate::ids! {
     AskId,
     /// A role work is handed to ("reviewer"); a garden's rules resolve who holds it.
     RoleName,
-    /// A garden. Stations stand in until gardens exist (D8).
+    /// A garden.
     GardenId,
     /// A code Tendy: rules running as a Tendy, with no model.
     TendyId,

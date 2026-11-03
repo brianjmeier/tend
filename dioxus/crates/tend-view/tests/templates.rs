@@ -11,7 +11,7 @@ fn each_subject_opens_the_shipped_template_of_its_kind() {
         Subject::Home,
         Subject::Garden("payments".parse().unwrap()),
         Subject::Agent("s-bold-finch".parse().unwrap()),
-        Subject::CodeTendy("pantry".parse().unwrap()),
+        Subject::CodeTendy("larder".parse().unwrap()),
         Subject::Settings,
     ];
 

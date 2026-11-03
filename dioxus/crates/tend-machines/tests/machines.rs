@@ -607,7 +607,7 @@ async fn a_start_something_waits_on_goes_ahead_marked_before_or_after_it_joins()
     settle_tasks().await;
     machines.ahead("s-later");
 
-    let ask = |key: &str| MemoryAsk { owner: "pantry".into(), key: key.into(), bytes: GIB, by: StartedBy::Blocking };
+    let ask = |key: &str| MemoryAsk { owner: "larder".into(), key: key.into(), bytes: GIB, by: StartedBy::Blocking };
     assert_eq!(machines.admit(ask("db")).await, Admission::Waiting { ahead: 2 }, "both marked agent starts are ahead of a blocking ask made after");
 }
 

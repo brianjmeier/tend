@@ -58,7 +58,7 @@ async fn serve(server: Server) -> Daemon {
 }
 
 fn board(revision: u64) -> Snapshot {
-    Snapshot { revision, stations: json!([]) }
+    Snapshot { revision, rows: json!([]) }
 }
 
 fn session(text: &str) -> SessionId {

@@ -146,9 +146,9 @@ fn session(name: &str, state: WorkState) -> RosterEntry {
 #[tokio::test]
 async fn a_code_tendy_runs_its_scarfs_rules_as_its_own_hand_from_started_on() {
     let heard = Heard::default();
-    let bench = Bench::new(vec![code("pantry", vec![heard.rule("reclaim", &[EventKind::Started], settles)])]).await;
+    let bench = Bench::new(vec![code("larder", vec![heard.rule("reclaim", &[EventKind::Started], settles)])]).await;
 
-    let t = bench.start("pantry").await;
+    let t = bench.start("larder").await;
 
     assert_eq!(heard.all(), vec![(Hand::Tendy(t.clone()), Event::Started)]);
     assert_eq!(bench.state(&t), TendyState::Working { word: "working".to_owned() });
@@ -156,16 +156,16 @@ async fn a_code_tendy_runs_its_scarfs_rules_as_its_own_hand_from_started_on() {
 
 #[tokio::test]
 async fn a_tendy_starts_only_for_a_code_only_scarf_this_registry_holds_on_this_machine() {
-    let bench = Bench::new(vec![fixture::scarf("coder", &[], Vec::new()), code("pantry", Vec::new())]).await;
+    let bench = Bench::new(vec![fixture::scarf("coder", &[], Vec::new()), code("larder", Vec::new())]).await;
 
     let agent = bench.tendies.start(&ScarfId::parse("coder").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await;
     let unknown = bench.tendies.start(&ScarfId::parse("pantri").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await;
     let elsewhere =
-        bench.tendies.start(&ScarfId::parse("pantry").unwrap(), &tend_sdk::GardenId::from_static("home"), &MachineId::parse("devbox").unwrap()).await;
+        bench.tendies.start(&ScarfId::parse("larder").unwrap(), &tend_sdk::GardenId::from_static("home"), &MachineId::parse("devbox").unwrap()).await;
 
     assert!(matches!(&agent, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("coder")), "{agent:?}");
     assert!(
-        matches!(&unknown, Err(Refusal { kind: RefusalKind::Unknown { closest }, why }) if why.contains("pantri") && *closest == ["pantry"]),
+        matches!(&unknown, Err(Refusal { kind: RefusalKind::Unknown { closest }, why }) if why.contains("pantri") && *closest == ["larder"]),
         "{unknown:?}"
     );
     assert!(matches!(&elsewhere, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains("devbox")), "{elsewhere:?}");
@@ -200,13 +200,13 @@ async fn a_standing_tendy_starts_at_boot_once_and_one_the_person_stopped_stays_s
     let w = World::fake();
     let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
     let heard = Heard::default();
-    let scarves = vec![code("pantry", vec![heard.rule("started", &[EventKind::Started], settles)]), code("tunnels", Vec::new())];
-    let standing = vec![ScarfId::parse("pantry").unwrap(), ScarfId::parse("tunnels").unwrap()];
+    let scarves = vec![code("larder", vec![heard.rule("started", &[EventKind::Started], settles)]), code("tunnels", Vec::new())];
+    let standing = vec![ScarfId::parse("larder").unwrap(), ScarfId::parse("tunnels").unwrap()];
 
     let first = Bench::on(w, writer.clone(), scarves.clone(), standing.clone()).await;
     first.tendies.revive().await;
     let listed = first.tendies.list();
-    let pantry = listed.iter().find(|tendy| tendy.scarf.as_str() == "pantry").unwrap().id.clone();
+    let larder = listed.iter().find(|tendy| tendy.scarf.as_str() == "larder").unwrap().id.clone();
     let tunnels = listed.iter().find(|tendy| tendy.scarf.as_str() == "tunnels").unwrap().id.clone();
     first.tendies.stop(&tunnels).await;
 
@@ -217,7 +217,7 @@ async fn a_standing_tendy_starts_at_boot_once_and_one_the_person_stopped_stays_s
     assert_eq!(listed.len(), 2, "{listed:?}");
     assert_eq!(heard.kinds(), [EventKind::Started, EventKind::Started], "the standing Tendy did not hear its start, once per daemon");
     assert_eq!(again.len(), 2, "a second boot started more: {again:?}");
-    assert!(again.iter().any(|tendy| tendy.id == pantry && !matches!(tendy.state, TendyState::Stopped { .. })), "{again:?}");
+    assert!(again.iter().any(|tendy| tendy.id == larder && !matches!(tendy.state, TendyState::Stopped { .. })), "{again:?}");
     assert!(again.iter().any(|tendy| tendy.id == tunnels && matches!(tendy.state, TendyState::Stopped { .. })), "the person's stop did not stand: {again:?}");
 }
 
@@ -264,10 +264,10 @@ async fn a_tendy_waiting_on_a_wedged_read_holds_up_no_other_tendy_and_keeps_ever
 #[tokio::test]
 async fn a_session_changing_on_the_roster_wakes_the_tendy_and_one_that_left_is_done() {
     let heard = Heard::default();
-    let bench = Bench::new(vec![code("pantry", vec![heard.rule("release", &[EventKind::SessionChanged], settles)])]).await;
+    let bench = Bench::new(vec![code("larder", vec![heard.rule("release", &[EventKind::SessionChanged], settles)])]).await;
     bench.roster.put(session("s-before", WorkState::Idle));
     settle().await;
-    bench.start("pantry").await;
+    bench.start("larder").await;
 
     bench.roster.put(session("s-new", WorkState::Working { verb: "working".to_owned() }));
     settle().await;
@@ -288,8 +288,8 @@ async fn a_session_changing_on_the_roster_wakes_the_tendy_and_one_that_left_is_d
 async fn a_failed_run_is_a_warning_row_and_an_outage_counting_failures_never_a_restart() {
     let heard = Heard::default();
     let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the pool did not answer".to_owned() });
-    let bench = Bench::new(vec![code("pantry", vec![heard.rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
-    let t = bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![heard.rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
+    let t = bench.start("larder").await;
     let since = bench.w.clock.wall();
 
     bench.advance(EVERY).await;
@@ -306,8 +306,8 @@ async fn a_failed_run_is_a_warning_row_and_an_outage_counting_failures_never_a_r
 #[tokio::test]
 async fn a_tendy_in_an_outage_shows_it_in_the_listing_and_core_hands_nothing_on() {
     let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the pool did not answer".to_owned() });
-    let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
-    bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
+    bench.start("larder").await;
 
     bench.advance(EVERY).await;
     bench.advance(EVERY).await;
@@ -323,8 +323,8 @@ async fn a_run_that_settles_after_an_outage_brings_the_tendy_back_to_working() {
         Event::Started => Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "offline".to_owned() }),
         _ => Outcome::Parked(Condition { waits_for: "the pool".to_owned(), on: Waits::Authored }),
     };
-    let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails_on_start)])]).await;
-    let t = bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails_on_start)])]).await;
+    let t = bench.start("larder").await;
 
     bench.advance(EVERY).await;
 
@@ -378,8 +378,8 @@ async fn a_crash_gets_one_restart_keeping_its_id_and_store_and_a_second_stops_it
 async fn a_rule_that_hands_on_a_tools_panic_refusal_fails_and_is_never_restarted() {
     let heard = Heard::default();
     let hands_on = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "tool `pool` panicked: the pool is gone".to_owned() });
-    let bench = Bench::new(vec![code("pantry", vec![heard.rule("reclaim", &[EventKind::Started, EventKind::Tick], hands_on)])]).await;
-    let t = bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![heard.rule("reclaim", &[EventKind::Started, EventKind::Tick], hands_on)])]).await;
+    let t = bench.start("larder").await;
 
     bench.advance(EVERY).await;
     bench.advance(EVERY).await;
@@ -393,8 +393,8 @@ async fn a_rule_that_hands_on_a_tools_panic_refusal_fails_and_is_never_restarted
 async fn a_press_whose_rule_crashes_is_refused_naming_the_crash_and_spends_the_one_restart() {
     let heard = Heard::default();
     let crashes = fixture::rule("release", &[EventKind::Pressed], |_, _| async { panic!("the pool is gone") }.boxed());
-    let bench = Bench::new(vec![code("pantry", vec![crashes, heard.rule("count", &[EventKind::Started], settles)])]).await;
-    let t = bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![crashes, heard.rule("count", &[EventKind::Started], settles)])]).await;
+    let t = bench.start("larder").await;
 
     let pressed = bench.tendies.press(&t, &ActionId::parse("release-all").unwrap()).await;
 
@@ -456,12 +456,12 @@ async fn an_ask_the_tendy_withdrew_no_longer_holds_it_waiting_and_wakes_no_rule(
 
 #[tokio::test]
 async fn the_listing_holds_every_tendy_this_daemon_started_named_for_its_scarf_with_its_state() {
-    let bench = Bench::new(vec![code("lander", Vec::new()), code("pantry", Vec::new())]).await;
+    let bench = Bench::new(vec![code("lander", Vec::new()), code("larder", Vec::new())]).await;
     let lander = bench.start("lander").await;
-    let pantry = bench.start("pantry").await;
+    let larder = bench.start("larder").await;
     let ask = AskId::parse("ask-1").unwrap();
     let since = bench.w.clock.wall();
-    bench.tendies.asked(&pantry, ask.clone());
+    bench.tendies.asked(&larder, ask.clone());
 
     let mut listed = bench.tendies.list();
     listed.sort_by(|a, b| a.name.cmp(&b.name));
@@ -475,7 +475,7 @@ async fn the_listing_holds_every_tendy_this_daemon_started_named_for_its_scarf_w
     };
     assert_eq!(
         listed,
-        vec![tendy(lander, "lander", TendyState::Working { word: "working".to_owned() }), tendy(pantry, "pantry", TendyState::WaitingOnYou { ask, since })]
+        vec![tendy(lander, "lander", TendyState::Working { word: "working".to_owned() }), tendy(larder, "larder", TendyState::WaitingOnYou { ask, since })]
     );
 }
 
@@ -484,25 +484,25 @@ async fn a_press_wakes_the_tendys_rules_as_the_persons_and_answers_how_they_ende
     let heard = Heard::default();
     let parks = |_: &Event| Outcome::Parked(Condition { waits_for: "the pool".to_owned(), on: Waits::Authored });
     let bench = Bench::new(vec![
-        code("pantry", vec![heard.rule("release", &[EventKind::Pressed], settles)]),
+        code("larder", vec![heard.rule("release", &[EventKind::Pressed], settles)]),
         code("tunnels", vec![Heard::default().rule("close", &[EventKind::Pressed], parks)]),
         code("quiet", Vec::new()),
     ])
     .await;
-    let (pantry, tunnels, quiet) = (bench.start("pantry").await, bench.start("tunnels").await, bench.start("quiet").await);
+    let (larder, tunnels, quiet) = (bench.start("larder").await, bench.start("tunnels").await, bench.start("quiet").await);
     let release = ActionId::parse("release-all").unwrap();
 
-    let pressed = bench.tendies.press(&pantry, &release).await;
+    let pressed = bench.tendies.press(&larder, &release).await;
     let parked = bench.tendies.press(&tunnels, &release).await;
     let unanswered = bench.tendies.press(&quiet, &release).await;
-    let unknown = bench.tendies.press(&TendyId::parse(format!("{pantry}x")).unwrap(), &release).await;
+    let unknown = bench.tendies.press(&TendyId::parse(format!("{larder}x")).unwrap(), &release).await;
 
     assert!(matches!(pressed, Answer::Done(_)), "{pressed:?}");
-    assert_eq!(heard.all(), vec![(Hand::Tendy(pantry.clone()), Event::Pressed { action: release, input: serde_json::Value::Null, by: Hand::Person })]);
+    assert_eq!(heard.all(), vec![(Hand::Tendy(larder.clone()), Event::Pressed { action: release, input: serde_json::Value::Null, by: Hand::Person })]);
     assert_eq!(parked, Answer::Queued(Condition { waits_for: "the pool".to_owned(), on: Waits::Authored }));
     assert!(matches!(&unanswered, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{unanswered:?}");
     assert!(
-        matches!(&unknown, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest.contains(&pantry.to_string())),
+        matches!(&unknown, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest.contains(&larder.to_string())),
         "{unknown:?}"
     );
 }
@@ -510,8 +510,8 @@ async fn a_press_wakes_the_tendys_rules_as_the_persons_and_answers_how_they_ende
 #[tokio::test]
 async fn the_log_reads_on_from_a_cursor() {
     let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "offline".to_owned() });
-    let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
-    let t = bench.start("pantry").await;
+    let bench = Bench::new(vec![code("larder", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
+    let t = bench.start("larder").await;
     let before = bench.tendies.log(&t, Cursor(0));
 
     bench.advance(EVERY).await;
@@ -527,13 +527,13 @@ async fn after_a_handover_the_tendies_that_ran_run_again_as_themselves_and_the_o
     let heard = Heard::default();
     let scarves = || {
         vec![
-            code("pantry", vec![heard.rule("reclaim", &[EventKind::Started], settles)]),
+            code("larder", vec![heard.rule("reclaim", &[EventKind::Started], settles)]),
             code("gate", vec![heard.rule("hold", &[EventKind::Started], settles)]),
             code("retired", vec![heard.rule("old", &[EventKind::Started], settles)]),
         ]
     };
     let before = Bench::new(scarves()).await;
-    let (pantry, gate, retired) = (before.start("pantry").await, before.start("gate").await, before.start("retired").await);
+    let (larder, gate, retired) = (before.start("larder").await, before.start("gate").await, before.start("retired").await);
     let stopped = before.tendies.stop(&gate).await;
     let at = before.w.clock.wall();
     assert!(matches!(stopped, Answer::Done(_)), "{stopped:?}");
@@ -545,15 +545,15 @@ async fn after_a_handover_the_tendies_that_ran_run_again_as_themselves_and_the_o
     let again = after.tendies.revive().await;
     settle().await;
 
-    assert_eq!(again, 1, "only pantry runs again");
-    assert_eq!(heard.all()[heard_before..], [(Hand::Tendy(pantry.clone()), Event::Started)], "as the same Tendy, from Started");
-    assert_eq!(after.state(&pantry), TendyState::Working { word: "working".to_owned() });
+    assert_eq!(again, 1, "only larder runs again");
+    assert_eq!(heard.all()[heard_before..], [(Hand::Tendy(larder.clone()), Event::Started)], "as the same Tendy, from Started");
+    assert_eq!(after.state(&larder), TendyState::Working { word: "working".to_owned() });
     assert!(matches!(after.state(&gate), TendyState::Stopped { since } if since == at), "the person's stop stands");
     assert_eq!(after.tendies.state(&retired), None, "a scarf no longer compiled in brings back no Tendy");
     assert_eq!(
-        after.tendies.start(&ScarfId::parse("pantry").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await,
-        Ok(pantry),
-        "and it is the one pantry runs"
+        after.tendies.start(&ScarfId::parse("larder").unwrap(), &tend_sdk::GardenId::from_static("home"), &mac()).await,
+        Ok(larder),
+        "and it is the one larder runs"
     );
     assert_eq!(after.tendies.revive().await, 0, "a second revive brings back none");
 }
@@ -561,14 +561,14 @@ async fn after_a_handover_the_tendies_that_ran_run_again_as_themselves_and_the_o
 // traces: D24 keep "A code Tendy runs in the garden the person starts it in"
 #[tokio::test]
 async fn a_scarf_runs_once_in_each_garden_each_tendy_acts_in_its_own_and_ending_a_garden_ends_only_its_own() {
-    let scarves = || vec![code("pantry", Vec::new())];
+    let scarves = || vec![code("larder", Vec::new())];
     let bench = Bench::new(scarves()).await;
     let (billing, docs) = (GardenId::parse("billing").unwrap(), GardenId::parse("docs").unwrap());
-    let pantry = ScarfId::parse("pantry").unwrap();
+    let larder = ScarfId::parse("larder").unwrap();
 
-    let in_billing = bench.tendies.start(&pantry, &billing, &mac()).await.unwrap();
-    let again = bench.tendies.start(&pantry, &billing, &mac()).await.unwrap();
-    let in_docs = bench.tendies.start(&pantry, &docs, &mac()).await.unwrap();
+    let in_billing = bench.tendies.start(&larder, &billing, &mac()).await.unwrap();
+    let again = bench.tendies.start(&larder, &billing, &mac()).await.unwrap();
+    let in_docs = bench.tendies.start(&larder, &docs, &mac()).await.unwrap();
     let garden_of = |id: &TendyId| bench.tendies.list().into_iter().find(|tendy| tendy.id == *id).map(|tendy| tendy.garden);
 
     assert_eq!(in_billing, again);

@@ -105,9 +105,9 @@ fn an_agent_boards_header_region_reads_the_agent_from_the_data_and_offers_no_lif
 
 #[test]
 fn a_code_tendy_boards_log_region_shows_its_log() {
-    let page = render(ShowLog, ShowLogProps { tendy: "pantry".parse().unwrap() }, BoardPath::home());
+    let page = render(ShowLog, ShowLogProps { tendy: "larder".parse().unwrap() }, BoardPath::home());
 
-    assert_eq!(page.with("data-own")[0].attr("data-tendy"), Some("pantry"));
+    assert_eq!(page.with("data-own")[0].attr("data-tendy"), Some("larder"));
     assert_eq!(page.with("data-tendy-log")[0].words(), "Nothing yet");
 }
 
@@ -244,7 +244,7 @@ fn an_empty_log_says_so() {
     assert_eq!(render(TendyLog, TendyLogProps { rows: Vec::new() }, BoardPath::home()).words(), "Nothing yet");
 }
 
-fn pantry_button() -> Press {
+fn larder_button() -> Press {
     Press { label: "Lease a database".to_owned(), action: "lease".parse().unwrap(), input: json!({ "pool": "main" }) }
 }
 
@@ -253,7 +253,7 @@ fn a_drawn_button_invokes_its_action_with_its_input_and_is_busy_until_the_daemon
     let daemon = Daemon::default();
     let mut seen = Vec::new();
 
-    let press = pantry_button();
+    let press = larder_button();
     block_on(run(daemon.invoke(&tend_wire::next::Subject::Home, &press.action, &press.input), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Ready]);
@@ -265,7 +265,7 @@ fn a_refused_button_shows_the_daemons_words() {
     let daemon = Daemon { refuse: Some("the pool is empty".to_owned()), ..Daemon::default() };
     let mut seen = Vec::new();
 
-    let press = pantry_button();
+    let press = larder_button();
     block_on(run(daemon.invoke(&tend_wire::next::Subject::Home, &press.action, &press.input), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Refused("the pool is empty".to_owned())]);
@@ -275,10 +275,10 @@ fn a_refused_button_shows_the_daemons_words() {
 fn a_drawn_button_is_enabled_on_the_daemons_actions_and_disabled_without_them() {
     let actions: Rc<dyn Actions> = Rc::new(Daemon::default());
     let page =
-        render_in(ShowPress, ShowPressProps { entry: pantry_button() }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(actions.clone()));
+        render_in(ShowPress, ShowPressProps { entry: larder_button() }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(actions.clone()));
     assert_eq!(page.tagged("button")[0].words(), "Lease a database");
     assert_eq!(page.tagged("button")[0].attr("disabled"), Some("false"));
 
-    let page = render(ShowPress, ShowPressProps { entry: pantry_button() }, BoardPath::home());
+    let page = render(ShowPress, ShowPressProps { entry: larder_button() }, BoardPath::home());
     assert_eq!(page.tagged("button")[0].attr("disabled"), Some("true"));
 }

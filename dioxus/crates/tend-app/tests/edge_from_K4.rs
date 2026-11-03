@@ -232,7 +232,7 @@ mod desktop_shell {
 
     fn serve(socket: &Path, build_id: &str) -> Serving {
         let mut server = Server::new(build(build_id), CREDENTIAL.to_owned(), Arc::new(NoSessions));
-        let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
+        let (board, watching) = watch::channel(Snapshot { revision: 1, rows: json!([]) });
         server.stream(watching);
         let socket = socket.to_path_buf();
         let task = tokio::spawn(async move {
@@ -426,7 +426,7 @@ mod desktop_shell {
         let (_client, mut checked) = reached.unwrap_or_else(|why| panic!("connect refused a daemon of the app's build: {why}"));
         assert_eq!(checked.build_id(), Some(&build(BUILD)), "the stream handed back is the one whose hello was checked");
         assert_eq!(checked.latest().map(|board| board.revision), Some(1), "its first board is there before any next()");
-        daemon._board.send_replace(Snapshot { revision: 2, stations: json!([]) });
+        daemon._board.send_replace(Snapshot { revision: 2, rows: json!([]) });
         let next = checked.next().await.unwrap().map(|board| board.revision);
         assert_eq!(next, Some(2), "the checked stream is live, not a closed probe");
     }

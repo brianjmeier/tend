@@ -155,7 +155,7 @@ impl Setup {
     /// D2's server of `build`, holding `CREDENTIAL` as the app's, with a board at revision 1.
     fn serve(&self, build: &str) -> tokio::task::JoinHandle<()> {
         let mut server = Server::new(BuildId::parse(build).unwrap(), CREDENTIAL.to_owned(), Arc::new(Nobody));
-        let (board, boards) = watch::channel(Snapshot { revision: 1, stations: serde_json::json!([]) });
+        let (board, boards) = watch::channel(Snapshot { revision: 1, rows: serde_json::json!([]) });
         server.stream(boards);
         let socket = self.install.socket.clone();
         tokio::spawn(async move {

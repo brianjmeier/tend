@@ -157,7 +157,7 @@ mod tests {
     async fn a_tendy_kept_before_tendies_named_a_garden_climbs_into_home_and_one_that_names_its_garden_stays_there() {
         let (doc, _, _temp) = climbed(&[(
             "tendies",
-            json!({ "old": { "scarf": "pantry", "stopped": null }, "new": { "scarf": "lander", "garden": "billing", "stopped": null } }),
+            json!({ "old": { "scarf": "larder", "stopped": null }, "new": { "scarf": "lander", "garden": "billing", "stopped": null } }),
         )])
         .await;
 
@@ -178,7 +178,7 @@ mod tests {
             ("gardens/broken", json!("not a garden")),
             ("sessions/live/s-1", json!({ "id": "s-1", "scarf": "steward", "garden": "billing" })),
             ("sessions/live/s-2", json!({ "id": "s-2", "scarf": "painter", "garden": "elsewhere" })),
-            ("tendies", json!({ "lander": { "scarf": "lander", "garden": "billing", "stopped": null }, "old": { "scarf": "pantry", "stopped": null } })),
+            ("tendies", json!({ "lander": { "scarf": "lander", "garden": "billing", "stopped": null }, "old": { "scarf": "larder", "stopped": null } })),
             (
                 "garden-suggestions/ops",
                 json!({ "garden": "ops", "new": { "name": "Ops", "goal": "g", "scarves": ["coder"], "roles": { "tender": "tender", "reader": "coder" } } }),

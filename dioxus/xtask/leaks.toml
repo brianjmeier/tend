@@ -6,8 +6,10 @@ fix = "src/gen is today's wire, generated from the TS catalogue's own descriptio
 pr = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
 review = "src/gen is today's wire: grants.mint takes a `review` field"
 ticket = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
+station = "src/gen and board.rs are today's wire: `stations.*`, `stationId` and the board's `stations`, until the wire stops being generated from the TS catalogue"
 
 [tend-client]
+station = "its tests speak today's wire to a fake and to the TS daemon: `stations.*`, `stationId`"
 gcloud = "the manual lane isolates the TS daemon's gcloud config inside a temp home"
 
 [tend-link]
@@ -17,10 +19,22 @@ lane = "C7's card names the pipe's `Lane`: control, streams and bulk each ride t
 lane = "D16's tests count every script run through a `Pipe` around C7's `FakePipe`, which forwards `open(m, Lane)`"
 
 [tend-daemon]
+station = "R2 serves today's wire: `stations.configure`, `stationId` and the board's `stations`"
+pantry = "R2's catalog lists every compiled scarf by its crate, and S's crate is `pantry`; its tests start that scarf"
 lane = "R2 serves D10's far end on C7's `Lane`s, which P7 hands over at the link socket; `tend-daemon link <lane>` is that far command"
 github = "R2's catalog lists every compiled toolset by its crate, and T2's crate is `github` (tool `github.pulls`)"
 ticket = "R2's catalog lists every compiled toolset by its crate, and T7's crate is `tickets` (tools `tickets.*`)"
 pr = "R2's catalog lists every compiled toolset by its crate, and T3's crate is `pr` (tools `pr.*`, its verbs `pr::VERBS`)"
 
 [tend-app]
+station = "the app reads today's wire: `stations.configure`, `stationId`, a letter's `Station` sender, the board's `stations`"
 pr = "the top bar's jump says what it finds in the design's words: a garden, agent or PR"
+
+[tend-serve]
+station = "the old board stream's frame names its `stations`, today's wire"
+
+[tend-phone]
+station = "its tests call `host.release`, which today's wire keys by `stationId`"
+
+[tend-diagnostics]
+station = "a trace quotes D7's card, whose KI-20 line says per station"

@@ -28,7 +28,7 @@ impl Speakers for NoSessions {
 
 fn server(build: &'static str) -> Server {
     let mut server = Server::new(BuildId::from_static(build), APP.to_owned(), Arc::new(NoSessions));
-    let (_board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
+    let (_board, watching) = watch::channel(Snapshot { revision: 1, rows: json!([]) });
     server.stream(watching);
     server
 }

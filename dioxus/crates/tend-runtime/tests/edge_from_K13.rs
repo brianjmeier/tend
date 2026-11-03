@@ -122,14 +122,14 @@ fn a_tool_runs_as_the_scarf_admission_says_its_caller_wears_now() {
         async move { done("scarf", scarf) }.boxed()
     });
     let b = bench(vec![fixture::toolset(vec![tool])], Vec::new(), None, allow(), Vec::new());
-    b.admit.wears(session("s1", "pantry", "g1"));
+    b.admit.wears(session("s1", "larder", "g1"));
 
     let answer = block_on(b.rt.call(session("s1", "builder", "g1"), &id("database"), json!({})));
 
-    assert_eq!(answer, done("scarf", "pantry"));
+    assert_eq!(answer, done("scarf", "larder"));
     let heard = b.judge.asked();
     assert_eq!(heard.len(), 1);
-    assert_eq!(heard[0].caller, session("s1", "pantry", "g1"));
+    assert_eq!(heard[0].caller, session("s1", "larder", "g1"));
 }
 
 // T11: `classify` judges a call to Tend's tools by the tool and its input, so the gate hears both.
@@ -227,8 +227,8 @@ fn a_tool_that_panics_ends_only_its_own_call() {
     let runs = Arc::new(AtomicUsize::new(0));
     let b = bench(vec![fixture::toolset(vec![panics, counted("pool.status", runs.clone())])], Vec::new(), None, allow(), Vec::new());
 
-    let panicked = block_on(b.rt.call(session("s1", "pantry", "g1"), &id("pool.reclaim"), json!({})));
-    let next = block_on(b.rt.call(session("s1", "pantry", "g1"), &id("pool.status"), json!({})));
+    let panicked = block_on(b.rt.call(session("s1", "larder", "g1"), &id("pool.reclaim"), json!({})));
+    let next = block_on(b.rt.call(session("s1", "larder", "g1"), &id("pool.status"), json!({})));
 
     assert!(matches!(&panicked, Answer::Refused(r) if r.kind == RefusalKind::Unreachable), "{panicked:?}");
     assert_eq!(next, done("ran", true));
@@ -285,7 +285,7 @@ fn the_tools_of_one_toolset_share_a_store_no_other_toolset_reaches() {
         async move { done("lease", lease) }.boxed()
     });
     let b = bench(vec![fixture::toolset(vec![lease, status]), fixture::toolset(vec![tunnels])], Vec::new(), None, allow(), Vec::new());
-    let caller = session("s1", "pantry", "g1");
+    let caller = session("s1", "larder", "g1");
 
     assert_eq!(block_on(b.rt.call(caller.clone(), &id("database"), json!({}))), done("stored", true));
     assert_eq!(block_on(b.rt.call(caller.clone(), &id("pool.status"), json!({}))), done("lease", "l1"));
@@ -323,7 +323,7 @@ fn a_tools_roster_is_every_gardens_sessions_as_they_stand_on_each_call() {
     let caller = session("s1", "builder", "g1");
 
     assert_eq!(block_on(b.rt.call(caller.clone(), &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s3<"])));
-    b.roster.put(entry("s4", "pantry", "g1", Some("s2")));
+    b.roster.put(entry("s4", "larder", "g1", Some("s2")));
     assert_eq!(block_on(b.rt.call(caller, &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s3<", "s4<s2"])));
 }
 
@@ -333,12 +333,12 @@ fn a_tools_roster_is_every_gardens_sessions_as_they_stand_on_each_call() {
 fn a_tools_mail_goes_on_with_the_caller_admission_found_and_answers_as_the_mail_owner_does() {
     let tool = fixture::tool("releaseDatabase", |cx, _| async move { cx.mail(id("s2"), "lease l1 is released".to_owned()).await }.boxed());
     let b = bench(vec![fixture::toolset(vec![tool])], Vec::new(), None, allow(), Vec::new());
-    b.admit.wears(session("s1", "pantry", "g1"));
+    b.admit.wears(session("s1", "larder", "g1"));
 
     let answer = block_on(b.rt.call(session("s1", "builder", "g1"), &id("releaseDatabase"), json!({})));
 
     assert_eq!(answer, done("handed", "on"));
-    assert_eq!(b.verbs.asked(), vec![(session("s1", "pantry", "g1"), Verb::Mail { to: id("s2"), body: "lease l1 is released".to_owned() })]);
+    assert_eq!(b.verbs.asked(), vec![(session("s1", "larder", "g1"), Verb::Mail { to: id("s2"), body: "lease l1 is released".to_owned() })]);
 }
 
 fn gated(check: &str) -> GatedCall {
@@ -385,7 +385,13 @@ fn verdict_tool() -> Arc<dyn Tool> {
 #[test]
 fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_reviewers_hand() {
     let heard = Heard::default();
-    let b = bench(vec![fixture::toolset(vec![verdict_tool()])], vec![safety_gate(heard.clone()), fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new())], Some("safety-gate"), allow(), Vec::new());
+    let b = bench(
+        vec![fixture::toolset(vec![verdict_tool()])],
+        vec![safety_gate(heard.clone()), fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new())],
+        Some("safety-gate"),
+        allow(),
+        Vec::new(),
+    );
     let checker = b.rt.checker();
     let reviewer = session("r1", "safety-reviewer", "g1");
 
@@ -404,7 +410,13 @@ fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_revi
 #[test]
 fn a_check_settled_once_is_gone_and_an_unknown_one_names_no_other_check() {
     let heard = Heard::default();
-    let b = bench(vec![fixture::toolset(vec![verdict_tool()])], vec![safety_gate(heard), fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new())], Some("safety-gate"), allow(), Vec::new());
+    let b = bench(
+        vec![fixture::toolset(vec![verdict_tool()])],
+        vec![safety_gate(heard), fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new())],
+        Some("safety-gate"),
+        allow(),
+        Vec::new(),
+    );
     let checker = b.rt.checker();
     let reviewer = session("r1", "safety-reviewer", "g1");
 

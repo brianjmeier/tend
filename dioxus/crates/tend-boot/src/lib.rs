@@ -30,7 +30,6 @@ use tend_state::Writer;
 use tend_tendies::Tendies;
 use tend_turns::{Conversations, Delivered, Delivery, When};
 
-
 pub use tend_handover::{HandoverFault as BootFault, Health, Revived, Running};
 
 /// What a session that was working when the daemon stopped is told once it is back.

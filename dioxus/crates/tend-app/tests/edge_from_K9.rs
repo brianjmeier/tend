@@ -67,7 +67,7 @@ async fn write_credential(s: &Setup, credential: &str) {
 }
 
 fn board(revision: u64) -> Snapshot {
-    Snapshot { revision, stations: json!([]) }
+    Snapshot { revision, rows: json!([]) }
 }
 
 /// D2 of `build` holding `app` as the app's credential, with a board and `host.release` served.

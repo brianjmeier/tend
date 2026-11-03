@@ -44,7 +44,7 @@ impl Drop for Home {
 pub async fn home(build: &'static str) -> Home {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("daemon.sock");
-    let (_, watching) = tokio::sync::watch::channel(Snapshot { revision: 1, stations: json!([]) });
+    let (_, watching) = tokio::sync::watch::channel(Snapshot { revision: 1, rows: json!([]) });
     let mut server = Server::new(BuildId::from_static(build), APP.to_owned(), Arc::new(NoSessions));
     server.stream(watching);
     server.handle::<host::Release>(|_: HostReleaseInput| async { Ok(Empty {}) });

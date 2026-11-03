@@ -65,7 +65,7 @@ fn each_subject_opens_its_shipped_template() {
         (Subject::Home, "home"),
         (Subject::Garden("payments".parse().unwrap()), "garden"),
         (Subject::Agent(session("s-bold-finch")), "agent"),
-        (Subject::CodeTendy("pantry".parse().unwrap()), "code-tendy"),
+        (Subject::CodeTendy("larder".parse().unwrap()), "code-tendy"),
         (Subject::Settings, "settings"),
     ];
     for (subject, id) in cases {

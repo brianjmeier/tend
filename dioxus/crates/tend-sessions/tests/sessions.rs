@@ -726,7 +726,7 @@ async fn a_live_session_wears_the_scarf_it_moves_to_in_the_roster_at_once_and_an
     assert!(matches!(nobody, Err(Refused::NoSession(_))), "{nobody:?}");
 }
 
-// traces: D11 not "KI-24: four reclamation paths and per-station sweeps after the fact"
+// traces: D11 not "KI-24: four reclamation paths and per-garden sweeps after the fact"
 #[tokio::test]
 async fn an_orphan_worktree_is_freed_by_the_one_sweep_and_a_live_sessions_is_kept() {
     let bench = Bench::new().await;

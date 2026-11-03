@@ -158,7 +158,7 @@ fn kind(refusal: &Result<impl std::fmt::Debug, Refusal>) -> Option<&RefusalKind>
 async fn every_tendy_whatever_scarf_it_wears_or_garden_it_stands_in_adds_lists_and_removes_its_monitors() {
     let d = Daemon::new().await;
     let tendies =
-        [d.session("s-builder", "builder", "home").await, d.session("s-reader", "reader", "refunds").await, d.session("s-pantry", "pantry", "upkeep").await];
+        [d.session("s-builder", "builder", "home").await, d.session("s-reader", "reader", "refunds").await, d.session("s-larder", "larder", "upkeep").await];
 
     for tendy in &tendies {
         let spec = MonitorSpec { when: When::Every(EVERY), then: wake(tendy, "look again") };

@@ -51,7 +51,7 @@ fn a_bare_link_opens_home_and_a_settings_link_opens_settings_over_it() {
 
 #[test]
 fn a_link_to_a_code_tendy_opens_it_over_home() {
-    assert_eq!(link("tend://open/code-tendy/pantry").subjects(), [Subject::Home, tendy("pantry")]);
+    assert_eq!(link("tend://open/code-tendy/larder").subjects(), [Subject::Home, tendy("larder")]);
 }
 
 #[test]

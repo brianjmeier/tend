@@ -217,7 +217,7 @@ fn the_header_shows_its_agents_face_callsign_and_the_word_resolve_gives() {
 
 #[test]
 fn a_code_tendys_log_with_nothing_logged_says_so() {
-    let words = own(Own::Log("pantry".parse().unwrap())).words();
+    let words = own(Own::Log("larder".parse().unwrap())).words();
 
     assert!(words.contains("Nothing yet"), "{words:?}");
 }

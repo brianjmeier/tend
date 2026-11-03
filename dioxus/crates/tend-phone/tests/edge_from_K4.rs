@@ -42,10 +42,10 @@ impl Drop for Home {
     }
 }
 
-async fn home_with(stations: Value) -> Home {
+async fn home_with(rows: Value) -> Home {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("daemon.sock");
-    let (board, watching) = watch::channel(Snapshot { revision: 1, stations });
+    let (board, watching) = watch::channel(Snapshot { revision: 1, rows });
     let mut server = Server::new(BuildId::from_static("build-k4"), APP.to_owned(), Arc::new(NoSessions));
     server.stream(watching);
     server.handle::<host::Release>(|_: HostReleaseInput| async { Ok(Empty {}) });

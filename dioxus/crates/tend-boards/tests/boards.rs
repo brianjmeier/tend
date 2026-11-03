@@ -111,9 +111,9 @@ impl Bench {
             secrets: Vec::new(),
             template: TemplateId::from_static("agent"),
         };
-        let pantry = Scarf { id: ScarfId::from_static("pantry"), code_only: true, template: TemplateId::from_static("code-tendy"), ..scarf.clone() };
+        let larder = Scarf { id: ScarfId::from_static("larder"), code_only: true, template: TemplateId::from_static("code-tendy"), ..scarf.clone() };
         let home = Scarf { id: ScarfId::from_static("home"), template: TemplateId::from_static("home"), ..scarf.clone() };
-        let book = Arc::new(Registry::new(Vec::new(), vec![scarf, pantry, home]).unwrap());
+        let book = Arc::new(Registry::new(Vec::new(), vec![scarf, larder, home]).unwrap());
         let templates = Arc::new(Templates::new(writer.clone()));
         let boards = Boards::new(writer, sessions.clone(), templates, book, Arc::new(Drawing { blank }));
         drop(fake);
@@ -153,13 +153,13 @@ fn kind(answer: &Answer) -> RefusalKind {
 #[tokio::test]
 async fn a_code_tendy_fills_its_buttons_whole_keeps_them_and_lets_them_go_and_its_template_keeps_the_rest() {
     let bench = Bench::new().await;
-    let t = tend_sdk::TendyId::from_static("t-pantry");
-    let pantry = ScarfId::from_static("pantry");
+    let t = tend_sdk::TendyId::from_static("t-larder");
+    let larder = ScarfId::from_static("larder");
     let drawn = |text: &str| View::Prose(Prose { markdown: text.to_owned() });
 
-    let first = bench.boards.fill_tendy(&t, &pantry, &region("buttons"), drawn("first")).await;
-    let second = bench.boards.fill_tendy(&t, &pantry, &region("buttons"), drawn("second")).await;
-    let kept = bench.boards.fill_tendy(&t, &pantry, &region("state"), drawn("mine")).await;
+    let first = bench.boards.fill_tendy(&t, &larder, &region("buttons"), drawn("first")).await;
+    let second = bench.boards.fill_tendy(&t, &larder, &region("buttons"), drawn("second")).await;
+    let kept = bench.boards.fill_tendy(&t, &larder, &region("state"), drawn("mine")).await;
     let filled = bench.boards.tendy_fills(&t);
     bench.boards.forget_tendy(&t).await;
 

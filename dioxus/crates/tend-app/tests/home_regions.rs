@@ -174,7 +174,7 @@ fn a_code_tendy_row_opens_its_board_by_its_name() {
 
     assert_eq!(row.dot, Dot::None);
     let page = render(CodeTendies, CodeTendiesProps { rows: vec![row] }, BoardPath::home());
-    assert_eq!(page.tagged("button")[0].words(), "Pantry · 3 databases");
+    assert_eq!(page.tagged("button")[0].words(), "Larder · 3 databases");
     assert!(page.tagged("button")[0].attr("onclick").is_some());
 }
 

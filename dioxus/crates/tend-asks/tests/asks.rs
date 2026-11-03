@@ -348,7 +348,7 @@ async fn only_the_raiser_withdraws_its_ask_an_agent_its_own_and_a_code_tendy_its
     let d = Daemon::new("home").await;
     let asker = d.session("s-asker").await;
     let other = d.session("s-other").await;
-    let tendy = TendyId::parse("pantry").unwrap();
+    let tendy = TendyId::parse("larder").unwrap();
     raised(&d.asks, d.ask("ask-agent", Asker::Session(asker.clone()))).await;
     raised(&d.asks, d.ask("ask-rule", Asker::Tendy(tendy.clone()))).await;
 
@@ -428,7 +428,7 @@ async fn only_a_session_closes_anothers_ask_never_a_code_tendys_ask_and_never_wi
     let d = Daemon::new("home").await;
     let asker = d.session("s-asker").await;
     let other = d.session("s-other").await;
-    let tendy = TendyId::parse("pantry").unwrap();
+    let tendy = TendyId::parse("larder").unwrap();
     raised(&d.asks, d.ask("ask-agent", Asker::Session(asker.clone()))).await;
     raised(&d.asks, d.ask("ask-rule", Asker::Tendy(tendy.clone()))).await;
     let close = async |ask: &str, why: &str, by: Hand| d.asks.close(&ask_id(ask), why.to_owned(), None, &by).await;
@@ -543,7 +543,7 @@ async fn an_ask_nobody_raised_is_unknown_naming_the_closest_open_ones() {
 #[tokio::test]
 async fn a_code_tendys_ask_is_answered_to_its_rules() {
     let mut d = Daemon::new("home").await;
-    let tendy = TendyId::parse("pantry").unwrap();
+    let tendy = TendyId::parse("larder").unwrap();
     raised(&d.asks, d.ask("ask-1", Asker::Tendy(tendy.clone()))).await;
 
     d.answer("ask-1", "Files", Hand::Person).await;
