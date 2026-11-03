@@ -1279,7 +1279,7 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
   })
 
   test("a station may fence the programs, credentials and providers its agents run on", () => {
-    expect(STATION_AGENTS_KEYS).toEqual(["programs", "credentials", "providers"])
+    expect(STATION_AGENTS_KEYS).toEqual(["programs", "credentials", "providers", "seats"])
     const fence = { programs: ["pi"], credentials: { pi: ["tag" as const] }, providers: { deny: ["openai"] } }
     expect(defineStation({ ...minimalConfig(), agents: fence }).agents).toEqual(fence)
     expect(() => defineStation({ ...minimalConfig(), agents: { programs: [] } })).toThrow(/agents.programs must list/)
@@ -1350,5 +1350,18 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
       { station: id, stationTitle: config.title, action: "archive", operation: `actions.${id}.archive`, description: "ar", access: "station", delegable: true, effect: "deletes", runsOn: "here" },
       { station: id, stationTitle: config.title, action: "file", operation: `actions.${id}.file`, description: "fi", access: "station", delegable: true, runsOn: "here" },
     ])
+  })
+})
+
+describe("a station's seats", () => {
+  const fence = { programs: ["claude-code"], credentials: { "claude-code": ["home" as const] } }
+  test("a seat with a fence and a ladder is admitted", () => {
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], seats: { lead: { fence, ladder: "workers" } } } })).not.toThrow()
+  })
+  test("a seat with a bad fence, no ladder, a stray key or seats of its own is refused by name", () => {
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], seats: { lead: { fence: { programs: [] }, ladder: "workers" } } } })).toThrow(/agents.programs/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], seats: { lead: { fence, ladder: " " } } } })).toThrow(/agents.seats.lead.ladder/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], seats: { lead: { fence, ladder: "workers", extra: 1 } as never } } })).toThrow(/extra/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], seats: { lead: { fence: { ...fence, seats: {} } as never, ladder: "workers" } } } })).toThrow(/may not hold seats/)
   })
 })

@@ -210,6 +210,7 @@ const conversationSpawnProperties = {
   },
   thinkingLevel: { type: "string" },
   account: { type: "string" },
+  seat: nonEmptyStringToolSchema,
   keepAlive: { type: "boolean" },
 } as const
 

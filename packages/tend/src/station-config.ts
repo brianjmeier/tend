@@ -104,7 +104,11 @@ export type StationAgentsFence = {
   readonly programs: readonly string[]
   readonly credentials?: Readonly<Record<string, readonly RouteCredentialKind[]>>
   readonly providers?: { readonly deny?: readonly string[] }
+  readonly seats?: Readonly<Record<string, StationSeat>>
 }
+
+/** A kind of session a station spawns: its own fence and the ladder it walks. */
+export type StationSeat = { readonly fence: Omit<StationAgentsFence, "seats">; readonly ladder: string }
 
 /** `maxInputPerMillion` is USD per 1M input tokens, the unit of a catalog
  *  row's `cost.input`. A model above it, or whose catalog row reports no

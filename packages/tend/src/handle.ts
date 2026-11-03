@@ -368,6 +368,9 @@ export type ConversationSpawnDetails = {
   /** Explicit account alias. `own` pins the program's sign-in even when
    * the policy beneath the spawn later names a managed account. */
   account?: string
+  /** A seat this station declares: the session runs under that seat's fence
+   *  and ladder from now on. Only a station's own code names one. */
+  seat?: string
   /** `true` keeps the program running while it sits settled: the daemon's
    *  idle release (`agents.release.afterIdleMinutes`) never stops it.
    *  `sessions.keepAlive` changes it later. */

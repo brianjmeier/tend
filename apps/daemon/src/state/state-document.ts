@@ -215,6 +215,7 @@ export type ConversationRunRecord = {
   configured?: ConversationConfigured
   home?: ConversationHome
   pinned?: ConversationPin
+  seat?: string
   leftFrom?: ConversationLeftFrom
   held?: ConversationHeld
   compaction?: ConversationCompactionAsk
@@ -1195,6 +1196,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "programIcon",
         "home",
         "pinned",
+        "seat",
         "leftFrom",
         "held",
         "compaction",
@@ -1285,6 +1287,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : {}),
       ...(Object.hasOwn(record, "pinned")
         ? { pinned: decodePin(record.pinned, `${where}.pinned`) }
+        : {}),
+      ...(Object.hasOwn(record, "seat")
+        ? { seat: expectString(record.seat, `${where}.seat`) }
         : {}),
       ...(Object.hasOwn(record, "leftFrom")
         ? { leftFrom: decodeLeftFrom(record.leftFrom, `${where}.leftFrom`) }

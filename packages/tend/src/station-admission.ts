@@ -398,14 +398,26 @@ export const admitStation = (config: unknown): void => {
 
 /** The `agents` keys this SDK admits: station code feature-detects the
  *  fence by this export before declaring it. */
-export const STATION_AGENTS_KEYS = ["programs", "credentials", "providers"] as const satisfies readonly (keyof StationAgentsFence)[]
+export const STATION_AGENTS_KEYS = ["programs", "credentials", "providers", "seats"] as const satisfies readonly (keyof StationAgentsFence)[]
 
 const isNamedList = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.length > 0 && value.every(entry => typeof entry === "string" && entry.trim() !== "") && new Set(value).size === value.length
 
+const expectSeats = (seats: unknown): void => {
+  if (!isNonNullObject(seats)) speakably('agents.seats must be an object keyed by seat: { name: { fence, ladder } }.')
+  for (const [name, seat] of Object.entries(seats)) {
+    if (!isNonNullObject(seat)) speakably(`agents.seats.${name} must be an object: { fence, ladder }.`)
+    refuseUnknownKeys(seat, ["fence", "ladder"], `agents.seats.${name}`)
+    if (typeof seat.ladder !== "string" || seat.ladder.trim() === "") speakably(`agents.seats.${name}.ladder must name a ladder.`)
+    if (isNonNullObject(seat.fence) && Object.hasOwn(seat.fence, "seats")) speakably(`agents.seats.${name}.fence may not hold seats of its own.`)
+    expectAgentsFence(seat.fence)
+  }
+}
+
 const expectAgentsFence = (agents: unknown): void => {
   if (!isNonNullObject(agents)) speakably('agents must be an object: { programs: ["pi"], credentials?, providers? }.')
   refuseUnknownKeys(agents, STATION_AGENTS_KEYS, "agents")
+  if (agents.seats !== undefined) expectSeats(agents.seats)
   const programs = agents.programs
   if (!isNamedList(programs)) speakably("agents.programs must list the programs this station runs, each named once.")
   const credentials = agents.credentials

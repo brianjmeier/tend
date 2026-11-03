@@ -963,6 +963,17 @@ describe("the agent-policy rung", () => {
     expect(again.document.stations[0]!.sessions[0]!.run).toMatchObject({ configured: { account: "work" } })
   })
 
+  test("a conversation's seat reopens with it, a record without one reads, and a seat that is not text is refused", () => {
+    const run = { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "claude-code", stateDir: "/state/conversations/talk", summary: { status: "idle", revision: 2, epoch: 2, pendingRequests: 0 } }
+    const seated = configuredSession("talk", { run: { ...run, seat: "lead" } as ConfiguredLaunchSessionRecord["run"] })
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([seated]), BUILD))
+    expect(restore(raw).document.stations[0]!.sessions[0]!.run).toMatchObject({ seat: "lead" })
+    const seatless = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk", { run: run as ConfiguredLaunchSessionRecord["run"] })]), BUILD))
+    expect(restore(seatless).document.stations[0]!.sessions[0]!.run).not.toHaveProperty("seat")
+    raw.stations[0].sessions[0].run.seat = 3
+    expect(() => restore(raw)).toThrow(/seat/)
+  })
+
   test("a conversation a fallback moved reopens on its home ladder, knowing where it moved from and until when", () => {
     const leftFrom = { choice: { program: "claude-code", account: "work", effort: "medium" }, window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }
     const moved = configuredSession("talk", {
