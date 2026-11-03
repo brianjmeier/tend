@@ -558,11 +558,16 @@ button{font:inherit;color:inherit}
 .icon-press.is-hover,.icon-press:hover{background:var(--color-hover);color:var(--color-ink)}
 .icon-press.on{background:var(--color-control);color:var(--color-control-ink)}
 .icon-press[aria-disabled="true"]{opacity:.4;cursor:default}
+.icon-press[aria-disabled="true"]:hover{background:transparent;color:var(--color-muted)}
+.hist{display:flex;flex:none}
+.pane-x{width:20px;height:20px;border-radius:5px;flex:none}
+.pane-x .i{width:12px;height:12px}
 .reason{font-size:12px;color:var(--color-red)}
 .link{color:var(--color-accent-text);text-decoration:underline;text-underline-offset:3px}
 .linkbtn{border:0;background:none;padding:0;color:var(--color-accent-text);text-decoration:underline;text-underline-offset:3px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
 kbd.kbd{font:11px/18px var(--font-mono);padding:0 5px;border:1px solid var(--color-line);border-bottom-width:2px;border-radius:4px;color:var(--color-muted);background:var(--color-card)}
 .tip{display:inline-block;background:var(--color-ink);color:var(--color-paper);font-size:12px;padding:4px 8px;border-radius:var(--radius-chip);box-shadow:var(--shadow-pop)}
+.tip kbd{margin-left:8px;font:11px var(--font-mono);opacity:.7}
 .chip.green{background:var(--color-green-wash);color:var(--color-green)}
 .chip.amber{background:var(--color-amber-wash);color:var(--color-amber)}
 .chip.red{background:var(--color-red-wash);color:var(--color-red)}
