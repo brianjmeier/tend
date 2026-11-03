@@ -50,7 +50,6 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 ## For Brian
 (Questions go here; the run doesn't wait on them.)
 - With Pantry out, the design system draws the plan's due-date ask as the code Tendy's ask. Its option is coded "Move the date" (`dioxus/scarves/plan/src/lib.rs:110`) and the sheet says "Change the date". Is the word only for scarves, or should that label change too?
-- `design/gardens.html` still draws what the rulings retired: Pantry's card in Home's asks and "waiting on you" in its garden, "The lead's own word" (S4), and Board in its words. Step 7 touched only its scarf lines there; the rulings and `design/system/` win. Should it be corrected too?
 - Store writes made outside a run land after a 200 ms wait, so a burst is one write. One made in the last 200 ms before the daemon dies or hands over is lost; writes inside a run are not affected. Lean: keep it. Say if you want a final landing step at handover.
 - Scarf colours: the daemon gives each scarf its place in the catalogue as its slot, so the first scarf and any past the sixth wear grey, though Home is matched by name. Thirteen scarves are compiled and there are six colours. Which scarf gets which colour?
 - A face with no edition (a code-only scarf, a session that has gone) is grey, leaf and body too. Taken without a ruling; say if you want something else.
