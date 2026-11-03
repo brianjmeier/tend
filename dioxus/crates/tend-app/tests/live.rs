@@ -403,7 +403,8 @@ async fn an_answer_says_until_when_undo_lasts_and_undo_takes_it_back() {
     .await;
     let ask = Data::fixture().asks[0].clone();
 
-    let answered = live.link.answer(&Answer { ask: ask.id.clone(), from: Asker::Session(session("s-bold-finch")), values: vec!["yes".to_owned()] }).await;
+    let answered =
+        live.link.answer(&Answer { ask: ask.id.clone(), from: Asker::Session(session("s-bold-finch")), values: vec!["yes".to_owned()], secret: false }).await;
     let undone = live.link.undo(&ask.id).await;
 
     assert_eq!(answered, Ok(until));

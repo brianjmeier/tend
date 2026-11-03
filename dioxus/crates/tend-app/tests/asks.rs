@@ -74,7 +74,7 @@ impl Answers for Daemon {
 }
 
 fn person(ask: &str, session: &str, value: &str) -> Answer {
-    Answer { ask: id(ask), from: Asker::Session(session.parse().unwrap()), values: vec![value.to_owned()] }
+    Answer { ask: id(ask), from: Asker::Session(session.parse().unwrap()), values: vec![value.to_owned()], secret: false }
 }
 
 /// A region's asks driven through `answer`/`undo` on the fake daemon.
@@ -397,4 +397,17 @@ fn a_drawn_ask_shows_the_live_ask_and_one_no_longer_held_says_it_was_answered_or
 
     let gone = AskEntry { from: Asker::Session("s-calm-otter".parse().unwrap()), ask: id("ask-99") };
     assert_eq!(render(ShowAsk, ShowAskProps { entry: gone }, BoardPath::home()).words(), "This ask was answered or withdrawn");
+}
+
+#[test]
+fn a_secret_answer_is_never_kept_and_its_row_only_says_it_was_sent() {
+    let ask = Data::fixture().asks[0].clone();
+    let mut asking = Asking { known: vec![ask.clone()], ..Asking::default() };
+
+    asking.apply(Change::Answering(Answer { ask: ask.id.clone(), from: ask.from.clone(), values: vec!["hunter2".to_owned()], secret: true }));
+
+    let (_, kept) = asking.chosen.get(&ask.id).unwrap();
+    assert!(kept.is_empty(), "the secret stayed in the app: {kept:?}");
+    assert_eq!(tend_app::catalog::asks_region::answered_line(kept), "Sent");
+    assert_eq!(tend_app::catalog::asks_region::answered_line(&["Nightly".to_owned()]), "You chose Nightly");
 }

@@ -437,7 +437,7 @@ fn fixture_ask(ask: &str) -> Ask {
 }
 
 fn answer_to(ask: &Ask) -> ask::Answer {
-    ask::Answer { ask: ask.id.clone(), from: ask.from.clone(), values: vec![ask.questions[0].options[0].label.clone()] }
+    ask::Answer { ask: ask.id.clone(), from: ask.from.clone(), values: vec![ask.questions[0].options[0].label.clone()], secret: false }
 }
 
 fn read(asks: Vec<Ask>) -> Asking {

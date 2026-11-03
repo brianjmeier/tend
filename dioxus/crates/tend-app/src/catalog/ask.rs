@@ -96,6 +96,8 @@ pub struct Answer {
     pub ask: AskId,
     pub from: Asker,
     pub values: Vec<String>,
+    /// The values are a secret: they go to the daemon and no further.
+    pub secret: bool,
 }
 
 /// The daemon's ask calls.
@@ -125,7 +127,8 @@ pub struct Asking {
     pub stale: Option<String>,
     pub answering: BTreeSet<AskId>,
     pub undo_until: BTreeMap<AskId, At>,
-    /// What the person chose, kept for the row that offers Undo: the question and the words.
+    /// What the person chose, kept for the row that offers Undo: the question and the words, none
+    /// for a secret.
     pub chosen: BTreeMap<AskId, (String, Vec<String>)>,
     pub refused: BTreeMap<AskId, String>,
 }
@@ -143,7 +146,8 @@ impl Asking {
                 self.refused.remove(&answer.ask);
                 if let Some(asked) = self.known.iter().find(|ask| ask.id == answer.ask) {
                     let question = asked.questions.first().map(|question| question.question.clone()).unwrap_or_default();
-                    self.chosen.insert(answer.ask.clone(), (question, answer.values));
+                    let words = if answer.secret { Vec::new() } else { answer.values };
+                    self.chosen.insert(answer.ask.clone(), (question, words));
                 }
                 self.answering.insert(answer.ask);
             }
@@ -336,7 +340,8 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
     let mut secret = use_signal(String::new);
     let gone = ask.gone;
     let (id, from) = (ask.ask.clone(), ask.from.clone());
-    let send = move |values: Vec<String>| on_answer.call(Answer { ask: id.clone(), from: from.clone(), values });
+    let is_secret = ask.field == Field::Secret;
+    let send = move |values: Vec<String>| on_answer.call(Answer { ask: id.clone(), from: from.clone(), values, secret: is_secret });
     let ready: Option<Vec<String>> = picked.read().iter().cloned().collect();
     let one_press = ask.questions.len() == 1;
     let opens = board_of(&ask.from);
@@ -441,7 +446,7 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
 #[component]
 pub fn CodeAskCard(ask: AskView, on_answer: EventHandler<Answer>) -> Element {
     let (id, from) = (ask.ask.clone(), ask.from.clone());
-    let send = move |label: String| on_answer.call(Answer { ask: id.clone(), from: from.clone(), values: vec![label] });
+    let send = move |label: String| on_answer.call(Answer { ask: id.clone(), from: from.clone(), values: vec![label], secret: false });
     rsx! {
         article { "data-ask": "{ask.ask}", "data-gone": ask.gone, "data-ask-shape": "code",
             div { "data-asker": "",

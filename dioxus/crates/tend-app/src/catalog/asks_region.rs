@@ -18,6 +18,12 @@ pub fn in_scope(asker: Option<&Asker>, asking: &Asking) -> Vec<tend_view::Ask> {
     asking.open().into_iter().filter(|ask| asker.is_none_or(|asker| *asker == ask.from)).cloned().collect()
 }
 
+/// What the Undo row says of an answer: what was chosen, or that it was sent for a secret, whose
+/// words the region never keeps.
+pub fn answered_line(words: &[String]) -> String {
+    if words.is_empty() { "Sent".to_owned() } else { format!("You chose {}", words.join(", ")) }
+}
+
 /// The asks region `fill` resolved to `asker`, every asker's when none.
 #[component]
 pub fn ShowAsks(#[props(!optional)] asker: Option<Asker>) -> Element {
@@ -71,7 +77,7 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
         .iter()
         .map(|id| {
             let (question, values) = asking.read().chosen.get(id).cloned().unwrap_or_default();
-            (id.clone(), question, values.join(", "))
+            (id.clone(), question, answered_line(&values))
         })
         .collect();
     rsx! {
@@ -118,7 +124,7 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
                             "Undo"
                         }
                     }
-                    span { "data-st": "ok", "You chose {words}" }
+                    span { "data-st": "ok", "{words}" }
                 }
             }
         }
