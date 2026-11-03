@@ -19,7 +19,7 @@ use tend_sdk::{Hand, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{Key, Writer};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{logs, sessions as wire};
-use tend_wire::next::{self as next, GardenId, LinkState, MachineFault, MachineReason, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
+use tend_wire::next::{self as next, Garden, GardenId, LinkState, MachineFault, MachineReason, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
 use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
 
@@ -92,9 +92,15 @@ struct LastRead {
 }
 
 const LAST_READ: &str = "machines/last-read";
+const LAST_GARDENS: &str = "machines/last-gardens";
 
 fn last_read_key(machine: &MachineId) -> Option<Key> {
     Key::parse(&format!("{LAST_READ}/{machine}")).ok()
+}
+
+/// The machine a key in one of the kept folders is about.
+fn machine_of(key: &Key) -> Option<MachineId> {
+    key.as_str().rsplit('/').next().and_then(|name| MachineId::parse(name).ok())
 }
 
 fn entry_on(machine: &MachineId, Listed { id, callsign, scarf, garden, worktree, state, parent }: Listed) -> RosterEntry {
@@ -112,6 +118,9 @@ pub(crate) struct Joined {
     shown: Mutex<BTreeMap<MachineId, Vec<FarRow>>>,
     /// When each linked machine last answered.
     seen: Mutex<BTreeMap<MachineId, At>>,
+    /// The gardens that live on each linked machine, as it last listed them; its standing ones are
+    /// its own and not among them.
+    gardens: Mutex<BTreeMap<MachineId, Vec<Garden>>>,
     /// The sessions a linked machine listed once and lists no longer: ended there.
     /// shortcut: kept until the daemon stops, until D11 answers `ended` for a linked machine's sessions.
     ended: Mutex<Roster>,
@@ -125,7 +134,7 @@ impl Joined {
         let (mut far, mut shown, mut seen) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         let doc = state.watch().borrow().clone();
         for key in doc.keys(LAST_READ) {
-            let Some(machine) = key.as_str().rsplit('/').next().and_then(|name| MachineId::parse(name).ok()) else { continue };
+            let Some(machine) = machine_of(key) else { continue };
             let Ok(Some(last)) = doc.get::<LastRead>(key) else {
                 tracing::warn!(%machine, "what a machine last answered does not read; it shows again once it answers");
                 continue;
@@ -134,6 +143,12 @@ impl Joined {
             far.insert(machine.clone(), Roster { entries });
             shown.insert(machine.clone(), last.rows.clone());
             seen.insert(machine, last.seen);
+        }
+        let mut gardens = BTreeMap::new();
+        for key in doc.keys(LAST_GARDENS) {
+            if let (Some(machine), Ok(Some(kept))) = (machine_of(key), doc.get::<Vec<Garden>>(key)) {
+                gardens.insert(machine, (*kept).clone());
+            }
         }
         let rows: Vec<FarRow> = shown.values().flatten().cloned().collect();
         let joined = watch::Sender::new(here.watch().borrow().clone());
@@ -145,9 +160,40 @@ impl Joined {
             far: Mutex::new(far),
             shown: Mutex::new(shown),
             seen: Mutex::new(seen),
+            gardens: Mutex::new(gardens),
             ended: Mutex::default(),
             board: watch::Sender::new(rows),
             joined,
+        }
+    }
+
+    /// Every garden that lives on a linked machine, each naming it.
+    pub(crate) fn far_gardens(&self) -> Vec<Garden> {
+        let held = lock(&self.gardens);
+        held.iter().flat_map(|(machine, gardens)| gardens.iter().cloned().map(move |garden| Garden { machine: machine.to_string(), ..garden })).collect()
+    }
+
+    /// The machine `g` lives on and the link to it, when it lives on a linked machine.
+    pub(crate) fn garden_host(&self, g: &GardenId) -> Option<(MachineId, Arc<Link>)> {
+        let machine = lock(&self.gardens).iter().find(|(_, gardens)| gardens.iter().any(|garden| garden.id == *g)).map(|(machine, _)| machine.clone())?;
+        let link = self.links.borrow().get(&machine).cloned()?;
+        Some((machine, link))
+    }
+
+    /// Reads the gardens that live on `machine`, keeping them; a machine that cannot answer keeps those
+    /// it listed last.
+    pub(crate) async fn read_gardens(&self, machine: &MachineId, link: &Link) {
+        let read = link.request(&Hand::Tend, Request { procedure: next::GardensList::NAME.to_owned(), input: serde_json::json!({}) }).await;
+        let listed = match read.map(serde_json::from_value::<Vec<Garden>>) {
+            Ok(Ok(listed)) => listed,
+            Ok(Err(error)) => return tracing::warn!(%machine, %error, "a machine listed its gardens in words this one cannot read"),
+            Err(fault) => return tracing::warn!(%machine, %fault, "a machine's gardens could not be read"),
+        };
+        let lives: Vec<Garden> = listed.into_iter().filter(|garden| garden.id != next::HOME && garden.id != next::ERRANDS).collect();
+        lock(&self.gardens).insert(machine.clone(), lives.clone());
+        let Ok(key) = Key::parse(&format!("{LAST_GARDENS}/{machine}")) else { return };
+        if !matches!(self.state.try_commit(|doc| doc.put(key, lives)).await, Ok(Ok(()))) {
+            tracing::warn!(%machine, "the gardens a machine last listed were not kept");
         }
     }
 
@@ -170,9 +216,10 @@ impl Joined {
         lock(&self.far).retain(|machine, _| now.contains_key(machine));
         lock(&self.shown).retain(|machine, _| now.contains_key(machine));
         lock(&self.seen).retain(|machine, _| now.contains_key(machine));
+        lock(&self.gardens).retain(|machine, _| now.contains_key(machine));
         let doc = self.state.watch().borrow().clone();
-        let gone: Vec<Key> =
-            doc.keys(LAST_READ).filter(|key| !key.as_str().rsplit('/').next().is_some_and(|name| now.keys().any(|m| m.as_str() == name))).cloned().collect();
+        let kept = doc.keys(LAST_READ).chain(doc.keys(LAST_GARDENS));
+        let gone: Vec<Key> = kept.filter(|key| !machine_of(key).is_some_and(|machine| now.contains_key(&machine))).cloned().collect();
         if gone.is_empty() {
             return;
         }
@@ -268,6 +315,7 @@ impl Joined {
         lock(&self.ended).entries.extend(before.into_iter().filter(|was| !entries.iter().any(|is| is.id == was.id)));
         self.publish();
         self.keep(machine, LastRead { listed, rows, seen }).await;
+        self.read_gardens(machine, link).await;
         true
     }
 

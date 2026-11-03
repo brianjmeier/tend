@@ -23,6 +23,10 @@ pub struct Garden {
     /// Said to be done and waiting for the person: "Confirm and close" or "Keep it open".
     pub end_met: Option<EndMet>,
     pub scarves: Vec<ScarfId>,
+    /// The machine it lives on, chosen when it is made and never moved. Not kept in its record: Home
+    /// says so when it lists it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub machine: String,
 }
 
 impl Garden {
@@ -60,6 +64,14 @@ pub struct GardenSuggestion {
     pub why: String,
     pub by: Hand,
     pub at: At,
+}
+
+/// A garden the person makes on the machine it will live on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewGardenOn {
+    pub machine: String,
+    pub new: NewGarden,
 }
 
 /// The garden a verb or read is about.

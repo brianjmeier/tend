@@ -310,6 +310,61 @@ async fn a_devbox_session_home_last_read_still_shows_after_home_restarts_with_th
     assert!(refused.contains("devbox"), "the refusal does not name the machine: {refused}");
 }
 
+fn refunds() -> NewGarden {
+    NewGarden {
+        name: "Refunds".to_owned(),
+        goal: "Refunds go out".to_owned(),
+        end_condition: None,
+        scarves: vec![ScarfId::from_static("builder"), ScarfId::from_static("reviewer")],
+        roles: BTreeMap::new(),
+    }
+}
+
+// traces: D20 keep "A garden lives on one machine, chosen when it is made"
+#[tokio::test]
+async fn a_garden_made_on_the_devbox_lives_there_home_shows_it_and_what_it_starts_runs_there_alone() {
+    let h = home().await;
+    let garden = GardenId::from_static("refunds");
+    h.person.call::<tend_wire::next::GardensCreateOn>(&tend_wire::next::NewGardenOn { machine: "devbox".to_owned(), new: refunds() }).await.unwrap();
+    let spawn_at = |machine: &str, scarf: &str| {
+        let mut on: tend_wire::r#gen::types::SessionsSpawnInput = serde_json::from_value(spawn("far")).unwrap();
+        on.station_id = scarf.to_owned();
+        SpawnOn { machine: machine.to_owned(), garden: garden.clone(), spawn: on }
+    };
+
+    let listed = h.person.call::<tend_wire::next::GardensList>(&NoInput {}).await.unwrap();
+    let there = h.reached.link.request(&Hand::Tend, ask("gardens.list", json!({}))).await.unwrap();
+    let on_home = h.person.call::<SessionsSpawnOn>(&spawn_at("home", "builder")).await;
+    let unpicked = h.person.call::<SessionsSpawnOn>(&spawn_at("devbox", "scout")).await;
+    let started = h.person.call::<SessionsSpawnOn>(&spawn_at("devbox", "builder")).await.unwrap();
+    let moved_off = h.reached.link.request(&Hand::Person, ask("sessions.move", json!({ "id": started.id, "stationId": "scout" }))).await;
+    let moved = h.reached.link.request(&Hand::Person, ask("sessions.move", json!({ "id": started.id, "stationId": "reviewer" }))).await;
+
+    let shown = listed.iter().find(|shown| shown.id == garden).expect("Home does not show the devbox's garden");
+    assert_eq!(shown.machine, "devbox");
+    assert!(listed.iter().any(|shown| shown.id == tend_wire::next::HOME && shown.machine == "home"), "{listed:?}");
+    assert!(there.as_array().unwrap().iter().any(|kept| kept["id"] == "refunds"), "the devbox keeps no record of it: {there}");
+    assert!(on_home.is_err_and(|error| error.to_string().contains("lives on devbox")), "it started on another machine");
+    assert!(unpicked.is_err_and(|error| error.to_string().contains("does not pick")), "the devbox did not check what it picks");
+    assert!(moved_off.is_err(), "the devbox moved a session to a scarf its garden does not pick");
+    assert!(moved.is_ok(), "{moved:?}");
+}
+
+// traces: D20 keep "A garden lives on one machine, chosen when it is made"
+#[tokio::test]
+async fn ending_a_garden_on_the_devbox_from_home_ends_it_there_and_home_stops_showing_it() {
+    let h = home().await;
+    let garden = GardenId::from_static("refunds");
+    h.person.call::<tend_wire::next::GardensCreateOn>(&tend_wire::next::NewGardenOn { machine: "devbox".to_owned(), new: refunds() }).await.unwrap();
+
+    h.person.call::<tend_wire::next::GardensEnd>(&tend_wire::next::GardenEnding { garden: garden.clone(), why: "done".to_owned() }).await.unwrap();
+
+    let listed = h.person.call::<tend_wire::next::GardensList>(&NoInput {}).await.unwrap();
+    let there = h.reached.link.request(&Hand::Tend, ask("gardens.list", json!({}))).await.unwrap();
+    assert!(listed.iter().all(|shown| shown.id != garden), "Home still shows it");
+    assert!(there.as_array().unwrap().iter().all(|kept| kept["id"] != "refunds"), "the devbox still keeps it: {there}");
+}
+
 // traces: D16 test "The person's spawn naming a linked machine starts there"
 #[tokio::test]
 async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {

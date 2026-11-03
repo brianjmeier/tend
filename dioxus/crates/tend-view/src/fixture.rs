@@ -82,6 +82,7 @@ impl Data {
                     end_condition: Some("Every refund step ships".to_owned()),
                     end_met: None,
                     scarves: vec![parsed("spec-writer"), parsed("builder"), parsed("checker")],
+                    machine: String::new(),
                 },
                 Garden {
                     id: parsed("onboarding"),
@@ -94,6 +95,7 @@ impl Data {
                         at: at("2026-01-05T06:10:00Z"),
                     }),
                     scarves: vec![parsed("builder")],
+                    machine: String::new(),
                 },
                 Garden {
                     id: tend_wire::next::ERRANDS,
@@ -102,6 +104,7 @@ impl Data {
                     end_condition: None,
                     end_met: None,
                     scarves: vec![parsed("builder")],
+                    machine: String::new(),
                 },
             ],
             suggestions: vec![GardenSuggestion {

@@ -15,18 +15,20 @@ use serde_json::Value;
 use tend_asks::{Asks, OPEN};
 use tend_boards::Boards;
 use tend_files::Desk;
+use tend_gardens::Gardens;
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{COLLECT, DELIVER, Mail};
 use tend_models::Models;
-use tend_sdk::SessionLookup;
+use tend_sdk::{SessionLookup, SessionRef};
 use tend_serve::Snapshot;
+use tend_settings::Settings;
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState,
-    TendiesList, TendiesStart, UndoOf,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, Hand, Refusal, RefusalKind,
+    ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SettingsWrite, TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -49,6 +51,10 @@ pub(crate) struct Forwarded {
     pub(crate) asks: Arc<Asks>,
     /// D24, which starts the code Tendies another machine's person starts here.
     pub(crate) tendies: Arc<Tendies>,
+    /// D20: the gardens that live here, which only this machine keeps and checks.
+    pub(crate) gardens: Result<Arc<Gardens>, Refusal>,
+    /// D31, what each garden here chose.
+    pub(crate) settings: Arc<Settings>,
     /// D30's log groups here, which another machine's scarf reads.
     pub(crate) logs: tend_diagnostics::Diagnostics,
     /// This machine, as those groups name it.
@@ -62,6 +68,7 @@ impl Served for Forwarded {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
         let (logs, machine) = (self.logs.clone(), self.machine.clone());
         let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
+        let (gardens, settings) = (self.gardens.clone(), self.settings.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -76,9 +83,42 @@ impl Served for Forwarded {
                     serde_json::to_value(tendies.list()).map_err(|error| format!("{} answered what it cannot write: {error}", TendiesList::NAME))
                 }
                 logs::Groups::NAME => run::<logs::Groups, _>(r.input, |_| async move { Ok(crate::log_groups(&machine, logs.groups())) }).await,
-                TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input, &by).await) }).await,
+                TendiesStart::NAME => {
+                    run::<TendiesStart, _>(r.input, |input| async move {
+                        gardens?.holds(&input.garden, &input.scarf)?;
+                        Ok(crate::reads::start_tendy(&tendies, input, &by).await)
+                    })
+                    .await
+                }
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
-                SessionsSpawnOn::NAME => run::<SessionsSpawnOn, _>(r.input, |on| async move { s.spawn_in(on.garden, on.spawn).await }).await,
+                SessionsSpawnOn::NAME => {
+                    run::<SessionsSpawnOn, _>(r.input, |on| async move {
+                        let scarf = ScarfId::parse(&on.spawn.station_id).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
+                        gardens?.holds(&on.garden, &scarf)?;
+                        s.spawn_in(on.garden, on.spawn).await
+                    })
+                    .await
+                }
+                GardensList::NAME => run::<GardensList, _>(r.input, |_| async move { Ok(gardens?.list()) }).await,
+                GardensCreate::NAME => run::<GardensCreate, _>(r.input, |new| async move { crate::reads::done(gardens?.create(new).await) }).await,
+                GardensKeepOpen::NAME => run::<GardensKeepOpen, _>(r.input, |of| async move { crate::reads::done(gardens?.keep_open(&of.garden).await) }).await,
+                GardensEnd::NAME => {
+                    run::<GardensEnd, _>(r.input, |ending| async move { crate::end_garden(&*gardens?, &tendies, &boards, &settings, ending).await }).await
+                }
+                GardensSettings::NAME => {
+                    run::<GardensSettings, _>(r.input, |of| async move {
+                        gardens?.picks(&of.garden)?;
+                        Ok(settings.own(&of.garden))
+                    })
+                    .await
+                }
+                SettingsWrite::NAME => {
+                    run::<SettingsWrite, _>(r.input, |input| async move {
+                        gardens?.picks(&input.garden)?;
+                        crate::reads::done(settings.write(tend_settings::Scope::Garden(input.garden.clone()), &input.id, &input.path, input.value).await)
+                    })
+                    .await
+                }
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { crate::asks::prompt(&s, &asks, input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
                 wire::Transcript::NAME => run::<wire::Transcript, _>(r.input, |input| async move { s.transcript(&input).await }).await,
@@ -89,7 +129,15 @@ impl Served for Forwarded {
                 SessionsState::NAME => run::<SessionsState, _>(r.input, |input| async move { crate::reads::state(&here, &input.session) }).await,
                 wire::FilesList::NAME => run::<wire::FilesList, _>(r.input, |input| async move { crate::reads::tree(&desk, &here, input).await }).await,
                 wire::FilesRead::NAME => run::<wire::FilesRead, _>(r.input, |input| async move { crate::reads::read(&desk, &here, input).await }).await,
-                wire::Move::NAME => run::<wire::Move, _>(r.input, |input| async move { s.move_to(input).await }).await,
+                wire::Move::NAME => {
+                    run::<wire::Move, _>(r.input, |input| async move {
+                        if let (Some(session), Ok(scarf)) = (here.find(&SessionRef::new(input.id.as_str())), ScarfId::parse(&input.station_id)) {
+                            gardens?.holds(&session.garden, &scarf)?;
+                        }
+                        s.move_to(input).await
+                    })
+                    .await
+                }
                 wire::Await::NAME => run::<wire::Await, _>(r.input, |input| async move { s.awaited(input).await }).await,
                 wire::Show::NAME => run::<wire::Show, _>(r.input, |input| async move { crate::shown(&here, &input.id) }).await,
                 SessionsHoldings::NAME => run::<SessionsHoldings, _>(r.input, |input| async move { crate::holdings(&here, &input.session) }).await,

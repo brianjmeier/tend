@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     ActionId, Answer, Answered, Answering, Ask, AskId, CheckId, CodeTendy, Done, Garden, GardenEnding, GardenOf, GardenSuggestion, Hand, Landing, Letter,
-    LinkState, NewGarden, PageBody, PageId, RefusalRecord, RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread, ThreadId,
-    View, WorkState,
+    LinkState, NewGarden, NewGardenOn, PageBody, PageId, RefusalRecord, RegionId, ScarfId, ScarfInfo, SessionId, Setting, Subject, Template, TendyId, Thread,
+    ThreadId, View, WorkState,
 };
 use crate::Procedure;
 use crate::r#gen::types::{NoInput, SavedCode, SessionsSpawnInput, SpawnAnswer};
@@ -353,6 +353,10 @@ procedure!(
 procedure!(
     /// `gardens.create`: the person's New garden; no session or Tendy reaches it (D20).
     GardensCreate, "gardens.create", NewGarden, Done
+);
+procedure!(
+    /// `gardens.createOn`: the person's New garden on the machine it will live on: that machine keeps it.
+    GardensCreateOn, "gardens.createOn", NewGardenOn, Done
 );
 procedure!(
     /// `gardens.end`: the person closes or deletes a garden, ending every session in it (D20).

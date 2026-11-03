@@ -144,13 +144,16 @@ fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Refusal> {
 
 fn made(id: GardenId, g: NewGarden) -> Kept {
     Kept {
-        garden: Garden { id, name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: None, scarves: g.scarves },
+        garden: Garden { id, name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: None, scarves: g.scarves, machine: String::new() },
         roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
     }
 }
 
 fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept {
-    Kept { garden: Garden { id, name: name.to_owned(), goal: goal.to_owned(), end_condition: None, end_met: None, scarves }, roles: BTreeMap::new() }
+    Kept {
+        garden: Garden { id, name: name.to_owned(), goal: goal.to_owned(), end_condition: None, end_met: None, scarves, machine: String::new() },
+        roles: BTreeMap::new(),
+    }
 }
 
 pub struct Gardens {

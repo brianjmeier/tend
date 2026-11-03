@@ -394,6 +394,8 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         mail: composed.mail.clone(),
         asks: composed.asks.clone(),
         tendies: composed.tendies.clone(),
+        gardens: composed.gardens.clone(),
+        settings: composed.settings.clone(),
         logs: composed.diagnostics.clone(),
         machine: composed.here.clone(),
     };
@@ -926,6 +928,9 @@ fn server(app: &str, served: &Served) -> Server {
         configured
     });
     served.handle::<next::SettingsWrite, _, _>(&mut server, |c, input| async move {
+        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+            return lookup::forward::<next::SettingsWrite>(&link, &Hand::Person, machine.as_str(), input).await;
+        }
         let in_home = input.garden == tend_gardens::HOME;
         let at = if in_home { Scope::Home } else { Scope::Garden(input.garden.clone()) };
         gardens_of(&c)?.picks(&input.garden)?;
@@ -936,6 +941,9 @@ fn server(app: &str, served: &Served) -> Server {
         written
     });
     served.handle::<next::GardensSettings, _, _>(&mut server, |c, input| async move {
+        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+            return lookup::forward::<next::GardensSettings>(&link, &Hand::Person, machine.as_str(), input).await;
+        }
         gardens_of(&c)?.picks(&input.garden)?;
         Ok(c.settings.own(&input.garden))
     });
@@ -997,18 +1005,39 @@ fn server(app: &str, served: &Served) -> Server {
         |c, input| async move { reads::landed(&c.records, &c.models, &input.session) },
     );
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
-    served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.list()) });
+    served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move {
+        let here = gardens_of(&c)?.list().into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
+        Ok(here.chain(c.joined.far_gardens()).collect())
+    });
+    served.handle::<next::GardensCreateOn, _, _>(&mut server, |c, input| async move {
+        if input.machine == c.here.as_str() {
+            return reads::done(gardens_of(&c)?.create(input.new).await);
+        }
+        let link = MachineId::parse(&input.machine).ok().and_then(|machine| c.links.borrow().get(&machine).cloned().map(|link| (machine, link)));
+        let Some((machine, link)) = link else {
+            return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("this machine links to no machine {}", input.machine) });
+        };
+        let made = lookup::forward::<next::GardensCreate>(&link, &Hand::Person, machine.as_str(), input.new).await?;
+        c.joined.read_gardens(&machine, &link).await;
+        Ok(made)
+    });
     served.handle::<next::GardensCreate, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.create(input).await) });
     served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
-        let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
-        let ended = reads::done(gardens_of(&c)?.end(&input.garden, why).await)?;
-        for tendy in c.tendies.end_garden(&input.garden).await {
-            c.boards.forget_tendy(&tendy).await;
+        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+            let ended = lookup::forward::<next::GardensEnd>(&link, &Hand::Person, machine.as_str(), input).await?;
+            c.joined.read_gardens(&machine, &link).await;
+            return Ok(ended);
         }
-        c.settings.forget(&input.garden).await?;
-        Ok(ended)
+        end_garden(gardens_of(&c)?, &c.tendies, &c.boards, &c.settings, input).await
     });
-    served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.keep_open(&input.garden).await) });
+    served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move {
+        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+            let kept = lookup::forward::<next::GardensKeepOpen>(&link, &Hand::Person, machine.as_str(), input).await?;
+            c.joined.read_gardens(&machine, &link).await;
+            return Ok(kept);
+        }
+        reads::done(gardens_of(&c)?.keep_open(&input.garden).await)
+    });
     served.handle::<next::GardensSuggestions, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.suggestions()) });
     served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.accept(&input.garden).await) });
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
@@ -1019,7 +1048,10 @@ fn server(app: &str, served: &Served) -> Server {
     });
     served.handle::<next::HomeTendyOf, _, _>(&mut server, |c, _| async move { Ok(c.sessions.home_tendy()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
-        gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
+        lives_on(&c, &input.garden, &input.machine)?;
+        if input.machine == c.here.as_str() || c.joined.garden_host(&input.garden).is_none() {
+            gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
+        }
         Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input, Hand::Person).await)
     });
     served.handle::<next::RunsList, _, _>(&mut server, |c, _| async move { Ok(runs::list(&c.tools.runtime)) });
@@ -1108,6 +1140,34 @@ fn server(app: &str, served: &Served) -> Server {
     server
 }
 
+/// Ends `input`'s garden here: its sessions, its code Tendies and what it chose.
+pub(crate) async fn end_garden(gardens: &Gardens, tendies: &Tendies, boards: &Boards, settings: &Settings, input: next::GardenEnding) -> Result<Done, Refusal> {
+    let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
+    let ended = reads::done(gardens.end(&input.garden, why).await)?;
+    for tendy in tendies.end_garden(&input.garden).await {
+        boards.forget_tendy(&tendy).await;
+    }
+    settings.forget(&input.garden).await?;
+    Ok(ended)
+}
+
+/// Refuses a start on `machine` in a garden that lives on another: everything in a garden runs where it
+/// lives. Home and the Errands garden stand on every machine.
+fn lives_on(c: &Composed, g: &next::GardenId, machine: &str) -> Result<(), Refusal> {
+    if *g == next::HOME || *g == next::ERRANDS {
+        return Ok(());
+    }
+    let lives = match c.joined.garden_host(g) {
+        Some((host, _)) => host,
+        None if gardens_of(c)?.picks(g).is_ok() => c.here.clone(),
+        None => return Ok(()),
+    };
+    if lives.as_str() == machine {
+        return Ok(());
+    }
+    Err(Refusal { kind: RefusalKind::Invalid, why: format!("{g} lives on {lives}: what it starts runs there, not on {machine}") })
+}
+
 /// D20, or why the standing gardens could not be written.
 fn gardens_of(c: &Composed) -> Result<&Arc<Gardens>, Refusal> {
     c.gardens.as_ref().map_err(Clone::clone)
@@ -1148,6 +1208,9 @@ async fn hold_line((mut roster, said): (watch::Receiver<Arc<Roster>>, Option<usi
 /// session runs, so this is asked here. A session or scarf nobody has is `move_to`'s to refuse.
 fn wears_what_its_garden_picks(c: &Composed, input: &tend_wire::r#gen::types::SessionsMoveInput) -> Result<(), Refusal> {
     let (Some(session), Ok(scarf)) = (c.joined.find(&SessionRef::new(input.id.as_str())), ScarfId::parse(&input.station_id)) else { return Ok(()) };
+    if session.host != c.here {
+        return Ok(());
+    }
     gardens_of(c)?.holds(&session.garden, &scarf)
 }
 
@@ -1155,9 +1218,13 @@ fn wears_what_its_garden_picks(c: &Composed, input: &tend_wire::r#gen::types::Se
 /// one links to.
 async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusal> {
     let scarf = ScarfId::parse(&on.spawn.station_id).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
-    gardens_of(c)?.holds(&on.garden, &scarf)?;
+    lives_on(c, &on.garden, &on.machine)?;
     if on.machine == c.here.as_str() {
+        gardens_of(c)?.holds(&on.garden, &scarf)?;
         return c.sessions.spawn_in(on.garden, on.spawn).await;
+    }
+    if c.joined.garden_host(&on.garden).is_none() {
+        gardens_of(c)?.holds(&on.garden, &scarf)?;
     }
     let links = c.links.borrow().clone();
     let link = MachineId::parse(&on.machine).ok().and_then(|m| links.get(&m).cloned());
@@ -1166,7 +1233,6 @@ async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusa
         let closest = next::closest(&on.machine, known);
         return Err(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("this machine links to no machine {}", on.machine) });
     };
-    // shortcut: a garden lives on the machine that made it, so a session on a far machine only carries the id: a hand-off there is refused and it reads that machine's Home, until gardens span machines.
     let machine = on.machine.clone();
     lookup::forward::<next::SessionsSpawnOn>(&link, &Hand::Person, &machine, on).await
 }
@@ -2135,6 +2201,9 @@ mod tests {
 
     impl tend_link::Served for Lister {
         fn call(&self, _by: Hand, r: tend_link::Request) -> tend_link::BoxFuture<'static, Result<serde_json::Value, String>> {
+            if r.procedure == next::GardensList::NAME {
+                return futures::future::ready(Ok(serde_json::json!([]))).boxed();
+            }
             assert_eq!(r.procedure, lookup::ROSTER);
             let mut failing = self.failing.lock().unwrap();
             if *failing > 0 {
