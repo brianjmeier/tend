@@ -433,7 +433,10 @@ fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_steer_and_sto
     }
     let shown = |session: &str| {
         let app = App::new();
-        let mut dom = VirtualDom::new_with_props(Composer, ComposerProps { session: SessionId::parse(session).unwrap(), to: "Message them".to_owned() });
+        let mut dom = VirtualDom::new_with_props(
+            Composer,
+            ComposerProps { said: Vec::new(), session: SessionId::parse(session).unwrap(), to: "Message them".to_owned() },
+        );
         let data = dom.in_scope(ScopeId::ROOT, || Signal::new(tend_view::Data::fixture()));
         dom.provide_root_context(data);
         dom.provide_root_context(app.ports.clone());

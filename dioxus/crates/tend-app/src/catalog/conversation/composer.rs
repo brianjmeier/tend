@@ -16,6 +16,9 @@ use tend_view::{BoardPath, Data, ScarfInfo, Subject, resolve};
 use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
+use super::drafting::{
+    Browsing, Mention, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, stash_restore, stash_toggle,
+};
 use crate::catalog::garden_card::Glyph;
 use crate::catalog::header::HAND;
 use crate::catalog::terminal::TakenOver;
@@ -98,6 +101,25 @@ impl Drafts {
             "" => self.files.remove(&path).await,
             words => self.files.write_atomic(&path, Bytes::from(words.to_owned())).await,
         }
+    }
+
+    /// The words the person set aside for `session`, oldest first; none kept reads as empty.
+    pub async fn stash(&self, session: &SessionId) -> io::Result<Vec<String>> {
+        match self.files.read(&self.stash_path(session)).await {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(io::Error::other),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Keeps the words set aside for `session`.
+    pub async fn keep_stash(&self, session: &SessionId, stash: &[String]) -> io::Result<()> {
+        let bytes = serde_json::to_vec(stash).map_err(io::Error::other)?;
+        self.files.write_atomic(&self.stash_path(session), Bytes::from(bytes)).await
+    }
+
+    fn stash_path(&self, session: &SessionId) -> PathBuf {
+        self.folder.join(format!("{session}.stash.json"))
     }
 
     fn path(&self, of: &DraftOf) -> PathBuf {
@@ -276,13 +298,84 @@ fn running(data: &Data, session: &SessionId) -> bool {
     data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
 }
 
+/// Reports the caret, and takes an arrow at the very start or end of the words as a walk through
+/// what was said, while no menu is open. Answers a caret sent back by placing it.
+const CARET_JS: &str = r#"
+const of = await dioxus.recv();
+let box = null;
+for (let tries = 0; !box && tries < 200; tries += 1) {
+  box = document.querySelector(`[data-composer-of="${of}"] textarea`);
+  if (!box) await new Promise(next => setTimeout(next, 16));
+}
+if (!box) return;
+const report = () => dioxus.send({ caret: box.selectionStart });
+for (const event of ['input', 'keyup', 'click', 'select']) box.addEventListener(event, report);
+box.addEventListener('keydown', event => {
+  if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || box.dataset.menu === 'open') return;
+  const collapsed = box.selectionStart === box.selectionEnd;
+  if (event.key === 'ArrowUp' && collapsed && box.selectionStart === 0) {
+    event.preventDefault();
+    dioxus.send({ walk: 'older' });
+  } else if (event.key === 'ArrowDown' && collapsed && box.selectionStart === box.value.length) {
+    event.preventDefault();
+    dioxus.send({ walk: 'newer' });
+  }
+});
+while (true) {
+  const at = await dioxus.recv();
+  setTimeout(() => {
+    box.focus();
+    const place = at === 'end' ? box.value.length : at;
+    box.setSelectionRange(place, place);
+    report();
+  }, 16);
+}
+"#;
+
+/// What the textarea's script reports.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Heard {
+    Caret(usize),
+    Walk(Walk),
+}
+
 const SEND: &str = "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939";
 const STOP: &str = "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+const BACK: &str = "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3";
 
-/// The composer for one session, naming who it sends to in `to`. Key it by session where one place
-/// shows several in turn.
+/// One row of the menu over the composer, and what picking it does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MenuRow {
+    label: String,
+    side: String,
+    pick: Pick,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Pick {
+    Mention(Mention, String),
+}
+
+/// The rows the draft opens, if any: who an @ at the caret can name.
+fn menu_of(data: &Data, session: &SessionId, draft: &str, caret: usize) -> Vec<MenuRow> {
+    let Some(mention) = mention_query_of(draft, caret) else { return Vec::new() };
+    let scarf_name = |agent: &tend_view::Agent| {
+        data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone())
+    };
+    let row = |agent: &&tend_view::Agent| MenuRow {
+        label: agent.callsign.clone(),
+        side: scarf_name(agent),
+        pick: Pick::Mention(mention.clone(), agent.callsign.clone()),
+    };
+    mention_rows(&data.agents, &mention.query, session).iter().map(row).collect()
+}
+
+/// The composer for one session, naming who it sends to in `to`; `said` is what the person said
+/// into it, oldest first, which Up walks back through. Key it by session where one place shows
+/// several in turn.
 #[component]
-pub fn Composer(session: SessionId, to: String) -> Element {
+pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     let ports = use_context::<ComposerPorts>();
     let data = use_context::<Signal<Data>>();
     let mut state = use_signal(Composing::default);
@@ -319,12 +412,100 @@ pub fn Composer(session: SessionId, to: String) -> Element {
         }
     });
 
+    let mut stash = use_signal(Vec::<String>::new);
+    let mut browsing = use_signal(|| None::<Browsing>);
+    // In the webview's count, as it reports it: the words it counts may reach here later.
+    let mut caret = use_signal(|| 0usize);
+    let mut picked = use_signal(|| 0usize);
+    let mut dismissed = use_signal(|| None::<String>);
+    let caret_port = use_hook({
+        let session = session.clone();
+        move || {
+            let script = document::eval(CARET_JS);
+            // A composer outside a webview has no script to tell; nothing is lost.
+            let _ = script.send(session.to_string());
+            script
+        }
+    });
+    use_future({
+        let (ports, session) = (ports.clone(), session.clone());
+        move || {
+            let (ports, session) = (ports.clone(), session.clone());
+            async move {
+                match ports.drafts.stash(&session).await {
+                    Ok(kept) => stash.set(kept),
+                    Err(error) => {
+                        changer()(Change::Refused(format!("What you set aside could not be read: {error}")));
+                    }
+                }
+            }
+        }
+    });
+    let keep_stash = {
+        let (ports, session) = (ports.clone(), session.clone());
+        move |kept: Vec<String>| {
+            stash.set(kept.clone());
+            let (ports, session) = (ports.clone(), session.clone());
+            spawn(async move {
+                if let Err(error) = ports.drafts.keep_stash(&session, &kept).await {
+                    changer()(Change::Refused(format!("What you set aside could not be kept: {error}")));
+                }
+            });
+        }
+    };
+    let walk = use_callback({
+        let said = said.clone();
+        move |walk: Walk| {
+            let draft = state.peek().text.clone();
+            let Some((words, walking)) = history_step(&said, browsing.peek().as_ref(), &draft, walk) else { return };
+            browsing.set(walking);
+            edit(words, &mut changer(), &keep);
+            // A composer outside a webview has no caret to place.
+            let _ = match walk {
+                Walk::Older => caret_port.send(0),
+                Walk::Newer => caret_port.send("end"),
+            };
+        }
+    });
+    use_future(move || {
+        let mut script = caret_port;
+        async move {
+            while let Ok(heard) = script.recv::<Heard>().await {
+                match heard {
+                    Heard::Caret(units) => caret.set(units),
+                    Heard::Walk(to) => walk(to),
+                }
+            }
+        }
+    });
+
     let is_running = running(&data.read(), &session);
     let silent = stalled(&data.read(), &session);
     let is_home_tendy = data.read().home_tendy.as_ref() == Some(&session);
     let taken_over = try_use_context::<Signal<TakenOver>>().filter(|_| !is_home_tendy);
     let composing = state.read().clone();
-    let on_input = move |event: FormEvent| edit(event.value(), &mut changer(), &keep);
+    let rows = match dismissed.read().as_ref() == Some(&composing.text) {
+        true => Vec::new(),
+        false => menu_of(&data.read(), &session, &composing.text, byte_of_caret(&composing.text, caret())),
+    };
+    let menu_open = !rows.is_empty();
+    let choose = {
+        let draft = composing.text.clone();
+        move |pick: Pick| match pick {
+            Pick::Mention(mention, callsign) => {
+                let (words, at) = complete_mention(&draft, &mention, &callsign);
+                let units = caret_of_byte(&words, at);
+                edit(words, &mut changer(), &keep);
+                caret.set(units);
+                picked.set(0);
+                let _ = caret_port.send(units);
+            }
+        }
+    };
+    let on_input = move |event: FormEvent| {
+        picked.set(0);
+        edit(event.value(), &mut changer(), &keep)
+    };
     let send_it = use_callback({
         let (ports, session) = (ports.clone(), session.clone());
         move |()| {
@@ -336,10 +517,45 @@ pub fn Composer(session: SessionId, to: String) -> Element {
             spawn(async move { send(&ports, &session, words, &mut changer(), &keep).await });
         }
     });
-    let on_key = move |event: KeyboardEvent| {
-        if event.key() == Key::Enter && !event.modifiers().shift() {
-            event.prevent_default();
-            send_it(());
+    let stop_it = use_callback({
+        let (ports, session) = (ports.clone(), session.clone());
+        move |()| {
+            let (ports, session) = (ports.clone(), session.clone());
+            spawn(async move { stop(&ports, &session, &mut changer()).await });
+        }
+    });
+    let on_key = {
+        let (rows, draft) = (rows.clone(), composing.text.clone());
+        let (mut choose, mut keep_stash) = (choose.clone(), keep_stash.clone());
+        move |event: KeyboardEvent| {
+            let key = event.key();
+            let command = event.modifiers().meta() || event.modifiers().ctrl();
+            if !rows.is_empty() {
+                let at = (*picked.peek()).min(rows.len() - 1);
+                match key {
+                    Key::ArrowUp => picked.set(at.checked_sub(1).unwrap_or(rows.len() - 1)),
+                    Key::ArrowDown => picked.set((at + 1) % rows.len()),
+                    Key::Enter | Key::Tab => choose(rows[at].pick.clone()),
+                    Key::Escape => dismissed.set(Some(draft.clone())),
+                    _ => return,
+                }
+                event.prevent_default();
+                return;
+            }
+            match key {
+                Key::Enter if !event.modifiers().shift() => {
+                    event.prevent_default();
+                    send_it(());
+                }
+                Key::Character(letter) if command && letter.eq_ignore_ascii_case("s") => {
+                    event.prevent_default();
+                    let (words, kept) = stash_toggle(&draft, &stash.peek());
+                    edit(words, &mut changer(), &keep);
+                    keep_stash(kept);
+                }
+                Key::Escape if is_running => stop_it(()),
+                _ => {}
+            }
         }
     };
     let on_steer = {
@@ -351,14 +567,52 @@ pub fn Composer(session: SessionId, to: String) -> Element {
         }
     };
     let held = session.clone();
-    let on_stop = move |_| {
-        let (ports, session) = (ports.clone(), session.clone());
-        spawn(async move { stop(&ports, &session, &mut changer()).await });
-    };
+    let shown_pick = (*picked.read()).min(rows.len().saturating_sub(1));
 
     rsx! {
-        div { "data-composer": "", "data-stalled": silent.is_some(),
-            textarea { "aria-label": "Message", placeholder: if is_running && silent.is_none() { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
+        div { "data-composer": "", "data-stalled": silent.is_some(), "data-composer-of": "{session}",
+            if menu_open {
+                div { role: "listbox", aria_label: "Agents", "data-composer-menu": "",
+                    for (at, row) in rows.into_iter().enumerate() {
+                        button {
+                            key: "{row.label}",
+                            r#type: "button",
+                            role: "option",
+                            aria_selected: at == shown_pick,
+                            onclick: {
+                                let (mut choose, pick) = (choose.clone(), row.pick.clone());
+                                move |_| choose(pick.clone())
+                            },
+                            "{row.label}"
+                            small { "{row.side}" }
+                        }
+                    }
+                }
+            }
+            if !stash.read().is_empty() {
+                div { "data-attachs": "",
+                    for (at, words) in stash.read().iter().enumerate() {
+                        button {
+                            key: "{at}-{words}",
+                            r#type: "button",
+                            "data-stashed": "",
+                            title: "{words}",
+                            onclick: {
+                                let mut keep_stash = keep_stash.clone();
+                                move |_| {
+                                    let (words, kept) = stash_restore(&state.peek().text, &stash.peek(), at);
+                                    edit(words, &mut changer(), &keep);
+                                    let _ = caret_port.send("end");
+                                    keep_stash(kept);
+                                }
+                            },
+                            Glyph { d: BACK }
+                            span { "{words}" }
+                        }
+                    }
+                }
+            }
+            textarea { "aria-label": "Message", "data-menu": if menu_open { "open" }, placeholder: if is_running && silent.is_none() { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
             div { "data-composer-foot": "",
                 match &silent {
                     Some(word) => rsx! { span { "data-st": "stall", "{word}" } },
@@ -374,7 +628,7 @@ pub fn Composer(session: SessionId, to: String) -> Element {
                     (Some(_), None) => rsx! {},
                     (None, _) if is_running => rsx! {
                         button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
-                        button { r#type: "button", "data-btn": "sm-quiet", onclick: on_stop, Glyph { d: STOP } "Stop" }
+                        button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
                     },
                     (None, _) => rsx! {},
                 }

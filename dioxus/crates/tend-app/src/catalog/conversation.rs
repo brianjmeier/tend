@@ -1,4 +1,5 @@
 pub mod composer;
+pub mod drafting;
 pub mod rows;
 
 use std::rc::Rc;
@@ -57,6 +58,15 @@ pub fn use_rows(session: &SessionId) -> (Signal<Vec<RowView>>, Signal<Option<Str
     (rows, unread)
 }
 
+/// What the person said into a conversation, oldest first.
+pub fn said_in(rows: &[RowView]) -> Vec<String> {
+    let person = |row: &RowView| match row {
+        RowView::Person { words } => Some(words.clone()),
+        _ => None,
+    };
+    rows.iter().filter_map(person).collect()
+}
+
 /// A session's conversation with the composer that speaks into it, or its terminal while the person
 /// has taken it over. Once the agent is done or gone its chat is read-only, and says who it went to.
 #[component]
@@ -90,7 +100,7 @@ pub fn ShowConversation(entry: Conversation) -> Element {
                             p { "This chat is now read-only." }
                         }
                     },
-                    None => rsx! { composer::Composer { session, to } },
+                    None => rsx! { composer::Composer { session, to, said: said_in(&rows()) } },
                 }
             }
         }
