@@ -41,6 +41,7 @@ struct Home {
     dir: tempfile::TempDir,
     fake: FakeWorld,
     gateway: Gateway,
+    state: Arc<tend_state::Writer>,
     relay: FakeRelay,
     board: watch::Sender<Snapshot>,
     release: watch::Sender<bool>,
@@ -84,8 +85,9 @@ async fn home_holding(held: bool) -> Home {
         tokio::task::yield_now().await;
     }
     let fake = FakeWorld::new();
-    let gateway = Gateway::new(fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7520);
-    gateway.configure(true);
+    let state = Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), &fake.world).await.unwrap().0);
+    let gateway = Gateway::open(fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7520, state.clone()).await;
+    gateway.configure(true).await.unwrap();
     let relay = FakeRelay::default();
     let mut homes = relay.homes();
     let doors = gateway.clone();
@@ -95,7 +97,7 @@ async fn home_holding(held: bool) -> Home {
             tokio::spawn(async move { door.door(socket).await });
         }
     });
-    Home { dir, fake, gateway, relay, board: board_sender, release, entered, tasks: vec![serving, answering] }
+    Home { dir, fake, gateway, state, relay, board: board_sender, release, entered, tasks: vec![serving, answering] }
 }
 
 async fn home() -> Home {
@@ -384,7 +386,7 @@ async fn turning_phone_access_off_closes_open_lines_without_signing_them_out() {
     let (line, credential) = home.paired().await;
     assert_eq!(read(&line, release_as(&credential)).await.0, 200);
 
-    home.gateway.configure(false);
+    home.gateway.configure(false).await.unwrap();
     line.state().wait_for(|state| matches!(state, LinkState::Down { .. })).await.unwrap();
 
     let refused = line.request(release_as(&credential)).await.err().unwrap();
@@ -397,7 +399,7 @@ async fn rekeying_forgets_every_phone_and_changes_the_fingerprint() {
     home.paired().await;
     let before = home.fingerprint();
 
-    let status = home.gateway.rekey();
+    let status = home.gateway.rekey().await.unwrap();
 
     assert_ne!(status.fingerprint.unwrap(), before);
     assert!(status.devices.is_empty());
@@ -445,7 +447,7 @@ async fn a_phone_past_its_requests_in_flight_is_answered_busy() {
 #[tokio::test]
 async fn a_gateway_that_is_off_opens_no_line() {
     let home = home().await;
-    home.gateway.configure(false);
+    home.gateway.configure(false).await.unwrap();
 
     assert!(home.line().await.is_err());
 }
@@ -510,4 +512,70 @@ async fn a_finished_answer_leaves_the_one_still_running_in_flight() {
 
     assert_eq!(phone.answer().await, (1, 409));
     assert_eq!(phone.answer().await, (3, 401));
+}
+
+impl Home {
+    /// The next daemon's gateway on this home: this one lets go of the document, and the next opens
+    /// it and answers the relay's pipes from here on.
+    async fn next_gateway(&mut self) {
+        let socket = self.dir.path().join("daemon.sock");
+        self.state.let_go();
+        let state = Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), &self.fake.world).await.unwrap().0);
+        self.gateway = Gateway::open(self.fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7520, state.clone()).await;
+        self.state = state;
+        let mut homes = self.relay.homes();
+        let doors = self.gateway.clone();
+        self.tasks.push(tokio::spawn(async move {
+            while let Some(socket) = homes.next().await {
+                let door = doors.clone();
+                tokio::spawn(async move { door.door(socket).await });
+            }
+        }));
+    }
+}
+
+// traces: D17 keep "Access, the seal and the phones are kept across a restart and a handover"
+#[tokio::test]
+async fn a_phone_paired_before_the_daemon_changed_still_reaches_the_home_and_a_revoked_one_stays_out() {
+    let mut home = home().await;
+    let (_line, kept) = home.paired().await;
+    let kept_phone = home.gateway.status().devices[0].id.clone();
+    let (_out_line, out) = home.paired().await;
+    let out_phone = home.gateway.status().devices.iter().map(|device| device.id.clone()).find(|id| *id != kept_phone).unwrap();
+    home.gateway.revoke(&DeviceId::new(out_phone)).await;
+    let pinned = home.fingerprint();
+
+    home.next_gateway().await;
+
+    assert_eq!(home.fingerprint(), pinned, "the next daemon holds another seal");
+    assert_eq!(home.gateway.status().devices.iter().map(|device| device.id.clone()).collect::<Vec<_>>(), [kept_phone], "the next daemon lists other phones");
+    let line = home.line().await.unwrap();
+    let (reached, _) = read(&line, release_as(&kept)).await;
+    assert_eq!(reached, 200, "a phone paired before the daemon changed was signed out");
+    let line = home.line().await.unwrap();
+    assert!(matches!(line.request(release_as(&out)).await.map(|answer| answer.status), Err(_) | Ok(401)), "a revoked phone came back");
+}
+
+#[tokio::test]
+async fn the_kept_document_holds_a_hash_of_a_phones_credential_never_the_credential() {
+    let home = home().await;
+    let (_line, credential) = home.paired().await;
+
+    let doc = home.state.watch().borrow().clone();
+    let kept = doc.get::<Value>(&tend_state::Key::parse("phones/gateway").unwrap()).unwrap().unwrap();
+
+    assert_eq!(kept["devices"].as_array().unwrap().len(), 1);
+    assert!(!kept.to_string().contains(&credential), "the document holds a credential that signs a phone in");
+}
+
+#[tokio::test]
+async fn a_pairing_the_state_document_refused_pairs_no_phone() {
+    let home = home().await;
+    let code = home.code();
+    home.state.let_go();
+
+    let answer = home.gateway.pair(PairOffer { code, name: "Pixel".to_owned() }).await;
+
+    assert!(matches!(&answer, Answer::Refused(r) if r.kind == RefusalKind::Unreachable), "{answer:?}");
+    assert!(home.gateway.status().devices.is_empty());
 }

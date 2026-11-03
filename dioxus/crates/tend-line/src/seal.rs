@@ -221,6 +221,22 @@ impl HomeSeal {
         Self { key, static_point }
     }
 
+    /// The home's static key, for the next daemon to take this seal back with `from_secret`, so a
+    /// phone that pinned it still reaches this home. Whoever holds it can be this home.
+    pub fn secret(&self) -> Vec<u8> {
+        self.key.to_bytes().to_vec()
+    }
+
+    /// The seal `secret` kept.
+    ///
+    /// # Errors
+    /// Bytes that are no key on the curve.
+    pub fn from_secret(secret: &[u8]) -> Result<Self, SealBroken> {
+        let key = SecretKey::from_slice(secret).map_err(|_| broken("not a home's key"))?;
+        let static_point = point_of(&key);
+        Ok(Self { key, static_point })
+    }
+
     /// The fingerprint a phone expects: the QR's 32 letters.
     pub fn fingerprint(&self) -> String {
         base32_encode(&fingerprint_of(&self.static_point))

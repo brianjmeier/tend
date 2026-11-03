@@ -69,8 +69,9 @@ async fn home() -> Home {
         tokio::task::yield_now().await;
     }
     let fake = FakeWorld::new();
-    let gateway = Gateway::new(fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7520);
-    gateway.configure(true);
+    let state = Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), &fake.world).await.unwrap().0);
+    let gateway = Gateway::open(fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7520, state).await;
+    gateway.configure(true).await.unwrap();
     let relay = FakeRelay::default();
     let mut homes = relay.homes();
     let doors = gateway.clone();
@@ -166,7 +167,7 @@ async fn a_home_with_access_off_offers_no_invitation_though_a_code_shows() {
     let home = home().await;
     home.gateway.show_code();
 
-    let status = reachable(home.gateway.configure(false));
+    let status = reachable(home.gateway.configure(false).await.unwrap());
 
     assert!(status.code.is_some());
     assert_eq!(Invitation::of(&status), None);
@@ -273,7 +274,7 @@ async fn an_invitation_drawn_before_a_rekey_reaches_no_home_and_is_never_read_as
     let home = home().await;
     let stale = home.invitation();
 
-    home.gateway.rekey();
+    home.gateway.rekey().await.unwrap();
 
     let refusal = refused(home.scan(stale.text(), "Pixel").await);
     assert!(matches!(refusal, PairRefusal::Unreachable(_)), "{refusal:?}");
@@ -320,7 +321,7 @@ async fn a_home_that_turned_phone_access_off_is_never_read_as_another_build() {
     let home = home().await;
     let launch = mobile_launch(home.unpaired_line().await, BuildId::from_static(OTHER));
 
-    home.gateway.configure(false);
+    home.gateway.configure(false).await.unwrap();
     let checked = launch.check_version().await;
 
     assert!(!matches!(checked, Err(Outdated::Skew { .. })), "{checked:?}");

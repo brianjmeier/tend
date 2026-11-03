@@ -1736,13 +1736,14 @@ pub async fn read_memory(w: &World) -> Result<MemoryReading, String>;   // this 
 The home end of the phone line: pairing, sealed door, relay link, devices, `gateway.*` and `devices.*`.
 
 ```rust
-pub struct Gateway; impl Gateway { pub async fn pair(&self, offer: PairOffer) -> Answer; pub async fn revoke(&self, d: &DeviceId) -> Answer; pub fn status(&self) -> GatewayStatus; }
+pub struct Gateway; impl Gateway { pub async fn open(w: World, daemon: Daemon, port: u16, writer: Arc<Writer>) -> Gateway; pub async fn pair(&self, offer: PairOffer) -> Answer; pub async fn revoke(&self, d: &DeviceId) -> Answer; pub fn status(&self) -> GatewayStatus; }
 ```
 
-- `crates/tend-phone` · depends on N2, D2
+- `crates/tend-phone` · depends on N2, D1, D2
 - Owner: K9 · reviewed by K4
 - Adapters and fakes: In-process relay fake from N2.
 - Ports: `D/phone/phone-gateway.ts:71`, `sealed-door.ts`, `relay-link.ts` · rows port-pairing, fix-phone-line
+- Must keep: Access, the seal and the phones are kept across a restart and a handover, so neither signs a phone out; the document holds a hash of a phone's credential, never the credential.
 - Must keep: The in-flight cap counts the answers actually running, never request ids: a request reusing an id still in flight is refused, and a finished answer clears only its own flight, so a phone resending one id cannot run more than the cap at once.
 - Must not migrate: Whole-snapshot restarts
 

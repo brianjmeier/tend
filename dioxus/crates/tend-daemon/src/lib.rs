@@ -341,7 +341,11 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     }
     let served = Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
     let linking = Linking::new(w.clone(), machines, links.clone(), parts.reach.clone());
-    let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking, code };
+    let credential = app_credential(&install);
+    // A newcomer keeps the credential the person's app holds, so the app reaches it after the swap.
+    let kept = w.files.read(&credential).await.ok().map(|app| String::from_utf8_lossy(&app).into_owned());
+    let app = kept.clone().unwrap_or_else(|| w.ids.mint().to_string());
+    let prepared = Prepared { parts, book, rules, declared, opened, diagnostics: diagnostics.clone(), board, links, linking, code, app: app.clone() };
     let booting = Arc::new(Booting {
         w: w.clone(),
         install: install.clone(),
@@ -353,22 +357,16 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let writer = || WriterClaim::new(install.state_dir(), w.clone());
     // The socket is the machine's own, whatever files the daemon's world holds.
     let socket = |app: &str| SocketClaim::new(install.socket.clone(), server(&w, &install, app, &served), World::real().files);
-    let credential = app_credential(&install);
-    // A newcomer keeps the credential the person's app holds, so the app reaches it after the swap.
-    let kept = w.files.read(&credential).await.ok().map(|app| String::from_utf8_lossy(&app).into_owned());
     let taken = match &kept {
         Some(app) => match take_over(&OldDaemon::on(&install.socket), writer(), socket(app), &Booted::new(booting.clone())).await {
             Err(HandoverFault::NoOldDaemon { .. }) => None,
-            taken => Some((taken?, app.clone())),
+            taken => Some(taken?),
         },
         None => None,
     };
-    let (running, app) = match taken {
+    let running = match taken {
         Some(taken) => taken,
-        None => {
-            let app = w.ids.mint().to_string();
-            (boot(BootParts { phases: booting.clone(), writer: writer(), socket: socket(&app) }).await?, app)
-        }
+        None => boot(BootParts { phases: booting.clone(), writer: writer(), socket: socket(&app) }).await?,
     };
     w.files.write_private(&credential, app.into()).await.map_err(ComposeFault::Credential)?;
     let composed = booting.late.borrow().clone().ok_or_else(|| ComposeFault::Stopped("the boot served nothing".to_owned()))?;
@@ -410,12 +408,15 @@ struct Prepared {
     linking: Linking,
     /// D30's saved code, which every agent's scarf picks, served once the state document is open.
     code: Arc<saved_code::Late>,
+    /// The person's app credential, which a paired phone's requests carry.
+    app: String,
 }
 
 /// What every procedure is served from, once the revive serves it.
 struct Composed {
     /// The state document's one writer, for what R2 serves straight from it.
     state: Arc<Writer>,
+    phones: Gateway,
     sessions: Arc<Sessions>,
     records: Arc<tend_sessions::Sessions>,
     settings: Arc<Settings>,
@@ -650,7 +651,7 @@ async fn answers_to(tendies: Arc<Tendies>, mut answered: mpsc::UnboundedReceiver
 /// Every module composed over the state writer, what the revive works over, and the answers D27
 /// hands code Tendies.
 async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<Writer>) -> (Composed, Revival, mpsc::UnboundedReceiver<(TendyId, Answered)>) {
-    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code } = prepared;
+    let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code, app } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     write_automations_down(&settings, &parts.garden).await;
     let automations = watch::Sender::new(automations_on(&settings, &parts.garden));
@@ -718,6 +719,9 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let wearing = runtime.clone();
     let wear: tend_workflows::Wear = Arc::new(move |caller: &Caller| wearing.wear(caller));
     let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));
+    // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
+    // pairs and lists phones but no phone reaches `door`.
+    let phones = Gateway::open(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app }, install.ports.gateway, writer.clone()).await;
     let code = Arc::new(Tendies::new(tend_tendies::Parts {
         world: w.clone(),
         writer: writer.clone(),
@@ -734,6 +738,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let revival = Revival { sessions: records.clone(), conversations, relaunch: sessions.clone(), tendies: code.clone() };
     let composed = Composed {
         state: writer,
+        phones,
         sessions,
         records,
         settings,
@@ -1034,10 +1039,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
             Ok(judged(c.gate.judge(call).await))
         }
     });
-    // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
-    // pairs and lists phones but no phone reaches `door`.
-    let phones = Gateway::new(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app: app.to_owned() }, install.ports.gateway);
-    serve_phones(&mut server, &phones);
+    serve_phones(&mut server, served);
     let (here, machines) = (served.here.clone(), served.machines.clone());
     server.handle::<memory::Machines>(move |_| {
         let (here, machines) = (here.clone(), machines.clone());
@@ -1293,25 +1295,17 @@ pub(crate) fn log_groups(here: &MachineId, groups: Vec<tend_diagnostics::LogGrou
 }
 
 /// D17's procedures, each answered with the gateway as it is after the press.
-fn serve_phones(server: &mut Server, phones: &Gateway) {
-    let g = phones.clone();
-    server.handle::<devices::Pair>(move |_| futures::future::ready(Ok(g.show_code())));
-    let g = phones.clone();
-    server.handle::<devices::Revoke>(move |input: DevicesRevokeInput| {
-        let g = g.clone();
-        async move {
-            match g.revoke(&DeviceId::new(input.id)).await {
-                Answer::Refused(refusal) => Err(refusal),
-                Answer::Done(_) | Answer::Queued(_) => Ok(g.status()),
-            }
+fn serve_phones(server: &mut Server, served: &Served) {
+    served.handle::<devices::Pair, _, _>(server, |c, _| async move { Ok(c.phones.show_code()) });
+    served.handle::<devices::Revoke, _, _>(server, |c, input: DevicesRevokeInput| async move {
+        match c.phones.revoke(&DeviceId::new(input.id)).await {
+            Answer::Refused(refusal) => Err(refusal),
+            Answer::Done(_) | Answer::Queued(_) => Ok(c.phones.status()),
         }
     });
-    let g = phones.clone();
-    server.handle::<gateway::Status>(move |_| futures::future::ready(Ok(g.status())));
-    let g = phones.clone();
-    server.handle::<gateway::Configure>(move |input: GatewayConfigureInput| futures::future::ready(Ok(g.configure(input.enabled))));
-    let g = phones.clone();
-    server.handle::<gateway::Rekey>(move |_| futures::future::ready(Ok(g.rekey())));
+    served.handle::<gateway::Status, _, _>(server, |c, _| async move { Ok(c.phones.status()) });
+    served.handle::<gateway::Configure, _, _>(server, |c, input: GatewayConfigureInput| async move { c.phones.configure(input.enabled).await });
+    served.handle::<gateway::Rekey, _, _>(server, |c, _| async move { c.phones.rekey().await });
 }
 
 pub(crate) fn unwired(what: &str) -> Refusal {

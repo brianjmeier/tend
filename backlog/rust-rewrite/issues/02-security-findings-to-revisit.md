@@ -42,3 +42,6 @@ closer's voice; presses bound to the board they were drawn on.
 
 ## How to revisit
 Pick a row, write a test that shows the hole, and weigh the fix against Brian's trade-off rule.
+
+## The phone seal's secret sits in the state document (2026-11-02)
+The home's static key is kept in `phones/gateway`, in the private state folder, as TS keeps it in `gateway.json`. Any process of the person, an agent's program among them, can read it and pose as this home to a phone that pinned it. Skipped: it needs the keychain or a key no session's user can read. A phone's credential is kept only as its hash.

@@ -53,8 +53,10 @@ pub async fn home(build: &'static str) -> Home {
     while tokio::net::UnixStream::connect(&socket).await.is_err() {
         tokio::task::yield_now().await;
     }
-    let gateway = Gateway::new(FakeWorld::new().world, Daemon { socket, app: APP.to_owned() }, 7520);
-    gateway.configure(true);
+    let world = FakeWorld::new().world;
+    let state = Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), &world).await.unwrap().0);
+    let gateway = Gateway::open(world, Daemon { socket, app: APP.to_owned() }, 7520, state).await;
+    gateway.configure(true).await.unwrap();
     let relay = FakeRelay::default();
     let mut homes = relay.homes();
     let doors = gateway.clone();

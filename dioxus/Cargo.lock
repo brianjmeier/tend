@@ -6701,6 +6701,7 @@ dependencies = [
  "tend-line",
  "tend-phone",
  "tend-serve",
+ "tend-state",
  "tend-supervise",
  "tend-update",
  "tend-view",
@@ -7183,14 +7184,18 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
+ "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tend-client",
  "tend-line",
  "tend-serve",
+ "tend-state",
  "tend-wire",
  "tend-world",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

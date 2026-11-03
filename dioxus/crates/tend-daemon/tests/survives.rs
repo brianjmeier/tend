@@ -11,8 +11,8 @@ use tend_daemon::{Daemon, app_credential, compose, tracer};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_wire::r#gen::memory;
-use tend_wire::r#gen::types::NoInput;
+use tend_wire::r#gen::types::{GatewayConfigureInput, NoInput};
+use tend_wire::r#gen::{gateway, memory};
 use tend_wire::next::{MemoryConfigure, MemoryFloor};
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
@@ -95,4 +95,37 @@ async fn the_persons_memory_floor_survives_a_handover() {
     let _second = bed.hand_over(first).await;
 
     assert_eq!(bed.floor().await, 6 * GIB, "the newcomer did not take the person's floor over");
+}
+
+async fn phone_access_on(bed: &Bed) -> String {
+    let on = bed.person().await.call::<gateway::Configure>(&GatewayConfigureInput { enabled: true }).await.unwrap();
+    on.fingerprint.unwrap()
+}
+
+// traces: D17 keep "Access, the seal and the phones are kept across a restart and a handover"
+#[tokio::test]
+async fn phone_access_and_the_seal_phones_pinned_survive_a_restart() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let pinned = phone_access_on(&bed).await;
+
+    let _second = bed.restart(first).await;
+
+    let status = bed.person().await.call::<gateway::Status>(&NoInput {}).await.unwrap();
+    assert!(status.enabled, "a restart turned phone access off");
+    assert_eq!(status.fingerprint.unwrap(), pinned, "a restart changed the seal, so every phone would pair again");
+}
+
+// traces: D17 keep "Access, the seal and the phones are kept across a restart and a handover"
+#[tokio::test]
+async fn phone_access_and_the_seal_phones_pinned_survive_a_handover() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let pinned = phone_access_on(&bed).await;
+
+    let _second = bed.hand_over(first).await;
+
+    let status = bed.person().await.call::<gateway::Status>(&NoInput {}).await.unwrap();
+    assert!(status.enabled, "a handover turned phone access off");
+    assert_eq!(status.fingerprint.unwrap(), pinned, "a handover changed the seal, so every phone would pair again");
 }

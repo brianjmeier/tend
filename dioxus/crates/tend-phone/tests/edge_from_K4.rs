@@ -55,8 +55,9 @@ async fn home_with(stations: Value) -> Home {
         tokio::task::yield_now().await;
     }
     let fake = FakeWorld::new();
-    let gateway = Gateway::new(fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7521);
-    gateway.configure(true);
+    let state = Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), &fake.world).await.unwrap().0);
+    let gateway = Gateway::open(fake.world.clone(), Daemon { socket, app: APP.to_owned() }, 7521, state).await;
+    gateway.configure(true).await.unwrap();
     let relay = FakeRelay::default();
     let mut homes = relay.homes();
     let doors = gateway.clone();
@@ -152,7 +153,7 @@ async fn rekeying_drops_an_open_line_without_signing_it_out() {
     let (line, credential) = home.paired().await;
     assert_eq!(read(&line, release_as(&credential)).await.0, 200);
 
-    home.gateway.rekey();
+    home.gateway.rekey().await.unwrap();
     line.state().wait_for(|state| matches!(state, LinkState::Down { .. })).await.unwrap();
 
     assert_ne!(*line.state().borrow(), LinkState::SignedOut);
@@ -162,10 +163,10 @@ async fn rekeying_drops_an_open_line_without_signing_it_out() {
 async fn a_paired_phone_stays_paired_when_access_is_turned_off_and_on_again() {
     let home = home().await;
     let (line, credential) = home.paired().await;
-    home.gateway.configure(false);
+    home.gateway.configure(false).await.unwrap();
     line.state().wait_for(|state| matches!(state, LinkState::Down { .. })).await.unwrap();
 
-    home.gateway.configure(true);
+    home.gateway.configure(true).await.unwrap();
     let (status, _) = read(&line, release_as(&credential)).await;
 
     assert_eq!(status, 200);

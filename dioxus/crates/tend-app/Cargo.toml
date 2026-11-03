@@ -49,6 +49,7 @@ objc2-foundation = { workspace = true }
 base64.workspace = true
 
 [dev-dependencies]
+tend-state.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 tend-phone.workspace = true

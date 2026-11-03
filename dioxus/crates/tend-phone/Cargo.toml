@@ -8,6 +8,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
+sha2.workspace = true
 base64.workspace = true
 futures.workspace = true
 http-body-util.workspace = true
@@ -17,9 +19,11 @@ jiff.workspace = true
 serde_json.workspace = true
 tend-line.workspace = true
 tend-serve.workspace = true
+tend-state.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

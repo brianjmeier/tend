@@ -267,7 +267,10 @@ impl Gateway {
                             Some(Plain::Chunk { .. }) => Some(Value::Null),
                             None => None,
                         });
-                        let heard = control.map_or(Heard::Broken, |control| self.hear(&control, flights.len() >= IN_FLIGHT, &mut held));
+                        let heard = match control {
+                            Some(control) => self.hear(&control, flights.len() >= IN_FLIGHT, &mut held).await,
+                            None => Heard::Broken,
+                        };
                         match heard {
                             Heard::Nothing => {}
                             Heard::Abort(id) => flights.remove(&id).iter().for_each(AbortHandle::abort),
@@ -288,29 +291,31 @@ impl Gateway {
         }
     }
 
-    fn hear(&self, control: &Value, busy: bool, held: &mut Option<Held>) -> Heard {
+    async fn hear(&self, control: &Value, busy: bool, held: &mut Option<Held>) -> Heard {
         let Some(id) = control["id"].as_u64().and_then(|id| u32::try_from(id).ok()) else { return Heard::Nothing };
         match control["t"].as_str() {
             Some("abort") => Heard::Abort(id),
             Some("req") => match request_of(control) {
                 None => Heard::Broken,
-                Some((request, bearer)) => self.route(id, request, bearer, busy, held),
+                Some((request, bearer)) => self.route(id, request, bearer, busy, held).await,
             },
             _ => Heard::Nothing,
         }
     }
 
-    fn route(&self, id: u32, request: Request, bearer: Option<String>, busy: bool, held: &mut Option<Held>) -> Heard {
+    async fn route(&self, id: u32, request: Request, bearer: Option<String>, busy: bool, held: &mut Option<Held>) -> Heard {
         let path = request.path.split('?').next().unwrap_or_default().to_owned();
         let answering = match (request.method.as_str(), path.as_str(), bearer) {
             _ if busy => Answering::Local(503, error("Tend at home is answering all it takes from this phone; try again.", "busy")),
-            ("POST", "/v1/pair", _) => match offer_of(&request.body).map(|offer| self.paired(offer)) {
+            ("POST", "/v1/pair", _) => match offer_of(&request.body) {
                 None => Answering::Local(400, error("A pairing offer takes a code and a name.", "invalid")),
-                Some(Ok((device, done))) => {
-                    self.hold(held, device);
-                    Answering::Local(200, Value::Object(done.fields().clone()))
-                }
-                Some(Err(refusal)) => Answering::Local(403, error(&refusal.why, "denied")),
+                Some(offer) => match self.paired(offer).await {
+                    Ok((device, done)) => {
+                        self.hold(held, device);
+                        Answering::Local(200, Value::Object(done.fields().clone()))
+                    }
+                    Err(refusal) => Answering::Local(403, error(&refusal.why, "denied")),
+                },
             },
             ("GET", "/v1/health", _) => Answering::Daemon(request, false),
             (_, _, None) => Answering::Local(401, error("This phone is not paired with Tend.", "unpaired")),
@@ -341,5 +346,6 @@ impl Gateway {
             }
             false
         });
+        self.keep_seen();
     }
 }
