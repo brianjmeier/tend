@@ -23,6 +23,7 @@ use tend_sdk::{
 };
 
 const ROOT: SettingId = SettingId::from_static("upkeep.root");
+const MACHINES: ToolId = ToolId::from_static("overseer.machines");
 /// The role its garden binds, which Upkeep hands what it finds to.
 pub const ROLE: RoleName = RoleName::from_static("keeper");
 /// How recently a group's last error must have happened for it to count as still happening.
@@ -160,15 +161,15 @@ async fn installed(cx: &Cx) -> Result<(), Refusal> {
 }
 
 /// Hands each code Tendy's new outage, on any machine, to the garden's keeper, once per outage. A
-/// machine that does not answer is left for the next tick.
+/// machine that does not answer, or a read still waiting, is left for the next tick.
 async fn outages(cx: &Cx) -> Result<(), Refusal> {
-    let done = match cx.call(&ToolId::from_static("overseer.machines"), json!({})).await {
+    let done = match cx.call(&MACHINES, json!({})).await {
         Answer::Done(done) => done,
         Answer::Refused(refused) => return Err(refused),
-        Answer::Queued(waits) => return Err(unreachable(format!("Upkeep's read of every machine waits for {}", waits.waits_for))),
+        Answer::Queued(_) => return Ok(()),
     };
-    let machines = done.fields().get("machines").cloned().unwrap_or_default();
-    let machines: Vec<MachineRead> = serde_json::from_value(machines).map_err(|error| unreachable(format!("every machine read as something else: {error}")))?;
+    let machines = done.fields().get("machines").unwrap_or(&Value::Null);
+    let machines = Vec::<MachineRead>::deserialize(machines).map_err(|error| unreachable(format!("every machine read as something else: {error}")))?;
     for read in machines {
         let MachineRead::Read { machine, tendies, .. } = read else { continue };
         for tendy in tendies {
@@ -232,7 +233,7 @@ pub fn keeper() -> Scarf {
     Scarf {
         id: ScarfId::from_static("keeper"),
         code_only: false,
-        tools: ["messages.mail", "messages.ask", "messages.withdraw"].into_iter().map(tend_sdk::ToolId::from_static).collect(),
+        tools: vec![ToolId::from_static("messages.mail"), ToolId::from_static("messages.ask"), ToolId::from_static("messages.withdraw"), MACHINES],
         rules: Vec::new(),
         skills: Vec::new(),
         settings: Vec::new(),
@@ -250,7 +251,7 @@ pub fn scarf() -> Scarf {
     Scarf {
         id: ScarfId::from_static("upkeep"),
         code_only: true,
-        tools: vec![ToolId::from_static("overseer.machines")],
+        tools: vec![MACHINES],
         rules: vec![Arc::new(UpkeepRule(Which::Watch)), Arc::new(UpkeepRule(Which::Installed)), Arc::new(UpkeepRule(Which::Outages))],
         skills: Vec::new(),
         settings: vec![SettingDecl {

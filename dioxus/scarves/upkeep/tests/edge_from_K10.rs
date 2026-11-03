@@ -69,5 +69,5 @@ fn the_keeper_is_an_agents_scarf_that_mails_and_asks_through_tend() {
 
     assert_eq!((keeper.id.as_str(), keeper.code_only), ("keeper", false));
     let picks: Vec<&str> = keeper.tools.iter().map(|tool| tool.as_str()).collect();
-    assert_eq!(picks, ["messages.mail", "messages.ask", "messages.withdraw"]);
+    assert_eq!(picks, ["messages.mail", "messages.ask", "messages.withdraw", "overseer.machines"]);
 }

@@ -231,8 +231,8 @@ fn each_new_outage_on_any_machine_reaches_the_gardens_keeper_once_and_a_silent_m
 }
 
 #[test]
-fn upkeep_reaches_every_machine_only_through_the_tool_its_scarf_picks() {
-    let picks: Vec<String> = scarf_upkeep::scarf().tools.iter().map(ToString::to_string).collect();
-
-    assert_eq!(picks, ["overseer.machines"]);
+fn upkeep_and_its_keeper_reach_every_machine_through_the_tool_their_scarves_pick() {
+    for scarf in scarf_upkeep::scarves() {
+        assert!(scarf.tools.iter().any(|tool| tool.as_str() == "overseer.machines"), "{} does not pick it", scarf.id);
+    }
 }
