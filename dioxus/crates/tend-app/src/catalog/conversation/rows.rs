@@ -94,13 +94,14 @@ pub enum RowView {
 pub fn rows_of(row: &ConversationTranscriptRow) -> Vec<RowView> {
     let at = row.item.at.as_deref().and_then(|at| at.parse().ok());
     let role = &row.item.role;
-    let files =
-        (*role == ConversationItemRole::User).then(|| row.item.parts.iter().filter_map(file_name).collect::<Vec<_>>()).filter(|names| !names.is_empty());
+    let by_person = *role == ConversationItemRole::User;
+    let carried = |part: &&ConversationPart| by_person && file_name(part).is_some();
+    let names: Vec<String> = row.item.parts.iter().filter(carried).filter_map(file_name).collect();
     let spoken: Vec<RowView> = match &row.said {
         Some(said) => said.letters.iter().map(|said| letter(said, at)).collect(),
-        None => row.item.parts.iter().filter(|part| files.is_none() || file_name(part).is_none()).filter_map(|part| part_row(role, at, part)).collect(),
+        None => row.item.parts.iter().filter(|part| !carried(part)).filter_map(|part| part_row(role, at, part)).collect(),
     };
-    spoken.into_iter().chain(files.map(|names| RowView::Files { names })).collect()
+    spoken.into_iter().chain((!names.is_empty()).then_some(RowView::Files { names })).collect()
 }
 
 /// A file its words carried: D5 keeps each name as a note on the person's row.

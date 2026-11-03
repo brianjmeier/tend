@@ -92,3 +92,10 @@ pub mod ms {
         u64::deserialize(d).map(Duration::from_millis)
     }
 }
+
+/// A file's name as a path or a line of a prompt may hold it: no control or format characters, quotes
+/// or brackets, which could forge text there.
+pub fn plain_file_name(name: &str) -> String {
+    let format_char = |c: char| matches!(c, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
+    name.chars().filter(|c| !c.is_control() && !format_char(*c) && !matches!(c, '"' | '[' | ']')).collect()
+}

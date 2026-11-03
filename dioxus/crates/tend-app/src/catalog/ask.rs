@@ -214,7 +214,7 @@ pub enum Shape {
 }
 
 /// The board that answers for `from`.
-fn board_of(from: &Asker) -> Subject {
+pub(super) fn board_of(from: &Asker) -> Subject {
     match from {
         Asker::Session(session) => Subject::Agent(session.clone()),
         Asker::Tendy(tendy) => Subject::CodeTendy(tendy.clone()),

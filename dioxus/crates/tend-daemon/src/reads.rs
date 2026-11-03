@@ -320,20 +320,6 @@ pub(crate) fn revealed(desk: &Desk, s: &SessionId) -> Option<String> {
     desk.reveals(s).borrow().as_ref().map(|path| path.as_str().to_owned())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn agent_scarves_cycle_through_the_six_slots_while_home_and_code_only_scarves_take_none() {
-        let book = [("builder", false), ("home", false), ("pantry", true), ("a", false), ("b", false), ("c", false), ("d", false), ("e", false), ("f", false)];
-
-        let slots: Vec<u8> = slots(book.into_iter()).collect();
-
-        assert_eq!(slots, [1, 0, 0, 2, 3, 4, 5, 6, 1]);
-    }
-}
-
 /// `machines.upload.begin`: this machine's own files only; a far session's take none yet.
 pub(crate) fn upload_begin(uploads: &Uploads, input: &MachinesUploadBeginInput) -> Result<MachinesUploadBeginAnswer, Refusal> {
     let size = input.size_bytes.as_u64().ok_or_else(|| refusal(RefusalKind::Invalid, "an uploaded file's size is a whole number"))?;
@@ -356,4 +342,18 @@ pub(crate) async fn upload_complete(uploads: &Uploads, input: &MachinesUploadCom
         mime_type: stored.mime_type,
         size_bytes: stored.size_bytes.into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_scarves_cycle_through_the_six_slots_while_home_and_code_only_scarves_take_none() {
+        let book = [("builder", false), ("home", false), ("pantry", true), ("a", false), ("b", false), ("c", false), ("d", false), ("e", false), ("f", false)];
+
+        let slots: Vec<u8> = slots(book.into_iter()).collect();
+
+        assert_eq!(slots, [1, 0, 0, 2, 3, 4, 5, 6, 1]);
+    }
 }

@@ -10,12 +10,12 @@ use tend_view::{Ask, Asker, Data, Subject};
 use tend_wire::next::{AskId, Wait};
 
 use super::Show;
-use super::ask::{AskView, new_notices};
+use super::ask::{AskView, board_of, new_notices};
+use super::conversation::composer::CROSS;
 use super::garden_card::Glyph;
 use crate::windows::{Layout, Opening, WindowId};
 
 const OPEN: &str = "M7 7h10v10M7 17 17 7";
-const CROSS: &str = "M18 6 6 18M6 6l12 12";
 
 /// What tells the person when the app's window is away.
 pub trait AskNotifier {
@@ -69,7 +69,9 @@ pub fn note_of(ask: &Ask, data: &Data) -> (String, String) {
 
 /// Who the panes of every window's open tab show.
 fn in_view(layout: &Layout) -> Vec<Asker> {
-    let showing = |window: &crate::windows::WindowLayout| window.tabs.get(window.active).map(|tab| tab.open_boards().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default();
+    let showing = |window: &crate::windows::WindowLayout| {
+        window.tabs.get(window.active).map(|tab| tab.open_boards().into_iter().cloned().collect::<Vec<_>>()).unwrap_or_default()
+    };
     layout
         .windows
         .iter()
@@ -96,7 +98,14 @@ pub fn AskNotices(id: WindowId) -> Element {
             return;
         }
         let viewing = in_view(&layout.peek());
-        let fresh = noticing.write().read(&data.asks, &viewing);
+        let mut next = noticing.peek().clone();
+        let fresh = next.read(&data.asks, &viewing);
+        if next != *noticing.peek() {
+            noticing.set(next);
+        }
+        if fresh.is_empty() {
+            return;
+        }
         if let Some(notifier) = notifier.as_ref().filter(|notifier| !notifier.focused()) {
             for ask in fresh {
                 let (title, body) = note_of(ask, &data);
@@ -106,48 +115,31 @@ pub fn AskNotices(id: WindowId) -> Element {
     });
     let data = data.read();
     let standing: Vec<&Ask> = noticing.read().standing.iter().filter_map(|id| data.asks.iter().find(|ask| &ask.id == id)).collect();
-    let [only] = standing.as_slice() else {
-        if standing.is_empty() {
-            return rsx! {};
-        }
-        let count = standing.len();
-        return rsx! {
-            div { "data-ask-notice": "", role: "status",
-                div { "data-ask-notice-words": "", b { "{count} new asks" } }
-                button { r#type: "button", "data-btn": "sm",
-                    onclick: move |_| {
-                        layout.write().open(id, Subject::Home, Opening::Here);
-                        noticing.write().dismiss();
-                    },
-                    Glyph { d: OPEN }
-                    "Answer"
-                }
-                button { r#type: "button", "data-press": "", aria_label: "Dismiss", onclick: move |_| noticing.write().dismiss(), Glyph { d: CROSS } }
-            }
-        };
-    };
-    let view = AskView::of(only, &data);
-    let (_, line) = note_of(only, &data);
-    let board = match &only.from {
-        Asker::Session(session) => Subject::Agent(session.clone()),
-        Asker::Tendy(tendy) => Subject::CodeTendy(tendy.clone()),
-    };
-    let garden = view.garden.as_ref().map(|(name, _)| format!(" · {name}"));
+    let Some(first) = standing.first() else { return rsx! {} };
+    let only = (standing.len() == 1).then(|| AskView::of(first, &data));
+    let line = note_of(first, &data).1;
+    let target = if only.is_some() { board_of(&first.from) } else { Subject::Home };
+    let count = standing.len();
     rsx! {
         div { "data-ask-notice": "", role: "status",
-            if let Asker::Session(session) = &only.from {
+            if let (Some(_), Asker::Session(session)) = (&only, &first.from) {
                 Show { view: tend_view::View::Face(tend_wire::next::Face { session: session.clone() }) }
             }
             div { "data-ask-notice-words": "",
-                b { "{view.who} asks" }
-                if let Some(garden) = garden {
-                    span { "{garden}" }
+                match &only {
+                    Some(view) => rsx! {
+                        b { "{view.who} asks" }
+                        if let Some((name, _)) = &view.garden {
+                            span { " · {name}" }
+                        }
+                        p { "{line}" }
+                    },
+                    None => rsx! { b { "{count} new asks" } },
                 }
-                p { "{line}" }
             }
             button { r#type: "button", "data-btn": "sm",
                 onclick: move |_| {
-                    layout.write().open(id, board.clone(), Opening::Here);
+                    layout.write().open(id, target.clone(), Opening::Here);
                     noticing.write().dismiss();
                 },
                 Glyph { d: OPEN }

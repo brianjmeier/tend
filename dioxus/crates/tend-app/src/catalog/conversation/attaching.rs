@@ -14,16 +14,27 @@ use super::composer::Call;
 pub const MOST_FILES: usize = 8;
 pub const MOST_IMAGES: usize = 4;
 const MOST_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+/// As much as the daemon stages; a larger file is refused before it is read.
+pub const MOST_BYTES: u64 = 64 * 1024 * 1024;
 /// Each call to the daemon carries at most this much of a file.
 const PIECE_BYTES: usize = 1024 * 1024;
 
 /// A file the person picked, pasted or dropped, whole, so a Retry can send it again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Picked {
     pub name: String,
     pub mime_type: String,
     pub bytes: Rc<[u8]>,
 }
+
+/// The same file is the same bytes: a chip's props compare on every keystroke, and never by content.
+impl PartialEq for Picked {
+    fn eq(&self, other: &Picked) -> bool {
+        self.name == other.name && Rc::ptr_eq(&self.bytes, &other.bytes)
+    }
+}
+
+impl Eq for Picked {}
 
 impl Picked {
     fn is_image(&self) -> bool {
@@ -60,6 +71,15 @@ pub enum Standing {
     Failed(String),
 }
 
+impl Standing {
+    fn attached(&self) -> Option<&UploadedFile> {
+        match self {
+            Standing::Attached(file) => Some(file),
+            Standing::Attaching | Standing::Failed(_) => None,
+        }
+    }
+}
+
 /// One file in the draft, or in words on their way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slot {
@@ -79,13 +99,7 @@ pub struct Waiting {
 impl Waiting {
     /// The files, once every one is in.
     fn ready(&self) -> Option<Vec<UploadedFile>> {
-        self.slots
-            .iter()
-            .map(|slot| match &slot.standing {
-                Standing::Attached(file) => Some(file.clone()),
-                Standing::Attaching | Standing::Failed(_) => None,
-            })
-            .collect()
+        self.slots.iter().map(|slot| slot.standing.attached().cloned()).collect()
     }
 }
 
@@ -149,10 +163,7 @@ impl Attachments {
     /// Takes a file out of the draft; answers what the daemon holds of it.
     pub fn remove(&mut self, key: u64) -> Option<UploadedFile> {
         let at = self.draft.iter().position(|slot| slot.key == key)?;
-        match self.draft.remove(at).standing {
-            Standing::Attached(file) => Some(file),
-            Standing::Attaching | Standing::Failed(_) => None,
-        }
+        self.draft.remove(at).standing.attached().cloned()
     }
 
     /// Retrying `key`: its file, to send again.
@@ -192,8 +203,8 @@ impl Attachments {
         }
     }
 
-    /// Takes words on their way back; answers them and what the daemon holds of their files. The
-    /// files return to the draft, those still on their way too.
+    /// Takes words on their way back and answers them. Their files return to the draft, those still
+    /// on their way too.
     pub fn take_back(&mut self, key: u64) -> Option<String> {
         let at = self.waiting.iter().position(|waiting| waiting.key == key)?;
         let waiting = self.waiting.remove(at);

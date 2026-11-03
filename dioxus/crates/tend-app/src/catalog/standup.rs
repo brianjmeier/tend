@@ -11,7 +11,7 @@ use super::prose::ShowProse;
 use crate::face::{Edition, Face};
 
 /// A Tendy's leaf, the design's loader.
-const LEAF: &str = "M12 22c-.5-3 .1-5.4 1.4-7.4C8 15.4 3.6 12.8 3 6c6.800-.6 10.200 2.200 11.200 7.200C15.300 11 17.300 9.500 21 9c-.3 5.700-3.200 8.100-6.500 8.200-.8 1.300-1.200 2.900-1 4.800z";
+pub(super) const LEAF: &str = "M12 22c-.5-3 .1-5.4 1.4-7.4C8 15.4 3.6 12.8 3 6c6.800-.6 10.200 2.200 11.200 7.200C15.300 11 17.300 9.500 21 9c-.3 5.700-3.200 8.100-6.500 8.200-.8 1.300-1.200 2.900-1 4.800z";
 
 #[component]
 pub fn ShowStandup() -> Element {

@@ -365,13 +365,10 @@ impl SessionVerbs for Link {
             match verb {
                 Verb::Rest => self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await.map(drop),
                 Verb::Revive => self.call::<sessions::Revive>(&revive()).await.map(drop),
-                Verb::Restart => {
+                Verb::Restart | Verb::Reload => {
+                    let then = if *verb == Verb::Reload { SessionsReviveInputThen::Words } else { SessionsReviveInputThen::Continue };
                     self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await?;
-                    self.call::<sessions::Revive>(&revive()).await.map(drop)
-                }
-                Verb::Reload => {
-                    self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await?;
-                    self.call::<sessions::Revive>(&SessionsReviveInput { then: SessionsReviveInputThen::Words, ..revive() }).await.map(drop)
+                    self.call::<sessions::Revive>(&SessionsReviveInput { then, ..revive() }).await.map(drop)
                 }
                 Verb::End => self.call::<sessions::Delete>(&SessionsAbortInput { id }).await.map(drop),
                 Verb::Rename { name, revision } => {
@@ -673,7 +670,7 @@ fn agent(session: SessionId, streamed: &Session, hosting: Option<SessionHosting>
         Some(hosting) => hosting.scarf,
         None => ScarfId::parse(program.as_deref()?).ok()?,
     };
-    let machine = Some(streamed.machine.clone()).filter(|machine| machine != "local");
+    let machine = Some(streamed.machine.clone()).filter(|machine| machine != HERE);
     let runs = program.clone();
     let facts = streamed.subtitle.iter().cloned().chain(machine).chain(program).collect();
     Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, runs, worktree, gated: true, away: None })

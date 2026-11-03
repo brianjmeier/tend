@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use tend_wire::next::{Refusal, RefusalKind};
+use tend_wire::next::{Refusal, RefusalKind, plain_file_name};
 use tend_world::{Bytes, World};
 
 /// shortcut: a file is staged whole in memory, so one file stops here; stream it once `Files` can append.
@@ -19,11 +19,9 @@ fn unreachable(name: &str, error: &std::io::Error) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why: format!("Tend could not keep {name}: {error}") }
 }
 
-/// A file's name as a path and a prompt line may hold it: no control or format characters, no
-/// quotes or brackets, so a crafted name forges nothing where the agent reads it.
+/// The name a claimed file is stored under.
 fn safe_name(name: &str) -> String {
-    let format_char = |c: char| matches!(c, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
-    let kept: String = name.chars().filter(|c| !c.is_control() && !format_char(*c) && !matches!(c, '"' | '[' | ']')).collect();
+    let kept = plain_file_name(name);
     match kept.trim() {
         "" | "." | ".." => "file".to_owned(),
         kept => kept.to_owned(),
@@ -86,7 +84,12 @@ impl Uploads {
             return Err(invalid(format!("“{name}” is past the {} MiB a file may be.", MOST_BYTES / (1024 * 1024))));
         }
         let token = self.w.ids.mint().as_str().to_owned();
-        let staged = Staged { name: name.to_owned(), mime_type: mime_type.to_owned(), size_bytes, bytes: Vec::new() };
+        let staged = Staged {
+            name: name.to_owned(),
+            mime_type: mime_type.to_owned(),
+            size_bytes,
+            bytes: Vec::with_capacity(usize::try_from(size_bytes).unwrap_or_default()),
+        };
         self.staged.lock().unwrap_or_else(PoisonError::into_inner).insert(token.clone(), staged);
         Ok(token)
     }

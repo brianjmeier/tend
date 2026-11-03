@@ -118,9 +118,11 @@ mod root {
         fn notify(&self, title: &str, body: &str) {
             let quoted = |words: &str| format!("\"{}\"", words.replace('\\', "\\\\").replace('"', "\\\""));
             let script = format!("display notification {} with title {}", quoted(body), quoted(title));
-            if let Err(error) = std::process::Command::new("osascript").args(["-e", &script]).spawn() {
-                tracing::warn!(%error, "an ask's notification did not go");
-            }
+            std::thread::spawn(move || {
+                if let Err(error) = std::process::Command::new("osascript").args(["-e", &script]).status() {
+                    tracing::warn!(%error, "an ask's notification did not go");
+                }
+            });
         }
     }
 

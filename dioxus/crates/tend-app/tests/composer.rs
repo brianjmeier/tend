@@ -13,7 +13,7 @@ use tend_app::catalog::conversation::composer::{
     Call, Change, ComposerPorts, Composing, DraftOf, Drafts, OfferedModel, STOP_GRACE, Starting, Starts, Turns, draft_store, edit, keep_drafts, restore, send,
     start, steer, stop,
 };
-use tend_wire::next::{ERRANDS, GardenId, ScarfId, SessionId};
+use tend_wire::next::{ERRANDS, ScarfId, SessionId};
 use tend_world::{FakeWorld, Files};
 
 /// The daemon as the composer sees it: it takes prompts (or refuses them), and answers a Stop

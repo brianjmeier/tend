@@ -49,6 +49,8 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 
 ## For Brian
 (Questions go here; the run doesn't wait on them.)
+- Take over has nothing to attach to (step 10): a conversation's program runs over a pipe, not in a pane, and the daemon serves no `tend-attach` upgrade, so the press says "This terminal is not reachable from here". What should it do? Lean: Take over rests the conversation and opens the program's own screen on its resume token in a pane, and Back to chat ends the pane and revives it, so the words stay one conversation. That is new behaviour, so it waits for you.
+- `/reload` starts the program again and tells it nothing, where the header's Restart now also tells it "Continue the interrupted work." Lean: keep them different.
 - Code Tendy board: Pantry's "Pause Pantry" stops it and "Start it again" brings the same Tendy back, on every code Tendy but the Safety gate, which has no pause since its stop refuses every tool call. Lean: keep the gate unpausable from its board. Say if it should be.
 - A fresh daemon has no `safety.rulesFile`, so Pantry and Tunnels fail every tick until it is set, in red on Home. With it set and automations off, `pool.reclaim` is held, so Pantry shows what it last read. Fine for now; say if a fresh install should come with a rules file.
 - Home foot: the board says "Main 71% of window · resets 14:00", but no program reports how much of its window it has used, and Tend only learns of a limit when the model refuses. The foot says "Main ready" or "spent · resets 14:00" for now. Getting a percent means reading each provider's usage, which Claude Code offers only through a separate sign-in call. Lean: leave it until the Models work. Say if the percent matters sooner.

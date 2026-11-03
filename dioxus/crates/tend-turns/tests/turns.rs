@@ -1380,7 +1380,7 @@ async fn a_resting_conversations_rows_read_with_no_program_running_for_it() {
 
 #[tokio::test]
 async fn files_words_carry_are_named_by_path_and_an_image_goes_with_the_words_and_the_row_keeps_their_names() {
-    let mut b = bench();
+    let b = bench();
     let program = b.program(Capabilities { steer: true, ..Capabilities::default() });
     program.play(vec![Step::Say("Seen.".to_owned())]);
     let turns = b.start(program.launch(plan()).await.unwrap()).await;
@@ -1412,7 +1412,7 @@ const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0];
 
 #[tokio::test]
 async fn a_file_that_is_not_the_image_it_claims_or_a_type_no_provider_takes_goes_by_its_path() {
-    let mut b = bench();
+    let b = bench();
     let program = b.program(Capabilities::default());
     program.play(vec![Step::Say("Seen.".to_owned())]);
     let turns = b.start(program.launch(plan()).await.unwrap()).await;
@@ -1439,7 +1439,7 @@ async fn a_file_that_is_not_the_image_it_claims_or_a_type_no_provider_takes_goes
 
 #[tokio::test]
 async fn a_crafted_name_or_type_forges_nothing_in_the_words() {
-    let mut b = bench();
+    let b = bench();
     let program = b.program(Capabilities::default());
     program.play(vec![Step::Say("Seen.".to_owned())]);
     let turns = b.start(program.launch(plan()).await.unwrap()).await;
@@ -1461,7 +1461,7 @@ async fn a_crafted_name_or_type_forges_nothing_in_the_words() {
 
 #[tokio::test]
 async fn files_alone_still_ask_for_something_and_an_unreadable_image_goes_by_its_path() {
-    let mut b = bench();
+    let b = bench();
     let program = b.program(Capabilities::default());
     program.play(vec![Step::Say("Seen.".to_owned())]);
     let turns = b.start(program.launch(plan()).await.unwrap()).await;
