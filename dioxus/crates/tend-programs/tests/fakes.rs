@@ -230,7 +230,7 @@ async fn a_prompt_mid_turn_is_busy_and_a_mode_the_program_lacks_is_unsupported()
     running.deliver(Delivery::prompt("First.")).await.unwrap();
 
     assert_eq!(running.deliver(Delivery::prompt("Second.")).await, Err(DeliveryFault::Busy));
-    let steer = Delivery { text: "Faster.".to_owned(), mode: Mode::Steer };
+    let steer = Delivery { text: "Faster.".to_owned(), mode: Mode::Steer, images: Vec::new() };
     assert_eq!(running.deliver(steer).await, Err(DeliveryFault::Unsupported(Mode::Steer)));
     assert_eq!(program.deliveries(), vec![Delivery::prompt("First.")]);
 }
@@ -261,7 +261,7 @@ async fn a_request_the_program_does_not_advertise_never_reaches_it() {
     running.deliver(Delivery::prompt("First.")).await.unwrap();
 
     for mode in [Mode::Steer, Mode::Queue, Mode::FollowUp] {
-        assert_eq!(running.deliver(Delivery { text: "And then?".to_owned(), mode }).await, Err(DeliveryFault::Unsupported(mode)));
+        assert_eq!(running.deliver(Delivery { text: "And then?".to_owned(), mode, images: Vec::new() }).await, Err(DeliveryFault::Unsupported(mode)));
     }
     let fork = LaunchPlan { resume: Some(Resume::Fork(ResumeToken("conversation-7".to_owned()))), ..plan(Some(hook())) };
     assert!(program.launch(fork).await.is_err());

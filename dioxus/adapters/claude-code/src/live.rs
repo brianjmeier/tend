@@ -9,7 +9,7 @@ use futures::io::BufReader;
 use futures::stream::BoxStream;
 use futures::{AsyncBufReadExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tend_programs::{Delivery, DeliveryFault, Interrupt, Launched, Mode, ProgramEvent, Running};
+use tend_programs::{Delivery, DeliveryFault, InlineImage, Interrupt, Launched, Mode, ProgramEvent, Running};
 use tend_world::{Exit, Piped};
 
 use crate::input::Input;
@@ -95,8 +95,10 @@ impl Live {
     }
 }
 
-fn said(text: String) -> Value {
-    json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] } })
+fn said(text: String, images: &[InlineImage]) -> Value {
+    let image = |image: &InlineImage| json!({ "type": "image", "source": { "type": "base64", "media_type": image.mime_type, "data": image.base64 } });
+    let content: Vec<Value> = std::iter::once(json!({ "type": "text", "text": text })).chain(images.iter().map(image)).collect();
+    json!({ "type": "user", "message": { "role": "user", "content": content } })
 }
 
 impl Running for Live {
@@ -117,7 +119,7 @@ impl Running for Live {
                 Mode::Steer => self.turn.store(true, Ordering::SeqCst),
                 Mode::Queue | Mode::FollowUp => return Err(DeliveryFault::Unsupported(d.mode)),
             }
-            self.input.send(&said(d.text)).await.map_err(|_| DeliveryFault::Gone)
+            self.input.send(&said(d.text, &d.images)).await.map_err(|_| DeliveryFault::Gone)
         }
         .boxed()
     }

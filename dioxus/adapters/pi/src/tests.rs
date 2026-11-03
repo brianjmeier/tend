@@ -370,9 +370,12 @@ async fn a_prompt_mid_turn_is_busy_while_a_steer_or_follow_up_goes_to_the_turn()
     let (delivered, command) = p.deliver(Delivery::prompt("go"), None).await;
     assert_eq!((delivered, command["type"].clone(), command["message"].clone()), (Ok(()), json!("prompt"), json!("go")));
     assert_eq!(p.running.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
-    assert_eq!(p.running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
-    let (steered, steer) = p.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }, None).await;
-    let (followed, follow_up) = p.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }, None).await;
+    assert_eq!(
+        p.running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue, images: Vec::new() }).await,
+        Err(DeliveryFault::Unsupported(Mode::Queue))
+    );
+    let (steered, steer) = p.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer, images: Vec::new() }, None).await;
+    let (followed, follow_up) = p.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp, images: Vec::new() }, None).await;
     assert_eq!((steered, steer["type"].clone(), followed, follow_up["type"].clone()), (Ok(()), json!("steer"), Ok(()), json!("follow_up")));
     let (stopped, abort) = p.stop(None).await;
     assert_eq!((stopped, abort["type"].clone()), (Interrupt::Accepted, json!("abort")));
@@ -417,4 +420,15 @@ async fn a_program_whose_output_ends_has_exited_and_takes_nothing_more() {
     assert_eq!(events[2], ProgramEvent::Exited { code: Some(3) });
     assert_eq!(p.running.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
     assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
+}
+
+#[tokio::test]
+async fn an_image_goes_in_the_prompts_images_field() {
+    let mut p = played(plan()).await;
+    let image = InlineImage { mime_type: "image/png".to_owned(), base64: "AQID".to_owned(), path_line: "[saved]".to_owned() };
+
+    let (delivered, command) = p.deliver(Delivery { text: "look".to_owned(), mode: Mode::Prompt, images: vec![image] }, None).await;
+
+    assert_eq!(delivered, Ok(()));
+    assert_eq!(command["images"], json!([{ "type": "image", "data": "AQID", "mimeType": "image/png" }]));
 }

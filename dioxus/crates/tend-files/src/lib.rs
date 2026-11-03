@@ -3,6 +3,10 @@
 //! person; and the files it gives them, copied into Tend's own folder and held in its record, so
 //! ending it frees them.
 
+mod uploads;
+
+pub use uploads::{Claimed, MOST_BYTES, Uploaded, Uploads};
+
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};

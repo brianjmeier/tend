@@ -452,8 +452,12 @@ async fn a_prompt_starts_a_turn_on_the_thread_a_second_is_busy_a_steer_joins_it_
     assert_eq!((started["method"].clone(), started["params"]["threadId"].clone()), (json!("turn/start"), json!("thread-1")));
     assert_eq!((started["params"]["input"][0]["text"].clone(), started["params"]["effort"].clone()), (json!("go"), json!("high")));
     assert_eq!(running.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
-    assert_eq!(running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
-    let (steered, steer) = futures::join!(running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }), answer(sent, says, json!({})));
+    assert_eq!(
+        running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue, images: Vec::new() }).await,
+        Err(DeliveryFault::Unsupported(Mode::Queue))
+    );
+    let (steered, steer) =
+        futures::join!(running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer, images: Vec::new() }), answer(sent, says, json!({})));
     steered.unwrap();
     assert_eq!((steer["method"].clone(), steer["params"]["expectedTurnId"].clone()), (json!("turn/steer"), json!("turn-1")));
     let (stopped, interrupt) = futures::join!(running.stop(), answer(sent, says, json!({})));
@@ -482,7 +486,8 @@ async fn a_prompt_or_a_steer_codex_refuses_while_no_other_turn_runs_comes_back_i
     assert_eq!(refused, Err(DeliveryFault::Refused("model not found".to_owned())));
     let (delivered, _) = futures::join!(running.deliver(Delivery::prompt("go")), answer(sent, says, json!({ "turn": { "id": "turn-1" } })));
     delivered.unwrap();
-    let (steered, ()) = futures::join!(running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }), refuse(sent, says, "input too long"));
+    let (steered, ()) =
+        futures::join!(running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer, images: Vec::new() }), refuse(sent, says, "input too long"));
     assert_eq!(steered, Err(DeliveryFault::Refused("input too long".to_owned())));
 }
 

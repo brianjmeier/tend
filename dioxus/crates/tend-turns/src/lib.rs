@@ -54,6 +54,18 @@ pub struct Delivery {
     pub words: String,
     pub from: Hand,
     pub when: When,
+    /// Files these words carry, already in the conversation's folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<AttachedFile>,
+}
+
+/// A file the person attached, as its words carry it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AttachedFile {
+    pub name: String,
+    pub mime_type: String,
+    pub size_bytes: u64,
+    pub path: std::path::PathBuf,
 }
 
 /// Where words go when a turn is running.

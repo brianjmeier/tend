@@ -224,7 +224,7 @@ async fn steer() {
     let mut running = run.launch(ONLY_TRUE, None).await;
     running.deliver(Delivery::prompt("Run the shell command `true` with your bash tool five times, one call at a time.")).await.unwrap();
     while !matches!(run.next(running.as_mut()).await, ProgramEvent::ItemOpened { .. }) {}
-    running.deliver(Delivery { text: STEERED.to_owned(), mode: Mode::Steer }).await.unwrap();
+    running.deliver(Delivery { text: STEERED.to_owned(), mode: Mode::Steer, images: Vec::new() }).await.unwrap();
     run.until(running.as_mut(), &ProgramEvent::TurnEnded).await;
     let steered = run.tap.traffic().iter().any(|traffic| matches!(traffic, Traffic::Sent(line) if line.contains(STEERED)));
     assert!(steered, "the steer was sent");

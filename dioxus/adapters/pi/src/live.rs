@@ -139,7 +139,11 @@ impl Running for Live {
                 (Mode::FollowUp, true) => "follow_up",
                 (_, false) => "prompt",
             };
-            let (written, answered) = self.command(json!({ "type": kind, "message": d.text }));
+            let images: Vec<Value> = d.images.iter().map(|image| json!({ "type": "image", "data": image.base64, "mimeType": image.mime_type })).collect();
+            let (written, answered) = self.command(match images.is_empty() {
+                true => json!({ "type": kind, "message": d.text }),
+                false => json!({ "type": kind, "message": d.text, "images": images }),
+            });
             written.await.map_err(|_| DeliveryFault::Gone)?;
             if kind != "prompt" {
                 return Ok(());

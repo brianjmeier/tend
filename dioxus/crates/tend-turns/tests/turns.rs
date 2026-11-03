@@ -17,7 +17,8 @@ use tend_programs::{
     record::{Recorder, Recording, Scenario, replay},
 };
 use tend_turns::{
-    Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When, assemble,
+    AttachedFile, Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When,
+    assemble,
 };
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote};
 use tend_world::{Bytes, FakeWorld, FileKind, Files, Lock, LockFault, MemFiles, World};
@@ -33,7 +34,7 @@ fn mail_from() -> Hand {
 }
 
 fn said(words: &str, from: Hand, when: When) -> Delivery {
-    Delivery { words: words.to_owned(), from, when }
+    Delivery { words: words.to_owned(), from, when, files: Vec::new() }
 }
 
 fn person(words: &str) -> Delivery {
@@ -1375,4 +1376,51 @@ async fn a_resting_conversations_rows_read_with_no_program_running_for_it() {
     let read = b.conversations.rows(&session()).await;
 
     assert_eq!(read.page(Cursor::Recent).rows.len(), written);
+}
+
+#[tokio::test]
+async fn files_words_carry_are_named_by_path_and_an_image_goes_with_the_words_and_the_row_keeps_their_names() {
+    let mut b = bench();
+    let program = b.program(Capabilities { steer: true, ..Capabilities::default() });
+    program.play(vec![Step::Say("Seen.".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    b.fake.world.files.create_dir_all(std::path::Path::new("/up")).await.unwrap();
+    b.fake.world.files.write_atomic(std::path::Path::new("/up/shot.png"), vec![1u8, 2, 3].into()).await.unwrap();
+    let files = vec![
+        AttachedFile { name: "shot.png".to_owned(), mime_type: "image/png".to_owned(), size_bytes: 3, path: "/up/shot.png".into() },
+        AttachedFile { name: "log.txt".to_owned(), mime_type: "text/plain".to_owned(), size_bytes: 9, path: "/up/log.txt".into() },
+    ];
+
+    turns.deliver(Delivery { words: "look".to_owned(), from: Hand::Person, when: When::Queue, files }).await;
+    settle().await;
+
+    let delivered = program.deliveries();
+    let text = &delivered[0].text;
+    assert!(text.starts_with("look\n\nAttached files:\n"), "{text}");
+    assert!(!text.contains("shot.png"), "an image going with the words is not named twice: {text}");
+    assert!(text.contains("\"log.txt\" (text/plain, 9 bytes) is saved at: /up/log.txt"), "{text}");
+    assert_eq!(delivered[0].images[0].base64, "AQID");
+    assert!(
+        delivered[0].with_image_paths().contains("\"shot.png\" (image/png, 3 bytes) is saved at: /up/shot.png"),
+        "a program that takes no images reads its path"
+    );
+    let rows = shown_all(&turns);
+    assert!(rows.iter().any(|row| row == "User: look"), "the row shows the person's words, not the paths: {rows:?}");
+}
+
+#[tokio::test]
+async fn files_alone_still_ask_for_something_and_an_unreadable_image_goes_by_its_path() {
+    let mut b = bench();
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Say("Seen.".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    let files = vec![AttachedFile { name: "gone.png".to_owned(), mime_type: "image/png".to_owned(), size_bytes: 3, path: "/up/gone.png".into() }];
+
+    turns.deliver(Delivery { words: String::new(), from: Hand::Person, when: When::Queue, files }).await;
+    settle().await;
+
+    let delivered = program.deliveries();
+    assert!(delivered[0].text.starts_with("Please inspect the attached files."), "{}", delivered[0].text);
+    assert!(delivered[0].images.is_empty());
+    assert!(delivered[0].text.contains("saved at: /up/gone.png"), "{}", delivered[0].text);
 }

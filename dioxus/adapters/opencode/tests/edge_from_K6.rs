@@ -184,7 +184,7 @@ async fn every_mode_but_prompt_is_unsupported_and_never_reaches_opencode() {
     let can = program.can();
     for (mode, advertised) in [(Mode::Steer, can.steer), (Mode::Queue, can.queue), (Mode::FollowUp, can.follow_up)] {
         assert!(!advertised);
-        let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode })).await;
+        let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode, images: Vec::new() })).await;
         assert_eq!(refused, Some(Err(DeliveryFault::Unsupported(mode))));
     }
     assert_eq!(wire.sent().await, Vec::<Value>::new());

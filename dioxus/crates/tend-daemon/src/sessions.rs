@@ -12,6 +12,7 @@ use futures::StreamExt;
 use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_boot::{CONTINUE, Relaunch};
+use tend_files::Uploads;
 use tend_machines::{Machines, StartedBy};
 use tend_programs::calls::OwnCall;
 use tend_programs::{
@@ -20,12 +21,12 @@ use tend_programs::{
 use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, Words};
 use tend_serve::{Snapshot, Speakers, same_credential};
 use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec, Spawned};
-use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Pages, Turns, When};
+use tend_turns::{AttachedFile, Conversations, Cursor, Delivered, Delivery, Launcher, Pages, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, Empty, SessionAwaitAnswer, SessionAwaitState,
-    SessionsAbortInput, SessionsAwaitInput, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery,
-    SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput, SessionsTranscriptAnswer, SessionsTranscriptInput,
-    SessionsTranscriptInputRead, SpawnAnswer,
+    SessionsAbortInput, SessionsAwaitInput, SessionsAwaitInputSessionUntil, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputAttachmentsItem,
+    SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen, SessionsSpawnInput, SessionsTranscriptAnswer,
+    SessionsTranscriptInput, SessionsTranscriptInputRead, SpawnAnswer,
 };
 use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, ScarfId, SessionId, WorkState, closest};
 use tend_world::{At, Install, MachineId, World};
@@ -91,6 +92,7 @@ pub(crate) struct Sessions {
     socket: PathBuf,
     /// Where a session that holds no worktree and names no folder works: a folder of its own here.
     work: PathBuf,
+    uploads: Uploads,
     conversations: Conversations,
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
@@ -124,6 +126,7 @@ impl Sessions {
         let events = conversations.subscribe();
         let sessions = Arc::new_cyclic(|this| Sessions {
             this: this.clone(),
+            uploads: Uploads::new(w.clone(), install.data_dir.join("uploads")),
             world: w,
             machine: parts.machine.clone(),
             garden: parts.garden.clone(),
@@ -239,7 +242,7 @@ impl Sessions {
         let rest = move |this: Arc<Sessions>, in_line| async move {
             let turns = this.open(&id, Some(name), cwd, StartedBy::Person, in_line).await?;
             if let Some(words) = conversation.prompt {
-                prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue }).await)?;
+                prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue, files: Vec::new() }).await)?;
             }
             Ok(())
         };
@@ -273,7 +276,7 @@ impl Sessions {
             let (from, at) = (caller.who.clone(), id.clone());
             let rest = move |this: Arc<Sessions>, in_line| async move {
                 let turns = this.open(&at, None, None, started_by(&from), in_line).await?;
-                prompted(turns.deliver(Delivery { words, from, when: When::Queue }).await).map(drop)
+                prompted(turns.deliver(Delivery { words, from, when: When::Queue, files: Vec::new() }).await).map(drop)
             };
             self.in_line(rest).await?;
             Ok::<_, Refusal>(id)
@@ -294,7 +297,7 @@ impl Sessions {
                 true => this.relaunched(&holder, by, in_line).await.map_err(launch_refused)?,
                 false => this.open(&holder, None, None, by, in_line).await?,
             };
-            prompted(turns.deliver(Delivery { words, from, when: When::Queue }).await).map(drop)
+            prompted(turns.deliver(Delivery { words, from, when: When::Queue, files: Vec::new() }).await).map(drop)
         };
         self.in_line(rest).await
     }
@@ -375,7 +378,7 @@ impl Sessions {
         self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(Refusal::from)?;
         if let Ok(turns) = self.turns(id.as_str()) {
             let words = format!("The person changed your scarf: you wear the {} scarf now.", input.station_id);
-            prompted(turns.deliver(Delivery { words, from: Hand::Tend, when: When::Queue }).await)?;
+            prompted(turns.deliver(Delivery { words, from: Hand::Tend, when: When::Queue, files: Vec::new() }).await)?;
         }
         Ok(Empty {})
     }
@@ -402,7 +405,7 @@ impl Sessions {
         let rest = move |this: Arc<Sessions>, in_line| async move {
             let turns = this.relaunched(&id, StartedBy::Person, in_line).await.map_err(launch_refused)?;
             if input.then == SessionsReviveInputThen::Continue {
-                prompted(turns.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue }).await)?;
+                prompted(turns.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() }).await)?;
             }
             Ok(())
         };
@@ -588,8 +591,29 @@ impl Sessions {
             Ok(turns) => turns,
             Err(unknown) => self.woken(&input.id, unknown).await?,
         };
-        let turn = prompted(turns.deliver(Delivery { words: input.message, from: Hand::Person, when }).await)?;
+        let files = self.claimed(&input.id, input.attachments.unwrap_or_default()).await?;
+        let turn = prompted(turns.deliver(Delivery { words: input.message, from: Hand::Person, when, files }).await)?;
         Ok(ConversationPromptAnswer { turn })
+    }
+
+    /// Moves the files words carry into the conversation's folder.
+    async fn claimed(&self, id: &str, files: Vec<SessionsPromptInputAttachmentsItem>) -> Result<Vec<AttachedFile>, Refusal> {
+        if files.is_empty() {
+            return Ok(Vec::new());
+        }
+        let session = SessionId::parse(id).map_err(|error| invalid(error.to_string()))?;
+        let into = self.conversations.folder(&session).join("files");
+        let mut claimed = Vec::with_capacity(files.len());
+        for file in files {
+            let held = self.uploads.claim(&file.id, &into).await?;
+            claimed.push(AttachedFile { name: held.name, mime_type: held.mime_type, size_bytes: held.size_bytes, path: held.path });
+        }
+        Ok(claimed)
+    }
+
+    /// Files on their way into this machine's conversations.
+    pub(crate) fn uploads(&self) -> &Uploads {
+        &self.uploads
     }
 
     /// The conversation of session `id` resting here, revived on its conversation by words for it;
@@ -610,7 +634,7 @@ impl Sessions {
     /// Tend's own `words` to session `id`, into the turn the person's words just started, as
     /// Tend's and never as theirs.
     pub(crate) async fn tell(&self, id: &str, words: String) -> Result<(), Refusal> {
-        prompted(self.turns(id)?.deliver(Delivery { words, from: Hand::Tend, when: When::Steer }).await).map(drop)
+        prompted(self.turns(id)?.deliver(Delivery { words, from: Hand::Tend, when: When::Steer, files: Vec::new() }).await).map(drop)
     }
 
     pub(crate) async fn recall(&self, input: SessionsAbortInput) -> Result<ConversationRecallAnswer, Refusal> {
@@ -1242,7 +1266,7 @@ mod tests {
         let id = spawned(&sessions, on("builder", None)).await;
         let turns = sessions.turns(id.as_str()).unwrap();
         turns.stop(Hand::Person).await;
-        let held = turns.deliver(Delivery { words: "Tend says carry on".to_owned(), from: Hand::Tend, when: When::Queue }).await;
+        let held = turns.deliver(Delivery { words: "Tend says carry on".to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() }).await;
         assert!(matches!(held, Delivered::Held(_)), "{held:?}");
         drop(turns);
 

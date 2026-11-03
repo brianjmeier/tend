@@ -84,7 +84,7 @@ impl Edge {
     }
 
     async fn say(&self, words: &str, from: Hand, when: When) -> Delivered {
-        self.turns.deliver(Delivery { words: words.to_owned(), from, when }).await
+        self.turns.deliver(Delivery { words: words.to_owned(), from, when, files: Vec::new() }).await
     }
 
     /// A turn the person started that runs until `release`.

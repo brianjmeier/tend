@@ -453,7 +453,7 @@ impl Mail {
         if let Hand::Session(sender) = &from {
             let _ = self.notes.send(Note::Owed { sender: sender.clone(), to: to.clone() });
         }
-        let delivery = Delivery { words, from, when: When::Queue };
+        let delivery = Delivery { words, from, when: When::Queue, files: Vec::new() };
         if state == WorkState::StoppedByDaemon {
             let _ = self.notes.send(Note::Parked { to: to.clone(), delivery });
             return answer(&to, Readiness::Wait(WaitReason::Reviving));
@@ -626,7 +626,9 @@ impl Watcher {
 
     async fn tell(&self, senders: BTreeSet<SessionId>, to: &SessionId, words: &str) {
         for sender in senders {
-            if let Err(refusal) = self.conversations.deliver(&sender, Delivery { words: words.to_owned(), from: Hand::Tend, when: When::Queue }).await {
+            if let Err(refusal) =
+                self.conversations.deliver(&sender, Delivery { words: words.to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() }).await
+            {
                 tracing::warn!(sender = %sender, to = %to, why = %refusal.why, "a sender could not hear what became of its mail");
             }
         }

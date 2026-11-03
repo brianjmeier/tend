@@ -340,7 +340,7 @@ impl Running for Live {
             let running = self.shared.busy.swap(true, Ordering::SeqCst);
             match (d.mode, running, self.shared.turn()) {
                 (Mode::Steer, true, Some(turn)) => {
-                    let steer = json!({ "threadId": self.thread, "input": Live::input_of(d.text), "expectedTurnId": turn });
+                    let steer = json!({ "threadId": self.thread, "input": Live::input_of(d.with_image_paths()), "expectedTurnId": turn });
                     match self.request("turn/steer", steer).await {
                         Ok(_) => Ok(()),
                         Err(_) if self.shared.gone.load(Ordering::SeqCst) => Err(DeliveryFault::Gone),
@@ -353,7 +353,7 @@ impl Running for Live {
                 (_, false, _) => {
                     let mut start = self.turn_facts.clone();
                     start["threadId"] = json!(self.thread);
-                    start["input"] = Live::input_of(d.text);
+                    start["input"] = Live::input_of(d.with_image_paths());
                     match self.request("turn/start", start).await {
                         Ok(started) => {
                             if self.shared.busy.load(Ordering::SeqCst) && self.shared.turn().is_none() {

@@ -86,6 +86,7 @@ use tend_tendies::Tendies;
 use tend_terminal::Terminal;
 use tend_turns::Conversations;
 use tend_wire::Procedure;
+use tend_wire::r#gen::machines as machine_files;
 use tend_wire::r#gen::types::{
     DevicesRevokeInput, Empty, FilesGiveInput, GatewayConfigureInput, GiveReceipt, LogGroupKind, LogSubject, LogsGroupsAnswer, LogsGroupsAnswerHostsItem,
     MemoryMachinesAnswer, MemoryMachinesAnswerHostsItem, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict, SessionsRevealInput, SpawnAnswer,
@@ -916,6 +917,10 @@ fn server(app: &str, served: &Served) -> Server {
     );
     served.handle_on_host::<wire::Recall, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.recall(input).await });
     served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input).await });
+    served.handle::<machine_files::UploadBegin, _, _>(&mut server, |c, input| async move { reads::upload_begin(c.sessions.uploads(), &input) });
+    served.handle::<machine_files::UploadAppend, _, _>(&mut server, |c, input| async move { reads::upload_append(c.sessions.uploads(), &input) });
+    served.handle::<machine_files::UploadComplete, _, _>(&mut server, |c, input| async move { reads::upload_complete(c.sessions.uploads(), &input).await });
+    served.handle::<machine_files::Discard, _, _>(&mut server, |c, input| async move { c.sessions.uploads().discard(&input.id).await.map(|()| Empty {}) });
     served.handle::<wire::Move, _, _>(&mut server, |c, input| async move {
         wears_what_its_garden_picks(&c, &input)?;
         let id = input.id.clone();

@@ -188,7 +188,7 @@ async fn back(r: &Revival, id: &SessionId) -> bool {
     match view.stopped_from {
         None => true,
         Some(SessionState::Working | SessionState::Stalled) => {
-            let words = Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue };
+            let words = Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() };
             match r.conversations.deliver(id, words).await {
                 Ok(Delivered::Refused(refusal)) | Err(refusal) => {
                     tracing::warn!(session = id.as_str(), why = refusal.why, "its revive was refused; it waits stopped by the daemon until the next boot");

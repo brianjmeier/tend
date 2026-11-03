@@ -192,7 +192,7 @@ async fn a_mode_claude_code_does_not_advertise_is_unsupported_and_never_reaches_
     let can = program.can();
     for (mode, advertised) in [(Mode::Queue, can.queue), (Mode::FollowUp, can.follow_up)] {
         assert!(!advertised);
-        let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode })).await;
+        let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode, images: Vec::new() })).await;
         assert_eq!(refused, Some(Err(DeliveryFault::Unsupported(mode))));
     }
     assert_eq!(wire.sent().await, Vec::<String>::new());
@@ -209,7 +209,7 @@ async fn a_steer_after_claude_codes_turn_ended_while_its_agent_runs_reaches_clau
     wire.say(&result()).await;
     assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));
 
-    let steered = settled(&mut running.deliver(Delivery { text: "and tell me when it reports".to_owned(), mode: Mode::Steer })).await;
+    let steered = settled(&mut running.deliver(Delivery { text: "and tell me when it reports".to_owned(), mode: Mode::Steer, images: Vec::new() })).await;
     assert_eq!(steered, Some(Ok(())));
     let sent = wire.sent().await;
     assert!(sent.iter().any(|line| line.contains("and tell me when it reports") && line.contains("\"type\":\"user\"")), "{sent:?}");

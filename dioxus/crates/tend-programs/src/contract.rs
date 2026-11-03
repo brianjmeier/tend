@@ -192,7 +192,7 @@ async fn modes(p: &dyn Program, first: &LaunchPlan, w: &World) {
     prompt(running.as_mut()).await;
     assert_eq!(next(running.as_mut(), w).await, ProgramEvent::TurnStarted, "a prompt's turn did not start first");
     for (mode, advertised) in [(Mode::Steer, can.steer), (Mode::Queue, can.queue), (Mode::FollowUp, can.follow_up)] {
-        match (advertised, running.deliver(Delivery { text: THEN_STOP.to_owned(), mode }).await) {
+        match (advertised, running.deliver(Delivery { text: THEN_STOP.to_owned(), mode, images: Vec::new() }).await) {
             (true, Ok(())) => {}
             (false, Err(DeliveryFault::Unsupported(refused))) if refused == mode => {}
             (true, Err(fault)) => panic!("{mode:?} is advertised, but one mid-turn was refused: {fault:?}"),

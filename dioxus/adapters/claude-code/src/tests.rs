@@ -5,8 +5,8 @@ use futures::io::{BufReader, Lines};
 use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::Value;
 use tend_programs::{
-    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program,
-    ProgramEvent, Route, Running, Skill, SkillName, World,
+    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, InlineImage, Interrupt, ItemKind, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId,
+    Program, ProgramEvent, Route, Running, Skill, SkillName, World,
 };
 use tend_world::{Bytes, Exit, FakeWorld, FileKind, GroupId, Output, PipedProgram, Script};
 
@@ -335,9 +335,15 @@ async fn a_prompt_mid_turn_is_busy_and_a_queue_unsupported_while_a_steer_goes_in
     assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
     p.running.deliver(Delivery::prompt("go")).await.unwrap();
     assert_eq!(p.running.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
-    assert_eq!(p.running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
-    assert_eq!(p.running.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }).await, Err(DeliveryFault::Unsupported(Mode::FollowUp)));
-    p.running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }).await.unwrap();
+    assert_eq!(
+        p.running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue, images: Vec::new() }).await,
+        Err(DeliveryFault::Unsupported(Mode::Queue))
+    );
+    assert_eq!(
+        p.running.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp, images: Vec::new() }).await,
+        Err(DeliveryFault::Unsupported(Mode::FollowUp))
+    );
+    p.running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer, images: Vec::new() }).await.unwrap();
     let words = [line(&mut p).await, line(&mut p).await];
     assert_eq!(words.iter().map(|said| said["message"]["content"][0]["text"].clone()).collect::<Vec<_>>(), ["go", "and this"]);
 }
@@ -360,4 +366,17 @@ async fn a_program_whose_output_ends_has_exited_and_takes_nothing_more() {
     assert_eq!(events[1], ProgramEvent::Exited { code: Some(3) });
     assert_eq!(p.running.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
     assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
+}
+
+#[tokio::test]
+async fn an_image_goes_as_a_block_beside_the_words() {
+    let mut p = played(plan()).await;
+    assert!(matches!(p.running.events().next().await, Some(ProgramEvent::Launched(_))));
+    let image = InlineImage { mime_type: "image/png".to_owned(), base64: "AQID".to_owned(), path_line: "[saved]".to_owned() };
+
+    p.running.deliver(Delivery { text: "look".to_owned(), mode: Mode::Prompt, images: vec![image] }).await.unwrap();
+
+    let said = line(&mut p).await;
+    assert_eq!(said["message"]["content"][0]["text"], "look");
+    assert_eq!(said["message"]["content"][1], json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "AQID" } }));
 }

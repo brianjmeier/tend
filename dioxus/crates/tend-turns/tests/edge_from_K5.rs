@@ -185,7 +185,7 @@ fn own_route() -> Route {
 }
 
 fn person(words: &str, when: When) -> Delivery {
-    Delivery { words: words.into(), from: Hand::Person, when }
+    Delivery { words: words.into(), from: Hand::Person, when, files: Vec::new() }
 }
 
 fn item(name: &str) -> ItemRef {

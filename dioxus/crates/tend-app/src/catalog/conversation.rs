@@ -1,3 +1,4 @@
+pub mod attaching;
 pub mod composer;
 pub mod drafting;
 pub mod rows;

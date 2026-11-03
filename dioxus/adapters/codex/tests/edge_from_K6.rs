@@ -185,7 +185,7 @@ async fn a_steer_mid_turn_goes_into_the_running_turn_and_resolves_on_codexs_answ
     let (_fw, program, mut running, mut wire) = launched().await;
     assert!(program.can().steer);
     mid_turn(&mut *running, &mut wire).await;
-    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer });
+    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer, images: Vec::new() });
     let _ = settled(&mut steer).await;
     let sent = wire.sent().await;
     let request = sent.iter().find(|line| line["method"] == "turn/steer").expect("the steer goes into the turn");
@@ -202,7 +202,7 @@ async fn a_mode_codex_does_not_advertise_is_unsupported_and_never_reaches_it() {
     let can = program.can();
     for (mode, advertised) in [(Mode::Queue, can.queue), (Mode::FollowUp, can.follow_up)] {
         assert!(!advertised);
-        let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode })).await;
+        let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode, images: Vec::new() })).await;
         assert_eq!(refused, Some(Err(DeliveryFault::Unsupported(mode))));
     }
     assert_eq!(wire.sent().await, Vec::<Value>::new());
@@ -260,7 +260,7 @@ async fn a_prompt_codex_refuses_is_refused_in_its_words() {
 async fn a_steer_codex_refuses_mid_turn_is_refused_and_one_that_lands_after_its_turn_ended_is_busy() {
     let (_fw, _program, mut running, mut wire) = launched().await;
     mid_turn(&mut *running, &mut wire).await;
-    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer });
+    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer, images: Vec::new() });
     let _ = settled(&mut steer).await;
     let sent = wire.sent().await;
     let request = sent.iter().find(|line| line["method"] == "turn/steer").expect("the steer goes into the turn");
@@ -268,7 +268,7 @@ async fn a_steer_codex_refuses_mid_turn_is_refused_and_one_that_lands_after_its_
     assert!(matches!(settled(&mut steer).await, Some(Err(DeliveryFault::Refused(why))) if why.contains("too long")));
     drop(steer);
 
-    let mut late = running.deliver(Delivery { text: "and then this".to_owned(), mode: Mode::Steer });
+    let mut late = running.deliver(Delivery { text: "and then this".to_owned(), mode: Mode::Steer, images: Vec::new() });
     let _ = settled(&mut late).await;
     let sent = wire.sent().await;
     let request = sent.iter().find(|line| line["method"] == "turn/steer").expect("the second steer goes into the turn");

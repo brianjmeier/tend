@@ -301,7 +301,7 @@ impl Asks {
         };
         let inner = inner.clone();
         tokio::spawn(async move {
-            let told = inner.conversations.deliver(&asker, Delivery { words, from: Hand::Session(closer), when: When::Queue }).await;
+            let told = inner.conversations.deliver(&asker, Delivery { words, from: Hand::Session(closer), when: When::Queue, files: Vec::new() }).await;
             if let Err(refusal) | Ok(Delivered::Refused(refusal)) = told {
                 tracing::warn!(session = %asker, why = %refusal.why, "a closed ask's asker did not hear it");
             }
@@ -466,7 +466,7 @@ impl Inner {
             }
             Asker::Session(s) => {
                 let words = sent.iter().map(|(ask, answered)| self.words(ask, answered, by)).collect::<Vec<_>>().join("\n\n");
-                match self.conversations.deliver(s, Delivery { words, from: Hand::Tend, when: When::Queue }).await {
+                match self.conversations.deliver(s, Delivery { words, from: Hand::Tend, when: When::Queue, files: Vec::new() }).await {
                     Err(refusal) | Ok(Delivered::Refused(refusal)) => {
                         tracing::warn!(session = %s, why = %refusal.why, "an answer did not reach its asker");
                     }

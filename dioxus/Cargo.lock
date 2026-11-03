@@ -6861,6 +6861,7 @@ dependencies = [
 name = "tend-daemon"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "clap",
  "futures",
  "plan",
@@ -7418,6 +7419,7 @@ dependencies = [
 name = "tend-turns"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "serde",
  "serde_json",

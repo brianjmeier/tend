@@ -6,8 +6,10 @@
 
 use std::collections::BTreeMap;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use tend_asks::{AnswerBody, Asks, OpenAsk};
-use tend_files::{Desk, RelPath};
+use tend_files::{Desk, RelPath, Uploads};
 use tend_gate::Gate;
 use tend_link::Links;
 use tend_models::Models;
@@ -16,8 +18,9 @@ use tend_sdk::{Answer, CallKind, Done, Gated, Hand, ScarfBook, SessionId, Sessio
 use tend_settings::{Scope, Settings};
 use tend_tendies::Tendies;
 use tend_wire::r#gen::types::{
-    Empty, SessionFileReading, SessionFileStamp, SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsFilesListInput,
-    SessionsFilesReadInput, SessionsRevealInput,
+    Empty, MachinesDiscardInputType, MachinesUploadAppendInput, MachinesUploadBeginAnswer, MachinesUploadBeginInput, MachinesUploadCompleteInput,
+    SessionFileReading, SessionFileStamp, SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsFilesListInput, SessionsFilesReadInput,
+    SessionsRevealInput, UploadedFile,
 };
 use tend_wire::next::{
     Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
@@ -329,4 +332,28 @@ mod tests {
 
         assert_eq!(slots, [1, 0, 0, 2, 3, 4, 5, 6, 1]);
     }
+}
+
+/// `machines.upload.begin`: this machine's own files only; a far session's take none yet.
+pub(crate) fn upload_begin(uploads: &Uploads, input: &MachinesUploadBeginInput) -> Result<MachinesUploadBeginAnswer, Refusal> {
+    let size = input.size_bytes.as_u64().ok_or_else(|| refusal(RefusalKind::Invalid, "an uploaded file's size is a whole number"))?;
+    uploads.begin(&input.name, &input.mime_type, size).map(|upload| MachinesUploadBeginAnswer { upload })
+}
+
+pub(crate) fn upload_append(uploads: &Uploads, input: &MachinesUploadAppendInput) -> Result<Empty, Refusal> {
+    let offset = input.offset.as_u64().ok_or_else(|| refusal(RefusalKind::Invalid, "an upload's offset is a whole number"))?;
+    let piece = STANDARD.decode(&input.data).map_err(|error| refusal(RefusalKind::Invalid, format!("an upload's piece is not base64: {error}")))?;
+    uploads.append(&input.upload, offset, &piece).map(|()| Empty {})
+}
+
+pub(crate) async fn upload_complete(uploads: &Uploads, input: &MachinesUploadCompleteInput) -> Result<UploadedFile, Refusal> {
+    let stored = uploads.complete(&input.upload).await?;
+    Ok(UploadedFile {
+        r#type: MachinesDiscardInputType::File,
+        machine: input.machine.clone(),
+        id: stored.id,
+        name: stored.name,
+        mime_type: stored.mime_type,
+        size_bytes: stored.size_bytes.into(),
+    })
 }

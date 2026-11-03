@@ -181,7 +181,7 @@ async fn pis_already_processing_refusal_is_busy() {
 async fn a_steer_mid_turn_resolves_once_it_is_on_the_wire_not_after_pis_next_step() {
     let (_fw, _program, mut running, mut wire) = launched().await;
     mid_turn(&mut *running, &mut wire).await;
-    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer });
+    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer, images: Vec::new() });
     let steered = settled(&mut steer).await;
     drop(steer);
     let sent = wire.sent().await;
@@ -195,7 +195,7 @@ async fn queue_is_unsupported_and_never_reaches_pi() {
     let (_fw, program, mut running, mut wire) = launched().await;
     mid_turn(&mut *running, &mut wire).await;
     assert!(!program.can().queue);
-    let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue })).await;
+    let refused = settled(&mut running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue, images: Vec::new() })).await;
     assert_eq!(refused, Some(Err(DeliveryFault::Unsupported(Mode::Queue))));
     assert_eq!(wire.sent().await, Vec::<serde_json::Value>::new());
 }

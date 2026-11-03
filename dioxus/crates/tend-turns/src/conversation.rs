@@ -1,5 +1,7 @@
 //! The task that owns one conversation: its program, its turn state machine and its transcript.
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -88,6 +90,10 @@ pub(crate) struct Conversation {
 
 /// The file in a conversation's folder that holds what the next conversation takes on. Its rows
 /// are `.json`, its attachments `.txt`, and mail's receipts `.mail`.
+/// An image past this goes by its path alone.
+const MOST_INLINE_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
+const MOST_INLINE_IMAGES: usize = 4;
+
 const HELD: &str = "held.words";
 
 /// What a conversation still held, and whether the person's Stop still held it, as its next one
@@ -299,8 +305,8 @@ impl Conversation {
     }
 
     async fn prompt(&mut self, d: Delivery) -> Delivered {
-        let text = self.spoken(&d.words).await;
-        match self.running.deliver(tend_programs::Delivery::prompt(text)).await {
+        let (text, images) = self.with_files(&d).await;
+        match self.running.deliver(tend_programs::Delivery { text, mode: tend_programs::Mode::Prompt, images }).await {
             Ok(()) => {
                 let unanswered = (d.from == Hand::Person).then(|| d.words.clone());
                 self.turn = Turn::Running(Live { stops: self.stops, started: false, output: false, aborted: false, unanswered });
@@ -319,7 +325,8 @@ impl Conversation {
 
     /// Into the running turn once; a program that takes no words mid-turn gets them as the next turn.
     async fn steer(&mut self, d: Delivery) -> Delivered {
-        let steer = tend_programs::Delivery { text: self.spoken(&d.words).await, mode: tend_programs::Mode::Steer };
+        let (text, images) = self.with_files(&d).await;
+        let steer = tend_programs::Delivery { text, mode: tend_programs::Mode::Steer, images };
         match self.running.deliver(steer).await {
             Ok(()) => {
                 self.said(&d).await;
@@ -569,6 +576,35 @@ impl Conversation {
         }
     }
 
+    /// The words and files as the program takes them: the images that fit going with the words, and
+    /// a line naming the path of every other file. An image that cannot be read goes by its path alone.
+    async fn with_files(&mut self, d: &Delivery) -> (String, Vec<tend_programs::InlineImage>) {
+        let spoken = self.spoken(&d.words).await;
+        if d.files.is_empty() {
+            return (spoken, Vec::new());
+        }
+        let words = if spoken.is_empty() { "Please inspect the attached files.".to_owned() } else { spoken };
+        let mut images = Vec::new();
+        let mut lines = Vec::new();
+        for file in &d.files {
+            let line = format!("[Attached file \"{}\" ({}, {} bytes) is saved at: {}]", file.name, file.mime_type, file.size_bytes, file.path.display());
+            if file.mime_type.starts_with("image/") && file.size_bytes <= MOST_INLINE_IMAGE_BYTES && images.len() < MOST_INLINE_IMAGES {
+                match self.hub.world.files.read(&file.path).await {
+                    Ok(bytes) => {
+                        images.push(tend_programs::InlineImage { mime_type: file.mime_type.clone(), base64: STANDARD.encode(&bytes), path_line: line });
+                        continue;
+                    }
+                    Err(error) => tracing::warn!(session = %self.id, path = %file.path.display(), %error, "an attached image goes by its path alone"),
+                }
+            }
+            lines.push(line);
+        }
+        match lines.is_empty() {
+            true => (words, images),
+            false => (format!("{words}\n\nAttached files:\n{}", lines.join("\n")), images),
+        }
+    }
+
     /// The words as the program takes them: past `INLINE`, kept whole in a file beside the
     /// transcript, with a preview naming it in their place (KI-9).
     async fn spoken(&mut self, words: &str) -> String {
@@ -593,6 +629,8 @@ impl Conversation {
             let n = transcript.rows.len();
             let mut row = assembler::row(n, (ConversationItemRole::User, ConversationPart::Text { text: shown.to_owned() }), at);
             row.said = said_by(&d.from, shown);
+            let names = d.files.iter().map(|file| ConversationPart::Note { text: file.name.clone(), note: None, switched: None });
+            row.item.parts.extend(names);
             row.preview = (shown.len() < d.words.len()).then(|| omitted(&d.words[shown.len()..]));
             if row.preview.is_some() && d.from == Hand::Person {
                 transcript.whole.insert(n, d.words.clone());

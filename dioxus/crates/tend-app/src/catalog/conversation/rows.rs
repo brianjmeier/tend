@@ -11,7 +11,9 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::next::Prose;
 
+use super::composer::CLIP;
 use crate::catalog::Show;
+use crate::catalog::garden_card::Glyph;
 
 /// Who said something into a conversation other than the agent itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,28 +42,73 @@ pub enum ToolState {
 /// One row as the chat shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
-    Person { words: String },
-    Agent { markdown: String, at: Option<At> },
-    Thinking { text: String },
-    Tool { name: String, state: ToolState, output: Option<String> },
-    Subagent { task: String, state: ToolState },
-    Mail { from: Sender, markdown: String, stamp: Option<String>, at: Option<At> },
-    Compaction { summary: String },
+    Person {
+        words: String,
+    },
+    /// The files the person's words carried.
+    Files {
+        names: Vec<String>,
+    },
+    Agent {
+        markdown: String,
+        at: Option<At>,
+    },
+    Thinking {
+        text: String,
+    },
+    Tool {
+        name: String,
+        state: ToolState,
+        output: Option<String>,
+    },
+    Subagent {
+        task: String,
+        state: ToolState,
+    },
+    Mail {
+        from: Sender,
+        markdown: String,
+        stamp: Option<String>,
+        at: Option<At>,
+    },
+    Compaction {
+        summary: String,
+    },
     Restart,
     Aborted,
-    Switch { from: String, to: String, caveats: String },
-    Refusal { why: String, at: Option<At> },
-    Note { text: String },
+    Switch {
+        from: String,
+        to: String,
+        caveats: String,
+    },
+    Refusal {
+        why: String,
+        at: Option<At>,
+    },
+    Note {
+        text: String,
+    },
 }
 
 /// The rows one transcript row shows, in order: what was said into it (`said`), else its parts.
 pub fn rows_of(row: &ConversationTranscriptRow) -> Vec<RowView> {
     let at = row.item.at.as_deref().and_then(|at| at.parse().ok());
-    if let Some(said) = &row.said {
-        return said.letters.iter().map(|said| letter(said, at)).collect();
-    }
     let role = &row.item.role;
-    row.item.parts.iter().filter_map(|part| part_row(role, at, part)).collect()
+    let files =
+        (*role == ConversationItemRole::User).then(|| row.item.parts.iter().filter_map(file_name).collect::<Vec<_>>()).filter(|names| !names.is_empty());
+    let spoken: Vec<RowView> = match &row.said {
+        Some(said) => said.letters.iter().map(|said| letter(said, at)).collect(),
+        None => row.item.parts.iter().filter(|part| files.is_none() || file_name(part).is_none()).filter_map(|part| part_row(role, at, part)).collect(),
+    };
+    spoken.into_iter().chain(files.map(|names| RowView::Files { names })).collect()
+}
+
+/// A file its words carried: D5 keeps each name as a note on the person's row.
+fn file_name(part: &ConversationPart) -> Option<String> {
+    match part {
+        ConversationPart::Note { text, note: None, switched: None } => Some(text.clone()),
+        _ => None,
+    }
 }
 
 fn letter(letter: &Letter, at: Option<At>) -> RowView {
@@ -188,6 +235,13 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
                 li { key: "{at}",
                     match row {
                         RowView::Person { words } => rsx! { p { "data-turn": "person", "{words}" } },
+                        RowView::Files { names } => rsx! {
+                            div { "data-turn-files": "",
+                                for name in names {
+                                    span { "data-attach": "", Glyph { d: CLIP } "{name}" }
+                                }
+                            }
+                        },
                         RowView::Agent { markdown, at: said } => {
                             let byline = said.map_or_else(|| signed.clone(), |said| format!("{signed} · {}", clock(said)));
                             let beside = face.clone().filter(|_| first_turn == Some(at));

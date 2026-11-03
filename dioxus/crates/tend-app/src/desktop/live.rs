@@ -38,6 +38,13 @@ use tend_world::{Clock, Timers};
 use crate::catalog::ask::{Answer, Answers};
 use crate::catalog::comments::outbox::{self, Outbox};
 use crate::catalog::conversation::Transcripts;
+use tend_wire::r#gen::machines as machine_files;
+use tend_wire::r#gen::types::{
+    MachinesDiscardInput, MachinesUploadAppendInput, MachinesUploadBeginInput, MachinesUploadCompleteInput, SessionsPromptInputAttachmentsItem,
+    SessionsPromptInputAttachmentsItemType, UploadedFile,
+};
+
+use crate::catalog::conversation::attaching::Uploads;
 use crate::catalog::conversation::composer::{Call, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
@@ -101,6 +108,69 @@ fn prompt(session: &SessionId, words: &str, delivery: SessionsPromptInputDeliver
         recall: None,
         request_id: None,
         expected_input_revision: None,
+    }
+}
+
+/// Where this app's files go: its own daemon, which names its machine `local`.
+const HERE: &str = "local";
+
+impl Uploads for Link {
+    fn begin<'a>(&'a self, name: &'a str, mime_type: &'a str, size_bytes: u64) -> Call<'a, String> {
+        Box::pin(async move {
+            let input = MachinesUploadBeginInput {
+                machine: HERE.to_owned(),
+                name: name.to_owned(),
+                mime_type: mime_type.to_owned(),
+                size_bytes: size_bytes.into(),
+                note: None,
+            };
+            Ok(self.call::<machine_files::UploadBegin>(&input).await?.upload)
+        })
+    }
+
+    fn append<'a>(&'a self, token: &'a str, offset: u64, data: String) -> Call<'a, ()> {
+        Box::pin(async move {
+            let input = MachinesUploadAppendInput { data, machine: HERE.to_owned(), upload: token.to_owned(), offset: offset.into() };
+            self.call::<machine_files::UploadAppend>(&input).await.map(drop)
+        })
+    }
+
+    fn complete<'a>(&'a self, token: &'a str) -> Call<'a, UploadedFile> {
+        Box::pin(async move {
+            self.call::<machine_files::UploadComplete>(&MachinesUploadCompleteInput { machine: HERE.to_owned(), upload: token.to_owned() }).await
+        })
+    }
+
+    fn discard<'a>(&'a self, file: &'a UploadedFile) -> Call<'a, ()> {
+        Box::pin(async move {
+            let input = MachinesDiscardInput {
+                r#type: tend_wire::r#gen::types::MachinesDiscardInputType::File,
+                machine: file.machine.clone(),
+                id: file.id.clone(),
+                name: file.name.clone(),
+                mime_type: file.mime_type.clone(),
+                size_bytes: file.size_bytes.clone(),
+            };
+            self.call::<machine_files::Discard>(&input).await.map(drop)
+        })
+    }
+
+    fn say<'a>(&'a self, session: &'a SessionId, words: &'a str, files: &'a [UploadedFile]) -> Call<'a, ()> {
+        Box::pin(async move {
+            let attachments = files
+                .iter()
+                .map(|file| SessionsPromptInputAttachmentsItem {
+                    r#type: SessionsPromptInputAttachmentsItemType::File,
+                    machine: file.machine.clone(),
+                    id: file.id.clone(),
+                    name: file.name.clone(),
+                    mime_type: file.mime_type.clone(),
+                    size_bytes: file.size_bytes.clone(),
+                })
+                .collect();
+            let input = SessionsPromptInput { attachments: Some(attachments), ..prompt(session, words, SessionsPromptInputDelivery::Queue) };
+            self.call::<sessions::Prompt>(&input).await.map(drop)
+        })
     }
 }
 

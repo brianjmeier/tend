@@ -184,7 +184,7 @@ impl Running for Live {
             }
             let id = self.shared.next.fetch_add(1, Ordering::SeqCst) + 1;
             self.shared.prompt.store(id, Ordering::SeqCst);
-            let prompt = json!({ "jsonrpc": "2.0", "id": id, "method": "session/prompt", "params": { "sessionId": self.session, "prompt": [{ "type": "text", "text": d.text }] } });
+            let prompt = json!({ "jsonrpc": "2.0", "id": id, "method": "session/prompt", "params": { "sessionId": self.session, "prompt": [{ "type": "text", "text": d.with_image_paths() }] } });
             self.input.send(&prompt).await.map_err(|_| DeliveryFault::Gone)?;
             let _ = self.said.unbounded_send(ProgramEvent::TurnStarted);
             Ok(())

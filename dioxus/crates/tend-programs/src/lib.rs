@@ -224,12 +224,35 @@ pub enum Interrupt {
 pub struct Delivery {
     pub text: String,
     pub mode: Mode,
+    /// Images the person attached, for a program that takes them with its words; a program that
+    /// takes none speaks [`Delivery::with_image_paths`] instead of `text`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<InlineImage>,
+}
+
+/// An image carried with words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InlineImage {
+    pub mime_type: String,
+    pub base64: String,
+    /// The line naming where it is saved.
+    pub path_line: String,
 }
 
 impl Delivery {
+    /// The words with a line naming each image's path, for a program that takes no images.
+    pub fn with_image_paths(&self) -> String {
+        let lines: Vec<&str> = self.images.iter().map(|image| image.path_line.as_str()).collect();
+        match lines.is_empty() {
+            true => self.text.clone(),
+            false => format!("{}\n{}", self.text, lines.join("\n")),
+        }
+    }
+
     /// Words that start a turn.
     pub fn prompt(text: impl Into<String>) -> Delivery {
-        Delivery { text: text.into(), mode: Mode::Prompt }
+        Delivery { text: text.into(), mode: Mode::Prompt, images: Vec::new() }
     }
 }
 

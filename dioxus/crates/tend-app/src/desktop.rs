@@ -124,6 +124,10 @@ mod root {
         use_context_provider(move || timers);
         use_context_provider(jiff::tz::TimeZone::system);
         let ports = (world.clone(), link.clone(), shell.install.data_dir.join("drafts"));
+        use_context_provider({
+            let link = link.clone();
+            move || Rc::new(link) as Rc<dyn crate::catalog::conversation::attaching::Uploads>
+        });
         use_context_provider(move || ComposerPorts {
             turns: Rc::new(ports.1.clone()),
             drafts: draft_store(ports.0.files.clone(), ports.2.clone()),

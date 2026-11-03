@@ -10,12 +10,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
+use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
 use tend_view::{BoardPath, Data, ScarfInfo, Subject, resolve};
 use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
+use super::attaching::{Attachments, Picked, Ready, Standing, Uploads, upload};
 use super::drafting::{
     Browsing, Mention, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, stash_restore, stash_toggle,
 };
@@ -310,6 +313,24 @@ for (let tries = 0; !box && tries < 200; tries += 1) {
 if (!box) return;
 const report = () => dioxus.send({ caret: box.selectionStart });
 for (const event of ['input', 'keyup', 'click', 'select']) box.addEventListener(event, report);
+const take = async file => {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const key = crypto.randomUUID();
+  const each = 768 * 1024;
+  for (let at = 0; at === 0 || at < bytes.length; at += each) {
+    const part = bytes.subarray(at, at + each);
+    let text = '';
+    for (let i = 0; i < part.length; i += 4096) text += String.fromCharCode(...part.subarray(i, i + 4096));
+    dioxus.send({ piece: { key, name: file.name || 'file', mime: file.type || 'application/octet-stream', data: btoa(text), last: at + each >= bytes.length } });
+  }
+};
+box.addEventListener('paste', event => {
+  const found = [...event.clipboardData.items].filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
+  if (found.length) {
+    event.preventDefault();
+    found.forEach(take);
+  }
+});
 box.addEventListener('keydown', event => {
   if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || box.dataset.menu === 'open') return;
   const collapsed = box.selectionStart === box.selectionEnd;
@@ -338,10 +359,26 @@ while (true) {
 enum Heard {
     Caret(usize),
     Walk(Walk),
+    Piece(Piece),
+}
+
+/// A piece of a file pasted into the textarea.
+#[derive(serde::Deserialize)]
+struct Piece {
+    key: String,
+    name: String,
+    mime: String,
+    data: String,
+    last: bool,
 }
 
 const SEND: &str = "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939";
 const STOP: &str = "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+pub(super) const CLIP: &str = "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48";
+const CROSS: &str = "M18 6 6 18M6 6l12 12";
+const WARN: &str = "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01";
+const SPROUT: &str =
+    "M12 22c-.5-3 .1-5.4 1.4-7.4C8 15.4 3.6 12.8 3 6c6.8-.6 10.2 2.2 11.2 7.2C15.3 11 17.3 9.5 21 9c-.3 5.7-3.2 8.1-6.5 8.2-.8 1.3-1.2 2.9-1 4.8z";
 const BACK: &str = "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3";
 
 /// One row of the menu over the composer, and what picking it does.
@@ -372,8 +409,8 @@ fn menu_of(data: &Data, session: &SessionId, draft: &str, caret: usize) -> Vec<M
 }
 
 /// The composer for one session, naming who it sends to in `to`; `said` is what the person said
-/// into it, oldest first, which Up walks back through. Key it by session where one place shows
-/// several in turn.
+/// into it, oldest first, which Up walks back through. It takes files where the root gives
+/// `Rc<dyn Uploads>`, except the Home Tendy's. Key it by session where one place shows several in turn.
 #[component]
 pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     let ports = use_context::<ComposerPorts>();
@@ -467,13 +504,60 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
             };
         }
     });
+    let attaches = data.peek().home_tendy.as_ref() != Some(&session);
+    let uploads = try_use_context::<Rc<dyn Uploads>>().filter(|_| attaches);
+    let mut files = use_signal(Attachments::default);
+    let flush = use_callback({
+        let (ports, session, uploads) = (ports.clone(), session.clone(), uploads.clone());
+        move |()| {
+            while let Some(ready) = files.with_mut(Attachments::next_ready) {
+                say(&ports, &session, uploads.clone(), ready, changer(), keep);
+            }
+        }
+    });
+    let start_upload = use_callback({
+        let uploads = uploads.clone();
+        move |(key, file): (u64, Picked)| {
+            let Some(uploads) = uploads.clone() else { return };
+            spawn(async move {
+                let answer = upload(uploads.as_ref(), &file).await;
+                if let Some(late) = files.with_mut(|held| held.settled(key, answer))
+                    && let Err(why) = uploads.discard(&late).await
+                {
+                    changer()(Change::Refused(why));
+                }
+                flush(());
+            });
+        }
+    });
+    let mut take_file = move |file: Picked| match files.with_mut(|held| held.add(file.clone())) {
+        Ok(key) => start_upload((key, file)),
+        Err(why) => {
+            changer()(Change::Refused(why));
+        }
+    };
     use_future(move || {
         let mut script = caret_port;
         async move {
+            let mut pieces = std::collections::BTreeMap::<String, Vec<u8>>::new();
             while let Ok(heard) = script.recv::<Heard>().await {
                 match heard {
                     Heard::Caret(units) => caret.set(units),
                     Heard::Walk(to) => walk(to),
+                    Heard::Piece(piece) if attaches => {
+                        let bytes = pieces.entry(piece.key.clone()).or_default();
+                        match base64::engine::general_purpose::STANDARD.decode(&piece.data) {
+                            Ok(decoded) => bytes.extend(decoded),
+                            Err(error) => {
+                                changer()(Change::Refused(format!("“{}” could not be read: {error}", piece.name)));
+                            }
+                        }
+                        if piece.last {
+                            let bytes = pieces.remove(&piece.key).unwrap_or_default();
+                            take_file(Picked { name: piece.name, mime_type: piece.mime, bytes: Rc::from(bytes) });
+                        }
+                    }
+                    Heard::Piece(_) => {}
                 }
             }
         }
@@ -507,14 +591,20 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
         edit(event.value(), &mut changer(), &keep)
     };
     let send_it = use_callback({
-        let (ports, session) = (ports.clone(), session.clone());
+        let (ports, session, uploads) = (ports.clone(), session.clone(), uploads.clone());
         move |()| {
             if stalled(&data.peek(), &session).is_some() {
                 return;
             }
-            let (ports, session) = (ports.clone(), session.clone());
             let words = state.peek().text.clone();
-            spawn(async move { send(&ports, &session, words, &mut changer(), &keep).await });
+            if words.trim().is_empty() && files.peek().draft.is_empty() && files.peek().waiting.is_empty() {
+                return;
+            }
+            let answer = files.with_mut(|held| held.send(words.clone()));
+            match answer {
+                Some(ready) => say(&ports, &session, uploads.clone(), ready, changer(), keep),
+                None => keep(changer()(Change::Sent(words))),
+            }
         }
     });
     let stop_it = use_callback({
@@ -568,9 +658,42 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     };
     let held = session.clone();
     let shown_pick = (*picked.read()).min(rows.len().saturating_sub(1));
+    let start_retry = use_callback(move |key: u64| {
+        if let Some(file) = files.with_mut(|held| held.retry(key)) {
+            start_upload((key, file));
+        }
+    });
+    let remove_file = use_callback({
+        let uploads = uploads.clone();
+        move |key: u64| {
+            let (Some(held), Some(uploads)) = (files.with_mut(|held| held.remove(key)), uploads.clone()) else { return };
+            spawn(async move {
+                if let Err(why) = uploads.discard(&held).await {
+                    changer()(Change::Refused(why));
+                }
+            });
+        }
+    });
 
     rsx! {
         div { "data-composer": "", "data-stalled": silent.is_some(), "data-composer-of": "{session}",
+            ondragover: move |event: DragEvent| event.prevent_default(),
+            ondrop: move |event: DragEvent| {
+                event.prevent_default();
+                if !attaches {
+                    return;
+                }
+                for file in event.files() {
+                    spawn(async move {
+                        match file.read_bytes().await {
+                            Ok(bytes) => take_file(Picked { name: file.name(), mime_type: file.content_type().unwrap_or_else(|| "application/octet-stream".to_owned()), bytes: Rc::from(bytes.to_vec()) }),
+                            Err(error) => {
+                                changer()(Change::Refused(format!("“{}” could not be read: {error}", file.name())));
+                            }
+                        }
+                    });
+                }
+            },
             if menu_open {
                 div { role: "listbox", aria_label: "Agents", "data-composer-menu": "",
                     for (at, row) in rows.into_iter().enumerate() {
@@ -586,6 +709,52 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                             "{row.label}"
                             small { "{row.side}" }
                         }
+                    }
+                }
+            }
+            for waiting in files.read().waiting.clone() {
+                div { key: "{waiting.key}", "data-waiting": "",
+                    small { "Sending…" }
+                    if !waiting.words.is_empty() {
+                        p { "{waiting.words}" }
+                    }
+                    div { "data-attachs": "",
+                        for slot in waiting.slots.iter().cloned() {
+                            Chip { key: "{slot.key}", slot, on_retry: start_retry, on_remove: None }
+                        }
+                    }
+                    if waiting.slots.iter().any(|slot| matches!(slot.standing, Standing::Failed(_))) {
+                        div { "data-waiting-acts": "",
+                            button { r#type: "button", "data-btn": "sm-quiet",
+                                onclick: {
+                                    let key = waiting.key;
+                                    move |_| {
+                                        files.with_mut(|held| held.without_failed(key));
+                                        flush(());
+                                    }
+                                },
+                                "Send without it"
+                            }
+                            button { r#type: "button", "data-btn": "sm-quiet",
+                                onclick: {
+                                    let key = waiting.key;
+                                    move |_| {
+                                        let Some(words) = files.with_mut(|held| held.take_back(key)) else { return };
+                                        let typed = state.peek().text.clone();
+                                        let back = [words, typed].into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n\n");
+                                        edit(back, &mut changer(), &keep);
+                                    }
+                                },
+                                "Take it back"
+                            }
+                        }
+                    }
+                }
+            }
+            if !files.read().draft.is_empty() {
+                div { "data-attachs": "",
+                    for slot in files.read().draft.iter().cloned() {
+                        Chip { key: "{slot.key}", slot, on_retry: start_retry, on_remove: Some(remove_file) }
                     }
                 }
             }
@@ -614,6 +783,27 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
             }
             textarea { "aria-label": "Message", "data-menu": if menu_open { "open" }, placeholder: if is_running && silent.is_none() { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
             div { "data-composer-foot": "",
+                if uploads.is_some() {
+                    label { "data-clip": "", aria_label: "Attach a file", title: "Attach a file",
+                        input {
+                            r#type: "file",
+                            multiple: true,
+                            onchange: move |event: FormEvent| {
+                                for file in event.files() {
+                                    spawn(async move {
+                                        match file.read_bytes().await {
+                                            Ok(bytes) => take_file(Picked { name: file.name(), mime_type: file.content_type().unwrap_or_else(|| "application/octet-stream".to_owned()), bytes: Rc::from(bytes.to_vec()) }),
+                                            Err(error) => {
+                                                changer()(Change::Refused(format!("“{}” could not be read: {error}", file.name())));
+                                            }
+                                        }
+                                    });
+                                }
+                            },
+                        }
+                        Glyph { d: CLIP }
+                    }
+                }
                 match &silent {
                     Some(word) => rsx! { span { "data-st": "stall", "{word}" } },
                     None if is_running => rsx! { span { "data-st": "work", "working" } },
@@ -642,6 +832,59 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
             }
         }
     }
+}
+
+/// One file on a composer: going, or why it did not, with Retry; `on_remove` takes it out.
+#[component]
+fn Chip(slot: super::attaching::Slot, on_retry: Callback<u64>, on_remove: Option<Callback<u64>>) -> Element {
+    let key = slot.key;
+    let (name, failed) = (slot.file.name.clone(), matches!(slot.standing, Standing::Failed(_)));
+    let why = match &slot.standing {
+        Standing::Failed(why) => why.clone(),
+        Standing::Attaching | Standing::Attached(_) => String::new(),
+    };
+    rsx! {
+        span { "data-attach": "", "data-bad": failed, title: "{why}",
+            match slot.standing {
+                Standing::Attaching => rsx! { span { "data-attaching": "", Glyph { d: SPROUT } } },
+                Standing::Attached(_) => rsx! { Glyph { d: CLIP } },
+                Standing::Failed(_) => rsx! { Glyph { d: WARN } },
+            }
+            if failed { "{name} didn't attach" } else { "{name}" }
+            if failed {
+                button { r#type: "button", "data-link": "", onclick: move |_| on_retry.call(key), "Retry" }
+            }
+            if let Some(on_remove) = on_remove {
+                button { r#type: "button", aria_label: "Remove {name}", onclick: move |_| on_remove.call(key), Glyph { d: CROSS } }
+            }
+        }
+    }
+}
+
+/// Sends words ready to go. Refused, they stay in the draft and their files are let go of.
+fn say(
+    ports: &ComposerPorts,
+    session: &SessionId,
+    uploads: Option<Rc<dyn Uploads>>,
+    ready: Ready,
+    mut apply: impl FnMut(Change) -> String + 'static,
+    keep: impl Fn(String) + Copy + 'static,
+) {
+    let (ports, session) = (ports.clone(), session.clone());
+    spawn(async move {
+        let Ready { words, files } = ready;
+        let answer = match (&uploads, files.is_empty()) {
+            (Some(uploads), false) => uploads.say(&session, &words, &files).await,
+            _ => ports.turns.prompt(&session, &words).await,
+        };
+        match answer {
+            Ok(()) => keep(apply(Change::Sent(words))),
+            Err(why) => {
+                apply(Change::Restored(words));
+                apply(Change::Refused(why));
+            }
+        }
+    });
 }
 
 /// New agent: the person picks a scarf an agent can wear in `garden` and writes its first message;
