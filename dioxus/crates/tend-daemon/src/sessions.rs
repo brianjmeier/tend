@@ -520,7 +520,13 @@ impl Sessions {
         let brief = self.home_tendy.as_ref().filter(|_| self.tends_home(&view)).map(|home| home.brief.text.clone());
         let mut plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
         plan.guidance.items.extend(brief);
-        let running = program.launch(plan).await?;
+        let gave_up = self.world.clock.now() + LAUNCH_LIMIT;
+        let running = tokio::select! {
+            running = program.launch(plan) => running?,
+            () = self.world.timers.sleep_until(gave_up) => {
+                return Err(LaunchRefusal::Missing(format!("{} did not start within {} seconds", program.name(), LAUNCH_LIMIT.as_secs())));
+            }
+        };
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
         lock(&self.rested).remove(&view.id);
@@ -783,6 +789,10 @@ impl Speakers for Sessions {
 /// data folder, until an app spawn names a folder of its own.
 /// A relaunch Tend makes on its own waits for memory behind the person's starts, and answers once
 /// it is in line.
+/// How long a program may take to start. One launches at a time, so a program that never answers
+/// must not hold up every other start, or a daemon's boot.
+const LAUNCH_LIMIT: Duration = Duration::from_secs(30);
+
 impl Relaunch for Sessions {
     /// Brings a session's program back. The Home Tendy, resting, stays without one: it launches when
     /// the person's words reach it, so an idle Home runs nothing.
@@ -912,6 +922,64 @@ mod tests {
         let (conversations, records) = records_on(w, install, opened, parts, state, settings);
         let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
         Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines)
+    }
+
+    /// A program whose launch never answers.
+    struct NeverStarts(Arc<FakeProgram>);
+
+    impl tend_programs::Program for NeverStarts {
+        fn name(&self) -> tend_programs::ProgramName {
+            self.0.name()
+        }
+
+        fn can(&self) -> Capabilities {
+            self.0.can()
+        }
+
+        fn launch(&self, _plan: tend_programs::LaunchPlan) -> BoxFuture<'_, Result<Box<dyn tend_programs::Running>, LaunchRefusal>> {
+            Box::pin(std::future::pending())
+        }
+
+        fn translate(&self, message: &str) -> Vec<tend_programs::ProgramEvent> {
+            self.0.translate(message)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_program_that_never_answers_its_launch_is_refused_past_the_limit_and_the_next_start_goes_on() {
+        let fake = World::fake();
+        let w = fake.world.clone();
+        let program = Arc::new(NeverStarts(Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone()))));
+        let no_lanes: TakeLanes = Box::new(|| Ok(Box::pin(futures::stream::empty())));
+        let parts = tracer::parts(
+            "test",
+            MachineId::parse("mac").unwrap(),
+            vec![program],
+            PathBuf::from("/helper"),
+            Arc::new(FakeRepo::default()),
+            Arc::new(FakeTerminal::default()),
+            no_lanes,
+        )
+        .unwrap();
+        let install = Install::under(Path::new("/tend"));
+        let state = Arc::new(Writer::open(&install.state_dir(), &w).await.unwrap().0);
+        let settings = Arc::new(Settings::new(state.clone(), &parts.toolsets, &parts.scarves).unwrap());
+        let sessions = launcher(&w, &install, &parts, state, &settings).await;
+
+        let (first, second) = (sessions.clone(), sessions.clone());
+        let first = tokio::spawn(async move { first.spawn(on("builder", None)).await });
+        let second = tokio::spawn(async move { second.spawn(on("builder", None)).await });
+        for _ in 0..4 {
+            for _ in 0..200 {
+                tokio::task::yield_now().await;
+            }
+            fake.clock.advance(LAUNCH_LIMIT);
+        }
+
+        for started in [first.await.unwrap(), second.await.unwrap()] {
+            let refused = started.expect_err("a launch that never answered was started");
+            assert!(refused.why.contains("did not start within"), "{}", refused.why);
+        }
     }
 
     #[tokio::test]

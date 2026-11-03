@@ -174,7 +174,7 @@ impl Phases for NewDaemon {
             let mail = Arc::new(Mail::new(sessions.clone(), self.conversations.clone(), linked, kept, self.world.clone()));
             *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _links: links, follower });
             settle().await;
-            Revival { sessions, conversations: self.conversations.clone(), relaunch: self.relauncher.clone(), tendies }
+            Revival { world: self.world.clone(), sessions, conversations: self.conversations.clone(), relaunch: self.relauncher.clone(), tendies }
         }
         .boxed()
     }

@@ -11,25 +11,33 @@
 //! one is told to continue through D5's delivery like any words (KI-C), and its turn moves it back to
 //! working, so mail held meanwhile queues behind it; a resting or handed-off one is revived to that
 //! state. A session that cannot relaunch waits stopped, with its reason in the log, and the next boot
-//! returns it to the same state. Once the sessions are back, D24 revives the code Tendies that ran,
-//! as themselves, and keeps the ones the person stopped stopped.
+//! returns it to the same state. Sessions come back one at a time and apart from the boot, so one
+//! stuck mid-start does not hold it up: past `WAIT_FOR_SESSIONS` the boot goes on and those still to
+//! come finish when they finish. Then D24 revives the code Tendies that ran, as themselves, and keeps the ones the
+//! person stopped stopped.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_handover::{Parts, SocketClaim, WriterClaim};
 use tend_programs::LaunchRefusal;
-use tend_sdk::{Hand, SessionId, SessionLookup, SessionRef};
+use tend_sdk::{Hand, SessionId, SessionLookup, SessionRef, World};
 use tend_sessions::{Event, SessionState, Sessions};
 use tend_state::Writer;
 use tend_tendies::Tendies;
 use tend_turns::{Conversations, Delivered, Delivery, When};
 
+
 pub use tend_handover::{HandoverFault as BootFault, Health, Revived, Running};
 
 /// What a session that was working when the daemon stopped is told once it is back.
 pub const CONTINUE: &str = "Continue the interrupted work.";
+
+/// How long a boot waits for its sessions to come back before it goes on without those still coming.
+pub const WAIT_FOR_SESSIONS: Duration = Duration::from_secs(30);
 
 /// The daemon's own steps around the revive, which R2 fills: whether hosting is ready, what it
 /// composes over the state writer, when it serves what it composed, and what it releases once
@@ -52,6 +60,7 @@ pub trait Relaunch: Send + Sync {
 
 /// What the revive works over, composed over the state writer.
 pub struct Revival {
+    pub world: World,
     pub sessions: Arc<Sessions>,
     pub conversations: Conversations,
     pub relaunch: Arc<dyn Relaunch>,
@@ -75,7 +84,7 @@ impl Parts for Booted {
     }
 
     fn revive(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revived> {
-        async move { revive(&*self.phases, &self.phases.compose(writer).await).await }.boxed()
+        async move { revive(&*self.phases, Arc::new(self.phases.compose(writer).await)).await }.boxed()
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
@@ -110,19 +119,43 @@ pub async fn boot(parts: BootParts) -> Result<Running, BootFault> {
 
 /// Stops every live session in one pass, serves the composed parts, brings each session back to
 /// the state it was stopped from, then the code Tendies.
-async fn revive(phases: &dyn Phases, r: &Revival) -> Revived {
+async fn revive(phases: &dyn Phases, r: Arc<Revival>) -> Revived {
     let ids: Vec<SessionId> = r.sessions.watch().borrow().entries.iter().map(|entry| entry.id.clone()).collect();
     for id in &ids {
-        stop(r, id).await;
+        stop(&r, id).await;
     }
     phases.serve().await;
-    let mut sessions = 0;
-    for id in &ids {
-        sessions += usize::from(back(r, id).await);
+    let sessions = Arc::new(AtomicUsize::new(0));
+    let returning = {
+        let (r, sessions) = (r.clone(), sessions.clone());
+        tokio::spawn(async move {
+            for id in &ids {
+                sessions.fetch_add(usize::from(back(&r, id).await), Ordering::SeqCst);
+            }
+        })
+    };
+    let mut stopped_with_the_boot = StoppedWithTheBoot(Some(returning.abort_handle()));
+    let waited = r.world.clock.now() + WAIT_FOR_SESSIONS;
+    tokio::select! {
+        _ = returning => {}
+        () = r.world.timers.sleep_until(waited) => tracing::warn!("a session is still coming back; the boot goes on without it"),
     }
+    stopped_with_the_boot.0 = None;
+    let sessions = sessions.load(Ordering::SeqCst);
     let tendies = r.tendies.revive().await;
     tracing::info!(sessions, tendies, "revived");
     Revived { sessions }
+}
+
+/// A boot dropped while its sessions come back takes their revive with it, and the state it holds.
+struct StoppedWithTheBoot(Option<tokio::task::AbortHandle>);
+
+impl Drop for StoppedWithTheBoot {
+    fn drop(&mut self) {
+        if let Some(revive) = &self.0 {
+            revive.abort();
+        }
+    }
 }
 
 /// Marks `id` stopped by the daemon when it rested, worked, stalled or was handed off.

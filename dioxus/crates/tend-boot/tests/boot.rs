@@ -314,7 +314,7 @@ impl Phases for Newcomer {
             let mail = Mail::new(sessions.clone(), conversations.clone(), linked, kept, self.w.clone());
             let relaunch = Arc::new(Relauncher { programs: self.programs.clone(), conversations: conversations.clone(), kept: Mutex::default() });
             *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _relaunch: relaunch.clone(), _links: links });
-            Revival { sessions, conversations, relaunch, tendies }
+            Revival { world: self.w.clone(), sessions, conversations, relaunch, tendies }
         }
         .boxed()
     }
@@ -449,6 +449,26 @@ async fn a_session_whose_launch_inputs_were_never_written_waits_stopped_by_the_d
     assert_eq!(running.revived, Revived { sessions: 1 });
     assert_eq!(newcomer.state(&ids[0]), SessionState::StoppedByDaemon, "parked in a state it recovers from, never failed or ended");
     assert_eq!(newcomer.state(&ids[1]), SessionState::Resting);
+}
+
+#[tokio::test]
+async fn a_session_stuck_mid_start_does_not_hold_up_the_boot_and_comes_back_when_it_can() {
+    let at = install();
+    let ids = at.ended_with(&[SessionState::Resting, SessionState::Resting]).await;
+    let programs = with_programs(&at.fw, &ids);
+    let go = programs.hold(&ids[1]);
+    let newcomer = Newcomer::new(&at, Health::Passing, programs);
+    let booting = tokio::spawn(boot(BootParts { phases: newcomer.clone(), writer: at.writer(), socket: at.socket() }));
+    assert!(settled(|| newcomer.composed.get().is_some_and(|_| newcomer.state(&ids[0]) == SessionState::Resting)).await);
+    assert!(!booting.is_finished(), "the boot did not wait for a session still coming back");
+
+    at.fw.clock.advance(tend_boot::WAIT_FOR_SESSIONS);
+    let running = booting.await.unwrap().unwrap();
+
+    assert_eq!(running.revived, Revived { sessions: 1 });
+    assert_eq!(newcomer.state(&ids[1]), SessionState::StoppedByDaemon);
+    let _go = go.send(());
+    assert!(settled(|| newcomer.state(&ids[1]) == SessionState::Resting).await, "the stuck session never came back");
 }
 
 #[tokio::test]

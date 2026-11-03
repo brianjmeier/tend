@@ -16,6 +16,7 @@ tend-sessions.workspace = true
 tend-state.workspace = true
 tend-tendies.workspace = true
 tend-turns.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
@@ -31,4 +32,3 @@ tend-terminal.workspace = true
 tend-wire.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 tend-worktrees.workspace = true
-tokio.workspace = true

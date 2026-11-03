@@ -272,7 +272,7 @@ impl Phases for NewPhases {
         *self.follower.lock().unwrap() = Some(tokio::spawn(async move { following.follow().await }));
         let _ = self.sessions.set(sessions.clone());
         let relaunch: Arc<dyn Relaunch> = self.relaunch.clone();
-        ready(Revival { sessions, conversations: self.conversations.clone(), relaunch, tendies }).boxed()
+        ready(Revival { world: self.machine.world.clone(), sessions, conversations: self.conversations.clone(), relaunch, tendies }).boxed()
     }
 
     fn serve(&self) -> BoxFuture<'_, ()> {

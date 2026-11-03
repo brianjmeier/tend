@@ -768,7 +768,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let served = Arc::new(SessionTools { runtime, _asked: asked, book: book.clone(), roster, sessions: sessions.clone() });
     let late: Arc<dyn McpTools> = served.clone();
     tools.0.get_or_init(|| Arc::downgrade(&late));
-    let revival = Revival { sessions: records.clone(), conversations, relaunch: sessions.clone(), tendies: code.clone() };
+    let revival = Revival { world: w.clone(), sessions: records.clone(), conversations, relaunch: sessions.clone(), tendies: code.clone() };
     let composed = Composed {
         state: writer,
         phones,
