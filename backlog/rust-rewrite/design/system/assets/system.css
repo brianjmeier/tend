@@ -371,10 +371,19 @@ a.press{text-decoration:none}
 .reg>.rb.flush{padding:0;gap:0}
 .reg.ask-reg{border-color:var(--color-amber)}
 .reg .plan{border:0;border-radius:0}
-.reg.foot{flex-direction:row;align-items:stretch;border-radius:0;border-width:1px 0 0;box-shadow:none;flex:none}
-.reg.foot>header{border-bottom:0;border-right:1px solid var(--color-line)}
-.reg.foot>.rb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;flex:1;font-size:12px;color:var(--color-muted);padding:6px 12px}
-.reg.foot b{color:var(--color-ink);font-weight:500}
+.foot-band{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;flex:none;width:100%;min-height:31px;padding:6px 72px 6px 12px;font:inherit;font-size:12px;color:var(--color-muted);text-align:left;background:var(--color-card);border:0;border-top:1px solid var(--color-line-strong);cursor:pointer}
+.foot-band:hover{background:var(--color-hover)}
+.foot-band b{color:var(--color-ink);font-weight:500}
+.foot-band .i{width:13px;height:13px;flex:none}
+.foot-band:focus-visible{outline:2px solid var(--color-focus);outline-offset:-2px;border-radius:7px}
+.phone .foot-band,.w390 .foot-band{margin:0;padding:9px 72px 9px 11px;border:1px solid var(--color-line-strong);border-radius:10px}
+.float-tendy{position:absolute;right:12px;bottom:12px;z-index:5;width:46px;height:49px;padding:0;background:none;border:0;cursor:pointer}
+.float-tendy .face{display:block}
+.float-tendy .dot{position:absolute;top:-1px;right:-1px;width:9px;height:9px;background:var(--color-accent);border:2px solid var(--color-card);border-radius:50%}
+.float-chat{position:absolute;right:12px;bottom:70px;z-index:5;width:min(400px,calc(100% - 24px));max-height:min(520px,calc(100% - 96px))}
+.float-chat.reg{box-shadow:var(--shadow-pop)}
+.float-chat>header .icon-press{width:22px;height:22px;margin-left:auto}
+.float-chat>.rb{overflow:auto}
 .phone .reg>.rb{padding:9px 11px}
 .prow-t{display:grid;gap:6px;padding:9px 10px;border:1px solid var(--color-line);border-radius:8px}
 
@@ -780,8 +789,6 @@ div.code{font:12px/1.6 var(--font-mono);background:var(--color-turn);color:var(-
   .regions{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:none!important}
   .regions>*{grid-area:auto!important;grid-column:auto!important}
   .only-wide{display:none!important}
-  .reg.foot{flex-direction:column}
-  .reg.foot>header{border-right:0;border-bottom:1px solid var(--color-line)}
 }
 @container (min-width:641px){.only-narrow{display:none!important}}
 

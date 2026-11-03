@@ -53,13 +53,12 @@
   <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
 </div>
 <main class="sys">
-<div class="head"><h1>Tendy</h1><p>Sprite, poses, sizes, the Home Tendy, scarves.</p></div>
-<section class="fam" id="sizes"><header><h2>Sizes</h2><code>.tendy, .face, .tendy-16</code><p>Sizes have no fixed meanings. The Home Tendy is the largest thing with a face on any screen. A particular Tendy is smaller, and the place it's in picks the size. The smallest goes on things like Settings rows and a note's byline. Keep a usable target around small faces.</p></header>
+<div class="head"><h1>Tendy</h1><p>Sprite, poses, sizes, the floating Tendy, scarves.</p></div>
+<section class="fam" id="sizes"><header><h2>Sizes</h2><code>.tendy, .face, .tendy-16</code><p>Sizes have no fixed meanings. The floating Tendy and an agent's State region are the largest faces on any screen; the place a Tendy is in picks the size. The smallest goes on things like Settings rows and a note's byline. Keep a usable target around small faces.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp full"><span class="sp-l">Largest to smallest</span>
 <div class="cluster" style="align-items:flex-end;gap:18px">
-<div style="display:grid;gap:4px;justify-items:center"><span class="tendy attentive" role="img" aria-label="The Home Tendy"></span><span class="spec">60×64</span><span class="muted" style="font-size:11.5px">Home Tendy</span></div>
-<div style="display:grid;gap:4px;justify-items:center"><span class="face lg r2 work" role="img" aria-label="tidal-wren, Builder, working"></span><span class="spec">46×49</span><span class="muted" style="font-size:11.5px">its State region</span></div>
+<div style="display:grid;gap:4px;justify-items:center"><span class="face lg r2 work" role="img" aria-label="tidal-wren, Builder, working"></span><span class="spec">46×49</span><span class="muted" style="font-size:11.5px">floating, and its State region</span></div>
 <div style="display:grid;gap:4px;justify-items:center"><span class="face r2 work" role="img" aria-label="tidal-wren, Builder, working"></span><span class="spec">30×32</span><span class="muted" style="font-size:11.5px">row, plan cell, garden card</span></div>
 <div style="display:grid;gap:4px;justify-items:center"><span class="face r2 you" style="width:24px;height:26px" role="img" aria-label="amber-lion, Builder, waiting on you"></span><span class="spec">24×26</span><span class="muted" style="font-size:11.5px">ask card</span></div>
 <div style="display:grid;gap:4px;justify-items:center"><img class="tendy-16" src="assets/tendy/tendy-hero.png" alt="Tendy"><span class="spec">16×21</span><span class="muted" style="font-size:11.5px">byline, Settings row</span></div>
@@ -93,19 +92,22 @@
 </div>
 </div></div>
 </section>
-<section class="fam" id="home-tendy"><header><h2>Home Tendy</h2><code>Tendy region on Home</code><p>A region like any other, largest face in the product, in Home's blue scarf that nobody else wears. Chat in the region. No Talk-to-Tendy button: the composer is the invitation.</p></header>
-<div class="sheet "><div class="sheet-in">
-<div class="sp"><span class="sp-l">Its region</span>
-<div class="reg"><header><h3>Tendy</h3></header><div class="rb"><div class="row" style="align-items:flex-end"><span class="tendy attentive" role="img" aria-label="The Home Tendy"></span><div class="turn"><small>Tendy · 10:40</small>Two asks need you before lunch. The pairing one blocks a builder; the CSV one doesn't.</div></div><div class="turn user">What's Upkeep doing?</div><div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
+<section class="fam" id="floating-tendy"><header><h2>Floating Tendy</h2><code>a pane's bottom right corner</code><p>Every agent is a Tendy, and an agent's board is that Tendy's garden. A Tendy stands in the corner of any board where it isn't already chatting on screen. An agent's board has its chat region and no face. A garden with no Tendy of its own shows Home's, in the blue scarf nobody else wears. Press it and the chat opens over the board, starting no turn. Press it again, press the close or press Esc: the chat goes and the draft stays. Each pane has its own corner; one Tendy shows once in a tab, in the last pane that would show it. It is 46×49, the size of a State region's face: 60×64 stood too tall over a board. The phone gets it in the phone pass.</p></header>
+<div class="sheet wide"><div class="sheet-in">
+<div class="sp"><span class="sp-l">Resting</span>
+<div class="win" style="width:100%"><div class="regions" style="min-height:170px"><div class="skel m"></div><div class="skel"></div></div><button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
 </div>
-<div class="sp"><span class="sp-l">Nothing said yet: the face and the composer</span>
-<div class="reg"><header><h3>Tendy</h3></header><div class="rb"><span class="tendy" role="img" aria-label="The Home Tendy"></span><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
+<div class="sp"><span class="sp-l">Working: its pose. A reply you haven't read: a dot</span>
+<div class="win" style="width:100%"><div class="regions" style="min-height:170px"><div class="skel m"></div><div class="skel"></div></div><button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home work" role="img" aria-label="Tendy"></span><i class="dot"></i></button></div>
 </div>
-<div class="sp"><span class="sp-l">Phone: same region, in the stack</span>
-<div class="w390">
-<div class="reg"><header><h3>Tendy</h3></header><div class="rb"><div class="turn"><small>Tendy · 10:41</small>I restarted the Upkeep builder at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press "><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
-
+<div class="sp full"><span class="sp-l">Open, over the board</span>
+<div class="win" style="width:100%"><div class="regions" style="min-height:540px"><div class="skel m"></div><div class="skel"></div></div><div class="reg float-chat"><header><h3>Tendy</h3><button type="button" class="icon-press" aria-label="Close the chat"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></header><div class="rb"><div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38.</div><div class="turn user">What's Upkeep doing?</div><div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38.</div><div class="composer" style="margin:0"><div class="text">Message Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div><button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
 </div>
+<div class="sp"><span class="sp-l">Home: it stands on the foot, past the band's words</span>
+<div class="win" style="width:100%"><div class="regions" style="min-height:170px"><div class="skel m"></div><div class="skel"></div></div><button type="button" class="foot-band" data-tip="Open Settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span><b>Main</b> 71% of window</span><span><b>Fallback</b> ready</span><span><b>Devbox</b> connected</span></button><button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
+</div>
+<div class="sp"><span class="sp-l">An agent's board: its own chat, no face</span>
+<div class="win" style="width:100%"><div class="regions" style="min-height:170px"><div class="reg"><header><h3>Chat</h3></header><div class="rb"><div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38.</div><div class="composer" style="margin:0"><div class="text">Message tidal-wren</div></div></div></div></div></div>
 </div>
 </div></div>
 </section>

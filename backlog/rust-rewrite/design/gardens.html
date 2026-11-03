@@ -141,10 +141,19 @@ a.press{text-decoration:none}
 .reg>.rb.flush{padding:0;gap:0}
 .reg.ask-reg{border-color:var(--amber)}
 .reg .plan{border:0;border-radius:0}
-.reg.foot{flex-direction:row;align-items:stretch;border-radius:0;border-width:1px 0 0;box-shadow:none;flex:none}
-.reg.foot>header{border-bottom:0;border-right:1px solid var(--line)}
-.reg.foot>.rb{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;flex:1;font-size:12px;color:var(--muted);padding:6px 12px}
-.reg.foot b{color:var(--ink);font-weight:500}
+.foot-band{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;flex:none;width:100%;min-height:31px;padding:6px 72px 6px 12px;font:inherit;font-size:12px;color:var(--muted);text-align:left;background:var(--card);border:0;border-top:1px solid var(--line-strong);cursor:pointer}
+.foot-band:hover{background:var(--hover)}
+.foot-band b{color:var(--ink);font-weight:500}
+.foot-band .i{width:13px;height:13px;flex:none}
+.foot-band:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:7px}
+.phone .foot-band,.w390 .foot-band{margin:0;padding:9px 72px 9px 11px;border:1px solid var(--line-strong);border-radius:10px}
+.float-tendy{position:absolute;right:12px;bottom:12px;z-index:5;width:46px;height:49px;padding:0;background:none;border:0;cursor:pointer}
+.float-tendy .face{display:block}
+.float-tendy .dot{position:absolute;top:-1px;right:-1px;width:9px;height:9px;background:var(--accent);border:2px solid var(--card);border-radius:50%}
+.float-chat{position:absolute;right:12px;bottom:70px;z-index:5;width:min(400px,calc(100% - 24px));max-height:min(520px,calc(100% - 96px))}
+.float-chat.reg{box-shadow:var(--shadow-pop)}
+.float-chat>header .icon-press{width:22px;height:22px;margin-left:auto}
+.float-chat>.rb{overflow:auto}
 .phone .reg>.rb{padding:9px 11px}
 .prow-t{display:grid;gap:6px;padding:9px 10px;border:1px solid var(--line);border-radius:8px}
 .tpls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;scroll-margin-top:70px;margin-top:14px}
@@ -459,15 +468,6 @@ a.askmini{color:inherit;text-decoration:none}
               </div>
             </div>
           </div>
-          <div class="reg">
-            <header><h3>Tendy</h3></header>
-            <div class="rb">
-              <div class="row" style="align-items:flex-end"><span class="tendy attentive" role="img" aria-label="Tendy"></span><div class="turn"><small>Tendy · 10:40</small>Two asks need you before lunch. The pairing one blocks a builder; the CSV one doesn't.</div></div>
-              <div class="turn user">What's Upkeep doing?</div>
-              <div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38. If it is silent again I will bring it to you.</div>
-              <div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><span class="press sm"><svg class="i"><use href="#i-send"/></svg>Send</span></div></div>
-            </div>
-          </div>
         </div>
 
         <div class="col">
@@ -513,10 +513,8 @@ a.askmini{color:inherit;text-decoration:none}
           </div>
         </div>
       </div>
-      <div class="reg foot">
-        <header><h3>Settings</h3></header>
-        <div class="rb"><span><b>Main</b> 71% of window · resets 14:00</span><span><b>Fallback</b> ready</span><span><b>Devbox</b> connected</span><span><b>Phone</b> paired · seen 3m ago</span><span><b>Your hours</b> 08:30–19:00</span><a class="press sm quiet" href="#settings" style="margin-left:auto"><svg class="i"><use href="#i-gear"/></svg>Open Settings</a></div>
-      </div>
+      <button type="button" class="foot-band" data-tip="Open Settings" onclick="location.hash='settings'"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span><b>Main</b> 71% of window · resets 14:00</span><span><b>Fallback</b> ready</span><span><b>Devbox</b> connected</span><span><b>Phone</b> paired · seen 3m ago</span><span><b>Your hours</b> 08:30–19:00</span></button>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button>
     </div>
   </div>
   <div class="under">
@@ -559,14 +557,7 @@ a.askmini{color:inherit;text-decoration:none}
             <header><h3>Code Tendies</h3></header>
             <div class="rb"><div class="between"><b>Pantry</b><span class="st you">disk 94%</span></div><div class="between"><b>Tunnels</b><span class="st ok">2 open</span></div><div class="between"><b>GitHub</b><span class="st ok">in sync</span></div><div class="between"><b>Safety gate</b><span class="st ok">on</span></div></div>
           </div>
-          <div class="reg">
-            <header><h3>Tendy</h3></header>
-            <div class="rb"><div class="turn"><small>Tendy · 10:41</small>I restarted the Upkeep builder at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div></div></div>
-          </div>
-          <div class="reg">
-            <header><h3>Settings</h3></header>
-            <div class="rb" style="font-size:12.5px"><span><b>Main</b> 71% · <b>Devbox</b> connected</span><a class="press sm quiet" href="#settings" style="justify-self:start"><svg class="i"><use href="#i-gear"/></svg>Open Settings</a></div>
-          </div>
+          <button type="button" class="foot-band" data-tip="Open Settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span><b>Main</b> 71% · <b>Devbox</b> connected</span></button>
         </div>
       </div>
     </div>
@@ -576,10 +567,10 @@ a.askmini{color:inherit;text-decoration:none}
       <div class="note-d"><h4>Two kinds of wait</h4><p>An ask either blocks the agent or carries on with a stated guess. The region groups them that way.</p></div>
       <div class="note-d"><h4>Past its time, still waiting</h4><p>"Rotate the relay signing key" passed its 09:30 answer-by. Nothing was decided for you: the bar has run out, the builder still waits, and Tendy raised it once (D9).</p></div>
       <div class="note-d"><h4>Undo while it stands</h4><p>An answer you just gave keeps an Undo until its bar runs out. A new ask simply joins the region.</p></div>
-      <div class="note-d"><h4>Tendy is a region</h4><p>Tendy's chat sits on Home like any other region. It wears Home's blue scarf, which nobody else wears.</p></div>
+      <div class="note-d"><h4>Tendy floats</h4><p>Home has no Tendy region. Its Tendy stands at the corner in Home's blue scarf, which nobody else wears. Press it and the chat opens over the board. The sheet is <a href="system/08-tendy.html#floating-tendy">Tendy</a>.</p></div>
       <div class="note-d"><h4>Only you start a garden</h4><p>Tendy can suggest one: "Create it" or "Not now". A garden with an end condition shows "end met" and waits for you to confirm.</p></div>
       <div class="note-d"><h4>Code Tendies always show</h4><p>Pantry, Tunnels, GitHub and the Safety gate each keep one line of state. When one needs you, its row turns amber; it raises no ask. "14 working" counts none of them.</p></div>
-      <div class="note-d"><h4>Settings along the foot</h4><p>One line of health. Open Settings when it says something is wrong.</p></div>
+      <div class="note-d"><h4>Settings along the foot</h4><p>One line of health, and the whole band is the press into Settings. Its words stop short of the corner the Tendy stands in.</p></div>
       <div class="note-d"><h4>Phone: asks first</h4><p>The same regions in one column, asks at the top.</p></div>
     </div>
   </div>
@@ -645,6 +636,7 @@ a.askmini{color:inherit;text-decoration:none}
           </div>
         </div>
       </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button>
     </div>
   </div>
   <div class="under">
@@ -888,6 +880,7 @@ a.askmini{color:inherit;text-decoration:none}
           </div>
         </div>
       </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button>
     </div>
   </div>
   <div class="under">
@@ -919,7 +912,7 @@ a.askmini{color:inherit;text-decoration:none}
       <div class="note-d"><h4>Same sprite, no chat</h4><p>A code Tendy looks like any Tendy. It follows rules and has no judgment, so its board shows what it did and what you can press, never a composer.</p></div>
       <div class="note-d"><h4>The scarf says what it may do</h4><p>The Pantry scarf lists its tools and its rules. The rule it hit, "over 90% disk: pause", is why its row is amber.</p></div>
       <div class="note-d"><h4>Buttons are its whole interface</h4><p>Clear the clones and Pantry resumes leases by itself. Pause stops it until you resume it.</p></div>
-      <div class="note-d"><h4>Questions go to Tendy</h4><p>To ask why something happened, talk to Tendy on Home; it reads Pantry's log.</p></div>
+      <div class="note-d"><h4>Questions go to Tendy</h4><p>To ask why something happened, press Tendy in the corner; it reads Pantry's log.</p></div>
     </div>
   </div>
 </section>
@@ -1019,6 +1012,7 @@ a.askmini{color:inherit;text-decoration:none}
           </div>
         </div>
       </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button>
     </div>
   </div>
   <div class="under">
