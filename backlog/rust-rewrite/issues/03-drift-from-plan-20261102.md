@@ -37,8 +37,8 @@ Tick each off here with its commit.
   6. Monitors: each kept with its next moment and last answer, run again at boot, ended with its owner (D23).
   7. Asks: open, answered and settled kept; an answer inside its Undo still goes, once; a code Tendy waits on its ask again (D27, D24).
   8. Scarf and toolset stores on the state document, one part per key, named by toolset id, written before a run answers (D3).
-- [ ] Code Tendies start at boot and from the app (`tendies.start`, `tendies.press`, `Actions` provider); a code Tendy can draw (`tend-daemon/src/lib.rs:1409`).
-- [ ] The Home Tendy starts (`home_tendy` is only set in `tend-view/src/fixture.rs:102`).
+- [x] Code Tendies start at boot and from the app (`tendies.start`, `tendies.press`, `Actions` provider); a code Tendy can draw: landed 5169c8d73, 24a276a33.
+- [x] The Home Tendy starts: landed 9381b3d24, ca674ed1c.
   Slices for the two boxes above and the run sheet's step 3 (each lands alone, gates green; tools and scarves push apart from core):
   1. Upkeep under the real gate: S17 decides a code Tendy's call in code (the shared rules' deny stands; no model is asked), so `upkeep.outages`, Pantry and Tunnels stop failing every tick. A test on the real gate fails on the old behaviour.
   2. While automations are off, a code Tendy's tool call on its own is held unless the tool only reads: once slice 1 lets it through, `pool.reclaim` would run docker and `closeTunnel` would close a tunnel.
