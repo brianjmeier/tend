@@ -49,3 +49,6 @@ The home's static key is kept in `phones/gateway`, in the private state folder, 
 
 ## The phone line's send queue has no cap while the door stalls (2026-11-03)
 f889dd901 made `tend-line`'s outgoing queue unbounded so a stop keeps its place. Checked: the writer waits on `send.send(frame)` with no time limit and the heartbeat runs in that same loop, so a door that stops reading never ends the line, and frames from later requests pile up. The caller is the phone's own app, so the growth is slow and needs a stalled relay. Taken in step 6: the writer gives up on a send after the heartbeat's missed-ping window and ends the line, which drops the queue.
+
+## A linked machine's hand-off isn't checked again at home (2026-11-03)
+Hand-offs across machines reach home's `Verb::HandOff` with the sender's scarf and garden as the far machine reports them, and nothing at home limits which garden or role it may name. Skipped: a linked machine is the person's own and is trusted the same way as its other calls, and hand-offs crossing through Home are ruled. An allow list needs a ruling on what may cross.
