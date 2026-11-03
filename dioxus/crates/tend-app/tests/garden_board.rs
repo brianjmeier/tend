@@ -130,3 +130,20 @@ fn a_scarfs_count_says_working_and_shows_only_when_any_are() {
     data.agents.push(working);
     assert_eq!(roster(data).with("data-scarf-count")[0].words(), "1 working");
 }
+
+#[test]
+fn a_holders_cell_says_its_step_for_the_row_a_phone_draws_with_no_column_head() {
+    let data = Data::fixture();
+    let column = |label: &str| GridColumn { label: label.to_owned(), beside: Vec::new() };
+    let session = data.agents[0].session.clone();
+    let row = GridRow {
+        header: "A".to_owned(),
+        beside: Vec::new(),
+        cells: vec![View::Chip(Chip { state: WorkState::Idle }), View::Face(Face { session })],
+        press: None,
+        menu: Vec::new(),
+    };
+    let grid = GridView { columns: vec![column("Spec"), column("Build")], rows: vec![row] };
+    let page = render_with(Grid, GridProps { grid, corner: "Row".to_owned() }, data, BoardPath::home());
+    assert_eq!(page.with("data-holder-step")[0].words(), "Build");
+}

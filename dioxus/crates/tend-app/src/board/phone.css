@@ -1,0 +1,528 @@
+/* What a phone changes: the same regions in one column, drawn as `11-platform` and the Gardens page's
+   phone windows draw them. The window's own query takes the bar and the head; a board's or a grid's
+   takes what is inside it, so a narrow pane on a Mac reads the regions this way and keeps its bar. */
+
+[data-pane-back],
+[data-asks-more],
+[data-holder-step] {
+  display: none;
+}
+
+@container (width < 640px) {
+  /* No tabs, no splits: the bar leaves its counts in the title row. */
+  [data-tab-bar] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 3;
+    height: 48px;
+    padding: 0 14px 0 0;
+    background: none;
+    border: 0;
+  }
+
+  [data-tab-bar] > :not([data-facts]),
+  [data-facts] > [data-count="working"],
+  [data-facts] > span[data-count="asks"] {
+    display: none;
+  }
+
+  /* An outage is every board's news, so it takes a row of its own above the title. */
+  [data-tab-bar]:has([data-count="outage"]) {
+    position: static;
+    height: auto;
+    padding: 8px 14px;
+    background: var(--color-red-wash);
+  }
+
+  [data-tab-bar]:has([data-count="outage"]) [data-facts] {
+    flex: 1;
+    justify-content: space-between;
+    margin: 0;
+  }
+
+  [data-tab-bar]:has([data-count="outage"]) [data-count="outage"] {
+    white-space: normal;
+    text-align: left;
+  }
+
+  [data-pane-handle],
+  [data-crumb]:not([aria-current="page"]) {
+    display: none;
+  }
+
+  [data-pane-head] {
+    gap: 8px;
+    height: 48px;
+    padding: 0 76px 0 14px;
+    color: var(--color-ink);
+    border-bottom: 0;
+  }
+
+  [data-pane-head]:has([data-pane-back]) {
+    padding-left: 6px;
+  }
+
+  [data-pane-head] [data-pane-back] {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -6px;
+  }
+
+  [data-pane-head] [data-pane-back] [data-glyph] {
+    width: 20px;
+    height: 20px;
+  }
+
+  [data-crumb][aria-current="page"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 19px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  [data-crumb] + [data-crumb]::before {
+    content: none;
+  }
+
+  [data-pane-head]:not(:has([data-pane-back])) [data-crumb][aria-current="page"] {
+    font-size: 22px;
+  }
+
+  [data-board] > [data-grid] {
+    padding: 4px 14px 2px;
+    background-image: none;
+  }
+
+  /* A phone's plan is rows: nothing to scroll sideways, and a row's menu stands clear of it. */
+  [data-board] [data-view="grid"] {
+    overflow: visible;
+  }
+
+  /* Home's asks: the first two with no groups, the first with its options, the rest counted. */
+  [data-board="home"] [data-asks-more] {
+    display: block;
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 12.5px;
+  }
+
+  [data-board="home"] [data-asks-group],
+  [data-board="home"] [data-asks-region] > article:nth-of-type(n + 3),
+  [data-board="home"] [data-asks-region] > article:nth-of-type(2) :is([data-options], [data-whole], [data-context]),
+  [data-board="home"] [data-asker] > time,
+  [data-board="home"] [data-asker-scarf] {
+    display: none;
+  }
+
+  [data-standup] > [data-standup-by] {
+    display: none;
+  }
+
+  /* Home's gardens: a row each, tile, name and word. An end said to be met keeps its two answers,
+     as the garden's board has them nowhere else. */
+  [data-board="home"] [data-own="gardens"] {
+    gap: 0;
+  }
+
+  [data-garden-card] {
+    gap: 8px;
+    padding: 6px 0;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-row);
+    box-shadow: none;
+  }
+
+  [data-garden-card]:hover {
+    background: none;
+  }
+
+  [data-garden-card] > header {
+    min-height: 32px;
+  }
+
+  [data-garden-card] > header [data-gname] button {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  [data-garden-card] > :is([data-roster], [data-garden-line], [data-garden-meta], [data-track], [data-garden-end]) {
+    display: none;
+  }
+
+  [data-garden-new] {
+    margin-top: 8px;
+  }
+
+  /* Home's code Tendies: a name and its word, apart. */
+  [data-tendy-row] > button {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 32px;
+    align-items: center;
+    text-align: left;
+  }
+
+  [data-state-sep] {
+    display: none;
+  }
+
+  [data-tendy-row] {
+    min-width: 0;
+  }
+
+  [data-tendy-row] > button > b {
+    flex: none;
+  }
+
+  [data-state-line] {
+    min-width: 0;
+    color: var(--color-green);
+    text-align: right;
+    white-space: normal;
+  }
+
+  [data-state-line]::before {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    vertical-align: middle;
+    content: "";
+    background: currentColor;
+    border-radius: 50%;
+  }
+
+  /* The title row says who, so State keeps a face, its word and its scarf; Goal its words. */
+  [data-own="goal"] h2,
+  [data-agent-header] [data-callsign],
+  [data-tendy-name] h2 {
+    display: none;
+  }
+
+  [data-own="goal"] {
+    display: grid;
+    gap: 10px;
+    justify-items: start;
+  }
+
+  [data-agent-name] [data-facts] {
+    display: none;
+  }
+
+  /* New agent's form takes the region's width, as its press sits at the left edge. */
+  [data-own="goal"] {
+    position: relative;
+  }
+
+  [data-new-agent] {
+    position: static;
+  }
+
+  [data-new-agent] > form {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+
+  [data-goal-stands] {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  [data-agent-header],
+  [data-tendy-head] {
+    position: relative;
+    gap: 8px 10px;
+  }
+
+  [data-agent-header] [data-face],
+  [data-tendy-head] [data-face] {
+    --face: 32px;
+  }
+
+  [data-agent-name],
+  [data-tendy-name] {
+    display: flex;
+    flex: 1;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  [data-board="settings"] [data-code-chip] {
+    display: none;
+  }
+
+  [data-menu] {
+    position: static;
+  }
+
+  [data-menu-rows] {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+
+  /* A garden's scarves: a row of faces, each scarf's wearers or, with none, the scarf's own. */
+  [data-own="roster"] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  [data-scarf-row] {
+    display: contents;
+  }
+
+  [data-scarf-row] > :is([data-scarf-name]:not(button), [data-scarf-count], [data-chip], [data-ungated]),
+  [data-scarf-row]:has([data-scarf-wearers]) > [data-face] {
+    display: none;
+  }
+
+  [data-scarf-wearers] {
+    display: contents;
+  }
+}
+
+/* The plan: one row per ticket, its steps a track, the holder's face at the right, then what the
+   holder is at. Auto per step comes first, as settings rows. */
+@container grid (width < 640px) {
+  [role="grid"] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: none;
+  }
+
+  [role="grid"] > [data-grid-head] {
+    display: grid;
+    gap: 0 8px;
+    margin-bottom: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  [role="grid"] > [data-grid-head] > [data-corner],
+  [role="grid"] > [data-grid-head] > [data-column]:not(:has([data-view="setting"], [data-setting])) {
+    display: none;
+  }
+
+  [role="grid"] > [data-grid-head] > [data-column] {
+    position: static;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0;
+    color: var(--color-ink);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    background: none;
+    border: 0;
+  }
+
+  [data-column] [data-view="setting"] > label > span {
+    display: none;
+  }
+
+  [data-column] input[role="switch"] {
+    width: 34px;
+    height: 20px;
+    border-radius: 10px;
+  }
+
+  [data-column] input[role="switch"]::after {
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+  }
+
+  [data-column] input[role="switch"]:checked::after {
+    left: 17px;
+  }
+
+  [role="grid"] > [data-grid-row] {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+    gap: 6px 2px;
+    padding: 9px 10px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-row);
+  }
+
+  [role="grid"] > [data-grid-row]:has([data-cell="you"]) {
+    background: var(--color-amber-wash);
+  }
+
+  [role="grid"] > [data-grid-row]:has([data-cell="stall"]) {
+    background: var(--color-red-wash);
+  }
+
+  [role="grid"] > [data-grid-row]:has([role="gridcell"]):not(:has([role="gridcell"]:not([data-cell="done"]))) {
+    opacity: 0.75;
+  }
+
+  [role="grid"] > [data-grid-row]:has([data-holder], [data-view="press"]) {
+    padding-bottom: 32px;
+  }
+
+  [role="grid"] > [data-grid-row] > [role="rowheader"] {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 2px 8px;
+    min-height: 32px;
+    padding: 0 40px 0 0;
+    background: none;
+    border: 0;
+  }
+
+  [data-row-menu] {
+    position: static;
+  }
+
+  [data-row-menu] > [role="menu"] {
+    top: 44px;
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-width: none;
+  }
+
+  [data-row-head] [data-title] {
+    flex: 1 1 0;
+    min-width: 0;
+    font-weight: 600;
+    white-space: normal;
+  }
+
+  [data-row-head] [data-beside] {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  /* The track: a cell is a segment; what it holds stands in the row. */
+  [role="grid"] > [data-grid-row] > [role="gridcell"] {
+    position: static;
+    height: 4px;
+    min-height: 0;
+    padding: 0;
+    overflow: visible;
+    font-size: 0;
+    background: var(--color-line);
+    border: 0;
+    border-radius: 2px;
+  }
+
+  [role="grid"] > [data-grid-row] > [role="gridcell"]::before {
+    content: none;
+  }
+
+  [role="grid"] > [data-grid-row] > [role="gridcell"][data-cell="done"] {
+    background: var(--color-green);
+  }
+
+  [role="grid"] > [data-grid-row] > [role="gridcell"][data-cell="work"] {
+    background: var(--color-control-ink);
+  }
+
+  [role="grid"] > [data-grid-row] > [role="gridcell"][data-cell="you"] {
+    background: var(--color-amber);
+  }
+
+  [role="grid"] > [data-grid-row] > [role="gridcell"][data-cell="stall"] {
+    background: var(--color-red);
+  }
+
+  [role="gridcell"] [data-view="chip"] {
+    display: none;
+  }
+
+  [role="gridcell"] [data-view="face"] {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+  }
+
+  [role="gridcell"] [data-holder-words] {
+    position: absolute;
+    right: 10px;
+    bottom: 9px;
+    left: 10px;
+    display: flex;
+    gap: 5px;
+    font-size: 12.5px;
+    color: var(--color-muted);
+  }
+
+  [role="gridcell"] [data-holder-words] small {
+    display: none;
+  }
+
+  [data-holder-step] {
+    display: inline;
+  }
+
+  [data-holder-step]::after {
+    content: " ·";
+  }
+
+  [role="gridcell"] [data-view="press"] {
+    position: absolute;
+    bottom: 6px;
+    left: 10px;
+    font-size: 13px;
+  }
+}
+
+/* A touch: a press is 36 in a 44 target, a row and an option 44. */
+@media (pointer: coarse) {
+  [data-btn] {
+    min-height: 36px;
+    font-size: 14px;
+  }
+
+  [data-opt] {
+    min-height: 44px;
+  }
+
+  [data-menu-row] {
+    min-height: 44px;
+  }
+
+  [data-tendy-row] > button,
+  [data-garden-card] > header {
+    min-height: 44px;
+  }
+
+  [data-more],
+  [data-row-menu] > summary {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -6px 0;
+  }
+}

@@ -235,7 +235,7 @@ fn AskerLine(ask: AskView) -> Element {
             span { "data-asker-who": "",
                 b { "{ask.who}" }
                 if let Some(scarf) = scarf {
-                    span { "{scarf}" }
+                    span { "data-asker-scarf": "", "{scarf}" }
                 }
                 if let Some((name, slot)) = &ask.garden {
                     span { " · " }

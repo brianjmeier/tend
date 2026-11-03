@@ -181,3 +181,11 @@ fn a_subject_names_a_garden_and_a_code_tendy_by_their_ids() {
     assert_eq!(serde_json::to_value(&garden).unwrap(), serde_json::json!({ "garden": "payments" }));
     assert_eq!(serde_json::to_value(&tendy).unwrap(), serde_json::json!({ "codeTendy": "larder" }));
 }
+
+#[test]
+fn home_stacks_its_asks_first_on_a_phone() {
+    let shipped = tend_view::fixture::templates();
+    let home = shipped.iter().find(|template| template.id.as_str() == "home").unwrap();
+    let first = home.regions.iter().min_by_key(|region| region.stacked).unwrap();
+    assert_eq!(first.id.as_str(), "asks");
+}

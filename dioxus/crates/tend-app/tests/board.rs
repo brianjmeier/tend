@@ -260,3 +260,16 @@ fn the_route_holds_one_region_for_the_toasts_any_entry_raises() {
     assert_eq!(toasts.len(), 1);
     assert_eq!((toasts[0].attr("role"), toasts[0].attr("aria-label")), (Some("region"), Some("0 notifications")));
 }
+
+#[test]
+fn a_phones_way_up_is_a_press_naming_the_board_it_lands_on() {
+    let mut path = BoardPath::home();
+    path.open(Subject::Garden("payments".parse().unwrap()));
+    let page = render(PaneHead, tend_app::board::PaneHeadProps { path: path.clone() }, path);
+    let back = page.with("data-pane-back");
+    assert_eq!(back[0].attr("aria-label"), Some("Back to Home"));
+    assert!(back[0].attr("onclick").is_some());
+
+    let home = render(PaneHead, tend_app::board::PaneHeadProps { path: BoardPath::home() }, BoardPath::home());
+    assert!(home.with("data-pane-back").is_empty(), "nothing is above Home");
+}

@@ -1622,7 +1622,8 @@ words came back as a turn and the agent answered them: `answers` counts the agen
 
 A browser cannot reach the daemon: tend-client speaks over a unix socket and the web build is
 wasm, so `dx serve --platform web` (from `crates/tend-app`) draws C8's fixture
-`Data`, never a live daemon. QA the live app in the desktop window.
+`Data` with a plan on Payments, never a live daemon, in the system's appearance; narrow it to read the
+phone's layout (`board/phone.css`). QA the live app in the desktop window.
 
 ## Wiring slice 8: D30 and D33 wired into R2, `cancel_table` armed (2026-11-02)
 

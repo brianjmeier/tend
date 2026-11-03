@@ -83,6 +83,32 @@ pub fn atlas(path: &str) -> Option<&'static [u8]> {
     ATLASES.iter().find(|(served, _)| *served == path).map(|(_, bytes)| *bytes)
 }
 
+/// A build dx bundles has no sheet route: dx serves the atlases, and this points each edition at
+/// them over the sheet's rule. Any other build draws nothing here.
+#[component]
+pub fn BundledAtlases() -> Element {
+    #[cfg(feature = "web")]
+    {
+        let served = [
+            ("sage", asset!("/assets/tendy-sage.png")),
+            ("lavender", asset!("/assets/tendy-lavender.png")),
+            ("ochre", asset!("/assets/tendy-ochre.png")),
+            ("rose", asset!("/assets/tendy-rose.png")),
+            ("teal", asset!("/assets/tendy-teal.png")),
+            ("indigo", asset!("/assets/tendy-indigo.png")),
+            ("blue", asset!("/assets/tendy-blue.png")),
+            ("grey", asset!("/assets/tendy-indigo.png")),
+        ];
+        let rules: String =
+            served.iter().map(|(edition, atlas)| format!("[data-edition=\"{edition}\"] > [data-sprite] {{ background-image: url(\"{atlas}\"); }}\n")).collect();
+        rsx! { style { {rules} } }
+    }
+    #[cfg(not(feature = "web"))]
+    {
+        rsx! {}
+    }
+}
+
 /// Named "<callsign>, <scarf>, <word>" for screen readers, so colour is never the only signal.
 #[component]
 pub fn Face(callsign: String, scarf: String, edition: Edition, resolved: Resolved) -> Element {

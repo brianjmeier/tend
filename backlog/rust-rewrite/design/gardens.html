@@ -320,6 +320,7 @@ a.askmini{color:inherit;text-decoration:none}
 .phone .sb .isl-notch{width:96px;height:26px;border-radius:999px;background:#1f1b24}
 .phone .ph{display:flex;align-items:center;gap:8px;padding:6px 16px 10px;flex:none}
 .phone .ph h2{font-size:22px;letter-spacing:-.02em}
+.phone:has(>.float-tendy) .pb{padding-bottom:72px}
 .phone .pb{flex:1;overflow-y:auto;scrollbar-width:none;grid-auto-rows:max-content;padding:4px 14px 14px;display:grid;gap:10px;align-content:start;position:relative}
 .phone .opt{padding:10px 12px;min-height:44px}
 .phone .opt .t{font-size:14px}
@@ -551,6 +552,8 @@ a.askmini{color:inherit;text-decoration:none}
               <div class="between"><b>Upkeep</b><span class="st stall">1 stalled</span></div>
               <div class="between"><b>Reviews</b><span class="st ok work">2 in review</span></div>
               <div class="between"><b>Docs site</b><span class="st done">end met</span></div>
+              <div class="row" style="flex-wrap:wrap"><span class="press sm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Confirm and close</span><span class="press sm ghost"><svg class="i" aria-hidden="true"><use href="#i-restart"/></svg>Keep it open</span></div>
+              <span class="press sm quiet" style="justify-self:start"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New garden</span>
             </div>
           </div>
           <div class="reg">
@@ -559,7 +562,7 @@ a.askmini{color:inherit;text-decoration:none}
           </div>
           <button type="button" class="foot-band" data-tip="Open Settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span><b>Main</b> 71% · <b>Devbox</b> connected</span></button>
         </div>
-      </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
     </div>
     <div class="notes">
       <div class="note-d"><h4>Home's template ships with Tend</h4><p>It doesn't change. Every other template is your config, kept in the daemon. All of them use the same regions; nothing in Tend branches on Home.</p></div>
@@ -571,7 +574,7 @@ a.askmini{color:inherit;text-decoration:none}
       <div class="note-d"><h4>Only you start a garden</h4><p>Tendy can suggest one: "Create it" or "Not now". A garden with an end condition shows "end met" and waits for you to confirm.</p></div>
       <div class="note-d"><h4>Code Tendies always show</h4><p>Pantry, Tunnels, GitHub and the Safety gate each keep one line of state. When one needs you, its row turns amber; it raises no ask. "14 working" counts none of them.</p></div>
       <div class="note-d"><h4>Settings along the foot</h4><p>One line of health, and the whole band is the press into Settings. Its words stop short of the corner the Tendy stands in.</p></div>
-      <div class="note-d"><h4>Phone: asks first</h4><p>The same regions in one column, asks at the top.</p></div>
+      <div class="note-d"><h4>Phone: asks first</h4><p>The same regions in one column, asks at the top: two showing, the rest counted. Gardens are rows; an end said to be met keeps its two answers, which nothing else offers.</p></div>
     </div>
   </div>
 </section>
@@ -652,6 +655,8 @@ a.askmini{color:inherit;text-decoration:none}
           <div class="reg">
             <header><h3>Plan</h3><span class="n">6</span></header>
             <div class="rb">
+              <div class="setrow"><span class="lab">Spec</span><span class="switch on" role="switch" aria-checked="true" aria-label="Auto for Spec"></span></div>
+              <div class="setrow"><span class="lab">Review</span><span class="switch" role="switch" aria-checked="false" aria-label="Auto for Review"></span></div>
               <div class="prow-t"><div class="between"><b>Retry webhook deliveries</b><span class="face r2 work"></span></div><div class="seg"><i class="d"></i><i class="d"></i><i class="w"></i><i class="d"></i><i class="d"></i><i></i></div><span class="muted" style="font-size:12.5px">Build · fixing round 3 · PR #418</span></div>
               <div class="prow-t" style="background:var(--amber-wash)"><div class="between"><b>CSV export decision</b><span class="face r4 you"><b class="you"></b></span></div><div class="seg"><i class="y"></i><i></i><i></i><i></i><i></i><i></i></div><span class="st you">asked you · Spec</span></div>
               <div class="prow-t" style="background:var(--red-wash)"><div class="between"><b>Dunning emails</b><span class="face r4"><b class="stall"></b></span></div><div class="seg"><i class="s"></i><i></i><i></i><i></i><i></i><i></i></div><span class="st stall">silent 18 min · Tendy restarting</span></div>
@@ -668,7 +673,7 @@ a.askmini{color:inherit;text-decoration:none}
             <div class="rb"><div class="faces"><span class="face r4"></span><span class="face r3"></span><span class="face r2"></span><span class="face r6 dash"></span></div></div>
           </div>
         </div>
-      </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
     </div>
     <div class="notes">
       <div class="note-d"><h4>The template is your config</h4><p>The Garden template lives in the daemon, and you can change it. The plan, the scarves list and the notes fill from the garden's scarves. Tendy lives on Home, so there is no chat here.</p></div>
@@ -679,7 +684,7 @@ a.askmini{color:inherit;text-decoration:none}
       <div class="note-d"><h4>The Lander is a code Tendy</h4><p>It wears the Lander scarf in the Land column: it merges a PR once review and CI pass. It needs no judgment, so its board has no chat.</p></div>
       <div class="note-d"><h4>Tendy steps in, visibly</h4><p>Merges, restarts and cross-garden work appear as Tendy's notes, in its own colour.</p></div>
       <div class="note-d"><h4>Garden-only scarves are dashed</h4><p>"Migration checker" belongs to this garden alone. You promote it to a base scarf in Settings.</p></div>
-      <div class="note-d"><h4>Phone: the plan becomes rows</h4><p>Each ticket is one row; its steps become a track of segments, and the holder's face sits at the right.</p></div>
+      <div class="note-d"><h4>Phone: the plan becomes rows</h4><p>Each ticket is one row; its steps become a track of segments, and the holder's face sits at the right. Auto per step heads the region as settings rows; a row off Auto holds Start under its track.</p></div>
     </div>
   </div>
 </section>
@@ -906,7 +911,7 @@ a.askmini{color:inherit;text-decoration:none}
             <div class="rb"><ul class="ct-list"><li>Seed, renew or end a lease</li><li>Clear expired clones</li><li>Over 90% disk: pause new leases and ask Brian</li></ul></div>
           </div>
         </div>
-      </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
     </div>
     <div class="notes">
       <div class="note-d"><h4>Same sprite, no chat</h4><p>A code Tendy looks like any Tendy. It follows rules and has no judgment, so its board shows what it did and what you can press, never a composer.</p></div>
@@ -1046,7 +1051,7 @@ a.askmini{color:inherit;text-decoration:none}
             <div class="rb"><div class="row"><span class="face r6 dash"></span><b class="grow">Migration checker</b></div><div class="row"><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Make it base</span><span class="press sm quiet"><svg class="i"><use href="#i-x"/></svg>Keep in Billing</span></div></div>
           </div>
         </div>
-      </div>
+      <button type="button" class="float-tendy" aria-label="Tendy"><span class="face lg home attentive" role="img" aria-label="Tendy"></span></button></div>
     </div>
     <div class="notes">
       <div class="note-d"><h4>Settings is a board</h4><p>Its template is your config, like every template but Home's. It opens from the foot of Home. Each section is a region of settings rows, like any other region.</p></div>

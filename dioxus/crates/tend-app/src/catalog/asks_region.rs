@@ -13,6 +13,9 @@ use tend_world::Clock;
 use super::ask::{self, Answer, Answers, AskCard, AskView, Asking, Change, CodeAskCard, Shape};
 use super::garden_card::Glyph;
 
+/// How many asks Home shows on a phone, the first it draws; `phone.css` hides the others.
+const PHONE_SHOWS: usize = 2;
+
 /// The open asks `asker` raised, every asker's when none, in the order the data holds them.
 pub fn in_scope(asker: Option<&Asker>, asking: &Asking) -> Vec<tend_view::Ask> {
     asking.open().into_iter().filter(|ask| asker.is_none_or(|asker| *asker == ask.from)).cloned().collect()
@@ -72,6 +75,7 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
         (true, _) => Shape::Row,
     };
     let view = |ask: &tend_view::Ask| AskView::of(ask, &data.read());
+    let rest: Vec<String> = if home { code.iter().chain(&waits).chain(&guesses).skip(PHONE_SHOWS).map(|ask| view(ask).who).collect() } else { Vec::new() };
     let nothing = code.is_empty() && waits.is_empty() && guesses.is_empty() && undoable.is_empty();
     let chosen: Vec<(AskId, String, String)> = undoable
         .iter()
@@ -99,6 +103,9 @@ pub(super) fn Asks(#[props(!optional)] asker: Option<Asker>, #[props(!optional)]
             }
             for (at, asked) in guesses.iter().enumerate() {
                 AskCard { key: "{asked.id}", ask: view(asked), shape: shape(at), on_answer: on_answer.clone() }
+            }
+            if !rest.is_empty() {
+                p { "data-asks-more": "", {format!("{} more: {}", rest.len(), rest.join(", "))} }
             }
             for (id, why) in refused {
                 p { key: "refused-{id}", role: "alert", "data-refused": "{id}", "{why}" }

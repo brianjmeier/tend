@@ -47,7 +47,10 @@ pub fn CodeTendies(rows: Vec<TendyRow>) -> Element {
                 li { key: "{tendy}", "data-tendy-row": "{tendy}",
                     button { r#type: "button", onclick: move |_| path.write().open(Subject::CodeTendy(tendy.clone())),
                         b { "{name}" }
-                        span { "data-state-line": "", "data-tone": tone_name(tone), " · {line}" }
+                        span { "data-state-line": "", "data-tone": tone_name(tone),
+                            span { "data-state-sep": "", " · " }
+                            span { "{line}" }
+                        }
                     }
                 }
             }

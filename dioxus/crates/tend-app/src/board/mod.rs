@@ -11,12 +11,19 @@ use tend_view::{BoardPath, Data, Filled, Own, RegionId, Shown, Subject};
 use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Source};
 
 use crate::catalog::comments::Commenting;
-use crate::catalog::garden_card::Tile;
+use crate::catalog::garden_card::{Glyph, Tile};
 use crate::catalog::{Show, ShowOwn};
 
-/// The board's layout, then the catalog's entries and the face, each reading the kit's tokens.
-const SHEETS: [&str; 5] =
-    [include_str!("board.css"), include_str!("../catalog/catalog.css"), include_str!("../catalog/regions.css"), crate::face::SHEETS[0], crate::face::SHEETS[1]];
+/// The board's layout, the catalog's entries and the face, each reading the kit's tokens, and last
+/// what a phone changes of them.
+const SHEETS: [&str; 6] = [
+    include_str!("board.css"),
+    include_str!("../catalog/catalog.css"),
+    include_str!("../catalog/regions.css"),
+    crate::face::SHEETS[0],
+    crate::face::SHEETS[1],
+    include_str!("phone.css"),
+];
 const PANE_HEAD: &str = include_str!("pane_head.css");
 
 /// One column of a board: the regions in `span`, top to bottom, on the board's row `band`.
@@ -194,9 +201,15 @@ pub fn PaneHead(path: BoardPath) -> Element {
     let mut open = use_context::<Signal<BoardPath>>();
     let crumbs: Vec<(Subject, String)> = path.subjects().iter().map(|subject| (subject.clone(), name(subject, &data.read()))).collect();
     let current = crumbs.len().saturating_sub(1);
+    let above = current.checked_sub(1).and_then(|at| crumbs.get(at)).map(|(_, name)| name.clone());
     rsx! {
         style { {PANE_HEAD} }
         header { "data-pane-head": "",
+            if let Some(above) = above {
+                button { "data-pane-back": "", r#type: "button", aria_label: "Back to {above}", onclick: move |_| open.write().rise(),
+                    Glyph { d: "m15 18-6-6 6-6" }
+                }
+            }
             nav { aria_label: "Board path",
                 for (depth, (subject, name)) in crumbs.into_iter().enumerate() {
                     if depth == current {

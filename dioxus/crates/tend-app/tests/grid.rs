@@ -112,9 +112,10 @@ fn the_title_keeps_12ch_and_truncates_last_beside_marks_drop_whole_first_labels_
     assert!(rule("[data-beside-mark]", SHEET).contains("flex: none"));
     assert!(rule("[data-row-menu]", SHEET).contains("flex: none"));
     assert!(rule("[role=\"columnheader\"]", SHEET).contains("white-space: nowrap"));
-    let narrow = &SHEET[SHEET.find("@container grid (width < 640px)").unwrap()..];
-    assert!(narrow.contains("[data-row-press] button { font-size: 0; }"));
-    assert!(narrow.contains("[role=\"grid\"] { display: flex; flex-direction: column;"));
+    let phone = include_str!("../src/board/phone.css");
+    let narrow = &phone[phone.find("@container grid (width < 640px)").unwrap()..];
+    assert!(narrow.contains("[role=\"grid\"] {\n    display: flex;\n    flex-direction: column;"));
+    assert!(narrow.contains("grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));"), "a row's cells are its track's segments");
 }
 
 #[test]

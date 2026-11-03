@@ -411,3 +411,21 @@ fn a_secret_answer_is_never_kept_and_its_row_only_says_it_was_sent() {
     assert_eq!(tend_app::catalog::asks_region::answered_line(kept), "Sent");
     assert_eq!(tend_app::catalog::asks_region::answered_line(&["Nightly".to_owned()]), "You chose Nightly");
 }
+
+#[test]
+fn past_the_two_a_phone_shows_home_counts_the_rest_by_who_asks() {
+    let mut data = Data::fixture();
+    let mut extra = data.asks[1].clone();
+    extra.id = "ask-10".parse().unwrap();
+    data.asks.push(extra);
+    let page = common::render_with(ShowAsks, ShowAsksProps { asker: None }, data, BoardPath::home());
+    assert_eq!(page.with("data-asks-more")[0].words(), "2 more: bold-finch, bold-finch");
+}
+
+#[test]
+fn two_asks_leave_nothing_for_a_phone_to_count() {
+    let mut data = Data::fixture();
+    data.asks.truncate(2);
+    let page = common::render_with(ShowAsks, ShowAsksProps { asker: None }, data, BoardPath::home());
+    assert!(page.with("data-asks-more").is_empty());
+}

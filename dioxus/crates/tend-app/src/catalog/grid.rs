@@ -62,6 +62,7 @@ pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
     let mut mounted = use_signal(BTreeMap::<Cell, Rc<MountedData>>::new);
     let GridView { columns, rows } = grid;
     let (row_count, column_count) = (rows.len(), columns.len());
+    let steps: Vec<String> = columns.iter().map(|column| column.label.clone()).collect();
     rsx! {
         div {
             role: "grid",
@@ -113,7 +114,7 @@ pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
                             onmounted: move |event| {
                                 mounted.write().insert((r, c), event.data());
                             },
-                            CellEntry { view }
+                            CellEntry { view, step: steps.get(c).cloned().unwrap_or_default() }
                         }
                     }
                 }
@@ -137,9 +138,9 @@ fn look_of(view: &View, data: &Data) -> &'static str {
 }
 
 /// A cell's one entry. A holder's face comes with what it is doing and its name, and opens its board;
-/// a cell nothing has reached yet is a dot.
+/// a cell nothing has reached yet is a dot. Only a phone's row says its step, having no column head.
 #[component]
-fn CellEntry(view: View) -> Element {
+fn CellEntry(view: View, step: String) -> Element {
     let data = use_context::<Signal<Data>>();
     let path = try_use_context::<Signal<BoardPath>>();
     match view {
@@ -164,6 +165,7 @@ fn CellEntry(view: View) -> Element {
                     Show { view: View::Face(face) }
                     if let Some((word, callsign, dot)) = holder {
                         span { "data-holder-words": "",
+                            span { "data-holder-step": "", "{step}" }
                             span { "data-dot": dot, "{word}" }
                             small { "{callsign}" }
                         }

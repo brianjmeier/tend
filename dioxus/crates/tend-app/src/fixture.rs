@@ -3,12 +3,15 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use dioxus::prelude::*;
 use jiff::tz::TimeZone;
+use serde_json::Value;
 use tend_view::fixture::templates;
 use tend_view::{At, Data, SessionId, Templates};
+use tend_wire::next::{Chip, Control, Face, GardenPlan, Grid, GridColumn, GridRow, Press, PressGlyph, Prose, Setting, View, WorkState};
 use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
 use crate::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
@@ -47,20 +50,78 @@ pub fn ports(clock: &ManualClock) -> ComposerPorts {
     }
 }
 
+/// An id this file spells.
+fn known<T: FromStr>(id: &str) -> T {
+    id.parse().unwrap_or_else(|_| unreachable!("the fixture's id {id}"))
+}
+
+/// C8's data with a plan on Payments, as the plan's rules draw one, so a browser shows the grid.
+fn with_a_plan(mut data: Data) -> Data {
+    let chip = |state| View::Chip(Chip { state });
+    let done = || chip(WorkState::Done { handed_to: None });
+    let free = || chip(WorkState::Idle);
+    let holds = |session: &str| View::Face(Face { session: known(session) });
+    let row = |header: &str, mark: &str, cells: Vec<View>, menu: Vec<Press>| GridRow {
+        header: header.to_owned(),
+        beside: vec![View::Prose(Prose { markdown: mark.to_owned() })],
+        cells,
+        press: None,
+        menu,
+    };
+    let press = |label: &str, glyph| Press { label: label.to_owned(), action: known("plan.start"), input: Value::Null, glyph: Some(glyph) };
+    let steps = [("Spec", true), ("Build", true), ("Check", true), ("Approve", false), ("Land", true)];
+    let columns = steps
+        .map(|(step, auto)| GridColumn {
+            label: step.to_owned(),
+            beside: vec![View::Setting(Setting {
+                id: known("plan.columns"),
+                path: vec![step.to_owned(), "auto".to_owned()],
+                label: "Auto".to_owned(),
+                value: Value::Bool(auto),
+                control: Control::Toggle,
+            })],
+        })
+        .to_vec();
+    let rows = vec![
+        row(
+            "Refund webhook",
+            "PAY-12 · PR #418",
+            vec![done(), holds("s-bold-finch"), free(), free(), free()],
+            vec![press("Auto merge on acme/pay#418", PressGlyph::On)],
+        ),
+        row("When refunds go out", "PAY-14", vec![holds("s-calm-otter"), free(), free(), free(), free()], Vec::new()),
+        row("Bank sandbox retries", "PAY-15", vec![done(), holds("s-quiet-heron"), free(), free(), free()], Vec::new()),
+        row("Partial refunds", "PAY-16", vec![done(), done(), done(), View::Press(press("Start", PressGlyph::Play)), free()], Vec::new()),
+        row("Refund receipts", "PAY-9 · PR #402", vec![done(), done(), done(), done(), done()], Vec::new()),
+    ];
+    let finished = vec![false, false, false, false, true];
+    if let Some(payments) = data.gardens.first_mut() {
+        payments.plan = Some(GardenPlan { corner: "Step".to_owned(), view: View::Grid(Grid { columns, rows }), finished });
+    }
+    data
+}
+
 /// Its own component so the sheet is read once, not on every render of the root.
 #[component]
 fn Sheet() -> Element {
-    rsx! { document::Style { "{crate::sheet::SHEET}" } }
+    rsx! {
+        document::Style { "{crate::sheet::SHEET}" }
+        crate::face::BundledAtlases {}
+    }
 }
+
+/// No setting behind the fixture: it wears whatever the system does.
+const FOLLOW_THE_SYSTEM: &str = "document.documentElement.dataset.appearance = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';";
 
 #[component]
 pub fn App() -> Element {
     let clock = use_hook(|| ManualClock::starting_at(NOW));
+    use_hook(|| document::eval(FOLLOW_THE_SYSTEM));
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Clock>);
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
     use_context_provider(|| TimeZone::UTC);
     use_context_provider(|| ports(&clock));
-    use_context_provider(|| Signal::new(Data::fixture()));
+    use_context_provider(|| Signal::new(with_a_plan(Data::fixture())));
     use_context_provider(|| Signal::new(Layout::default()));
     let shipped = use_hook(|| Templates::new(templates()));
     let shipped = match shipped {
