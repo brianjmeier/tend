@@ -6,13 +6,13 @@ use tend_view::{Data, Garden, GardenId, roll_up};
 use tend_wire::next::ERRANDS;
 
 use super::conversation::composer::NewAgent;
-use super::garden_card::attention_words;
+use super::garden_card::{Tile, attention_words};
 
 /// What the garden is for and when it ends, as one line.
 pub fn purpose(garden: &Garden) -> String {
     let goal = garden.goal.trim_end_matches('.');
     match &garden.end_condition {
-        Some(end) => format!("{goal}. Ends when: {end}."),
+        Some(end) => format!("{goal}. Ends when {end}."),
         None => format!("{goal}. Ongoing, no end set."),
     }
 }
@@ -35,7 +35,10 @@ pub fn ShowGoal(garden: GardenId) -> Element {
     rsx! {
         div { "data-own": "goal",
             div {
-                h2 { "{shown.name}" }
+                h2 {
+                    Tile { slot: shown.slot(), large: true }
+                    "{shown.name}"
+                }
                 p { {purpose(shown)} }
             }
             if !words.is_empty() {

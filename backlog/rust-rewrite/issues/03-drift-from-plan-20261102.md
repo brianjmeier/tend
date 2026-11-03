@@ -58,13 +58,13 @@ Tick each off here with its commit.
 - [x] Window look: tab looks, a pane moved by its head and its focus border, region frame and padding, visible fields.
 
 ### 3. Screens, smallest first, a real-window screenshot for each
-- [x] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out. One bar; a pane's head keeps only the path; New agent on Errands' Goal; tab marks and "A + B". Left: the tilted drag ghost, a garden's tile on a tab (no colour on the wire).
+- [x] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out. One bar; a pane's head keeps only the path; New agent on Errands' Goal; tab marks and "A + B". Left: the tilted drag ghost.
 - [x] Faces and colours: D2 slots, real scarf per session. Agent scarves cycle slots 1-6 in catalogue order, code-only grey, Home blue; an agent wears what `sessions.hosting` names.
 - [x] Code Tendies region: one line each. The board (`14-code-tendy.html`) says "no face" and wins over this line's old "faces". Regions now wear the board's titled head. Left: Pantry's amber with no ask needs a state the wire doesn't have (`TendyState` has amber only for `WaitingOnYou`).
 - [ ] Code Tendy board: state, facts, Buttons, Log, Scarf.
 - [ ] Home foot: health line, replacing the Home health region.
-- [ ] Stand-up.
-- [ ] Gardens region: card shape, Home not listed, end met, New garden.
+- [x] Stand-up: the Home Tendy's note under its byline, or "Tendy draws this at 09:00."; Home in the design's three columns, each column its own stack. Left: nothing wakes Tendy at 09:00 yet, and the Home Tendy itself waits on step 3.
+- [x] Gardens region: card shape, Home not listed, end met only with an end condition, New garden with its dialog, suggestions. A garden's colour comes from its id (`Garden::slot_of`), nothing stored; its tile also on tabs, crumbs, Goal and ⌘K. Left: the track and "2 of 6 shipped" wait on the plan grid; "on track" says "N working" until then; the line a Tendy writes on a card has no source.
 - [ ] Asks region: two groups, past-time wording, Open, code-Tendy asks.
 - [ ] Tendy region: Home Tendy chat.
 - [ ] Agent board: layout, four states, verbs in a menu, Desk hidden with no worktree.

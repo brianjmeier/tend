@@ -11,6 +11,7 @@ use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
 use tend_wire::next::{AskScope, Region as TemplateRegion, Source, TemplateId};
 
 use crate::catalog::comments::Commenting;
+use crate::catalog::garden_card::Tile;
 use crate::catalog::{Show, ShowOwn};
 
 /// The board's layout, then the catalog's entries and the face, each reading the kit's tokens.
@@ -54,6 +55,7 @@ fn stacks(mut regions: Vec<(&TemplateRegion, Shown)>) -> Vec<Stack<'_>> {
 #[component]
 pub fn Board(board: Filled) -> Element {
     use_context_provider(|| Signal::new(Commenting::default()));
+    let data = use_context::<Signal<Data>>();
     let regions: Vec<_> = board
         .template
         .regions
@@ -79,6 +81,9 @@ pub fn Board(board: Filled) -> Element {
                                 if let Some(title) = title(&region.source, &board.template.id) {
                                     header { "data-region-head": "",
                                         h3 { "{title}" }
+                                        if let Some(n) = count(&region.source, &data.read()) {
+                                            span { "data-n": "", "{n}" }
+                                        }
                                     }
                                 }
                                 Region { id: region.id.clone(), shown }
@@ -88,6 +93,23 @@ pub fn Board(board: Filled) -> Element {
                 }
             }
         }
+    }
+}
+
+/// How many a region's head counts, where the design counts them.
+fn count(source: &Source, data: &Data) -> Option<usize> {
+    match source {
+        Source::Gardens => Some(data.listed_gardens().count()),
+        Source::Asks(AskScope::Everyone) => Some(data.asks.len()),
+        _ => None,
+    }
+}
+
+/// The tile beside `subject`'s name: a garden's alone.
+pub(crate) fn garden_slot(subject: &Subject) -> Option<u8> {
+    match subject {
+        Subject::Garden(id) => Some(tend_wire::next::Garden::slot_of(id)),
+        Subject::Home | Subject::Settings | Subject::Agent(_) | Subject::CodeTendy(_) => None,
     }
 }
 
@@ -139,9 +161,19 @@ pub fn PaneHead(path: BoardPath) -> Element {
             nav { aria_label: "Board path",
                 for (depth, (subject, name)) in crumbs.into_iter().enumerate() {
                     if depth == current {
-                        span { "data-crumb": "", aria_current: "page", "{name}" }
+                        span { "data-crumb": "", aria_current: "page",
+                            if let Some(slot) = garden_slot(&subject) {
+                                Tile { slot }
+                            }
+                            "{name}"
+                        }
                     } else {
-                        button { "data-crumb": "", r#type: "button", onclick: move |_| open.write().open(subject.clone()), "{name}" }
+                        button { "data-crumb": "", r#type: "button", onclick: move |_| open.write().open(subject.clone()),
+                            if let Some(slot) = garden_slot(&subject) {
+                                Tile { slot }
+                            }
+                            "{name}"
+                        }
                     }
                 }
             }

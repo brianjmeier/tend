@@ -5,7 +5,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 use std::time::Duration;
 
-use tend_wire::next::{AskOption, Asker, At, Card, Heading, Note, Prose, Question, TendyState, Wait, Whole};
+use tend_wire::next::{AskOption, Asker, At, Card, GardenSuggestion, Heading, NewGarden, Note, Prose, Question, TendyState, Wait, Whole};
 
 use crate::{Agent, Ask, CodeTendy, Data, Drawn, DrawnPage, Garden, Hand, Mark, PageBody, Point, Rect, Reply, ScarfInfo, Template, Thread, View, WorkState};
 
@@ -96,6 +96,19 @@ impl Data {
                     scarves: vec![parsed("builder")],
                 },
             ],
+            suggestions: vec![GardenSuggestion {
+                garden: parsed("refund-audit"),
+                new: NewGarden {
+                    name: "Refund audit".to_owned(),
+                    goal: "Every refund since March is checked".to_owned(),
+                    end_condition: Some("the March batch is checked".to_owned()),
+                    scarves: vec![parsed("builder"), parsed("checker")],
+                    roles: std::collections::BTreeMap::from([(parsed("auditor"), parsed("checker"))]),
+                },
+                why: "3 tasks drafted from your notes on Monday.".to_owned(),
+                by: Hand::Tend,
+                at: at("2026-01-05T08:10:00Z"),
+            }],
             scarves: vec![
                 scarf("home", "Home", 0, false),
                 scarf("builder", "Builder", 1, false),

@@ -29,9 +29,9 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::next::{
     Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, Done, ERRANDS, GardensList, HomeTendyOf, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind,
-    ReplyOn, ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesDrawn,
-    TendiesList, ThreadOf, UndoOf,
+    CommentsThreads, Control, Done, ERRANDS, GardensList, GardensSuggestions, HomeTendyOf, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose,
+    Refusal, RefusalKind, ReplyOn, ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection,
+    SpawnOn, TendiesDrawn, TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::FakeWorld;
 use tokio::task::JoinHandle;
@@ -148,6 +148,7 @@ async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_an
     let tendy = sweeper.clone();
     let live = daemon(move |server| {
         server.handle::<GardensList>(move |_: NoInput| futures::future::ready(Ok(gardens.clone())));
+        server.handle::<GardensSuggestions>(|_: NoInput| futures::future::ready(Ok(Vec::new())));
         server.handle::<ScarvesList>(move |_: NoInput| futures::future::ready(Ok(scarves.clone())));
         server.handle::<TendiesList>(move |_: NoInput| futures::future::ready(Ok(tendies.clone())));
         server.handle::<AsksList>(move |_: NoInput| futures::future::ready(Ok(asks.clone())));

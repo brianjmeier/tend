@@ -87,12 +87,25 @@ fn a_filled_board_only_names_regions_its_template_has_and_each_once() {
 }
 
 #[test]
-fn home_gardens_region_opens_every_garden() {
+fn home_gardens_region_is_the_apps_own_and_lists_every_garden_but_home() {
     let filled = board(Subject::Home);
-    let gardens = region(&filled, "gardens").expect("Home's gardens region is filled");
-    let opened = opened(gardens);
-    for garden in Data::fixture().gardens {
-        assert!(opened.contains(&Subject::Garden(garden.id.clone())), "no press opens {:?}", garden.id);
+    assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "gardens" && *shown == Shown::Own(Own::Gardens)));
+
+    let mut data = Data::fixture();
+    let listed = data.gardens.len();
+    let mut home = data.gardens[0].clone();
+    home.id = tend_wire::next::HOME;
+    data.gardens.push(home);
+    assert_eq!(data.listed_gardens().count(), listed);
+}
+
+#[test]
+fn a_garden_keeps_one_colour_of_the_six_for_life() {
+    for id in ["payments", "onboarding", "errands", "a-very-long-garden-name-indeed"] {
+        let id = id.parse().unwrap();
+        let slot = tend_wire::next::Garden::slot_of(&id);
+        assert!((1..=6).contains(&slot));
+        assert_eq!(slot, tend_wire::next::Garden::slot_of(&id));
     }
 }
 

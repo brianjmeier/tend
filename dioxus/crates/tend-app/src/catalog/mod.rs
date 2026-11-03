@@ -23,6 +23,7 @@ mod heading;
 pub mod health;
 mod list;
 pub mod logs;
+pub mod new_garden;
 mod note;
 mod opens;
 pub mod page;

@@ -10,6 +10,7 @@ use tend_view::{Asker, BoardPath, Data, SessionId, Subject, View, resolve};
 use tend_wire::next::{Card, GardenId, List, Press, Row, ScarfId, Stack, TendyState};
 
 use crate::catalog::conversation::composer::Call;
+use crate::catalog::garden_card::Tile;
 use crate::catalog::press::{Actions, Pressing, run};
 
 const SHEET: &str = include_str!("palette.css");
@@ -67,6 +68,8 @@ pub struct Entry {
     pub does: Does,
     /// The keys that do the same, for a verb that has them.
     pub keys: Option<&'static str>,
+    /// A garden's colour slot, for the tile beside its name.
+    pub tile: Option<u8>,
 }
 
 /// Every result ⌘K can find, in the order the data holds them.
@@ -86,10 +89,12 @@ pub struct Filter {
 /// The index of `data`: gardens, agents, code Tendies, asks (each opening its asker's board), every
 /// press a session drew (beside its callsign), then the verbs.
 pub fn index(data: &Data) -> PaletteIndex {
-    let open = |kind, label: &str, detail: String, subject| Entry { kind, label: label.to_owned(), detail, does: Does::Open(subject), keys: None };
+    let open = |kind, label: &str, detail: String, subject| Entry { kind, label: label.to_owned(), detail, does: Does::Open(subject), keys: None, tile: None };
     let callsign =
         |session: &SessionId| data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone());
-    let gardens = data.gardens.iter().map(|garden| open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())));
+    let gardens = data
+        .listed_gardens()
+        .map(|garden| Entry { tile: Some(garden.slot()), ..open(Kind::Garden, &garden.name, garden.goal.clone(), Subject::Garden(garden.id.clone())) });
     let agents = data.agents.iter().map(|agent| {
         let scarf = data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone());
         open(Kind::Agent, &agent.callsign, format!("{scarf} · {}", resolve(&agent.state).word), Subject::Agent(agent.session.clone()))
@@ -116,6 +121,7 @@ pub fn index(data: &Data) -> PaletteIndex {
             detail: by.clone(),
             does: Does::Press(on.clone(), press),
             keys: None,
+            tile: None,
         })
     });
     let tendy_actions = data.tendy_drawn.iter().flat_map(|drawn| {
@@ -129,12 +135,14 @@ pub fn index(data: &Data) -> PaletteIndex {
             detail: by.clone(),
             does: Does::Press(on.clone(), press),
             keys: None,
+            tile: None,
         })
     });
     let verbs = VERBS.iter().map(|(label, does)| Entry {
         kind: Kind::Verb,
         label: (*label).to_owned(),
         detail: String::new(),
+        tile: None,
         keys: match does {
             Does::Run(command) => keymap().iter().find(|binding| binding.command == *command).map(|binding| binding.chord),
             Does::Open(_) | Does::Press(..) | Does::Start(..) | Does::Report => None,
@@ -147,6 +155,7 @@ pub fn index(data: &Data) -> PaletteIndex {
     let starts = data.gardens.iter().flat_map(|garden| {
         let code = data.scarves.iter().filter(|scarf| scarf.code_only && garden.scarves.contains(&scarf.id) && !runs(&scarf.id, &garden.id));
         code.map(|scarf| Entry {
+            tile: None,
             kind: Kind::Verb,
             label: format!("Start {}", scarf.name),
             detail: format!("Code Tendy in {}", garden.name),
@@ -481,7 +490,12 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                         if entry.does == Does::Report && !filter.read().words.trim().is_empty() {
                             span { "data-label": "", "{entry.label}: “{filter.read().words.trim()}”" }
                         } else {
-                            span { "data-label": "", "{entry.label}" }
+                            span { "data-label": "",
+                                if let Some(slot) = entry.tile {
+                                    Tile { slot }
+                                }
+                                "{entry.label}"
+                            }
                         }
                         if !entry.detail.is_empty() {
                             span { "data-detail": "", "{entry.detail}" }

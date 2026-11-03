@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use tend_wire::next::{AskEntry, AskScope, Asker, Card, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
+use tend_wire::next::{AskEntry, AskScope, Asker, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
 
 use crate::state::span;
 use crate::{Ask, At, CodeTendy, Data, Filled, Garden, Own, SessionId, Shown, Subject, Template, View};
@@ -23,6 +23,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
         (Source::Standup, _) => Some(Shown::Own(Own::Standup)),
+        (Source::Gardens, _) => Some(Shown::Own(Own::Gardens)),
         (Source::CodeTendies, _) => Some(Shown::Own(Own::CodeTendies)),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
@@ -37,7 +38,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Subject::Home | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => None,
     };
     match &region.source {
-        Source::Gardens => stack(data.gardens.iter().map(|garden| garden_card(garden, data)).collect()),
         Source::Asks(AskScope::Everyone) => stack(data.asks.iter().map(entry).collect()),
         Source::Asks(AskScope::ThisAgent) => {
             let session = agent?;
@@ -60,6 +60,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         | Source::CodeTendies
         | Source::Header
         | Source::Standup
+        | Source::Gardens
         | Source::PlanGrid
         | Source::Notes
         | Source::Log
@@ -100,11 +101,6 @@ fn garden<'a>(subject: &Subject, data: &'a Data) -> Option<&'a Garden> {
 fn tendy<'a>(subject: &Subject, data: &'a Data) -> Option<&'a CodeTendy> {
     let Subject::CodeTendy(id) = subject else { return None };
     data.code_tendies.iter().find(|tendy| tendy.id == *id)
-}
-
-fn garden_card(garden: &Garden, data: &Data) -> View {
-    let heading = [opens(&garden.name, Subject::Garden(garden.id.clone())), prose(&garden.goal)];
-    View::Card(Card { items: heading.into_iter().chain(roster(garden, data)).collect() })
 }
 
 /// The faces of `garden`'s agents, grouped by scarf in the order the garden lists its scarves.

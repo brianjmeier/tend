@@ -1,21 +1,27 @@
-//! A garden on Home: its name opens it, its goal, how its agents roll up, and its roster; and the
-//! Garden template's roster rows. Stations stand in for gardens and draw no colour of their own:
-//! only the faces wear scarf colours.
+//! A garden on Home: its tile and name, which open it, its state word, the faces at work, what it is
+//! for, and how it ends; "end met" with its two answers when a garden with an end condition says so.
+//! The Garden template's roster rows are here too.
+
+use std::rc::Rc;
 
 use dioxus::prelude::*;
-use tend_view::{Attention, BoardPath, Data, Dot, Garden, GardenId, SessionId, Subject, View, roll_up};
+use tend_view::{Attention, BoardPath, Data, Garden, GardenId, SessionId, Subject, View, roll_up};
 use tend_wire::next::Face;
 
 use super::Show;
-use crate::face::dot_name;
+use super::new_garden::{GardenVerb, GardenVerbs, NewGardenCard};
+use super::press::{Pressing, run};
 
 /// What a garden card shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GardenCardView {
     pub garden: GardenId,
+    pub slot: u8,
     pub name: String,
     pub goal: String,
-    pub end_met: bool,
+    pub end_condition: Option<String>,
+    /// Why its end condition holds. A garden with no end condition never has one.
+    pub end_met: Option<String>,
     pub attention: Attention,
     /// The garden's agents, grouped by scarf in the order the garden lists its scarves.
     pub roster: Vec<SessionId>,
@@ -28,11 +34,29 @@ impl GardenCardView {
         let states: Vec<_> = agents.iter().map(|agent| agent.state.clone()).collect();
         GardenCardView {
             garden: garden.id.clone(),
+            slot: garden.slot(),
             name: garden.name.clone(),
             goal: garden.goal.clone(),
-            end_met: garden.end_met.is_some(),
+            end_condition: garden.end_condition.clone(),
+            end_met: garden.end_condition.as_ref().and(garden.end_met.as_ref()).map(|met| met.why.clone()),
             attention: roll_up(&states),
             roster: agents.into_iter().map(|agent| agent.session.clone()).collect(),
+        }
+    }
+
+    /// Its state word and how it looks: what most needs the person, once.
+    fn word(&self) -> Option<(&'static str, String)> {
+        let Attention { working, stalled, waiting, .. } = self.attention;
+        if self.end_met.is_some() {
+            Some(("done", "end met".to_owned()))
+        } else if stalled > 0 {
+            Some(("stall", format!("{stalled} stalled")))
+        } else if waiting > 0 {
+            Some(("you", format!("{waiting} {}", if waiting == 1 { "ask" } else { "asks" })))
+        } else if working > 0 {
+            Some(("work", format!("{working} working")))
+        } else {
+            None
         }
     }
 }
@@ -47,27 +71,68 @@ pub fn attention_words(attention: &Attention) -> String {
         .join(" · ")
 }
 
+/// A garden's colour: a square tile beside its name.
+#[component]
+pub fn Tile(slot: u8, #[props(default)] large: bool) -> Element {
+    rsx! {
+        i { "data-tile": if large { "large" } else { "" }, "aria-hidden": "true", style: "--gc: var(--color-station-{slot}-mark)" }
+    }
+}
+
+/// A press's glyph, from the design's line icons.
+#[component]
+pub fn Glyph(d: &'static str) -> Element {
+    rsx! {
+        svg { "data-glyph": "", "aria-hidden": "true", view_box: "0 0 24 24",
+            path { d }
+        }
+    }
+}
+
+/// A press on a garden's verbs: busy until the daemon answers, its refusal in the daemon's words.
+#[component]
+pub fn Action(label: &'static str, glyph: &'static str, look: &'static str, verb: GardenVerb) -> Element {
+    let verbs = try_use_context::<Rc<dyn GardenVerbs>>();
+    let mut pressing = use_signal(Pressing::default);
+    let busy = *pressing.read() == Pressing::Busy;
+    rsx! {
+        button {
+            r#type: "button",
+            "data-btn": look,
+            disabled: verbs.is_none() || busy,
+            aria_busy: busy,
+            onclick: move |_| {
+                if let Some(verbs) = verbs.clone() {
+                    let verb = verb.clone();
+                    spawn(async move { run(verbs.act(&verb), &mut |now| pressing.set(now)).await });
+                }
+            },
+            Glyph { d: glyph }
+            "{label}"
+        }
+        if let Pressing::Refused(why) = &*pressing.read() {
+            span { role: "alert", "data-refused": "", "{why}" }
+        }
+    }
+}
+
 #[component]
 pub fn GardenCard(card: GardenCardView) -> Element {
     let mut path = use_context::<Signal<BoardPath>>();
-    let GardenCardView { garden, name, goal, end_met, attention, roster } = card;
-    let dot = attention.dot();
-    let words = attention_words(&attention);
+    let word = card.word();
+    let GardenCardView { garden, slot, name, goal, end_condition, end_met, roster, .. } = card;
+    let (open, close, keep) = (garden.clone(), garden.clone(), garden.clone());
     rsx! {
         article { "data-garden-card": "{garden}",
             header {
-                button { r#type: "button", onclick: move |_| path.write().open(Subject::Garden(garden.clone())), "{name}" }
-                if dot != Dot::None {
-                    span { "data-state-dot": dot_name(dot), aria_hidden: "true" }
+                span { "data-gname": "",
+                    Tile { slot }
+                    button { r#type: "button", onclick: move |_| path.write().open(Subject::Garden(open.clone())), "{name}" }
                 }
-                if !words.is_empty() {
-                    span { "data-attention": "", "{words}" }
-                }
-                if end_met {
-                    span { "data-end-met": "", "end met" }
+                if let Some((look, word)) = word {
+                    span { "data-st": look, "{word}" }
                 }
             }
-            p { "data-goal": "", "{goal}" }
             if !roster.is_empty() {
                 div { "data-roster": "",
                     for session in roster {
@@ -75,21 +140,42 @@ pub fn GardenCard(card: GardenCardView) -> Element {
                     }
                 }
             }
+            if let Some(why) = end_met {
+                p { "data-garden-end": "",
+                    if let Some(end) = end_condition {
+                        "Ends when {end}. "
+                    }
+                    span { "{why}" }
+                }
+                div { "data-garden-actions": "",
+                    Action { label: "Confirm and close", glyph: "M5 12l5 5 9-10", look: "sm", verb: GardenVerb::Close(close) }
+                    Action { label: "Keep it open", glyph: "M4 12a8 8 0 1 0 3-6.2M4 4v5h5", look: "ghost", verb: GardenVerb::KeepOpen(keep) }
+                }
+            } else {
+                p { "data-garden-line": "", "{goal}" }
+                p { "data-garden-meta": "",
+                    match end_condition {
+                        Some(end) => rsx! { "Ends when {end}" },
+                        None => rsx! { "ongoing · no end set" },
+                    }
+                }
+            }
         }
     }
 }
 
-/// Home's gardens region: a card per garden.
+/// Home's gardens region: a card per garden, Home not among them, then New garden.
 #[component]
 pub fn ShowGardens() -> Element {
     let data = use_context::<Signal<Data>>();
     let data = data.read();
-    let cards: Vec<_> = data.gardens.iter().map(|garden| GardenCardView::of(garden, &data)).collect();
+    let cards: Vec<_> = data.listed_gardens().map(|garden| GardenCardView::of(garden, &data)).collect();
     rsx! {
         div { "data-own": "gardens",
             for card in cards {
                 GardenCard { key: "{card.garden}", card }
             }
+            NewGardenCard {}
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use tend_view::fixture::templates;
 use tend_view::{At, Data, Filled, Own, Shown, Subject, Template, Templates, View, fill};
-use tend_wire::next::{AskEntry, Asker, Card, Conversation, Desk, Face, Opens, Prose, Row, Stack};
+use tend_wire::next::{AskEntry, Asker, Conversation, Desk, Face, Opens, Prose, Row, Stack, TendyState};
 
 /// Twenty minutes after the fixture's tunnels outage began.
 fn now() -> At {
@@ -115,14 +115,11 @@ fn an_agents_asks_region_holds_only_its_own_asks() {
 }
 
 #[test]
-fn each_garden_card_opens_its_garden_and_shows_its_goal_and_its_roster() {
+fn homes_gardens_region_is_the_apps_own() {
     let filled = board(Subject::Home);
 
-    let Some(View::Stack(Stack { items: cards })) = region(&filled, "gardens") else { panic!("no garden cards") };
-    let payments = Subject::Garden("payments".parse().unwrap());
-    let faces = row(["calm-otter", "bold-finch", "quiet-heron", "swift-wren"].map(face).to_vec());
-    assert_eq!(cards.len(), 3);
-    assert_eq!(cards[0], View::Card(Card { items: vec![opens("Payments", payments), prose("Refunds go out the day they are asked for"), faces] }));
+    let shown = filled.views.iter().find(|(id, _)| id.as_str() == "gardens").map(|(_, shown)| shown);
+    assert_eq!(shown, Some(&Shown::Own(Own::Gardens)));
 }
 
 #[test]
@@ -213,13 +210,13 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
 #[test]
 fn text_from_the_data_is_escaped_before_it_becomes_prose() {
     let mut data = Data::fixture();
-    data.gardens[0].goal = "1. Refunds <script>alert(1)</script> & *[more](javascript:x)*".to_owned();
+    let tendy = data.code_tendies[0].id.clone();
+    data.code_tendies[0].state = TendyState::Working { word: "1. Refunds <script>alert(1)</script> & *[more](javascript:x)*".to_owned() };
+    let template = templates().into_iter().find(|template| template.id.as_str() == "code-tendy").unwrap();
 
-    let filled = fill(&Subject::Home, &templates()[0], &data, now());
+    let filled = fill(&Subject::CodeTendy(tendy), &template, &data, now());
 
-    let Some(View::Stack(Stack { items })) = region(&filled, "gardens") else { panic!("no garden cards") };
-    let View::Card(Card { items: card }) = &items[0] else { panic!("not a card") };
-    assert_eq!(card[1], prose(r"1\. Refunds \<script\>alert\(1\)\<\/script\> \& \*\[more\]\(javascript\:x\)\*"));
+    assert_eq!(region(&filled, "state"), Some(prose(r"1\. Refunds \<script\>alert\(1\)\<\/script\> \& \*\[more\]\(javascript\:x\)\*")));
 }
 
 // traces: D21 keep "A code Tendy draws on its own board"

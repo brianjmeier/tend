@@ -26,14 +26,38 @@ fn card(view: GardenCardView) -> El {
 }
 
 #[test]
-fn a_garden_card_names_its_garden_and_goal_and_rolls_its_agents_up_in_words() {
-    let page = card(payments(&Data::fixture()));
+fn a_garden_card_wears_its_tile_its_name_opens_it_and_one_word_says_what_most_needs_you() {
+    let data = Data::fixture();
+    let page = card(payments(&data));
 
-    let button = &page.tagged("button")[0];
-    assert_eq!(button.words(), "Payments");
-    assert_eq!(page.with("data-goal")[0].words(), "Refunds go out the day they are asked for");
-    assert_eq!(page.with("data-attention")[0].words(), "1 working · 1 stalled · 1 waiting on you");
-    assert_eq!(page.with("data-state-dot")[0].attr("data-state-dot"), Some("stall"));
+    assert_eq!(page.tagged("button")[0].words(), "Payments");
+    assert!(page.tagged("button")[0].attr("onclick").is_some());
+    let tile = format!("--gc: var(--color-station-{}-mark)", data.gardens[0].slot());
+    assert_eq!(page.with("data-tile")[0].attr("style"), Some(tile.as_str()));
+    assert_eq!(page.with("data-st")[0].attr("data-st"), Some("stall"));
+    assert_eq!(page.with("data-st")[0].words(), "1 stalled");
+    assert_eq!(page.with("data-garden-line")[0].words(), "Refunds go out the day they are asked for");
+}
+
+#[test]
+fn asks_take_the_word_when_nothing_has_stalled_and_a_quiet_garden_has_none() {
+    let mut data = Data::fixture();
+    data.agents.retain(|agent| agent.callsign == "calm-otter");
+    assert_eq!(card(payments(&data)).with("data-st")[0].words(), "1 ask");
+
+    data.agents.clear();
+    assert!(card(payments(&data)).with("data-st").is_empty());
+}
+
+#[test]
+fn an_ongoing_garden_says_so_and_one_with_an_end_says_when() {
+    let mut data = Data::fixture();
+    let mut ongoing = payments(&data);
+    ongoing.end_condition = None;
+    assert_eq!(card(ongoing).with("data-garden-meta")[0].words(), "ongoing · no end set");
+
+    data.gardens[0].end_met = None;
+    assert_eq!(card(payments(&data)).with("data-garden-meta")[0].words(), "Ends when Every refund step ships");
 }
 
 #[test]
@@ -47,21 +71,24 @@ fn a_garden_cards_roster_groups_faces_by_scarf_in_the_gardens_order() {
 }
 
 #[test]
-fn a_garden_whose_end_is_met_says_so_and_a_quiet_garden_shows_no_dot_or_count() {
+fn a_garden_whose_end_is_met_says_why_with_its_two_answers() {
     let data = Data::fixture();
     let page = card(GardenCardView::of(&data.gardens[1], &data));
 
-    assert_eq!(page.with("data-end-met")[0].words(), "end met");
-    assert!(page.with("data-state-dot").is_empty());
-    assert!(page.with("data-attention").is_empty());
+    assert_eq!(page.with("data-st")[0].words(), "end met");
+    assert!(page.with("data-garden-end")[0].words().starts_with("Ends when "));
+    let presses: Vec<_> = page.with("data-btn").iter().map(|press| press.words()).collect();
+    assert_eq!(presses, ["Confirm and close", "Keep it open"]);
 }
 
 #[test]
-fn a_garden_card_draws_no_colour_of_its_own_only_its_faces_wear_scarves() {
-    let page = card(payments(&Data::fixture()));
+fn end_met_shows_only_on_a_garden_with_an_end_condition() {
+    let mut data = Data::fixture();
+    data.gardens[1].end_condition = None;
+    let page = card(GardenCardView::of(&data.gardens[1], &data));
 
-    assert!(page.all().iter().all(|el| el.attr("data-edition").is_none() || el.attr("data-face").is_some()));
-    assert!(page.with("data-garden-card")[0].attr("style").is_none());
+    assert!(page.with("data-garden-end").is_empty());
+    assert_ne!(page.with("data-st").first().map(|st| st.words()), Some("end met".to_owned()));
 }
 
 // traces: A8 keep "A Tendy whose program has no blocking hook shows \"runs ungated\" on its roster row"
@@ -86,10 +113,26 @@ fn the_gardens_region_draws_a_card_per_garden_and_a_roster_only_its_gardens_agen
     let cards: Vec<_> = page.with("data-garden-card").iter().map(|card| card.attr("data-garden-card").unwrap()).collect();
     assert_eq!(page.with("data-own")[0].attr("data-own"), Some("gardens"));
     assert_eq!(cards, ["payments", "onboarding", "errands"]);
+    assert_eq!(page.with("data-btn")[2].words(), "New garden");
+    let suggested = page.with("data-garden-new")[0];
+    assert_eq!(suggested.with("data-garden-line")[0].words(), "Tendy suggests \"Refund audit\": 3 tasks drafted from your notes on Monday.");
+    assert_eq!(suggested.with("data-garden-end")[0].words(), "Every refund since March is checked. Ends when the March batch is checked.");
+    assert_eq!(suggested.with("data-garden-meta")[0].words(), "Scarves Builder, Checker · auditor wears Checker");
 
     let roster = render(ShowRoster, ShowRosterProps { garden: "onboarding".parse().unwrap() }, BoardPath::home());
     let rows: Vec<_> = roster.with("data-roster-row").iter().map(|row| row.attr("data-roster-row").unwrap()).collect();
     assert_eq!(rows, ["s-still-moth", "s-brave-lark"]);
+}
+
+#[test]
+fn home_is_not_listed_among_the_gardens() {
+    let mut data = Data::fixture();
+    let mut home = data.gardens[0].clone();
+    home.id = tend_wire::next::HOME;
+    data.gardens.push(home);
+    let page = common::render_with(gardens, (), data, BoardPath::home());
+
+    assert!(page.with("data-garden-card").iter().all(|card| card.attr("data-garden-card") != Some("home")));
 }
 
 fn code_tendies(_: ()) -> Element {

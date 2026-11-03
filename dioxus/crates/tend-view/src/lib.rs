@@ -14,8 +14,8 @@ pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
 use tend_wire::next::HOME;
 pub use tend_wire::next::{
-    Ask, Asker, At, CodeTendy, Garden, GardenId, Hand, Mark, PageBody, PageId, Point, Rect, RegionId, Reply, ScarfId, ScarfInfo, SessionId, SettingsSection,
-    Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
+    Ask, Asker, At, CodeTendy, Garden, GardenId, GardenSuggestion, Hand, Mark, PageBody, PageId, Point, Rect, RegionId, Reply, ScarfId, ScarfInfo, SessionId,
+    SettingsSection, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
 };
 
 /// A board ready to render: its template, and what each region filled shows. A region that shows
@@ -86,6 +86,8 @@ pub enum Pose {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Data {
     pub gardens: Vec<Garden>,
+    /// The gardens Tendy suggests, waiting for the person's "Create it" or "Not now".
+    pub suggestions: Vec<GardenSuggestion>,
     pub scarves: Vec<ScarfInfo>,
     pub agents: Vec<Agent>,
     /// The Home Tendy, one of `agents`, whose conversation Home's chat region shows; none while Home
@@ -107,6 +109,11 @@ impl Data {
     pub fn wearable_in<'a>(&'a self, garden: &GardenId) -> impl Iterator<Item = &'a ScarfInfo> + use<'a> {
         let picks = (*garden != HOME).then(|| self.gardens.iter().find(|shown| shown.id == *garden).map_or(&[][..], |shown| &shown.scarves[..]));
         self.scarves.iter().filter(move |scarf| !scarf.code_only && picks.is_none_or(|picks| picks.contains(&scarf.id)))
+    }
+
+    /// The gardens Home's Gardens region lists: every one but Home itself.
+    pub fn listed_gardens(&self) -> impl Iterator<Item = &Garden> {
+        self.gardens.iter().filter(|garden| garden.id != HOME)
     }
 
     /// What the Home Tendy drew as this morning's stand-up; none until it has.

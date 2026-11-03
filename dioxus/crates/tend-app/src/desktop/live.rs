@@ -27,9 +27,10 @@ use tend_wire::r#gen::{accounts, logs, memory, sessions};
 use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesDrawn, TendiesPress, TendiesStart, TendyPress, TendyStart};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, FileWrite, FilesWrite, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting,
-    SessionOf, SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn,
-    TemplatesList, TendiesList, ThreadOf, UndoOf,
+    CommentsThreads, Control, FileWrite, FilesWrite, GardenEnding, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen,
+    GardensList, GardensSuggestions, Letter, LinkState, MachinesLinks, NewComment, NewGarden, ReplyOn, ScarvesList, Sending, SessionHosting, SessionOf,
+    SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList,
+    TendiesList, ThreadOf, UndoOf,
 };
 use tend_wire::next::{CheckId, CheckOf, RefusalRecord, RefusalsDismiss, RefusalsList};
 use tend_world::{Clock, Timers};
@@ -41,6 +42,7 @@ use crate::catalog::conversation::composer::{Call, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::logs::Logs;
+use crate::catalog::new_garden::{GardenVerb, GardenVerbs};
 use crate::catalog::press::Actions;
 use crate::catalog::refusals::Refusals;
 use crate::catalog::setting::SettingWrites;
@@ -127,6 +129,24 @@ impl Transcripts for Link {
                 offset: None,
             };
             Ok(self.call::<sessions::Transcript>(&input).await?.items.unwrap_or_default())
+        })
+    }
+}
+
+impl GardenVerbs for Link {
+    fn create<'a>(&'a self, new: &'a NewGarden) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<GardensCreate>(new).await.map(drop) })
+    }
+
+    fn act<'a>(&'a self, verb: &'a GardenVerb) -> Call<'a, ()> {
+        Box::pin(async move {
+            match verb {
+                GardenVerb::Close(garden) => self.call::<GardensEnd>(&GardenEnding { garden: garden.clone(), why: "Its end was met".to_owned() }).await,
+                GardenVerb::KeepOpen(garden) => self.call::<GardensKeepOpen>(&GardenOf { garden: garden.clone() }).await,
+                GardenVerb::Accept(garden) => self.call::<GardensAccept>(&GardenOf { garden: garden.clone() }).await,
+                GardenVerb::Dismiss(garden) => self.call::<GardensDismiss>(&GardenOf { garden: garden.clone() }).await,
+            }
+            .map(drop)
         })
     }
 }
@@ -487,8 +507,9 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
             (agent, (drawn, (pages, threads.unwrap_or_default())))
         },
     );
-    let ((home_tendy, tendies_drew), (gardens, scarves, code_tendies, asks), read) =
-        futures::future::join3(standing, lists, futures::future::join_all(each)).await;
+    let suggested = link.call::<GardensSuggestions>(&NoInput {});
+    let ((home_tendy, tendies_drew), ((gardens, scarves, code_tendies, asks), suggestions), read) =
+        futures::future::join3(standing, futures::future::join(lists, suggested), futures::future::join_all(each)).await;
     let mut problems = Vec::new();
     let home_tendy = home_tendy.unwrap_or_else(|why| {
         problems.push(why);
@@ -502,12 +523,12 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
         .into_iter()
         .flat_map(|(tendy, shown)| shown.into_iter().map(move |(region, view)| TendyDrawn { tendy: tendy.clone(), region, view }))
         .collect();
-    let (gardens, scarves) = (part(gardens, &mut problems), part(scarves, &mut problems));
+    let (gardens, suggestions, scarves) = (part(gardens, &mut problems), part(suggestions, &mut problems), part(scarves, &mut problems));
     let (code_tendies, asks) = (part(code_tendies, &mut problems), part(asks, &mut problems));
     let (agents, (drawn, (pages, threads))): (Vec<_>, (Vec<_>, (Vec<_>, Vec<_>))) = read.into_iter().unzip();
     let (agents, drawn) = (agents.into_iter().flatten().collect(), drawn.into_iter().flatten().collect());
     let (pages, threads) = (pages.into_iter().flatten().collect(), threads.into_iter().flatten().collect());
-    let data = Data { gardens, scarves, agents, home_tendy, code_tendies, asks, drawn, tendy_drawn, pages, threads };
+    let data = Data { gardens, suggestions, scarves, agents, home_tendy, code_tendies, asks, drawn, tendy_drawn, pages, threads };
     (data, problems)
 }
 

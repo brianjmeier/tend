@@ -19,7 +19,7 @@ use tend_app::catalog::conversation::rows::{Rows, RowsProps, rows_of};
 use tend_app::catalog::workflow::{Edge, Phase, Workflow, WorkflowProps, WorkflowView};
 use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
 use tend_view::fixture::templates;
-use tend_view::{Asker, At, BoardPath, Data, Filled, Own, SessionId, Shown, Subject, Templates, View, WorkState, fill, resolve, roll_up};
+use tend_view::{Asker, At, BoardPath, Data, Filled, Own, SessionId, Shown, Subject, Templates, View, WorkState, fill, resolve};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
 use tend_wire::next::{Chip, Face, Grid, GridColumn, GridRow, Source};
 use tend_world::FakeWorld;
@@ -115,35 +115,13 @@ fn garden_cards_group_their_faces_in_the_gardens_scarf_order_each_face_worded_by
 }
 
 #[test]
-fn a_garden_card_says_its_roll_up_in_words_and_opens_its_garden_by_name() {
-    let data = Data::fixture();
-    let payments: Vec<WorkState> =
-        data.agents.iter().filter(|agent| agent.garden.as_ref().map(|g| g.as_str()) == Some("payments")).map(|agent| agent.state.clone()).collect();
-    let attention = roll_up(&payments);
-
+fn a_garden_card_says_what_most_needs_you_and_opens_its_garden_by_name() {
     let page = own(Own::Gardens);
-    let words = page.words();
 
-    for part in [format!("{} working", attention.working), format!("{} stalled", attention.stalled), format!("{} waiting on you", attention.waiting)] {
-        assert!(words.contains(&part), "{part:?} in {words:?}");
-    }
-    assert_eq!(words.matches("end met").count(), 1, "only Onboarding's end is met: {words:?}");
+    let words: Vec<String> = page.with("data-st").iter().map(|st| st.words()).collect();
+    assert_eq!(words, ["1 stalled", "end met"], "Payments' stalled agent outranks its wait; Errands is quiet");
     let presses: Vec<String> = page.tagged("button").iter().map(|button| button.words()).collect();
     assert!(presses.iter().any(|w| w == "Payments") && presses.iter().any(|w| w == "Onboarding"), "{presses:?}");
-}
-
-#[test]
-fn a_garden_card_carries_the_dot_its_roll_up_gives() {
-    let page = own(Own::Gardens);
-
-    let dots = |els: Vec<&El>| -> Vec<String> { els.into_iter().filter_map(|el| el.attr("data-state-dot")).map(str::to_owned).collect() };
-    let mut card_dots = dots(page.all());
-    for face_dot in page.with("data-face").into_iter().flat_map(|face| dots(face.all())) {
-        let at = card_dots.iter().position(|dot| *dot == face_dot).unwrap();
-        card_dots.remove(at);
-    }
-
-    assert_eq!(card_dots, ["stall"], "Payments' stalled agent outranks its wait; Onboarding has neither, so no dot");
 }
 
 #[test]

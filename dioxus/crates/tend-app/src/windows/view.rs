@@ -10,7 +10,8 @@ use tend_world::Clock;
 
 use super::bar::BarFacts;
 use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
-use crate::board::{Route, name};
+use crate::board::{Route, garden_slot, name};
+use crate::catalog::garden_card::Tile;
 use crate::palette::{Command, Palette, command_of, index};
 
 const SHEET: &str = include_str!("windows.css");
@@ -83,7 +84,7 @@ pub fn Window(id: WindowId) -> Element {
     });
     let Some(window) = layout.read().window(id).cloned() else { return rsx! {} };
     let active = window.active;
-    let tabs: Vec<(String, Mark, bool)> = window
+    let tabs: Vec<(String, Option<u8>, Mark, bool)> = window
         .tabs
         .iter()
         .enumerate()
@@ -91,11 +92,12 @@ pub fn Window(id: WindowId) -> Element {
             let data = data.read();
             let boards = tab.open_boards();
             let label = boards.iter().map(|subject| name(subject, &data)).collect::<Vec<_>>().join(" + ");
+            let tile = boards.iter().copied().find_map(garden_slot);
             let mark = match mark_of(&agents_of(tab, &data), &seen.read()) {
                 Mark::Unread if at == active => Mark::Quiet,
                 mark => mark,
             };
-            (label, mark, at > 0 || boards != [&Subject::Home])
+            (label, tile, mark, at > 0 || boards != [&Subject::Home])
         })
         .collect();
     rsx! {
@@ -124,7 +126,7 @@ pub fn Window(id: WindowId) -> Element {
                             layout.write().move_to(piece, Target::Tab(id));
                         }
                     },
-                    for (tab, (label, mark, closes)) in tabs.into_iter().enumerate() {
+                    for (tab, (label, tile, mark, closes)) in tabs.into_iter().enumerate() {
                         div {
                             key: "{tab}",
                             "data-tab": "",
@@ -142,6 +144,9 @@ pub fn Window(id: WindowId) -> Element {
                                 ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
                                 ondragend: move |_| dragging.set(None),
                                 onclick: move |_| layout.write().show_tab(id, tab),
+                                if let Some(slot) = tile {
+                                    Tile { slot }
+                                }
                                 "{label}"
                             }
                             if closes {

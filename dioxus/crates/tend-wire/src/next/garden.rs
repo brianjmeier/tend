@@ -25,6 +25,22 @@ pub struct Garden {
     pub scarves: Vec<ScarfId>,
 }
 
+impl Garden {
+    /// The palette slot, 1 to 6, of the garden called `id`. It comes from the id alone, so a garden
+    /// keeps its colour for life on every machine and nothing is stored or handed out.
+    #[must_use]
+    pub fn slot_of(id: &GardenId) -> u8 {
+        let hash = id.as_str().bytes().fold(0x811c_9dc5_u32, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193));
+        u8::try_from(hash % 6).unwrap_or(0) + 1
+    }
+
+    /// This garden's palette slot, 1 to 6.
+    #[must_use]
+    pub fn slot(&self) -> u8 {
+        Garden::slot_of(&self.id)
+    }
+}
+
 /// That a garden's end condition holds: why, who said so, and when.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
