@@ -264,11 +264,14 @@ fn Account(machine: String, row: AccountRow, on_removed: EventHandler<()>) -> El
                     li { key: "{reset.window}", "{reset_words(reset)}" }
                 }
             }
+            details { "data-fold": "",
+                summary { "Declare a daily reset" }
             form { "data-declare-reset": "", onsubmit: on_declare,
                 input { aria_label: "Window", disabled: off, value: "{window}", oninput: move |event| window.set(event.value()) }
                 input { r#type: "time", aria_label: "Resets at", disabled: off, value: "{at}", oninput: move |event| at.set(event.value()) }
                 input { aria_label: "Time zone", disabled: off, value: "{zone}", oninput: move |event| zone.set(event.value()) }
                 button { r#type: "submit", disabled: off, "Declare a daily reset" }
+            }
             }
             button { r#type: "button", "data-remove-account": "", disabled: off, onclick: on_remove, "✕ Remove" }
             if let Some(why) = refused.read().clone() {

@@ -7,7 +7,7 @@ use common::{El, render};
 use dioxus::prelude::*;
 use tend_app::catalog::code_tendies::{CodeTendies, CodeTendiesProps, ShowCodeTendies, TendyRow};
 use tend_app::catalog::garden_card::{GardenCard, GardenCardProps, GardenCardView, ShowGardens, ShowRoster, ShowRosterProps};
-use tend_app::catalog::health::{GroupKind, GroupRow, Health, HealthProps, HealthView, LinkRow};
+use tend_app::catalog::health::{GroupKind, GroupRow, Health, HealthLog, HealthLogProps, HealthProps, HealthView, LinkRow};
 use tend_app::catalog::home_foot::{Foot, FootPart, FootProps, parts_of};
 use tend_app::catalog::home_tendy::{ShowHomeTendy, ShowHomeTendyProps};
 use tend_app::catalog::standup::ShowStandup;
@@ -230,13 +230,15 @@ fn the_health_region_shows_the_build_and_each_link_in_words() {
     assert_eq!(page.with("data-build")[0].words(), "Build abc1234");
     let links: Vec<_> = page.with("data-link").iter().map(|el| el.words()).collect();
     assert_eq!(links, ["mac: connected", "devbox: down since 2026-01-05T08:40:00Z"]);
-    assert_eq!(page.with("data-groups")[0].words(), "Nothing logged since the daemon started");
+    assert!(page.with("data-groups").is_empty(), "log groups show on Upkeep's board");
+    let empty = render(HealthLog, HealthLogProps { groups: Vec::new() }, BoardPath::home());
+    assert_eq!(empty.with("data-groups")[0].words(), "Nothing logged since the daemon started");
 }
 
 #[test]
 fn log_groups_show_newest_first_with_their_count_and_tell_a_refusal_from_a_fault_by_kind() {
-    let page =
-        health(vec![group(GroupKind::Refused, "plan.claim", "2026-01-05T08:10:00Z", 1), group(GroupKind::Fault, "executor", "2026-01-05T08:50:00Z", 50)]);
+    let groups = vec![group(GroupKind::Refused, "plan.claim", "2026-01-05T08:10:00Z", 1), group(GroupKind::Fault, "executor", "2026-01-05T08:50:00Z", 50)];
+    let page = render(HealthLog, HealthLogProps { groups }, BoardPath::home());
 
     let groups = page.with("data-group");
     assert_eq!(groups.iter().map(|el| el.attr("data-group").unwrap()).collect::<Vec<_>>(), ["fault", "refused"]);

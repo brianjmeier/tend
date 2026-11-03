@@ -523,6 +523,7 @@ a.askmini{color:inherit;text-decoration:none}
 .setrow:first-of-type{border-top:0}
 .setrow .lab{flex:1;min-width:0;display:grid}
 .setrow .lab small{color:var(--color-muted);font-size:12px}
+.fold>summary{display:flex;align-items:center;gap:6px;padding-top:8px;border-top:1px solid var(--color-line);color:var(--color-muted);font-size:12.5px;cursor:pointer;list-style:none}
 
 /* phone */
 .phone-wrap{display:flex;gap:24px;align-items:flex-start}

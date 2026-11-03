@@ -554,7 +554,9 @@ async fn settings_read_home_s_settings_with_secrets_apart_and_a_write_goes_to_it
     let models = live.link.section(SettingsSection::Models).await;
 
     let ids = |view: Result<SectionView, String>| match view {
-        Ok(SectionView::Agents(settings) | SectionView::Settings(settings)) => settings.into_iter().map(|s| s.setting.id.to_string()).collect::<Vec<_>>(),
+        Ok(SectionView::Agents(settings) | SectionView::Settings(settings) | SectionView::Appearance(settings)) => {
+            settings.into_iter().map(|s| s.setting.id.to_string()).collect::<Vec<_>>()
+        }
         other => panic!("{other:?}"),
     };
     assert_eq!(ids(agents), ["painter.repository"]);
@@ -730,7 +732,9 @@ async fn models_appearance_and_health_read_what_the_daemon_serves_and_appearance
     .await;
 
     let ids = |view: Result<SectionView, String>| match view {
-        Ok(SectionView::Agents(settings) | SectionView::Settings(settings)) => settings.into_iter().map(|s| s.setting.id.to_string()).collect::<Vec<_>>(),
+        Ok(SectionView::Agents(settings) | SectionView::Settings(settings) | SectionView::Appearance(settings)) => {
+            settings.into_iter().map(|s| s.setting.id.to_string()).collect::<Vec<_>>()
+        }
         other => panic!("{other:?}"),
     };
     assert_eq!(ids(live.link.section(SettingsSection::Agents).await), ["painter.repository"]);

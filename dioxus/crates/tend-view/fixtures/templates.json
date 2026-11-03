@@ -39,24 +39,25 @@
       { "id": "state", "source": "state", "area": { "columns": [1, 9], "rows": [1, 2] }, "stacked": 0 },
       { "id": "buttons", "source": "buttons", "area": { "columns": [9, 13], "rows": [1, 2] }, "stacked": 1 },
       { "id": "log", "source": "log", "area": { "columns": [1, 9], "rows": [2, 3] }, "stacked": 2 },
-      { "id": "scarf", "source": "scarf", "area": { "columns": [9, 13], "rows": [2, 3] }, "stacked": 3 }
+      { "id": "scarf", "source": "scarf", "area": { "columns": [9, 13], "rows": [2, 3] }, "stacked": 3 },
+      { "id": "refusals", "source": "refusals", "area": { "columns": [1, 13], "rows": [3, 4] }, "stacked": 4 },
+      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 }
     ]
   },
   {
     "id": "settings",
     "locked": false,
     "regions": [
-      { "id": "agents", "source": { "section": "agents" }, "area": { "columns": [1, 13], "rows": [1, 2] }, "stacked": 0 },
-      { "id": "models", "source": { "section": "models" }, "area": { "columns": [1, 13], "rows": [2, 3] }, "stacked": 1 },
-      { "id": "accounts", "source": { "section": "accounts" }, "area": { "columns": [1, 13], "rows": [3, 4] }, "stacked": 2 },
-      { "id": "secrets", "source": { "section": "secrets" }, "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 3 },
-      { "id": "appearance", "source": { "section": "appearance" }, "area": { "columns": [1, 13], "rows": [5, 6] }, "stacked": 4 },
-      { "id": "machines", "source": { "section": "machines" }, "area": { "columns": [1, 13], "rows": [6, 7] }, "stacked": 5 },
-      { "id": "updates", "source": { "section": "updates" }, "area": { "columns": [1, 13], "rows": [7, 8] }, "stacked": 6 },
-      { "id": "storage", "source": { "section": "storage" }, "area": { "columns": [1, 13], "rows": [8, 9] }, "stacked": 7 },
-      { "id": "refusals", "source": "refusals", "area": { "columns": [1, 13], "rows": [9, 10] }, "stacked": 8 },
-      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 },
-      { "id": "health", "source": "health", "area": { "columns": [1, 13], "rows": [11, 12] }, "stacked": 10 }
+      { "id": "programs", "source": { "section": "accounts" }, "area": { "columns": [1, 7], "rows": [1, 3] }, "stacked": 0 },
+      { "id": "models", "source": { "section": "models" }, "area": { "columns": [7, 13], "rows": [1, 2] }, "stacked": 1 },
+      { "id": "phone", "source": { "section": "phone" }, "area": { "columns": [7, 13], "rows": [2, 4] }, "stacked": 3 },
+      { "id": "scarves", "source": { "section": "homeScarves" }, "area": { "columns": [1, 7], "rows": [3, 5] }, "stacked": 2 },
+      { "id": "integrations", "source": { "section": "secrets" }, "area": { "columns": [7, 13], "rows": [4, 6] }, "stacked": 4 },
+      { "id": "hours", "source": { "section": "hours" }, "area": { "columns": [1, 7], "rows": [5, 7] }, "stacked": 5 },
+      { "id": "this-mac", "source": { "section": "thisMac" }, "area": { "columns": [7, 13], "rows": [6, 8] }, "stacked": 7 },
+      { "id": "machines", "source": { "section": "machines" }, "area": { "columns": [1, 7], "rows": [7, 9] }, "stacked": 6 },
+      { "id": "base", "source": { "section": "baseScarves" }, "area": { "columns": [1, 13], "rows": [9, 10] }, "stacked": 8 },
+      { "id": "health", "source": "health", "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 }
     ]
   }
 ]

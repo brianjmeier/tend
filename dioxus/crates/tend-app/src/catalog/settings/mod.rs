@@ -4,6 +4,7 @@
 
 pub mod accounts;
 pub mod agents;
+pub mod home;
 pub mod machines;
 pub mod models;
 pub mod storage;
@@ -23,8 +24,12 @@ use super::setting::{Setting, SettingView};
 pub enum SectionView {
     /// Every owner's settings, drawn under its owner's name.
     Agents(Vec<SettingView>),
-    /// The settings the section edits, in the order read: Secrets the secrets, Appearance the app's.
+    /// The settings the section edits, in the order read: Secrets the secrets.
     Settings(Vec<SettingView>),
+    /// The app's appearance, as its one setting.
+    Appearance(Vec<SettingView>),
+    /// When the person works, as its one setting.
+    Hours(Vec<SettingView>),
     Models(models::ModelsView),
     Accounts(AccountsListAnswer),
     /// Each machine's link, and the machines Home's `machines.linked` names with their hosts.
@@ -38,35 +43,64 @@ pub trait SettingsReads {
     fn section(&self, section: Section) -> Call<'_, SectionView>;
 }
 
+/// One Settings region. Home's scarves, base scarves and the phone draw what the app already holds;
+/// This Mac gathers three reads; the rest is one read.
 #[component]
 pub fn SettingsSection(section: Section) -> Element {
+    rsx! {
+        section { "data-own": "section",
+            match section {
+                Section::HomeScarves => rsx! { home::HomeScarves {} },
+                Section::BaseScarves => rsx! { home::BaseScarves {} },
+                Section::Phone => rsx! { home::Phone {} },
+                Section::ThisMac => rsx! {
+                    Read { section: Section::Appearance }
+                    Read { section: Section::Updates }
+                    Read { section: Section::Storage }
+                },
+                section => rsx! { Read { section } },
+            }
+        }
+    }
+}
+
+/// What the daemon serves of one section.
+#[component]
+pub(crate) fn Read(section: Section) -> Element {
     // shortcut: until C8 names `Rc<dyn SettingsReads>` as a root context (refused until step 3 is on
     // main), a section without one says so.
     let Some(reads) = try_use_context::<Rc<dyn SettingsReads>>() else {
-        return rsx! { p { "data-own": "section", "These settings are not reachable from here" } };
+        return rsx! { p { "These settings are not reachable from here" } };
     };
     let read = use_resource(move || {
         let reads = reads.clone();
         async move { reads.section(section).await }
     });
     let shown = read.read().clone();
-    rsx! {
-        section { "data-own": "section",
-            match shown {
-                None => rsx! { p { role: "status", "Reading…" } },
-                Some(Err(why)) => rsx! { p { role: "alert", "{why}" } },
-                Some(Ok(SectionView::Agents(settings))) => rsx! { agents::Owned { settings } },
-                Some(Ok(SectionView::Settings(settings))) => rsx! {
-                    for s in settings {
-                        Setting { key: "{s.setting.id}.{s.setting.path:?}", s }
-                    }
-                },
-                Some(Ok(SectionView::Models(view))) => rsx! { models::Models { view } },
-                Some(Ok(SectionView::Accounts(hosts))) => rsx! { accounts::Accounts { hosts } },
-                Some(Ok(SectionView::Machines(m, linked))) => rsx! { machines::Machines { m, linked } },
-                Some(Ok(SectionView::Updates(u))) => rsx! { updates::Updates { u } },
-                Some(Ok(SectionView::Storage(s))) => rsx! { storage::Storage { s } },
+    match shown {
+        None => rsx! { p { role: "status", "Reading…" } },
+        Some(Err(why)) => rsx! { home::Unread { section, why } },
+        Some(Ok(SectionView::Agents(settings))) => rsx! { agents::Owned { settings } },
+        Some(Ok(SectionView::Settings(settings))) if settings.is_empty() => rsx! { p { "data-none": "", "Nothing to connect yet." } },
+        Some(Ok(SectionView::Settings(settings))) => rsx! {
+            for s in settings {
+                Setting { key: "{s.setting.id}.{s.setting.path:?}", s }
             }
-        }
+        },
+        Some(Ok(SectionView::Appearance(settings))) => rsx! {
+            for s in settings {
+                home::Appearance { key: "{s.setting.id}", s }
+            }
+        },
+        Some(Ok(SectionView::Hours(settings))) => rsx! {
+            for s in settings {
+                home::Hours { key: "{s.setting.id}", s }
+            }
+        },
+        Some(Ok(SectionView::Models(view))) => rsx! { models::Models { view } },
+        Some(Ok(SectionView::Accounts(hosts))) => rsx! { accounts::Accounts { hosts } },
+        Some(Ok(SectionView::Machines(m, linked))) => rsx! { machines::Machines { m, linked } },
+        Some(Ok(SectionView::Updates(u))) => rsx! { updates::Updates { u } },
+        Some(Ok(SectionView::Storage(s))) => rsx! { storage::Storage { s } },
     }
 }

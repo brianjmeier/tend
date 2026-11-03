@@ -298,6 +298,7 @@ a.askmini{color:inherit;text-decoration:none}
 .setrow{display:flex;align-items:center;gap:10px;min-height:32px;padding-block:2px;border-top:1px solid var(--line)}
 .setrow:first-of-type{border-top:0}
 .setrow .lab{flex:1;min-width:0;display:grid}
+.fold>summary{display:flex;align-items:center;gap:6px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;cursor:pointer;list-style:none}
 .setrow .lab small{color:var(--muted);font-size:12px}
 
 /* phone */
@@ -982,6 +983,22 @@ a.askmini{color:inherit;text-decoration:none}
             <div class="setrow"><span class="lab">Weekends</span><span class="select" style="min-width:130px">Away<svg class="i"><use href="#i-right"/></svg></span></div>
           </div>
         </div>
+        <div class="reg">
+          <header><h3>This Mac</h3></header>
+          <div class="rb">
+            <div class="setrow"><span class="lab">Appearance</span><div class="statebar" role="group" aria-label="Appearance"><button type="button" aria-pressed="false">Light</button><button type="button" aria-pressed="false">Dark</button><button type="button" aria-pressed="true">System</button></div></div>
+            <div class="setrow"><div class="lab"><span>Updates</span><small>1.4.2 is ready. You're on 1.4.1.</small></div><span class="press sm">Install and restart</span></div>
+            <div class="setrow"><div class="lab"><span>Storage</span><small>Mac: 12 live, 40 archived, 6 worktrees</small></div></div>
+          </div>
+        </div>
+        <div class="reg">
+          <header><h3>Machines</h3></header>
+          <div class="rb">
+            <div class="setrow"><div class="lab"><b>This Mac</b><small>Keeps 8 GB free, a quarter of its memory</small></div><span class="st ok">connected</span></div>
+            <div class="setrow"><div class="lab"><b>Devbox</b><small>dev-1 · 2 starts wait for memory</small></div><span class="st ok">connected</span></div>
+            <details class="fold"><summary>Link another machine</summary></details>
+          </div>
+        </div>
         <div class="reg" style="grid-column:1/-1">
           <header><h3>Base scarves</h3><span class="n">4</span></header>
           <div class="rb">
@@ -992,6 +1009,7 @@ a.askmini{color:inherit;text-decoration:none}
               <div class="card" style="padding:10px;display:grid;gap:4px;justify-items:start"><span class="face lg r1"></span><b>Scout</b><span class="muted" style="font-size:12px">Hands to the asker</span></div>
             </div>
             <div class="setrow" style="border-top:1px solid var(--line);padding-top:8px"><span class="face r6 dash"></span><div class="lab"><b>Migration checker</b><small>From Billing rewrite. Suggested by a reviewer: 9 jobs, 0 refused. Changes from Reviewer: adds a rollback check.</small></div><span class="press sm"><svg class="i"><use href="#i-check"/></svg>Make it a base scarf</span><span class="press sm quiet"><svg class="i"><use href="#i-x"/></svg>Keep it in Billing</span></div>
+            <details class="fold"><summary>Each scarf's own settings</summary></details>
           </div>
         </div>
       </div>
@@ -1032,6 +1050,7 @@ a.askmini{color:inherit;text-decoration:none}
     </div>
     <div class="notes">
       <div class="note-d"><h4>Settings is a board</h4><p>Its template is your config, like every template but Home's. It opens from the foot of Home. Each section is a region of settings rows, like any other region.</p></div>
+      <div class="note-d"><h4>What Settings no longer holds</h4><p>Refused calls are on the Safety gate's board and log groups on Upkeep's. This Mac holds appearance, updates and storage. Machines holds each link and its memory floor.</p></div>
       <div class="note-d"><h4>Settings belong to no garden</h4><p>Agent programs, models, Home's scarves, the phone, integrations, your hours and base scarves are shared by every garden.</p></div>
       <div class="note-d"><h4>The phone can do everything</h4><p>The same regions in one column. Pairing another phone opens a QR code on the Mac.</p></div>
       <div class="note-d"><h4>A garden's scarf becomes a base scarf</h4><p>You or an agent suggests it; you approve. The card shows how it differs from the scarf it came from and how its jobs went.</p></div>

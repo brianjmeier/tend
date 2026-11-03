@@ -425,15 +425,16 @@ mod settings {
     use tend_view::SettingsSection;
     use tend_wire::next::LinkState;
 
-    const SECTIONS: [(&str, SettingsSection); 8] = [
-        ("agents", SettingsSection::Agents),
+    const SECTIONS: [(&str, SettingsSection); 9] = [
+        ("programs", SettingsSection::Accounts),
         ("models", SettingsSection::Models),
-        ("accounts", SettingsSection::Accounts),
-        ("secrets", SettingsSection::Secrets),
-        ("appearance", SettingsSection::Appearance),
+        ("scarves", SettingsSection::HomeScarves),
+        ("phone", SettingsSection::Phone),
+        ("integrations", SettingsSection::Secrets),
+        ("hours", SettingsSection::Hours),
+        ("this-mac", SettingsSection::ThisMac),
         ("machines", SettingsSection::Machines),
-        ("updates", SettingsSection::Updates),
-        ("storage", SettingsSection::Storage),
+        ("base", SettingsSection::BaseScarves),
     ];
 
     const CONTROLS: [&str; 4] = ["input", "select", "textarea", "button"];
@@ -511,10 +512,13 @@ mod settings {
     fn no_control_on_the_settings_board_can_be_pressed_without_a_daemon_verb_bound() {
         let page = settings_board();
 
-        let live: Vec<String> =
-            controls(&page).iter().filter(|el| el.attr("disabled") != Some("true")).map(|el| format!("{} {}", el.tag, el.words())).collect();
+        let live: Vec<String> = controls(&page)
+            .iter()
+            .filter(|el| el.attr("disabled") != Some("true") && el.attr("data-setrow").is_none())
+            .map(|el| format!("{} {}", el.tag, el.words()))
+            .collect();
 
-        assert!(live.is_empty(), "controls with no verb behind them: {live:?}");
+        assert!(live.is_empty(), "controls with no verb behind them, other than a row that opens a board: {live:?}");
     }
 
     #[test]

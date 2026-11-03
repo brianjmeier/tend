@@ -62,7 +62,6 @@ pub fn LogGroups(answer: LogsGroupsAnswer) -> Element {
         answer.hosts.into_iter().flat_map(|host| host.groups.into_iter().map(move |group| (host.machine.clone(), group))).collect();
     rsx! {
         section { "data-logs": "", aria_label: "Logs",
-            h2 { "Logs" }
             if groups.is_empty() {
                 p { "Nothing logged" }
             }
@@ -107,6 +106,7 @@ pub fn ShowLogs() -> Element {
     });
     rsx! {
         div { "data-own": "logs",
+            super::health::ShowHealthLog {}
             match read() {
                 None => rsx! { p { role: "status", "Reading the logs…" } },
                 Some(Ok(answer)) => rsx! { LogGroups { answer } },

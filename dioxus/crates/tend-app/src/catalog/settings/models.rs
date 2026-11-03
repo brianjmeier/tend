@@ -4,9 +4,10 @@
 //! ladder; only a ladder names the scarves it serves.
 
 use dioxus::prelude::*;
-use tend_view::{Data, ScarfId};
+use tend_view::{Data, Dot, Pose, Resolved, ScarfId};
 
 use crate::catalog::setting::Setting;
+use crate::face::{Edition, Face};
 
 /// Each ladder with its rungs in words and the scarves it serves, each scarf's fence with any
 /// crossing of it, and the models on offer, as `models.view` answers.
@@ -24,6 +25,14 @@ pub fn serves(ladder: &LadderView, data: &Data) -> String {
     }
 }
 
+fn face(scarf: &ScarfId, data: &Data) -> Element {
+    let info = data.scarves.iter().find(|info| info.id == *scarf);
+    let edition = info.map_or(Edition::Grey, Edition::of);
+    let name = name_of(scarf, data);
+    let resolved = Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() };
+    rsx! { Face { key: "{scarf}", callsign: name.clone(), scarf: name, edition, resolved } }
+}
+
 #[component]
 pub fn Models(view: ModelsView) -> Element {
     let data = use_context::<Signal<Data>>();
@@ -34,6 +43,9 @@ pub fn Models(view: ModelsView) -> Element {
                 for ladder in view.ladders.iter() {
                     li { key: "{ladder.name}", "data-ladder": "{ladder.name}",
                         h3 { "{ladder.name}" }
+                        for scarf in ladder.serves.iter() {
+                            {face(scarf, &data)}
+                        }
                         p { "{serves(ladder, &data)}" }
                         ol {
                             for (at, rung) in ladder.rungs.iter().enumerate() {
@@ -43,6 +55,8 @@ pub fn Models(view: ModelsView) -> Element {
                     }
                 }
             }
+            details { "data-fold": "",
+                summary { "Models on offer and each scarf's fence" }
             if !view.offered.is_empty() {
                 section { "data-offered": "", aria_label: "Models on offer",
                     h3 { "On offer" }
@@ -63,6 +77,7 @@ pub fn Models(view: ModelsView) -> Element {
                         }
                     }
                 }
+            }
             }
         }
     }

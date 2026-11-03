@@ -25,14 +25,32 @@ fn own(filled: &Filled, id: &str) -> Option<Own> {
 }
 
 #[test]
-fn each_settings_section_shows_the_apps_own_section_region_beside_the_refusals_and_the_logs() {
+fn each_settings_section_shows_the_apps_own_section_region_and_refused_calls_and_logs_are_elsewhere() {
     let filled = board(Subject::Settings);
 
     let sections: Vec<Own> = filled.views.iter().filter_map(|(id, _)| own(&filled, id.as_str())).collect();
 
     assert!(!sections.is_empty(), "the Settings board showed no section");
-    assert!(sections.iter().all(|own| matches!(own, Own::Section(_) | Own::Refusals | Own::Logs | Own::Health)), "{sections:?}");
-    assert_eq!(sections.iter().filter(|own| matches!(own, Own::Refusals | Own::Logs)).count(), 2, "{sections:?}");
+    assert!(sections.iter().all(|own| matches!(own, Own::Section(_) | Own::Health)), "{sections:?}");
+}
+
+#[test]
+fn the_safety_gates_board_lists_what_it_refused_and_upkeeps_the_log_groups_and_no_other_either() {
+    let mut data = Data::fixture();
+    let shipped = Templates::new(templates()).unwrap();
+    let mut wearing = |scarf: &str| {
+        let mut tendy = data.code_tendies[0].clone();
+        tendy.scarf = scarf.parse().unwrap();
+        data.code_tendies = vec![tendy.clone()];
+        let subject = Subject::CodeTendy(tendy.id);
+        filled_regions(&fill(&subject, shipped.for_subject(&subject), &data)).into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+
+    let (gate, upkeep, tunnels) = (wearing("safety-gate"), wearing("upkeep"), wearing("tunnels"));
+
+    assert!(gate.contains(&"refusals".to_owned()) && !gate.contains(&"logs".to_owned()), "{gate:?}");
+    assert!(upkeep.contains(&"logs".to_owned()) && !upkeep.contains(&"refusals".to_owned()), "{upkeep:?}");
+    assert!(!tunnels.contains(&"logs".to_owned()) && !tunnels.contains(&"refusals".to_owned()), "{tunnels:?}");
 }
 
 fn filled_regions(filled: &Filled) -> Vec<&str> {

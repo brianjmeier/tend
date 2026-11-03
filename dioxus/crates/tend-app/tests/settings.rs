@@ -353,3 +353,31 @@ fn a_section_with_no_way_to_read_it_says_so() {
 
     assert_eq!(page.with("data-own")[0].words(), "These settings are not reachable from here");
 }
+
+#[test]
+fn home_scarves_lists_home_code_tendies_and_base_scarves_leaves_out_code_only_and_home() {
+    let scarves = render(SettingsSection, SettingsSectionProps { section: Section::HomeScarves }, BoardPath::home());
+    assert_eq!(scarves.with("data-setrow").len(), Data::fixture().home_code_tendies().count());
+
+    let base = render(SettingsSection, SettingsSectionProps { section: Section::BaseScarves }, BoardPath::home());
+    let names: Vec<String> = base.with("data-base-scarf").iter().map(|card| card.tagged("b")[0].words()).collect();
+    assert!(!names.is_empty() && !names.contains(&"Home".to_owned()), "{names:?}");
+    assert_eq!(base.with("data-fold")[0].tagged("summary")[0].words(), "Each scarf's own settings");
+}
+
+#[test]
+fn this_mac_gathers_appearance_updates_and_storage_in_one_region() {
+    let page = render(SettingsSection, SettingsSectionProps { section: Section::ThisMac }, BoardPath::home());
+
+    assert_eq!(page.with("data-own").len(), 1);
+}
+
+#[test]
+fn your_hours_show_the_hours_the_setting_holds() {
+    let s = chosen(setting("hours.week", "Working hours", serde_json::json!({ "start": 9, "end": 18 }), Control::Json));
+
+    let page = render(tend_app::catalog::settings::home::Hours, tend_app::catalog::settings::home::HoursProps { s }, BoardPath::home());
+
+    let selected: Vec<String> = page.tagged("option").iter().filter(|option| option.attr("selected") == Some("true")).map(|option| option.words()).collect();
+    assert_eq!(selected, ["09:00", "18:00"]);
+}

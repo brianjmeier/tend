@@ -101,7 +101,10 @@ pub fn Machines(m: Vec<MachineView>, linked: BTreeMap<String, String>) -> Elemen
                 Machine { key: "{machine.name}", line: link_words(&machine.link, now), machine }
             }
         }
-        AddMachine { linked }
+        details { "data-fold": "",
+            summary { "Link another machine" }
+            AddMachine { linked }
+        }
     }
 }
 

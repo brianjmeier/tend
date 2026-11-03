@@ -5,6 +5,11 @@ use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Region, Row, So
 
 use crate::{CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
 
+/// The scarf whose Tendy decides each call: what it refused shows on its board.
+pub const GATE: &str = "safety-gate";
+/// The scarf whose Tendy reads every machine's log groups: they show on its board.
+const UPKEEP: &str = "upkeep";
+
 /// The board `subject` opens: `template`, with what each region `data` fills shows.
 pub fn fill(subject: &Subject, template: &Template, data: &Data) -> Filled {
     let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), shown(subject, region, data)?))).collect();
@@ -28,8 +33,8 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::CodeTendies, _) => Some(Shown::Own(Own::CodeTendies)),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::SettingsBand, _) => Some(Shown::Own(Own::Foot)),
-        (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
-        (Source::Logs, _) => Some(Shown::Own(Own::Logs)),
+        (Source::Refusals, _) => (tendy(subject, data)?.scarf.as_str() == GATE).then_some(Shown::Own(Own::Refusals)),
+        (Source::Logs, _) => (tendy(subject, data)?.scarf.as_str() == UPKEEP).then_some(Shown::Own(Own::Logs)),
         (Source::State, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyState(tendy(subject, data)?.id.clone()))),
         (Source::Log, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Log(tendy(subject, data)?.id.clone()))),
         (Source::Buttons, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyButtons(tendy(subject, data)?.id.clone()))),

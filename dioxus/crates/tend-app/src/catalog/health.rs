@@ -1,5 +1,6 @@
-//! Home's health region: the daemon's build, each machine link, and the daemon's log groups (D7),
-//! the newest first. This is where `tend diagnose` used to print; there is no command for it.
+//! Settings' health region: the daemon's build and each machine link; and the daemon's log groups
+//! (D7), the newest first, which Upkeep's board shows. These are where `tend diagnose` used to print;
+//! there is no command for it.
 //! A refusal is told from a fault by its kind, never by its words (KI-10). While Home's
 //! automations are off, it lists each thing they hold.
 
@@ -81,8 +82,7 @@ fn times(count: u32) -> String {
 
 #[component]
 pub fn Health(h: HealthView) -> Element {
-    let HealthView { build, links, mut groups, held } = h;
-    groups.sort_by_key(|group| std::cmp::Reverse(group.last));
+    let HealthView { build, links, held, .. } = h;
     rsx! {
         section { "data-health": "", aria_label: "Health",
             p { "data-build": "", "Build {build}" }
@@ -102,20 +102,44 @@ pub fn Health(h: HealthView) -> Element {
                     }
                 }
             }
-            if groups.is_empty() {
-                p { "data-groups": "", "Nothing logged since the daemon started" }
-            } else {
-                ul { "data-groups": "",
-                    for group in groups {
-                        li { "data-group": group.kind.word(),
-                            span { "{group.kind.word()}: {group.subject}, {group.reason}" }
-                            span { " · {times(group.count)}, last " }
-                            time { datetime: "{group.last}", "{group.last}" }
-                            p { "{group.words}" }
-                        }
+        }
+    }
+}
+
+/// What the daemon logged since it started, the newest first: on Upkeep's board, with its log groups.
+#[component]
+pub fn HealthLog(mut groups: Vec<GroupRow>) -> Element {
+    groups.sort_by_key(|group| std::cmp::Reverse(group.last));
+    rsx! {
+        if groups.is_empty() {
+            p { "data-groups": "", "Nothing logged since the daemon started" }
+        } else {
+            ul { "data-groups": "",
+                for group in groups {
+                    li { "data-group": group.kind.word(),
+                        span { "{group.kind.word()}: {group.subject}, {group.reason}" }
+                        span { " · {times(group.count)}, last " }
+                        time { datetime: "{group.last}", "{group.last}" }
+                        p { "{group.words}" }
                     }
                 }
             }
+        }
+    }
+}
+
+/// `HealthLog` as the daemon serves it, read when the region opens.
+#[component]
+pub fn ShowHealthLog() -> Element {
+    let Some(reads) = try_use_context::<Rc<dyn HealthReads>>() else { return rsx! {} };
+    let read = use_resource(move || {
+        let reads = reads.clone();
+        async move { reads.health().await }
+    });
+    let groups = read.read().clone().and_then(Result::ok).map_or_else(Vec::new, |h| h.groups);
+    rsx! {
+        if !groups.is_empty() {
+            HealthLog { groups }
         }
     }
 }

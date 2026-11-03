@@ -84,4 +84,10 @@ pub enum SettingsSection {
     Machines,
     Updates,
     Storage,
+    /// Appearance, Updates and Storage, in one region.
+    ThisMac,
+    HomeScarves,
+    BaseScarves,
+    Phone,
+    Hours,
 }

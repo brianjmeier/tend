@@ -8,7 +8,7 @@ mod path;
 mod state;
 mod templates;
 
-pub use fill::fill;
+pub use fill::{GATE, fill};
 pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
@@ -121,6 +121,16 @@ impl Data {
     pub fn wearable_in<'a>(&'a self, garden: &GardenId) -> impl Iterator<Item = &'a ScarfInfo> + use<'a> {
         let picks = (*garden != HOME).then(|| self.gardens.iter().find(|shown| shown.id == *garden).map_or(&[][..], |shown| &shown.scarves[..]));
         self.scarves.iter().filter(move |scarf| !scarf.code_only && picks.is_none_or(|picks| picks.contains(&scarf.id)))
+    }
+
+    /// The code Tendies that stand in Home.
+    pub fn home_code_tendies(&self) -> impl Iterator<Item = &CodeTendy> {
+        self.code_tendies.iter().filter(|tendy| tendy.garden == HOME)
+    }
+
+    /// The scarves every garden can pick for its agents.
+    pub fn base_scarves(&self) -> impl Iterator<Item = &ScarfInfo> {
+        self.scarves.iter().filter(|scarf| scarf.base && !scarf.code_only && scarf.id.as_str() != "home")
     }
 
     /// The gardens Home's Gardens region lists: every one but Home itself.

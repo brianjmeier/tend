@@ -47,7 +47,7 @@ pub fn stands(state: &TendyState, scarf: &str, word: Option<&Word>) -> (Resolved
     }
 }
 
-fn st_name(tone: Tone) -> &'static str {
+pub(crate) fn st_name(tone: Tone) -> &'static str {
     match tone {
         Tone::Calm => "work",
         Tone::Amber => "you",

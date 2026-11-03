@@ -48,7 +48,6 @@ pub fn RefusalRows(records: Vec<RefusalRecord>, on_dismiss: EventHandler<CheckId
     };
     rsx! {
         section { "data-refusals": "", aria_label: "Refused calls",
-            h2 { "Refused calls" }
             if open.is_empty() {
                 p { "Nothing refused" }
             }

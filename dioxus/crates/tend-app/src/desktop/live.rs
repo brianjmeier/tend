@@ -52,6 +52,9 @@ use crate::catalog::settings::storage::StorageView;
 use crate::catalog::settings::{SectionView, SettingsReads};
 use crate::palette::TendyStarts;
 
+/// The setting that holds when the person works.
+const HOURS: &str = "hours.week";
+
 /// How often an open desk asks which file its agent revealed last, and what code it saved.
 pub const REVEALS_EVERY: Duration = Duration::from_secs(1);
 
@@ -403,12 +406,17 @@ impl SettingsReads for Link {
         Box::pin(async move {
             let secret = |listed: &tend_wire::next::ListedSetting| listed.setting.control == Control::Secret;
             let appearance = |listed: &tend_wire::next::ListedSetting| listed.setting.id.as_str() == super::standing::APPEARANCE;
+            let hours = |listed: &tend_wire::next::ListedSetting| listed.setting.id.as_str() == HOURS;
             match section {
-                SettingsSection::Agents => {
-                    Ok(SectionView::Agents(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s) && !appearance(s)).collect()))
-                }
+                SettingsSection::Agents => Ok(SectionView::Agents(
+                    self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| !secret(s) && !appearance(s) && !hours(s)).collect(),
+                )),
                 SettingsSection::Appearance => {
-                    Ok(SectionView::Settings(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(appearance).collect()))
+                    Ok(SectionView::Appearance(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(appearance).collect()))
+                }
+                SettingsSection::Hours => Ok(SectionView::Hours(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(hours).collect())),
+                SettingsSection::ThisMac | SettingsSection::HomeScarves | SettingsSection::BaseScarves | SettingsSection::Phone => {
+                    Err("The app draws this section itself.".to_owned())
                 }
                 SettingsSection::Models => Ok(SectionView::Models(self.call::<tend_wire::next::ModelsShow>(&NoInput {}).await?)),
                 SettingsSection::Secrets => Ok(SectionView::Settings(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(secret).collect())),

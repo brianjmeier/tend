@@ -8,7 +8,7 @@
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
-use tend_wire::next::{AskScope, Region as TemplateRegion, Source, TemplateId};
+use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Source, TemplateId};
 
 use crate::catalog::comments::Commenting;
 use crate::catalog::garden_card::Tile;
@@ -115,6 +115,8 @@ fn count(source: &Source, data: &Data) -> Option<usize> {
     match source {
         Source::Gardens => Some(data.listed_gardens().count()),
         Source::Asks(AskScope::Everyone) => Some(data.asks.len()),
+        Source::Section(SettingsSection::HomeScarves) => Some(data.home_code_tendies().count()),
+        Source::Section(SettingsSection::BaseScarves) => Some(data.base_scarves().count()),
         _ => None,
     }
 }
@@ -147,7 +149,28 @@ fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
         Source::Buttons => Some("Buttons"),
         Source::Health => Some("Health"),
         Source::Desk => Some("Files"),
-        Source::Drawn | Source::Section(_) | Source::Refusals | Source::Logs | Source::Scarf => None,
+        Source::Refusals => Some("Refused calls"),
+        Source::Logs => Some("Log groups"),
+        Source::Section(section) => Some(section_title(*section)),
+        Source::Drawn | Source::Scarf => None,
+    }
+}
+
+fn section_title(section: SettingsSection) -> &'static str {
+    match section {
+        SettingsSection::Accounts => "Agent programs",
+        SettingsSection::Models => "Models",
+        SettingsSection::HomeScarves => "Home's scarves",
+        SettingsSection::Phone => "Phone",
+        SettingsSection::Secrets => "Integrations",
+        SettingsSection::Hours => "Your hours",
+        SettingsSection::ThisMac => "This Mac",
+        SettingsSection::Machines => "Machines",
+        SettingsSection::BaseScarves => "Base scarves",
+        SettingsSection::Agents => "Each scarf's settings",
+        SettingsSection::Appearance => "Appearance",
+        SettingsSection::Updates => "Updates",
+        SettingsSection::Storage => "Storage",
     }
 }
 
