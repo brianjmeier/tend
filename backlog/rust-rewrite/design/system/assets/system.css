@@ -663,9 +663,6 @@ div.code{font:12px/1.6 var(--font-mono);background:var(--color-turn);color:var(-
 .code .add{background:var(--color-green-wash);color:var(--color-green)}
 .code .del{background:var(--color-red-wash);color:var(--color-red)}
 .code .ln{color:var(--color-muted);display:inline-block;width:26px;user-select:none}
-.term{font:12px/1.6 var(--font-mono);background:var(--color-paper);color:var(--color-ink);border:1px solid var(--color-line-strong);border-radius:var(--radius-press);padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
-.term .g{color:var(--color-green)}.term .r{color:var(--color-red)}.term .cur{display:inline-block;width:7px;height:13px;background:var(--color-accent);vertical-align:-2px}
-.keys{display:flex;flex-wrap:wrap;gap:4px}
 .composer .draft{color:var(--color-ink);min-height:34px;font-size:13.5px}
 .attachs{display:flex;flex-wrap:wrap;gap:6px}
 .attach.bad{border-color:var(--color-red);color:var(--color-red)}
