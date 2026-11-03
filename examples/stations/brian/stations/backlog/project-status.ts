@@ -1,6 +1,4 @@
-import type { BoardOp, Tend } from "tend"
-import { readWholeBoard } from "tend/kit"
-
+import { createLeadPages, type LeadPageIo, type LeadPageTend } from "./lib/lead-page"
 import { onTickets, prsWorn, projectLedBy, type Project, type TicketKey } from "./lib/projects"
 import { holderName, type FeedEntry, type Lease } from "./lib/pr-leases"
 import type { PrsRead } from "./lib/published-prs"
@@ -137,29 +135,10 @@ const bodyOf = (status: ProjectStatus): string => {
 export const statusPageOf = (status: ProjectStatus): string =>
   `<style>body{max-width:none}</style><h1>${escaped(status.project)}</h1>${bodyOf(status)}`
 
-type HtmlShape = { readonly id: string; readonly kind: "html"; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly html: string }
-
-const isHtml = (shape: { readonly id: string; readonly kind: string }): shape is HtmlShape & { readonly drawnBy?: string } => shape.kind === "html"
-
-/** Keeps each lead's status page: a pass whose page reads as the board's
- *  already does writes nothing; a changed one replaces it where the person
- *  left it. */
-export const createStatusPages = (station: string) => {
-  const drawn = new Map<string, string>()
+/** Keeps each lead's status page on its own board, named for its project. */
+export const createStatusPages = (station: string, io: LeadPageIo) => {
+  const pages = createLeadPages({ station, board: STATUS_BOARD, page: STATUS_PAGE, w: PAGE_WIDTH, h: PAGE_HEIGHT }, io)
   return {
-    keep: async (tend: Pick<Tend, "board">, lead: string, project: Project, html: string): Promise<void> => {
-      if (drawn.get(lead) === html) return
-      const board = await readWholeBoard(tend, { session: lead, board: STATUS_BOARD })
-      const standing = board.shapes.find((shape) => shape.id === STATUS_PAGE)
-      const placed = standing !== undefined && isHtml(standing) ? standing : null
-      if (placed?.html === html) {
-        drawn.set(lead, html)
-        return
-      }
-      const page = { id: STATUS_PAGE, kind: "html" as const, x: placed?.x ?? 0, y: placed?.y ?? 0, w: placed?.w ?? PAGE_WIDTH, h: placed?.h ?? PAGE_HEIGHT, html, drawnBy: station }
-      const ops: BoardOp[] = board.revision === 0 ? [{ op: "rename", name: project.name }, { op: "add", shape: page }] : [standing === undefined ? { op: "add", shape: page } : { op: "replace", shape: page }]
-      await tend.board.patch({ session: lead, board: STATUS_BOARD, ops, ...(board.revision === 0 ? { create: true } : {}) })
-      drawn.set(lead, html)
-    },
+    keep: (tend: LeadPageTend, lead: string, project: Project, html: string): Promise<void> => pages.keep(tend, lead, project.name, html),
   }
 }

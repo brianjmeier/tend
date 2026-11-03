@@ -31,6 +31,7 @@ import { monorepo } from "./lib/database-adapters/monorepo"
 import { leaseRequestId, PANTRY_RELEASE } from "./lib/pantry-protocol"
 import { DATABASE_WAIT_MS } from "./database"
 import { UNSAVED_BOARD, UNSAVED_PAGE, UNSAVED_RECHECK_MS } from "./lib/session-retirement"
+import { daemonBoards } from "../../testing/daemon-boards"
 import { validateActionInput } from "../../../../../packages/tend/src/action-schema"
 import { createPantryStation } from "../pantry/station"
 import { pantrySettingsOf } from "../pantry/settings"
@@ -2485,23 +2486,13 @@ test("resolveRevision refuses a PR a Worker already holds", async () => {
 const DAY_MS = 24 * 60 * 60_000
 const LONG_AGO = new Date(START - 3 * DAY_MS).toISOString()
 const leadBoard = (f: Awaited<ReturnType<typeof fixture>>) => {
-  const patches: { session: string; board: string }[] = []
-  let shapes: { id: string; html?: string }[] = []
-  let revision = 0
-  Object.assign(f.tend, { board: {
-    read: async () => ({ boards: { [UNSAVED_BOARD]: { revision, shapes } } }),
-    patch: async (input: { session: string; board: string; ops: { op: string; id?: string; shape?: { id: string; html?: string } }[] }) => {
-      if (input.board !== UNSAVED_BOARD) return {}
-      patches.push(input)
-      for (const op of input.ops) {
-        if (op.shape !== undefined) shapes = [...shapes.filter((shape) => shape.id !== op.shape!.id), op.shape]
-        if (op.op === "remove") shapes = shapes.filter((shape) => shape.id !== op.id)
-      }
-      revision += 1
-      return {}
-    },
-  } })
-  return { patches, page: () => shapes.find((shape) => shape.id === UNSAVED_PAGE)?.html ?? null }
+  const boards = daemonBoards()
+  Object.assign(f.tend, boards.tend)
+  const unsaved = () => boards.patches.filter((patch) => patch.board === UNSAVED_BOARD)
+  return {
+    get patches() { return unsaved() },
+    page: () => boards.pageOn(unsaved().at(-1)?.session ?? "", UNSAVED_BOARD, UNSAVED_PAGE)?.html ?? null,
+  }
 }
 const retiringPass = async (f: Awaited<ReturnType<typeof fixture>>, lastActive: Readonly<Record<string, string>> = {}) => {
   const requests = requestTestKit({ stations: ["workers"] })

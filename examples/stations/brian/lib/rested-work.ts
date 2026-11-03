@@ -1,7 +1,7 @@
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { currentBranch, trackingRef } from "./git-branch";
-import { createLeadPage, escaped, type LeadPageTend } from "./lead-page";
+import { createLeadPage, escaped, type LeadPageIo, type LeadPageTend } from "./lead-page";
 import { runChecked, type ManagedCommandRunner } from "./managed-command";
 import { githubNameOf, isManagedRepository, type ManagedRepositories } from "./managed-repositories";
 import { PR_REF_KIND } from "./projects";
@@ -146,8 +146,8 @@ const isShown = (entry: RosterEntry): entry is RosterEntry & { sessionId: string
 	entry.archived !== true && entry.sessionId !== undefined && entry.restedWork?.stage === "flagged" && !entry.restedWork.dismissed;
 
 /** The lead's page: one line per Worker that rested again with work outside a PR, each with an Open press. */
-export const createRestedWorkPage = (station: string) => {
-	const keep = createLeadPage({ station, board: RESTED_WORK_BOARD, page: RESTED_WORK_PAGE, name: RESTED_WORK_BOARD_NAME });
+export const createRestedWorkPage = (station: string, io: LeadPageIo) => {
+	const keep = createLeadPage({ station, board: RESTED_WORK_BOARD, page: RESTED_WORK_PAGE, name: RESTED_WORK_BOARD_NAME }, io);
 	return (tend: LeadPageTend, lead: string | null, entries: readonly RosterEntry[], sessions: readonly BoardSession[]): Promise<void> => {
 		const bySession = new Map(sessions.map((session) => [session.id, session]));
 		const lines = entries.filter(isShown).flatMap((entry) => {

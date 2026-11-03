@@ -1,4 +1,4 @@
-import { createLeadPage, escaped, type LeadPageTend } from "./lead-page";
+import { createLeadPage, escaped, type LeadPageIo, type LeadPageTend } from "./lead-page";
 import type { RosterEntry } from "./roster-entry";
 import { isStandingBatch } from "./worker-batches";
 import type { WorkerSession } from "./worker-tend";
@@ -20,8 +20,8 @@ const lineOf = (entry: RosterEntry, session: BoardSession | undefined): string =
 };
 
 /** The lead's page: one line per open batch Worker, with its queue of tickets in order. */
-export const createBatchesPage = (station: string) => {
-	const keep = createLeadPage({ station, board: BATCHES_BOARD, page: BATCHES_PAGE, name: BATCHES_BOARD_NAME });
+export const createBatchesPage = (station: string, io: LeadPageIo) => {
+	const keep = createLeadPage({ station, board: BATCHES_BOARD, page: BATCHES_PAGE, name: BATCHES_BOARD_NAME }, io);
 	return (tend: LeadPageTend, lead: string | null, entries: readonly RosterEntry[], sessions: readonly BoardSession[]): Promise<void> => {
 		const bySession = new Map(sessions.map((session) => [session.id, session]));
 		const lines = entries.filter(isStandingBatch).map((entry) => lineOf(entry, entry.sessionId === undefined ? undefined : bySession.get(entry.sessionId)));

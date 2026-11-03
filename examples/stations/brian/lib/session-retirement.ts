@@ -1,5 +1,6 @@
 import type { Tend } from "tend";
 
+import { backoffAfter, type Backoff } from "./backoff";
 import { messageOf } from "./errors";
 import { createLeadPage, escaped } from "./lead-page";
 import { isLeadSession } from "./lead-ref";
@@ -20,9 +21,6 @@ export const UNSAVED_RECHECK_MS = 60 * 60_000;
 
 /** How many clones one pass reads at once. */
 const CLONES_AT_ONCE = 4;
-
-const ARCHIVE_RETRY_FIRST_MS = 60_000;
-const ARCHIVE_RETRY_LONGEST_MS = 60 * 60_000;
 
 export const UNSAVED_BOARD = "unsaved-work";
 export const UNSAVED_PAGE = "unsaved-work";
@@ -108,7 +106,6 @@ const RETIREMENT = table<Verdict>([
 type RetiringTend = Pick<Tend, "board"> & { readonly sessions: Pick<Tend["sessions"], "archive" | "transcript"> };
 
 type Reading = { readonly key: string; readonly unsaved: string | null; readonly at: number };
-type Backoff = { readonly failures: number; readonly notBefore: number };
 
 const keyOf = (held: Held, clone: Clone): string => JSON.stringify([clone.cwd, clone.heads, held.session.lastActiveAt ?? null, held.session.inputRevision ?? null]);
 
@@ -141,7 +138,7 @@ export const createSessionRetirement = <Handle extends RetiringTend>({ station, 
 	const readings = new Map<string, Reading>();
 	const spoken = new Map<string, { readonly revision: number | null; readonly hasWords: boolean }>();
 	const backoffs = new Map<string, Backoff>();
-	const keepPage = createLeadPage({ station, board: UNSAVED_BOARD, page: UNSAVED_PAGE, name: UNSAVED_BOARD_NAME });
+	const keepPage = createLeadPage({ station, board: UNSAVED_BOARD, page: UNSAVED_PAGE, name: UNSAVED_BOARD_NAME }, { now, warn });
 
 	const hasWordsOf = async (tend: Handle, session: RetiringSession): Promise<boolean> => {
 		if (!isUnbegun(session)) return true;
@@ -168,8 +165,7 @@ export const createSessionRetirement = <Handle extends RetiringTend>({ station, 
 	const isBackingOff = (id: string, at: number): boolean => (backoffs.get(id)?.notBefore ?? 0) > at;
 
 	const failed = (id: string, at: number, reason: unknown): void => {
-		const failures = (backoffs.get(id)?.failures ?? 0) + 1;
-		backoffs.set(id, { failures, notBefore: at + Math.min(ARCHIVE_RETRY_FIRST_MS * 2 ** (failures - 1), ARCHIVE_RETRY_LONGEST_MS) });
+		backoffs.set(id, backoffAfter(backoffs.get(id), at));
 		warn(`could not archive ${id}: ${messageOf(reason)}`);
 	};
 
@@ -192,7 +188,7 @@ export const createSessionRetirement = <Handle extends RetiringTend>({ station, 
 		const standing = new Set(held.map((each) => each.session.id));
 		for (const record of [readings, spoken, backoffs]) for (const id of record.keys()) if (!standing.has(id)) record.delete(id);
 		const lead = sessions.find(isStationLead)?.id ?? null;
-		await keepPage(tend, lead, pageOf(kept)).catch((error: unknown) => warn(`the lead's page of unsaved work could not be drawn: ${messageOf(error)}`));
+		await keepPage(tend, lead, pageOf(kept));
 		return { archived: clean.filter((_, index) => archives[index]!.status === "fulfilled"), kept };
 	};
 

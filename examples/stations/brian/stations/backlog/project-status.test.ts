@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import type { BoardPatchInput, BoardReadInput, Tend } from "tend"
 
+import { daemonBoards } from "../../testing/daemon-boards"
 import { createStatusPages, projectStatusOf, STATUS_BOARD, STATUS_PAGE, statusPageOf, type StatusInput } from "./project-status"
 import type { DeskPeer } from "./project-desk-model"
 import { NO_RULES } from "./lib/merge-rules"
@@ -79,34 +79,16 @@ test("tickets Linear could not give say so on the page, and nothing waits on Bri
   expect(statusPageOf(projectStatusOf({ ...INPUT, peers: [], prs: { kind: "unpublished" }, questionsOn: () => [] }))).toContain("Nothing waits on you.")
 })
 
+const LEAD = "lead-p1"
 const boardOf = () => {
-  const patches: BoardPatchInput[] = []
-  const reads: BoardReadInput[] = []
-  let shapes: Record<string, unknown>[] = []
-  let revision = 0
-  const tend = {
-    board: {
-      read: async (input: BoardReadInput) => {
-        reads.push(input)
-        return { boards: revision === 0 ? {} : { [STATUS_BOARD]: { revision, shapes } }, owner: { session: input.session } }
-      },
-      patch: async (input: BoardPatchInput) => {
-        patches.push(input)
-        for (const op of input.ops) {
-          if (op.op === "add") shapes = [...shapes, op.shape as Record<string, unknown>]
-          if (op.op === "replace") shapes = shapes.map((shape) => (shape.id === (op.shape as { id: string }).id ? op.shape as Record<string, unknown> : shape))
-        }
-        revision += 1
-        return {}
-      },
-    },
-  } as unknown as Pick<Tend, "board">
-  return { tend, patches, reads, move: (x: number, h: number) => { shapes = shapes.map((shape) => ({ ...shape, x, h })) } }
+  const boards = daemonBoards({ [LEAD]: {} })
+  return { ...boards, move: (x: number, h: number) => boards.move(LEAD, STATUS_BOARD, STATUS_PAGE, { x, h }) }
 }
+const IO = { now: () => 0, warn: () => {} }
 
 test("the station starts the lead's board with its status page, redraws nothing while the inputs are unchanged, and a change replaces the page where Brian left it", async () => {
   const board = boardOf()
-  const pages = createStatusPages("backlog")
+  const pages = createStatusPages("backlog", IO)
   const first = statusPageOf(projectStatusOf(INPUT))
   await pages.keep(board.tend, "lead-p1", PROJECT, first)
   expect(board.patches).toEqual([{ session: "lead-p1", board: STATUS_BOARD, create: true, ops: [{ op: "rename", name: "Deadlines" }, { op: "add", shape: { id: STATUS_PAGE, kind: "html", x: 0, y: 0, w: 1100, h: 640, html: first, drawnBy: "backlog" } }] }])
@@ -122,9 +104,31 @@ test("the station starts the lead's board with its status page, redraws nothing 
 test("after a restart, a page the board already holds as drawn is not drawn again", async () => {
   const board = boardOf()
   const html = statusPageOf(projectStatusOf(INPUT))
-  await createStatusPages("backlog").keep(board.tend, "lead-p1", PROJECT, html)
-  await createStatusPages("backlog").keep(board.tend, "lead-p1", PROJECT, html)
+  await createStatusPages("backlog", IO).keep(board.tend, "lead-p1", PROJECT, html)
+  await createStatusPages("backlog", IO).keep(board.tend, "lead-p1", PROJECT, html)
   expect(board.patches).toHaveLength(1)
+})
+
+test("Backlog's status page draws on a lead holding other boards, named for its project", async () => {
+  const boards = daemonBoards({ [LEAD]: { "b-progress": "Progress", planning: "Planning prep" } })
+  const html = statusPageOf(projectStatusOf(INPUT))
+  await createStatusPages("backlog", IO).keep(boards.tend, LEAD, PROJECT, html)
+  expect(boards.boardOn(LEAD, STATUS_BOARD)?.name).toBe("Deadlines")
+  expect(boards.pageOn(LEAD, STATUS_BOARD, STATUS_PAGE)?.html).toBe(html)
+})
+
+test("one project's lead failing logs once and does not stop another project's lead from drawing", async () => {
+  const boards = daemonBoards({ [LEAD]: { planning: "Planning prep" }, "lead-p2": { planning: "Planning prep" } })
+  const warned: string[] = []
+  const pages = createStatusPages("backlog", { now: () => 0, warn: (line) => warned.push(line) })
+  boards.refuseWith("The shelf is full.")
+  await pages.keep(boards.tend, LEAD, PROJECT, "<h1>one</h1>")
+  await pages.keep(boards.tend, LEAD, PROJECT, "<h1>one</h1>")
+  expect(warned).toHaveLength(1)
+  boards.refuseWith(null)
+  await pages.keep(boards.tend, "lead-p2", { id: "p2", name: "Filings" }, "<h1>two</h1>")
+  expect(boards.boardOn("lead-p2", STATUS_BOARD)?.name).toBe("Filings")
+  expect(boards.pageOn(LEAD, STATUS_BOARD, STATUS_PAGE)).toBeUndefined()
 })
 
 test("what moved lately: the project's newest writes from Pull Requests' feed, newest first, each naming who wrote and linking the session", () => {

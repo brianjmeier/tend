@@ -708,9 +708,10 @@ export const createWorkersStation = (
 			invoke: (operation, input) => tend.actions.invoke({ as: standing(), operation, input }),
 		};
 	};
-	const retirement = createSessionRetirement<Tend<WorkerRegion, WorkerCard>>({ station: id, now, warn: (line) => console.warn(`[${id}] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
-	const drawRestedWork = createRestedWorkPage(id);
-	const drawBatches = createBatchesPage(id);
+	const warnLine = (line: string): void => console.warn(`[${id}] ${line}`);
+	const retirement = createSessionRetirement<Tend<WorkerRegion, WorkerCard>>({ station: id, now, warn: warnLine, roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
+	const drawRestedWork = createRestedWorkPage(id, { now, warn: warnLine });
+	const drawBatches = createBatchesPage(id, { now, warn: warnLine });
 	const retireSessions = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps): Promise<void> => {
 		const records = await workflowStore.all();
 		const unstaged = ctx.sessions.filter((session) => records.every((record) => stageHolding(record, session.id) === null));

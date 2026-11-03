@@ -444,7 +444,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const { id } = await tend.sessions.spawn(projectLeadSpawn(project, stationId))
     heldLeads.set(project.id, id)
   })
-  const statusPages = createStatusPages(stationId)
+  const statusPages = createStatusPages(stationId, { now, warn: logLine })
   const questionsOn = (ticket: string): readonly StatusQuestion[] =>
     openAsksOf(asks).filter((ask) => ask.to.kind === "you" && ask.about?.kind === TICKET_REF_KIND && ask.about.id.toUpperCase() === ticket.toUpperCase()).map((ask) => ({ question: ask.question, session: ask.from.kind === "session" ? ask.from.id : null }))
   const holdLeads = async (tend: BacklogTend, seen: readonly LeadSeen[]) => {
@@ -473,7 +473,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       if (lead === undefined || peers === null || project === null || !sessions.some((session) => session.id === lead)) continue
       const tickets = await deskTicketsHeld.read(standing.io.tickets, id, "open", "cached").then((read): TicketsRead => ({ kind: "read", tickets: [...read] }), (error: unknown): TicketsRead => ({ kind: "unread", why: messageOf(error) }))
       const status = projectStatusOf({ project, tickets, peers: peers.map(deskPeerOf), prs: prsUnder(await readPrs(prsFile), id), questionsOn, leases: leases.filter((lease) => lease.project === id), feed: await feedOf(id) })
-      await statusPages.keep(tend, lead, project, statusPageOf(status)).catch((error: unknown) => logLine(`project lead ${lead} status page could not be drawn: ${messageOf(error)}`))
+      await statusPages.keep(tend, lead, project, statusPageOf(status))
     }
   }
   const leadLifeOf = (tend: BacklogTend, sessions: StationProps["sessions"]): LeadLife => ({

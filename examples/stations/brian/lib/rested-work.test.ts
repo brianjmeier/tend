@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 
+import { daemonBoards } from "../testing/daemon-boards"
 import { stationIoFixture } from "../testing/station-io"
 import { memoryPendingPrograms } from "./pending-programs"
 import { admissionPolicyOf } from "./profile-workers"
@@ -84,23 +85,11 @@ const harness = (checkout: Checkout, entry: RosterEntry = workerEntry()) => {
 		{ id: WORKER, displayName: "worker:w · Fix THE-6685", alive: true, conversation: { status, revision, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
 		{ id: SUPERVISOR, displayName: "Supervisor", alive: true, conversation: { status: "running", revision: 9, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
 	] as never[] })
-	let shapes: { id: string; html?: string }[] = []
-	let revision = 0
-	const board = { board: {
-		read: async () => ({ boards: { [RESTED_WORK_BOARD]: { revision, shapes } } }),
-		patch: async (input: { ops: { op: string; id?: string; shape?: { id: string; html?: string } }[] }) => {
-			for (const op of input.ops) {
-				if (op.shape !== undefined) shapes = [...shapes.filter((shape) => shape.id !== op.shape!.id), op.shape]
-				if (op.op === "remove") shapes = shapes.filter((shape) => shape.id !== op.id)
-			}
-			revision += 1
-			return {}
-		},
-	} }
-	const drawPage = createRestedWorkPage("workers")
+	const boards = daemonBoards({ [LEAD]: { "b-progress": "Progress", planning: "Planning prep" } })
+	const drawPage = createRestedWorkPage("workers", { now: fixture.clock.now, warn: (line) => { throw new Error(line) } })
 	const page = async (status = "idle", at = 7) => {
-		await drawPage(board as never, LEAD, entries, lane(status, at).sessions as never)
-		return shapes.find((shape) => shape.id === RESTED_WORK_PAGE)?.html ?? null
+		await drawPage(boards.tend, LEAD, entries, lane(status, at).sessions as never)
+		return boards.pageOn(LEAD, RESTED_WORK_BOARD, RESTED_WORK_PAGE)?.html ?? null
 	}
 	return { delegation, tend, lane, sent, gh: commands.gh, entries: () => entries, roster, page, clock: fixture.clock }
 }
