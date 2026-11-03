@@ -13,7 +13,7 @@ use tend_wire::next::{
 use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
-use crate::{Allowed, BoxFuture, Brief, GardensCall, MemoryCall, MonitorId, MonitorSpec, Roster, Settle, Told, ToolId, Work};
+use crate::{Allowed, BoxFuture, Brief, GardensCall, MemoryCall, MonitorId, MonitorSpec, Roster, SessionCall, Settle, Told, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +97,11 @@ pub trait Host: Send + Sync {
     fn memory<'a>(&'a self, cx: &'a Cx, call: MemoryCall) -> BoxFuture<'a, Answer> {
         let _ = (cx, call);
         futures::future::ready(refused(RefusalKind::Unreachable, "this host keeps no memory line".to_owned())).boxed()
+    }
+    /// Asks for the session `cx` acts as; a host that keeps no sessions' work refuses it.
+    fn session<'a>(&'a self, cx: &'a Cx, call: SessionCall) -> BoxFuture<'a, Answer> {
+        let _ = (cx, call);
+        futures::future::ready(refused(RefusalKind::Unreachable, "this host keeps no session's work".to_owned())).boxed()
     }
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn unmonitor<'a>(&'a self, cx: &'a Cx, monitor: &'a MonitorId) -> BoxFuture<'a, Answer>;
@@ -330,6 +335,12 @@ impl Cx {
     /// Something waits on the agent start `key`, so it goes before every other.
     pub async fn memory_ahead(&self, key: &str) -> Answer {
         self.act(|host| host.memory(self, MemoryCall::Ahead { key: key.to_owned() })).await
+    }
+
+    /// Asks as the calling session: its desk, its workflows, what those beside it did. Anything
+    /// but a session is refused `Denied`.
+    pub async fn session(&self, call: SessionCall) -> Answer {
+        self.act(|host| host.session(self, call)).await
     }
 
     /// The setting's value: the person's choice, or the declared default until they make one.

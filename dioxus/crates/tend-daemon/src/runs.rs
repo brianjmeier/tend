@@ -3,10 +3,13 @@
 //! each forwarded start is one listed run here, so one cancel ends every kind, and a forwarded
 //! start ends on its machine too (D10's `Cancel`).
 
+use std::sync::Arc;
+
 use tend_isolate::Source;
 use tend_link::{Links, Request};
+use tend_mail::{Mail, Message};
 use tend_runtime::Runtime;
-use tend_sdk::{Answer, Caller, Done, Hand, SessionId};
+use tend_sdk::{Answer, Caller, Cx, Done, Hand, SessionId};
 use tend_tendies::Tendies;
 use tend_wire::Procedure;
 use tend_wire::next::{
@@ -14,6 +17,7 @@ use tend_wire::next::{
 };
 use tend_workflows::{NodeState, RunId, Workflows};
 use tend_world::MachineId;
+use tokio::sync::watch;
 
 use crate::reads;
 
@@ -38,15 +42,67 @@ pub(crate) fn cancel(runtime: &Runtime, input: RunOf) -> Result<Done, Refusal> {
 /// Records the calling session's workflow and runs it to its end as one listed run, answering
 /// D33's answer naming the run.
 pub(crate) async fn run_workflow(runtime: &Runtime, workflows: &Workflows, session: &SessionId, caller: Option<Caller>, input: WorkflowRun) -> Answer {
-    let recorded = async {
-        let caller = caller.ok_or_else(|| Refusal { kind: RefusalKind::Gone, why: format!("{session} is not running here") })?;
-        let cx = runtime.wear(&caller)?;
-        let run = workflows.run(&cx, Source::new(input.source)?, input.args).await?;
-        Ok::<_, Refusal>((cx, run))
+    let recorded = match caller {
+        Some(caller) => recorded(runtime, workflows, &caller, input).await,
+        None => Err(Refusal { kind: RefusalKind::Gone, why: format!("{session} is not running here") }),
     };
-    match recorded.await {
-        Ok((cx, run)) => runtime.run(format!("workflow {run} of {session}"), workflows.resume(&cx, &run)).await,
+    match recorded {
+        Ok((cx, run)) => to_its_end(runtime, workflows, &cx, &run, session).await,
         Err(refusal) => Answer::Refused(refusal),
+    }
+}
+
+async fn to_its_end(runtime: &Runtime, workflows: &Workflows, cx: &Cx, run: &RunId, session: &SessionId) -> Answer {
+    runtime.run(format!("workflow {run} of {session}"), workflows.resume(cx, run)).await
+}
+
+async fn recorded(runtime: &Runtime, workflows: &Workflows, caller: &Caller, input: WorkflowRun) -> Result<(Cx, RunId), Refusal> {
+    let cx = runtime.wear(caller)?;
+    let run = workflows.run(&cx, Source::new(input.source)?, input.args).await?;
+    Ok((cx, run))
+}
+
+/// How much of a workflow's answer its end's mail carries.
+const END_AT_MOST: usize = 4_000;
+
+/// The workflows a session starts with a tool. A tool answers within `TOOL_DEADLINE` and a workflow
+/// may take hours, so each runs apart from the call that started it, as one listed run, and its end
+/// reaches the session by mail, which waits while automations are off as a monitor's wake does.
+pub(crate) struct Started {
+    runtime: Runtime,
+    workflows: Arc<Workflows>,
+    mail: Arc<Mail>,
+    automations: watch::Receiver<bool>,
+}
+
+impl Started {
+    pub(crate) fn new(runtime: Runtime, workflows: Arc<Workflows>, mail: Arc<Mail>, automations: watch::Receiver<bool>) -> Started {
+        Started { runtime, workflows, mail, automations }
+    }
+
+    /// Answers the run as soon as it is recorded; a script that does not read is refused here.
+    pub(crate) async fn start(self: Arc<Self>, caller: &Caller, session: &SessionId, input: WorkflowRun) -> Answer {
+        let (cx, run) = match recorded(&self.runtime, &self.workflows, caller, input).await {
+            Ok(recorded) => recorded,
+            Err(refusal) => return Answer::Refused(refusal),
+        };
+        let done = Done::new("run", run.as_str());
+        let session = session.clone();
+        tokio::spawn(async move {
+            let answer = to_its_end(&self.runtime, &self.workflows, &cx, &run, &session).await;
+            drop(cx);
+            let said = serde_json::to_string(&answer).unwrap_or_else(|error| format!("its answer could not be written: {error}"));
+            let body = format!("Workflow {run} ended: {}", said.chars().take(END_AT_MOST).collect::<String>());
+            drop((answer, said));
+            let mut automations = self.automations.clone();
+            if automations.wait_for(|on| *on).await.is_err() {
+                return;
+            }
+            if let Answer::Refused(refused) = self.mail.send(Hand::Tend, session.clone(), Message::new(body)).await {
+                tracing::warn!(%run, %session, why = refused.why, "a workflow's end did not reach its session");
+            }
+        });
+        Answer::Done(done)
     }
 }
 

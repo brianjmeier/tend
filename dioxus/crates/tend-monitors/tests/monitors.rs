@@ -354,6 +354,25 @@ async fn a_monitor_on_a_schedule_wakes_each_period() {
     assert_eq!(d.handed("time to look"), 3);
 }
 
+// traces: D23 keep "A Tendy holds at most five monitors"
+#[tokio::test]
+async fn a_tendy_holds_at_most_five_monitors_and_may_add_again_once_it_removes_one() {
+    let d = Daemon::new().await;
+    let owner = d.session("owner", "builder", "billing").await;
+    let every = |n: u64| MonitorSpec { when: When::Every(EVERY), then: Then::Wake { to: owner.clone(), body: format!("wake {n}") } };
+    let mut added = Vec::new();
+    for n in 0..5 {
+        added.push(d.monitors.add(&owner, every(n)).await.unwrap());
+    }
+
+    let sixth = d.monitors.add(&owner, every(5)).await;
+    d.monitors.remove(&Hand::Session(owner.clone()), &added[0]).await.unwrap();
+    let again = d.monitors.add(&owner, every(6)).await;
+
+    assert!(matches!(&sixth, Err(Refusal { kind: RefusalKind::Invalid, why }) if why.contains('5')), "a sixth monitor: {sixth:?}");
+    assert!(again.is_ok(), "a monitor removed still counts: {again:?}");
+}
+
 #[tokio::test]
 async fn a_schedule_of_no_time_is_refused() {
     let d = Daemon::new().await;

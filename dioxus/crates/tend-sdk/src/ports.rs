@@ -50,6 +50,12 @@ impl Roster {
         self.entries.iter().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str())
     }
 
+    /// The sessions beside `of`, itself left out: those in its garden, whose work it may read.
+    pub fn peers(&self, of: &SessionId) -> Vec<&RosterEntry> {
+        let Some(own) = self.get(of) else { return Vec::new() };
+        self.entries.iter().filter(|entry| entry.id != *of && entry.garden == own.garden).collect()
+    }
+
     /// Every session below `root`: its children, theirs, and so on, each once, even where a bad row
     /// makes the parents loop.
     pub fn tree(&self, root: &SessionId) -> Vec<&RosterEntry> {
@@ -381,6 +387,33 @@ pub enum Verb {
     },
     /// A start's ask of the machine's memory floor (D16), under the caller's own key.
     Memory(MemoryCall),
+    /// What a session asks for itself: its desk, its workflows, what those beside it did.
+    Session(SessionCall),
+}
+
+/// What only a session asks, as itself. A read of another session reaches only one in its own
+/// garden (`Roster::peers`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SessionCall {
+    /// The person gets a copy of the file at this absolute path (D29).
+    Give { path: PathBuf },
+    /// Shows the person this file of its own desk (D29).
+    Reveal { file: String },
+    /// Starts a workflow script (D33): answers its run at once, and its end arrives by mail.
+    RunWorkflow { source: String, args: Value },
+    /// One bounded page of a session's conversation (D5).
+    Transcript { session: SessionRef, page: TranscriptPage },
+    /// A session's board in words (D21).
+    Board { session: SessionRef },
+}
+
+/// Which page of a conversation: the newest, or the one on either side of a page's cursor.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TranscriptPage {
+    Recent,
+    Older(String),
+    Newer(String),
 }
 
 /// What a Tendy may say of gardens. Neither makes nor closes one: only the person does.

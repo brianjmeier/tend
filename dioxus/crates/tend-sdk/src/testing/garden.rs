@@ -21,7 +21,7 @@ use super::{FakeRoster, FakeWords, id, lock};
 use crate::tool::refused;
 use crate::{
     Allowed, BoxFuture, Brief, Caller, Cx, Event, GardensCall, Host, MemoryCall, MonitorId, MonitorSpec, Outcome, Quoted, Roster, RosterEntry, RuleId, Scarf,
-    ScarfBook, Schema, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, VERDICT_TOOL, Verdict, Words, Work, run_tool,
+    ScarfBook, Schema, SessionCall, SettingValue, Settle, Store, StoreFault, Told, Tool, ToolId, Toolset, VERDICT_TOOL, Verdict, Words, Work, run_tool,
 };
 
 /// The machine the sessions a garden starts run on.
@@ -103,6 +103,8 @@ pub struct Record {
     pub memory: Vec<(Hand, MemoryCall)>,
     /// What each hand said of gardens, in order.
     pub gardens: Vec<(Hand, GardensCall)>,
+    /// What each hand asked for itself, in order.
+    pub sessions: Vec<(Hand, SessionCall)>,
 }
 
 /// The fake garden every tool and scarf is tested in. Its library holds every tool of the toolsets
@@ -555,6 +557,11 @@ impl Host for Grounds {
         };
         state.record.memory.push((cx.caller().who.clone(), call));
         ready(Answer::Done(done)).boxed()
+    }
+
+    fn session<'a>(&'a self, cx: &'a Cx, call: SessionCall) -> BoxFuture<'a, Answer> {
+        lock(&self.state).record.sessions.push((cx.caller().who.clone(), call));
+        ready(Answer::Done(Done::new("asked", Value::Null))).boxed()
     }
 
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {

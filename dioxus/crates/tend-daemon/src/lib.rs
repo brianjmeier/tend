@@ -30,6 +30,7 @@ mod cuts;
 mod far;
 mod linking;
 mod lookup;
+mod own;
 mod person;
 mod reads;
 mod runs;
@@ -463,6 +464,8 @@ struct Composed {
     gate: Arc<Gate>,
     /// D33's workflows, each run in D30's isolate as its own session.
     workflows: Arc<Workflows>,
+    /// The workflows a session starts with a tool, which the verbs hold weakly.
+    _started: Arc<runs::Started>,
     /// D30's saved code, which the person reads whole.
     saved: Arc<Saved>,
     /// How the machines Home names are linked.
@@ -724,6 +727,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let tools = Arc::new(LateTools::default());
     let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), writer.clone(), automations.subscribe(), w.clone()));
     let code_tendies = Arc::new(OnceLock::new());
+    let started_workflows = Arc::new(OnceLock::new());
     let verbs = Arc::new(ComposedVerbs {
         joined: joined.clone(),
         sessions: sessions.clone(),
@@ -738,6 +742,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         machines: linking.machines.clone(),
         here: parts.machine.clone(),
         links: links.clone(),
+        desk: desk.clone(),
+        workflows: started_workflows.clone(),
         w: w.clone(),
     });
     let as_port: Arc<dyn tend_sdk::Verbs> = verbs.clone();
@@ -757,6 +763,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let wearing = runtime.clone();
     let wear: tend_workflows::Wear = Arc::new(move |caller: &Caller| wearing.wear(caller));
     let workflows = Arc::new(Workflows::new(isolate, writer.clone(), w.clone(), parts.build.to_string(), wear));
+    let started = Arc::new(runs::Started::new(runtime.clone(), workflows.clone(), mail.clone(), automations.subscribe()));
+    started_workflows.get_or_init(|| Arc::downgrade(&started));
     // shortcut: no relay link or LAN door hands the gateway a phone's pipe yet (K9's open), so it
     // pairs and lists phones but no phone reaches `door`.
     let phones = Gateway::open(w.clone(), tend_phone::Daemon { socket: install.socket.clone(), app }, install.ports.gateway, writer.clone()).await;
@@ -803,6 +811,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         comments,
         gate,
         workflows,
+        _started: started,
         saved,
         linking,
         automations,
@@ -956,7 +965,7 @@ fn server(app: &str, served: &Served) -> Server {
     let given = served.clone();
     server.handle_as::<files::Give>(move |caller: SessionId, input: FilesGiveInput| {
         let given = given.clone();
-        async move { give(&given.ready().await?.desk, &caller, &input).await }
+        async move { give(&given.ready().await?.desk, &caller, Path::new(&input.path)).await }
     });
     served.handle::<next::ModelsShow, _, _>(&mut server, |c, _| async move { Ok(standing::models(&c.models, &reads::settings(&c.settings, &c.garden)).await) });
     let build = served.build.to_string();
@@ -1287,8 +1296,8 @@ async fn configure(settings: &Settings, input: StationsConfigureInput) -> Result
 }
 
 /// A session's `files.give`, through D29: the person gets a copy, held in its record until it ends.
-async fn give(desk: &Desk, caller: &SessionId, input: &FilesGiveInput) -> Result<GiveReceipt, Refusal> {
-    let given = desk.give(caller, Path::new(&input.path)).await?;
+async fn give(desk: &Desk, caller: &SessionId, path: &Path) -> Result<GiveReceipt, Refusal> {
+    let given = desk.give(caller, path).await?;
     let id = given.path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     Ok(GiveReceipt { id, name: given.name, bytes: given.bytes.into() })
 }
@@ -1558,6 +1567,11 @@ struct ComposedVerbs {
     /// This machine and the ones it links to, which `Verb::Machines` reads.
     here: MachineId,
     links: Links,
+    /// D29, where a session's gives and reveals go.
+    desk: Arc<Desk>,
+    /// D33's runs a session starts with a tool, set once they are composed over the runtime these
+    /// verbs serve, and held weakly as `tendies` is.
+    workflows: Arc<OnceLock<Weak<runs::Started>>>,
     w: World,
 }
 
@@ -1789,6 +1803,7 @@ impl Verbs for ComposedVerbs {
             Verb::Gardens(call) => self.gardens_call(caller, call).boxed(),
             Verb::Machines => self.machines_read(caller).boxed(),
             Verb::Memory(call) => self.memory(caller, call).boxed(),
+            Verb::Session(call) => self.session_call(caller, call).boxed(),
         }
     }
 
@@ -1836,6 +1851,7 @@ mod tests {
     use serde_json::json;
     use tend_programs::{Capabilities, FakeProgram};
     use tend_repo::FakeRepo;
+    use tend_sdk::{SessionCall, TranscriptPage};
     use tend_terminal::FakeTerminal;
 
     use tend_wire::r#gen::types::{SessionsAbortInput, SessionsAnswerAskInput, SessionsAnswerAskInputSource, SessionsAnswerAskInputSourceKind};
@@ -2133,6 +2149,8 @@ mod tests {
                 machines,
                 here: parts.machine.clone(),
                 links: watch::channel(BTreeMap::new()).1,
+                desk: desk.clone(),
+                workflows: Arc::new(OnceLock::new()),
                 w,
             };
             Composed { _dir: dir, fake, parts, state, records, sessions, settings, desk, verbs }
@@ -2143,6 +2161,10 @@ mod tests {
         }
 
         async fn spawn(&self, name: &str) -> SessionId {
+            SessionId::parse(self.sessions.spawn(self.input(name)).await.unwrap().id).unwrap()
+        }
+
+        fn input(&self, name: &str) -> tend_wire::r#gen::types::SessionsSpawnInput {
             let conversation = tend_wire::r#gen::types::SessionsSpawnInputConversation {
                 prompt: None,
                 program: Some("claude-code".to_owned()),
@@ -2154,7 +2176,7 @@ mod tests {
                 account: None,
                 keep_alive: true,
             };
-            let input = tend_wire::r#gen::types::SessionsSpawnInput {
+            tend_wire::r#gen::types::SessionsSpawnInput {
                 station_id: "builder".to_owned(),
                 display_name: name.to_owned(),
                 subtitle: None,
@@ -2165,8 +2187,7 @@ mod tests {
                 link: None,
                 parent: None,
                 unlisted: None,
-            };
-            SessionId::parse(self.sessions.spawn(input).await.unwrap().id).unwrap()
+            }
         }
 
         fn ask(&self, id: &str, from: &SessionId) -> tend_sdk::Ask {
@@ -2591,7 +2612,7 @@ mod tests {
         let drawn = r2.verbs.act(&r2.caller(Hand::Session(s.clone())), draw("card")).await;
         let kept = r2.verbs.act(&r2.caller(Hand::Session(s.clone())), draw("nowhere")).await;
         let by_person = r2.verbs.act(&r2.caller(Hand::Person), draw("card")).await;
-        let given = give(&r2.desk, &s, &FilesGiveInput { path: made.display().to_string(), label: None }).await;
+        let given = give(&r2.desk, &s, &made).await;
         let held = holdings(&r2.records, &s);
         r2.sessions.delete(SessionsAbortInput { id: s.to_string() }).await.unwrap();
 
@@ -2740,6 +2761,65 @@ mod tests {
         assert!(matches!(refused_as(&by_other), Some(RefusalKind::Denied)), "another session removed the owner's monitor: {by_other:?}");
         assert!(matches!(removed, Answer::Done(_)), "the owner could not remove its monitor: {removed:?}");
         assert!(r2.verbs.monitors(&mine).is_empty(), "a removed monitor is still listed");
+    }
+
+    fn board_of(session: &SessionId) -> Verb {
+        Verb::Session(SessionCall::Board { session: session.into() })
+    }
+
+    fn page_of(session: &SessionId) -> Verb {
+        Verb::Session(SessionCall::Transcript { session: session.into(), page: TranscriptPage::Recent })
+    }
+
+    // traces: C5 keep "`Cx::session` is a session's alone"
+    #[tokio::test]
+    async fn a_session_reads_the_boards_and_conversations_of_those_in_its_garden_and_no_one_elses() {
+        let r2 = Composed::new().await;
+        let (mine, beside) = (r2.spawn("mine").await, r2.spawn("beside").await);
+        let far = SessionId::parse(r2.sessions.spawn_in(GardenId::from_static("billing"), r2.input("far")).await.unwrap().id).unwrap();
+        let me = r2.caller(Hand::Session(mine.clone()));
+
+        let board = r2.verbs.act(&me, board_of(&beside)).await;
+        let page = r2.verbs.act(&me, page_of(&beside)).await;
+        let own = r2.verbs.act(&me, page_of(&mine)).await;
+        let other_board = r2.verbs.act(&me, board_of(&far)).await;
+        let other_page = r2.verbs.act(&me, page_of(&far)).await;
+        let none = r2.verbs.act(&me, page_of(&SessionId::parse("ghost").unwrap())).await;
+
+        assert!(matches!(&board, Answer::Done(done) if done.fields().contains_key("board")), "a peer's board was not read: {board:?}");
+        assert!(matches!(&page, Answer::Done(done) if done.fields()["page"].get("items").is_some()), "a peer's conversation was not read: {page:?}");
+        assert!(matches!(own, Answer::Done(_)), "its own conversation was not read: {own:?}");
+        assert_eq!(refused_as(&other_board), Some(&RefusalKind::Denied), "another garden's board was read: {other_board:?}");
+        assert_eq!(refused_as(&other_page), Some(&RefusalKind::Denied), "another garden's conversation was read: {other_page:?}");
+        assert!(matches!(refused_as(&none), Some(RefusalKind::Unknown { .. })), "a session no one holds: {none:?}");
+    }
+
+    #[tokio::test]
+    async fn only_a_session_asks_for_itself() {
+        let r2 = Composed::new().await;
+        let beside = r2.spawn("beside").await;
+
+        for hand in [Hand::Tendy(tend_sdk::TendyId::parse("upkeep").unwrap()), Hand::Person, Hand::Tend] {
+            let answer = r2.verbs.act(&r2.caller(hand.clone()), board_of(&beside)).await;
+            assert_eq!(refused_as(&answer), Some(&RefusalKind::Denied), "{hand:?} asked as a session: {answer:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_session_gives_the_person_a_file_and_reveals_one_only_on_a_desk_it_holds() {
+        let r2 = Composed::new().await;
+        let mine = r2.spawn("mine").await;
+        let me = r2.caller(Hand::Session(mine.clone()));
+        r2.fake.world.files.write_atomic(std::path::Path::new("/made/sheet.csv"), "a,b".to_owned().into()).await.unwrap();
+
+        let given = r2.verbs.act(&me, Verb::Session(SessionCall::Give { path: "/made/sheet.csv".into() })).await;
+        let missing = r2.verbs.act(&me, Verb::Session(SessionCall::Give { path: "/made/none.csv".into() })).await;
+        let reveal = r2.verbs.act(&me, Verb::Session(SessionCall::Reveal { file: "src/app.rs".to_owned() })).await;
+
+        let Answer::Done(given) = given else { panic!("the file was not given: {given:?}") };
+        assert_eq!((given.fields()["name"].as_str(), given.fields()["bytes"].as_u64()), (Some("sheet.csv"), Some(3)));
+        assert_eq!(refused_as(&missing), Some(&RefusalKind::Invalid), "a missing file was given: {missing:?}");
+        assert_eq!(refused_as(&reveal), Some(&RefusalKind::Invalid), "this session works in no worktree, so it has no desk: {reveal:?}");
     }
 
     #[tokio::test]

@@ -24,6 +24,9 @@ use tokio::task::AbortHandle;
 
 type Table = Mutex<BTreeMap<MonitorId, Live>>;
 
+/// How many monitors one Tendy holds at once (`MONITORS_PER_OWNER` in `lib/worker-monitors.ts`).
+const PER_OWNER: usize = 5;
+
 /// Where the state document keeps the monitors, one part each.
 const FOLDER: &str = "monitors";
 
@@ -177,6 +180,9 @@ impl Monitors {
         let parts = &self.parts;
         if parts.sessions.get(owner).is_none() {
             return Err(parts.missing(owner));
+        }
+        if lock(&self.live).values().filter(|monitor| monitor.owner == *owner).count() >= PER_OWNER {
+            return Err(invalid(format!("you already hold {PER_OWNER} monitors; remove one before adding another")));
         }
         let Then::Wake { to, .. } = &m.then;
         if parts.sessions.find(&SessionRef::from(to)).is_none() {
