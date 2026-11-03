@@ -13,7 +13,7 @@ import type { PrReading, Row, Tone } from "./view"
 const SAID_BY_TIER: ReadonlySet<Plate> = new Set(["ready", "needsYou", "working"])
 export const plateFactOf = (row: Pick<Row, "plate">): string | null => (SAID_BY_TIER.has(row.plate) ? null : PLATE[row.plate].label.toLowerCase())
 
-export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode }; readonly backlog: string }
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switch: { readonly name: "fixing" | "reviewing"; readonly mode: Mode }; readonly lead: { readonly ref: string; readonly name: string }; readonly backlog: string }
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string" && Array.isArray((value as Row).why)
 
@@ -122,8 +122,8 @@ export const presentPullRequests: StationPresenter = ({ draw, now }) => {
     navigation: { label: "Pull requests", rows: prNavigationOf(draw) ?? [] },
     subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, now)].join(" · "),
     menu: [
-      ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: SWITCH_LABEL[action], action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
-      { id: REVIEWER_RULE_OPENS, label: "Set reviewer rule…", opens: REVIEWER_RULE_OPENS },
+      { id: drawn.switch.name, label: SWITCH_LABEL[drawn.switch.name], action: drawn.switch.name, control: { value: drawn.switch.mode, options: MODES, input: modeInput } },
+      ...(drawn.switch.name === "fixing" ? [{ id: REVIEWER_RULE_OPENS, label: "Set reviewer rule…", opens: REVIEWER_RULE_OPENS }] : []),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },
     ],
   }

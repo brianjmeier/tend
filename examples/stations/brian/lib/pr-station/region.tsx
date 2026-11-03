@@ -10,7 +10,6 @@ import { prFiltersFromKey, type PrFilters as FilterValue, type PrSearchRecord } 
 import { filterOfPrFilters, prsFilter } from "./pr-filter-adapter";
 import { usePageFilterStore } from "../filter-kit";
 import { LeadSlot } from "../lead-slot";
-import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import { prSearchRecords, readAgeWord } from "./presentation";
 import { PrDesk } from "./desk";
 import { ReviewerRuleLine, useReviewerRuleOpening } from "./reviewer-rule-view";
@@ -40,10 +39,10 @@ export const screenOf = (draw: PrsDraw, text: string) =>
 	pageOf(draw.rows.filter((row) => matchFilter(MATCHING, { ...EMPTY_FILTER, text }, recordOf(row))), draw.projects);
 
 const RAIL: Readonly<Record<"reviewing" | "fixing", string>> = { reviewing: "Auto-review", fixing: "Auto-fix" };
-function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
+function ModeRail({ draw, controls }: { readonly draw: PrsDraw; readonly controls: Controls }) {
+	const { name, mode: drawnMode } = draw.switch;
 	const key = `switch:${name}`;
 	const state = controls.state(key);
-	const drawnMode = draw.switches[name];
 	const [asked, setAsked] = useState<Mode | null>(null);
 	useEffect(() => {
 		if (asked === drawnMode || state.failure !== undefined) setAsked(null);
@@ -100,7 +99,7 @@ export default function PrsView(props: PrsProps) {
 	const { draw, stage } = props;
 	const store = usePageFilterStore(stage);
 	const override = props.filters === undefined ? null : filterOfPrFilters(props.filters);
-	const filter = usePageFilter(store, "fixers", { seed: EMPTY_STORED_FILTER, override });
+	const filter = usePageFilter(store, useStationView().id, { seed: EMPTY_STORED_FILTER, override });
 	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
 	const adapter = useMemo(() => prsFilter(records), [records]);
 	const current = filter.stored.current;
@@ -157,8 +156,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 				<RegionActions>
 					{filtering.controls}
 					<span data-modes="" className="inline-flex flex-wrap items-center gap-x-6 gap-y-1">
-						<ModeRail draw={draw} name="reviewing" controls={controls} />
-						<ModeRail draw={draw} name="fixing" controls={controls} />
+						<ModeRail draw={draw} controls={controls} />
 					</span>
 					<IconButton
 						name="refresh"
@@ -187,8 +185,8 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 			) : (
 				<div data-pr-grid="" className={cx("@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0", GRID)}>
 					<div className="col-span-full">
-						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label={LEAD_NAME} />
-						<ReviewerRuleLine rule={draw.reviewerRule ?? null} controls={controls} />
+						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={draw.lead.ref} label={draw.lead.name} />
+						{draw.switch.name === "fixing" ? <ReviewerRuleLine rule={draw.reviewerRule ?? null} controls={controls} /> : null}
 						{refresh.failure === undefined ? null : (
 							<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 								{refresh.failure}

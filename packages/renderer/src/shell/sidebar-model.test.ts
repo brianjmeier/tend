@@ -78,14 +78,14 @@ describe("a machine away reads once in the sidebar", () => {
     const sections = sidebarSections({
       ...sidebarInputs,
       stations: [
-        station("prs", "PRs", [], { frame: reconnecting }),
+        station("fixers", "PRs", [], { frame: reconnecting }),
         station("home", "Home", []),
         station("backlog", "Backlog", [], { frame: reconnecting }),
       ],
-      machinePins: new Map([pin("prs", "dev-brian"), pin("home", "local"), pin("backlog", "dev-brian")]),
+      machinePins: new Map([pin("fixers", "dev-brian"), pin("home", "local"), pin("backlog", "dev-brian")]),
     })
     expect(sections.map(section => [section.stationId, section.reach?.machine ?? null, section.frame?.kind ?? null])).toEqual([
-      ["prs", "dev-brian", null],
+      ["fixers", "dev-brian", null],
       ["home", null, null],
       ["backlog", null, null],
     ])
@@ -95,8 +95,8 @@ describe("a machine away reads once in the sidebar", () => {
   test("a station's own frame still stands on its own row", () => {
     const sections = sidebarSections({
       ...sidebarInputs,
-      stations: [station("prs", "PRs", [], { frame: { kind: "reload-failing", detail: "The build failed." } })],
-      machinePins: new Map([pin("prs", "dev-brian")]),
+      stations: [station("fixers", "PRs", [], { frame: { kind: "reload-failing", detail: "The build failed." } })],
+      machinePins: new Map([pin("fixers", "dev-brian")]),
     })
     expect(sections[0]!.frame?.kind).toBe("reload-failing")
     expect(sections[0]!.reach).toBeNull()
@@ -313,7 +313,7 @@ describe("sections", () => {
     expect(prRowsOf({ sections: [] })).toBeNull()
     expect(prRowsOf(null)).toBeNull()
     const [section] = sidebarSections({ ...sidebarInputs,
-      stations: [station("prs", "Pull requests", [session("lane-1", "fix lane")], { draw })],
+      stations: [station("fixers", "Pull requests", [session("lane-1", "fix lane")], { draw })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -326,7 +326,7 @@ describe("sections", () => {
       "#3268 select deep-linked comment card",
       "#3119 ADR-053",
     ])
-    expect(section?.rows[0]?.tab).toBe("d:prs/3075")
+    expect(section?.rows[0]?.tab).toBe("d:fixers/3075")
     expect(section?.icon).toBe("git")
   })
 
@@ -367,7 +367,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
 
   test("a station declaring actions without a primary has no +; one declaring none keeps the PR rule", () => {
     const [prs] = sidebarSections({ ...sidebarInputs,
-      stations: [station("prs", "Pull requests", [], { actions: [{ name: "refresh", title: "Refresh", takesInput: false }], draw: { yourCall: [], reviewing: [], fixing: [], yours: [] } })],
+      stations: [station("fixers", "Pull requests", [], { actions: [{ name: "refresh", title: "Refresh", takesInput: false }], draw: { yourCall: [], reviewing: [], fixing: [], yours: [] } })],
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
@@ -829,7 +829,7 @@ describe("the order the stations stand in", () => {
 
 describe("a station's rows hold that station's own work", () => {
   const prsStation = (sessions: readonly TendBoardSession[]) => ({
-    ...station("prs", "Pull requests", sessions),
+    ...station("fixers", "Pull requests", sessions),
     presentation: { navigation: { label: "Pull requests", rows: [
       { id: "project:p1", title: "Document Identity", target: { station: "backlog", desk: "project:p1" } },
       { id: "pr:1", title: "#3580", parent: "project:p1", target: { desk: "pr:1" } },
@@ -841,7 +841,7 @@ describe("a station's rows hold that station's own work", () => {
   const onProject = { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } }
 
   test("a folded station shows only the path down to the selected row", () => {
-    const [section] = sidebarSections({ ...sidebarInputs, stations: [prsStation([])], folded: new Set(["prs"]), activeTab: "d:prs/pr:2" })
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [prsStation([])], folded: new Set(["fixers"]), activeTab: "d:fixers/pr:2" })
     const path = (rows: readonly { name: string; children?: readonly unknown[] }[]): unknown =>
       rows.map((row) => [row.name, path((row.children ?? []) as never)])
     expect(path(section!.rows as never)).toEqual([["Document Identity", [["#3995", []]]]])

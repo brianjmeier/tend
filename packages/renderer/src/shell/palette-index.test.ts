@@ -37,7 +37,7 @@ const station = (
 const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
   stations: [
     station("workers", "Workers", [session("w1", "Extract Sprint Grooming Action Items"), session("w2", "Assess Deadline")]),
-    station("prs", "Pull requests", [], {
+    station("fixers", "Pull requests", [], {
       draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
     }),
     station("planner", "Planner", [], {
@@ -113,12 +113,12 @@ describe("⌘K's index", () => {
     expect(labels(paletteSections("3075", world()))).toEqual({ "Needs you": ["#3075 workspace document registry"] })
     expect(labels(paletteSections("notification", world()))).toEqual({ Plans: ["THE-4816 Notification architecture"] })
     expect(paletteSections("workers", world()).map((section) => section.label)).toEqual(["Stations", "Actions", "Sessions"])
-    expect(paletteSections("3075", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:prs/3075" })
+    expect(paletteSections("3075", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:fixers/3075" })
     expect(paletteSections("assess", world())[0]?.rows[0]?.run).toEqual({ kind: "open", tab: "d:workers/session:w2" })
   })
 
   test("a typed word ranks the sections by their best row (CK-01): the station whose title is the word comes first, then the verb that names it, ties in the authored order", () => {
-    const prs = station("prs", "Pull requests", [], {
+    const prs = station("fixers", "Pull requests", [], {
       draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
       actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
     })
@@ -194,7 +194,7 @@ describe("⌘K's index", () => {
     const stations = [
       station("day", "Day", [session("d1", "Assistant")], { presentation: { count: 3 } }),
       station("backlog", "Backlog", [], { presentation: { count: 1 } }),
-      station("prs", "PRs", [], { presentation: { count: 0 } }),
+      station("fixers", "PRs", [], { presentation: { count: 0 } }),
     ]
     const rows = paletteSections("", world({ stations })).find((section) => section.label === "Stations")!.rows
     expect(rows.map((row) => row.sub)).toEqual(["1 session · 3 need you", "0 sessions · 1 needs you", "0 sessions"])
@@ -232,7 +232,7 @@ describe("station actions off the declaration (ledger 177)", () => {
             { name: "stop-inside", title: "Stop everything inside", takesInput: true },
           ],
         }),
-        station("prs", "Pull requests", [], {
+        station("fixers", "Pull requests", [], {
           draw: { yourCall: [], reviewing: [], fixing: [], yours: [] },
           actions: [{ name: "refresh", title: "Refresh pull requests", takesInput: false }],
         }),
@@ -243,7 +243,7 @@ describe("station actions off the declaration (ledger 177)", () => {
     expect(byLabel["New worker…"]?.run).toEqual({ kind: "new-session", stationId: "workers" })
     expect(byLabel["New worker…"]?.icon).toBe("users")
     expect(byLabel["Stop everything inside"]?.run).toEqual({ kind: "action", stationId: "workers", action: "stop-inside", bare: false })
-    expect(byLabel["Refresh pull requests"]?.run).toEqual({ kind: "action", stationId: "prs", action: "refresh", bare: true })
+    expect(byLabel["Refresh pull requests"]?.run).toEqual({ kind: "action", stationId: "fixers", action: "refresh", bare: true })
     expect(addVerbOf({ id: "workers", title: "Workers", actions: [{ name: "delegate", title: "New worker…", primary: true, takesInput: true }] })).toBe("New worker…")
   })
 })

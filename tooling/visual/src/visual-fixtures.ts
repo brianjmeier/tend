@@ -672,7 +672,7 @@ const mailFrom = (name: string, revision: number, body: string, via: string | nu
   content: { kind: "words", body },
 })
 const SQUASH_BRIEF: Letter = {
-  from: { kind: "press", stationId: "prs", title: "Pull Requests", action: "Squash", by: { kind: "user" } },
+  from: { kind: "press", stationId: "fixers", title: "Pull Requests", action: "Squash", by: { kind: "user" } },
   mail: { via: null, tags: ["prs/brief"], revision: 3 },
   content: { kind: "words", body: "Squash #3902: rebase it onto origin/main, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease." },
 }
@@ -756,7 +756,7 @@ const saidChat: TendChatPort = {
         queue: [{ delivery: "queue", message: "push" }],
         program: solProgram,
       })
-      const stamped = { brief: spokenBy({ kind: "station", stationId: "prs", title: "Pull Requests" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), [ROLES_COMMENTS_TURN]: ROLES_COMMENTS, safety: SAFETY_MAIL }
+      const stamped = { brief: spokenBy({ kind: "station", stationId: "fixers", title: "Pull Requests" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), [ROLES_COMMENTS_TURN]: ROLES_COMMENTS, safety: SAFETY_MAIL }
       handlers.onLine({
         kind: "snapshot",
         state: {
@@ -765,7 +765,7 @@ const saidChat: TendChatPort = {
             const said = stamped[textOfFixture(row.item) as keyof typeof stamped]
             return said === undefined ? row : { ...row, said }
           }),
-          queue: [{ delivery: "queue", message: "push", said: spokenBy({ kind: "station", stationId: "prs", title: "Pull Requests" }, "Push it.") }],
+          queue: [{ delivery: "queue", message: "push", said: spokenBy({ kind: "station", stationId: "fixers", title: "Pull Requests" }, "Push it.") }],
         },
       })
     })
@@ -774,7 +774,7 @@ const saidChat: TendChatPort = {
   ...chatVerbs,
 }
 const saidChatStations: readonly TendBoardStation[] = [
-  station("prs", "Pull Requests", [
+  station("fixers", "Pull Requests", [
     { ...session("sess-fixer", "Fix #3075 Let admins change member roles"), conversation: conversationGlance("running") },
   ]),
 ]
@@ -1268,8 +1268,8 @@ const s2Stations: readonly TendBoardStation[] = [
   ...fixtureView("workers"),
   },
   {
-    ...station("prs", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
-    ...fixtureView("prs"),
+    ...station("fixers", "Pull requests", [s2Session("lane-3268", "fix lane · round 3", "running", since(22))]),
+    ...fixtureView("fixers"),
     draw: s2PrsDraw,
   },
   { ...station("planner", "Planner", []), ...fixtureView("planner") },
@@ -1714,7 +1714,7 @@ const lostAttachment: TendAttachmentPort = {
 
 const s2Pins: readonly TendBoardMachinePin[] = [
   { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "prs", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "fixers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
   { stationId: "planner", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
   { stationId: "shells", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
   { stationId: "toolwrights", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
@@ -1794,7 +1794,7 @@ const s2DeskBoard = {
   ...s2PrsBoard,
   yours: s2PrsBoard.yours.map((row) => (row.pr === 3075 ? { ...row, ...s2DeskRow3075 } : row)),
 }
-const s2DeskStations: readonly TendBoardStation[] = s2Stations.map((entry) => (entry.id === "prs" ? { ...entry, draw: s2DeskBoard } : entry))
+const s2DeskStations: readonly TendBoardStation[] = s2Stations.map((entry) => (entry.id === "fixers" ? { ...entry, draw: s2DeskBoard } : entry))
 
 
 
@@ -1908,10 +1908,10 @@ const PROJECT_DESK_READ: DeskRead = {
   peers: [
     { ...PEER_BUILD, displayName: "Stream the board over the socket", refs: onTendTicket("THE-4312"), station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "running", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
     { ...PEER_RENAME, displayName: "Rename the relay", refs: onTendTicket("THE-4320"), station: { id: "workers", name: "Workers" }, archived: false, glance: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
-    { ...PEER_REVIEW, displayName: "#212 · Ship the ticket desk", refs: [...onTendTicket("THE-4290"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, glance: { status: "waiting", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
+    { ...PEER_REVIEW, displayName: "#212 · Ship the ticket desk", refs: [...onTendTicket("THE-4290"), { kind: "pr", id: "#212" }], station: { id: "fixers", name: "Pull Requests" }, archived: false, glance: { status: "waiting", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
     { id: "lead-tend", callsign: "still-heron", displayName: "Lead · Tend", refs: [TEND_REF, { ...TEND_REF, kind: "project-lead" }], station: { id: "backlog", name: "Backlog" }, archived: false, glance: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } },
   ],
-  prs: { kind: "published", published: { station: "prs", readAt: mailAt(2), prs: [
+  prs: { kind: "published", published: { station: "fixers", readAt: mailAt(2), prs: [
     { number: 212, title: "Ship the ticket desk", url: "https://github.com/acme/tend/pull/212", ticket: "THE-4290", project: TEND_PROJECT.id, state: "needs", word: "Needs you" },
     { number: 218, title: "Draft the deadline digest email", url: "https://github.com/acme/tend/pull/218", ticket: "THE-4346", project: TEND_PROJECT.id, state: "resting", word: "Your drafts" },
     { number: 224, title: "Drop the polling fallback", url: "https://github.com/acme/tend/pull/224", ticket: "THE-4263", project: TEND_PROJECT.id, state: "needs", word: "Needs you" },
@@ -2100,7 +2100,8 @@ const prsLanesDraw: PrsDrawLike = {
     5203: listRead(),
     5150: listRead(),
   },
-  switches: { fixing: "on", reviewing: "on" },
+  switch: { name: "fixing", mode: "on" },
+  lead: { ref: "fixers-lead", name: "Fixers lead" },
   repository: "example-org/monorepo",
   readAge: 2 * 60_000,
   restingUntil: null,
@@ -2174,7 +2175,7 @@ const heldReviewBoard: BoardRecord = {
 }
 const heldReviewer = s2Session("review-5188", "review lane · #5188", "idle", since(26 * 60))
 const prsLanesStations: readonly TendBoardStation[] = s2Stations.map((held) =>
-  held.id === "prs"
+  held.id === "fixers"
     ? {
         ...held,
         sessions: [
@@ -2647,9 +2648,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   pantry: ready(pantryStations, "light", s2Pins),
   "pantry-dark": ready(pantryStations, "dark", s2Pins),
   "prs-lanes": ready(prsLanesStations, "light", s2Pins),
-  "prs-verify": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsVerifyDraw } : held)), "light", s2Pins),
-  "prs-ready": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
-  "prs-ready-dark": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
+  "prs-verify": ready(prsLanesStations.map((held) => (held.id === "fixers" ? { ...held, draw: prsVerifyDraw } : held)), "light", s2Pins),
+  "prs-ready": ready(prsLanesStations.map((held) => (held.id === "fixers" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
+  "prs-ready-dark": ready(prsLanesStations.map((held) => (held.id === "fixers" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
   "prs-lanes-dark": ready(prsLanesStations, "dark", s2Pins),
 }
 

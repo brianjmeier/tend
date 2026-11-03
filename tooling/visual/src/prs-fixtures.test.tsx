@@ -16,7 +16,7 @@ test("design-adoption mounts its Workers sample and then draws Pull Requests row
 })
 
 test("the shell's Pull requests station (layout=m3prs) carries a draw the current view lists as rows", () => {
-  const station = getVisualState("shell").snapshot!.stations.find((entry) => entry.id === "prs")!
+  const station = getVisualState("shell").snapshot!.stations.find((entry) => entry.id === "fixers")!
   const runtime = { station, titleId: "prs-title", now: 0 } as unknown as TendViewRuntime
   const view = render(
     <TendViewProvider runtime={runtime}>

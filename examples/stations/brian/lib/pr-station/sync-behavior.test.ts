@@ -212,7 +212,7 @@ test("a prs.json an older Tend wrote, without a rules ledger, leaves the board u
     expect(draws.at(-1)).toMatchObject({ unreadable: sentence, rows: [] })
     await rename(settings.statePath, `${settings.statePath}.pre-rules`)
     await station.actions!.fixing!.run(tend, { mode: "off" } as never, ctx)
-    expect(draws.at(-1)).toMatchObject({ unreadable: null, switches: { fixing: "off", reviewing: "off" } })
+    expect(draws.at(-1)).toMatchObject({ unreadable: null, switch: { name: "fixing", mode: "off" } })
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
@@ -325,7 +325,7 @@ test("the explain action takes only a PR and returns current work and opening mo
     expect(await Bun.file(settings.statePath).text()).toBe(before)
     expect(commands).toHaveLength(calls)
     expect(kit.props()).toEqual([])
-    expect(draws.at(-1)!.switches).toEqual({ fixing: "off", reviewing: "off" })
+    expect(draws.at(-1)!.switch).toEqual({ name: "fixing", mode: "off" })
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

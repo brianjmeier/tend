@@ -71,14 +71,14 @@ const world = (): TendClientState => ({
     revision: 1,
     stations: [
       boardStation("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline"), session("w3", "Old one", false)]),
-      boardStation("prs", "Pull requests", [], {
+      boardStation("fixers", "Pull requests", [], {
         draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] },
       }),
       boardStation("planner", "Planner"),
     ],
     machinePins: [
       { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
-      { stationId: "prs", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
+      { stationId: "fixers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
     ],
   },
 })
@@ -429,7 +429,7 @@ describe("the sidebar and the panes", () => {
 
 
   test("a session on a subject wears its chip; pressing it opens that subject's desk in another station, beside on ⌘", () => {
-    const onPr = { kind: "pr", id: "#3075", url: "https://github.com/o/r/pull/3075", target: { station: "prs", desk: "3075" } }
+    const onPr = { kind: "pr", id: "#3075", url: "https://github.com/o/r/pull/3075", target: { station: "fixers", desk: "3075" } }
     const builder = { ...session("w1", "Extract Sprint"), refs: [onPr] }
     const state: TendClientState = {
       ...world(),
@@ -437,7 +437,7 @@ describe("the sidebar and the panes", () => {
         revision: 1,
         stations: [
           boardStation("workers", "Workers", [builder, session("w2", "Assess Deadline")]),
-          boardStation("prs", "Pull requests", [], { icon: "git", draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] } }),
+          boardStation("fixers", "Pull requests", [], { icon: "git", draw: { yourCall: [{ pr: 3075, title: "workspace document registry" }], reviewing: [], fixing: [], yours: [] } }),
         ],
         machinePins: [],
       },
@@ -452,16 +452,16 @@ describe("the sidebar and the panes", () => {
     expect(chip.querySelector("svg")?.classList.contains("lucide-git-fork")).toBe(true)
 
     fireEvent.click(chip, { metaKey: true })
-    expect(tabIds(view)).toEqual(["d:workers/session:w1", "d:prs/3075"])
+    expect(tabIds(view)).toEqual(["d:workers/session:w1", "d:fixers/3075"])
     expect(panes(view)).toBe(2)
   })
 
   test("refs opening the same desk of the same station wear one chip, the first; refs opening other places keep theirs", () => {
-    const desk = { station: "prs", desk: "3075" }
-    const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "pr", id: "#3075", target: desk }, { kind: "role", id: "#3075", target: desk }, { kind: "pr", id: "#3076", target: { station: "prs", desk: "3076" } }, { kind: "run", id: "wf-7" }, { kind: "run", id: "wf-8" }] }
+    const desk = { station: "fixers", desk: "3075" }
+    const builder = { ...session("w1", "Extract Sprint"), refs: [{ kind: "pr", id: "#3075", target: desk }, { kind: "role", id: "#3075", target: desk }, { kind: "pr", id: "#3076", target: { station: "fixers", desk: "3076" } }, { kind: "run", id: "wf-7" }, { kind: "run", id: "wf-8" }] }
     const state: TendClientState = {
       ...world(),
-      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder]), boardStation("prs", "Pull requests", [], { icon: "git" })], machinePins: [] },
+      snapshot: { revision: 1, stations: [boardStation("workers", "Workers", [builder]), boardStation("fixers", "Pull requests", [], { icon: "git" })], machinePins: [] },
     }
     leftAs({ active: "d:workers/session:w1", tree: { kind: "tile", tabs: ["d:workers/session:w1"], active: "d:workers/session:w1" } })
     const view = render(<TendApp client={createFakeTendClient(state)} />)
@@ -492,13 +492,13 @@ describe("the sidebar and the panes", () => {
   })
 
   test("a Pull requests row opens a desk tab; the section has no +", () => {
-    leftAs({ active: "prs", tree: { kind: "tile", tabs: ["prs"], active: "prs" } })
+    leftAs({ active: "fixers", tree: { kind: "tile", tabs: ["fixers"], active: "fixers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
 
     expect(view.queryByRole("button", { name: "Add to Pull requests" })).toBeNull()
     expect(view.getByRole("button", { name: "Add to Workers" })).toBeDefined()
     fireEvent.click(rowOf(view, "#3075 workspace document registry"))
-    expect(tabIds(view)).toEqual(["prs", "d:prs/3075"])
+    expect(tabIds(view)).toEqual(["fixers", "d:fixers/3075"])
     expect(view.getByRole("tab", { name: /#3075/ })).toBeDefined()
   })
 
@@ -805,7 +805,7 @@ describe("the sidebar and the panes", () => {
         direction: "row",
         children: [
           { node: { kind: "tile", tabs: ["workers"], active: "workers" }, ratio: 1 },
-          { node: { kind: "tile", tabs: ["prs"], active: "prs" }, ratio: 1 },
+          { node: { kind: "tile", tabs: ["fixers"], active: "fixers" }, ratio: 1 },
         ],
       },
     })
@@ -817,7 +817,7 @@ describe("the sidebar and the panes", () => {
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "assess" } })
     fireEvent.keyDown(field, { key: "Enter", metaKey: true })
-    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "prs", "d:workers/session:w2"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "fixers", "d:workers/session:w2"]))
     expect(panes(view)).toBe(2)
     expect(view.queryByText("Too narrow to open beside")).toBeNull()
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w2")
@@ -912,14 +912,14 @@ describe("the sidebar and the panes", () => {
   })
 
   test("a desk tab wears the PR's state dot", () => {
-    leftAs({ active: "d:prs/3075", tree: { kind: "tile", tabs: ["d:prs/3075"], active: "d:prs/3075" } })
+    leftAs({ active: "d:fixers/3075", tree: { kind: "tile", tabs: ["d:fixers/3075"], active: "d:fixers/3075" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     const tab = view.getByRole("tab", { name: /#3075/ })
     expect(tab.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs")
   })
 
   test("Home restores the layout saved by ⌘K 'Save layout as Home'; with none saved, one empty pane (ledger 25 c / 51 b)", async () => {
-    const saved = { kind: "tile" as const, tabs: ["workers", "prs"], active: "workers" }
+    const saved = { kind: "tile" as const, tabs: ["workers", "fixers"], active: "workers" }
     leftAs({ active: "workers", tree: saved })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     const homeLayout = () => {
@@ -1419,7 +1419,7 @@ describe("the resting stage", () => {
     await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menuitem"))
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
     fireEvent.click(document.activeElement!)
-    expect(tabIds(view)).toEqual(["prs"])
+    expect(tabIds(view)).toEqual(["fixers"])
     expect(view.queryByRole("menu")).toBeNull()
   })
 
@@ -1432,13 +1432,13 @@ describe("the resting stage", () => {
   })
 
   test("Home layout restores the saved panes; the one mono line is the ⌘K hint", () => {
-    const saved = { kind: "tile" as const, tabs: ["workers", "prs"], active: "workers" }
+    const saved = { kind: "tile" as const, tabs: ["workers", "fixers"], active: "workers" }
     leftAs({ active: null, home: saved })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     expect(hint(view)).toBe("⌘K jumps anywhere")
     fireEvent.click(view.getByRole("button", { name: "Home layout" }))
     expect(readBoardPreferences().workspace?.tree).toEqual(saved)
-    expect(tabIds(view)).toEqual(["workers", "prs"])
+    expect(tabIds(view)).toEqual(["workers", "fixers"])
   })
 
   test("Home layout with nothing saved is one empty pane (ledger 25 c / 51 b), said on the stage first", () => {
@@ -1469,10 +1469,10 @@ describe("the resting stage", () => {
   })
 
   test("a failing station's page wears the press another station lends it; the press runs that station's action with the failing station and its machine, and opens the session it answers", async () => {
-    const failed = boardStation("prs", "Pull requests", [], { frame: { kind: "loop-failing", detail: "Its loop threw." } })
+    const failed = boardStation("fixers", "Pull requests", [], { frame: { kind: "loop-failing", detail: "Its loop threw." } })
     const upkeep = boardStation("upkeep", "Upkeep", [], { icon: "wrench", actions: [{ name: "fix", title: "Fix in Upkeep", takesInput: true, offers: "station-failure" }] })
     const dispatched: [string, string, object][] = []
-    const state = withStations([failed, upkeep], [{ stationId: "prs", machineId: "brian@dev-brian", isThisMachine: false, pinned: "brian@dev-brian", declared: "brian@dev-brian" }])
+    const state = withStations([failed, upkeep], [{ stationId: "fixers", machineId: "brian@dev-brian", isThisMachine: false, pinned: "brian@dev-brian", declared: "brian@dev-brian" }])
     const client = createFakeTendClient(state, {
       dispatchAction: async (stationId, action, input) => {
         dispatched.push([stationId, action, input])
@@ -1483,7 +1483,7 @@ describe("the resting stage", () => {
     fireEvent.click(view.getByRole("button", { name: "Open a station" }))
     fireEvent.click(view.getByRole("menuitem", { name: /Pull requests/ }))
     fireEvent.click(await view.findByRole("button", { name: "Fix in Upkeep" }))
-    await waitFor(() => expect(dispatched).toEqual([["upkeep", "fix", { stationId: "prs", machine: "brian@dev-brian" }]]))
+    await waitFor(() => expect(dispatched).toEqual([["upkeep", "fix", { stationId: "fixers", machine: "brian@dev-brian" }]]))
     act(() => client.publish({
       ...client.getState(),
       snapshot: { ...state.snapshot!, revision: 2, stations: [failed, { ...upkeep, sessions: [session("w-fix-prs", "F-1 · fix · Pull requests")] }] },
@@ -1761,7 +1761,7 @@ describe("a view opens a session with words waiting in its composer", () => {
     const view = render(<TendApp client={client} />)
     fireEvent.click(await view.findByRole("button", { name: "Start and open" }))
     const publish = (revision: number) => act(async () => { client.publish({ ...client.getState(), snapshot: {
-      ...state.snapshot!, revision, stations: [workers, boardStation("prs", "Pull requests", [session("spawned", "New review")]), ...state.snapshot!.stations.slice(2)],
+      ...state.snapshot!, revision, stations: [workers, boardStation("fixers", "Pull requests", [session("spawned", "New review")]), ...state.snapshot!.stations.slice(2)],
     } }); })
     if (snapshotFirst) await publish(2)
     await act(async () => result.resolve({ sessionId: "spawned" }))
@@ -1770,14 +1770,14 @@ describe("a view opens a session with words waiting in its composer", () => {
       expect(drafts).toEqual([])
       await publish(2)
     }
-    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:prs/session:spawned"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:fixers/session:spawned"]))
     expect(panes(view)).toBe(how === "beside" ? 2 : 1)
-    expect(readBoardPreferences().workspace?.active).toBe("d:prs/session:spawned")
+    expect(readBoardPreferences().workspace?.active).toBe("d:fixers/session:spawned")
     expect(drafts).toEqual([["spawned", "Review these words"]])
     expect(prompts).toEqual([])
     await publish(3)
     await twoFrames()
-    expect(tabIds(view)).toEqual(["workers", "d:prs/session:spawned"])
+    expect(tabIds(view)).toEqual(["workers", "d:fixers/session:spawned"])
     expect(panes(view)).toBe(how === "beside" ? 2 : 1)
     expect(drafts).toHaveLength(1)
   })
@@ -1797,10 +1797,10 @@ describe("a view opens a session with words waiting in its composer", () => {
     fireEvent.click(await view.findByRole("button", { name: "Wait then open" }))
     act(() => client.publish({ ...client.getState(), snapshot: { ...state.snapshot!, revision: 2, stations: [
       { ...workers, sessions: workers.sessions.filter(value => value.id !== "w1") },
-      boardStation("prs", "Pull requests", [session("w1", "Moved review")]), ...state.snapshot!.stations.slice(2),
+      boardStation("fixers", "Pull requests", [session("w1", "Moved review")]), ...state.snapshot!.stations.slice(2),
     ] } }))
     await act(async () => result.resolve({}))
-    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:prs/session:w1"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:fixers/session:w1"]))
   })
 
   test("a retired session in an original stage receives no draft and no navigation", async () => {
@@ -1844,7 +1844,7 @@ describe("a view opens a session with words waiting in its composer", () => {
     const view = render(<TendApp client={client} />)
     fireEvent.click(await view.findByRole("button", { name: "Open unknown" }))
     const publish = (id: string, revision: number) => act(async () => { client.publish({ ...client.getState(), snapshot: {
-      ...state.snapshot!, revision, stations: [workers, boardStation("prs", "Pull requests", [session(id, "Other result")]), ...state.snapshot!.stations.slice(2)],
+      ...state.snapshot!, revision, stations: [workers, boardStation("fixers", "Pull requests", [session(id, "Other result")]), ...state.snapshot!.stations.slice(2)],
     } }); })
     await publish("unrelated", 2)
     expect(tabIds(view)).toEqual(["workers"])
@@ -2067,13 +2067,13 @@ describe("a station's notice reaches the person from another screen", () => {
 
 describe("a session that moves to another station", () => {
   test("keeps its open tab: the tab follows it to its new station's desk and stays in view", async () => {
-    leftAs({ active: "d:prs/session:p1", tree: { kind: "tile", tabs: ["workers", "d:prs/session:p1"], active: "d:prs/session:p1" } })
+    leftAs({ active: "d:fixers/session:p1", tree: { kind: "tile", tabs: ["workers", "d:fixers/session:p1"], active: "d:fixers/session:p1" } })
     const state = world()
     const stations = state.snapshot!.stations
-    const before = stations.map((station) => (station.id === "prs" ? { ...station, sessions: [session("p1", "Fix #3075")] } : station))
+    const before = stations.map((station) => (station.id === "fixers" ? { ...station, sessions: [session("p1", "Fix #3075")] } : station))
     const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: before } })
     const view = render(<TendApp client={client} />)
-    expect(tabIds(view)).toEqual(["workers", "d:prs/session:p1"])
+    expect(tabIds(view)).toEqual(["workers", "d:fixers/session:p1"])
 
     const after = stations.map((station) => (station.id === "workers" ? { ...station, sessions: [...station.sessions, session("p1", "Fix #3075")] } : station))
     act(() => client.publish({ ...state, snapshot: { ...state.snapshot!, revision: 2, stations: after } }))

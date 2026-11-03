@@ -242,7 +242,8 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			rows,
 			projects: standing.projectsOf(rows),
 			readings: monitor.readingsOf(standing.listed()),
-			switches: state.switches,
+			switch: { name: side.switchName, mode: state.switches[side.switchName] },
+			lead: { ref: side.lead.ref, name: side.lead.name },
 			repository,
 			readAge: standing.readAt() === 0 ? null : now() - standing.readAt(),
 			restingUntil: standing.restingUntil(),
@@ -268,7 +269,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		await publishPrs(prsFile, published);
 		publishedText = text;
 	};
-	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null, leaseSessions: [] });
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switch: { name: side.switchName, mode: "off" }, lead: { ref: side.lead.ref, name: side.lead.name }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null, leaseSessions: [] });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;

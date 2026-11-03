@@ -201,7 +201,7 @@ describe("the states themselves", () => {
     const stations = state.snapshot?.stations ?? []
     const workers = stations.find((entry) => entry.id === "workers")
 
-    expect(stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
+    expect(stations.map((entry) => entry.id)).toEqual(["workers", "fixers", "planner", "shells", "toolwrights"])
     expect(state.snapshot?.machinePins?.find((pin) => pin.stationId === "workers")).toEqual({ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })
     expect(workers?.view?.href).toBe("/fixture-views/brian-workers.js")
     for (const name of ["desk-workers", "desk-workers-remembered", "desk-workers-dropped", "workers-mixed"]) {
@@ -220,7 +220,7 @@ describe("the states themselves", () => {
   test("prs-desk lays the redesign's facts over Brian's #3075 — the Next and its then clause, a tone on every mark, the visible Fix and the kept report — and the board's other rows carry their plate, Next, tones and press (build brief 17)", () => {
     const state = getVisualState("prs-desk")
     type Row = { pr: number; plate?: string; laterGroup?: string | null; next?: string | null; nextThen?: string[]; landing?: { kind: string }; glance: { word: string; verb?: { label: string } | null; verbVisible?: boolean }; steps: { id: string; state: string; tone?: string; facts: { text: string; tone?: string }[]; hand: string | null }[]; fixReport?: { verdict: string; fold: string; questions: string[]; verified: boolean; sha: string } | null; size?: unknown }
-    const board = state.snapshot?.stations.find((entry) => entry.id === "prs")?.draw as { yours: Row[]; fixing: Row[]; market: Row[]; draftPrs: Row[] }
+    const board = state.snapshot?.stations.find((entry) => entry.id === "fixers")?.draw as { yours: Row[]; fixing: Row[]; market: Row[]; draftPrs: Row[] }
     const desk = board.yours.find((row) => row.pr === 3075)!
     expect(desk.plate).toBe("needsYou")
     expect(desk.next).toBe("rebase onto main — conflict")
@@ -247,13 +247,13 @@ describe("the states themselves", () => {
     expect(lane.steps.find((step) => step.id === "rebase")?.hand).toBe("rebasing onto main, one conflict left in registry.sql")
     expect(board.market.find((row) => row.pr === 3303)?.glance.word).toBe("CI + CodeRabbit at head")
     expect(board.draftPrs.map((row) => [row.pr, row.plate, row.laterGroup])).toEqual([[3312, "later", "drafts"], [3311, "later", "drafts"], [3310, "later", "drafts"]])
-    expect(state.snapshot?.stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
+    expect(state.snapshot?.stations.map((entry) => entry.id)).toEqual(["workers", "fixers", "planner", "shells", "toolwrights"])
     expect(getVisualClientOptions("prs-desk")?.fetchViewBundle).toBeDefined()
   })
 
   test("prs-desk-3473 is the market PR's desk (ruling 22): asked, a read-only ledger, the size as if read", () => {
     const state = getVisualState("prs-desk-3473")
-    const board = state.snapshot?.stations.find((entry) => entry.id === "prs")?.draw as { market: { pr: number; plate: string; group: string; size?: { files: number; additions: number; deletions: number; commits: number } | null; steps: { id: string; tone?: string }[]; glance: { verbVisible?: boolean } }[] }
+    const board = state.snapshot?.stations.find((entry) => entry.id === "fixers")?.draw as { market: { pr: number; plate: string; group: string; size?: { files: number; additions: number; deletions: number; commits: number } | null; steps: { id: string; tone?: string }[]; glance: { verbVisible?: boolean } }[] }
     const desk = board.market.find((row) => row.pr === 3473)!
     expect(desk).toMatchObject({ plate: "needsYou", group: "asked", size: { files: 14, additions: 412, deletions: 88, commits: 3 }, glance: { verbVisible: true } })
     expect(desk.steps.map((step) => step.tone)).toEqual(["ok", "warn", "none", "none"])

@@ -225,7 +225,7 @@ describe("the Pull requests page", () => {
 		expect(nodesOf(screenOf(draw, "volunteers"), "idle").map((node) => node.row.number)).toEqual([3303]);
 	});
 
-	test("the two modes are header switches beside Filters, Auto-review and Auto-fix, each flipping its action; no off · on radios, no strip, no Filters bar under the header", async () => {
+	test("the station's mode is a header switch beside Filters, flipping its action; no off · on radios, no strip, no Filters bar under the header", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const slot = document.createElement("span");
 		document.body.appendChild(slot);
@@ -238,20 +238,17 @@ describe("the Pull requests page", () => {
 		expect(pills.getByRole("button", { name: "Filters" })).toBeDefined();
 		expect(pills.queryByRole("radiogroup")).toBeNull();
 		expect(pills.queryByRole("radio")).toBeNull();
-		const reviewing = pills.getByRole("switch", { name: "Auto-review" });
 		const fixing = pills.getByRole("switch", { name: "Auto-fix" });
-		expect(reviewing.getAttribute("aria-checked")).toBe("false");
 		expect(fixing.getAttribute("aria-checked")).toBe("false");
 		expect(slot.querySelector(".uppercase")).toBeNull();
 		const modes = slot.querySelector("[data-modes]") as HTMLElement;
-		expect(modes.contains(reviewing) && modes.contains(fixing)).toBe(true);
+		expect(modes.contains(fixing)).toBe(true);
 		expect(modes.className.split(" ")).toEqual(expect.arrayContaining(["flex-wrap", "gap-x-6"]));
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");
 		fireEvent.click(fixing);
-		fireEvent.click(reviewing);
-		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "on" } }, { action: "reviewing", input: { mode: "on" } }]));
+		await waitFor(() => expect(calls).toEqual([{ action: "fixing", input: { mode: "on" } }]));
 		slot.remove();
 	});
 

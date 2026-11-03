@@ -9,6 +9,7 @@ import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type L
 import { droppedWords } from "./auto-merge-drops"
 import { blockedWords, type ScopeVerb } from "./workflow-scope"
 import { isFollowupOfFollowup, PURPOSE, refusedFilingsOf, type Refused } from "./filings"
+import type { Mode, SwitchName } from "./memory"
 import { cardRefusalOf, currentSession, workersOf, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "../landing-judgment"
 import { stationName, type Holder } from "../pr-leases"
@@ -585,7 +586,8 @@ export type PrsDraw = {
   rows: Row[]
   projects: Project[]
   readings: Readonly<Record<number, PrReading>>
-  switches: Switches
+  switch: { readonly name: SwitchName; readonly mode: Mode }
+  lead: { readonly ref: string; readonly name: string }
   repository: string
   readAge: number | null
   restingUntil: number | null
