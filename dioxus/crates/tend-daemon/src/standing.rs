@@ -12,7 +12,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_diagnostics::{LogGroup, LogKind};
 use tend_models::Account;
-use tend_models::{Catalog, Catalogs, Crossing, Fence, Ladder, LadderName, LadderRules, Models};
+use tend_models::{Catalog, Catalogs, Crossing, Fence, Ladder, LadderName, LadderRules, Models, OnRefusal};
 use tend_programs::{Credential, ProgramName, Route};
 use tend_registry::Registry;
 use tend_sdk::{Answer, ScarfBook, SettingDecl, SettingId, Toolset, ToolsetId};
@@ -141,6 +141,39 @@ pub(crate) fn agents_ladder(settings: &Settings, garden: &GardenId, serves: BTre
     Ok(Ladder { name: AGENTS_LADDER, rungs, rules: LadderRules { return_on_reset: false }, on_refusal: None, serves: serves.into_iter().collect() })
 }
 
+/// One of `LADDERS`: its name, the scarves it serves and its routes.
+#[derive(serde::Deserialize)]
+struct NamedLadder {
+    name: LadderName,
+    serves: Vec<ScarfId>,
+    rungs: Vec<Route>,
+    #[serde(default, rename = "onRefusal")]
+    on_refusal: Option<OnRefusal>,
+}
+
+/// Hands D6 Home's ladders as written now: the agents' ladder takes every agent scarf, then each
+/// named ladder takes the scarves it serves from it, and a ladder no longer named goes.
+pub(crate) fn write_ladders(models: &Models, settings: &Settings, garden: &GardenId, agents: BTreeSet<ScarfId>) -> Result<(), Refusal> {
+    let named = settings.read::<Vec<NamedLadder>>(garden, &SettingId::from_static(crate::LADDERS))?;
+    let keep = |ladder: Ladder| match models.write_ladder(ladder) {
+        Answer::Refused(refusal) => Err(refusal),
+        Answer::Done(_) | Answer::Queued(_) => Ok(()),
+    };
+    let names: Vec<LadderName> = std::iter::once(AGENTS_LADDER).chain(named.iter().map(|ladder| ladder.name.clone())).collect();
+    keep(agents_ladder(settings, garden, agents)?)?;
+    for ladder in named {
+        keep(Ladder {
+            name: ladder.name,
+            rungs: ladder.rungs,
+            rules: LadderRules { return_on_reset: false },
+            on_refusal: ladder.on_refusal,
+            serves: ladder.serves,
+        })?;
+    }
+    models.keep_only_ladders(&names);
+    Ok(())
+}
+
 /// Every fence Home's settings hold now, a fence no one chose left out.
 fn fences(settings: &Settings, garden: &GardenId) -> Result<BTreeMap<ScarfId, Fence>, Refusal> {
     let mut fences = BTreeMap::new();
@@ -159,10 +192,7 @@ fn fences(settings: &Settings, garden: &GardenId) -> Result<BTreeMap<ScarfId, Fe
 pub(crate) fn reread(models: &Models, settings: &Settings, garden: &GardenId, book: &Registry) -> Result<(), Refusal> {
     models.write_fences(fences(settings, garden)?);
     let agents = book.scarves().into_iter().filter_map(|id| book.scarf(id)).filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect();
-    match models.write_ladder(agents_ladder(settings, garden, agents)?) {
-        Answer::Refused(refusal) => Err(refusal),
-        Answer::Done(_) | Answer::Queued(_) => Ok(()),
-    }
+    write_ladders(models, settings, garden, agents)
 }
 
 /// Home's health: this build, each link, and D7's groups, a cut-off a warning.
@@ -245,5 +275,33 @@ mod tests {
         let shown = models(&bed.models, &crate::reads::settings(&bed.settings, &bed.home)).await;
         let fence = shown.fences.iter().find(|fence| fence.scarf.as_str() == "builder").unwrap();
         assert_eq!(fence.crossings, [refused.why], "the crossing shows beside the fence it crosses, in D6's words");
+    }
+
+    #[tokio::test]
+    async fn a_ladder_for_a_set_of_scarves_takes_them_from_the_agents_ladder_and_gives_them_back_when_it_goes() {
+        let bed = bed().await;
+        write(&bed, crate::AGENTS, json!([{ "program": "claude-code", "credential": "own" }])).await;
+        write(
+            &bed,
+            crate::LADDERS,
+            json!([{ "name": "builders", "serves": ["builder"], "rungs": [{ "program": "pi", "credential": "own", "model": "deepseek/flash" }] }]),
+        )
+        .await;
+
+        reread(&bed.models, &bed.settings, &bed.home, &bed.book).unwrap();
+
+        let shown = models(&bed.models, &crate::reads::settings(&bed.settings, &bed.home)).await;
+        let builders = shown.ladders.iter().find(|ladder| ladder.name == "builders").unwrap();
+        let agents = shown.ladders.iter().find(|ladder| ladder.name == "agents").unwrap();
+        assert_eq!(builders.serves, [scarf_builder::scarf().id]);
+        assert!(agents.serves.is_empty(), "a scarf is served by one ladder at most");
+        assert_eq!(builders.rungs, ["pi · own sign-in · deepseek/flash"]);
+
+        write(&bed, crate::LADDERS, json!([])).await;
+        reread(&bed.models, &bed.settings, &bed.home, &bed.book).unwrap();
+
+        let shown = models(&bed.models, &crate::reads::settings(&bed.settings, &bed.home)).await;
+        assert_eq!(shown.ladders.iter().map(|ladder| ladder.name.as_str()).collect::<Vec<_>>(), ["agents"]);
+        assert_eq!(shown.ladders[0].serves, [scarf_builder::scarf().id]);
     }
 }

@@ -68,7 +68,7 @@ fn ladder(name: &str, rungs: Vec<Route>, serves: &[&str]) -> Ladder {
 }
 
 fn walk(rungs: Vec<Route>) -> Walk {
-    Walk { rungs, return_on_reset: true }
+    Walk { rungs, return_on_reset: true, on_refusal: None }
 }
 
 fn ledger(at: At, marks: Vec<Mark>) -> Ledger {
@@ -504,4 +504,21 @@ async fn a_start_naming_a_model_starts_on_it_and_its_scarfs_fence_still_holds() 
 
     let refused = models.resolve_spawn(&scarf("safety"), Some(program("claude-code")), None, Some(chosen));
     assert!(refused.is_err(), "the fence refuses the program whatever the model");
+}
+
+#[test]
+fn a_refused_request_goes_to_the_ladders_refusal_route_and_a_limit_still_walks_the_rungs() {
+    let at = "2026-11-03T10:00:00Z".parse().unwrap();
+    let fallback =
+        OnRefusal { program: program("pi"), credential: Some(tag("tend-base")), model: Some(ModelId::parse("anthropic/claude-sonnet").unwrap()), effort: None };
+    let with_route = Walk { on_refusal: Some(fallback), ..walk(vec![claude(), pi_backup()]) };
+
+    let refused = decide(&standing(claude()), &RoutingEvent::Refused(ModelRefusal::ContentRefused), &with_route, &ledger(at, Vec::new()));
+    assert!(matches!(refused, Decision::Move { to, .. } if to == pi_base()));
+
+    let spent = decide(&standing(claude()), &RoutingEvent::Refused(ModelRefusal::SpendLimit), &with_route, &ledger(at, Vec::new()));
+    assert!(matches!(spent, Decision::Move { to, .. } if to == pi_backup()), "only a refused request takes the refusal route");
+
+    let bare = decide(&standing(claude()), &RoutingEvent::Refused(ModelRefusal::ContentRefused), &walk(vec![claude(), pi_backup()]), &ledger(at, Vec::new()));
+    assert!(matches!(bare, Decision::Move { to, .. } if to == pi_backup()), "a ladder with no refusal route walks its rungs");
 }

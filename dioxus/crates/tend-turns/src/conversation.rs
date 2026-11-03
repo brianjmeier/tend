@@ -1,5 +1,6 @@
 //! The task that owns one conversation: its program, its turn state machine and its transcript.
 
+use crate::CONTINUE;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use std::collections::VecDeque;
@@ -400,7 +401,7 @@ impl Conversation {
         let person = by == Hand::Person;
         self.stopped |= person;
         let (withdrawn, kept): (Vec<Delivery>, Vec<Delivery>) = self.queue.drain(..).partition(|d| person && d.from == Hand::Person);
-        self.queue = kept.into();
+        self.queue = kept.into_iter().filter(|d| !(d.from == Hand::Tend && d.words == CONTINUE)).collect();
         let stopping = matches!(self.turn, Turn::Running(_));
         let _ = answer.send(Stopped { stopping, withdrawn: withdrawn.into_iter().map(|d| d.words).collect() });
         self.hub.send(&self.id, TurnEvent::Stopped(by));

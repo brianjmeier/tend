@@ -1613,4 +1613,30 @@ async fn a_rest_during_a_turn_ends_that_turn_for_whoever_follows_the_session() {
 
     let told = drained(&mut b.events);
     assert!(told.contains(&TurnEvent::Ended), "the turn never ended, so the session reads as working while it rests: {told:?}");
+
+/// A running turn with a retry's Continue queued behind it, stopped by `by`.
+async fn stopped_with_a_continue_queued(by: Hand) -> (Bench, FakeProgram, Turns) {
+    let b = bench();
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Agent("scout".to_owned()), Step::Say("On it.".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    turns.deliver(person("look into this")).await;
+    settle().await;
+    b.conversations.ask_again(&session()).await.unwrap();
+    turns.stop(by).await;
+    program.report("scout");
+    settle().await;
+    (b, program, turns)
+}
+
+#[tokio::test]
+async fn a_stop_from_any_hand_withdraws_a_continue_a_retry_queued() {
+    for by in [Hand::Tend, Hand::Person] {
+        let (_b, program, turns) = stopped_with_a_continue_queued(by).await;
+        turns.deliver(person("something else")).await;
+        settle().await;
+
+        let said: Vec<String> = program.deliveries().iter().map(|d| d.text.clone()).collect();
+        assert!(!said.iter().any(|text| text == tend_turns::CONTINUE), "{said:?}");
+    }
 }

@@ -368,7 +368,7 @@ impl Models {
         let state = self.state();
         let pinned = state.pins.get(session).map(|pin| pin.ladder.clone());
         let ladder = state.setup.ladders.iter().find(|ladder| pinned.as_ref().map_or(ladder.serves.contains(scarf), |name| &ladder.name == name));
-        let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false }, |ladder| Self::walk(&state.setup, ladder, scarf));
+        let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false, on_refusal: None }, |ladder| Self::walk(&state.setup, ladder, scarf));
         decide(standing, event, &walk, &ledger)
     }
 
@@ -444,6 +444,13 @@ impl Models {
         }
         state.held.clear();
         Answer::Done(Done::new("ladder", name.as_str()))
+    }
+
+    /// Lets go of every ladder not named. Changing the settings releases every held start.
+    pub fn keep_only_ladders(&self, names: &[LadderName]) {
+        let mut state = self.state();
+        state.setup.ladders.retain(|ladder| names.contains(&ladder.name));
+        state.held.clear();
     }
 
     /// Home's ladders as they stand.
@@ -577,8 +584,14 @@ impl Models {
         Ok(due)
     }
 
-    /// `session`'s model answered: the next refusal starts its count again.
-    pub async fn answered(&self, session: &SessionId) -> io::Result<()> {
+    /// Whether a retry of `session`'s is still ahead.
+    pub fn retry_pending(&self, session: &SessionId) -> bool {
+        self.state().retries.get(session).is_some_and(|record| matches!(record.decision, Retry::At(_)))
+    }
+
+    /// `session`'s refused work is over, or was called off: nothing is asked again, and the next
+    /// refusal starts its count again.
+    pub async fn retry_over(&self, session: &SessionId) -> io::Result<()> {
         if self.state().retries.remove(session).is_some() {
             self.keep().await?;
         }

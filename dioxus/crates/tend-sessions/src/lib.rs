@@ -12,7 +12,7 @@ mod table;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -265,6 +265,7 @@ pub struct Sessions {
     repositories: Repositories,
     never_idle: BTreeSet<ScarfId>,
     roster: watch::Sender<Arc<Roster>>,
+    refused_turns: Mutex<BTreeSet<SessionId>>,
 }
 
 /// The session `s`'s hand started under the key `once`, when it did; refused `Invalid` when that
@@ -337,7 +338,20 @@ impl Sessions {
     pub fn new(parts: Parts) -> Sessions {
         let Parts { world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle } = parts;
         let roster = watch::Sender::new(Arc::default());
-        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle, roster };
+        let sessions = Sessions {
+            w: world,
+            writer,
+            machine,
+            worktrees,
+            models,
+            terminal,
+            turns,
+            launches,
+            repositories,
+            never_idle,
+            roster,
+            refused_turns: Mutex::default(),
+        };
         sessions.publish();
         sessions
     }
@@ -927,6 +941,17 @@ impl Sessions {
         self.w.timers.sleep_until(self.w.clock.now() + wait).await;
     }
 
+    /// The sessions whose running turn a model refused.
+    fn refused_turns(&self) -> MutexGuard<'_, BTreeSet<SessionId>> {
+        self.refused_turns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn retry_over(&self, id: &SessionId) {
+        if let Err(error) = self.models.retry_over(id).await {
+            tracing::warn!(session = id.as_str(), %error, "a retry's end was not kept");
+        }
+    }
+
     /// D6's timer fired: a refused turn whose retry is due is asked again, every spent account due a
     /// try is tried, and every live session is woken, so one off its best rung moves back up as that
     /// rung frees.
@@ -968,8 +993,21 @@ impl Sessions {
         }
         let route = record.route.clone();
         match event {
-            TurnEvent::Ended => return self.route(&record, route, RoutingEvent::Idle).await,
+            TurnEvent::Started => {
+                // A retry already asked starts this turn itself, and its count goes on.
+                self.refused_turns().remove(id);
+                if self.models.retry_pending(id) {
+                    self.retry_over(id).await;
+                }
+            }
+            TurnEvent::Ended => {
+                if !self.refused_turns().remove(id) {
+                    self.retry_over(id).await;
+                }
+                return self.route(&record, route, RoutingEvent::Idle).await;
+            }
             TurnEvent::ModelRefused(refusal) => {
+                self.refused_turns().insert(id.clone());
                 if let Err(error) = self.models.mark(&Account::of(&route), &refusal, self.w.clock.wall()).await {
                     tracing::warn!(session = id.as_str(), %error, "a refusal was not marked");
                 }
@@ -992,11 +1030,7 @@ impl Sessions {
                 .await;
             }
             TurnEvent::Resumable(token) => self.landed(id, |record| record.resume = Some(token.0)).await,
-            TurnEvent::Working => {
-                if let Err(error) = self.models.answered(id).await {
-                    tracing::warn!(session = id.as_str(), %error, "a retry's end was not kept");
-                }
-            }
+            TurnEvent::Stopped(_) | TurnEvent::PersonSaid => self.retry_over(id).await,
             _ => {}
         }
         None

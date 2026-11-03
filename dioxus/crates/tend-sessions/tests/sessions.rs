@@ -1105,23 +1105,77 @@ async fn an_overloaded_turn_is_asked_again_after_its_wait_doubling_each_time_unt
 }
 
 #[tokio::test]
-async fn a_model_that_answers_starts_the_count_again() {
+async fn a_turn_that_ends_unrefused_starts_the_count_again() {
     let bench = Bench::new().await;
     let id = alone(&bench).await;
     bench.turns.send(id.clone(), TurnEvent::Started);
     bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
+    bench.turns.send(id.clone(), TurnEvent::Ended);
     settle().await;
     bench.fake.clock.advance(Duration::from_secs(15));
     settle().await;
+    assert_eq!(bench.turns.asked_again().len(), 1, "the end of the refused turn itself leaves its retry");
+
+    bench.turns.send(id.clone(), TurnEvent::Started);
     bench.turns.send(id.clone(), TurnEvent::Working);
+    bench.turns.send(id.clone(), TurnEvent::Ended);
     settle().await;
 
+    bench.turns.send(id.clone(), TurnEvent::Started);
     bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
     settle().await;
     bench.fake.clock.advance(Duration::from_secs(15));
     settle().await;
 
     assert_eq!(bench.turns.asked_again().len(), 2, "the second wait is the first's again");
+}
+
+#[tokio::test]
+async fn hearing_the_model_again_mid_turn_does_not_call_off_a_retry() {
+    let bench = Bench::new().await;
+    let id = alone(&bench).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
+    bench.turns.send(id.clone(), TurnEvent::Working);
+    settle().await;
+
+    bench.fake.clock.advance(Duration::from_secs(15));
+    settle().await;
+
+    assert_eq!(bench.turns.asked_again().len(), 1);
+}
+
+/// A refused turn with its retry pending, then `event`: the retry coming due says nothing.
+async fn calls_off_the_retry(event: TurnEvent) {
+    let bench = Bench::new().await;
+    let id = alone(&bench).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
+    bench.turns.send(id.clone(), TurnEvent::Ended);
+    settle().await;
+
+    bench.turns.send(id.clone(), event);
+    settle().await;
+    bench.fake.clock.advance(Duration::from_hours(1));
+    settle().await;
+
+    assert!(bench.turns.asked_again().is_empty(), "words went out after it was called off");
+}
+
+#[tokio::test]
+async fn a_stop_from_any_hand_calls_off_a_pending_retry() {
+    calls_off_the_retry(TurnEvent::Stopped(Hand::Person)).await;
+    calls_off_the_retry(TurnEvent::Stopped(Hand::Tend)).await;
+}
+
+#[tokio::test]
+async fn the_persons_own_words_call_off_a_pending_retry() {
+    calls_off_the_retry(TurnEvent::PersonSaid).await;
+}
+
+#[tokio::test]
+async fn a_newer_turn_calls_off_a_pending_retry() {
+    calls_off_the_retry(TurnEvent::Started).await;
 }
 
 #[tokio::test]

@@ -341,7 +341,13 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     }
     let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let rules = RuleTable::new(parts.scarves.clone(), parts.judging.clone()).map_err(ComposeFault::Rules)?;
-    let tend_reads = [SettingId::from_static(AGENTS), SettingId::from_static(LINKED), tend_runtime::automations::SETTING, standing::APPEARANCE];
+    let tend_reads = [
+        SettingId::from_static(AGENTS),
+        SettingId::from_static(LADDERS),
+        SettingId::from_static(LINKED),
+        tend_runtime::automations::SETTING,
+        standing::APPEARANCE,
+    ];
     let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?.home_alone(&tend_reads);
     let opened = opened(&w, &install, own_sign_ins(&parts)).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
@@ -1346,8 +1352,10 @@ pub(crate) async fn opened(w: &World, install: &Install, setup: Setup) -> Result
 /// falls back through.
 pub const AGENTS: &str = "models.agents";
 
+/// The Home setting that holds the ladders for sets of scarves; a scarf none names stays on `AGENTS`.
+pub const LADDERS: &str = "models.ladders";
+
 /// What declares Home's routing as a setting, so Settings shows it and the person changes it there.
-/// shortcut: one ladder serving every agent scarf, until D13 holds D6's ladders and credentials whole.
 pub(crate) fn routing() -> Result<Toolset, tend_wire::next::IdError> {
     let agents = tend_sdk::SettingDecl {
         id: SettingId::parse(AGENTS)?,
@@ -1355,7 +1363,13 @@ pub(crate) fn routing() -> Result<Toolset, tend_wire::next::IdError> {
         default: serde_json::json!([{ "program": "claude-code", "credential": "own" }]),
         control: tend_sdk::Control::Json,
     };
-    Ok(Toolset { id: tend_sdk::ToolsetId::parse("models")?, tools: Vec::new(), settings: vec![agents], secrets: Vec::new() })
+    let ladders = tend_sdk::SettingDecl {
+        id: SettingId::parse(LADDERS)?,
+        label: "Ladders for sets of scarves: each its name, the scarves it serves and its routes".to_owned(),
+        default: serde_json::json!([]),
+        control: tend_sdk::Control::Json,
+    };
+    Ok(Toolset { id: tend_sdk::ToolsetId::parse("models")?, tools: Vec::new(), settings: vec![agents, ladders], secrets: Vec::new() })
 }
 
 /// Every composed program on its own sign-in: the credentials this machine has.
@@ -1365,11 +1379,6 @@ pub(crate) fn own_sign_ins(parts: &Parts) -> Setup {
     let credentials =
         parts.programs.iter().map(|program| tend_models::CredentialSetup { account: tend_models::Account::of(&own(program)), resets: Vec::new() });
     Setup { credentials: credentials.collect(), ladders: Vec::new(), fences: BTreeMap::new() }
-}
-
-/// Home's agents' ladder, as `AGENTS` holds it, serving every scarf an agent wears.
-fn agents_ladder(parts: &Parts, settings: &Settings) -> Result<tend_models::Ladder, Refusal> {
-    standing::agents_ladder(settings, &parts.garden, sessions::wearable(parts).into_keys().collect())
 }
 
 /// This install's conversations, and D11 following their turns: its records in the state document
@@ -1383,8 +1392,7 @@ pub(crate) fn records_on(
     state: Arc<Writer>,
     settings: &Arc<Settings>,
 ) -> (Conversations, tend_sessions::Sessions) {
-    let served = agents_ladder(parts, settings).map(|ladder| opened.models.write_ladder(ladder));
-    if let Err(refusal) | Ok(Answer::Refused(refusal)) = served {
+    if let Err(refusal) = standing::write_ladders(&opened.models, settings, &parts.garden, sessions::wearable(parts).into_keys().collect()) {
         tracing::warn!(why = refusal.why, "Home's {AGENTS} setting serves no agent; every start that names no program is refused until it is changed");
     }
     let settings = settings.clone();

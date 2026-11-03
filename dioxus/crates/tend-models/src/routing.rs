@@ -34,7 +34,8 @@ pub struct LadderRules {
 
 /// Where a request the model refused goes. Naming no credential keeps the current one, which only
 /// a route on the same program can.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OnRefusal {
     pub program: ProgramName,
     pub credential: Option<Credential>,
@@ -138,12 +139,13 @@ impl Ladder {
 pub struct Walk {
     pub rungs: Vec<Route>,
     pub return_on_reset: bool,
+    pub on_refusal: Option<OnRefusal>,
 }
 
 impl Walk {
     pub fn new(ladder: &Ladder, fence: &Fence, has: impl Fn(&Account) -> bool) -> Walk {
         let rungs = ladder.rungs.iter().filter(|rung| fence.refuses(rung).is_none() && has(&Account::of(rung))).cloned().collect();
-        Walk { rungs, return_on_reset: ladder.rules.return_on_reset }
+        Walk { rungs, return_on_reset: ladder.rules.return_on_reset, on_refusal: ladder.on_refusal.clone() }
     }
 
     fn rank_of(&self, route: &Route) -> usize {
@@ -203,6 +205,11 @@ pub fn decide(standing: &Standing, event: &RoutingEvent, walk: &Walk, ledger: &L
     let moved_up = best.map_or(hold.clone(), |to| Decision::Move { to: to.clone(), why: Why::Freed });
     let better = best.is_some_and(|best| walk.rank_of(best) < walk.rank_of(current));
     match event {
+        RoutingEvent::Refused(reason @ ModelRefusal::ContentRefused)
+            if let Some(to) = walk.on_refusal.as_ref().and_then(|route| route.from(current)).filter(free) =>
+        {
+            Decision::Move { to, why: Why::Left(reason.clone()) }
+        }
         RoutingEvent::Refused(reason) => match walk.rungs.iter().find(|rung| Account::of(rung) != here && free(rung)) {
             Some(to) => Decision::Move { to: to.clone(), why: Why::Left(reason.clone()) },
             None if free(current) => Decision::Stay,
