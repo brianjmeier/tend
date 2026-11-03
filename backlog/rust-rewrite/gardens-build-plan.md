@@ -567,6 +567,11 @@ reference. The kit's tokens stay (D1).
 - **Tendy sizes:** no fixed meanings. The Home Tendy is the largest, particular Tendies are smaller, and the
   smallest can sit on things like Settings.
 - **Leaf Tray, free-written views and their lock:** dropped. Chat is a region, never an overlay tray.
+- **Sprites:** one base sprite, and every colour is a recolour of it by one script. No rings.
+- **Behaviour stays as coded during the screen round:** where the design and the code disagree on behaviour, the
+  code wins for now. Pantry raises no ask of its own; its row turns amber. A stalled agent shows the word in its
+  State region and Take over fills, with no banner. Terminal is paper and ink.
+- **Vocabulary:** a Tendy's scarf changes; nothing "moves". The word Move leaves the app.
 - **Upkeep:** an ordinary garden, and its keeper reaches every machine. No keeper
   role in core.
 - **One-press ask answer, any agent closes a stale ask, merge rules:** follow TS.
