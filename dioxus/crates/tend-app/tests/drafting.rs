@@ -2,7 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use tend_app::catalog::conversation::drafting::{
-    Browsing, Mention, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, stash_restore, stash_toggle,
+    Browsing, Mention, Slash, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, slash_rows, stash_restore,
+    stash_toggle,
 };
 use tend_view::Data;
 
@@ -109,4 +110,14 @@ fn a_caret_converts_between_the_webviews_count_and_bytes() {
     assert_eq!(byte_of_caret(draft, 3), "é😀".len());
     assert_eq!(caret_of_byte(draft, "é😀".len()), 3);
     assert_eq!(byte_of_caret(draft, 99), draft.len());
+}
+
+#[test]
+fn a_slash_opens_what_the_chat_can_do_and_words_past_it_are_the_persons_own() {
+    assert_eq!(slash_rows("/"), [Slash::Compact, Slash::Continue, Slash::Reload]);
+    assert_eq!(slash_rows("/co"), [Slash::Compact, Slash::Continue]);
+    assert_eq!(slash_rows("/reload"), [Slash::Reload]);
+    assert!(slash_rows("/nope").is_empty());
+    assert!(slash_rows("/compact now").is_empty());
+    assert!(slash_rows("not /compact").is_empty());
 }

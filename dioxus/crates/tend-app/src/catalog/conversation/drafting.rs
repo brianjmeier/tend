@@ -127,3 +127,39 @@ pub fn byte_of_caret(draft: &str, units: usize) -> usize {
 pub fn caret_of_byte(draft: &str, at: usize) -> usize {
     draft.get(..at).map_or(0, |before| before.encode_utf16().count())
 }
+
+/// What the chat itself does, typed as `/` and a word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slash {
+    Compact,
+    Continue,
+    Reload,
+}
+
+impl Slash {
+    const ALL: [Slash; 3] = [Slash::Compact, Slash::Continue, Slash::Reload];
+
+    pub fn typed(self) -> &'static str {
+        match self {
+            Slash::Compact => "/compact",
+            Slash::Continue => "/continue",
+            Slash::Reload => "/reload",
+        }
+    }
+
+    pub fn does(self) -> &'static str {
+        match self {
+            Slash::Compact => "Compact the context",
+            Slash::Continue => "Pick up the stopped turn",
+            Slash::Reload => "Restart its program on this chat",
+        }
+    }
+}
+
+/// The commands a draft that is one `/` word could become; words past it are the person's own.
+pub fn slash_rows(draft: &str) -> Vec<Slash> {
+    if !draft.starts_with('/') || draft.contains(char::is_whitespace) {
+        return Vec::new();
+    }
+    Slash::ALL.into_iter().filter(|slash| slash.typed().starts_with(draft)).collect()
+}

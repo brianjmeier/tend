@@ -20,10 +20,12 @@ use tend_world::{Bytes, Clock, Files, Timers};
 
 use super::attaching::{Attachments, Picked, Ready, Standing, Uploads, upload};
 use super::drafting::{
-    Browsing, Mention, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, stash_restore, stash_toggle,
+    Browsing, Mention, Slash, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, slash_rows, stash_restore,
+    stash_toggle,
 };
 use crate::catalog::garden_card::Glyph;
 use crate::catalog::header::HAND;
+use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::terminal::TakenOver;
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
@@ -392,10 +394,15 @@ struct MenuRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Pick {
     Mention(Mention, String),
+    Slash(Slash),
 }
 
-/// The rows the draft opens, if any: who an @ at the caret can name.
+/// The rows the draft opens, if any: what a `/` word can do, or who an @ at the caret can name.
 fn menu_of(data: &Data, session: &SessionId, draft: &str, caret: usize) -> Vec<MenuRow> {
+    let slashes = slash_rows(draft);
+    if !slashes.is_empty() {
+        return slashes.into_iter().map(|slash| MenuRow { label: slash.typed().to_owned(), side: slash.does().to_owned(), pick: Pick::Slash(slash) }).collect();
+    }
     let Some(mention) = mention_query_of(draft, caret) else { return Vec::new() };
     let scarf_name = |agent: &tend_view::Agent| {
         data.scarves.iter().find(|scarf| scarf.id == agent.scarf).map_or_else(|| agent.scarf.to_string(), |scarf| scarf.name.clone())
@@ -573,7 +580,25 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
         false => menu_of(&data.read(), &session, &composing.text, byte_of_caret(&composing.text, caret())),
     };
     let menu_open = !rows.is_empty();
+    let run_slash = {
+        let (ports, session) = (ports.clone(), session.clone());
+        let verbs = try_use_context::<Rc<dyn SessionVerbs>>();
+        move |slash: Slash| {
+            let (ports, session, verbs) = (ports.clone(), session.clone(), verbs.clone());
+            let draft = state.peek().text.clone();
+            spawn(async move {
+                let answer = slash_answer(slash, &ports, &session, verbs.as_deref(), running(&data.peek(), &session)).await;
+                match answer {
+                    Ok(()) => keep(changer()(Change::Sent(draft))),
+                    Err(why) => {
+                        changer()(Change::Refused(why));
+                    }
+                }
+            });
+        }
+    };
     let choose = {
+        let run_slash = run_slash.clone();
         let draft = composing.text.clone();
         move |pick: Pick| match pick {
             Pick::Mention(mention, callsign) => {
@@ -584,6 +609,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                 picked.set(0);
                 let _ = caret_port.send(units);
             }
+            Pick::Slash(slash) => run_slash(slash),
         }
     };
     let on_input = move |event: FormEvent| {
@@ -695,7 +721,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                 }
             },
             if menu_open {
-                div { role: "listbox", aria_label: "Agents", "data-composer-menu": "",
+                div { role: "listbox", aria_label: "Pick one", "data-composer-menu": "",
                     for (at, row) in rows.into_iter().enumerate() {
                         button {
                             key: "{row.label}",
@@ -706,7 +732,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                                 let (mut choose, pick) = (choose.clone(), row.pick.clone());
                                 move |_| choose(pick.clone())
                             },
-                            "{row.label}"
+                            span { "data-mono": matches!(row.pick, Pick::Slash(_)), "{row.label}" }
                             small { "{row.side}" }
                         }
                     }
@@ -831,6 +857,21 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                 p { role: "alert", {why} }
             }
         }
+    }
+}
+
+/// What a `/` word does. `/compact` and `/continue` are words the program takes; `/reload` restarts
+/// its program as the header's Restart does.
+async fn slash_answer(slash: Slash, ports: &ComposerPorts, session: &SessionId, verbs: Option<&dyn SessionVerbs>, running: bool) -> Result<(), String> {
+    match slash {
+        Slash::Compact if running => Err("Compact after the current run settles.".to_owned()),
+        Slash::Compact => ports.turns.prompt(session, "/compact").await,
+        Slash::Continue if running => Err("It is still running.".to_owned()),
+        Slash::Continue => ports.turns.prompt(session, "Continue").await,
+        Slash::Reload => match verbs {
+            Some(verbs) => verbs.press(session, &Verb::Restart).await,
+            None => Err("This window cannot restart a program.".to_owned()),
+        },
     }
 }
 
