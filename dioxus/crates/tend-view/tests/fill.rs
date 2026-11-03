@@ -1,17 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use tend_view::fixture::templates;
-use tend_view::{At, Data, Filled, Own, Shown, Subject, Template, Templates, View, fill};
-use tend_wire::next::{Asker, Conversation, Desk, Face, Prose, Row, TendyState};
+use tend_view::{Data, Filled, Own, Shown, Subject, Template, Templates, Tone, View, Word, fill};
+use tend_wire::next::{Asker, Conversation, Desk, Face, Row};
 
 /// Twenty minutes after the fixture's tunnels outage began.
-fn now() -> At {
-    "2026-01-05T09:00:00Z".parse().unwrap()
-}
-
 fn board(subject: Subject) -> Filled {
     let shipped = Templates::new(templates()).unwrap();
-    fill(&subject, shipped.for_subject(&subject), &Data::fixture(), now())
+    fill(&subject, shipped.for_subject(&subject), &Data::fixture())
 }
 
 fn region(filled: &Filled, id: &str) -> Option<View> {
@@ -51,10 +47,6 @@ fn face(callsign: &str) -> View {
     View::Face(Face { session: format!("s-{callsign}").parse().unwrap() })
 }
 
-fn prose(markdown: &str) -> View {
-    View::Prose(Prose { markdown: markdown.to_owned() })
-}
-
 fn row(items: Vec<View>) -> View {
     View::Row(Row { items })
 }
@@ -78,7 +70,7 @@ fn homes_chat_region_shows_the_home_tendys_conversation() {
 fn home_without_a_tendy_the_data_holds_leaves_its_chat_region_empty() {
     let home = |home_tendy: Option<&str>| {
         let data = Data { home_tendy: home_tendy.map(|session| session.parse().unwrap()), ..Data::fixture() };
-        own(&fill(&Subject::Home, &templates()[0], &data, now()), "chat")
+        own(&fill(&Subject::Home, &templates()[0], &data), "chat")
     };
 
     assert_eq!(home(None), None);
@@ -110,16 +102,6 @@ fn homes_code_tendies_region_is_the_apps_own() {
 
     let shown = filled.views.iter().find(|(id, _)| id.as_str() == "code-tendies").map(|(_, shown)| shown);
     assert_eq!(shown, Some(&Shown::Own(Own::CodeTendies)));
-}
-
-#[test]
-fn every_code_tendy_state_reads_as_one_line() {
-    let lines: Vec<View> = ["larder", "tunnels", "upkeep", "safety-gate", "lander"]
-        .into_iter()
-        .map(|id| region(&board(Subject::CodeTendy(id.parse().unwrap())), "state").unwrap())
-        .collect();
-
-    assert_eq!(lines, ["3 databases", "devbox unreachable for 20 min", "restarting for 2 min", "stopped for 1 h", "waiting on you"].map(prose));
 }
 
 #[test]
@@ -176,7 +158,7 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
     }))
     .unwrap();
 
-    let filled = fill(&agent("calm-otter"), &template, &Data::fixture(), now());
+    let filled = fill(&agent("calm-otter"), &template, &Data::fixture());
 
     assert_eq!(
         filled.views,
@@ -188,30 +170,25 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
 }
 
 #[test]
-fn text_from_the_data_is_escaped_before_it_becomes_prose() {
-    let mut data = Data::fixture();
-    let tendy = data.code_tendies[0].id.clone();
-    data.code_tendies[0].state = TendyState::Working { word: "1. Refunds <script>alert(1)</script> & *[more](javascript:x)*".to_owned() };
-    let template = templates().into_iter().find(|template| template.id.as_str() == "code-tendy").unwrap();
+fn a_code_tendys_board_is_its_state_its_buttons_its_log_and_its_scarf() {
+    let tendy = Data::fixture().code_tendies[0].clone();
+    let filled = board(Subject::CodeTendy(tendy.id.clone()));
 
-    let filled = fill(&Subject::CodeTendy(tendy), &template, &data, now());
-
-    assert_eq!(region(&filled, "state"), Some(prose(r"1\. Refunds \<script\>alert\(1\)\<\/script\> \& \*\[more\]\(javascript\:x\)\*")));
+    assert_eq!(filled_regions(&filled), ["state", "buttons", "log", "scarf"]);
+    assert_eq!(own(&filled, "state"), Some(Own::TendyState(tendy.id.clone())));
+    assert_eq!(own(&filled, "buttons"), Some(Own::TendyButtons(tendy.id.clone())));
+    assert_eq!(own(&filled, "log"), Some(Own::Log(tendy.id.clone())));
+    assert_eq!(own(&filled, "scarf"), Some(Own::Scarf(tendy.id)));
 }
 
-// traces: D21 keep "A code Tendy draws on its own board"
 #[test]
-fn a_code_tendys_buttons_show_what_it_drew_on_its_own_board_alone() {
+fn a_code_tendys_word_is_the_first_it_drew_of_how_it_stands_and_only_its_own() {
     let mut data = Data::fixture();
-    let (mine, other) = (data.code_tendies[0].id.clone(), data.code_tendies[1].id.clone());
-    let press = View::Press(tend_wire::next::Press { label: "Reclaim".to_owned(), action: "reclaim".parse().unwrap(), input: serde_json::Value::Null });
-    data.tendy_drawn.push(tend_view::TendyDrawn { tendy: mine.clone(), region: "buttons".parse().unwrap(), view: press.clone() });
-    let shipped = Templates::new(templates()).unwrap();
-    let shown = |tendy: tend_view::TendyId| {
-        let subject = Subject::CodeTendy(tendy);
-        fill(&subject, shipped.for_subject(&subject), &data, now()).views
-    };
+    let (larder, tunnels) = (data.code_tendies[0].id.clone(), data.code_tendies[1].id.clone());
+    let word = Word { words: "disk 94%".to_owned(), tone: Tone::Amber };
+    let view = View::Stack(tend_wire::next::Stack { items: vec![View::Word(word.clone())] });
+    data.tendy_drawn.push(tend_view::TendyDrawn { tendy: larder.clone(), region: "state".parse().unwrap(), view });
 
-    assert!(shown(mine).iter().any(|(_, view)| *view == Shown::View(press.clone())));
-    assert!(!shown(other).iter().any(|(_, view)| *view == Shown::View(press.clone())));
+    assert_eq!(data.tendy_word(&larder), Some(&word));
+    assert_eq!(data.tendy_word(&tunnels), None);
 }

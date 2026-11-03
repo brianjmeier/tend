@@ -36,9 +36,10 @@
     "id": "code-tendy",
     "locked": false,
     "regions": [
-      { "id": "state", "source": "state", "area": { "columns": [1, 13], "rows": [1, 2] }, "stacked": 0 },
-      { "id": "log", "source": "log", "area": { "columns": [1, 9], "rows": [2, 3] }, "stacked": 1 },
-      { "id": "buttons", "source": "buttons", "area": { "columns": [9, 13], "rows": [2, 3] }, "stacked": 2 }
+      { "id": "state", "source": "state", "area": { "columns": [1, 9], "rows": [1, 2] }, "stacked": 0 },
+      { "id": "buttons", "source": "buttons", "area": { "columns": [9, 13], "rows": [1, 2] }, "stacked": 1 },
+      { "id": "log", "source": "log", "area": { "columns": [1, 9], "rows": [2, 3] }, "stacked": 2 },
+      { "id": "scarf", "source": "scarf", "area": { "columns": [9, 13], "rows": [2, 3] }, "stacked": 3 }
     ]
   },
   {

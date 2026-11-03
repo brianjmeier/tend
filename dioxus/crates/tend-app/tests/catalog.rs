@@ -200,6 +200,9 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Logs => "logs",
         Own::HomeTendy(_) => "homeTendy",
         Own::Foot => "foot",
+        Own::TendyState(_) => "tendyState",
+        Own::TendyButtons(_) => "tendyButtons",
+        Own::Scarf(_) => "scarf",
     }
 }
 
@@ -209,6 +212,9 @@ fn own_regions() -> Vec<Own> {
     vec![
         Own::HomeTendy(data.home_tendy.clone().unwrap()),
         Own::Foot,
+        Own::TendyState(data.code_tendies[0].id.clone()),
+        Own::TendyButtons(data.code_tendies[0].id.clone()),
+        Own::Scarf(data.code_tendies[0].id.clone()),
         Own::Standup,
         Own::Gardens,
         Own::CodeTendies,

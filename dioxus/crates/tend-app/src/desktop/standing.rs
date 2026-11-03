@@ -2,15 +2,33 @@
 //! and the appearance Home's settings choose, which the app's root follows.
 
 use serde_json::Value;
-use tend_wire::next::{AutomationsHeld, HealthFoot, HealthFootShow, HealthKind, HealthShow, ListedSetting};
+use tend_wire::next::{
+    AutomationsHeld, HealthFoot, HealthFootShow, HealthKind, HealthShow, ListedSetting, ScarfId, ScarfOf, ScarfWords, ScarvesWords, TendiesLog, TendiesStop,
+    TendyId, TendyLogLine, TendyOf,
+};
 
-use super::live::Link;
+use super::live::{Link, answered};
+use crate::catalog::code_tendy::TendyBoard;
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::health::{GroupKind, GroupRow, HealthReads, HealthView, LinkRow};
 use crate::catalog::home_foot::FootReads;
 
 /// The Home setting the appearance is chosen in.
 pub const APPEARANCE: &str = "appearance.mode";
+
+impl TendyBoard for Link {
+    fn log<'a>(&'a self, tendy: &'a TendyId) -> Call<'a, Vec<TendyLogLine>> {
+        Box::pin(async move { self.call::<TendiesLog>(&TendyOf { tendy: tendy.clone() }).await })
+    }
+
+    fn scarf<'a>(&'a self, scarf: &'a ScarfId) -> Call<'a, ScarfWords> {
+        Box::pin(async move { self.call::<ScarvesWords>(&ScarfOf { scarf: scarf.clone() }).await })
+    }
+
+    fn pause<'a>(&'a self, tendy: &'a TendyId) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<TendiesStop>(&TendyOf { tendy: tendy.clone() }).await.and_then(answered) })
+    }
+}
 
 impl FootReads for Link {
     fn foot(&self) -> Call<'_, HealthFoot> {

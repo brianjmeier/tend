@@ -78,6 +78,7 @@ pub fn Show(view: View) -> Element {
         View::TimeLeft(entry) => rsx! { time_left::ShowTimeLeft { entry } },
         View::Opens(entry) => rsx! { opens::ShowOpens { entry } },
         View::Page(entry) => rsx! { page::ShowPage { entry } },
+        View::Word(entry) => rsx! { code_tendy::ShowWord { entry } },
         View::Unknown(value) => rsx! { unknown::ShowUnknown { value } },
     }
 }
@@ -95,6 +96,9 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::Roster(garden) => rsx! { garden_card::ShowRoster { garden } },
         Own::Header(session) => rsx! { header::ShowHeader { session } },
         Own::Log(tendy) => rsx! { code_tendy::ShowLog { tendy } },
+        Own::TendyState(tendy) => rsx! { code_tendy::ShowTendyState { tendy } },
+        Own::TendyButtons(tendy) => rsx! { code_tendy::ShowButtons { tendy } },
+        Own::Scarf(tendy) => rsx! { code_tendy::ShowScarf { tendy } },
         Own::Section(section) => rsx! { settings::SettingsSection { section } },
         Own::Health => rsx! { health::ShowHealth {} },
         Own::Refusals => rsx! { refusals::ShowRefusals {} },

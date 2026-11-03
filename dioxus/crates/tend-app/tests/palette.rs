@@ -175,7 +175,7 @@ fn the_palette_is_a_dialog_with_a_combobox_over_its_results_and_one_highlighted(
 }
 
 fn press(label: &str, action: &str) -> Press {
-    Press { label: label.to_owned(), action: action.parse().unwrap(), input: serde_json::json!({ "row": 412 }) }
+    Press { label: label.to_owned(), action: action.parse().unwrap(), input: serde_json::json!({ "row": 412 }), glyph: None }
 }
 
 /// The fixture's data with a grid of one row, its press and its ⋯ menu, drawn by quiet-heron, and a

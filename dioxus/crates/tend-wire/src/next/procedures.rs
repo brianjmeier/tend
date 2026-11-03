@@ -155,6 +155,39 @@ pub struct TendyStart {
     pub machine: String,
 }
 
+/// What kind of line a code Tendy's log holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TendyLogKind {
+    Did,
+    Warning,
+    Fault,
+}
+
+/// One line of a code Tendy's log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TendyLogLine {
+    pub at: super::At,
+    pub kind: TendyLogKind,
+    pub words: String,
+}
+
+/// A scarf, by its id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScarfOf {
+    pub scarf: ScarfId,
+}
+
+/// What a scarf lets its wearer do and the rules it follows, in words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScarfWords {
+    pub tools: Vec<String>,
+    pub rules: Vec<String>,
+}
+
 /// A press on a code Tendy's board: the Tendy and the action its rules drew.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -412,6 +445,14 @@ procedure!(
     /// `tendies.press`: the person presses an action on a code Tendy's board; the answer says how
     /// its rules ended, a park as queued (D24).
     TendiesPress, "tendies.press", TendyPress, Answer
+);
+procedure!(
+    /// `tendies.log`: what a code Tendy did, oldest first (D24).
+    TendiesLog, "tendies.log", TendyOf, Vec<TendyLogLine>
+);
+procedure!(
+    /// `scarves.words`: a scarf's tools and rules in words.
+    ScarvesWords, "scarves.words", ScarfOf, ScarfWords
 );
 procedure!(
     /// `tendies.stop`: the person stops a code Tendy, which stays stopped across a handover (D24).

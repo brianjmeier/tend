@@ -20,7 +20,7 @@ fn now() -> At {
 
 fn board(subject: Subject) -> Filled {
     let templates = Templates::new(templates()).unwrap();
-    fill(&subject, templates.for_subject(&subject), &Data::fixture(), now())
+    fill(&subject, templates.for_subject(&subject), &Data::fixture())
 }
 
 fn region<'a>(filled: &'a Filled, id: &str) -> Option<&'a View> {
@@ -177,14 +177,6 @@ fn a_garden_roster_shows_a_face_for_each_of_its_agents_and_no_other() {
     faces.sort();
     expected.sort();
     assert_eq!(faces, expected);
-}
-
-#[test]
-fn a_code_tendy_state_line_reads_its_since_against_now() {
-    let filled = board(Subject::CodeTendy("tunnels".parse().unwrap()));
-    let state = region(&filled, "state").expect("state filled");
-    let words = format!("{state:?}");
-    assert!(words.contains("20 min"), "an outage since 08:40 read at 09:00: {words}");
 }
 
 #[test]

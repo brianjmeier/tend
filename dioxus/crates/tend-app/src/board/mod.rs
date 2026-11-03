@@ -139,7 +139,7 @@ fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
         Source::Log => Some("Log"),
         Source::Buttons => Some("Buttons"),
         Source::Health => Some("Health"),
-        Source::Drawn | Source::Desk | Source::Section(_) | Source::Refusals | Source::Logs => None,
+        Source::Drawn | Source::Desk | Source::Section(_) | Source::Refusals | Source::Logs | Source::Scarf => None,
     }
 }
 

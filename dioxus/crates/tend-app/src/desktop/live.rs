@@ -227,7 +227,7 @@ impl TendyStarts for Link {
 }
 
 /// What the daemon's answer means for a press: done or waiting is fine, a refusal is its words.
-fn answered(answer: next::Answer) -> Result<(), String> {
+pub(super) fn answered(answer: next::Answer) -> Result<(), String> {
     match answer {
         next::Answer::Done(_) | next::Answer::Queued(_) => Ok(()),
         next::Answer::Refused(refusal) => Err(refusal.why),

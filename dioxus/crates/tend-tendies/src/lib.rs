@@ -188,11 +188,18 @@ impl Tendies {
             if let Some((running, _)) = tendies.iter().find(|(_, tendy)| tendy.scarf == *scarf && tendy.garden == *garden && tendy.stopped.is_none()) {
                 return Ok(running.clone());
             }
-            let id =
-                TendyId::parse(format!("t-{}", self.w.ids.mint().as_str())).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
-            let started = LogRow { at: self.w.clock.wall(), kind: LogKind::Did, words: format!("started, wearing {scarf}") };
-            tendies.insert(id.clone(), Tendy::new(scarf.clone(), garden.clone(), self.w.clock.now() + self.every, None, started));
-            id
+            if let Some((stopped, tendy)) = tendies.iter_mut().find(|(_, tendy)| tendy.scarf == *scarf && tendy.garden == *garden) {
+                let at = self.w.clock.wall();
+                (tendy.stopped, tendy.restarted, tendy.next_tick) = (None, false, self.w.clock.now() + self.every);
+                tendy.note(at, LogKind::Did, "started again".to_owned());
+                stopped.clone()
+            } else {
+                let id = TendyId::parse(format!("t-{}", self.w.ids.mint().as_str()))
+                    .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
+                let started = LogRow { at: self.w.clock.wall(), kind: LogKind::Did, words: format!("started, wearing {scarf}") };
+                tendies.insert(id.clone(), Tendy::new(scarf.clone(), garden.clone(), self.w.clock.now() + self.every, None, started));
+                id
+            }
         };
         self.keep(&id, |record| {
             record.retain(|_, kept| kept.scarf != *scarf || kept.garden != *garden);

@@ -27,6 +27,8 @@ use tend_world::{Instant, World};
 use crate::AGENTS;
 use crate::sessions::lock;
 
+/// The ladder Home's agents' setting holds.
+const AGENTS_LADDER: LadderName = LadderName::from_static("agents");
 /// How long a catalog Pi listed stands before Pi is asked again, as the TS discovery's `REFRESH_MS`.
 const REFRESH: Duration = Duration::from_hours(1);
 /// How long a failed read stands before Pi is asked again, as the TS discovery's `RETRY_MS`.
@@ -120,7 +122,7 @@ pub(crate) async fn models(models: &Models, settings: &[ListedSetting]) -> Model
 /// Home's foot: how the agents' ladder's first two rungs stand, with what the daemon's other reads
 /// say of its links, phones and the person's hours.
 pub(crate) fn foot(models: &Models, links: Vec<MachineLink>, phones: Vec<PairedPhoneView>, settings: &[ListedSetting]) -> HealthFoot {
-    let ladder = models.ladders().into_iter().find(|ladder| ladder.name.as_str() == "agents");
+    let ladder = models.ladders().into_iter().find(|ladder| ladder.name == AGENTS_LADDER);
     let rung = |at: usize| {
         let route = ladder.as_ref()?.rungs.get(at)?;
         let account = Account::of(route);
@@ -136,13 +138,7 @@ pub(crate) fn foot(models: &Models, links: Vec<MachineLink>, phones: Vec<PairedP
 /// Home's agents' ladder, as `AGENTS` holds it in `garden`, serving every scarf in `serves`.
 pub(crate) fn agents_ladder(settings: &Settings, garden: &GardenId, serves: BTreeSet<ScarfId>) -> Result<Ladder, Refusal> {
     let rungs = settings.read::<Vec<Route>>(garden, &SettingId::from_static(AGENTS))?;
-    Ok(Ladder {
-        name: LadderName::from_static("agents"),
-        rungs,
-        rules: LadderRules { return_on_reset: false },
-        on_refusal: None,
-        serves: serves.into_iter().collect(),
-    })
+    Ok(Ladder { name: AGENTS_LADDER, rungs, rules: LadderRules { return_on_reset: false }, on_refusal: None, serves: serves.into_iter().collect() })
 }
 
 /// Every fence Home's settings hold now, a fence no one chose left out.

@@ -1058,7 +1058,9 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.accept(&input.garden).await) });
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
-    served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
+    served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(reads::named_tendies(c.tendies.list())) });
+    served.handle::<next::TendiesLog, _, _>(&mut server, |c, input| async move { Ok(reads::tendy_log(c.tendies.log(&input.tendy, tend_tendies::Cursor(0)))) });
+    served.handle::<next::ScarvesWords, _, _>(&mut server, |c, input| async move { reads::scarf_words(&c.book, &input.scarf) });
     served.handle::<next::TendiesDrawn, _, _>(&mut server, |c, _| async move {
         Ok(c.tendies.list().into_iter().map(|tendy| (tendy.id.clone(), c.boards.tendy_fills(&tendy.id))).filter(|(_, fills)| !fills.is_empty()).collect())
     });
@@ -2407,8 +2409,12 @@ mod tests {
         let r2 = Composed::new().await;
         let t = tend_sdk::TendyId::parse("t-pantry").unwrap();
         let caller = Caller { who: Hand::Tendy(t.clone()), scarf: ScarfId::from_static("pantry"), garden: r2.parts.garden.clone() };
-        let press =
-            next::View::Press(tend_wire::next::Press { label: "Reclaim".to_owned(), action: "reclaim".parse().unwrap(), input: serde_json::Value::Null });
+        let press = next::View::Press(tend_wire::next::Press {
+            label: "Reclaim".to_owned(),
+            action: "reclaim".parse().unwrap(),
+            input: serde_json::Value::Null,
+            glyph: None,
+        });
 
         let drawn = r2.verbs.act(&caller, Verb::Draw { region: RegionId::parse("buttons").unwrap(), view: press.clone() }).await;
         let body = tend_wire::next::PageBody::Markdown("words".to_owned());

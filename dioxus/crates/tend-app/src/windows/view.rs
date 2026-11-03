@@ -2,11 +2,9 @@
 //! the one route on that pane's own board path. Every window is drawn the same way.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use dioxus::prelude::*;
 use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, Templates, fill, resolve};
-use tend_world::Clock;
 
 use super::bar::BarFacts;
 use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
@@ -277,7 +275,6 @@ fn SplitView(window: WindowId, tab: usize, at: Vec<usize>, split: Split, focus: 
 fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: bool, palette: Signal<bool>) -> Element {
     let mut layout = use_context::<Signal<Layout>>();
     let data = use_context::<Signal<Data>>();
-    let clock = use_context::<Arc<dyn Clock>>();
     let templates = use_context::<Templates>();
     let mut dragging = use_context::<Signal<Option<Piece>>>();
     let mut palette = palette;
@@ -297,7 +294,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
     });
 
     let subject = own.read().open_board();
-    let board = fill(&subject, templates.for_subject(&subject), &data.read(), clock.wall());
+    let board = fill(&subject, templates.for_subject(&subject), &data.read());
     let (focus_at, drag_at, drop_at) = (at.clone(), at.clone(), at.clone());
     rsx! {
         div {

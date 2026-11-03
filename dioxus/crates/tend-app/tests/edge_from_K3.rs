@@ -12,16 +12,12 @@ use tend_app::board::{Board, BoardProps, Route, RouteProps};
 use tend_app::catalog::{Show, ShowProps};
 use tend_app::face::{Face, FaceProps};
 use tend_view::fixture::templates;
-use tend_view::{At, BoardPath, Data, Dot, Filled, Pose, Resolved, Subject, Templates, View, fill};
+use tend_view::{BoardPath, Data, Dot, Filled, Pose, Resolved, Subject, Templates, View, fill};
 use tend_wire::next::{Opens, Prose};
-
-fn now() -> At {
-    "2026-01-05T09:00:00Z".parse().unwrap_or_else(|_| panic!("not a time"))
-}
 
 fn filled(subject: &Subject) -> Filled {
     let templates = Templates::new(templates()).unwrap();
-    fill(subject, templates.for_subject(subject), &Data::fixture(), now())
+    fill(subject, templates.for_subject(subject), &Data::fixture())
 }
 
 fn show(view: View) -> El {

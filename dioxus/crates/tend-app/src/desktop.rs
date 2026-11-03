@@ -198,6 +198,7 @@ mod root {
         use_context_provider(|| shared.clone() as Rc<dyn Outbox>);
         use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::health::HealthReads>);
         use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::home_foot::FootReads>);
+        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::code_tendy::TendyBoard>);
         use_context_provider(|| shared.clone() as Rc<dyn Refusals>);
         use_context_provider(|| shared.clone() as Rc<dyn Logs>);
         use_context_provider(|| shared as Rc<dyn SettingWrites>);

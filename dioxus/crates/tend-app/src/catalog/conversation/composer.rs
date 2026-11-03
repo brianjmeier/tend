@@ -347,7 +347,7 @@ pub fn Composer(session: SessionId, to: String) -> Element {
             textarea { "aria-label": "Message", placeholder: if is_running { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
             div { "data-composer-foot": "",
                 if is_running {
-                    span { "data-st": "ok", "data-pulse": "", "working" }
+                    span { "data-st": "work", "working" }
                 }
                 span { "data-grow": "" }
                 if is_running {

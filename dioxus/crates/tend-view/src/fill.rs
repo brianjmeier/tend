@@ -1,23 +1,19 @@
 //! `fill`: the one place that knows what each region's source reads. A source the daemon serves no
 //! data for yet, or one the board's subject has none of, leaves its region empty.
 
-use std::time::Duration;
+use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Region, Row, Source};
 
-use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Prose, Region, Row, Source, TendyState};
+use crate::{CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
 
-use crate::state::span;
-use crate::{At, CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
-
-/// The board `subject` opens: `template`, with what each region `data` fills shows at `now`, the
-/// wall time its asks' `answer_by` and its outages' `since` are read against.
-pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled {
-    let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), shown(subject, region, data, now)?))).collect();
+/// The board `subject` opens: `template`, with what each region `data` fills shows.
+pub fn fill(subject: &Subject, template: &Template, data: &Data) -> Filled {
+    let views = template.regions.iter().filter_map(|region| Some((region.id.clone(), shown(subject, region, data)?))).collect();
     Filled { template: template.clone(), views }
 }
 
 /// What `region` shows: an agent's header and each Settings section are the app's own regions, the
 /// rest a catalog entry.
-fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Shown> {
+fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
     match (&region.source, subject) {
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
@@ -34,15 +30,19 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         (Source::SettingsBand, _) => Some(Shown::Own(Own::Foot)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
         (Source::Logs, _) => Some(Shown::Own(Own::Logs)),
+        (Source::State, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyState(tendy(subject, data)?.id.clone()))),
+        (Source::Log, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Log(tendy(subject, data)?.id.clone()))),
+        (Source::Buttons, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyButtons(tendy(subject, data)?.id.clone()))),
+        (Source::Scarf, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Scarf(tendy(subject, data)?.id.clone()))),
         (Source::Chat, Subject::Home) => {
             let tendy = data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy))?;
             Some(Shown::Own(Own::HomeTendy(tendy.clone())))
         }
-        _ => view(subject, region, data, now).map(Shown::View),
+        _ => view(subject, region, data).map(Shown::View),
     }
 }
 
-fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View> {
+fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
     let agent = match subject {
         Subject::Agent(session) => Some(session),
         Subject::Home | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => None,
@@ -51,7 +51,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Source::Roster => roster(garden(subject, data)?, data),
         Source::Chat => Some(View::Conversation(Conversation { session: agent?.clone() })),
         Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
-        Source::Drawn | Source::Buttons if matches!(subject, Subject::CodeTendy(_)) => {
+        Source::Drawn if matches!(subject, Subject::CodeTendy(_)) => {
             let Subject::CodeTendy(tendy) = subject else { return None };
             data.tendy_drawn.iter().find(|drawn| drawn.tendy == *tendy && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
@@ -59,7 +59,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
             let session = agent?;
             data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
-        Source::State => Some(state(tendy(subject, data)?, now)),
         Source::Goal
         | Source::CodeTendies
         | Source::Header
@@ -70,6 +69,8 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         | Source::Notes
         | Source::Log
         | Source::Buttons
+        | Source::State
+        | Source::Scarf
         | Source::Section(_)
         | Source::Health
         | Source::SettingsBand
@@ -94,29 +95,4 @@ fn roster(garden: &Garden, data: &Data) -> Option<View> {
     agents.sort_by_key(|agent| garden.scarves.iter().position(|scarf| *scarf == agent.scarf).unwrap_or(usize::MAX));
     let faces: Vec<View> = agents.into_iter().map(|agent| View::Face(Face { session: agent.session.clone() })).collect();
     (!faces.is_empty()).then_some(View::Row(Row { items: faces }))
-}
-
-/// A code Tendy's state in one line, its times read against `now`.
-fn state(tendy: &CodeTendy, now: At) -> View {
-    let since = |at: At| span(Duration::try_from(now.duration_since(at)).unwrap_or_default());
-    prose(&match &tendy.state {
-        TendyState::Working { word } => word.clone(),
-        TendyState::Restarting { since: at } => format!("restarting for {}", since(*at)),
-        TendyState::Outage { cause, since: at, .. } => format!("{cause} for {}", since(*at)),
-        TendyState::Stopped { since: at } => format!("stopped for {}", since(*at)),
-        TendyState::WaitingOnYou { .. } => "waiting on you".to_owned(),
-    })
-}
-
-/// Plain text as prose, each ASCII punctuation mark backslash-escaped so the data's words never
-/// become markdown.
-fn prose(text: &str) -> View {
-    let mut markdown = String::with_capacity(text.len() * 2);
-    for c in text.chars() {
-        if c.is_ascii_punctuation() {
-            markdown.push('\\');
-        }
-        markdown.push(c);
-    }
-    View::Prose(Prose { markdown })
 }

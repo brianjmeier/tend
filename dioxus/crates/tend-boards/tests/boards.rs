@@ -159,7 +159,7 @@ async fn a_code_tendy_fills_its_buttons_whole_keeps_them_and_lets_them_go_and_it
 
     let first = bench.boards.fill_tendy(&t, &larder, &region("buttons"), drawn("first")).await;
     let second = bench.boards.fill_tendy(&t, &larder, &region("buttons"), drawn("second")).await;
-    let kept = bench.boards.fill_tendy(&t, &larder, &region("state"), drawn("mine")).await;
+    let kept = bench.boards.fill_tendy(&t, &larder, &region("log"), drawn("mine")).await;
     let filled = bench.boards.tendy_fills(&t);
     bench.boards.forget_tendy(&t).await;
 

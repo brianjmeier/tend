@@ -53,6 +53,8 @@ pub enum Source {
     State,
     Log,
     Buttons,
+    /// A Tendy's scarf: what it may do and the rules it follows.
+    Scarf,
     /// Home's health: the daemon's build, its links, its log groups and the work held while automations are off.
     Health,
     Section(SettingsSection),

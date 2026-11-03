@@ -21,7 +21,7 @@ use tend_app::catalog::{Show, ShowOwn, ShowOwnProps, ShowProps};
 use tend_view::fixture::templates;
 use tend_view::{Asker, At, BoardPath, Data, Filled, Own, SessionId, Shown, Subject, Templates, View, WorkState, fill, resolve};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
-use tend_wire::next::{Chip, Face, Grid, GridColumn, GridRow, Source};
+use tend_wire::next::{Chip, Face, Grid, GridColumn, GridRow};
 use tend_world::FakeWorld;
 
 /// The fake clock's start, which `common` gives every render.
@@ -39,7 +39,7 @@ fn template(id: &str) -> tend_view::Template {
 
 fn filled(subject: &Subject) -> Filled {
     let templates = Templates::new(templates()).unwrap();
-    fill(subject, templates.for_subject(subject), &Data::fixture(), now())
+    fill(subject, templates.for_subject(subject), &Data::fixture())
 }
 
 fn own(own: Own) -> El {
@@ -132,24 +132,6 @@ fn the_roster_marks_only_the_agent_whose_program_runs_ungated() {
 
     assert_eq!(marked.len(), 1, "swift-wren alone: {marked:?}");
     assert_eq!(faces(&page).len(), 4, "every Payments agent has a row");
-}
-
-#[test]
-fn a_code_tendy_row_says_the_same_state_line_its_own_board_does() {
-    let data = Data::fixture();
-    let page = own(Own::CodeTendies);
-    let words = page.words();
-
-    for tendy in &data.code_tendies {
-        let subject = Subject::CodeTendy(tendy.id.clone());
-        let board = filled(&subject);
-        let state = board.template.regions.iter().find(|region| region.source == Source::State).unwrap();
-        let line = board.views.iter().find(|(id, _)| *id == state.id).map(|(_, shown)| shown.clone()).unwrap();
-        let Shown::View(line) = line else { panic!("fill draws the state line as a view") };
-        let line = show(line).words();
-        let without_how_long = line.split(" for ").next().unwrap();
-        assert!(words.contains(&format!("{} · {without_how_long}", tendy.name)), "{}: {line:?} in {words:?}", tendy.name);
-    }
 }
 
 #[test]

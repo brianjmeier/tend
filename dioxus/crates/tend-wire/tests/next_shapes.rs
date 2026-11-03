@@ -266,6 +266,7 @@ fn every_view_kind_has_an_example_and_an_unknown_one_stays_visible() {
         "timeLeft",
         "opens",
         "page",
+        "word",
     ] {
         assert!(kinds.contains(kind), "no {kind} in view.json reads as one");
     }

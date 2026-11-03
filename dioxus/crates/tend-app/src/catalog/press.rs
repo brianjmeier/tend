@@ -7,9 +7,16 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 use serde_json::Value;
 use tend_view::BoardPath;
-use tend_wire::next::{ActionId, Press, Subject};
+use tend_wire::next::{ActionId, Press, PressGlyph, Subject};
 
 use super::conversation::composer::Call;
+use super::garden_card::Glyph;
+
+fn glyph_path(glyph: PressGlyph) -> &'static str {
+    match glyph {
+        PressGlyph::Trash => "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+    }
+}
 
 /// What a press drawn on `board` does at the daemon.
 pub trait Actions {
@@ -43,10 +50,12 @@ pub fn ShowPress(entry: Press) -> Element {
     let mut pressing = use_signal(Pressing::default);
     let busy = *pressing.read() == Pressing::Busy;
     let label = entry.label.clone();
+    let glyph = entry.glyph.map(glyph_path);
     rsx! {
         span { "data-view": "press",
             button {
                 r#type: "button",
+                "data-btn": "",
                 disabled: actions.is_none() || busy,
                 aria_busy: busy,
                 onclick: move |_| {
@@ -56,6 +65,9 @@ pub fn ShowPress(entry: Press) -> Element {
                         spawn(async move { run(actions.invoke(&board, &press.action, &press.input), &mut |now| pressing.set(now)).await });
                     }
                 },
+                if let Some(mark) = glyph {
+                    Glyph { d: mark }
+                }
                 "{label}"
             }
             if let Pressing::Refused(why) = &*pressing.read() {

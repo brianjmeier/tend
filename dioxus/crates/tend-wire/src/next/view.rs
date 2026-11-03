@@ -32,7 +32,26 @@ pub enum View {
     TimeLeft(TimeLeft),
     Opens(Opens),
     Page(Page),
+    Word(Word),
     Unknown(Value),
+}
+
+/// How a word reads: plain, amber when it needs the person, red when it is broken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tone {
+    Calm,
+    Amber,
+    Red,
+}
+
+/// A few words of state, as a code Tendy says how it stands: the first in what it draws on its
+/// `state` region is its line on Home.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Word {
+    pub words: String,
+    pub tone: Tone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,6 +245,15 @@ pub struct Press {
     pub label: String,
     pub action: ActionId,
     pub input: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glyph: Option<PressGlyph>,
+}
+
+/// The mark a drawn press wears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PressGlyph {
+    Trash,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,7 +348,7 @@ kinds! {
     Stack => "stack", Row => "row", Card => "card", Heading => "heading", Prose => "prose", List => "list", Chip => "chip",
     Face => "face", Grid => "grid", Ask => "ask", Note => "note", Progress => "progress", Board => "board",
     Conversation => "conversation", Terminal => "terminal", Desk => "desk", Setting => "setting", Press => "press",
-    TimeLeft => "timeLeft", Opens => "opens", Page => "page",
+    TimeLeft => "timeLeft", Opens => "opens", Page => "page", Word => "word",
 }
 
 fn tagged(entry: &impl Serialize, kind: &str) -> Result<Value, serde_json::Error> {

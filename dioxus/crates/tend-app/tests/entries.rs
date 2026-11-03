@@ -197,6 +197,7 @@ fn arm(view: &View) -> &'static str {
         View::Prose(_) => "prose",
         View::List(_) => "list",
         View::Chip(_) => "chip",
+        View::Word(_) => "word",
         View::Face(_) => "face",
         View::Grid(_) => "grid",
         View::Ask(_) => "ask",
@@ -215,7 +216,8 @@ fn arm(view: &View) -> &'static str {
     }
 }
 
-const ARMS: [&str; 22] = [
+const ARMS: [&str; 23] = [
+    "word",
     "stack",
     "row",
     "card",

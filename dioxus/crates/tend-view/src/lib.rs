@@ -15,7 +15,7 @@ pub use templates::{MissingTemplate, Templates};
 use tend_wire::next::HOME;
 pub use tend_wire::next::{
     Ask, Asker, At, CodeTendy, Garden, GardenId, GardenSuggestion, Hand, Mark, PageBody, PageId, Point, Rect, RegionId, Reply, ScarfId, ScarfInfo, SessionId,
-    SettingsSection, Subject, Template, TendyId, Thread, ThreadId, View, WorkState,
+    SettingsSection, Subject, Template, TendyId, Thread, ThreadId, Tone, View, Word, WorkState,
 };
 
 /// A board ready to render: its template, and what each region filled shows. A region that shows
@@ -47,6 +47,12 @@ pub enum Own {
     Roster(GardenId),
     Header(SessionId),
     Log(TendyId),
+    /// A code Tendy's face, name, word and what it drew of how it stands.
+    TendyState(TendyId),
+    /// What a code Tendy drew to press, and the press that pauses it.
+    TendyButtons(TendyId),
+    /// What a code Tendy's scarf lets it do.
+    Scarf(TendyId),
     Section(SettingsSection),
     Health,
     /// Each call the safety gate refused, newest first.
@@ -118,6 +124,20 @@ impl Data {
     /// The gardens Home's Gardens region lists: every one but Home itself.
     pub fn listed_gardens(&self) -> impl Iterator<Item = &Garden> {
         self.gardens.iter().filter(|garden| garden.id != HOME)
+    }
+
+    /// What code Tendy `tendy` drew in `region` of its own board.
+    pub fn drawn_by_tendy(&self, tendy: &TendyId, region: &str) -> Option<&View> {
+        self.tendy_drawn.iter().find(|drawn| drawn.tendy == *tendy && drawn.region.as_str() == region).map(|drawn| &drawn.view)
+    }
+
+    /// The first word code Tendy `tendy` drew of how it stands.
+    pub fn tendy_word(&self, tendy: &TendyId) -> Option<&Word> {
+        self.drawn_by_tendy(tendy, "state").and_then(|view| match view {
+            View::Word(word) => Some(word),
+            View::Stack(stack) => stack.items.iter().find_map(|item| if let View::Word(word) = item { Some(word) } else { None }),
+            _ => None,
+        })
     }
 
     /// What the Home Tendy drew as this morning's stand-up; none until it has.

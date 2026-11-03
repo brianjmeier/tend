@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use tend_view::fixture::templates;
-use tend_view::{At, Data, Dot, Filled, Pose, RegionId, Resolved, Shown, Subject, Template, View, WorkState, fill};
+use tend_view::{Data, Dot, Filled, Pose, RegionId, Resolved, Shown, Subject, Template, View, WorkState, fill};
 use tend_wire::next::Source;
 
 fn props<T: Clone + PartialEq + 'static>() {}
@@ -19,8 +19,8 @@ fn the_types_a_component_takes_as_props_are_clone_and_partial_eq() {
 }
 
 #[test]
-fn fill_takes_the_subject_its_template_the_data_and_the_wall_time() {
-    let _fill: fn(&Subject, &Template, &Data, At) -> Filled = fill;
+fn fill_takes_the_subject_its_template_and_the_data() {
+    let _fill: fn(&Subject, &Template, &Data) -> Filled = fill;
 }
 
 #[test]

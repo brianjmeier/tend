@@ -582,3 +582,16 @@ async fn a_scarf_runs_once_in_each_garden_each_tendy_acts_in_its_own_and_ending_
     after.tendies.revive().await;
     assert_eq!(after.tendies.list().len(), 1, "an ended garden's Tendy came back: {:?}", after.tendies.list());
 }
+
+#[tokio::test]
+async fn a_tendy_the_person_stopped_starts_again_as_the_same_tendy_on_its_same_board() {
+    let bench = Bench::new(vec![code("larder", Vec::new())]).await;
+    let first = bench.start("larder").await;
+    bench.tendies.stop(&first).await;
+
+    let again = bench.start("larder").await;
+
+    assert_eq!(again, first, "a second Tendy stood beside the stopped one");
+    assert_eq!(bench.tendies.list().len(), 1);
+    assert_eq!(bench.state(&first), TendyState::Working { word: "working".to_owned() });
+}

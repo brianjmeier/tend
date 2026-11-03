@@ -171,9 +171,9 @@ fn code_tendies_each_name_their_state_in_one_line_with_no_face_and_a_tone_when_n
 #[test]
 fn a_code_tendy_row_opens_its_board_by_its_name() {
     let data = Data::fixture();
-    let row = TendyRow::of(&data.code_tendies[0]);
+    let row = TendyRow::of(&data.code_tendies[0], None);
 
-    assert_eq!(row.dot, Dot::None);
+    assert_eq!(row.tone, tend_view::Tone::Calm);
     let page = render(CodeTendies, CodeTendiesProps { rows: vec![row] }, BoardPath::home());
     assert_eq!(page.tagged("button")[0].words(), "Larder · 3 databases");
     assert!(page.tagged("button")[0].attr("onclick").is_some());
@@ -312,4 +312,30 @@ fn when_something_is_wrong_the_word_turns_and_the_rest_stays() {
     assert_eq!(word("Fallback").words, "running");
     assert_eq!((word("Devbox").words.as_str(), word("Devbox").tone), ("unreachable", Dot::Stall));
     assert_eq!(word("Phone").tone, Dot::None);
+}
+
+fn word(words: &str, tone: tend_view::Tone) -> tend_view::Word {
+    tend_view::Word { words: words.to_owned(), tone }
+}
+
+#[test]
+fn a_code_tendys_row_says_the_word_it_draws_and_goes_amber_with_no_ask() {
+    let mut larder = Data::fixture().code_tendies[0].clone();
+    larder.state = tend_wire::next::TendyState::Working { word: "working".to_owned() };
+
+    let row = TendyRow::of(&larder, Some(&word("disk 94%, new leases paused", tend_view::Tone::Amber)));
+
+    assert_eq!(row.line, "disk 94%, new leases paused");
+    assert_eq!(row.tone, tend_view::Tone::Amber);
+}
+
+#[test]
+fn a_code_tendys_health_says_over_its_word_once_it_has_lost_its_rules() {
+    let mut larder = Data::fixture().code_tendies[0].clone();
+    larder.state = tend_wire::next::TendyState::Stopped { since: at("2026-01-05T08:00:00Z") };
+
+    let row = TendyRow::of(&larder, Some(&word("3 running", tend_view::Tone::Calm)));
+
+    assert_eq!(row.line, "stopped");
+    assert_eq!(row.tone, tend_view::Tone::Red);
 }

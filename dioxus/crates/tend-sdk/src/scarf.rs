@@ -29,6 +29,10 @@ pub struct Scarf {
 
 pub trait Rule: Send + Sync {
     fn id(&self) -> RuleId;
+    /// What this rule does, as a Tendy's board lists it.
+    fn says(&self) -> String {
+        self.id().to_string()
+    }
     fn wakes_on(&self) -> &[EventKind];
     fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>;
 }

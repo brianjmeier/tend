@@ -9,8 +9,8 @@ use std::rc::Rc;
 use common::{El, render, render_in};
 use futures::executor::block_on;
 use serde_json::{Value, json};
-use tend_app::catalog::code_tendy::{LogKind, LogRow, TendyLog, TendyLogProps};
 use tend_app::catalog::code_tendy::{ShowLog, ShowLogProps};
+use tend_app::catalog::code_tendy::{TendyLog, TendyLogProps};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::header::{
     Download, Header, HeaderProps, HeaderView, Hosting, Life, Pin, SessionVerbs, ShowHeader, ShowHeaderProps, Station, Verb, life_presses, press,
@@ -19,6 +19,7 @@ use tend_app::catalog::press::{Actions, Pressing, ShowPress, ShowPressProps, run
 use tend_view::{At, BoardPath, Data, SessionId};
 use tend_wire::next::SessionHosting;
 use tend_wire::next::{ActionId, GardenId, Press};
+use tend_wire::next::{TendyLogKind as LogKind, TendyLogLine as LogRow};
 
 fn session() -> SessionId {
     "s-bold-finch".parse().unwrap()
@@ -108,7 +109,7 @@ fn a_code_tendy_boards_log_region_shows_its_log() {
     let page = render(ShowLog, ShowLogProps { tendy: "larder".parse().unwrap() }, BoardPath::home());
 
     assert_eq!(page.with("data-own")[0].attr("data-tendy"), Some("larder"));
-    assert_eq!(page.with("data-tendy-log")[0].words(), "Nothing yet");
+    assert_eq!(page.with("data-tendy-log")[0].words(), "Nothing yet today.");
 }
 
 #[test]
@@ -236,16 +237,16 @@ fn a_code_tendys_log_shows_newest_first_each_row_marked_by_its_kind() {
 
     let logged = page.with("data-log");
     assert_eq!(logged.iter().map(|row| row.attr("data-log").unwrap()).collect::<Vec<_>>(), ["fault", "did"]);
-    assert_eq!(logged[0].words(), "2026-01-05T08:30:00Z devbox unreachable");
+    assert_eq!(logged[0].words(), "08:30 devbox unreachable");
 }
 
 #[test]
 fn an_empty_log_says_so() {
-    assert_eq!(render(TendyLog, TendyLogProps { rows: Vec::new() }, BoardPath::home()).words(), "Nothing yet");
+    assert_eq!(render(TendyLog, TendyLogProps { rows: Vec::new() }, BoardPath::home()).words(), "Nothing yet today.");
 }
 
 fn larder_button() -> Press {
-    Press { label: "Lease a database".to_owned(), action: "lease".parse().unwrap(), input: json!({ "pool": "main" }) }
+    Press { label: "Lease a database".to_owned(), action: "lease".parse().unwrap(), input: json!({ "pool": "main" }), glyph: None }
 }
 
 #[test]

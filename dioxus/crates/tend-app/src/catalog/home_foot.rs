@@ -2,21 +2,19 @@
 //! amber or red when it is wrong and the rest stays; Open Settings is the only press.
 
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
 use jiff::tz::TimeZone;
 use tend_view::{At, BoardPath, Dot, Subject};
 use tend_wire::next::{HealthFoot, LinkState, RungUse, WorkingDay};
-use tend_world::Clock;
 
 use super::conversation::composer::{Call, ComposerPorts};
 use super::garden_card::Glyph;
 use crate::face::dot_name;
 
 /// How often the foot reads again. shortcut: read on a timer, until health reaches the app as a stream.
-const READ_EVERY: Duration = Duration::from_secs(15);
+const FOOT_EVERY: Duration = Duration::from_secs(15);
 const GEAR: &str = "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
 
 /// The daemon's read behind the foot (`health.foot`).
@@ -56,7 +54,7 @@ fn link_part(machine: &str, link: &LinkState) -> FootPart {
 fn ago(then: At, now: At) -> String {
     let minutes = now.duration_since(then).as_secs() / 60;
     match minutes {
-        0 => "seen just now".to_owned(),
+        ..=0 => "seen just now".to_owned(),
         1..60 => format!("seen {minutes}m ago"),
         _ => format!("seen {}h ago", minutes / 60),
     }
@@ -101,7 +99,7 @@ pub fn Foot(parts: Vec<FootPart>) -> Element {
     rsx! {
         div { "data-own": "foot",
             for FootPart { name, words, tone } in parts {
-                span { key: "{name}", "data-foot-part": "",
+                span { key: "{name}",
                     b { "{name}" }
                     " "
                     span { "data-tone": dot_name(tone), "{words}" }
@@ -122,22 +120,22 @@ pub fn Foot(parts: Vec<FootPart>) -> Element {
 /// The foot as the daemon reads it; before the first read it holds the press alone.
 #[component]
 pub fn ShowFoot() -> Element {
-    let (reads, ports, clock) = (try_use_context::<Rc<dyn FootReads>>(), try_use_context::<ComposerPorts>(), try_use_context::<Arc<dyn Clock>>());
+    let (reads, ports) = (try_use_context::<Rc<dyn FootReads>>(), try_use_context::<ComposerPorts>());
     let zone = try_use_context::<TimeZone>().unwrap_or(TimeZone::UTC);
     let mut parts = use_signal(Vec::<FootPart>::new);
     use_future(move || {
-        let (reads, ports, clock, zone) = (reads.clone(), ports.clone(), clock.clone(), zone.clone());
+        let (reads, ports, zone) = (reads.clone(), ports.clone(), zone.clone());
         async move {
-            let (Some(reads), Some(ports), Some(clock)) = (reads, ports, clock) else { return };
+            let (Some(reads), Some(ports)) = (reads, ports) else { return };
             loop {
                 let read = match reads.foot().await {
-                    Ok(foot) => parts_of(&foot, clock.wall(), &zone),
+                    Ok(foot) => parts_of(&foot, ports.clock.wall(), &zone),
                     Err(why) => vec![part("Health", why, Dot::Stall)],
                 };
                 if *parts.peek() != read {
                     parts.set(read);
                 }
-                ports.timers.sleep_until(ports.clock.now() + READ_EVERY).await;
+                ports.timers.sleep_until(ports.clock.now() + FOOT_EVERY).await;
             }
         }
     });

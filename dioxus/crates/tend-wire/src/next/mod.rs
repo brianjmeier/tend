@@ -30,10 +30,11 @@ pub use procedures::{
     AsksAnswer, AsksList, AsksUndo, BoardFilter, BoardOf, BoardsDrawn, BoardsFilter, BoardsPages, BoardsPresence, BoardsSaveFilter, CheckOf, CodeHeld,
     CommentsReply, CommentsResolve, CommentsSend, CommentsThreads, FileWrite, FilesWrite, Filter, FilterOf, GardensAccept, GardensCreate, GardensCreateOn,
     GardensDismiss, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, GardensSuggestions, Holdings, HoldingsOf, HomeTendyOf, ListedSetting,
-    MachineLink, MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarvesList,
-    Sending, SessionHosting, SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage,
-    SettingChoice, SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesDrawn, TendiesList, TendiesPress, TendiesStart, TendiesStop,
-    TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
+    MachineLink, MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarfOf,
+    ScarfWords, ScarvesList, ScarvesWords, Sending, SessionHosting, SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed,
+    SessionsSpawnOn, SessionsState, SessionsStorage, SettingChoice, SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesDrawn,
+    TendiesList, TendiesLog, TendiesPress, TendiesStart, TendiesStop, TendyLogKind, TendyLogLine, TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf,
+    WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use standing::{
     AutomationsHeld, FenceView, Health, HealthFoot, HealthFootShow, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView, RungUse,
@@ -43,7 +44,7 @@ pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{
     AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Fill, Grid, GridColumn, GridRow, Heading, List, Note, Opens, Page, PageBody, Press,
-    Progress, Prose, Row, Setting, Stack, Subject, Terminal, TimeLeft, View,
+    PressGlyph, Progress, Prose, Row, Setting, Stack, Subject, Terminal, TimeLeft, Tone, View, Word,
 };
 
 /// A wall-clock moment on the wire: RFC 3339 in UTC.

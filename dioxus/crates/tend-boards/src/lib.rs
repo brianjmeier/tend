@@ -192,9 +192,9 @@ impl Boards {
     }
 
     /// Fills `region` of code Tendy `t`'s own board with `view`, in place of what filled it: a region
-    /// its template leaves to be drawn, or its buttons. Any other is refused naming the ones it may fill.
+    /// its template leaves to be drawn, its buttons, or its state. Any other is refused naming the ones it may fill.
     pub async fn fill_tendy(&self, t: &TendyId, scarf: &ScarfId, region: &RegionId, view: View) -> Answer {
-        let free = self.regions_of(scarf, &[Source::Drawn, Source::Buttons]).unwrap_or_default();
+        let free = self.regions_of(scarf, &[Source::Drawn, Source::Buttons, Source::State]).unwrap_or_default();
         if !free.contains(region) {
             return left_to_template(t.as_str(), region, &free);
         }

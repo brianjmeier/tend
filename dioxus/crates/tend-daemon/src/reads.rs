@@ -19,12 +19,12 @@ use tend_wire::r#gen::types::{
     Empty, SessionFileReading, SessionFileStamp, SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsFilesListInput,
     SessionsFilesReadInput, SessionsRevealInput,
 };
-use tend_wire::next::HOME;
 use tend_wire::next::{
     Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
     TendyStart, WorkState,
 };
 use tend_wire::next::{AsksAnswer, BoardOf, PageBody, PageId, Refusal, RegionId, Subject, View};
+use tend_wire::next::{CodeTendy, HOME, ScarfId, ScarfWords, TendyLogKind, TendyLogLine};
 use tend_world::MachineId;
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
@@ -78,6 +78,47 @@ fn slots<'a>(scarves: impl Iterator<Item = (&'a str, bool)>) -> impl Iterator<It
     })
 }
 
+pub(crate) fn scarf_name(scarf: &ScarfId) -> String {
+    // shortcut: read off the id, as no scarf declares a display name; take the scarf's own once C5's `Scarf` carries one.
+    match scarf.as_str() {
+        "github" => "GitHub".to_owned(),
+        id => {
+            let spaced = id.replace('-', " ");
+            let mut chars = spaced.chars();
+            chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+        }
+    }
+}
+
+/// D24's Tendies, each named for its scarf as the person reads it.
+pub(crate) fn named_tendies(tendies: Vec<CodeTendy>) -> Vec<CodeTendy> {
+    tendies.into_iter().map(|tendy| CodeTendy { name: scarf_name(&tendy.scarf), ..tendy }).collect()
+}
+
+pub(crate) fn tendy_log(rows: Vec<tend_tendies::LogRow>) -> Vec<TendyLogLine> {
+    let line = |row: tend_tendies::LogRow| TendyLogLine {
+        at: row.at,
+        kind: match row.kind {
+            tend_tendies::LogKind::Did => TendyLogKind::Did,
+            tend_tendies::LogKind::Warning => TendyLogKind::Warning,
+            tend_tendies::LogKind::Fault => TendyLogKind::Fault,
+        },
+        words: row.words,
+    };
+    rows.into_iter().map(line).collect()
+}
+
+/// `scarf`'s tools, each by its description's first sentence, and its rules as they say themselves.
+pub(crate) fn scarf_words(book: &Registry, scarf: &ScarfId) -> Result<ScarfWords, Refusal> {
+    let Some(worn) = book.scarf(scarf) else { return Err(refusal(RefusalKind::Invalid, format!("no scarf {scarf} is compiled in"))) };
+    let tool = |id: &tend_sdk::ToolId| {
+        let schema = book.input(id);
+        let said = schema.as_ref().and_then(|schema| schema.0.get("description")).and_then(|said| said.as_str());
+        said.and_then(|said| said.split(". ").next()).map_or_else(|| id.to_string(), |first| first.trim_end_matches('.').to_owned())
+    };
+    Ok(ScarfWords { tools: worn.tools.iter().map(tool).collect(), rules: worn.rules.iter().map(|rule| rule.says()).collect() })
+}
+
 /// Every scarf compiled in, each in its colour slot.
 /// shortcut: a scarf is named by its id and every one is a base scarf, until C5's `Scarf` carries
 /// a display name and the person adds scarves of their own.
@@ -86,7 +127,7 @@ pub(crate) fn scarves(book: &Registry) -> Vec<ScarfInfo> {
     let slots = slots(compiled.iter().map(|scarf| (scarf.id.as_str(), scarf.code_only)));
     let info = compiled.iter().zip(slots).map(|(scarf, slot)| ScarfInfo {
         id: scarf.id.clone(),
-        name: scarf.id.to_string(),
+        name: scarf_name(&scarf.id),
         slot,
         code_only: scarf.code_only,
         base: true,
