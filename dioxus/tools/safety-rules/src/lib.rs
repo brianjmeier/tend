@@ -151,12 +151,18 @@ fn matches(pattern: &str, subject: &str, cwd: Option<&Path>, home: &str) -> bool
     }
 }
 
+/// The absolute deny that matches, when one does.
+fn absolute_of(tiers: &Tiers, subject: &str, cwd: Option<&Path>, home: &str) -> Option<Classified> {
+    let absolute = tiers.deny_absolute.iter().find(|p| matches(p, subject, cwd, home))?;
+    Some(classified(Tier::Deny, format!("Matched absolute deny {absolute}")))
+}
+
 /// The most specific pattern that matches (a pattern with no `*` outranks any with one); at equal
 /// specificity deny beats check beats allow, then the pattern listed first. An absolute deny that
 /// matches outranks them all.
 fn match_of(tiers: &Tiers, subject: &str, cwd: Option<&Path>, home: &str) -> Option<Classified> {
-    if let Some(absolute) = tiers.deny_absolute.iter().find(|p| matches(p, subject, cwd, home)) {
-        return Some(classified(Tier::Deny, format!("Matched absolute deny {absolute}")));
+    if let Some(absolute) = absolute_of(tiers, subject, cwd, home) {
+        return Some(absolute);
     }
     let specificity = |p: &str| p.encode_utf16().filter(|unit| *unit != u16::from(b'*')).count() + if p.contains('*') { 0 } else { 10_000 };
     [(Tier::Allow, &tiers.allow), (Tier::Deny, &tiers.deny), (Tier::Check, &tiers.check)]
@@ -221,8 +227,10 @@ pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &
             let verdicts: Vec<(&String, Classified)> = links
                 .iter()
                 .map(|link| {
-                    let verdict = stricter(match_of(&rules.commands, link, Some(cwd), home), narrow.and_then(|n| match_of(&n.commands, link, Some(cwd), home)))
-                        .unwrap_or_else(unmatched);
+                    let bare = shell::unquoted(link);
+                    let judged =
+                        |rules: &Rules| absolute_of(&rules.commands, &bare, Some(cwd), home).or_else(|| match_of(&rules.commands, link, Some(cwd), home));
+                    let verdict = stricter(judged(rules), narrow.and_then(judged)).unwrap_or_else(unmatched);
                     match verdict.tier == Tier::Allow && shell::unvouchable(link) {
                         true => (link, classified(Tier::Check, UNVOUCHED)),
                         false => (link, verdict),

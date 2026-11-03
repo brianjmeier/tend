@@ -30,6 +30,12 @@ pub fn glob(pattern: &str, subject: &str) -> bool {
     row.last().copied().unwrap_or(false)
 }
 
+/// `link` with its quoting gone, as the words the shell runs read: an absolute deny cannot be quoted
+/// around.
+pub fn unquoted(link: &str) -> String {
+    link.chars().filter(|c| !matches!(c, '\'' | '"' | '\\')).collect()
+}
+
 /// The end of a harmless redirection starting at `at` (`2>&1`, `>/dev/null`, `&>/dev/null`), if one
 /// does. It is harmless only as a whole word: what follows must end the word as the shell ends it.
 fn harmless_at(text: &str, at: usize) -> Option<usize> {

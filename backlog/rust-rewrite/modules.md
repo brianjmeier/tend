@@ -2182,6 +2182,7 @@ pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &
 - Used by: S17 `safety-gate`
 - Adapters and fakes: Table tests over today's rule fixtures.
 - Ports: `stations/safety/rules.ts:76-165` · rows dec-safety
+- Must keep: An absolute deny judges a shell link with its quoting gone too, so `cat ".env"` and `cat .e"nv"` are denied as `cat .env` is.
 - Must keep: Classifies exactly as the TS Safety's `stations/safety/rules.ts` does on main, ported and not redesigned: the same segments, harmless redirections, unsafe-character check, specificity and strictness order and project narrowing, and every case of its `rules.test.ts` passes here. No rule reads past more than it does; whatever a rule cannot decide is `check`, which the model checker judges. Its two plain parser bugs are fixed, each with the case that showed it: a redirection is harmless only as a whole word (`2>&1x` is not), and `$"…"` leaves the line unread as `$'…'` already does.
 - Must keep: A shared rules file that is gone refuses every call, naming where it was, so deleting it loosens nothing. Where TS reads a missing file as no rules, this leaves it refused (the fresh install's starter, Brian 2026-11-03).
 - Must keep: A program's own tool call is judged by the list of its kind (tend.edit, tend.read, tend.mcp, tend.web, tend.other), an edit's or a read's path made absolute in the session's folder (~ the person's home) with its .. taken as written, so {cwd} stands for that folder; a call that names its path unreadably, or another account's ~name, is check.

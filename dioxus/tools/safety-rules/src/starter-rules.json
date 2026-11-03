@@ -13,7 +13,7 @@
       "sudo *", "mkfs*", "dd *of=*", "shutdown*", "reboot*",
       "git push *--force*", "git push *-f", "git push *-f *", "git push *--mirror*", "git reset *--hard*", "git clean -*f*",
       "terraform destroy*", "terraform apply*", "kubectl delete*", "gcloud * delete*",
-      "*.ssh/*", "*.aws/*", "*.gnupg/*", "*gcloud/*", "*.env", "*.env *", "*.pem", "*.pem *", "*id_rsa*", "*id_ed25519*", "*.netrc*",
+      "*.ssh/*", "*.aws/*", "*.gnupg/*", "*gcloud/*", "*.env", "*.env *", "*.env.*", "*.pem", "*.pem *", "*id_rsa*", "*id_ed25519*", "*.netrc*",
       "*/credentials/*", "*.credentials.json*", "*.claude.json*"
     ]
   },

@@ -78,6 +78,45 @@ fn the_starter_keeps_secrets_from_a_read_by_any_door() {
     }
 }
 
+/// One JSON file holds both lists and has no way to name a pattern twice, so this holds them together:
+/// a path one door refuses, the other refuses too.
+#[test]
+fn a_secret_the_read_door_refuses_a_shell_read_of_it_is_refused_too() {
+    let rules = rules();
+    for path in [
+        "/work/.env",
+        "/work/.env.local",
+        "/work/.env.production",
+        "/work/.ssh/id_rsa",
+        "/work/.aws/credentials",
+        "/work/.gnupg/key",
+        "/work/gcloud/token",
+        "/work/key.pem",
+        "/work/.netrc",
+        "/work/credentials/app",
+        "/work/.credentials.json",
+        "/work/.claude.json",
+    ] {
+        assert_eq!(own(&rules, "Read", CallKind::Read, path), Tier::Deny, "the Read tool on {path}");
+        for line in [format!("cat {path}"), format!("cat \"{path}\""), format!("cat '{path}'"), format!("head -1 {path} notes.md")] {
+            assert_eq!(shell(&rules, &line), Tier::Deny, "{line}");
+        }
+    }
+    for line in ["cat .env.local", "cat \".env.local\"", "cat .env.local | wc -l", "grep -n KEY .env.production", "cat .env", "cat \".env\"", "cat 'key.pem'"] {
+        assert_eq!(shell(&rules, line), Tier::Deny, "{line}");
+    }
+}
+
+// traces: T11 keep "An absolute deny judges a shell link with its quoting gone"
+#[test]
+fn an_absolute_deny_cannot_be_quoted_around() {
+    let rules = rules();
+    for line in ["cat .e\"nv\"", "cat .e\\nv", "\"rm\" -rf build", "'sudo' ls"] {
+        assert_eq!(shell(&rules, line), Tier::Deny, "{line}");
+    }
+    assert_eq!(shell(&rules, "grep -n \"rm -rf\" notes.md"), Tier::Allow, "words merely mentioned inside a quote were denied");
+}
+
 #[test]
 fn the_starter_keeps_an_agent_from_editing_the_rules_it_is_judged_by() {
     assert_eq!(own(&rules(), "Write", CallKind::Edit, &format!("/data/{}", tool_safety_rules::STARTER_AT)), Tier::Deny);
