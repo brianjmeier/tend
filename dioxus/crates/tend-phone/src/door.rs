@@ -18,7 +18,7 @@ use tend_line::{Frame, SEAL_BROKEN, SEAL_REFUSED, SILENT, Socket};
 use tend_world::Bytes;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
-use tokio::task::{AbortHandle, JoinSet};
+use tokio::task::{self, AbortHandle, JoinSet};
 
 use crate::{DeviceId, Gateway, Inner, PairOffer, SIGNED_OUT, lock};
 
@@ -127,25 +127,33 @@ async fn first_binary(recv: &mut futures::stream::BoxStream<'static, Frame>) -> 
     }
 }
 
-async fn head(out: &mpsc::Sender<Vec<u8>>, id: u32, status: u16, headers: &serde_json::Map<String, Value>) -> bool {
-    out.send(encode_control(&json!({ "t": "res", "id": id, "status": status, "headers": headers }).to_string())).await.is_ok()
+/// A frame an answer gives the door to seal; its last one names the task that gave it.
+struct Said {
+    frame: Vec<u8>,
+    last_of: Option<task::Id>,
 }
 
-async fn body(out: &mpsc::Sender<Vec<u8>>, id: u32, data: &[u8]) -> bool {
+async fn head(out: &mpsc::Sender<Said>, id: u32, status: u16, headers: &serde_json::Map<String, Value>) -> bool {
+    let frame = encode_control(&json!({ "t": "res", "id": id, "status": status, "headers": headers }).to_string());
+    out.send(Said { frame, last_of: None }).await.is_ok()
+}
+
+async fn body(out: &mpsc::Sender<Said>, id: u32, data: &[u8]) -> bool {
     for piece in data.chunks(CHUNK) {
-        if out.send(encode_chunk(id, piece)).await.is_err() {
+        if out.send(Said { frame: encode_chunk(id, piece), last_of: None }).await.is_err() {
             return false;
         }
     }
     true
 }
 
-async fn end(out: &mpsc::Sender<Vec<u8>>, id: u32, kind: &str) {
+async fn end(out: &mpsc::Sender<Said>, id: u32, kind: &str) {
+    let frame = encode_control(&json!({ "t": kind, "id": id }).to_string());
     // The door ending first means the phone is gone too.
-    let _ = out.send(encode_control(&json!({ "t": kind, "id": id }).to_string())).await;
+    let _ = out.send(Said { frame, last_of: Some(task::id()) }).await;
 }
 
-async fn local(out: &mpsc::Sender<Vec<u8>>, id: u32, status: u16, answer: &Value) {
+async fn local(out: &mpsc::Sender<Said>, id: u32, status: u16, answer: &Value) {
     let headers = serde_json::Map::from_iter([("content-type".to_owned(), Value::from("application/json"))]);
     if head(out, id, status, &headers).await && body(out, id, answer.to_string().as_bytes()).await {
         end(out, id, "end").await;
@@ -153,7 +161,7 @@ async fn local(out: &mpsc::Sender<Vec<u8>>, id: u32, status: u16, answer: &Value
 }
 
 /// `request` to the daemon and its answer back to the phone, streamed as it comes.
-async fn forward(inner: &Inner, out: &mpsc::Sender<Vec<u8>>, id: u32, request: Request, as_app: bool) {
+async fn forward(inner: &Inner, out: &mpsc::Sender<Said>, id: u32, request: Request, as_app: bool) {
     let unavailable = || error("Tend at home is not running its daemon now.", "unavailable");
     let Ok(stream) = UnixStream::connect(&inner.daemon.socket).await else { return local(out, id, 502, &unavailable()).await };
     let Ok((mut sender, connection)) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await else {
@@ -193,7 +201,7 @@ fn offer_of(offered: &[u8]) -> Option<PairOffer> {
     Some(PairOffer { code: offer["code"].as_str()?.to_owned(), name: offer["name"].as_str()?.to_owned() })
 }
 
-async fn answer(gateway: Gateway, out: mpsc::Sender<Vec<u8>>, id: u32, answering: Answering) {
+async fn answer(gateway: Gateway, out: mpsc::Sender<Said>, id: u32, answering: Answering) {
     match answering {
         Answering::Local(status, answer) => local(&out, id, status, &answer).await,
         Answering::Daemon(request, as_app) => forward(&gateway.0, &out, id, request, as_app).await,
@@ -229,7 +237,7 @@ impl Gateway {
         if send.send(Frame::Binary(welcome.into())).await.is_err() {
             return;
         }
-        let (out, mut plain) = mpsc::channel::<Vec<u8>>(64);
+        let (out, mut plain) = mpsc::channel::<Said>(64);
         let mut answers = JoinSet::new();
         let mut flights: HashMap<u32, AbortHandle> = HashMap::new();
         let mut held: Option<Held> = None;
@@ -255,8 +263,13 @@ impl Gateway {
                         (true, false) => {}
                     }
                 }
-                Some(frame) = plain.recv() => {
-                    if !sealed(&mut send, &mut sealer, &frame).await {
+                Some(said) = plain.recv() => {
+                    // Its flight leaves before the phone can hear it ended, so the request that
+                    // hearing sends is never counted against an answer the phone knows is over.
+                    if let Some(task) = said.last_of {
+                        flights.retain(|_, flight| flight.id() != task);
+                    }
+                    if !sealed(&mut send, &mut sealer, &said.frame).await {
                         return close(&mut send, SEAL_BROKEN).await;
                     }
                 }

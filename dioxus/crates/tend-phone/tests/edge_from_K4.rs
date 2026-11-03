@@ -193,6 +193,23 @@ async fn answers_the_phone_dropped_free_their_flights_for_the_next_requests() {
     assert_eq!(again, vec![200; IN_FLIGHT]);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_read_to_its_end_frees_its_flight_for_the_next_request() {
+    let home = home().await;
+    let (line, credential) = home.paired().await;
+    let mut open = Vec::new();
+    for _ in 1..IN_FLIGHT {
+        open.push(line.request(board_as(&credential)).await.unwrap());
+    }
+
+    let mut last = Vec::new();
+    for _ in 0..200 {
+        last.push(read(&line, release_as(&credential)).await.0);
+    }
+
+    assert_eq!(last, vec![200; 200]);
+}
+
 #[tokio::test]
 async fn a_board_larger_than_a_chunk_reaches_the_phone_whole() {
     let blob = "k".repeat(300 * 1024);

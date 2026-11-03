@@ -264,14 +264,12 @@ impl Shared {
 }
 
 /// Tells the home to stop answer `id`, when it is still in flight.
-fn stop(shared: &Shared, out: &mpsc::Sender<Vec<u8>>, id: u32) {
+fn stop(shared: &Shared, out: &mpsc::UnboundedSender<Vec<u8>>, id: u32) {
     if lock(&shared.pending).remove(&id).is_none() {
         return;
     }
-    let out = out.clone();
-    let frame = encode_control(&json!({ "t": "abort", "id": id }).to_string());
     // A closed channel means the line already ended; there is nobody left to tell.
-    tokio::spawn(async move { out.send(frame).await });
+    let _ = out.send(encode_control(&json!({ "t": "abort", "id": id }).to_string()));
 }
 
 /// An answer's chunks. Dropped before the answer ended, the home is told to stop sending it.
@@ -279,7 +277,7 @@ pub struct Body {
     id: u32,
     chunks: mpsc::Receiver<Result<Bytes, LineFault>>,
     shared: Arc<Shared>,
-    out: mpsc::Sender<Vec<u8>>,
+    out: mpsc::UnboundedSender<Vec<u8>>,
     ended: bool,
 }
 
@@ -313,7 +311,7 @@ impl Drop for Body {
 
 struct Conn {
     shared: Arc<Shared>,
-    out: mpsc::Sender<Vec<u8>>,
+    out: mpsc::UnboundedSender<Vec<u8>>,
     next_id: AtomicU32,
     tasks: [JoinHandle<()>; 2],
 }
@@ -324,7 +322,7 @@ impl Drop for Conn {
     }
 }
 
-fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, control: &Value) {
+fn hear(shared: &Arc<Shared>, out: &mpsc::UnboundedSender<Vec<u8>>, control: &Value) {
     let (Some(kind), Some(id)) = (control["t"].as_str(), control["id"].as_u64().and_then(|id| u32::try_from(id).ok())) else { return };
     shared.timed_out.store(false, Ordering::SeqCst);
     let mut pending = lock(&shared.pending);
@@ -363,7 +361,7 @@ fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, control: &Value) {
     }
 }
 
-fn chunk(shared: &Shared, out: &mpsc::Sender<Vec<u8>>, id: u32, data: &[u8]) {
+fn chunk(shared: &Shared, out: &mpsc::UnboundedSender<Vec<u8>>, id: u32, data: &[u8]) {
     let Some(body) = lock(&shared.pending).get(&id).and_then(|flight| flight.body.clone()) else { return };
     match body.try_send(Ok(Bytes::copy_from_slice(data))) {
         Ok(()) => {}
@@ -379,7 +377,7 @@ async fn writer(
     shared: Arc<Shared>,
     mut sealer: Sealer,
     mut send: futures::channel::mpsc::Sender<Frame>,
-    mut plain: mpsc::Receiver<Vec<u8>>,
+    mut plain: mpsc::UnboundedReceiver<Vec<u8>>,
     mut tick: Instant,
 ) {
     let mut ended = shared.ended.subscribe();
@@ -421,7 +419,7 @@ async fn writer(
     let _ = send.close().await;
 }
 
-async fn reader(shared: Arc<Shared>, mut opener: Opener, mut recv: futures::stream::BoxStream<'static, Frame>, out: mpsc::Sender<Vec<u8>>) {
+async fn reader(shared: Arc<Shared>, mut opener: Opener, mut recv: futures::stream::BoxStream<'static, Frame>, out: mpsc::UnboundedSender<Vec<u8>>) {
     let fault = loop {
         match recv.next().await {
             Some(Frame::Binary(bytes)) => {
@@ -499,7 +497,9 @@ async fn connect(cfg: &LineConfig, w: &World, status: &Arc<Status>) -> Result<Co
                     heartbeat: cfg.heartbeat,
                     deadlines: cfg.deadlines,
                 });
-                let (out, plain) = mpsc::channel(64);
+                // Unbounded so a stop never waits and keeps its place among the frames; each live request
+                // or body has at most one frame here, so the callers bound it.
+                let (out, plain) = mpsc::unbounded_channel();
                 let tasks = [
                     tokio::spawn(writer(shared.clone(), sealer, socket.send, plain, w.clock.now() + cfg.heartbeat.every)),
                     tokio::spawn(reader(shared.clone(), opener, socket.recv, out.clone())),
@@ -569,7 +569,7 @@ impl Line {
         }
         let (head, answered) = oneshot::channel();
         lock(&shared.pending).insert(id, Pending { head: Some(head), body: None });
-        if conn.out.send(plain).await.is_err() {
+        if conn.out.send(plain).is_err() {
             lock(&shared.pending).remove(&id);
             return Err(shared.closed());
         }

@@ -32,7 +32,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       Slot 6 indigo, Home blue with its own tokens, indigo scarf lifted to `#655bda`, dark mark `#907ffb`.
 - [ ] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
       Home Tendy starts (`03` Foundation). A wedged link must not stall the other code Tendies.
-- [ ] 4. Phone flake fixed: `tend-phone` `answers_the_phone_dropped_free_their_flights_for_the_next_requests`.
+- [x] 4. Phone flake fixed: `tend-phone` `answers_the_phone_dropped_free_their_flights_for_the_next_requests`.
 - [ ] 5. Per-garden picks really narrow. Brian: "A Reviewers garden cannot have all the same tools as
       Home." Today Home shares every compiled scarf, and `holds` passes everything on Home.
 - [ ] 6. Rest of `03` Foundation: core leaks, CodeRabbit nudge, direct `Cx::verdict`, one garden one machine.

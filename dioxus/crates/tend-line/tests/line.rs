@@ -395,6 +395,22 @@ async fn a_body_dropped_before_its_end_tells_the_home_to_stop_and_one_read_to_it
 }
 
 #[tokio::test]
+async fn a_dropped_bodys_stop_reaches_the_home_before_the_request_sent_after_it() {
+    let mut b = bench();
+    let (line, mut home) = b.open().await;
+    let (dropped, first) = tokio::join!(line.request(get("/v1/board/stream")), async {
+        let request = home.heard().await;
+        home.control(json!({ "t": "res", "id": request["id"], "status": 200, "headers": {} })).await;
+        request
+    });
+
+    drop(dropped.unwrap());
+    let next = heard_next(&line, &mut home).await;
+
+    assert_eq!(next, json!({ "t": "abort", "id": first["id"] }));
+}
+
+#[tokio::test]
 async fn a_request_larger_than_the_seal_carries_is_refused_and_the_line_stays_up() {
     let mut b = bench();
     let (line, mut home) = b.open().await;
