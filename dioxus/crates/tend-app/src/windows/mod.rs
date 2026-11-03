@@ -121,6 +121,16 @@ impl Split {
         }
     }
 
+    /// Where each of its panes is, in reading order.
+    fn panes(&self) -> Vec<Vec<usize>> {
+        match self {
+            Split::Pane(_) => vec![Vec::new()],
+            Split::Row(parts) | Split::Column(parts) => {
+                parts.iter().enumerate().flat_map(|(n, (part, _))| part.panes().into_iter().map(move |at| [vec![n], at].concat())).collect()
+            }
+        }
+    }
+
     /// Without holes; a split left with one part is that part, and one left with none is a hole.
     fn tidied(self) -> Split {
         let tidy = |parts: Vec<(Split, f32)>| -> Vec<(Split, f32)> {
@@ -302,7 +312,12 @@ impl Layout {
     pub fn close(&mut self, window: WindowId) {
         let Some(held) = self.window(window) else { return };
         let (tab, focus) = (held.active, held.tabs.get(held.active).map(|tab| tab.focus.clone()).unwrap_or_default());
-        if let Some(node) = self.window_mut(window).and_then(|held| held.tabs.get_mut(tab)).and_then(|held| held.split.at_mut(&focus)) {
+        self.close_pane(window, tab, &focus);
+    }
+
+    /// Closes the pane at `at` of `tab`.
+    pub fn close_pane(&mut self, window: WindowId, tab: usize, at: &[usize]) {
+        if let Some(node) = self.window_mut(window).and_then(|held| held.tabs.get_mut(tab)).and_then(|held| held.split.at_mut(at)) {
             *node = HOLE;
         }
         self.tidy();
@@ -371,13 +386,16 @@ impl Layout {
         })
     }
 
-    /// No holes, no empty tab, no window without a tab; each window's active tab and each tab's focus
-    /// on something that is there. A layout left with no window at all is one window on Home.
+    /// No holes, no empty tab, no window without a tab; each window's active tab on something that is
+    /// there. A tab's focus stays on its pane; a pane gone hands it to the one that follows it in
+    /// reading order, or the one before when none does. A layout left with no window at all is one
+    /// window on Home.
     fn tidy(&mut self) {
         for window in &mut self.windows {
             let active = window.active;
             let mut kept = Vec::with_capacity(window.tabs.len());
             for (at, tab) in std::mem::take(&mut window.tabs).into_iter().enumerate() {
+                let before_focus = tab.split.panes().iter().filter(|pane| **pane < tab.focus).count();
                 let split = tab.split.tidied();
                 if split == HOLE {
                     if at < active {
@@ -385,7 +403,8 @@ impl Layout {
                     }
                     continue;
                 }
-                let focus = if matches!(split.at(&tab.focus), Some(Split::Pane(_))) { tab.focus } else { split.first_pane() };
+                let panes = split.panes();
+                let focus = panes.get(before_focus.min(panes.len().saturating_sub(1))).cloned().unwrap_or_default();
                 kept.push(Tab { split, focus });
             }
             window.tabs = kept;

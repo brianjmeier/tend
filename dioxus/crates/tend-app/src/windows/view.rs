@@ -329,7 +329,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
 
     let subject = own.read().open_board();
     let board = fill(&subject, templates.for_subject(&subject), &data.read());
-    let (focus_at, drag_at, drop_at) = (at.clone(), at.clone(), at.clone());
+    let (focus_at, drag_at, drop_at, close_at) = (at.clone(), at.clone(), at.clone(), at.clone());
     rsx! {
         div {
             "data-pane": "",
@@ -363,6 +363,17 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 ondragend: move |_| dragging.set(None),
             }
             Route { board }
+            if !at.is_empty() {
+                button {
+                    r#type: "button",
+                    "data-press": "",
+                    "data-pane-close": "",
+                    aria_label: "Close this pane",
+                    "data-tip-keys": keys_of(Command::Close),
+                    onclick: move |_| layout.write().close_pane(window, tab, &close_at),
+                    Glyph { path: CROSS }
+                }
+            }
             if over() && dragging().is_some() {
                 div { "data-drop": "" }
             }

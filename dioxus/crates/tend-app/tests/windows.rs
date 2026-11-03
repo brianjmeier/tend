@@ -513,3 +513,87 @@ fn the_arrows_pass_over_an_agent_the_data_no_longer_holds() {
 
     assert_eq!(back.attr("aria-label"), Some("Back to Home"));
 }
+
+fn three_panes() -> Layout {
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Beside(Edge::Right));
+    layout.focus(FIRST, vec![1]);
+    let tab = &mut layout.windows[0].tabs[0];
+    let Split::Row(parts) = &mut tab.split else { panic!("a row") };
+    parts.push((Split::Pane(on(garden("onboarding"))), 0.5));
+    layout
+}
+
+#[test]
+fn closing_a_focused_pane_hands_the_focus_to_the_one_that_takes_its_place() {
+    let mut layout = three_panes();
+
+    layout.close_pane(FIRST, 0, &[1]);
+
+    assert_eq!(last(layout.focused(FIRST)), Some(garden("onboarding")));
+}
+
+#[test]
+fn closing_the_last_pane_of_a_row_focuses_the_one_before_it_not_the_first() {
+    let mut layout = three_panes();
+    layout.focus(FIRST, vec![2]);
+
+    layout.close_pane(FIRST, 0, &[2]);
+
+    assert_eq!(last(layout.focused(FIRST)), Some(garden("payments")));
+}
+
+#[test]
+fn closing_a_pane_that_is_not_focused_leaves_the_focus_where_it_was() {
+    let mut layout = three_panes();
+    layout.focus(FIRST, vec![2]);
+
+    layout.close_pane(FIRST, 0, &[0]);
+
+    assert_eq!(last(layout.focused(FIRST)), Some(garden("onboarding")));
+}
+
+#[test]
+fn closing_a_pane_nested_in_a_split_focuses_its_neighbour() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Beside(Edge::Right));
+    layout.open(FIRST, garden("onboarding"), Opening::Beside(Edge::Down));
+
+    layout.close(FIRST);
+
+    assert_eq!(last(layout.focused(FIRST)), Some(garden("payments")));
+}
+
+#[test]
+fn moving_a_pane_out_leaves_the_focus_on_the_pane_that_held_it() {
+    let mut layout = three_panes();
+
+    layout.move_to(Piece::Split { window: FIRST, tab: 0, at: vec![0] }, Target::NewWindow);
+
+    assert_eq!(last(layout.focused(FIRST)), Some(garden("payments")));
+}
+
+#[test]
+fn closing_a_tabs_only_pane_closes_the_tab() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Tab);
+
+    layout.close_pane(FIRST, 1, &[]);
+
+    assert_eq!(tabs(&layout, FIRST), 1);
+}
+
+#[test]
+fn only_a_pane_with_a_neighbour_offers_its_close() {
+    let alone = drawn(Layout::default());
+    assert!(alone.with("data-pane-close").is_empty(), "a tab's only pane closes with the tab");
+
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Beside(Edge::Right));
+    let shown = drawn(layout);
+
+    let closes = shown.with("data-pane-close");
+    assert_eq!(closes.len(), 2);
+    assert!(closes.iter().all(|close| close.attr("aria-label") == Some("Close this pane")));
+    assert_eq!(closes[0].attr("data-tip-keys"), Some("⌘W"));
+}

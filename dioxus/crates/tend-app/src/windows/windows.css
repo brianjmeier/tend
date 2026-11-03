@@ -285,6 +285,26 @@
   cursor: grab;
 }
 
+/* Over the handle, at the head's right end; the path keeps clear of it. */
+[data-pane-close] {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-row);
+}
+
+[data-pane-close] [data-glyph] {
+  width: 12px;
+  height: 12px;
+}
+
+[data-pane]:has(> [data-pane-close]) [data-pane-head] {
+  padding-right: 28px;
+}
+
 [data-drop] {
   position: absolute;
   inset: 28px 0 0 50%;
