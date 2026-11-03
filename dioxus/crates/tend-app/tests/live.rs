@@ -29,8 +29,8 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::next::{
     Answered, AnsweredBy, Answering, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, Done, ERRANDS, GardensList, HomeTendyOf, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind, ReplyOn,
-    ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesDrawn,
+    CommentsThreads, Control, Done, ERRANDS, GardensList, HomeTendyOf, LinkState, ListedSetting, MachineLink, MachinesLinks, Prose, Refusal, RefusalKind,
+    ReplyOn, ScarvesList, Sending, SessionOf, SessionsRevealed, SessionsSpawnOn, SessionsState, Setting, SettingsList, SettingsSection, SpawnOn, TendiesDrawn,
     TendiesList, ThreadOf, UndoOf,
 };
 use tend_world::FakeWorld;

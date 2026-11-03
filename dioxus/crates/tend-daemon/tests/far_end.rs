@@ -36,8 +36,11 @@ struct Reached {
 
 /// The devbox's daemon, and a link to it from another machine.
 async fn reached() -> Reached {
+    reached_on(World::fake()).await
+}
+
+async fn reached_on(fake: FakeWorld) -> Reached {
     let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
-    let fake = World::fake();
     let devbox = MachineId::parse("devbox").unwrap();
     let pipe = FakePipe::default();
     let (lanes, at) = (pipe.clone(), devbox.clone());
@@ -122,6 +125,23 @@ async fn another_machines_home_reads_the_open_asks_here_through_d27() {
     let open = r.link.request(&Hand::Tend, ask(tend_asks::OPEN, Value::Null)).await;
 
     assert_eq!(open, Ok(json!([])), "the open asks here did not reach the other machine as D27's asks");
+}
+
+#[tokio::test]
+async fn a_restarted_machines_board_stands_past_every_revision_the_last_daemon_gave() {
+    let before = reached().await;
+    for name in ["one", "two", "three"] {
+        before.link.request(&Hand::Tend, ask("sessions.spawn", spawn(name))).await.unwrap();
+    }
+    let last = before.link.stream(Revision(0)).next().await.expect("the board stream ended").revision;
+    let Reached { fake, .. } = before;
+    fake.clock.advance(std::time::Duration::from_secs(1));
+
+    let again = reached_on(fake).await;
+    again.link.request(&Hand::Tend, ask("sessions.spawn", spawn("after"))).await.unwrap();
+    let first = again.link.stream(Revision(0)).next().await.expect("the board stream ended").revision;
+
+    assert!(first > last, "{first:?} is not past {last:?}, so whoever followed the last daemon drops this one's frames");
 }
 
 #[tokio::test]

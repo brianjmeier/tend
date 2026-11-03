@@ -121,6 +121,8 @@ const SSH: &str =
 /// How many times the lane reads the far machine's link, `LINK_EVERY` apart, before it gives up.
 const LINK_READS: usize = 1_800;
 const LINK_EVERY: std::time::Duration = std::time::Duration::from_millis(50);
+/// How long the lane waits for a session spawned far away to come onto Home's board.
+const ON_BOARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Two daemon binaries on this Mac, Home on a temp install and the far machine in a temp home
 /// folder of its own that a stand-in `ssh` reaches: the person adds the far machine in Home's
@@ -163,11 +165,18 @@ pub fn link_two_binaries() {
         connected(&person, "devbox").await;
         let s = steps::spawn_there(&person, "devbox", "far-worker").await;
         let mut board = person.board().await.unwrap_or_else(|error| panic!("Home's board: {error}"));
-        let shown = loop {
-            let snapshot = board.next().await.unwrap_or_else(|error| panic!("Home's board: {error}")).unwrap_or_else(|| panic!("Home's board ended"));
-            if let Some(row) = snapshot.stations.iter().flat_map(|station| station.sessions.iter()).find(|row| row.id == s.as_str()) {
-                break row.machine.clone();
+        let real = tend_world::World::real();
+        let gave_up = real.timers.sleep_until(real.clock.now() + ON_BOARD_WITHIN);
+        let showing = async {
+            loop {
+                let snapshot = board.next().await.unwrap_or_else(|error| panic!("Home's board: {error}")).unwrap_or_else(|| panic!("Home's board ended"));
+                if let Some(row) = snapshot.stations.iter().flat_map(|station| station.sessions.iter()).find(|row| row.id == s.as_str()) {
+                    break row.machine.clone();
+                }
             }
+        };
+        let futures::future::Either::Left((shown, _)) = futures::future::select(Box::pin(showing), gave_up).await else {
+            panic!("the session spawned on the far machine never came onto Home's board")
         };
         assert_eq!(shown, "devbox", "the session spawned on the far machine is not on Home's board as the far machine's");
         steps::configure(&person, "machines", "linked", serde_json::json!({})).await;

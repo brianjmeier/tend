@@ -696,9 +696,11 @@ fn launch_refused(refused: LaunchRefusal) -> Refusal {
     }
 }
 
-/// The board before any session is on it.
-pub(crate) fn empty_board() -> watch::Sender<Snapshot> {
-    watch::Sender::new(Snapshot { revision: 0, stations: json!([]) })
+/// The board before any session is on it. It starts at the clock, past every revision an earlier
+/// daemon here gave, so whoever follows this machine across a restart takes its frames.
+pub(crate) fn empty_board(w: &World) -> watch::Sender<Snapshot> {
+    let revision = u64::try_from(w.clock.wall().as_millisecond()).unwrap_or(0);
+    watch::Sender::new(Snapshot { revision, stations: json!([]) })
 }
 
 /// What a delivery answers the person, or the refusal it met.
@@ -909,7 +911,7 @@ mod tests {
         let opened = opened(w, install, own_sign_ins(parts)).await.unwrap();
         let (conversations, records) = records_on(w, install, opened, parts, state, settings);
         let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
-        Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(), machines)
+        Sessions::new(w.clone(), install, parts, conversations, Arc::new(records), empty_board(w), machines)
     }
 
     #[tokio::test]

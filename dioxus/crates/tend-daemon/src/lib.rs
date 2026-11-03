@@ -345,7 +345,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
     let (late, served) = watch::channel(None);
-    let board = empty_board();
+    let board = empty_board(&w);
     let (links_to, links) = watch::channel(BTreeMap::new());
     let machines = Arc::new(Machines::new(w.clone(), install.clone(), links_to));
     for (m, pipe) in std::mem::take(&mut parts.machines) {
@@ -2002,7 +2002,7 @@ mod tests {
             let (conversations, records) = records_on(&w, &install, opened, &parts, state.clone(), &settings);
             let records = Arc::new(records);
             let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
-            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(), machines.clone());
+            let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(&w), machines.clone());
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), state.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, state.clone(), w.clone()));
