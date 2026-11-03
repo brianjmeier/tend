@@ -17,3 +17,5 @@ The screens follow the Tend Gardens design, `backlog/rust-rewrite/design/gardens
 - Hand back: landed or not and main's head, what you built, proof you saw, what is left, the first failure, and any disagreement with the plan.
 
 Component look: where the Gardens page doesn't show a component (inputs, menus, tabs, composer, toasts and so on), use the shared boards in `backlog/tendy-companion/design-system-2026-10-07/screens/` (00–10 and 19; read that folder's README). The Gardens page wins wherever both speak. Its station boards (11–18, 21) are old screens: never a reference. Its left-border accents are retired.
+
+Design, then implement (Brian): read the design board first and build that. If the design lacks what the build needs, draw it there first, then build it. Keep the design system small and sane: it gains only what a screen needs. When you finish, the app and the board match.

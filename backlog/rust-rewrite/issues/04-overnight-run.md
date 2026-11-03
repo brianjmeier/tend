@@ -18,6 +18,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
   the run carries on with the next step that doesn't depend on it. Don't guess a ruling, and don't
   stop the whole run for one.
 - Story wording: Brian will tweak it later. Don't polish it.
+- **Design, then implement (Brian).** Every UI step reads its design board first, then builds that. If the design lacks what the build needs, draw it in the design first, then build it. The design system stays small and sane: it serves the screens, gains only what a screen needs, and nothing gets invented for its own sake. When a step is done, the app and the board match.
 - Screens follow `design/gardens.html`, then `design/system/`. Never TS screens. A screen isn't done
   without a real-window screenshot beside the design.
 - Never: ~/.config/tend, the installed app, ai-sharing, the real devbox, any Theo repo; force push;
