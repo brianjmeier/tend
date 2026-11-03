@@ -712,7 +712,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let cuts = Arc::new(cuts::CutsCode { turns: sessions.turn_events(), saved: OnceLock::new() });
     let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), cuts.clone(), w.clone()));
     let admit = Admission::new(roster.clone(), book.clone());
-    let joined = Arc::new(lookup::Joined::new(w.clone(), records.clone(), links.clone()));
+    let joined = Arc::new(lookup::Joined::new(w.clone(), writer.clone(), records.clone(), links.clone()));
     let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), writer.clone(), w.clone()));
     let comments = Arc::new(Comments::new(writer.clone(), boards.clone(), mail.clone(), w.ids.clone()));
     let (tendies, answered) = mpsc::unbounded_channel();
@@ -1981,6 +1981,7 @@ mod tests {
         _dir: tempfile::TempDir,
         fake: tend_world::FakeWorld,
         parts: Parts,
+        state: Arc<Writer>,
         records: Arc<tend_sessions::Sessions>,
         sessions: Arc<Sessions>,
         settings: Arc<Settings>,
@@ -2030,7 +2031,7 @@ mod tests {
                 links: watch::channel(BTreeMap::new()).1,
                 w,
             };
-            Composed { _dir: dir, fake, parts, records, sessions, settings, desk, verbs }
+            Composed { _dir: dir, fake, parts, state, records, sessions, settings, desk, verbs }
         }
 
         fn caller(&self, who: Hand) -> Caller {
@@ -2166,7 +2167,7 @@ mod tests {
         }
         let (kept, links) = watch::channel(links);
         std::mem::forget(kept);
-        let joined = Arc::new(lookup::Joined::new(r2.fake.world.clone(), r2.records.clone(), links));
+        let joined = Arc::new(lookup::Joined::new(r2.fake.world.clone(), r2.state.clone(), r2.records.clone(), links));
         let following = joined.clone();
         tokio::spawn(async move { following.follow().await });
         settled().await;
@@ -2201,6 +2202,36 @@ mod tests {
         assert_eq!(joined.find(&SessionRef::from(&id)).map(|entry| entry.id), Some(id), "its id still names it");
         let refusal = refused.err().unwrap();
         assert!(refusal.why.contains("on each of"), "{}", refusal.why);
+    }
+
+    // traces: D16 keep "A name two machines claim is refused naming both"
+    #[tokio::test]
+    async fn a_far_row_claiming_a_sessions_id_here_does_not_take_or_block_it() {
+        let r2 = Composed::new().await;
+        let id = r2.spawn("here").await;
+        let joined = joined(&r2, vec![("devbox", Lister { names: vec![id.to_string()], ..Lister::default() })]).await;
+        let r = SessionRef::from(&id);
+
+        assert!(joined.ambiguous(&r).is_none());
+        assert_eq!(joined.find(&r).map(|entry| entry.host), Some(r2.parts.machine.clone()));
+    }
+
+    #[tokio::test]
+    async fn a_machine_linked_after_the_follower_started_with_none_is_followed() {
+        let r2 = Composed::new().await;
+        let (links_to, links) = watch::channel(BTreeMap::new());
+        let joined = Arc::new(lookup::Joined::new(r2.fake.world.clone(), r2.state.clone(), r2.records.clone(), links));
+        let following = joined.clone();
+        tokio::spawn(async move { following.follow().await });
+        settled().await;
+
+        let (pipe, machine) = (tend_link::FakePipe::default(), MachineId::parse("devbox").unwrap());
+        let lister = Lister { names: vec!["late-comer".to_owned()], ..Lister::default() };
+        tokio::spawn(tend_link::serve(pipe.serve(&machine), MachineId::parse("home").unwrap(), Arc::new(lister)));
+        links_to.send_replace(BTreeMap::from([(machine.clone(), Arc::new(tend_link::Link::start(machine, Arc::new(pipe), r2.fake.world.clone())))]));
+        settled().await;
+
+        assert!(joined.find(&SessionRef::new("late-comer")).is_some(), "the follower stopped when it had no machine to follow");
     }
 
     #[tokio::test]

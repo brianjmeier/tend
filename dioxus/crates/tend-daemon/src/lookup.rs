@@ -1,6 +1,8 @@
 //! The roster D26 reads: D11's sessions here, joined with the sessions each linked machine hosts,
 //! each with `host` that machine. Home reads a machine's sessions again whenever its board moves,
-//! and runs the person's session verbs on the machine that hosts the session.
+//! and runs the person's session verbs on the machine that hosts the session. What each machine last
+//! listed and drew, and when, is kept on the state document, so a machine away when this daemon starts
+//! still shows, and is forgotten only once it is unlinked.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -14,9 +16,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tend_link::{Link, Links, Request, Revision};
 use tend_sdk::{Hand, Roster, RosterEntry, SessionLookup, SessionRef};
+use tend_state::{Key, Writer};
 use tend_wire::Procedure;
 use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
-use tend_world::{MachineId, World};
+use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
 
 use crate::sessions::lock;
@@ -31,7 +34,7 @@ pub(crate) const ROSTER: &str = "sessions.roster";
 pub(crate) const READ_AGAIN: Duration = Duration::from_secs(5);
 
 /// A session as its host lists it for another machine, which names the host itself.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Listed {
     id: SessionId,
@@ -78,14 +81,36 @@ fn rows_of(machine: &MachineId, board: &Value, listed: &[RosterEntry]) -> Vec<Fa
     .collect()
 }
 
+/// What a machine last answered, kept across this daemon's restarts.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LastRead {
+    listed: Vec<Listed>,
+    rows: Vec<FarRow>,
+    seen: At,
+}
+
+const LAST_READ: &str = "machines/last-read";
+
+fn last_read_key(machine: &MachineId) -> Option<Key> {
+    Key::parse(&format!("{LAST_READ}/{machine}")).ok()
+}
+
+fn entry_on(machine: &MachineId, Listed { id, callsign, scarf, garden, worktree, state, parent }: Listed) -> RosterEntry {
+    RosterEntry { id, callsign, scarf, garden, host: machine.clone(), worktree, state, parent }
+}
+
 pub(crate) struct Joined {
     w: World,
+    state: Arc<Writer>,
     here: Arc<tend_sessions::Sessions>,
     links: Links,
     /// The sessions each linked machine hosted when last read.
     far: Mutex<BTreeMap<MachineId, Roster>>,
     /// The board rows each linked machine drew for those sessions when last read.
     shown: Mutex<BTreeMap<MachineId, Vec<FarRow>>>,
+    /// When each linked machine last answered.
+    seen: Mutex<BTreeMap<MachineId, At>>,
     /// The sessions a linked machine listed once and lists no longer: ended there.
     /// shortcut: kept until the daemon stops, until D11 answers `ended` for a linked machine's sessions.
     ended: Mutex<Roster>,
@@ -94,9 +119,73 @@ pub(crate) struct Joined {
 }
 
 impl Joined {
-    pub(crate) fn new(w: World, here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
+    /// What each machine last answered, as `state` keeps it, joined with the sessions `here`.
+    pub(crate) fn new(w: World, state: Arc<Writer>, here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
+        let (mut far, mut shown, mut seen) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let doc = state.watch().borrow().clone();
+        for key in doc.keys(LAST_READ) {
+            let Some(machine) = key.as_str().rsplit('/').next().and_then(|name| MachineId::parse(name).ok()) else { continue };
+            let Ok(Some(last)) = doc.get::<LastRead>(key) else {
+                tracing::warn!(%machine, "what a machine last answered does not read; it shows again once it answers");
+                continue;
+            };
+            let entries = last.listed.iter().cloned().map(|listed| entry_on(&machine, listed)).collect();
+            far.insert(machine.clone(), Roster { entries });
+            shown.insert(machine.clone(), last.rows.clone());
+            seen.insert(machine, last.seen);
+        }
+        let rows: Vec<FarRow> = shown.values().flatten().cloned().collect();
         let joined = watch::Sender::new(here.watch().borrow().clone());
-        Joined { w, here, links, far: Mutex::default(), shown: Mutex::default(), ended: Mutex::default(), board: watch::Sender::new(Vec::new()), joined }
+        Joined {
+            w,
+            state,
+            here,
+            links,
+            far: Mutex::new(far),
+            shown: Mutex::new(shown),
+            seen: Mutex::new(seen),
+            ended: Mutex::default(),
+            board: watch::Sender::new(rows),
+            joined,
+        }
+    }
+
+    /// When `machine` last answered; none before it ever has.
+    pub(crate) fn seen(&self, machine: &MachineId) -> Option<At> {
+        lock(&self.seen).get(machine).copied()
+    }
+
+    /// Keeps what `machine` answered: a daemon that restarts while it is away still shows it.
+    async fn keep(&self, machine: &MachineId, last: LastRead) {
+        let Some(key) = last_read_key(machine) else { return };
+        let kept = self.state.try_commit(|doc| doc.put(key, last)).await;
+        if !matches!(kept, Ok(Ok(()))) {
+            tracing::warn!(%machine, "what a machine last answered was not kept");
+        }
+    }
+
+    /// Forgets what the machines no longer linked last answered.
+    async fn forget_unlinked(&self, now: &BTreeMap<MachineId, Arc<Link>>) {
+        lock(&self.far).retain(|machine, _| now.contains_key(machine));
+        lock(&self.shown).retain(|machine, _| now.contains_key(machine));
+        lock(&self.seen).retain(|machine, _| now.contains_key(machine));
+        let doc = self.state.watch().borrow().clone();
+        let gone: Vec<Key> = doc.keys(LAST_READ).filter(|key| !key.as_str().rsplit('/').next().is_some_and(|name| now.keys().any(|m| m.as_str() == name))).cloned().collect();
+        if gone.is_empty() {
+            return;
+        }
+        let forgotten = self
+            .state
+            .try_commit(|doc| {
+                gone.iter().for_each(|key| {
+                    doc.remove(key);
+                });
+                Ok::<(), std::convert::Infallible>(())
+            })
+            .await;
+        if forgotten.is_err() {
+            tracing::warn!("what an unlinked machine last answered was not forgotten");
+        }
     }
 
     /// Keeps the joined roster for as long as the daemon runs: on each change here, and on each move
@@ -116,13 +205,19 @@ impl Joined {
         let mut links = self.links.clone();
         loop {
             let now = links.borrow_and_update().clone();
-            lock(&self.far).retain(|machine, _| now.contains_key(machine));
-            lock(&self.shown).retain(|machine, _| now.contains_key(machine));
+            self.forget_unlinked(&now).await;
             self.publish();
             let followed = join_all(now.iter().map(|(machine, link)| self.follow_one(machine, link)));
+            let changed = links.changed();
+            tokio::pin!(changed);
             tokio::select! {
-                _ = followed => return,
-                changed = links.changed() => if changed.is_err() {
+                _ = followed => {
+                    // No machine left to follow, or every board ended: only a change of links ends this.
+                    if (&mut changed).await.is_err() {
+                        return;
+                    }
+                }
+                changed = &mut changed => if changed.is_err() {
                     return;
                 },
             }
@@ -162,23 +257,15 @@ impl Joined {
                 return false;
             }
         };
-        let entries: Vec<RosterEntry> = listed
-            .into_iter()
-            .map(|Listed { id, callsign, scarf, garden, worktree, state, parent }| RosterEntry {
-                id,
-                callsign,
-                scarf,
-                garden,
-                host: machine.clone(),
-                worktree,
-                state,
-                parent,
-            })
-            .collect();
-        lock(&self.shown).insert(machine.clone(), rows_of(machine, board, &entries));
+        let entries: Vec<RosterEntry> = listed.iter().cloned().map(|listed| entry_on(machine, listed)).collect();
+        let rows = rows_of(machine, board, &entries);
+        let seen = self.w.clock.wall();
+        lock(&self.seen).insert(machine.clone(), seen);
+        lock(&self.shown).insert(machine.clone(), rows.clone());
         let before = lock(&self.far).insert(machine.clone(), Roster { entries: entries.clone() }).map(|roster| roster.entries).unwrap_or_default();
         lock(&self.ended).entries.extend(before.into_iter().filter(|was| !entries.iter().any(|is| is.id == was.id)));
         self.publish();
+        self.keep(machine, LastRead { listed, rows, seen }).await;
         true
     }
 
@@ -220,16 +307,18 @@ impl Joined {
     }
 
     fn far(&self, r: &SessionRef) -> Option<RosterEntry> {
-        let far = lock(&self.far);
-        let mut claims = far.values().filter_map(|roster| roster.find(r));
-        let first = claims.next().cloned();
-        if claims.next().is_some() || (first.is_some() && self.here.find(r).is_some()) { None } else { first }
+        lock(&self.far).values().find_map(|roster| roster.find(r).cloned())
     }
 
-    /// Every machine that claims `r`, this one first.
+    /// Every machine that claims `r`, this one first. A session's own id here is this machine's alone,
+    /// whatever a far machine lists.
     fn claimants(&self, r: &SessionRef) -> Vec<MachineId> {
+        let here = self.here.find(r);
+        if let Some(entry) = here.as_ref().filter(|entry| entry.id.as_str() == r.as_str()) {
+            return vec![entry.host.clone()];
+        }
         let far: Vec<MachineId> = lock(&self.far).iter().filter(|(_, roster)| roster.find(r).is_some()).map(|(machine, _)| machine.clone()).collect();
-        self.here.find(r).map(|entry| entry.host).into_iter().chain(far).collect()
+        here.map(|entry| entry.host).into_iter().chain(far).collect()
     }
 }
 

@@ -632,7 +632,7 @@ async fn a_squash_goes_through_the_garden_answering_a_commit_and_is_recorded_wit
 /// A gate and a reviewer, and the call the gate asks about, which waits once the gate's judge
 /// event is emitted.
 fn judged() -> (Garden, Cx, Cx, GatedCall) {
-    let garden = Garden::new(Vec::new(), vec![fixture::scarf("gate", &[], Vec::new()), fixture::scarf("reviewer", &[], Vec::new())]);
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("gate", &[], Vec::new()), fixture::scarf("reviewer", &["safety.verdict"], Vec::new())]);
     let (gate, reviewer) = (garden.wear(&scarf("gate")).unwrap(), garden.wear(&scarf("reviewer")).unwrap());
     let command = Gated::Command { line: "make deploy".to_owned(), cwd: PathBuf::from("/work") };
     let call = GatedCall { check: "check-1".parse().unwrap(), caller: reviewer.caller().clone(), gated: command, at: garden.world().clock.wall() };

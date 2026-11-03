@@ -259,6 +259,57 @@ async fn a_devbox_session_shows_on_homes_board_with_its_machine_and_state() {
     assert_eq!(shown.conversation.map(|c| c.status), Some("idle".to_owned()), "the devbox session is shown without its state");
 }
 
+// traces: D16 keep "Home's board shows each linked machine's sessions as that machine draws them, each naming its machine"
+#[tokio::test]
+async fn a_devbox_session_home_last_read_still_shows_after_home_restarts_with_the_devbox_away() {
+    let Home { reached, _dir, _daemon, person } = home().await;
+    let mut board = person.board().await.unwrap();
+    let spawned = reached.link.request(&Hand::Tend, ask("sessions.spawn", spawn("far-worker"))).await.unwrap();
+    let id = spawned["id"].as_str().unwrap().to_owned();
+    loop {
+        let snapshot = board.next().await.unwrap().expect("Home's board ended");
+        if snapshot.stations.iter().flat_map(|station| station.sessions.iter()).any(|session| session.id == id) {
+            break;
+        }
+    }
+    drop((board, person));
+    _daemon.run(std::future::ready(())).await.unwrap();
+    let devbox = MachineId::parse("devbox").unwrap();
+    reached.pipe.refuse(&devbox, tend_link::LinkFault::Unreachable);
+    let fake = &reached.fake;
+    fake.clock.advance(std::time::Duration::from_secs(1));
+
+    let mut parts = parts(fake, MachineId::parse("home").unwrap(), Box::new(|| Ok(futures::stream::empty().boxed())));
+    parts.machines = vec![(devbox, Arc::new(reached.pipe.clone()) as Arc<dyn Pipe>)];
+    let install = Install::under(_dir.path());
+    let _again = compose(fake.world.clone(), install.clone(), parts).await.unwrap();
+    let app = fake.world.files.read(&tend_daemon::app_credential(&install)).await.unwrap();
+    let person = tend_client::Client::for_app(install.socket.clone(), &String::from_utf8_lossy(&app)).unwrap();
+
+    let mut board = person.board().await.unwrap();
+    let shown = loop {
+        let snapshot = board.next().await.unwrap().expect("Home's board ended");
+        let row = snapshot.stations.iter().flat_map(|station| station.sessions.iter()).find(|session| session.id == id).cloned();
+        if let Some(row) = row {
+            break row;
+        }
+    };
+    let prompt = PromptInput {
+        id: id.clone(),
+        message: "are you there?".to_owned(),
+        attachments: None,
+        delivery: PromptDelivery::Queue,
+        recall: None,
+        request_id: None,
+        expected_input_revision: None,
+    };
+    let refused = person.call::<wire::Prompt>(&prompt).await;
+
+    assert_eq!(shown.machine, "devbox");
+    let refused = format!("{:?}", refused.err().expect("a prompt to a machine away reached nothing, yet it answered"));
+    assert!(refused.contains("devbox"), "the refusal does not name the machine: {refused}");
+}
+
 // traces: D16 test "The person's spawn naming a linked machine starts there"
 #[tokio::test]
 async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {
