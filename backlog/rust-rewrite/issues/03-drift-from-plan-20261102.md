@@ -90,7 +90,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 Ruled by Brian 2026-11-02:
 - A garden's rules cover everything below it, and a lower garden can only add rules.
 - A garden's "end met" appears only with an end condition; a worker's garden ends with the worker, and its helpers with it.
-- A new garden does NOT inherit its parent's scarf picks: that would hand every agent Home's scarves. What a helper may wear is open.
+- A new garden does NOT inherit its parent's scarf picks: that would hand every agent Home's scarves. The planter's scarf lists what its helpers may wear, often just itself. As in TS today: PR reviews have one scarf for fixers and one for reviewers, and agents that just build things wear a Workers scarf, likely a very common one.
 
 Open, from the second debate:
 - [ ] Was D5 meant literally? The model now answers it (a garden's rules are one code scarf; the view survives from state), unless Brian remembers a stricter ruling.
