@@ -144,7 +144,7 @@ pub fn index(data: &Data) -> PaletteIndex {
         detail: String::new(),
         tile: None,
         keys: match does {
-            Does::Run(command) => keymap().iter().find(|binding| binding.command == *command).map(|binding| binding.chord),
+            Does::Run(command) => keys_of(*command),
             Does::Open(_) | Does::Press(..) | Does::Start(..) | Does::Report => None,
         },
         does: does.clone(),
@@ -262,8 +262,10 @@ pub enum Command {
     SplitDown,
     NextTab,
     PreviousTab,
-    /// Back to the board the open one was opened from.
-    Rise,
+    /// To the board the focused pane showed before.
+    Back,
+    /// Undoes a `Back`.
+    Forward,
     /// A window of its own on Home.
     NewWindow,
 }
@@ -277,7 +279,7 @@ pub struct Binding {
     pub command: Command,
 }
 
-const KEYMAP: [Binding; 8] = [
+const KEYMAP: [Binding; 9] = [
     Binding { chord: "⌘K", key: "k", shift: false, command: Command::Palette },
     Binding { chord: "⌘,", key: ",", shift: false, command: Command::Settings },
     Binding { chord: "⌘W", key: "w", shift: false, command: Command::Close },
@@ -285,12 +287,18 @@ const KEYMAP: [Binding; 8] = [
     Binding { chord: "⌘⇧\\", key: "\\", shift: true, command: Command::SplitDown },
     Binding { chord: "⌘⇧]", key: "]", shift: true, command: Command::NextTab },
     Binding { chord: "⌘⇧[", key: "[", shift: true, command: Command::PreviousTab },
-    Binding { chord: "⌘[", key: "[", shift: false, command: Command::Rise },
+    Binding { chord: "⌘[", key: "[", shift: false, command: Command::Back },
+    Binding { chord: "⌘]", key: "]", shift: false, command: Command::Forward },
 ];
 
 /// The app's keys.
 pub fn keymap() -> &'static [Binding] {
     &KEYMAP
+}
+
+/// The keys that run `command`, as they are written.
+pub fn keys_of(command: Command) -> Option<&'static str> {
+    keymap().iter().find(|binding| binding.command == command).map(|binding| binding.chord)
 }
 
 /// What a key pressed with ⌘ (or Ctrl) and maybe Shift does. Shifted brackets and the backslash
@@ -467,7 +475,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                     }
                 }
                 if ports.is_some() && saved.is_some() {
-                    button { r#type: "button", "data-save-filter": "", onclick: save, "★ Save for this board" }
+                    button { r#type: "button", "data-save-filter": "", "data-tip": "Start here the next time ⌘K opens on this board", onclick: save, "★ Save for this board" }
                 }
             }
             if let Some(why) = refused() {

@@ -114,7 +114,8 @@ fn keys_resolve_to_their_commands_shifted_brackets_as_typed() {
     assert_eq!(command_of("w", false), Some(Command::Close));
     assert_eq!(command_of("|", true), Some(Command::SplitDown));
     assert_eq!(command_of("}", true), Some(Command::NextTab));
-    assert_eq!(command_of("[", false), Some(Command::Rise));
+    assert_eq!(command_of("[", false), Some(Command::Back));
+    assert_eq!(command_of("]", false), Some(Command::Forward));
     assert_eq!(command_of("k", true), None);
 }
 

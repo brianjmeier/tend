@@ -871,7 +871,7 @@ cargo test -p tend-app tokens_match_kit   // fails naming the first token that d
 impl Templates { pub fn for_subject(&self, s: &Subject) -> &Template; }
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;
 pub fn resolve(state: &WorkState) -> Resolved;  pub fn roll_up(cells: &[WorkState]) -> Attention;
-pub struct BoardPath(Vec<Subject>); impl BoardPath { pub fn open(&mut self, s: Subject); pub fn rise(&mut self); }
+pub struct BoardPath { .. } impl BoardPath { pub fn open(&mut self, s: Subject); pub fn rise(&mut self); pub fn go_back(&mut self, stands: impl Fn(&Subject) -> bool); pub fn go_forward(&mut self, stands: impl Fn(&Subject) -> bool); }
 ```
 
 - `crates/tend-view` · depends on C2, C3, C8 · old app slice 1, 2

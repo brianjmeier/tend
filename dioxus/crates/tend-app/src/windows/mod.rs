@@ -152,8 +152,9 @@ impl Split {
 }
 
 impl Tab {
+    /// A tab of one pane on `path`'s boards, with no history of its own yet.
     pub fn of(path: BoardPath) -> Tab {
-        Tab { split: Split::Pane(path), focus: Vec::new() }
+        Tab { split: Split::Pane(path.without_history()), focus: Vec::new() }
     }
 
     /// What each of its panes has open, in reading order.
@@ -235,7 +236,8 @@ impl Layout {
     }
 
     /// Opens `subject` from the window's focused pane: in it, beside it, in a new tab of the window or
-    /// in a new window. A new pane's path starts where the focused one is, so it can rise back.
+    /// in a new window. A new pane's path starts where the focused one is, so it can rise back, with
+    /// no history of its own yet.
     pub fn open(&mut self, window: WindowId, subject: Subject, how: Opening) {
         let Some(mut path) = self.focused(window).cloned() else { return };
         path.open(subject);
@@ -259,7 +261,7 @@ impl Layout {
         let focus = tab.focus.clone();
         if let Some(node) = tab.split.at_mut(&focus) {
             let held = std::mem::replace(node, HOLE);
-            *node = held.beside(Split::Pane(path), edge);
+            *node = held.beside(Split::Pane(path.without_history()), edge);
             tab.focus = [focus, vec![1]].concat();
         }
     }
@@ -417,19 +419,25 @@ pub async fn save_layout(install: &Install, files: &dyn Files, layout: &Layout) 
     files.write_atomic(&layout_file(install), serde_json::to_vec(layout)?.into()).await
 }
 
-/// A board path saved as its subjects, read back through `BoardPath::open` so it starts at Home and
-/// holds no board twice whatever the file says.
+/// A board path saved with its history and read back through `BoardPath::restored`, so it starts at
+/// Home and holds no board twice whatever the file says.
 mod path {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use tend_view::{BoardPath, Subject};
 
+    #[derive(Serialize, Deserialize)]
+    struct Saved {
+        open: Vec<Subject>,
+        behind: Vec<Vec<Subject>>,
+        ahead: Vec<Vec<Subject>>,
+    }
+
     pub fn serialize<S: Serializer>(path: &BoardPath, to: S) -> Result<S::Ok, S::Error> {
-        path.subjects().serialize(to)
+        Saved { open: path.subjects().to_vec(), behind: path.behind().to_vec(), ahead: path.ahead().to_vec() }.serialize(to)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<BoardPath, D::Error> {
-        let mut path = BoardPath::home();
-        Vec::<Subject>::deserialize(from)?.into_iter().for_each(|subject| path.open(subject));
-        Ok(path)
+        let Saved { open, behind, ahead } = Saved::deserialize(from)?;
+        Ok(BoardPath::restored(open, behind, ahead))
     }
 }

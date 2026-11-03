@@ -9,8 +9,9 @@ use tend_view::{Agent, BoardPath, Data, Dot, Pose, SessionId, Subject, Templates
 use super::bar::BarFacts;
 use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
 use crate::board::{Route, garden_slot, name};
+use crate::catalog::conversation::composer::CROSS;
 use crate::catalog::garden_card::Tile;
-use crate::palette::{Command, Palette, command_of, index};
+use crate::palette::{Command, Palette, command_of, index, keys_of};
 
 const SHEET: &str = include_str!("windows.css");
 
@@ -98,6 +99,11 @@ pub fn Window(id: WindowId) -> Element {
             (label, tile, mark, at > 0 || boards != [&Subject::Home])
         })
         .collect();
+    let landing = |target: Option<&Subject>| target.map(|subject| name(subject, &data.read()));
+    let focused = window.tabs.get(active).and_then(Tab::focused);
+    let back_to = focused.and_then(|path| landing(path.back_to(|subject| data.read().holds(subject))));
+    let forward_to = focused.and_then(|path| landing(path.forward_to(|subject| data.read().holds(subject))));
+    let act = move |command| run(layout, data, id, palette, command);
     rsx! {
         style { {SHEET} }
         div {
@@ -110,10 +116,14 @@ pub fn Window(id: WindowId) -> Element {
                 }
                 if let Some(command) = command_of(&key, modifiers.shift()) {
                     event.prevent_default();
-                    run(layout, id, palette, command);
+                    act(command);
                 }
             },
             div { "data-tab-bar": "",
+                div { "data-history": "",
+                    Walk { word: "Back", glyph: "m15 18-6-6 6-6", to: back_to, command: Command::Back, on_walk: act }
+                    Walk { word: "Forward", glyph: "m9 18 6-6-6-6", to: forward_to, command: Command::Forward, on_walk: act }
+                }
                 div {
                     role: "tablist",
                     "data-tabs": "",
@@ -152,7 +162,7 @@ pub fn Window(id: WindowId) -> Element {
                                     r#type: "button",
                                     aria_label: "Close {label}",
                                     onclick: move |_| layout.write().close_tab(id, tab),
-                                    Glyph { path: "M18 6 6 18M6 6l12 12" }
+                                    Glyph { path: CROSS }
                                 }
                             }
                         }
@@ -160,7 +170,7 @@ pub fn Window(id: WindowId) -> Element {
                     button {
                         r#type: "button",
                         "data-press": "",
-                        aria_label: "New tab",
+                        aria_label: "New tab on Home",
                         onclick: move |_| layout.write().open(id, Subject::Home, Opening::Tab),
                         Glyph { path: "M5 12h14M12 5v14" }
                     }
@@ -168,22 +178,23 @@ pub fn Window(id: WindowId) -> Element {
                 button {
                     r#type: "button",
                     "data-press": "",
-                    aria_label: "Split",
-                    onclick: move |_| run(layout, id, palette, Command::SplitRight),
+                    aria_label: "Split this pane",
+                    "data-tip-keys": keys_of(Command::SplitRight),
+                    onclick: move |_| act(Command::SplitRight),
                     Glyph { path: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 3v18" }
                 }
                 button {
                     r#type: "button",
                     "data-press": "",
-                    aria_label: "New window",
-                    onclick: move |_| run(layout, id, palette, Command::NewWindow),
+                    aria_label: "New window on Home",
+                    onclick: move |_| act(Command::NewWindow),
                     Glyph { path: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20" }
                 }
                 button {
                     r#type: "button",
                     "data-jump": "",
                     aria_label: "Jump to a garden, agent or PR",
-                    onclick: move |_| run(layout, id, palette, Command::Palette),
+                    onclick: move |_| act(Command::Palette),
                     Glyph { path: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM20 20l-4-4" }
                     span { "Jump to a garden, agent or PR" }
                     kbd { "⌘K" }
@@ -212,6 +223,23 @@ pub fn Window(id: WindowId) -> Element {
     }
 }
 
+/// An arrow on the bar: the board it lands on in its name, dim with none.
+#[component]
+fn Walk(word: &'static str, glyph: &'static str, to: Option<String>, command: Command, on_walk: Callback<Command>) -> Element {
+    let named = to.as_ref().map_or_else(|| word.to_owned(), |to| format!("{word} to {to}"));
+    rsx! {
+        button {
+            r#type: "button",
+            "data-press": "",
+            aria_label: "{named}",
+            aria_disabled: to.is_none(),
+            "data-tip-keys": keys_of(command),
+            onclick: move |_| on_walk(command),
+            Glyph { path: glyph }
+        }
+    }
+}
+
 /// A press's mark, from the design's icon set.
 #[component]
 fn Glyph(path: &'static str) -> Element {
@@ -223,7 +251,7 @@ fn Glyph(path: &'static str) -> Element {
 }
 
 /// Does `command` in the window `id`.
-fn run(mut layout: Signal<Layout>, id: WindowId, mut palette: Signal<bool>, command: Command) {
+fn run(mut layout: Signal<Layout>, data: Signal<Data>, id: WindowId, mut palette: Signal<bool>, command: Command) {
     let mut split = move |edge| {
         let path = layout.peek().focused(id).cloned();
         if let Some(path) = path {
@@ -239,9 +267,14 @@ fn run(mut layout: Signal<Layout>, id: WindowId, mut palette: Signal<bool>, comm
         Command::SplitDown => split(Edge::Down),
         Command::NextTab => layout.write().step_tab(id, 1),
         Command::PreviousTab => layout.write().step_tab(id, -1),
-        Command::Rise => {
+        Command::Back => {
             if let Some(path) = layout.write().focused_mut(id) {
-                path.rise();
+                path.go_back(|subject| data.peek().holds(subject));
+            }
+        }
+        Command::Forward => {
+            if let Some(path) = layout.write().focused_mut(id) {
+                path.go_forward(|subject| data.peek().holds(subject));
             }
         }
     }
@@ -333,7 +366,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 div { "data-drop": "" }
             }
             if focused && palette() {
-                Palette { index: index(&data.read()), on_close: move |()| palette.set(false), on_command: move |command| run(layout, window, palette, command) }
+                Palette { index: index(&data.read()), on_close: move |()| palette.set(false), on_command: move |command| run(layout, data, window, palette, command) }
             }
         }
     }

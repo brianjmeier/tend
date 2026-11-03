@@ -182,6 +182,16 @@ impl Data {
         self.scarves.iter().filter(|scarf| scarf.base && !scarf.code_only && scarf.id.as_str() != "home")
     }
 
+    /// Whether `subject` is still there to be shown.
+    pub fn holds(&self, subject: &Subject) -> bool {
+        match subject {
+            Subject::Home | Subject::Settings => true,
+            Subject::Garden(id) => self.gardens.iter().any(|garden| garden.id == *id),
+            Subject::Agent(id) => self.agents.iter().any(|agent| agent.session == *id),
+            Subject::CodeTendy(id) => self.code_tendies.iter().any(|tendy| tendy.id == *id),
+        }
+    }
+
     /// The gardens Home's Gardens region lists: every one but Home itself.
     pub fn listed_gardens(&self) -> impl Iterator<Item = &Garden> {
         self.gardens.iter().filter(|garden| garden.id != HOME)

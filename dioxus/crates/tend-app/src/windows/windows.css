@@ -97,6 +97,18 @@
   background: var(--color-hover);
 }
 
+[data-press][aria-disabled="true"] {
+  background: none;
+  color: var(--color-muted);
+  cursor: default;
+  opacity: 0.4;
+}
+
+[data-history] {
+  display: flex;
+  flex: none;
+}
+
 [data-glyph] {
   width: 14px;
   height: 14px;

@@ -227,7 +227,7 @@ fn a_layout_file_that_does_not_read_opens_one_window_on_home() {
 #[test]
 fn a_saved_pane_starts_at_home_and_holds_no_board_twice_whatever_the_file_says() {
     let files = MemFiles::default();
-    let raw = r#"{"windows":[{"id":4,"tabs":[{"split":{"Pane":[{"garden":"payments"},{"garden":"payments"}]},"focus":[3]}],"active":9}]}"#;
+    let raw = r#"{"windows":[{"id":4,"tabs":[{"split":{"Pane":{"open":[{"garden":"payments"},{"garden":"payments"}],"behind":[],"ahead":[]}},"focus":[3]}],"active":9}]}"#;
     block_on(files.write_atomic(&install().data_dir.join("layout.json"), raw.as_bytes().to_vec().into())).unwrap();
 
     let restored = block_on(saved_layout(&install(), &files));
@@ -263,7 +263,7 @@ fn the_bar_holds_the_tabs_and_presses_to_split_and_to_open_a_window() {
     let bar = shown.with("data-tab-bar");
     assert_eq!(bar.len(), 1);
     let labels: Vec<&str> = bar[0].with("aria-label").iter().map(|press| press.attr("aria-label").unwrap()).collect();
-    assert_eq!(labels, ["Tabs", "New tab", "Split", "New window", "Jump to a garden, agent or PR"]);
+    assert_eq!(labels, ["Back", "Forward", "Tabs", "New tab on Home", "Split this pane", "New window on Home", "Jump to a garden, agent or PR"]);
 }
 
 #[test]
@@ -404,4 +404,112 @@ fn a_window_the_layout_no_longer_holds_draws_nothing() {
     let layout = Layout { windows: vec![WindowLayout { id: WindowId(7), tabs: vec![Tab::of(BoardPath::home())], active: 0 }] };
 
     assert!(drawn(layout).with("data-window").is_empty());
+}
+
+#[test]
+fn back_and_forward_walk_the_focused_panes_own_boards() {
+    let stands = |_: &Subject| true;
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Here);
+    layout.open(FIRST, agent("s-bold-finch"), Opening::Beside(Edge::Right));
+    layout.open(FIRST, garden("onboarding"), Opening::Here);
+
+    layout.focused_mut(FIRST).unwrap().go_back(stands);
+
+    assert_eq!(last(layout.focused(FIRST)), Some(agent("s-bold-finch")));
+    assert_eq!(last(layout.pane(FIRST, 0, &[0])), Some(garden("payments")), "the other pane stays");
+}
+
+#[test]
+fn a_new_pane_tab_or_window_has_no_way_back_of_its_own_yet() {
+    let stands = |_: &Subject| true;
+    for how in [Opening::Beside(Edge::Right), Opening::Tab, Opening::Window] {
+        let mut layout = Layout::default();
+        layout.open(FIRST, garden("payments"), Opening::Here);
+
+        layout.open(FIRST, agent("s-bold-finch"), how);
+
+        let shown = if how == Opening::Window { layout.focused(WindowId(1)) } else { layout.focused(FIRST) };
+        assert_eq!(shown.unwrap().back_to(stands), None, "{how:?}");
+        assert_eq!(shown.unwrap().subjects().len(), 3, "it can still rise: {how:?}");
+    }
+}
+
+#[test]
+fn a_pane_carries_its_history_when_it_moves() {
+    let stands = |_: &Subject| true;
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Here);
+    layout.open(FIRST, agent("s-bold-finch"), Opening::Beside(Edge::Right));
+    layout.open(FIRST, garden("onboarding"), Opening::Here);
+
+    layout.move_to(Piece::Split { window: FIRST, tab: 0, at: vec![1] }, Target::NewWindow);
+
+    assert_eq!(layout.focused(WindowId(1)).unwrap().back_to(stands), Some(&agent("s-bold-finch")));
+}
+
+#[test]
+fn a_panes_history_comes_back_with_the_layout() {
+    let files = MemFiles::default();
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Here);
+    layout.open(FIRST, agent("s-bold-finch"), Opening::Here);
+    layout.focused_mut(FIRST).unwrap().go_back(|_| true);
+
+    block_on(save_layout(&install(), &files, &layout)).unwrap();
+
+    assert_eq!(block_on(saved_layout(&install(), &files)), layout);
+}
+
+fn arrows(drawn: &El) -> (&El, &El) {
+    let press = |word: &str| {
+        *drawn
+            .tagged("button")
+            .iter()
+            .find(|press| press.attr("aria-label").is_some_and(|name| name.starts_with(word)))
+            .unwrap_or_else(|| panic!("no {word} press"))
+    };
+    (press("Back"), press("Forward"))
+}
+
+#[test]
+fn the_arrows_are_dim_with_nowhere_to_go() {
+    let drawn = drawn(Layout::default());
+
+    let (back, forward) = arrows(&drawn);
+
+    assert_eq!(back.attr("aria-disabled"), Some("true"));
+    assert_eq!(forward.attr("aria-disabled"), Some("true"));
+    assert_eq!(back.attr("aria-label"), Some("Back"));
+    assert_eq!(back.attr("data-tip-keys"), Some("⌘["));
+    assert_eq!(forward.attr("data-tip-keys"), Some("⌘]"));
+}
+
+#[test]
+fn the_arrows_name_the_board_they_land_on() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, garden("payments"), Opening::Here);
+    layout.open(FIRST, Subject::Settings, Opening::Here);
+    layout.focused_mut(FIRST).unwrap().go_back(|_| true);
+    layout.focused_mut(FIRST).unwrap().go_back(|_| true);
+    layout.focused_mut(FIRST).unwrap().go_forward(|_| true);
+    let drawn = drawn(layout);
+
+    let (back, forward) = arrows(&drawn);
+
+    assert_eq!(back.attr("aria-disabled"), Some("false"));
+    assert_eq!(back.attr("aria-label"), Some("Back to Home"));
+    assert_eq!(forward.attr("aria-label"), Some("Forward to Settings"));
+}
+
+#[test]
+fn the_arrows_pass_over_an_agent_the_data_no_longer_holds() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, agent("s-gone-for-good"), Opening::Here);
+    layout.open(FIRST, Subject::Settings, Opening::Here);
+    let drawn = drawn(layout);
+
+    let (back, _) = arrows(&drawn);
+
+    assert_eq!(back.attr("aria-label"), Some("Back to Home"));
 }
