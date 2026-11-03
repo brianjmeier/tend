@@ -15,7 +15,6 @@ use dioxus::html::{FileData, HasFileData};
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
 use tend_view::{BoardPath, Data, ScarfInfo, Subject};
-use tend_wire::r#gen::types::SessionsPromptInputDelivery;
 use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
@@ -317,12 +316,6 @@ fn stalled(data: &Data, session: &SessionId) -> bool {
     data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Stalled { .. }))
 }
 
-/// How the person's words go: into a stalled turn, which may never end to take what waits behind it.
-/// shortcut: the app picks on the state it last read, until tend-turns steers a stalled turn itself.
-pub fn delivery_of(data: &Data, session: &SessionId) -> SessionsPromptInputDelivery {
-    if stalled(data, session) { SessionsPromptInputDelivery::Steer } else { SessionsPromptInputDelivery::Queue }
-}
-
 fn running(data: &Data, session: &SessionId) -> bool {
     data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
 }
@@ -545,7 +538,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
         let (ports, session, uploads) = (ports.clone(), session.clone(), uploads.clone());
         move |()| {
             while let Some(ready) = files.with_mut(Attachments::next_ready) {
-                say(&ports, &session, uploads.clone(), ready, delivery_of(&data.peek(), &session), changer(), keep);
+                say(&ports, &session, uploads.clone(), ready, changer(), keep);
             }
         }
     });
@@ -670,7 +663,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
             }
             let answer = files.with_mut(|held| held.send(words.clone()));
             match answer {
-                Some(ready) => say(&ports, &session, uploads.clone(), ready, delivery_of(&data.peek(), &session), changer(), keep),
+                Some(ready) => say(&ports, &session, uploads.clone(), ready, changer(), keep),
                 None => keep(changer()(Change::Sent(words))),
             }
         }
@@ -924,7 +917,6 @@ fn say(
     session: &SessionId,
     uploads: Option<Rc<dyn Uploads>>,
     ready: Ready,
-    delivery: SessionsPromptInputDelivery,
     mut apply: impl FnMut(Change) -> String + 'static,
     keep: impl Fn(String) + Copy + 'static,
 ) {
@@ -932,8 +924,7 @@ fn say(
     spawn(async move {
         let Ready { words, files } = ready;
         match uploads.filter(|_| !files.is_empty()) {
-            Some(uploads) => delivered(uploads.say(&session, &words, &files, delivery).await, &words, &mut apply, &keep),
-            None if delivery == SessionsPromptInputDelivery::Steer => steer(&ports, &session, words, &mut apply, &keep).await,
+            Some(uploads) => delivered(uploads.say(&session, &words, &files).await, &words, &mut apply, &keep),
             None => send(&ports, &session, words, &mut apply, &keep).await,
         }
     });

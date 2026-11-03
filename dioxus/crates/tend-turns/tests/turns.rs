@@ -1179,6 +1179,110 @@ async fn a_stall_lasts_until_its_program_speaks_again_or_its_turn_ends() {
     assert_eq!(drained(&mut b.events), [TurnEvent::Stalled { silent_for: STALL_SILENCE }, TurnEvent::Ended], "the turn's end ends the stall");
 }
 
+/// A turn begun with `go` that stalled, with `waiting` queued behind it first.
+async fn stalled_with(b: &Bench, steers: bool, waiting: &[Delivery]) -> (Turns, Remote) {
+    let (running, program) = driven(steers, Interrupt::Accepted);
+    let turns = b.start(running).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    for words in waiting {
+        assert_eq!(turns.deliver(words.clone()).await, Delivered::Queued);
+    }
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    (turns, program)
+}
+
+// traces: D5 keep "Whoever's words reach a stalled turn go into it"
+#[tokio::test]
+async fn any_hands_words_go_into_a_stalled_turn_since_it_may_never_end_to_take_them() {
+    let b = bench();
+    let (turns, program) = stalled_with(&b, true, &[]).await;
+
+    assert_eq!(turns.deliver(person("try the other endpoint")).await, Delivered::Steered);
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Steered);
+    assert_eq!(turns.deliver(said("back to you", Hand::Tend, When::Queue)).await, Delivered::Steered);
+
+    assert_eq!(
+        program.taken(),
+        [
+            (Mode::Prompt, "go".to_owned()),
+            (Mode::Steer, "try the other endpoint".to_owned()),
+            (Mode::Steer, "mail for you".to_owned()),
+            (Mode::Steer, "back to you".to_owned())
+        ]
+    );
+    assert_eq!(shown_all(&turns), ["User: go", "User: try the other endpoint", "User: mail for you", "User: back to you"]);
+}
+
+// traces: D5 keep "Whoever's words reach a stalled turn go into it"
+#[tokio::test]
+async fn words_waiting_behind_a_turn_go_into_it_in_order_when_it_stalls_and_go_once() {
+    let b = bench();
+    let (turns, program) = stalled_with(&b, true, &[person("first"), said("second", mail_from(), When::Queue)]).await;
+
+    let steered = [(Mode::Prompt, "go".to_owned()), (Mode::Steer, "first".to_owned()), (Mode::Steer, "second".to_owned())];
+    assert_eq!(program.taken(), steered);
+
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken(), steered, "steered words are not said again as the next turn");
+    assert_eq!(shown_all(&turns), ["User: go", "User: first", "User: second"]);
+}
+
+#[tokio::test]
+async fn a_program_that_takes_no_steer_gets_the_words_as_its_next_turn_in_order_once_the_stall_ends() {
+    let b = bench();
+    let (turns, program) = stalled_with(&b, false, &[person("first")]).await;
+
+    assert_eq!(turns.deliver(person("second")).await, Delivered::Queued);
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "nothing reaches a program that takes no steer until its turn ends");
+
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken()[1], (Mode::Prompt, "first".to_owned()));
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken()[2], (Mode::Prompt, "second".to_owned()));
+}
+
+// traces: D5 keep "A notice never starts a turn and never steers"
+#[tokio::test]
+async fn a_notice_held_through_a_stall_is_not_words_and_goes_only_with_the_next_turn() {
+    let b = bench();
+    let (running, program) = driven(true, Interrupt::Accepted);
+    let turns = b.start(running).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    b.notify("You wear the scout scarf now.").await;
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "the stall sent the notice");
+
+    assert_eq!(turns.deliver(person("still there?")).await, Delivered::Steered);
+    assert_eq!(program.taken()[1], (Mode::Steer, "still there?".to_owned()), "the notice went with the steered words");
+
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken().len(), 2, "the notice started a turn");
+    turns.deliver(person("what next?")).await;
+    assert_eq!(program.taken()[2], (Mode::Prompt, "You wear the scout scarf now.\n\nwhat next?".to_owned()));
+}
+
+#[tokio::test]
+async fn words_wait_rather_than_go_into_a_stalled_turn_being_stopped() {
+    let b = bench();
+    let (running, program) = driven(true, Interrupt::Refused("busy".to_owned()));
+    let turns = b.start(running).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    turns.stop(Hand::Person).await;
+
+    assert_eq!(turns.deliver(person("do this instead")).await, Delivered::Queued);
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())]);
+
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken()[1], (Mode::Prompt, "do this instead".to_owned()));
+}
+
 #[tokio::test]
 async fn a_working_turn_is_never_told_working() {
     let mut b = bench();

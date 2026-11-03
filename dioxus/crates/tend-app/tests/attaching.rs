@@ -10,7 +10,7 @@ use futures::executor::block_on;
 use tend_app::catalog::conversation::attaching::{Attachments, MOST_FILES, MOST_IMAGES, Picked, Ready, Standing, Uploads, upload};
 use tend_app::catalog::conversation::composer::Call;
 use tend_view::SessionId;
-use tend_wire::r#gen::types::{MachinesDiscardInputType, SessionsPromptInputDelivery, UploadedFile};
+use tend_wire::r#gen::types::{MachinesDiscardInputType, UploadedFile};
 
 fn picked(name: &str, mime: &str, size: usize) -> Picked {
     Picked { name: name.to_owned(), mime_type: mime.to_owned(), bytes: Rc::from(vec![7u8; size]) }
@@ -138,7 +138,7 @@ impl Uploads for Daemon {
         Box::pin(async move { Ok(()) })
     }
 
-    fn say<'a>(&'a self, _session: &'a SessionId, _words: &'a str, _files: &'a [UploadedFile], _delivery: SessionsPromptInputDelivery) -> Call<'a, ()> {
+    fn say<'a>(&'a self, _session: &'a SessionId, _words: &'a str, _files: &'a [UploadedFile]) -> Call<'a, ()> {
         Box::pin(async move { Ok(()) })
     }
 }

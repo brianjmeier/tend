@@ -10,10 +10,9 @@ use futures::channel::{mpsc, oneshot};
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use tend_app::catalog::conversation::composer::{
-    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, OfferedModel, STOP_GRACE, Starting, Starts, Turns, delivery_of, draft_store, edit, keep_drafts,
-    restore, send, start, steer, stop,
+    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, OfferedModel, STOP_GRACE, Starting, Starts, Turns, draft_store, edit, keep_drafts, restore, send,
+    start, steer, stop,
 };
-use tend_wire::r#gen::types::SessionsPromptInputDelivery;
 use tend_wire::next::{ERRANDS, ScarfId, SessionId, WorkState};
 use tend_world::{FakeWorld, Files};
 
@@ -458,19 +457,6 @@ fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_steer_and_sto
     assert_eq!(shown(idle.session.as_str()), vec!["Send"]);
     let stalled = tend_view::Data::fixture().agents.into_iter().find(|agent| matches!(agent.state, WorkState::Stalled { .. })).unwrap();
     assert_eq!(shown(stalled.session.as_str()), vec!["Steer now", "Stop", "Send"]);
-}
-
-#[test]
-fn words_to_a_stalled_agent_go_into_its_silent_turn_where_a_queue_might_never_drain() {
-    let of = |wanted: fn(&WorkState) -> bool| {
-        let data = tend_view::Data::fixture();
-        let session = data.agents.iter().find(|agent| wanted(&agent.state)).unwrap().session.clone();
-        delivery_of(&data, &session)
-    };
-
-    assert_eq!(of(|state| matches!(state, WorkState::Stalled { .. })), SessionsPromptInputDelivery::Steer);
-    assert_eq!(of(|state| matches!(state, WorkState::Working { .. })), SessionsPromptInputDelivery::Queue);
-    assert_eq!(of(|state| *state == WorkState::Idle), SessionsPromptInputDelivery::Queue);
 }
 
 fn agent(id: &str) -> SessionId {

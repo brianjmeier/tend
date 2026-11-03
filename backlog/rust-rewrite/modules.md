@@ -1516,6 +1516,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Must keep: `stop` sends the interrupt before any other await and answers `{stopping, withdrawn}` at once; a stop during word delivery stops the turn those words start; a failed interrupt acknowledgement keeps the stop: resent after the grace, then the turn is put to rest without waiting on the conversation gate; the take-back runs afterwards and returns the words to the draft through the stream (3733daa8e, UPK-220).
 - Must keep: One assembler turns every program's semantic events into the transcript: it mints ids, owns turn and item lifecycle, orders and dedupes. Program ports never do.
 - Must keep: A turn whose program still runs background agents stays open; messages that arrive meanwhile go in as steers instead of waiting for the turn to end.
+- Must keep: Whoever's words reach a stalled turn go into it, the person's, mail and hand-offs alike, since it may never end to take what waits behind it, and words already waiting go in first when it stalls. A turn being stopped or compacting holds them as ever, and a program that takes no steer (OpenCode) gets them as its next turn.
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
 - Test: A conversation's pages still read once its task has ended, as a rested session's do.
 - Must keep: Letting a resting conversation go keeps its Stop, its words and its notice; one running a turn stays (`Turns::let_go`, a program's relaunch that must not cut anything off).

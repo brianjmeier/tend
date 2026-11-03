@@ -312,7 +312,7 @@ impl Conversation {
                     let _ = self.running.stop().now_or_never();
                     self.rest().await;
                 }
-                Next::Silence => self.silent(),
+                Next::Silence => self.silent().await,
                 Next::Event(Some(event)) => self.read(event).await,
                 Next::Event(None) => self.read(ProgramEvent::Exited { code: None }).await,
             }
@@ -351,6 +351,14 @@ impl Conversation {
             }
             (Turn::Idle, _) => self.prompt(d).await,
             (Turn::Running(_), _) if self.assembler.holding() => self.steer(d).await,
+            (Turn::Running(_), _) if self.taking_words_while_silent() => {
+                if self.steer_waiting().await {
+                    self.steer(d).await
+                } else {
+                    self.queue.push_back(d);
+                    Delivered::Queued
+                }
+            }
             (Turn::Running(_), When::Steer) => self.steer(d).await,
             (Turn::Running(_), When::Queue) => {
                 self.queue.push_back(d);
@@ -382,19 +390,40 @@ impl Conversation {
 
     /// Into the running turn once; a program that takes no words mid-turn gets them as the next turn.
     async fn steer(&mut self, d: Delivery) -> Delivered {
-        let (text, images) = self.with_files(&d, &d.words).await;
-        let steer = tend_programs::Delivery { text, mode: tend_programs::Mode::Steer, images };
-        match self.running.deliver(steer).await {
-            Ok(()) => {
-                self.said(&d).await;
-                Delivered::Steered
-            }
+        match self.say_into_turn(&d).await {
+            Ok(()) => Delivered::Steered,
             Err(DeliveryFault::Unsupported(_) | DeliveryFault::Busy) => {
                 self.queue.push_back(d);
                 Delivered::Queued
             }
             Err(fault) => refused(fault),
         }
+    }
+
+    async fn say_into_turn(&mut self, d: &Delivery) -> Result<(), DeliveryFault> {
+        let (text, images) = self.with_files(d, &d.words).await;
+        self.running.deliver(tend_programs::Delivery { text, mode: tend_programs::Mode::Steer, images }).await?;
+        self.said(d).await;
+        Ok(())
+    }
+
+    /// A stalled turn may never end to take what waits behind it, so whoever's words go into it. A
+    /// turn being stopped is about to end, and compaction holds words until it is done.
+    fn taking_words_while_silent(&self) -> bool {
+        self.stalled && !self.compacting && matches!(&self.turn, Turn::Running(live) if !live.aborted)
+    }
+
+    /// What waits goes into the silent turn in order, answering whether all of it went. A program
+    /// that refuses keeps the rest for its next turn; one that takes no steer at all, as OpenCode,
+    /// holds them until its turn ends.
+    async fn steer_waiting(&mut self) -> bool {
+        while let Some(d) = self.queue.pop_front() {
+            if self.say_into_turn(&d).await.is_err() {
+                self.queue.push_front(d);
+                return false;
+            }
+        }
+        true
     }
 
     /// The interrupt goes before anything else; the answer follows at once, and the take-back after it,
@@ -488,9 +517,9 @@ impl Conversation {
         self.silence = Some(self.hub.world.timers.sleep_until(self.heard + STALL_SILENCE));
     }
 
-    /// The window ended: a turn silent all of it stalls, once until its program speaks again. Only a
-    /// running turn watches its silence; resting ends the watch.
-    fn silent(&mut self) {
+    /// The window ended: a turn silent all of it stalls, once until its program speaks again, and takes
+    /// what waited behind it. Only a running turn watches its silence; resting ends the watch.
+    async fn silent(&mut self) {
         let quiet = self.hub.world.clock.now().since(self.heard);
         if quiet < STALL_SILENCE {
             self.watch_silence();
@@ -498,6 +527,9 @@ impl Conversation {
             self.silence = None;
             self.stalled = true;
             self.hub.send(&self.id, TurnEvent::Stalled { silent_for: quiet });
+            if self.taking_words_while_silent() {
+                let _ = self.steer_waiting().await;
+            }
         }
     }
 
