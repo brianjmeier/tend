@@ -45,3 +45,6 @@ Pick a row, write a test that shows the hole, and weigh the fix against Brian's 
 
 ## The phone seal's secret sits in the state document (2026-11-02)
 The home's static key is kept in `phones/gateway`, in the private state folder, as TS keeps it in `gateway.json`. Any process of the person, an agent's program among them, can read it and pose as this home to a phone that pinned it. Skipped: it needs the keychain or a key no session's user can read. A phone's credential is kept only as its hash.
+
+## The phone line's send queue has no cap while the door stalls (2026-11-03)
+f889dd901 made `tend-line`'s outgoing queue unbounded so a stop keeps its place. Checked: the writer waits on `send.send(frame)` with no time limit and the heartbeat runs in that same loop, so a door that stops reading never ends the line, and frames from later requests pile up. The caller is the phone's own app, so the growth is slow and needs a stalled relay. Taken in step 6: the writer gives up on a send after the heartbeat's missed-ping window and ends the line, which drops the queue.

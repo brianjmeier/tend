@@ -35,7 +35,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - [x] 4. Phone flake fixed: `tend-phone` `answers_the_phone_dropped_free_their_flights_for_the_next_requests`.
 - [ ] 5. Per-garden picks really narrow. Brian: "A Reviewers garden cannot have all the same tools as
       Home." Today Home shares every compiled scarf, and `holds` passes everything on Home.
-- [ ] 6. Rest of `03` Foundation: core leaks, CodeRabbit nudge, direct `Cx::verdict`, one garden one machine.
+- [ ] 6. Rest of `03` Foundation: core leaks, CodeRabbit nudge, direct `Cx::verdict`, one garden one machine. Also the `tend-line` writer send limit from `02`.
 - [ ] 7. Redraw `design/system/` without rings, with the rulings: indigo in slot 6, Home blue, Pantry no ask,
       stalled = word only, terminal paper and ink. Fix `design/gardens.html`'s stale "wears no scarf at
       Home" and grey ring lines. The other leans drawn there stand: Brian said to take them.
