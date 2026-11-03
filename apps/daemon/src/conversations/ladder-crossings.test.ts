@@ -24,7 +24,7 @@ const SEEDED = documentServedBy({ default: { rungs: [OWN_RUNG], rules, onRefusal
 const fenceOf = (stationId: string): Fence => (stationId === "prs" ? PRS_FENCE : ALLOW_EVERYTHING)
 const ALL_HERE = (): boolean => true
 const ALL_FENCES = (): Fence => ALLOW_EVERYTHING
-const prsAgents = stationAgentsOf("prs", { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], undefined, PRS_FENCE)
+const prsAgents = stationAgentsOf("prs", { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], undefined, PRS_FENCE, null)
 
 describe("a ladder serving a station whose fence it crosses is surfaced", () => {
   test("the crossing names the ladder, the station, its rungs and why the fence refuses them", () => {
@@ -33,7 +33,7 @@ describe("a ladder serving a station whose fence it crosses is surfaced", () => 
   })
 
   test("the station it crosses wears the trouble; the others do not", () => {
-    const stations = withLadderCrossings(SEEDED, fenceOf, ALL_HERE).stations
+    const stations = withLadderCrossings(SEEDED, fenceOf, ALL_HERE, () => []).stations
     expect(stations.find((station) => station.id === "prs")?.conditions).toEqual([{ kind: "ladder-crosses-fence", detail: CROSSING }])
     expect(stations.find((station) => station.id === "shells")?.conditions).toEqual([])
   })
@@ -45,23 +45,23 @@ describe("a ladder serving a station whose fence it crosses is surfaced", () => 
   })
 
   test("a prs ladder on a key tag clears the trouble and lets the spawn through on that tag", () => {
-    const troubled = withLadderCrossings(SEEDED, fenceOf, ALL_HERE)
+    const troubled = withLadderCrossings(SEEDED, fenceOf, ALL_HERE, () => [])
     const configured: StateDocument = {
       ...troubled,
       agents: { ladders: { default: { rungs: [OWN_RUNG], rules, stations: ["shells"] }, prs: { rungs: [TEND_PRS], rules, stations: ["prs"] } } },
     }
-    expect(withLadderCrossings(configured, fenceOf, ALL_HERE).stations.find((station) => station.id === "prs")?.conditions).toEqual([])
+    expect(withLadderCrossings(configured, fenceOf, ALL_HERE, () => []).stations.find((station) => station.id === "prs")?.conditions).toEqual([])
     expect(resolveStationChoice(configured, prsAgents, { program: "pi", model: KIMI })).toEqual(TEND_PRS)
   })
 
   test("a document with no crossings comes back as it was", () => {
     const clean = documentServedBy({ prs: { rungs: [TEND_PRS], rules, stations: ["prs"] } })
-    expect(withLadderCrossings(clean, fenceOf, ALL_HERE)).toBe(clean)
+    expect(withLadderCrossings(clean, fenceOf, ALL_HERE, () => [])).toBe(clean)
   })
 })
 
 test("agents.configure installing a prs ladder on a key tag clears the trouble the default ladder raised", async () => {
-  let document = withLadderCrossings(SEEDED, fenceOf, ALL_HERE)
+  let document = withLadderCrossings(SEEDED, fenceOf, ALL_HERE, () => [])
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const settings = createAgentSettings({
     machine: "dev-brian",
@@ -70,7 +70,8 @@ test("agents.configure installing a prs ladder on a key tag clears the trouble t
     probes: { probeNow: unavailable, nextTryOf: () => undefined },
     proxied: { rows: async () => [] },
     stations: {
-      stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, fenceOf(stationId)),
+      seatsOf: () => [],
+      stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, fenceOf(stationId), null),
       stationPrograms: unavailable,
       programForPreview: () => undefined,
       models: unavailable,
@@ -92,15 +93,15 @@ describe("a ladder naming an account this machine lacks is surfaced", () => {
 
   test("the station its ladder serves names the missing account once, beside no other station", () => {
     expect(servingMissingOf(WORKERS, "prs", ALLOW_EVERYTHING, hasAccount)).toBe(MISSING)
-    const stations = withLadderCrossings(WORKERS, ALL_FENCES, hasAccount).stations
+    const stations = withLadderCrossings(WORKERS, ALL_FENCES, hasAccount, () => []).stations
     expect(stations.find((station) => station.id === "prs")?.conditions).toEqual([{ kind: "ladder-names-missing-account", detail: MISSING }])
     expect(stations.find((station) => station.id === "shells")?.conditions).toEqual([])
   })
 
   test("the trouble clears once the account exists", () => {
-    const troubled = withLadderCrossings(WORKERS, ALL_FENCES, hasAccount)
+    const troubled = withLadderCrossings(WORKERS, ALL_FENCES, hasAccount, () => [])
     present = new Set([...present, "claude-code/personal"])
-    expect(withLadderCrossings(troubled, ALL_FENCES, hasAccount).stations.find((station) => station.id === "prs")?.conditions).toEqual([])
+    expect(withLadderCrossings(troubled, ALL_FENCES, hasAccount, () => []).stations.find((station) => station.id === "prs")?.conditions).toEqual([])
   })
 })
 
@@ -108,7 +109,7 @@ test("adding the missing account through the settings clears the trouble it rais
   const PERSONAL: AgentChoice = { program: "claude-code", account: "personal" }
   const added = new Set<string>()
   const hasAccount = (program: string, account: string | undefined): boolean => account === undefined || added.has(`${program}/${account}`)
-  let document = withLadderCrossings(documentServedBy({ workers: { rungs: [PERSONAL], rules, stations: ["prs"] } }), () => ALLOW_EVERYTHING, hasAccount)
+  let document = withLadderCrossings(documentServedBy({ workers: { rungs: [PERSONAL], rules, stations: ["prs"] } }), () => ALLOW_EVERYTHING, hasAccount, () => [])
   expect(document.stations.find((station) => station.id === "prs")?.conditions.map((condition) => condition.kind)).toEqual(["ladder-names-missing-account"])
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const settings = createAgentSettings({
@@ -122,7 +123,8 @@ test("adding the missing account through the settings clears the trouble it rais
     probes: { probeNow: unavailable, nextTryOf: () => undefined },
     proxied: { rows: async () => [] },
     stations: {
-      stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "claude-code" }, [{ id: "claude-code" }], undefined, ALLOW_EVERYTHING),
+      seatsOf: () => [],
+      stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "claude-code" }, [{ id: "claude-code" }], undefined, ALLOW_EVERYTHING, null),
       stationPrograms: unavailable,
       programForPreview: () => undefined,
       models: unavailable,

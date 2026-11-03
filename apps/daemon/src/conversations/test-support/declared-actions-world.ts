@@ -35,7 +35,7 @@ const policyOf = (programs: readonly AgentProgram[]): ConversationPolicy => {
     },
     programOf: (_stationId, programId) => programs.find(program => program.id === programId),
     modelGate: () => undefined,
-    fenceOf: () => ALLOW_EVERYTHING,
+    fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
     strategies: () => [],
     signedOut: async () => {},
     catalogModelOf: async () => undefined,

@@ -62,6 +62,7 @@ export type StationAgents = {
   readonly offered: readonly string[]
   readonly models: StationModelGate | undefined
   readonly fence: Fence
+  readonly seatLadder: string | null
 }
 
 export const offeredProgramsOf = <Program extends { readonly id: string }>(
@@ -78,7 +79,9 @@ export const stationAgentsOf = (
   catalog: readonly { readonly id: string }[],
   models: StationModelGate | undefined,
   fence: Fence,
+  seatLadder: string | null,
 ): StationAgents => ({
+  seatLadder,
   stationId,
   declared: declared?.id,
   offered: offeredProgramsOf(declared, catalog).map((program) => program.id),
@@ -116,12 +119,13 @@ export const resolveStationLaunch = (
   station: StationAgents,
   explicit: AgentOverride,
 ): StationLaunch | undefined => {
+  if (station.seatLadder !== null && servingLadderOf(document.agents, station) === undefined) speakably(`The ladder "${station.seatLadder}" this session's seat walks is not in the agent policy. Apply one by that name in Settings › Agents.`)
   const choice = resolveUncappedChoice(document, station, explicit)
   const launch = station.models === undefined
     ? choice === undefined ? undefined : { choice }
     : launchWithin(station.models, choice, explicit)
   if (launch === undefined) return undefined
-  const account = launch.choice.account ?? stationLadderOf(document.agents, station.stationId, station.fence)?.rungs.find(rung => rung.program === launch.choice.program)?.account
+  const account = launch.choice.account ?? servingLadderOf(document.agents, station)?.rungs.find(rung => rung.program === launch.choice.program)?.account
   const resolved = account === undefined ? launch.choice : { ...launch.choice, account }
   const refusal = allowed(station.fence, resolved)
   if (refusal !== undefined) speakably(ladderRefusalOf(document, station, resolved) ?? `The station "${stationTitleOf(document, station)}" may not run ${choiceWordsOf(resolved)}: ${refusal}.`)
@@ -155,7 +159,7 @@ export const servingMissingOf = (document: StateDocument, stationId: string, fen
 }
 
 const ladderRefusalOf = (document: StateDocument, station: StationAgents, route: AgentChoice): string | undefined => {
-  const ladder = stationLadderOf(document.agents, station.stationId, station.fence)
+  const ladder = servingLadderOf(document.agents, station)
   if (ladder === undefined) return undefined
   const { onRefusal } = ladder
   const routes = onRefusal === undefined ? ladder.rungs : [...ladder.rungs, ...ladder.rungs.map((rung) => refusalRouteOf(onRefusal, rung))]
@@ -172,7 +176,7 @@ const resolveUncappedChoice = (
 ): AgentChoice | undefined => {
   const record = document.stations.find((candidate) => candidate.id === station.stationId)
   const stationOverride = record?.defaults?.agent ?? NO_AGENT_OVERRIDE
-  const preferred = stationLadderOf(document.agents, station.stationId, station.fence)?.rungs[0] ?? document.agents?.default
+  const preferred = servingLadderOf(document.agents, station)?.rungs[0] ?? document.agents?.default
   const global = preferred !== undefined && station.offered.includes(preferred.program) && station.models === undefined ? preferred : NO_AGENT_OVERRIDE
   const isProgramNamed = [explicit, stationOverride, global].some((layer) => layer.program !== undefined)
   if (station.declared === undefined && !isProgramNamed) return undefined
@@ -236,8 +240,18 @@ export const stationLadderNamed = (policy: AgentPolicyRecord | undefined, statio
   return found === undefined ? undefined : { name: found[0], ladder: found[1] }
 }
 
+/** The seat a station declares by this name; refused by name when it declares none. */
+export const declaredSeatOf = <Seat>(seats: Readonly<Record<string, Seat>> | undefined, stationId: string, seat: string): Seat => {
+  if (seats === undefined || !Object.hasOwn(seats, seat)) speakably(`The station "${stationId}" declares no seat "${seat}".`)
+  return seats[seat]!
+}
+
 export const stationLadderOf = (policy: AgentPolicyRecord | undefined, stationId: string, fence: Fence): AgentLadder | undefined =>
   stationLadderNamed(policy, stationId, fence)?.ladder
+
+/** The ladder a spawn walks: its seat's, by name, else its station's. */
+const servingLadderOf = (policy: AgentPolicyRecord | undefined, station: StationAgents): AgentLadder | undefined =>
+  station.seatLadder === null ? stationLadderOf(policy, station.stationId, station.fence) : policy?.ladders?.[station.seatLadder]
 
 export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

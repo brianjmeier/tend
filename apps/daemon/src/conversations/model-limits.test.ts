@@ -94,7 +94,7 @@ describe("a station's pinned prices", () => {
 })
 
 describe("a capped station's launch", () => {
-  const station = (models: StationModelGate | undefined) => stationAgentsOf("safety", { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], models, ALLOW_EVERYTHING)
+  const station = (models: StationModelGate | undefined) => stationAgentsOf("safety", { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], models, ALLOW_EVERYTHING, null)
 
   test("a stored over-cap default launches the station's declared in-cap model and says why once", () => {
     const launch = resolveStationLaunch(documentWith({ program: "pi", model: FABLE }), station(gate()), NO_AGENT_OVERRIDE)

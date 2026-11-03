@@ -46,7 +46,7 @@ describe("a provider refusal", () => {
       overlayOf: async (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
     },
     programOf: (_stationId, programId) => programs.find(program => program.id === programId),
-    modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+    modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
     strategies: () => [],
     signedOut: async () => {},
     catalogModelOf: async () => undefined,

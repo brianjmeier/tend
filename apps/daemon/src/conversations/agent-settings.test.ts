@@ -27,7 +27,8 @@ const settingsOver = (start: StateDocument, options: { readonly probed?: Probed[
     },
     proxied: { rows: async () => [] },
     stations: {
-      stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, ALLOW_EVERYTHING),
+      seatsOf: () => [],
+      stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, ALLOW_EVERYTHING, null),
       stationPrograms: unavailable,
       programForPreview: ({ program }) => program === "codex" ? { id: "codex" } as AgentProgram : undefined,
       models: async () => options.catalog ?? unavailable(),

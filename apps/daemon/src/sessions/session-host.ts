@@ -311,6 +311,13 @@ const identityPatchOf =
     }
   }
 
+export const withoutSeat = <S extends { readonly run?: unknown }>(session: S): S => {
+  const run = session.run as { readonly seat?: string } | undefined
+  if (run?.seat === undefined) return session
+  const { seat: _seat, ...kept } = run
+  return { ...session, run: kept }
+}
+
 const conversationDetailsOf = (details: ConversationSpawnDetails): ConversationSpawnDetails =>
   details.skills === undefined ? details : { ...details, skills: validSkills(details.skills) }
 
@@ -426,7 +433,7 @@ export type UserSessionVerbs = {
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }, requesterSessionId?: string): Promise<ConversationAgentInfoAnswer>
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
-  stationAgents(input: { stationId: string }): StationAgents
+  stationAgents(input: { stationId: string; seat: string | null }): StationAgents
 }
 
 export type AgentSession = {
@@ -476,7 +483,8 @@ export type HostingPort = {
   agentProgram(stationId: string): AgentProgram | undefined
   agentPrograms(stationId: string): readonly AgentProgram[]
   modelGate?(stationId: string): StationModelGate | undefined
-  fenceOf?(stationId: string): Fence
+  fenceOf?(stationId: string, seat: string | null): Fence
+  seatLadderOf?(stationId: string, seat: string | null): string | null
   resolvesAs?(stationId: string): string
   catalogGeneration?(stationId: string): object | undefined
   catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
@@ -1994,18 +2002,19 @@ export const createSessionHost = (options: {
   const offeredPrograms = (stationId: string): readonly AgentProgram[] =>
     offeredProgramsOf(hostingPort?.agentProgram(stationId), hostingPort?.agentPrograms?.(stationId) ?? [])
 
-  const stationAgents = (input: { stationId: string }): StationAgents =>
+  const stationAgents = (input: { stationId: string; seat: string | null }): StationAgents =>
     stationAgentsOf(
       hostingPort?.resolvesAs?.(input.stationId) ?? input.stationId,
       hostingPort?.agentProgram(input.stationId),
       hostingPort?.agentPrograms?.(input.stationId) ?? [],
       hostingPort?.modelGate?.(input.stationId),
-      hostingPort?.fenceOf?.(input.stationId) ?? ALLOW_EVERYTHING,
+      hostingPort?.fenceOf?.(input.stationId, input.seat) ?? ALLOW_EVERYTHING,
+      hostingPort?.seatLadderOf?.(input.stationId, input.seat) ?? null,
     )
 
   const replacedLaunchesReported = new Set<string>()
-  const stationChoiceOf = (stationId: string, explicit: AgentOverride): AgentChoice => {
-    const launch = resolveStationLaunch(writer.current(), stationAgents({ stationId }), explicit) ?? speakably(noAgentProgram(stationId))
+  const stationChoiceOf = (stationId: string, explicit: AgentOverride, seat: string | null): AgentChoice => {
+    const launch = resolveStationLaunch(writer.current(), stationAgents({ stationId, seat }), explicit) ?? speakably(noAgentProgram(stationId))
     const replaced = launch.replaced
     if (replaced !== undefined && !replacedLaunchesReported.has(`${stationId}\0${replaced}`)) {
       replacedLaunchesReported.add(`${stationId}\0${replaced}`)
@@ -2688,7 +2697,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const stationId = input.stationId
     if (withinStationId !== undefined && withinStationId !== stationId) speakably("A station reads only its own station's landing.")
     if (!writer.current().stations.some(station => station.id === stationId)) speakably(`The station "${stationId}" is not on the board.`)
-    const choice = stationChoiceOf(stationId, { program: input.program, model: input.model, effort: input.thinkingLevel, account: input.account })
+    const choice = stationChoiceOf(stationId, { program: input.program, model: input.model, effort: input.thinkingLevel, account: input.account }, null)
     const program = offeredPrograms(stationId).find((candidate) => candidate.id === choice.program)
     if (program === undefined) speakably(`The station does not offer a program "${input.program}".`)
     return conversationsOr().landing(stationId, {
@@ -2757,7 +2766,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (programs === undefined) {
       speakably("The daemon hosting this station does not offer its machine's agent programs.")
     }
-    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, NO_AGENT_OVERRIDE).program)
+    return conversationsOr().stationPrograms(programs, stationChoiceOf(stationId, NO_AGENT_OVERRIDE, null).program)
   }
 
   const withCredential = (launch: Launch, token: string): Launch => ({
@@ -3032,7 +3041,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         model: input.conversation.model,
         effort: input.conversation.thinkingLevel,
         account: input.conversation.account,
-      })
+      }, input.conversation.seat ?? null)
       const program = offered.find((candidate) => candidate.id === choice.program)
       if (program === undefined) speakably(noAgentProgram(stationId))
       const owner =
@@ -3058,6 +3067,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(choice.model === undefined ? {} : { model: choice.model }),
         ...(choice.effort === undefined ? {} : { thinkingLevel: choice.effort }),
         ...(choice.account === undefined ? {} : { account: choice.account }),
+        ...(input.conversation.seat === undefined ? {} : { seat: input.conversation.seat }),
         ...(owner === undefined ? {} : { lifecycleOwner: owner }),
         ...(link === undefined ? {} : { link }),
         ...(parent === undefined ? {} : { parent }),
@@ -3349,9 +3359,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         speakably(`The station "${targetStationId}" is not running.`)
       }
       requireLikeHomes(id, moving, targetStationId, currentDestination)
+      const unseated = withoutSeat(withoutParent(moving))
       const arriving = hostingPort?.declaresSessionLifecycle(targetStationId) === true
-        ? { ...withoutParent(moving), lifecycleOwner: { stationId: targetStationId } }
-        : withoutParent(moving)
+        ? { ...unseated, lifecycleOwner: { stationId: targetStationId } }
+        : unseated
       return {
         ...document,
         stations: document.stations.map((station) =>

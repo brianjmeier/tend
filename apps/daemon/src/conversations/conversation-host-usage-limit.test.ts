@@ -113,7 +113,7 @@ describe("a usage limit", () => {
         },
         has: (program, account) => !missing.has(`${program}/${account}`),
       },
-      programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+      programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
       strategies: () => strategies,
       signedOut: async (notice) => { notices.push(notice) },
       catalogModelOf: async () => undefined,
@@ -180,6 +180,47 @@ describe("a usage limit", () => {
     await settledAfterMove(host, writer, id, "after the move")
     await host.rest(id, "person")
   }, 20_000)
+
+  describe("a seat", () => {
+    const seatPolicy = (policy: ConversationPolicy): ConversationPolicy => ({
+      ...policy,
+      fenceOf: (_stationId, seat) => (seat === "lead" ? { programs: ["fake-a", "fake-b"] } : { programs: ["fake-a"] }),
+      seatLadderOf: (_stationId, seat) => (seat === "lead" ? "attended" : null),
+    })
+    const laddered = (writer: StateWriter) => writer.write(document => ({ ...document, agents: { ladders: {
+      automated: { stations: ["workers"], rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING },
+      attended: { stations: [], rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING },
+    } as never } }))
+
+    test("a seated session's ladder walks onto a program its fence lets it, and it keeps its seat", async () => {
+      const source = limitedAgent("fake-a", SPENT)
+      const target = plainAgent("fake-b")
+      const { policy } = policyOf([source, target])
+      const { host, writer } = await world({ policy: seatPolicy(policy), ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await laddered(writer)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Lead", program: source, seat: "lead" }, "first attempt")
+      expect(runOf(writer, id).seat).toBe("lead")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await sessionLinesOf(writer, id, "fake-b", 1)
+      expect(runOf(writer, id)).toMatchObject({ program: "fake-b", seat: "lead" })
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a seatless session in the same station never lands on a rung past its own fence, even with the first rung spent", async () => {
+      const source = limitedAgent("fake-a", SPENT)
+      const target = plainAgent("fake-b")
+      const { policy, marks } = policyOf([source, target])
+      const { host, writer } = await world({ policy: seatPolicy(policy), ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await laddered(writer)
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Fixer", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON).catch(() => {})
+      await expect(sessionLinesOf(writer, id, "fake-b", 1)).rejects.toThrow("timed out")
+      expect(marks.length).toBeGreaterThan(0)
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(runOf(writer, id).seat).toBeUndefined()
+      await host.rest(id, "person")
+    }, 20_000)
+  })
 
   test("a spent limit on a provider-routed model marks the credential it runs on, never the provider", async () => {
     const source = limitedAgent("fake-a", SPENT)
@@ -1472,7 +1513,7 @@ describe("a usage limit", () => {
         clock: realClock,
       })
       const notices: SignedOutNotice[] = []
-      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, strategies: () => [], signedOut: async (notice) => { notices.push(notice) }, catalogModelOf: async () => undefined }
+      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null, strategies: () => [], signedOut: async (notice) => { notices.push(notice) }, catalogModelOf: async () => undefined }
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       accounts.onSignedIn((program, account) => { host.accountSignedIn(program, account) })
       await governedBy(writer, [{ program: "claude-code" }, { program: "fake-gone" }])
@@ -1538,7 +1579,7 @@ describe("a usage limit", () => {
       let sessions: ReturnType<typeof createSessionHost> | undefined
       const policy: ConversationPolicy = {
         accounts,
-        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
         strategies: () => [],
         signedOut: (notice) => sessions!.signedOut(notice),
         catalogModelOf: async () => undefined,

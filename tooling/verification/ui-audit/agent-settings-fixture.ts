@@ -21,7 +21,8 @@ export function createOwnedAgentSettings(world: World, catalogue?: "known" | "un
     probes: { probeNow: noAccounts, nextTryOf: () => undefined },
     proxied: { rows: async () => [] },
     stations: {
-      stationAgents: ({ stationId }) => ({ stationId, declared: world.host.agentProgram(stationId)?.id, offered: offered(stationId).map(program => program.id), models: undefined, fence: {} }),
+      seatsOf: () => [],
+      stationAgents: ({ stationId }) => ({ stationId, declared: world.host.agentProgram(stationId)?.id, offered: offered(stationId).map(program => program.id), models: undefined, seatLadder: null, fence: {} }),
       stationPrograms: async ({ stationId }) => ({ currentProgram: world.host.agentProgram(stationId)?.id ?? "", programs: offered(stationId).map(program => ({ id: program.id, label: "QA protocol fixture", state: "installed" as const, available: true, reason: "Deterministic owned stdio peer; no provider or auth scan" })) }),
       models: async () => await catalogueMode() === "unknown" ? { status: "unavailable" as const, message: "Fixture model catalogue is unknown; no provider scan is performed.", commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null } : { status: "ok" as const, commands: { commands: [] }, models: { models: [{ value: "fake-1", name: "QA fixture model one" }, { value: "fake-2", name: "QA fixture model two" }], catalog: { nativeDefault: { scope: "environment", model: { value: "fake-1", name: "QA fixture model one" } } } }, thinkingLevels: { levels: [] }, stats: null },
       programForPreview: ({ stationId, program }) => offered(stationId).find(candidate => candidate.id === program),

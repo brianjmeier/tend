@@ -26,7 +26,7 @@ import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/s
 import type { StateWriter } from "../state/state-writer"
 import type { AccountRow, AgentAccounts } from "./agent-accounts"
 import { createProbeChoices, type AgentProbes } from "./agent-probes"
-import { withLadderCrossings } from "./ladder-crossings"
+import { withLadderCrossings, type SeatFence } from "./ladder-crossings"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 import { ALLOW_EVERYTHING, ladderCrossing } from "./agent-fence"
 import { ladderNamesWithin } from "./agent-routing"
@@ -34,7 +34,8 @@ import { ladderNamesWithin } from "./agent-routing"
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "has" | "schedule" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
 export type AgentStationsPort = {
-  stationAgents(input: { stationId: string }): StationAgents
+  stationAgents(input: { stationId: string; seat: string | null }): StationAgents
+  seatsOf(stationId: string): readonly SeatFence[]
   stationPrograms(input: { stationId: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
   programForPreview(input: { stationId: string; program: string }): AgentProgram | undefined
@@ -221,7 +222,7 @@ export const createAgentSettings = (options: {
   }
 
   const stationRowsOf = async (document: StateDocument, record: StationRecord): Promise<readonly AgentStationRow[]> => {
-    const station = options.stations.stationAgents({ stationId: record.id })
+    const station = options.stations.stationAgents({ stationId: record.id, seat: null })
     const offered = await options.stations.stationPrograms({ stationId: record.id }).catch(() => undefined)
     if (offered === undefined || station.declared === undefined) return NO_STATION
     const override = record.defaults?.agent
@@ -271,14 +272,14 @@ export const createAgentSettings = (options: {
     const own = ladderCrossing(ALLOW_EVERYTHING, ladder)
     if (own !== undefined) return `The ladder "${name}" cannot be written: ${own}.`
     for (const stationId of namedStationsOf(ladder)) {
-      const crossing = ladderCrossing(options.stations.stationAgents({ stationId }).fence, ladder)
+      const crossing = ladderCrossing(options.stations.stationAgents({ stationId, seat: null }).fence, ladder)
       const title = document.stations.find(station => station.id === stationId)?.title ?? stationId
       if (crossing !== undefined) return `The ladder "${name}" serves the station "${title}", whose fence it crosses: ${crossing}.`
     }
     return undefined
   }
 
-  const fenceOf = (stationId: string) => options.stations.stationAgents({ stationId }).fence
+  const fenceOf = (stationId: string) => options.stations.stationAgents({ stationId, seat: null }).fence
 
   const configure = async (change: AgentPolicyEdit): Promise<void> => {
     await options.writer.write((document) => {
@@ -291,13 +292,13 @@ export const createAgentSettings = (options: {
       if (twice !== undefined) speakably(twice)
       const both = Object.keys(next.mcpServers ?? {}).find(name => Object.hasOwn(next.proxied ?? {}, name))
       if (both !== undefined) speakably(`"${both}" is both an MCP server and a proxied server: give one of them another name.`)
-      return withLadderCrossings(withPolicy(document, next), fenceOf, options.accounts.has)
+      return withLadderCrossings(withPolicy(document, next), fenceOf, options.accounts.has, options.stations.seatsOf)
     })
   }
 
   const publishMissingAccounts = async (): Promise<void> => {
-    if (withLadderCrossings(options.writer.current(), fenceOf, options.accounts.has) === options.writer.current()) return
-    await options.writer.write((document) => withLadderCrossings(document, fenceOf, options.accounts.has))
+    if (withLadderCrossings(options.writer.current(), fenceOf, options.accounts.has, options.stations.seatsOf) === options.writer.current()) return
+    await options.writer.write((document) => withLadderCrossings(document, fenceOf, options.accounts.has, options.stations.seatsOf))
   }
 
   const probeChoiceOf = createProbeChoices({

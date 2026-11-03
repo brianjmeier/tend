@@ -2110,7 +2110,7 @@ describe("configured agent launch storage", () => {
     }
     const policy: ConversationPolicy = {
       accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true, wornAccountOf: (_program: string, account: string | undefined) => account },
-      programOf: () => undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+      programOf: () => undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
       strategies: () => [],
       signedOut: async () => {},
       catalogModelOf: async () => undefined,
@@ -2152,7 +2152,7 @@ describe("configured agent launch storage", () => {
         overlayOf: async (_program: string, account?: string): Promise<Record<string, string>> => account === undefined || account === "own" ? {} : { LITELLM_KEY_TAG: account },
         markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true, wornAccountOf: (_program: string, account: string | undefined) => account,
       },
-      programOf: (_stationId, programId) => programId === fakeProgram.id ? fakeProgram : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+      programOf: (_stationId, programId) => programId === fakeProgram.id ? fakeProgram : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
       strategies: () => [],
       signedOut: async () => {},
       catalogModelOf: async () => undefined,
@@ -2199,7 +2199,7 @@ describe("configured agent launch storage", () => {
     }
     const policy: ConversationPolicy = {
       accounts: { overlayOf: async () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true, wornAccountOf: (_program: string, account: string | undefined) => account },
-      programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+      programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, seatLadderOf: () => null,
       strategies: () => [],
       signedOut: async () => {},
       catalogModelOf: async () => undefined,

@@ -866,6 +866,7 @@ export type ConversationSpawnInput = {
   model?: AgentModel
   thinkingLevel?: string
   account?: string
+  seat?: string
   keepAlive: boolean
   kept?: ConversationKeptFacts
   lifecycleOwner?: SessionLifecycleOwner
@@ -1035,14 +1036,16 @@ export type ConversationPolicy = {
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   modelGate(stationId: string): StationModelGate | undefined
-  fenceOf(stationId: string): Fence
+  fenceOf(stationId: string, seat: string | null): Fence
+  seatLadderOf(stationId: string, seat: string | null): string | null
   strategies(): readonly HandoffStrategy[]
   signedOut(notice: SignedOutNotice): Promise<void>
   catalogModelOf(program: string): Promise<AgentModel | undefined>
 }
-const isRungAllowed = (policy: ConversationPolicy, stationId: string, rung: AgentChoice): boolean => {
+const seatOfRun = (run: { readonly seat?: string } | { readonly kind: string } | undefined): string | null => (run !== undefined && "seat" in run ? run.seat ?? null : null)
+const isRungAllowed = (policy: ConversationPolicy, stationId: string, rung: AgentChoice, seat: string | null): boolean => {
   const gate = policy.modelGate(stationId)
-  return allowed(policy.fenceOf(stationId), rung) === undefined && policy.programOf(stationId, rung.program) !== undefined && (gate === undefined || choiceRefusal(gate, rung) === undefined)
+  return allowed(policy.fenceOf(stationId, seat), rung) === undefined && policy.programOf(stationId, rung.program) !== undefined && (gate === undefined || choiceRefusal(gate, rung) === undefined)
 }
 
 export type ReviveOptions = ProgramAtHand & SessionReviveOptions & { by: StartedBy }
@@ -2578,6 +2581,7 @@ export const createConversationHost = (options: {
                           input.kept ?? {},
                         )),
                         keepAlive: input.keepAlive,
+                        ...(input.seat === undefined ? {} : { seat: input.seat }),
                         rest: NOT_RESTING,
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
                         ...(routed?.home === undefined ? {} : { home: routed.home }),
@@ -4199,7 +4203,7 @@ export const createConversationHost = (options: {
   const pinConversation = async (id: string, ladder: string, by: ConversationPinnedBy): Promise<void> => {
     await withGate(id, async () => {
       const found = requireConversation(id)
-      const refusal = pinRefusalOf({ ladder, ladders: writer.current().agents?.ladders ?? {}, station: found.stationId, fence: policy?.fenceOf(found.stationId) ?? ALLOW_EVERYTHING })
+      const refusal = pinRefusalOf({ ladder, ladders: writer.current().agents?.ladders ?? {}, station: found.stationId, fence: policy?.fenceOf(found.stationId, seatOfRun(found.session.run)) ?? ALLOW_EVERYTHING })
       if (refusal !== undefined) speakably(refusal)
       const pinned = { ladder, by, at: new Date(now()).toISOString() }
       await writer.write((document) =>
@@ -4357,6 +4361,7 @@ export const createConversationHost = (options: {
         displayName: `${found.session.displayName} (fork)`,
         program,
         keepAlive: false,
+        ...(run.seat === undefined ? {} : { seat: run.seat }),
         draft: text,
         ...(program.id === run.program ? { kept: keptFactsOf(run.summary) } : {}),
         handoff: {
@@ -4868,7 +4873,10 @@ export const createConversationHost = (options: {
     return contextPercent === undefined ? {} : { contextPercent }
   }
 
-  const fallbackOf = (stationId: string): AgentFallback | undefined => stationLadderOf(writer.current().agents, stationId, policy?.fenceOf(stationId) ?? ALLOW_EVERYTHING)
+  const fallbackOf = (stationId: string, seat: string | null): AgentFallback | undefined => {
+    const seatLadder = policy?.seatLadderOf(stationId, seat) ?? null
+    return seatLadder === null ? stationLadderOf(writer.current().agents, stationId, policy?.fenceOf(stationId, null) ?? ALLOW_EVERYTHING) : writer.current().agents?.ladders?.[seatLadder]
+  }
 
   const probesOf = (): readonly FallbackProbe[] => {
     const probes = Object.values(writer.current().agents?.ladders ?? {}).flatMap(ladder => ladder.rules.probes)
@@ -5055,12 +5063,12 @@ export const createConversationHost = (options: {
     const id = entry.sessionId
     if (running.get(id) !== entry || governing.has(id)) return
     const found = requireConversation(id)
-    const fallback = fallbackOf(found.stationId)
+    const fallback = fallbackOf(found.stationId, seatOfRun(found.session.run))
     if (found.session.run?.kind !== "conversation" || fallback?.onRefusal === undefined) return
     const run = found.session.run
     const current = choiceOfRun(run)
     const target = refusalRouteOf(fallback.onRefusal, current)
-    if (!isRungAllowed(agentPolicy, found.stationId, target)) return
+    if (!isRungAllowed(agentPolicy, found.stationId, target, seatOfRun(found.session.run))) return
     const label = agentLabelOf(programLabelOf(run), current)
     if (isSameChoice(current, target)) {
       noteOn(id, refusedTooNoteOf(label))
@@ -5088,7 +5096,7 @@ export const createConversationHost = (options: {
   const refusalHomeOf = (entry: Running): { readonly from: ConversationLeftFrom & { readonly refusal: ProviderRefusal }; readonly rules: FallbackRules } | undefined => {
     const id = entry.sessionId
     const from = conversationRunOf(id)?.leftFrom
-    const fallback = from?.refusal === undefined ? undefined : fallbackOf(requireConversation(id).stationId)
+    const fallback = from?.refusal === undefined ? undefined : fallbackOf(requireConversation(id).stationId, seatOfRun(requireConversation(id).session.run))
     if (from?.refusal === undefined || fallback === undefined || refusalReturnOf(fallback.rules) !== "on-next-prompt") return undefined
     if (governing.has(id) || switching.has(id) || gateHeld.has(id) || !isSettledState(entry.state)) return undefined
     return { from: { ...from, refusal: from.refusal }, rules: fallback.rules }
@@ -5117,11 +5125,12 @@ export const createConversationHost = (options: {
     }, `[tend] the conversation "${id}" could not go back to the agent whose provider refused:`)
   }
 
-  const ladderOf = (agentPolicy: ConversationPolicy, stationId: string, run: ConversationRunRecord | undefined): Walk | undefined => {
+  const ladderOf = (agentPolicy: ConversationPolicy, stationId: string, run: Pick<ConversationRunRecord, "pinned" | "seat"> | undefined): Walk | undefined => {
     const agents = writer.current().agents
-    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: stationLadderNamed(agents, stationId, agentPolicy.fenceOf(stationId))?.name, ladders: agents?.ladders ?? {} })
+    const seat = seatOfRun(run)
+    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: agentPolicy.seatLadderOf(stationId, seat) ?? stationLadderNamed(agents, stationId, agentPolicy.fenceOf(stationId, null))?.name, ladders: agents?.ladders ?? {} })
     if (walked === undefined) return undefined
-    const rungs = walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung)).map(wornRungOf)
+    const rungs = walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung, seat)).map(wornRungOf)
     return { name: walked.name, rungs, rules: walked.ladder.rules }
   }
 
@@ -5223,9 +5232,9 @@ export const createConversationHost = (options: {
   type ChoiceLanding = { readonly choice: LandingChoice; readonly routed: Routed | undefined }
   type SpawnLanding = { readonly input: ConversationSpawnInput; readonly routed: Routed | undefined }
 
-  const choiceLandingOf = (stationId: string, choice: LandingChoice): ChoiceLanding => {
+  const choiceLandingOf = (stationId: string, choice: LandingChoice, seat: string | undefined): ChoiceLanding => {
     const unmoved: ChoiceLanding = { choice, routed: undefined }
-    const ladder = policy === undefined ? undefined : ladderOf(policy, stationId, undefined)
+    const ladder = policy === undefined ? undefined : ladderOf(policy, stationId, seat === undefined ? undefined : { seat })
     if (policy === undefined || ladder === undefined) return unmoved
     const account = accountNamed(choice.account)
     const resolved: AgentChoice = {
@@ -5254,7 +5263,7 @@ export const createConversationHost = (options: {
   }
 
   const landingOf = (stationId: string, input: ConversationSpawnInput): SpawnLanding => {
-    const landed = choiceLandingOf(stationId, input)
+    const landed = choiceLandingOf(stationId, input, input.seat)
     if (landed.routed === undefined) return { input, routed: undefined }
     const { model: _model, thinkingLevel: _thinkingLevel, account: _account, ...kept } = input
     return { input: { ...kept, ...landed.choice }, routed: landed.routed }
@@ -5264,7 +5273,7 @@ export const createConversationHost = (options: {
     ({ program: from.choice.program, window: from.window, resetsAt: from.resetsAt })
 
   const landing = (stationId: string, choice: LandingChoice): SessionLanding => {
-    const landed = choiceLandingOf(stationId, choice)
+    const landed = choiceLandingOf(stationId, choice, undefined)
     const left = landed.routed?.leftFrom
     return {
       program: landed.choice.program.id,

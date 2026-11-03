@@ -145,3 +145,5 @@ Open, from the second debate:
 - [ ] `port-rebuild.md` cites "design Q2" for dropping leads; the page has no Q2. `coverage-check.md:151` is what is left. Correct the citation.
 
 Sprites, ruled by Brian 2026-11-02 and landed: Home is blue; slot 6 is indigo; faces wear their scarf's edition, no rings. Left: a phone has no atlas route yet.
+
+Port item (TS 2026-11): a station's seat, a kind of spawned session with its own fence and ladder (`StationSeat`). Rust D6 has one fence per station. Port when a garden needs an attended session in an automated station; automations are off on Rust until TS is deprecated.

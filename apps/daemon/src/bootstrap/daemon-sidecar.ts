@@ -533,7 +533,8 @@ const boot = bootDaemonWithRollback({
         accounts: agentAccounts,
         programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
         modelGate: (stationId) => hosting.modelGate(stationId),
-        fenceOf: (stationId) => hosting.fenceOf(stationId),
+        fenceOf: (stationId, seat) => hosting.fenceOf(stationId, seat),
+        seatLadderOf: (stationId, seat) => hosting.seatLadderOf(stationId, seat),
         strategies: () => hosting.handoffStrategies(),
         signedOut: (notice) => sessions.signedOut(notice),
         catalogModelOf: catalogModels({
@@ -838,6 +839,7 @@ const boot = bootDaemonWithRollback({
       writer,
       stations: {
         ...sessions.userVerbs(),
+        seatsOf: (stationId) => hosting.seatsOf(stationId),
         programForPreview: ({ stationId, program }) => hosting.agentPrograms(stationId).find(candidate => candidate.id === program),
       },
       accounts: agentAccounts,

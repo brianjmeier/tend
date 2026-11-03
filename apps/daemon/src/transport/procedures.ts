@@ -697,6 +697,7 @@ export const buildProcedures = (options: {
         | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink }
         | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink }
       )
+      if ("conversation" in spawn && spawn.conversation.seat !== undefined) speakably("Only a station's own code spawns a session into a seat.")
       return user.spawnInto(stationId, spawn)
     },
     "sessions.revive": async (input, execution) => {

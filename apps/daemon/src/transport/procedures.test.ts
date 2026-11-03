@@ -281,6 +281,11 @@ describe("the hosted action procedure namespace", () => {
   })
 })
 
+test("a seat is named only by a station's own code: the person's and an agent's spawn are refused", async () => {
+  const { procedures } = await openWorld()
+  await expect(procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Lead", conversation: { keepAlive: false, seat: "lead" } })).rejects.toThrow("Only a station's own code")
+})
+
 describe("the user's session procedures", () => {
   test("every advertised verb and read owns one implementation arm", async () => {
     const { writer, procedures } = await openWorld()
@@ -2715,9 +2720,10 @@ describe("Settings › Agents procedures", () => {
 
   const workerStations: AgentStationsPort = {
     programForPreview: () => undefined,
+    seatsOf: () => [],
     stationAgents: ({ stationId }) => stationId === "workers"
-      ? { stationId, declared: "pi", offered: ["pi", "codex"], models: undefined, fence: {} }
-      : { stationId, declared: undefined, offered: [], models: undefined, fence: stationId === "fenced" ? { programs: ["pi"], credentials: { pi: ["tag"] } } : {} },
+      ? { stationId, declared: "pi", offered: ["pi", "codex"], models: undefined, seatLadder: null, fence: {} }
+      : { stationId, declared: undefined, offered: [], models: undefined, seatLadder: null, fence: stationId === "fenced" ? { programs: ["pi"], credentials: { pi: ["tag"] } } : {} },
     stationPrograms: async ({ stationId }) => {
       if (stationId !== "workers") throw new Error(`The station "${stationId}" runs no agent.`)
       return {
