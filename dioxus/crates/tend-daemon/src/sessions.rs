@@ -338,6 +338,12 @@ impl Sessions {
         lock(&self.live).contains_key(s)
     }
 
+    /// Whether every command `program` runs reaches the gate. Its own asks are not enough: those it
+    /// chooses to make.
+    pub(crate) fn judges_every_command(&self, program: &ProgramName) -> bool {
+        self.programs.get(program).is_some_and(|program| program.can().blocking_hook)
+    }
+
     /// Whether session `s`'s launch waits for memory.
     pub(crate) fn waits_for_memory(&self, s: &SessionId) -> bool {
         lock(&self.waiting).contains_key(s)

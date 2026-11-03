@@ -124,6 +124,9 @@ pub struct SessionHosting {
     pub ladders: Vec<String>,
     /// Whether it holds a worktree, so its board has a desk.
     pub worktree: bool,
+    /// Whether every command its program runs reaches the gate; if not, its roster row says it runs
+    /// ungated.
+    pub gated: bool,
 }
 
 /// The refused call a dismiss is about, by its check.

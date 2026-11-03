@@ -67,8 +67,8 @@ pub struct Capabilities {
     pub steer: bool,
     pub queue: bool,
     pub follow_up: bool,
-    /// The program asks its port before it runs its own commands, all but those it treats as safe,
-    /// and the port answers each ask from the plan's hook.
+    /// The program asks its port before some of its own commands, as it decides, and the port answers
+    /// each ask from the plan's hook. What it runs without asking reaches no gate.
     pub own_approval_asks: bool,
     /// Its own commands can wait on a hook's answer.
     pub blocking_hook: bool,
@@ -91,8 +91,8 @@ impl Capabilities {
         }
     }
 
-    /// Its own commands reach the gate, through a blocking hook or its own asks. A program with
-    /// neither runs ungated.
+    /// It has a way to the gate for its own commands, a blocking hook or its own asks, so its launch
+    /// carries the hook. Only a blocking hook takes every command there.
     pub fn gated(self) -> bool {
         self.blocking_hook || self.own_approval_asks
     }

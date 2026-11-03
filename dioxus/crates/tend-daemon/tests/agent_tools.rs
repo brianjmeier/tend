@@ -16,7 +16,7 @@ use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{
     SessionsAbortInput, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
 };
-use tend_wire::next::{GardenId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn};
+use tend_wire::next::{GardenId, SessionId, SessionOf, SessionsHosting, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn};
 use tend_world::{FakeWorld, Install, MachineId, Script, World};
 
 struct Bed {
@@ -33,9 +33,12 @@ async fn bed() -> Bed {
 }
 
 async fn bed_on(tools_list_changed: bool) -> Bed {
+    bed_can(Capabilities { blocking_hook: true, tools_list_changed, ..Capabilities::default() }).await
+}
+
+async fn bed_can(can: Capabilities) -> Bed {
     let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
     let fake = World::fake();
-    let can = Capabilities { blocking_hook: true, tools_list_changed, ..Capabilities::default() };
     let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, fake.world.clone()));
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
     let parts =
@@ -368,4 +371,19 @@ async fn a_turn_the_person_stopped_launches_again_and_stays_stopped_until_their_
     bed.person.call::<sessions::Prompt>(&said(&id, "carry on")).await.unwrap();
     settle().await;
     assert!(bed.program.deliveries().last().unwrap().text.ends_with("carry on"), "the person's words after the stop did not reach it");
+}
+
+/// Whether `bed`'s new agent reads as gated.
+async fn reads_gated(bed: &Bed) -> bool {
+    let (id, _) = bed.agent("builder", "worker").await;
+    let of = SessionOf { session: SessionId::parse(&id).unwrap() };
+    bed.person.call::<SessionsHosting>(&of).await.unwrap().gated
+}
+
+// traces: P3 keep "its row says it runs ungated"
+#[tokio::test]
+async fn a_program_gated_only_by_the_asks_it_chooses_to_make_reads_as_ungated() {
+    assert!(reads_gated(&bed().await).await, "a blocking hook judges every command");
+    let asks = bed_can(Capabilities { own_approval_asks: true, ..Capabilities::default() }).await;
+    assert!(!reads_gated(&asks).await, "commands it runs without asking are judged by nothing");
 }

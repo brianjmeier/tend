@@ -674,11 +674,11 @@ fn streamed_state(session: &Session) -> WorkState {
 
 /// An agent as the stream lists it, wearing the scarf its session's `hosting` read named. One whose
 /// hosting did not read wears its program's name, which no scarf has, so it wears grey until the
-/// next read, and shows no desk.
-/// shortcut: none reads as ungated, until the daemon serves each session's gate.
+/// next read, and shows no desk, and reads as gated.
 fn agent(session: SessionId, streamed: &Session, hosting: Option<SessionHosting>, garden: Option<GardenId>, state: WorkState) -> Option<Agent> {
     let program = streamed.conversation.as_ref().map(|conversation| conversation.program.clone());
     let worktree = hosting.as_ref().is_some_and(|hosting| hosting.worktree);
+    let gated = hosting.as_ref().is_none_or(|hosting| hosting.gated);
     let scarf = match hosting {
         Some(hosting) => hosting.scarf,
         None => ScarfId::parse(program.as_deref()?).ok()?,
@@ -686,5 +686,5 @@ fn agent(session: SessionId, streamed: &Session, hosting: Option<SessionHosting>
     let machine = Some(streamed.machine.clone()).filter(|machine| machine != HERE);
     let runs = program.clone();
     let facts = streamed.subtitle.iter().cloned().chain(machine).chain(program).collect();
-    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, runs, worktree, gated: true, away: None })
+    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, runs, worktree, gated, away: None })
 }

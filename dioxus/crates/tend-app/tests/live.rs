@@ -122,6 +122,7 @@ async fn an_agent_wears_the_scarf_its_session_hosts_and_its_programs_name_only_w
                     pinned: None,
                     ladders: Vec::new(),
                     worktree: false,
+                    gated: false,
                 })
             } else {
                 Err(refused("no record"))
@@ -135,6 +136,7 @@ async fn an_agent_wears_the_scarf_its_session_hosts_and_its_programs_name_only_w
 
     let worn: Vec<&str> = filled.agents.iter().map(|agent| agent.scarf.as_str()).collect();
     assert_eq!(worn, ["builder", "claude-code"]);
+    assert!(!filled.agents[0].gated, "the roster did not say what the daemon said of its gate");
 }
 
 #[tokio::test]
@@ -352,6 +354,7 @@ async fn the_header_renames_from_the_revision_it_read_moves_pins_and_unpins_and_
                 pinned: Some("agents".to_owned()),
                 ladders: vec!["agents".to_owned()],
                 worktree: false,
+                gated: true,
             }))
         });
     })

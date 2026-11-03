@@ -242,6 +242,7 @@ fn served(alive: bool, pinned: Option<&str>) -> SessionHosting {
         pinned: pinned.map(str::to_owned),
         ladders: vec!["agents".to_owned(), "careful".to_owned()],
         worktree: false,
+        gated: true,
     }
 }
 
