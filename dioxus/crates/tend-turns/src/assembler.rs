@@ -171,7 +171,7 @@ fn refused(refusal: &ModelRefusal) -> &'static str {
         ModelRefusal::RateLimited { .. } => "The model is rate limited for now.",
         ModelRefusal::Overloaded => "The model is overloaded.",
         ModelRefusal::ServerError => "The model's provider failed to answer.",
-        ModelRefusal::SignedOut => "The credential is signed out.",
+        ModelRefusal::SignedOut => "This program is signed out: sign it in, in a terminal or in Settings › Accounts, then say it again.",
         ModelRefusal::ContentRefused => "The model would not answer what it was sent.",
     }
 }

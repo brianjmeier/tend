@@ -522,6 +522,28 @@ async fn write_automations_down(settings: &Settings, garden: &GardenId) {
     }
 }
 
+/// Writes the starter rules into the install's data folder and names them as Home's rules file when
+/// the person has chosen none, so the first agent has rules to work by. A file already there stays
+/// as it is. Once chosen this never runs again, so a file the person deletes stays gone and the gate
+/// refuses without it; clearing the choice comes back to this file.
+async fn write_rules_down(w: &World, install: &Install, settings: &Settings, garden: &GardenId) {
+    let id = tool_safety_rules::RULES_FILE;
+    if settings.value(garden, &id).is_none_or(|value| value.chosen.is_some()) {
+        return;
+    }
+    let path = install.data_dir.join(tool_safety_rules::STARTER_AT);
+    let written = match w.files.kind(&path).await {
+        Ok(tend_world::FileKind::Missing) => w.files.write_atomic(&path, tool_safety_rules::STARTER.into()).await,
+        Ok(_) => Ok(()),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = written {
+        tracing::warn!(%error, path = %path.display(), "the starter rules were not written, so {id} stays unset and the gate refuses every call");
+    } else if let Answer::Refused(refusal) = settings.write(Scope::Home, &id, &[], serde_json::json!(path)).await {
+        tracing::warn!(why = refusal.why, "{id} was not written down");
+    }
+}
+
 /// The daemon's boot phases (D32's `Phases`): hosting is ready, the parts are composed over the
 /// writer the boot took, served once the revive has stopped every session, and released.
 struct Booting {
@@ -699,6 +721,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let Prepared { parts, book, rules, declared, opened, diagnostics, board, links, linking, code: late_code, app } = prepared;
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     write_automations_down(&settings, &parts.garden).await;
+    write_rules_down(w, install, &settings, &parts.garden).await;
     let automations = watch::Sender::new(automations_on(&settings, &parts.garden));
     let opened_models = opened.models.clone();
     let homes = parts.programs.iter().filter_map(|program| program.home().map(|kind| (program.name(), kind))).collect();
@@ -2038,7 +2061,11 @@ mod tests {
         fn own_call(&self, tool: &str, input: &Value) -> Option<tend_programs::calls::OwnCall> {
             use tend_programs::calls::{CallKind, Reading as Read, read};
             Some(read(
-                &[("Bash", Read::Shell { field: "command" }), ("Write", Read::Call { kind: CallKind::Edit, field: "file_path", absent: None })],
+                &[
+                    ("Bash", Read::Shell { field: "command" }),
+                    ("Write", Read::Call { kind: CallKind::Edit, field: "file_path", absent: None }),
+                    ("Read", Read::Call { kind: CallKind::Read, field: "file_path", absent: None }),
+                ],
                 tool,
                 input,
             ))
@@ -2053,13 +2080,8 @@ mod tests {
         let rules = json!({ "bash": { "allow": ["ls*"] }, "tend": { "edit": { "allow": ["{cwd}/*"], "denyAbsolute": ["*/.env"] } } });
         fake.world.files.write_atomic(Path::new("/home/person/permissions.json"), tend_world::Bytes::from(rules.to_string())).await.unwrap();
         let install = Install::under(dir.path());
-        let program = Arc::new(Reading(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone())));
-        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        let parts =
-            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program.clone()], PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
-        let daemon = compose(fake.world.clone(), install.clone(), tracer::safety(parts)).await.unwrap();
-        let app = String::from_utf8(fake.world.files.read(&app_credential(&install)).await.unwrap().to_vec()).unwrap();
-        let person = tend_client::Client::for_app(install.socket.clone(), &app).unwrap();
+        let program = reading(&fake);
+        let (daemon, person) = judged(&fake, &install, program.clone()).await;
         let rules_file =
             StationsConfigureInput { name: "safety".to_owned(), values: BTreeMap::from([("rulesFile".to_owned(), json!("/home/person/permissions.json"))]) };
         person.call::<stations::Configure>(&rules_file).await.unwrap();
@@ -2107,6 +2129,126 @@ mod tests {
         assert_eq!(secret.verdict, ProgramJudgmentVerdict::Refused);
         assert!(secret.text.contains("Matched absolute deny */.env"), "{}", secret.text);
         assert!(other_door.is_err(), "a hook spoke for a program the session does not run: {other_door:?}");
+        drop(daemon);
+    }
+
+    /// A daemon judging by the Safety gate on `fake`, and the person's client.
+    async fn judged(fake: &tend_world::FakeWorld, install: &Install, program: Arc<Reading>) -> (Daemon, tend_client::Client) {
+        let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
+        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![program], PathBuf::from("/helper"), repo, terminal, no_lanes()).unwrap();
+        let daemon = compose(fake.world.clone(), install.clone(), tracer::safety(parts)).await.unwrap();
+        let app = String::from_utf8(fake.world.files.read(&app_credential(install)).await.unwrap().to_vec()).unwrap();
+        let person = tend_client::Client::for_app(install.socket.clone(), &app).unwrap();
+        (daemon, person)
+    }
+
+    /// Asks the gate about `tool` as a session `person` starts on `program`.
+    async fn judge_as_new_agent(
+        install: &Install,
+        person: &tend_client::Client,
+        program: &Reading,
+        tool: &str,
+        input: Value,
+    ) -> tend_wire::r#gen::types::ProgramJudgment {
+        let spawn = json!({ "stationId": "builder", "displayName": "writer", "conversation": { "program": "claude-code", "cwd": "/work", "keepAlive": true } });
+        person.call::<wire::Spawn>(&serde_json::from_value(spawn).unwrap()).await.unwrap();
+        let credential = program.0.launches().last().unwrap().mcp.env["TEND_SESSION_TOKEN"].clone();
+        let session = tend_client::Client::for_session(install.socket.clone(), &credential).unwrap();
+        let input = PermissionsJudgeInput { door: "claude-code".to_owned(), tool: tool.to_owned(), input, cwd: Some("/work".to_owned()) };
+        session.call::<permissions::Judge>(&input).await.unwrap()
+    }
+
+    fn reading(fake: &tend_world::FakeWorld) -> Arc<Reading> {
+        Arc::new(Reading(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone())))
+    }
+
+    /// An install nothing has run on, on a fake world with a home.
+    fn fresh() -> (tempfile::TempDir, tend_world::FakeWorld, Install) {
+        let dir = folder();
+        let fake = World::fake();
+        fake.env.set("HOME", "/home/person");
+        let install = Install::under(dir.path());
+        (dir, fake, install)
+    }
+
+    async fn stopped(daemon: Daemon, install: &Install) {
+        daemon.run(async {}).await.unwrap();
+        std::fs::remove_file(&install.socket).unwrap();
+    }
+
+    fn starter_at(install: &Install) -> PathBuf {
+        install.data_dir.join(tool_safety_rules::STARTER_AT)
+    }
+
+    #[tokio::test]
+    async fn a_fresh_install_writes_its_starter_rules_and_its_first_agent_reads_by_them_and_is_refused_what_is_destructive() {
+        let (_dir, fake, install) = fresh();
+        let program = reading(&fake);
+        let (daemon, person) = judged(&fake, &install, program.clone()).await;
+
+        let written = fake.world.files.read(&starter_at(&install)).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&written), tool_safety_rules::STARTER);
+        let read = judge_as_new_agent(&install, &person, &program, "Read", json!({ "file_path": "/work/notes.md" })).await;
+        assert_eq!(read.verdict, ProgramJudgmentVerdict::Allowed, "{}", read.text);
+        let destroyed = judge_as_new_agent(&install, &person, &program, "Bash", json!({ "command": "rm -rf /work" })).await;
+        assert_eq!(destroyed.verdict, ProgramJudgmentVerdict::Refused, "{}", destroyed.text);
+        assert!(destroyed.text.contains("Matched absolute deny"), "{}", destroyed.text);
+        drop(daemon);
+    }
+
+    #[tokio::test]
+    async fn a_rules_file_already_where_the_starter_goes_is_kept_as_it_is() {
+        let (_dir, fake, install) = fresh();
+        let own = r#"{ "bash": { "allow": ["ls*"] } }"#;
+        fake.world.files.write_atomic(&starter_at(&install), tend_world::Bytes::from(own)).await.unwrap();
+        let program = reading(&fake);
+
+        let (daemon, person) = judged(&fake, &install, program.clone()).await;
+
+        let kept = fake.world.files.read(&starter_at(&install)).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&kept), own);
+        let read = judge_as_new_agent(&install, &person, &program, "Bash", json!({ "command": "ls" })).await;
+        assert_eq!((read.verdict, read.reason), (ProgramJudgmentVerdict::Allowed, "Matched ls*".to_owned()));
+        drop(daemon);
+    }
+
+    #[tokio::test]
+    async fn the_persons_own_rules_file_stands_and_no_starter_is_written_beside_it() {
+        let (_dir, fake, install) = fresh();
+        fake.world.files.write_atomic(Path::new("/home/person/own.json"), tend_world::Bytes::from(r#"{ "bash": { "allow": ["ls*"] } }"#)).await.unwrap();
+        let (daemon, person) = judged(&fake, &install, reading(&fake)).await;
+        let own = StationsConfigureInput { name: "safety".to_owned(), values: BTreeMap::from([("rulesFile".to_owned(), json!("/home/person/own.json"))]) };
+        person.call::<stations::Configure>(&own).await.unwrap();
+        fake.world.files.remove(&starter_at(&install)).await.unwrap();
+        stopped(daemon, &install).await;
+
+        let program = reading(&fake);
+        let (daemon, person) = judged(&fake, &install, program.clone()).await;
+
+        assert_eq!(fake.world.files.kind(&starter_at(&install)).await.unwrap(), tend_world::FileKind::Missing, "a starter was written beside the person's own");
+        let read = judge_as_new_agent(&install, &person, &program, "Bash", json!({ "command": "ls" })).await;
+        assert_eq!((read.verdict, read.reason), (ProgramJudgmentVerdict::Allowed, "Matched ls*".to_owned()));
+        drop(daemon);
+    }
+
+    #[tokio::test]
+    async fn a_starter_the_person_deleted_stays_gone_and_the_gate_refuses_every_call_without_it() {
+        let (_dir, fake, install) = fresh();
+        let (daemon, _) = judged(&fake, &install, reading(&fake)).await;
+        fake.world.files.remove(&starter_at(&install)).await.unwrap();
+        stopped(daemon, &install).await;
+
+        let program = reading(&fake);
+        let (daemon, person) = judged(&fake, &install, program.clone()).await;
+
+        assert_eq!(
+            fake.world.files.kind(&starter_at(&install)).await.unwrap(),
+            tend_world::FileKind::Missing,
+            "the starter came back, so it was written twice"
+        );
+        let read = judge_as_new_agent(&install, &person, &program, "Read", json!({ "file_path": "/work/notes.md" })).await;
+        assert_ne!(read.verdict, ProgramJudgmentVerdict::Allowed, "{}", read.text);
+        assert!(read.text.contains("rules.json"), "the refusal does not say which file is gone: {}", read.text);
         drop(daemon);
     }
 
