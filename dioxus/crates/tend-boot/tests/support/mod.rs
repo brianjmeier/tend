@@ -34,5 +34,7 @@ pub fn tendies(w: &World, writer: Arc<Writer>, scarves: Vec<Scarf>) -> Arc<Tendi
         roster: roster.watch(),
         machine: MachineId::parse("mac").unwrap(),
         every: Duration::from_secs(60),
+        standing: Vec::new(),
+        home: tend_sdk::GardenId::from_static("home"),
     }))
 }

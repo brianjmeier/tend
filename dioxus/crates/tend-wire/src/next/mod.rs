@@ -27,11 +27,11 @@ pub use landing::{Landing, LandingReason, ModelChoice, Until};
 pub use procedures::{
     AsksAnswer, AsksList, AsksUndo, BoardFilter, BoardOf, BoardsDrawn, BoardsFilter, BoardsPages, BoardsPresence, BoardsSaveFilter, CheckOf, CodeHeld,
     CommentsReply, CommentsResolve, CommentsSend, CommentsThreads, FileWrite, FilesWrite, Filter, FilterOf, GardensAccept, GardensCreate, GardensDismiss,
-    GardensEnd, GardensKeepOpen, GardensList, GardensSettings, GardensSuggestions, Holdings, HoldingsOf, ListedSetting, MachineLink, MachinesLinks,
-    MemoryConfigure, MemoryFloor, RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarvesList, Sending, SessionHosting,
-    SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingChoice,
-    SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress, TendyStart,
-    ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
+    GardensEnd, GardensKeepOpen, GardensList, GardensSettings, GardensSuggestions, Holdings, HoldingsOf, HomeTendyOf, ListedSetting, MachineLink,
+    MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarvesList, Sending,
+    SessionHosting, SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage,
+    SettingChoice, SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesList, TendiesPress, TendiesStart, TendiesStop, TendyOf, TendyPress,
+    TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use standing::{AutomationsHeld, FenceView, Health, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView};
 pub use state::{HoldLine, LinkState, WorkState};

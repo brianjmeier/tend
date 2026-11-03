@@ -2522,6 +2522,7 @@ pub fn scarf() -> Scarf;   // agent scarf; picks overseer, messages, board, and 
 - Ports: `prs/lead.ts:18-85` · rows dec-leads, dec-answer-by
 - Must keep: The PR presses prs-lead made for Brian (`prs/lead.ts:17`: set-draft, close, post, mergeRules, ruleMet) and the write actions it reached (`prs/writes.ts:13`: dismiss, attach, requestReview) are Home's picks, `pr.edit`, `pr.close`, `pr.review`, `pr.dismiss`, `pr.attach`, `pr.request_review`, `pr.merge_rules`, `pr.rule_met`, pressed through `overseer.press` on his word; reviewers only the ones he names.
 - Must not migrate: Leads per station
+- Must keep: The Home Tendy stands resting from the first boot: a session wearing `home` in Home, its brief its standing guidance, launched only when the person's words reach it (on the route its scarf resolves to then), never swept for resting; `home.tendy` names it to the app.
 
 ## Crate layout
 

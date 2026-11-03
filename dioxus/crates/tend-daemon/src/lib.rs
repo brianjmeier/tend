@@ -104,6 +104,14 @@ use crate::sessions::{NoSwitch, Sessions, empty_board, lock};
 
 /// What a daemon is composed on besides its world and install: the binary hands the real ones
 /// (and the tracer's stand-ins), C9's harness hands fakes.
+/// The agent that tends Home: the scarf it wears, and what it reads standing, as it speaks only once
+/// spoken to.
+#[derive(Clone)]
+pub struct HomeTendy {
+    pub scarf: ScarfId,
+    pub brief: tend_sdk::Brief,
+}
+
 pub struct Parts {
     pub build: BuildId,
     pub machine: MachineId,
@@ -125,6 +133,8 @@ pub struct Parts {
     pub roles: BTreeMap<tend_sdk::RoleName, ScarfId>,
     /// The code Tendies that stand in `garden` from the first boot on.
     pub standing: Vec<ScarfId>,
+    /// Who tends `garden`, when one stands there: an agent resting until the person's words reach it.
+    pub home_tendy: Option<HomeTendy>,
     /// The person's other machines this daemon links to, each over its pipe: whose open asks it
     /// collects and answers.
     /// shortcut: fixed at compose, until D16 keeps the person's machines and links each as it is added.
@@ -557,8 +567,14 @@ impl Phases for Booting {
     }
 
     fn serve(&self) -> BoxFuture<'_, ()> {
-        self.late.send_replace(lock(&self.composing).take());
-        futures::future::ready(()).boxed()
+        let composed = lock(&self.composing).take();
+        self.late.send_replace(composed.clone());
+        async move {
+            if let Some(composed) = composed {
+                composed.sessions.stand_home_tendy().await;
+            }
+        }
+        .boxed()
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
@@ -994,6 +1010,7 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
+    served.handle::<next::HomeTendyOf, _, _>(&mut server, |c, _| async move { Ok(c.sessions.home_tendy()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
         gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
         Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input, Hand::Person).await)

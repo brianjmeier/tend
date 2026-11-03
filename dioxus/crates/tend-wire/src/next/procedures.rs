@@ -395,6 +395,10 @@ procedure!(
     TendiesStart, "tendies.start", TendyStart, Answer
 );
 procedure!(
+    /// `home.tendy`: the session that tends Home, none while no Tendy stands there (R2).
+    HomeTendyOf, "home.tendy", NoInput, Option<super::SessionId>
+);
+procedure!(
     /// `tendies.press`: the person presses an action on a code Tendy's board; the answer says how
     /// its rules ended, a park as queued (D24).
     TendiesPress, "tendies.press", TendyPress, Answer

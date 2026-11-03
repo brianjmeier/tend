@@ -31,7 +31,7 @@ use tend_wire::next::{Done, GardenId, Hand, IdError, Refusal, RefusalKind, Scarf
 use tend_world::{At, Install, MachineId, World};
 use tokio::sync::{oneshot, watch};
 
-use crate::{Parts, unwired};
+use crate::{HomeTendy, Parts, unwired};
 
 /// Where the helper reads the session it speaks for.
 const CREDENTIAL: &str = "TEND_SESSION_TOKEN";
@@ -76,6 +76,8 @@ struct Live {
 }
 
 pub(crate) struct Sessions {
+    /// Who tends Home, when this daemon has one to stand.
+    home_tendy: Option<HomeTendy>,
     /// Itself, for the rest of a launch that goes on once it waits in line for memory.
     this: Weak<Sessions>,
     world: World,
@@ -126,6 +128,7 @@ impl Sessions {
             machine: parts.machine.clone(),
             garden: parts.garden.clone(),
             wearable: wearable(parts),
+            home_tendy: parts.home_tendy.clone(),
             programs: parts.programs.iter().map(|program| (program.name(), program.clone())).collect(),
             helper: parts.helper.clone(),
             socket: install.socket.clone(),
@@ -143,6 +146,39 @@ impl Sessions {
         tokio::spawn(follow(Arc::downgrade(&sessions), events));
         tokio::spawn(clear_work(Arc::downgrade(&sessions), sessions.records.watch()));
         sessions
+    }
+
+    /// The session that tends Home: the one wearing its scarf there.
+    pub(crate) fn home_tendy(&self) -> Option<SessionId> {
+        let home = self.home_tendy.as_ref()?;
+        let roster = self.records.watch().borrow().clone();
+        roster.entries.iter().find(|entry| entry.scarf == home.scarf && entry.garden == self.garden).map(|entry| entry.id.clone())
+    }
+
+    /// Records the Home Tendy if none stands. It rests, launching nothing and spending nothing, until
+    /// the person's words wake it.
+    pub(crate) async fn stand_home_tendy(&self) {
+        let Some(home) = &self.home_tendy else { return };
+        self.records.never_idle(home.scarf.clone());
+        if self.home_tendy().is_some() {
+            return;
+        }
+        let spec = SpawnSpec {
+            scarf: home.scarf.clone(),
+            garden: self.garden.clone(),
+            by: Hand::Tend,
+            program: None,
+            credential: None,
+            brief: Some(home.brief.clone()),
+            skills: Vec::new(),
+        };
+        match self.records.spawn(spec).await {
+            Ok(id) => {
+                tracing::info!(session = %id, "the Home Tendy stands, resting");
+                self.publish();
+            }
+            Err(refused) => tracing::warn!(?refused, "the Home Tendy did not stand; the next boot tries again"),
+        }
     }
 
     /// Every conversation's turn events, as D5 tells them.
@@ -476,7 +512,10 @@ impl Sessions {
                 own
             }
         };
-        let plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
+        let mut plan = LaunchPlan { resume, ..self.plan(&credential, program.as_ref(), cwd.clone(), view.skills, view.route, view.launch) };
+        if let Some(home) = self.home_tendy.as_ref().filter(|home| home.scarf == view.scarf) {
+            plan.guidance.items.push(home.brief.text.clone());
+        }
         let running = program.launch(plan).await?;
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
@@ -549,7 +588,13 @@ impl Sessions {
     /// once it is admitted, until a prompt answers `queued` once its launch is in line.
     async fn woken(&self, id: &str, unknown: Refusal) -> Result<Turns, Refusal> {
         let Ok(at) = SessionId::parse(id).map(|id| SessionRef::from(&id)) else { return Err(unknown) };
-        let Some(view) = self.records.get(&at).filter(|_| !self.records.ended(&at)) else { return Err(unknown) };
+        if self.records.get(&at).is_none_or(|_| self.records.ended(&at)) {
+            return Err(unknown);
+        }
+        if let Ok(session) = SessionId::parse(id) {
+            self.records.route_anew(&session).await.map_err(Refusal::from)?;
+        }
+        let Some(view) = self.records.get(&at) else { return Err(unknown) };
         let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
         self.launch(view, name, None, resume, StartedBy::Person, oneshot::channel().0).await.map_err(launch_refused)
     }
@@ -735,9 +780,16 @@ impl Speakers for Sessions {
 /// A relaunch Tend makes on its own waits for memory behind the person's starts, and answers once
 /// it is in line.
 impl Relaunch for Sessions {
+    /// Brings a session's program back. The Home Tendy, resting, stays without one: it launches when
+    /// the person's words reach it, so an idle Home runs nothing.
     fn relaunch(&self, s: &SessionId) -> BoxFuture<'_, Result<(), LaunchRefusal>> {
         let s = s.clone();
         Box::pin(async move {
+            let view = self.records.get(&SessionRef::from(&s));
+            let home = self.home_tendy.as_ref();
+            if view.is_some_and(|view| home.is_some_and(|home| home.scarf == view.scarf) && view.stopped_from == Some(tend_sessions::SessionState::Resting)) {
+                return Ok(());
+            }
             let rest =
                 move |this: Arc<Sessions>, in_line| async move { this.relaunched(&s, StartedBy::Automatic, in_line).await.map(drop).map_err(launch_refused) };
             self.in_line(rest).await.map_err(|refusal| LaunchRefusal::Missing(refusal.why))

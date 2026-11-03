@@ -259,6 +259,8 @@ pub struct Sessions {
     turns: Arc<dyn TurnEvents>,
     launches: PathBuf,
     repositories: Repositories,
+    /// The scarves whose resting sessions the idle sweep leaves alone.
+    never_idle: std::sync::Mutex<BTreeSet<ScarfId>>,
     roster: watch::Sender<Arc<Roster>>,
 }
 
@@ -332,7 +334,8 @@ impl Sessions {
     pub fn new(parts: Parts) -> Sessions {
         let Parts { world, writer, machine, worktrees, models, terminal, turns, launches, repositories } = parts;
         let roster = watch::Sender::new(Arc::default());
-        let sessions = Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, repositories, roster };
+        let sessions =
+            Sessions { w: world, writer, machine, worktrees, models, terminal, turns, launches, repositories, never_idle: std::sync::Mutex::default(), roster };
         sessions.publish();
         sessions
     }
@@ -807,8 +810,10 @@ impl Sessions {
     /// garden's window that holds nothing.
     pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept {
         let mut swept = Swept::default();
+        let never_idle = self.never_idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let rested = |record: &Record| {
             record.state == SessionState::Resting
+                && !never_idle.contains(&record.scarf)
                 && record.since.unwrap_or(record.born).checked_add(windows.of(&record.garden).idle).is_ok_and(|until| until <= now)
         };
         for record in all::<Record>(&self.doc(), kept::LIVE).iter().filter(|record| rested(record)) {
@@ -955,6 +960,29 @@ impl Sessions {
             _ => {}
         }
         None
+    }
+
+    /// Puts session `id`, when it has not spoken yet, on the route its scarf resolves to now, so what
+    /// the person chose since it was recorded holds for its first words.
+    ///
+    /// # Errors
+    /// `Held` when D6 has no route for its scarf.
+    pub async fn route_anew(&self, id: &SessionId) -> Result<(), Refused> {
+        let Some(view) = self.get(&SessionRef::from(id)).filter(|view| view.resume.is_none()) else { return Ok(()) };
+        let route = self.models.resolve_spawn(&view.scarf, None, None).map_err(Refused::Held)?;
+        self.landed(id, |record| {
+            record.left_from = None;
+            record.route = route.clone();
+            record.home = route;
+        })
+        .await;
+        Ok(())
+    }
+
+    /// Resting sessions wearing `scarf` wait for words however long that takes: the idle sweep leaves
+    /// them.
+    pub fn never_idle(&self, scarf: ScarfId) {
+        self.never_idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(scarf);
     }
 
     /// Asks D6 where the session runs next, and hands a move back to its conversation: the switch
