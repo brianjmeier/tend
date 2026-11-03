@@ -36,9 +36,10 @@ pub fn scarves() -> Vec<Scarf> {
         scarf_scout::scarf(),
         scarf_spec_writer::scarf(),
         scarf_tunnels::scarf(),
-        scarf_upkeep::scarf(),
-        scarf_upkeep::keeper(),
     ]
+    .into_iter()
+    .chain(scarf_upkeep::scarves())
+    .collect()
 }
 
 #[cfg(test)]

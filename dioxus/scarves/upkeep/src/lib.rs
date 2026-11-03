@@ -23,7 +23,8 @@ use tend_sdk::{
 };
 
 const ROOT: SettingId = SettingId::from_static("upkeep.root");
-const KEEPER: RoleName = RoleName::from_static("keeper");
+/// The role its garden binds, which Upkeep hands what it finds to.
+pub const ROLE: RoleName = RoleName::from_static("keeper");
 /// How recently a group's last error must have happened for it to count as still happening.
 const LIVE: Duration = Duration::from_secs(15 * 60);
 
@@ -119,7 +120,7 @@ async fn watch(cx: &Cx, at: At) -> Result<(), Refusal> {
             "{} ({} times, first {}, last {}). Group: {}. Write it up in the backlog and keep it until its fix lands.",
             report.summary, report.count, report.first_seen, report.last_seen, report.group
         ));
-        if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), KEEPER, Work { title: report.summary.clone(), brief, report: None }).await {
+        if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), ROLE, Work { title: report.summary.clone(), brief, report: None }).await {
             return Err(refused);
         }
         keep(cx, &key, json!(at.to_string()))?;
@@ -181,7 +182,7 @@ async fn outages(cx: &Cx) -> Result<(), Refusal> {
                 tendy.id, tendy.scarf
             ));
             let work = Work { title: format!("{} Tendy {} is failing", tendy.scarf, tendy.id), brief, report: Some(Failure::new(cause)) };
-            if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), KEEPER, work).await {
+            if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), ROLE, work).await {
                 return Err(refused);
             }
             keep(cx, &key, json!(since.to_string()))?;
@@ -238,6 +239,11 @@ pub fn keeper() -> Scarf {
         secrets: Vec::new(),
         template: TemplateId::from_static("agent"),
     }
+}
+
+/// Both of Upkeep's scarves, for a catalog.
+pub fn scarves() -> [Scarf; 2] {
+    [scarf(), keeper()]
 }
 
 pub fn scarf() -> Scarf {
