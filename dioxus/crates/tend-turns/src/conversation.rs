@@ -76,7 +76,7 @@ pub(crate) struct Conversation {
     /// What changed about its session, for the first words of the next turn; words of their own, so
     /// nothing counts it as queued and nothing waits on it.
     notice: Option<String>,
-    /// What the folder holds of the queue, the stop and the notice, for the conversation after this one.
+    /// What the folder holds of the queue, the stop, the notice and the draft, for the conversation after this one.
     kept: Kept,
     /// The queue came from the conversation before this one: its words go first, once something
     /// wakes this one.
@@ -131,6 +131,9 @@ struct Kept {
     words: Vec<Delivery>,
     #[serde(default)]
     notice: Option<String>,
+    /// The words a stop gave back, still in the composer.
+    #[serde(default)]
+    draft: Option<String>,
 }
 
 /// `words` as the notice of the session whose folder is `folder`, while no conversation runs for it.
@@ -231,6 +234,7 @@ impl Conversation {
             Some(false) | None => Kept::default(),
         };
         let folder = held.map(|_| folder);
+        lock(&transcript).draft.clone_from(&kept.draft);
         let heard = hub.world.clock.now();
         Conversation {
             id,
@@ -637,11 +641,12 @@ impl Conversation {
     /// Writes what the next conversation takes on, when it changed; one that cannot be written is
     /// tried again on the next change, and the words stay held here meanwhile.
     async fn keep(&mut self) {
-        if self.stopped == self.kept.stopped && self.notice == self.kept.notice && self.queue.iter().eq(self.kept.words.iter()) {
+        let draft = lock(&self.transcript).draft.clone();
+        if self.stopped == self.kept.stopped && self.notice == self.kept.notice && draft == self.kept.draft && self.queue.iter().eq(self.kept.words.iter()) {
             return;
         }
         let Some(folder) = &self.folder else { return };
-        let kept = Kept { stopped: self.stopped, words: self.queue.iter().cloned().collect(), notice: self.notice.clone() };
+        let kept = Kept { stopped: self.stopped, words: self.queue.iter().cloned().collect(), notice: self.notice.clone(), draft };
         let path = folder.join(HELD);
         let files = &self.hub.world.files;
         let written = match kept == Kept::default() {

@@ -533,6 +533,26 @@ async fn a_conversation_running_a_turn_is_not_let_go_of() {
     assert_eq!(turns.deliver(person("and then this")).await, Delivered::Queued, "it stopped answering");
 }
 
+// traces: D5 keep "Letting a resting conversation go keeps its Stop, its words and its notice; one running a turn stays"
+#[tokio::test]
+async fn words_a_stop_gave_back_reach_the_next_conversation_once() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("look at the login page")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    turns.stop(Hand::Person).await;
+    program.send([ProgramEvent::TurnEnded]).await;
+    settle().await;
+
+    assert!(turns.let_go().await, "a stopped conversation stayed");
+
+    let (next, _) = b.started(Interrupt::Accepted).await;
+    assert_eq!(next.page(Cursor::Recent).draft.as_deref(), Some("look at the login page"), "the words given back went with the conversation");
+    next.deliver(person("something else")).await;
+    settle().await;
+    assert_eq!(next.page(Cursor::Recent).draft, None);
+}
+
 #[tokio::test]
 async fn a_rest_hands_back_every_held_word_in_order_and_refuses_words_after_it() {
     let b = bench();

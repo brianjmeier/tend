@@ -14,7 +14,7 @@ use tend_programs::{Capabilities, FakeProgram, LaunchPlan, Resume, Step};
 use tend_repo::FakeRepo;
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{
-    SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
+    SessionsAbortInput, SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
 };
 use tend_wire::next::{GardenId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn};
 use tend_world::{FakeWorld, Install, MachineId, Script, World};
@@ -251,20 +251,8 @@ async fn a_resting_agent_whose_program_lists_its_tools_only_at_launch_launches_a
 
 // traces: P3 keep "a resting Codex session whose tool list changed is relaunched on its own conversation"
 #[tokio::test]
-async fn a_working_agent_whose_program_lists_its_tools_only_at_launch_keeps_its_turn_and_its_next_launch_lists_the_new_tools() {
-    let bed = bed_on(false).await;
-    let (id, _) = bed.agent("builder", "worker").await;
-    bed.program.play(vec![Step::Agent("helper".to_owned())]);
-    bed.person.call::<sessions::Prompt>(&said(&id, "go")).await.unwrap();
-    settle().await;
-    let words = bed.program.deliveries().len();
-
-    let change = SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() };
-    bed.person.call::<sessions::Move>(&change).await.unwrap();
-    settle().await;
-
-    assert_eq!(bed.program.launches().len(), 1, "launching again cut the turn off");
-    assert_eq!(bed.program.deliveries().len(), words, "the notice reached the running turn");
+async fn a_working_agent_rested_after_its_scarf_changed_lists_the_new_tools_on_its_revive() {
+    let (bed, id) = moved_mid_turn().await;
 
     bed.person.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await.unwrap();
     let revive = SessionsReviveInput { id, then: SessionsReviveInputThen::Continue, expected_input_revision: None, refresh: None };
@@ -274,4 +262,110 @@ async fn a_working_agent_whose_program_lists_its_tools_only_at_launch_keeps_its_
     assert_eq!(launches.len(), 2);
     let (_, scout) = bed.agent("scout", "another").await;
     assert_eq!(listed(&helper_of(&launches[1])).await, listed(&scout).await, "its next launch does not list the new scarf's tools");
+}
+
+/// An agent whose program lists its tools only at launch, running a turn that holds open until its
+/// helper reports, and moved to the scout scarf meanwhile.
+async fn moved_mid_turn() -> (Bed, String) {
+    let bed = bed_on(false).await;
+    let (id, _) = bed.agent("builder", "worker").await;
+    bed.program.play(vec![Step::Agent("helper".to_owned())]);
+    bed.person.call::<sessions::Prompt>(&said(&id, "go")).await.unwrap();
+    settle().await;
+    let words = bed.program.deliveries().len();
+    bed.person.call::<sessions::Move>(&SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() }).await.unwrap();
+    settle().await;
+    assert_eq!(bed.program.launches().len(), 1, "launching again cut the turn off");
+    assert_eq!(bed.program.deliveries().len(), words, "the notice reached the running turn");
+    (bed, id)
+}
+
+// traces: P3 keep "a working one launches again once its turn ends"
+#[tokio::test]
+async fn a_working_agent_whose_program_lists_its_tools_only_at_launch_launches_again_when_its_turn_ends_spending_no_turn() {
+    let (bed, id) = moved_mid_turn().await;
+    let words = bed.program.deliveries().len();
+
+    bed.program.report("helper");
+    settle().await;
+
+    let launches = bed.program.launches();
+    assert_eq!(launches.len(), 2, "it did not launch again when its turn ended");
+    assert!(matches!(launches[1].resume, Some(Resume::Continue(_))), "it left its conversation: {:?}", launches[1].resume);
+    assert_eq!(bed.program.deliveries().len(), words, "the launch spent a turn");
+
+    bed.person.call::<sessions::Prompt>(&said(&id, "what can you do?")).await.unwrap();
+    settle().await;
+    let told = bed.program.deliveries();
+    assert_eq!(told.len(), words + 1, "the notice took a turn of its own");
+    let last = &told.last().unwrap().text;
+    assert!(last.starts_with("The person changed your scarf: you wear the scout scarf now"), "{last}");
+    assert!(last.ends_with("what can you do?"), "{last}");
+    assert_eq!(bed.program.launches().len(), 2, "a turn on the tools it lists launched it again");
+    let (_, scout) = bed.agent("scout", "another").await;
+    assert_eq!(listed(&helper_of(&launches[1])).await, listed(&scout).await, "the new launch does not list the new scarf's tools");
+}
+
+#[tokio::test]
+async fn words_waiting_behind_the_turn_go_first_and_the_launch_waits_for_the_end_of_the_turn_they_start() {
+    let (bed, id) = moved_mid_turn().await;
+    bed.program.play(vec![Step::Agent("second".to_owned())]);
+    bed.person.call::<sessions::Prompt>(&said(&id, "and then this")).await.unwrap();
+
+    bed.program.report("helper");
+    settle().await;
+
+    assert_eq!(bed.program.launches().len(), 1, "it launched again with words waiting, and cut their turn off");
+    assert!(bed.program.deliveries().last().unwrap().text.ends_with("and then this"), "the waiting words did not start the next turn");
+
+    bed.program.report("second");
+    settle().await;
+    assert_eq!(bed.program.launches().len(), 2, "it did not launch again when the last turn ended");
+}
+
+#[tokio::test]
+async fn a_turn_that_ends_on_the_tools_it_launched_with_launches_nothing() {
+    let (bed, id) = moved_mid_turn().await;
+    bed.person.call::<sessions::Move>(&SessionsMoveInput { id, station_id: "builder".to_owned() }).await.unwrap();
+
+    bed.program.report("helper");
+    settle().await;
+
+    assert_eq!(bed.program.launches().len(), 1, "it launched again on the tools it already lists");
+}
+
+#[tokio::test]
+async fn a_turn_cut_short_by_a_rest_launches_nothing() {
+    let (bed, id) = moved_mid_turn().await;
+
+    bed.person.call::<sessions::Rest>(&SessionsRestInput { id }).await.unwrap();
+    settle().await;
+
+    assert_eq!(bed.program.launches().len(), 1, "a rest launched it again");
+}
+
+#[tokio::test]
+async fn a_turn_cut_short_by_the_sessions_end_launches_nothing() {
+    let (bed, id) = moved_mid_turn().await;
+
+    bed.person.call::<sessions::Delete>(&SessionsAbortInput { id }).await.unwrap();
+    settle().await;
+
+    assert_eq!(bed.program.launches().len(), 1, "an ended session launched again");
+}
+
+#[tokio::test]
+async fn a_turn_the_person_stopped_launches_again_and_stays_stopped_until_their_words() {
+    let (bed, id) = moved_mid_turn().await;
+    let words = bed.program.deliveries().len();
+
+    bed.person.call::<sessions::Abort>(&SessionsAbortInput { id: id.clone() }).await.unwrap();
+    bed.program.report("helper");
+    settle().await;
+
+    assert_eq!(bed.program.launches().len(), 2, "a stopped turn's end did not launch it again");
+    assert_eq!(bed.program.deliveries().len(), words, "the launch spent a turn");
+    bed.person.call::<sessions::Prompt>(&said(&id, "carry on")).await.unwrap();
+    settle().await;
+    assert!(bed.program.deliveries().last().unwrap().text.ends_with("carry on"), "the person's words after the stop did not reach it");
 }

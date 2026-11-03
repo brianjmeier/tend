@@ -73,6 +73,8 @@ struct Live {
     credential: String,
     turns: Turns,
     working: bool,
+    /// The scarf it wore when it launched, whose tools its program lists.
+    launched_on: ScarfId,
 }
 
 pub(crate) struct Sessions {
@@ -383,34 +385,35 @@ impl Sessions {
     pub(crate) async fn move_to(&self, input: SessionsMoveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         let scarf = self.scarf(&input.station_id)?;
-        let before = self.records.get(&SessionRef::from(&id)).and_then(|view| self.wearable.get(&view.scarf).cloned());
         self.records.wear(&id, scarf.clone()).await.map_err(Refusal::from)?;
         self.publish();
         {
             let _launching = self.launching.lock().await;
             self.conversations.notify(&id, self.scarf_notice(&scarf)).await?;
         }
-        if before.as_ref() == self.wearable.get(&scarf) {
-            return Ok(Empty {});
-        }
-        if let Err(refusal) = self.relist(&id).await {
-            tracing::warn!(session = %id, why = refusal.why, "the session did not launch again on its new tools; words wake it");
-        }
+        self.relist(&id).await;
         Ok(Empty {})
     }
 
-    /// A program that lists its tools only when it launches hears of new ones by launching again. A
-    /// resting one does so now, on its conversation, spending no turn. One running a turn keeps its
-    /// list until its next launch, since this would cut the turn off; what its old list names that
-    /// its scarf no longer picks is refused meanwhile.
-    async fn relist(&self, id: &SessionId) -> Result<(), Refusal> {
-        let live = lock(&self.live).get(id).map(|live| (live.turns.clone(), live.program.can().tools_list_changed));
-        let Some((turns, false)) = live else { return Ok(()) };
+    /// A program that lists its tools only when it launches hears of new ones by launching again, on
+    /// its conversation, spending no turn: at once when it rests, else when its turn ends, as a
+    /// running one would be cut off. What its old list names that its scarf no longer picks is refused
+    /// meanwhile. A launch that does not come leaves it resting, for words to wake.
+    async fn relist(&self, id: &SessionId) {
+        let Some(wears) = self.records.get(&SessionRef::from(id)).map(|view| view.scarf) else { return };
+        let picks = self.wearable.get(&wears);
+        let stale = lock(&self.live)
+            .get(id)
+            .filter(|live| !live.program.can().tools_list_changed && self.wearable.get(&live.launched_on) != picks)
+            .map(|live| live.turns.clone());
+        let Some(turns) = stale else { return };
         if !turns.let_go().await {
-            return Ok(());
+            return;
         }
         self.rested_now(id);
-        self.relaunch_in_line(id.clone()).await
+        if let Err(refusal) = self.relaunch_in_line(id.clone()).await {
+            tracing::warn!(session = %id, why = refusal.why, "the session did not launch again on its new tools; words wake it");
+        }
     }
 
     /// `id`'s program launches again from its record, waiting for memory behind the person's starts.
@@ -571,6 +574,10 @@ impl Sessions {
         if let Some(live) = lock(&self.live).get(&view.id) {
             return Ok(live.turns.clone());
         }
+        if self.records.ended(&SessionRef::from(&view.id)) {
+            return Err(LaunchRefusal::Missing(format!("{} ended while its launch waited", view.id)));
+        }
+        let launched_on = self.records.get(&SessionRef::from(&view.id)).map_or(view.scarf.clone(), |now| now.scarf);
         let credential = self.world.ids.mint().to_string();
         let program = self.programs.get(&view.route.program).cloned();
         let program = program.ok_or_else(|| LaunchRefusal::Missing(format!("{} does not run in this daemon", view.route.program)))?;
@@ -596,7 +603,7 @@ impl Sessions {
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
         lock(&self.rested).remove(&view.id);
-        lock(&self.live).insert(view.id.clone(), Live { program, cwd, credential, turns: turns.clone(), working: false });
+        lock(&self.live).insert(view.id.clone(), Live { program, cwd, credential, turns: turns.clone(), working: false, launched_on });
         self.publish();
         Ok(turns)
     }
@@ -821,6 +828,9 @@ async fn follow(sessions: Weak<Sessions>, mut events: futures::stream::BoxStream
             live.working = working;
         }
         sessions.publish();
+        if matches!(event, TurnEvent::Ended) {
+            tokio::spawn(async move { sessions.relist(&id).await });
+        }
     }
 }
 
@@ -1656,5 +1666,33 @@ mod tests {
         assert_eq!(program.launches().len(), 1, "it launched once memory freed");
         assert!(!sessions.waits_for_memory(&id));
         assert_eq!(sessions.board().borrow().rows[0]["sessions"][0]["conversation"]["waitingForMemory"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_while_its_new_launch_waits_for_memory_does_not_launch() {
+        let (sessions, program, fake, _) = spawning_with(Capabilities::default()).await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        program.play(vec![Step::Agent("helper".to_owned())]);
+        sessions.prompt(said(&id, "go")).await.unwrap();
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+        sessions.move_to(SessionsMoveInput { id: id.to_string(), station_id: "scout".to_owned() }).await.unwrap();
+        memory_free(&fake.world, 4).await;
+
+        program.report("helper");
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+        assert!(sessions.waits_for_memory(&id), "its launch does not wait for memory");
+        sessions.delete(SessionsAbortInput { id: id.to_string() }).await.unwrap();
+        memory_free(&fake.world, 8).await;
+        fake.clock.advance(tend_machines::WAITING_RECHECK);
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+
+        assert_eq!(program.launches().len(), 1, "an ended session launched again");
+        assert!(!sessions.alive(&id), "an ended session runs");
     }
 }
