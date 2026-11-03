@@ -169,6 +169,60 @@ fn an_agents_own_mail_flows_while_automations_are_off_and_a_tendys_is_held() {
     assert_eq!(kinds(&bed), ["mail"]);
 }
 
+/// A tool that counts its runs, reading or acting as `reads` says.
+struct Counted {
+    id: tend_sdk::ToolId,
+    reads: bool,
+    ran: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl tend_sdk::Tool for Counted {
+    fn id(&self) -> tend_sdk::ToolId {
+        self.id.clone()
+    }
+
+    fn input(&self) -> tend_sdk::Schema {
+        tend_sdk::Schema(json!({ "type": "object" }))
+    }
+
+    fn call<'a>(&'a self, _cx: &'a Cx, _input: Value) -> tend_sdk::BoxFuture<'a, Answer> {
+        self.ran.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        async { Answer::Done(tend_sdk::Done::new("ran", true)) }.boxed()
+    }
+
+    fn only_reads(&self) -> bool {
+        self.reads
+    }
+}
+
+// traces: D3 keep "While Home's `automations.run` is off, a context that acts on Tend's own"
+#[test]
+fn a_tendys_tick_runs_a_tool_that_only_reads_and_holds_one_that_acts_until_automations_are_on() {
+    let ran = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let tool = |name: &str, reads| Arc::new(Counted { id: id(name), reads, ran: ran.clone() }) as Arc<dyn tend_sdk::Tool>;
+    let calls = |name: &'static str| {
+        fixture::rule(name, &[EventKind::Tick], move |cx: &Cx, _| async move { Outcome::from(cx.call(&id(name), json!({})).await) }.boxed())
+    };
+    let tick_on = |bed: &Bed| run(bed.runtime.emit(&tendy(), tick()));
+    let bed = bed(
+        vec![tool("look", true), tool("act", false)],
+        vec![fixture::scarf("watcher", &["look", "act"], vec![calls("look"), calls("act")])],
+        FakeJudge::answering(allow()),
+    );
+    let turn = switch(&bed, false);
+
+    let off = tick_on(&bed);
+
+    let ended = |rule: &str| off.iter().find(|(id, _)| id.as_str() == rule).map(|(_, outcome)| outcome.clone()).unwrap();
+    assert!(matches!(ended("look"), Outcome::Settled), "{off:?}");
+    assert!(matches!(ended("act"), Outcome::Parked(ref waits) if waits.on == Waits::Automations), "{off:?}");
+    assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 1, "the tool that acts ran while automations were off");
+
+    turn.send_replace(true);
+    run(bed.runtime.let_go());
+    assert_eq!(ran.load(std::sync::atomic::Ordering::SeqCst), 3, "the held rule did not run again once they were on");
+}
+
 #[test]
 fn a_hand_off_tend_makes_outside_a_run_is_held_and_acts_as_asked_once_automations_are_on() {
     let bed = watcher();

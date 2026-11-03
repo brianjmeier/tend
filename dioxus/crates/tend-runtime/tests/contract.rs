@@ -49,6 +49,7 @@ fn runtime(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> OnRuntime {
     let world = FakeWorld::new().world;
     let kept = state(&world);
     let runtime = Runtime::new(world, ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports, kept);
+    runtime.automate(tokio::sync::watch::channel(true).1);
     OnRuntime { runtime, minted: AtomicU64::new(0) }
 }
 

@@ -1,8 +1,9 @@
 //! The one switch over work nobody pressed for, as the TS rail's `off · on`: off, nothing starts,
 //! wakes or writes outside on its own; on, it does. Tend acts on its own in a rule woken by
 //! anything but the person (a tick, a session's change, a monitor, a Tendy's mail), and as a code
-//! Tendy or Tend outside a run. While off, such a context's starts, hand-offs, mail and pushes, and
-//! its writes out through HTTP (any method but GET, and a GraphQL mutation), are held: each answers
+//! Tendy or Tend outside a run. While off, such a context's starts, hand-offs, mail and pushes, its
+//! calls of tools that do more than read, and its writes out through HTTP (any method but GET, and a
+//! GraphQL mutation), are held: each answers
 //! queued on `Waits::Automations`, and the held work goes once the switch is on, the rule that held
 //! it running again on the same event and a verb held outside a run acting as it was asked.
 //! Everything else runs, so reads and draws show what would happen.

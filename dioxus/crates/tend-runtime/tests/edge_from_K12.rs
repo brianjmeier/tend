@@ -410,6 +410,7 @@ fn push_from_a_session_holding_no_worktree_is_refused_invalid() {
 fn push_by_a_hand_that_is_no_session_is_refused_invalid() {
     let edge = Edge::allowing();
     let rt = edge.runtime(vec![fixture::toolset(vec![pusher()])], vec![builder()]);
+    rt.automate(tokio::sync::watch::channel(true).1);
     let tend = Caller { who: Hand::Tend, scarf: id("builder"), garden: id("garden") };
 
     let answer = block_on(rt.call(tend, &id("push"), json!({"to": "refs/heads/feature"})));
@@ -589,6 +590,7 @@ fn a_squash_rewrites_the_calling_sessions_worktree_into_one_commit() {
 fn a_squash_by_a_hand_that_is_no_session_or_holds_no_worktree_is_refused_invalid() {
     let edge = Edge::allowing();
     let rt = edge.runtime(vec![fixture::toolset(vec![squasher()])], vec![push_scarf()]);
+    rt.automate(tokio::sync::watch::channel(true).1);
     let tend = Caller { who: Hand::Tend, scarf: id("builder"), garden: id("garden") };
 
     assert_eq!(kind(&block_on(rt.call(tend, &id("squash"), json!({})))), Some(&RefusalKind::Invalid));

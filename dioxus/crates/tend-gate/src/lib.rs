@@ -7,7 +7,8 @@
 //! words its call was made in: refusals are counted, an identical call is refused again without
 //! asking, passes are kept and a call joins a check still going on only within it; at the limit Tend
 //! stops the turn. The person may let one refused call run once. Every check is journalled, newest
-//! first.
+//! first, and the journal drops its oldest allow before any refusal, so Tend's routine calls never
+//! push a refused one off the person's list.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::mem;
@@ -135,7 +136,8 @@ impl State {
         let check = Check { id: call.check.clone(), at: call.at, caller: call.caller.clone(), gated: call.gated.clone(), verdict, decided, dismissed: false };
         self.journal.push_front(check);
         while self.journal.len() > JOURNAL_SIZE {
-            if let Some(dropped) = self.journal.pop_back() {
+            let oldest_allow = self.journal.iter().rposition(|check| matches!(check.verdict, Verdict::Allow { .. }));
+            if let Some(dropped) = self.journal.remove(oldest_allow.unwrap_or(self.journal.len() - 1)) {
                 self.allowed_once.remove(&dropped.id);
             }
         }

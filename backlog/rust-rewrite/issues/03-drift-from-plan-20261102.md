@@ -39,6 +39,15 @@ Tick each off here with its commit.
   8. Scarf and toolset stores on the state document, one part per key, named by toolset id, written before a run answers (D3).
 - [ ] Code Tendies start at boot and from the app (`tendies.start`, `tendies.press`, `Actions` provider); a code Tendy can draw (`tend-daemon/src/lib.rs:1409`).
 - [ ] The Home Tendy starts (`home_tendy` is only set in `tend-view/src/fixture.rs:102`).
+  Slices for the two boxes above and the run sheet's step 3 (each lands alone, gates green; tools and scarves push apart from core):
+  1. Upkeep under the real gate: S17 decides a code Tendy's call in code (the shared rules' deny stands; no model is asked), so `upkeep.outages`, Pantry and Tunnels stop failing every tick. A test on the real gate fails on the old behaviour.
+  2. While automations are off, a code Tendy's tool call on its own is held unless the tool only reads: once slice 1 lets it through, `pool.reclaim` would run docker and `closeTunnel` would close a tunnel.
+  3. A wedged link stalls one Tendy only: `Tendies::run` runs each Tendy's work apart, in order per Tendy, a tick it is still busy for skipped.
+  4. The Safety gate's store is one wherever the call came from, and a held reviewer start is no outage, so it can run as a Tendy in Home.
+  5. Boot: Home's code Tendies (Pantry, Tunnels, GitHub, Safety gate) start in Home unless the state document says they stopped.
+  6. From the app: `Tendies` and `Actions` on the desktop's link; a press on a code Tendy's board reaches `tendies.press`; the app's start reaches `tendies.start`.
+  7. A code Tendy draws: D21 holds its fills, the `Hand::Tendy` arm goes, the app reads them.
+  8. The Home Tendy: a resting session wearing `home` in Home, kept across restarts, no turn until the person's words reach it; R1 fills `home_tendy`. One real turn on Haiku in a throwaway folder.
 - [ ] Core leaks gone; the leak list also names keeper, station, pantry, coderabbit. CodeRabbit nudge not hard-coded.
 - [ ] Direct `Cx::verdict` limited to a scarf that picks the verdict tool (`tend-runtime/src/host.rs:332`).
 

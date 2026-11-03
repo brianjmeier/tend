@@ -35,6 +35,7 @@ fn waits_on_slow() -> std::sync::Arc<dyn tend_sdk::Rule> {
 /// Runs the `watch` rule on a tool that answers after 40 s, moving the clock 31 s and then 10 s.
 fn a_forty_second_step() -> (Vec<(tend_sdk::RuleId, Outcome)>, Vec<String>) {
     let bed = bed(vec![slow(Duration::from_secs(40))], vec![scarf("watcher", &["slow"], vec![waits_on_slow()])], FakeJudge::answering(allow()));
+    let _on = automations_on(&bed);
     let clock = bed.fake.clock.clone();
     let advance = async move {
         yield_now().await;
@@ -70,6 +71,7 @@ fn a_slow_run_logs_its_slowest_steps_when_it_ends() {
 #[test]
 fn a_quick_run_logs_nothing() {
     let bed = bed(vec![slow(Duration::from_secs(5))], vec![scarf("watcher", &["slow"], vec![waits_on_slow()])], FakeJudge::answering(allow()));
+    let _on = automations_on(&bed);
     let clock = bed.fake.clock.clone();
     let advance = async move {
         yield_now().await;
@@ -95,6 +97,7 @@ fn a_run_past_its_deadline_is_cancelled_and_logged_once_naming_rule_step_and_ite
         .boxed()
     });
     let bed = bed(vec![slow(Duration::from_secs(3600))], vec![scarf("watcher", &["slow"], vec![retries])], FakeJudge::answering(allow()));
+    let _on = automations_on(&bed);
     let clock = bed.fake.clock.clone();
     let advance = async move {
         yield_now().await;
@@ -134,6 +137,7 @@ fn a_rule_that_panics_crashes_logged_once_while_one_handing_on_a_panicked_call_f
     let mut worker = scarf("worker", &["reads"], vec![wrong, typed, relays, fine]);
     worker.settings = vec![SettingDecl { id: id("quiet"), label: "quiet".to_owned(), default: json!(true), control: Control::Toggle }];
     let bed = bed(vec![reads], vec![worker], FakeJudge::answering(allow()));
+    let _on = automations_on(&bed);
 
     let (ran, logs) = logged(|| run(bed.runtime.emit(&caller("s-1", "worker"), Event::Started)));
 
@@ -169,6 +173,7 @@ fn a_rule_wakes_only_on_its_own_events_and_scarf() {
 fn a_cancelled_run_ends_failed_gone_and_the_call_it_waited_on_with_it() {
     let waits = fixture::rule("waits", &[EventKind::Started], |cx, _| async move { cx.call(&id("slow"), json!({})).await.into() }.boxed());
     let bed = bed(vec![slow(Duration::from_secs(3600))], vec![scarf("worker", &["slow"], vec![waits])], FakeJudge::answering(allow()));
+    let _on = automations_on(&bed);
 
     let cancel = async {
         let rule = bed.runtime.runs().into_iter().find(|(_, what)| what.starts_with("rule waits")).unwrap();

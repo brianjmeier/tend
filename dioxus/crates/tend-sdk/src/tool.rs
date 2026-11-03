@@ -37,6 +37,11 @@ pub trait Tool: Send + Sync {
     fn id(&self) -> ToolId;
     fn input(&self) -> Schema;
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>;
+    /// Whether the tool changes nothing, so a code Tendy may call it on its own while automations
+    /// are off. Every other tool is held for that while.
+    fn only_reads(&self) -> bool {
+        false
+    }
 }
 
 /// What a tool crate offers: every `tools/*` crate exports `pub fn toolset() -> Toolset`.

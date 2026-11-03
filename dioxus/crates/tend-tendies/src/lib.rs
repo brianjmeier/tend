@@ -7,12 +7,13 @@
 //! stops the Tendy for good, as the person's stop does. Which Tendies run here, and which stopped,
 //! is kept over the state writer, so the daemon after a handover revives the same ones.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use futures::FutureExt;
 use futures::future::{join_all, pending};
+use futures::stream::FuturesUnordered;
+use futures::{FutureExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use tend_runtime::Runtime;
 use tend_sdk::wire::{ActionId, Answered, AskId, At, CodeTendy, GardenId, ScarfId, TendyId, TendyState, closest};
@@ -470,34 +471,30 @@ impl Tendies {
         }
     }
 
-    /// Hands every running Tendy `e`.
-    async fn to_all(&self, e: Event) {
-        let ids: Vec<TendyId> = self.lock().keys().cloned().collect();
-        join_all(ids.iter().map(|t| self.deliver(t, e.clone()))).await;
-    }
-
-    /// Ticks every running Tendy whose tick is due, and sets its next one a cadence on.
-    async fn tick(&self) {
+    /// The running Tendies whose tick is due, each with its next one set a cadence on.
+    fn due(&self) -> Vec<TendyId> {
         let now = self.w.clock.now();
-        let due: Vec<TendyId> = self
-            .lock()
+        self.lock()
             .iter_mut()
             .filter(|(_, tendy)| tendy.stopped.is_none() && tendy.next_tick <= now)
             .map(|(id, tendy)| {
                 tendy.next_tick = now + self.every;
                 id.clone()
             })
-            .collect();
-        let at = self.w.clock.wall();
-        join_all(due.iter().map(|t| self.deliver(t, Event::Tick { at }))).await;
+            .collect()
     }
 
     /// The one loop R2 spawns: each Tendy's ticks, and each roster change from now on, to every
-    /// running Tendy.
+    /// running Tendy. Each Tendy hears what it hears in order, one event at a time, and apart from
+    /// the others, so a run that waits on a slow machine holds up its own Tendy alone. A tick due
+    /// while its Tendy still runs is skipped: the next one comes a cadence on.
     pub async fn run(&self) {
         let mut roster = self.roster.clone();
         let mut seen = states(&roster.borrow_and_update());
         let mut listening = true;
+        let mut waiting: BTreeMap<TendyId, VecDeque<Event>> = BTreeMap::new();
+        let mut busy: BTreeSet<TendyId> = BTreeSet::new();
+        let mut running = FuturesUnordered::new();
         loop {
             let next = self.lock().values().filter(|tendy| tendy.stopped.is_none()).map(|tendy| tendy.next_tick).min();
             let tick = match next {
@@ -505,19 +502,42 @@ impl Tendies {
                 None => pending().right_future(),
             };
             tokio::select! {
-                () = tick => self.tick().await,
+                () = tick => {
+                    let at = self.w.clock.wall();
+                    for t in self.due() {
+                        if !busy.contains(&t) && !waiting.contains_key(&t) {
+                            waiting.entry(t).or_default().push_back(Event::Tick { at });
+                        }
+                    }
+                }
                 changed = roster.changed(), if listening => match changed {
                     Ok(()) => {
                         let now = states(&roster.borrow_and_update());
-                        for e in changes(&seen, &now) {
-                            self.to_all(e).await;
+                        let events = changes(&seen, &now);
+                        let ids: Vec<TendyId> = self.lock().keys().cloned().collect();
+                        for t in ids {
+                            waiting.entry(t).or_default().extend(events.iter().cloned());
                         }
                         seen = now;
                     }
                     Err(_) => listening = false,
                 },
                 () = self.started.notified() => {}
+                Some(t) = running.next() => { busy.remove(&t); }
             }
+            for (t, events) in &mut waiting {
+                if !busy.contains(t)
+                    && let Some(event) = events.pop_front()
+                {
+                    busy.insert(t.clone());
+                    let t = t.clone();
+                    running.push(async move {
+                        self.deliver(&t, event).await;
+                        t
+                    });
+                }
+            }
+            waiting.retain(|_, events| !events.is_empty());
         }
     }
 }

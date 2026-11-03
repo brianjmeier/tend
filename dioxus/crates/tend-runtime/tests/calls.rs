@@ -138,6 +138,7 @@ fn a_rules_call_takes_the_same_path_as_an_agents() {
     let (tool, reached) = counted("count");
     let tally = fixture::rule("tally", &[EventKind::Started], |cx, _| async move { cx.call(&id("count"), json!({})).await.into() }.boxed());
     let bed = bed(vec![tool], vec![scarf("worker", &["count"], vec![tally])], FakeJudge::answering(allow()));
+    let _on = automations_on(&bed);
 
     let ran = run(bed.runtime.emit(&caller("s-1", "worker"), tend_sdk::Event::Started));
 

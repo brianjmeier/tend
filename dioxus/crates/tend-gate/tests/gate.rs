@@ -468,6 +468,33 @@ fn a_checker_that_cannot_answer_fails_closed_and_never_counts() {
     assert_eq!(bed.checker.asked().len(), 2);
 }
 
+/// A checker that refuses one line and allows the rest.
+struct Refusing(&'static str);
+
+impl tend_sdk::Checker for Refusing {
+    fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict> {
+        let refused = matches!(&call.gated, Gated::Command { line, .. } if line == self.0);
+        ready(if refused { refuse("no") } else { allow() }).boxed()
+    }
+}
+
+#[test]
+fn routine_allows_never_push_a_refused_call_out_of_the_journal() {
+    let bed = bed(FakeChecker::silent());
+    let gate = Gate::new(Arc::new(Refusing("make clean")), bed.roster.watch(), bed.turns.clone(), bed.fake.world.clone());
+    let judge = |call| block_on(gate.judge(call));
+    let refused = bed.call("s-1", "make clean");
+    judge(refused.clone());
+
+    for n in 0..tend_gate::JOURNAL_SIZE {
+        judge(bed.call("s-1", &format!("ls {n}")));
+    }
+
+    let journal = gate.journal();
+    assert_eq!(journal.len(), tend_gate::JOURNAL_SIZE);
+    assert_eq!(journal.last().map(|entry| entry.id.clone()), Some(refused.check), "a refusal left the journal while allows stayed");
+}
+
 #[test]
 fn the_journal_keeps_the_newest_500_checks_newest_first() {
     let bed = bed(FakeChecker::answering(allow()));

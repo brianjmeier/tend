@@ -148,3 +148,11 @@ pub async fn yield_now() {
 pub fn run<T>(test: impl Future<Output = T>) -> T {
     futures::executor::block_on(test)
 }
+
+/// Hands the runtime Home's choice as on, so a rule's calls run whatever they do; keep the answer.
+#[allow(dead_code)]
+pub fn automations_on(bed: &Bed) -> tokio::sync::watch::Sender<bool> {
+    let (turn, on) = tokio::sync::watch::channel(true);
+    bed.runtime.automate(on);
+    turn
+}

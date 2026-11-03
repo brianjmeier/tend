@@ -122,6 +122,12 @@ impl Inner {
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
             Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why, on: Waits::Gate }),
         };
+        if !tool.only_reads() {
+            let what = || format!("{}: calling {}", who(&admitted.caller.who), call.tool);
+            if let Some(waits) = self.automations.hold(&origin, what, || None) {
+                return Answer::Queued(waits);
+            }
+        }
         let store = self.stores.of_toolset(set);
         let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone(), origin).for_call(store.clone(), allowed);
         let answer = run_tool(tool.as_ref(), &cx, call.input).await;

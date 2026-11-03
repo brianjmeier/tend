@@ -192,6 +192,46 @@ async fn a_tendy_ticks_once_per_cadence_with_the_wall_time_and_never_before() {
     assert_eq!(at(1), bench.w.clock.wall());
 }
 
+/// A rule that hears each event and then waits, as a read of a wedged link does, until `freed`.
+fn wedges(heard: &Heard, freed: &Arc<tokio::sync::Notify>) -> Arc<dyn Rule> {
+    let (heard, freed) = (heard.clone(), freed.clone());
+    fixture::rule("read", &[EventKind::Tick, EventKind::SessionChanged], move |cx, event| {
+        heard.0.lock().unwrap().push((cx.caller().who.clone(), event));
+        let freed = freed.clone();
+        async move {
+            freed.notified().await;
+            Outcome::Settled
+        }
+        .boxed()
+    })
+}
+
+// traces: D24 keep "A run that waits holds up its own Tendy alone"
+#[tokio::test]
+async fn a_tendy_waiting_on_a_wedged_read_holds_up_no_other_tendy_and_keeps_every_change_in_order_for_itself() {
+    let (wedged, well, freed) = (Heard::default(), Heard::default(), Arc::new(tokio::sync::Notify::new()));
+    let scarves =
+        vec![code("upkeep", vec![wedges(&wedged, &freed)]), code("tunnels", vec![well.rule("close", &[EventKind::Tick, EventKind::SessionChanged], settles)])];
+    let bench = Bench::new(scarves).await;
+    bench.start("upkeep").await;
+    bench.start("tunnels").await;
+
+    bench.advance(EVERY).await;
+    bench.advance(EVERY).await;
+    bench.advance(EVERY).await;
+    bench.roster.put(session("s-new", WorkState::Idle));
+    settle().await;
+
+    use EventKind::{SessionChanged, Tick};
+    assert_eq!(well.kinds(), [Tick, Tick, Tick, SessionChanged], "the well Tendy waited for the wedged one");
+    assert_eq!(wedged.kinds(), [Tick], "a run that had not ended heard another event");
+
+    freed.notify_one();
+    settle().await;
+
+    assert_eq!(wedged.kinds(), [Tick, SessionChanged], "the wedged Tendy missed a change, or heard a tick it was busy for");
+}
+
 #[tokio::test]
 async fn a_session_changing_on_the_roster_wakes_the_tendy_and_one_that_left_is_done() {
     let heard = Heard::default();
