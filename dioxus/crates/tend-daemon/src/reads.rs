@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use tend_asks::{AnswerBody, Asks};
+use tend_asks::{AnswerBody, Asks, OpenAsk};
 use tend_files::{Desk, RelPath};
 use tend_gate::Gate;
 use tend_link::Links;
@@ -24,7 +24,7 @@ use tend_wire::next::{
     Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
     TendyStart, WorkState,
 };
-use tend_wire::next::{BoardOf, PageBody, PageId, Refusal, RegionId, Subject, View};
+use tend_wire::next::{AsksAnswer, BoardOf, PageBody, PageId, Refusal, RegionId, Subject, View};
 use tend_world::MachineId;
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
@@ -151,10 +151,25 @@ pub(crate) fn pages(boards: &tend_boards::Boards, board: &Subject) -> BTreeMap<P
     boards.read(board).pages.into_iter().map(|drawn| (drawn.page, drawn.body)).collect()
 }
 
-/// The person's answer to an open ask here, held for its Undo, as D27 stamped it.
-/// shortcut: only an ask open on this machine, until it is forwarded to the machine that holds it
-/// as `sessions.answerAsk` is.
-pub(crate) async fn answer(asks: &Asks, input: Answering) -> Result<Answered, Refusal> {
+/// The person's answer to an open ask, on the machine that raised it, held for its Undo there, as
+/// D27 stamped it.
+pub(crate) async fn answer(asks: &Asks, links: &Links, input: Answering) -> Result<Answered, Refusal> {
+    if !asks.here().iter().any(|open| open.id == input.ask) {
+        let far = asks.open().await.into_iter().find_map(|open| match open {
+            OpenAsk::Far { machine, ask } if ask.id == input.ask => Some(machine),
+            _ => None,
+        });
+        if let Some(machine) = far {
+            let link = links.borrow().get(&machine).cloned();
+            let link = link.ok_or_else(|| refusal(RefusalKind::Unreachable, format!("{} is open on {machine}, which this machine no longer links to", input.ask)))?;
+            return crate::lookup::forward::<AsksAnswer>(&link, &Hand::Person, machine.as_str(), input).await;
+        }
+    }
+    answer_here(asks, input).await
+}
+
+/// The person's answer to an open ask on this machine.
+pub(crate) async fn answer_here(asks: &Asks, input: Answering) -> Result<Answered, Refusal> {
     let answered = done(asks.answer(&input.ask, AnswerBody { values: input.values }, Hand::Person).await)?;
     let stamped = answered.fields().get("answered").cloned().unwrap_or_default();
     serde_json::from_value(stamped).map_err(|error| refusal(RefusalKind::Unreachable, format!("the answer was stamped unreadably: {error}")))

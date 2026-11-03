@@ -956,7 +956,7 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<wire::AnswerAsk, _, _>(&mut server, |c, input| async move { asks::answer(&c.asks, &c.links, input, Hand::Person).await });
     served.handle::<AsksUndo, _, _>(&mut server, |c, input| async move { asks::undo(&c.asks, &c.links, input, Hand::Person).await });
     served.handle::<next::AsksList, _, _>(&mut server, |c, _| async move { Ok(c.asks.here()) });
-    served.handle::<next::AsksAnswer, _, _>(&mut server, |c, input| async move { reads::answer(&c.asks, input).await });
+    served.handle::<next::AsksAnswer, _, _>(&mut server, |c, input| async move { reads::answer(&c.asks, &c.links, input).await });
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
     served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links)) });
     served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });

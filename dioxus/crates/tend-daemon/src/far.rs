@@ -25,7 +25,7 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, TendiesList,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, TendiesList,
     TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
@@ -97,6 +97,7 @@ impl Served for Forwarded {
                 FilesWrite::NAME => run::<FilesWrite, _>(r.input, |input| async move { crate::reads::write(&desk, input).await }).await,
                 SessionsRevealed::NAME => run::<SessionsRevealed, _>(r.input, |input| async move { Ok(crate::reads::revealed(&desk, &input.session)) }).await,
                 BoardsDrawn::NAME => run::<BoardsDrawn, _>(r.input, |input| async move { Ok(crate::reads::drawn(&boards, &input.board)) }).await,
+                AsksAnswer::NAME => run::<AsksAnswer, _>(r.input, |input| async move { crate::reads::answer_here(&asks, input).await }).await,
                 wire::AnswerAsk::NAME => run::<wire::AnswerAsk, _>(r.input, |input| async move { crate::asks::answer_here(&asks, input, by).await }).await,
                 other => Err(format!("{other} is not a procedure this machine runs for another")),
             }

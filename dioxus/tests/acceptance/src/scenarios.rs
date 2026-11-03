@@ -72,6 +72,13 @@ fn ask_answered_from_home_across_two_daemons<'d>(d: &'d mut Daemons<'_>) -> BoxF
         let heard = transcript_once(&devbox, &asker, |rows| steps::mentions(rows, "Nightly") > 0).await;
         assert_eq!(steps::mentions(&heard, "Nightly"), 1, "the answer lands once across the redial");
         assert!(steps::open_asks(&home).await.iter().all(|(_, open)| open.id != ask), "the answered ask leaves Home's asks");
+
+        let again = steps::raise_ask(d, &asker, "And the weekly ones?").await;
+        let answering = tend_wire::next::Answering { ask: tend_wire::next::AskId::parse(&again).unwrap_or_else(|error| panic!("{error}")), values: vec!["Weekly".to_owned()] };
+        home.call::<tend_wire::next::AsksAnswer>(&answering).await.unwrap_or_else(|error| panic!("the app's answer did not reach the machine that raised the ask: {error}"));
+        d.clock().advance(Duration::from_secs(60));
+        let heard = transcript_once(&devbox, &asker, |rows| steps::mentions(rows, "Weekly") > 0).await;
+        assert_eq!(steps::mentions(&heard, "Weekly"), 1, "the app's answer lands on the machine that raised the ask");
     }
     .boxed()
 }
