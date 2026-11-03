@@ -408,12 +408,13 @@ fn kept(cx: &Cx, key: &str, value: Option<Value>) -> Result<(), Refusal> {
 }
 
 /// Starts `session`'s reviewer and keeps it. When none can be started, each session refused hears
-/// it once per outage; once one starts, each of them hears once that Safety is back.
-async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<SessionId, Refusal> {
+/// it once per outage; once one starts, each of them hears once that Safety is back. A start held
+/// or waiting answers none yet, which is no outage.
+async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<Option<SessionId>, Refusal> {
     let brief = format!("{}\n\nThe session you review is {session}.", tool_verdicts::reviewer_brief().text);
     let started = match cx.start(&REVIEWER, Brief::new(brief)).await {
         Answer::Done(done) => done.fields().get("started").and_then(Value::as_str).and_then(|id| id.parse::<SessionId>().ok()),
-        Answer::Queued(_) => None,
+        Answer::Queued(_) => return Ok(None),
         Answer::Refused(refused) => {
             let mut outage = cx.store().get(OUTAGE).unwrap_or_else(|| json!({ "since": cx.world().clock.wall().to_string(), "told": [] }));
             let told = outage["told"].as_array().is_some_and(|told| told.iter().any(|s| s.as_str() == Some(session.as_str())));
@@ -429,7 +430,7 @@ async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<SessionId, Refus
             return Err(refusal(RefusalKind::Unreachable, format!("no Safety reviewer could start: {}", refused.why)));
         }
     };
-    let reviewer = started.ok_or_else(|| refusal(RefusalKind::Unreachable, "the Safety reviewer is starting; make the call again"))?;
+    let reviewer = started.ok_or_else(starting)?;
     kept(cx, &reviewer_key(session), Some(json!(reviewer.as_str())))?;
     if let Some(outage) = cx.store().get(OUTAGE) {
         kept(cx, OUTAGE, None)?;
@@ -440,7 +441,11 @@ async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<SessionId, Refus
             let _ = cx.mail(told, body.clone()).await;
         }
     }
-    Ok(reviewer)
+    Ok(Some(reviewer))
+}
+
+fn starting() -> Refusal {
+    refusal(RefusalKind::Unreachable, "the Safety reviewer is starting; make the call again")
 }
 
 /// Records that `reviewer` holds `call`'s check before it is mailed, so its answer finds the record.
@@ -463,7 +468,7 @@ async fn review(cx: &Cx, call: &GatedCall, claim: Option<Claim>) -> Result<(), R
             Answer::Done(_) | Answer::Queued(_) => return Ok(()),
         }
     }
-    let reviewer = start_reviewer(cx, session).await?;
+    let reviewer = start_reviewer(cx, session).await?.ok_or_else(starting)?;
     hold(cx, call, &reviewer, session, claim.as_ref())?;
     match cx.mail(reviewer, body).await {
         Answer::Refused(refused) => Err(refusal(refused.kind, format!("the Safety reviewer is starting; make the call again ({})", refused.why))),
