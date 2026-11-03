@@ -100,6 +100,7 @@ mod window {
     use std::rc::Rc;
     use std::sync::Arc;
 
+    use dioxus::desktop::muda::{Menu, PredefinedMenuItem, Submenu};
     use dioxus::desktop::tao::event::{Event, WindowEvent};
     use dioxus::desktop::tao::window::Window;
     use dioxus::desktop::wry::http::Response;
@@ -118,6 +119,8 @@ mod window {
     /// What shows a press's tip on hover and on keyboard focus.
     const TIP_SCRIPT: &str = include_str!("../windows/tip.js");
 
+    /// What brings a window's keys to it when the focus is on nothing.
+    const KEYS_SCRIPT: &str = include_str!("../windows/keys.js");
 
     /// The tab strip's height, which the native traffic lights are centred in. The app has no page
     /// zoom, so a CSS pixel stays a point.
@@ -198,15 +201,50 @@ mod window {
             })
     }
 
+    /// The app's menus. Dioxus's own offer Close Window, which would take ⌘W for itself, and ⌘W closes
+    /// the focused pane; a window's red light closes it.
+    fn menu() -> Menu {
+        let (menu, window, edit) = (Menu::new(), Submenu::new("Window", true), Submenu::new("Edit", true));
+        let built = window
+            .append_items(&[
+                &PredefinedMenuItem::fullscreen(None),
+                &PredefinedMenuItem::separator(),
+                &PredefinedMenuItem::hide(None),
+                &PredefinedMenuItem::hide_others(None),
+                &PredefinedMenuItem::show_all(None),
+                &PredefinedMenuItem::maximize(None),
+                &PredefinedMenuItem::minimize(None),
+                &PredefinedMenuItem::separator(),
+                &PredefinedMenuItem::quit(None),
+            ])
+            .and_then(|()| {
+                edit.append_items(&[
+                    &PredefinedMenuItem::undo(None),
+                    &PredefinedMenuItem::redo(None),
+                    &PredefinedMenuItem::separator(),
+                    &PredefinedMenuItem::cut(None),
+                    &PredefinedMenuItem::copy(None),
+                    &PredefinedMenuItem::paste(None),
+                    &PredefinedMenuItem::separator(),
+                    &PredefinedMenuItem::select_all(None),
+                ])
+            })
+            .and_then(|()| menu.append_items(&[&window, &edit]));
+        if let Err(why) = built {
+            tracing::warn!(%why, "the menus did not build");
+        }
+        menu
+    }
+
     /// A window's config with the page's head: the sheet, and its appearance before it shows. Every
     /// window starts here; it is on no page otherwise. The sheet is served by link because Dioxus
     /// copies the head for each request the page makes, each event included.
     pub fn sheeted(window: WindowBuilder) -> Config {
         let strip_rule = strip_rule();
         let head = format!(
-            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{TIP_SCRIPT}</script>"#
+            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{TIP_SCRIPT}</script><script>{KEYS_SCRIPT}</script>"#
         );
-        Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| {
+        Config::new().with_window(window).with_menu(menu()).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| {
             match atlas(request.uri().path()) {
                 Some(atlas) => served(atlas, "image/png"),
                 None => served(SHEET.as_bytes(), "text/css"),

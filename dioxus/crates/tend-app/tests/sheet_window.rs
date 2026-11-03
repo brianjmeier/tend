@@ -47,9 +47,6 @@ const regions = [...document.querySelectorAll('[data-region]')].map((region) => 
 const overlapping = regions.some((a, n) => regions.slice(n + 1).some((b) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
 const sprite = style('[data-sprite]').backgroundImage.slice(5, -2);
-const atlas = new Image();
-atlas.src = sprite;
-await atlas.decode();
 const colour = (token) => {
   const probe = document.createElement('i');
   probe.style.color = `var(${token})`;
@@ -58,6 +55,20 @@ const colour = (token) => {
   probe.remove();
   return painted;
 };
+const pressed = document.querySelector('[data-tab-bar] [aria-label^=Split]');
+const tip_up = () => document.getElementById('tend-tip')?.hidden === false;
+pressed.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+for (let waited = 0; waited < 800 && !tip_up(); waited += 20) await new Promise((done) => setTimeout(done, 20));
+const tip = document.getElementById('tend-tip');
+const tip_shown = { words: tip?.textContent, under: tip?.getBoundingClientRect().top >= pressed.getBoundingClientRect().bottom, ground: getComputedStyle(tip).backgroundColor, ink: colour('--color-ink') };
+pressed.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+const tip_gone = tip.hidden;
+document.activeElement?.blur();
+document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Shift' }));
+const keys_reach_pane = document.activeElement?.matches('[data-pane]');
+const atlas = new Image();
+atlas.src = sprite;
+await atlas.decode();
 const grabbed = () => {
   const head = box('[data-pane-head]');
   const at = document.elementFromPoint(head.left + head.width / 2, head.top + head.height / 2);
@@ -88,6 +99,10 @@ return {
   strip_height: box('[data-tab-bar]').height,
   tab_on: style('[data-tab]:has([aria-selected=true])').backgroundColor,
   control: colour('--color-control'),
+  tip: tip_shown,
+  tip_gone,
+  keys_reach_pane,
+  arrows_before_tabs: box('[data-history]').right <= box('[data-tabs]').left,
   region_edge: style('[data-region]').borderTopColor,
   line_strong: colour('--color-line-strong'),
   head_height: box('[data-pane-head]').height,
@@ -146,6 +161,11 @@ fn laid_out(page: &Value) -> Result<(), String> {
         ("the head's presses still press", page["crumb_stays_a_press"] == true),
         ("the template's areas hold", number("regions") > 1.0 && page["overlapping"] == false),
         ("the sprite decodes", number("atlas") == 480.0),
+        ("hovering a press shows its name and keys", page["tip"]["words"] == "Split this pane⌘\\"),
+        ("a tip stands under its press, in ink", page["tip"]["under"] == true && page["tip"]["ground"] == page["tip"]["ink"]),
+        ("pressing puts the tip away", page["tip_gone"] == true),
+        ("a key with the focus on nothing reaches the focused pane", page["keys_reach_pane"] == true),
+        ("the arrows stand before the tabs", page["arrows_before_tabs"] == true),
         ("a textarea shows", page["textarea"] == "1px solid"),
         ("an input shows", page["input"] == "1px solid"),
         ("a select shows", page["select"] == "1px solid"),
