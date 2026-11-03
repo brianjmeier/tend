@@ -409,10 +409,20 @@ async fn writer(
             }
             _ = ended.wait_for(|ended| *ended) => break,
         };
+        let give_up = shared.w.clock.now() + shared.heartbeat.every * shared.heartbeat.misses;
         for frame in frame {
-            if send.send(frame).await.is_err() {
-                shared.end(LineFault::Closed { code: 1006, reason: "the door stopped taking frames".into() });
-                return;
+            tokio::select! {
+                sent = send.send(frame) => {
+                    if sent.is_err() {
+                        shared.end(LineFault::Closed { code: 1006, reason: "the door stopped taking frames".into() });
+                        return;
+                    }
+                }
+                () = shared.w.timers.sleep_until(give_up) => {
+                    shared.end(LineFault::Closed { code: SILENT, reason: "the door stopped reading".into() });
+                    return;
+                }
+                _ = ended.wait_for(|ended| *ended) => return,
             }
         }
     }

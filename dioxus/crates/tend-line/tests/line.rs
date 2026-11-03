@@ -395,6 +395,33 @@ async fn a_body_dropped_before_its_end_tells_the_home_to_stop_and_one_read_to_it
 }
 
 #[tokio::test]
+async fn a_door_that_stops_reading_ends_the_line_after_the_missed_ping_window() {
+    let mut b = bench();
+    let (line, _home) = b.open().await;
+    let line = Arc::new(line);
+    let state = line.state();
+    let requests: Vec<_> = (0..400)
+        .map(|_| {
+            let line = line.clone();
+            tokio::spawn(async move { line.request(get("/v1/board")).await.map(|answer| answer.status) })
+        })
+        .collect();
+    settle().await;
+    let window = Heartbeat::STANDARD.every * Heartbeat::STANDARD.misses;
+
+    b.pass(window - Heartbeat::STANDARD.every).await;
+    let inside = state.borrow().clone();
+    b.pass(Heartbeat::STANDARD.every).await;
+
+    assert!(!matches!(inside, LinkState::Down { .. }), "{inside:?}");
+    assert_eq!(*state.borrow(), LinkState::Down { since: b.w.clock.wall() });
+    for request in requests {
+        let answered = request.await.unwrap();
+        assert!(matches!(answered, Err(LineFault::Closed { code: tend_line::SILENT, .. })), "{answered:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_dropped_bodys_stop_reaches_the_home_before_the_request_sent_after_it() {
     let mut b = bench();
     let (line, mut home) = b.open().await;
