@@ -49,6 +49,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 
 ## For Brian
 (Questions go here; the run doesn't wait on them.)
+- Scarf colours (step 9, lean taken): agent scarves take slots 1-6, cycling in catalogue order, so a seventh shares the first's colour. Code-only scarves are grey; Home keeps blue. The design says how colours are handed out doesn't matter. Say if you want it otherwise.
 - With Pantry out, the design system draws the plan's due-date ask as the code Tendy's ask. Its option is coded "Move the date" (`dioxus/scarves/plan/src/lib.rs:110`) and the sheet says "Change the date". Is the word only for scarves, or should that label change too?
 - Store writes made outside a run land after a 200 ms wait, so a burst is one write. One made in the last 200 ms before the daemon dies or hands over is lost; writes inside a run are not affected. Lean: keep it. Say if you want a final landing step at handover.
 - Scarf colours: the daemon gives each scarf its place in the catalogue as its slot, so the first scarf and any past the sixth wear grey, though Home is matched by name. Thirteen scarves are compiled and there are six colours. Which scarf gets which colour?

@@ -73,7 +73,7 @@ pub struct GardenEnding {
     pub why: String,
 }
 
-/// A scarf as the app shows it: its ring colour slot, whether it runs with no model, and whether
+/// A scarf as the app shows it: its colour slot, whether it runs with no model, and whether
 /// every garden can pick it (base) or only the garden that made it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

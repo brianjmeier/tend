@@ -59,7 +59,7 @@ Tick each off here with its commit.
 
 ### 3. Screens, smallest first, a real-window screenshot for each
 - [x] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out. One bar; a pane's head keeps only the path; New agent on Errands' Goal; tab marks and "A + B". Left: the tilted drag ghost, a garden's tile on a tab (no colour on the wire).
-- [ ] Faces and colours: D2 slots, real scarf per session (`tend-daemon/src/reads.rs:72-75`, `tend-app/src/desktop/live.rs:471`).
+- [x] Faces and colours: D2 slots, real scarf per session. Agent scarves cycle slots 1-6 in catalogue order, code-only grey, Home blue; an agent wears what `sessions.hosting` names.
 - [ ] Code Tendies region: faces, one line each.
 - [ ] Code Tendy board: state, facts, Buttons, Log, Scarf.
 - [ ] Home foot: health line, replacing the Home health region.
@@ -119,4 +119,4 @@ Open, from the second debate:
 - [ ] Garden cards show only agents' faces, so a garden's code Tendies don't appear.
 - [ ] `port-rebuild.md` cites "design Q2" for dropping leads; the page has no Q2. `coverage-check.md:151` is what is left. Correct the citation.
 
-Sprites, ruled by Brian 2026-11-02 and landed: Home is blue; slot 6 is indigo; faces wear their scarf's edition, no rings. Left: the daemon's scarf slots are catalogue places (`tend-daemon/src/reads.rs`), so place 0 and places past 6 wear grey; and a phone has no atlas route yet.
+Sprites, ruled by Brian 2026-11-02 and landed: Home is blue; slot 6 is indigo; faces wear their scarf's edition, no rings. Left: a phone has no atlas route yet.

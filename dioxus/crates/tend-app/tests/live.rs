@@ -110,6 +110,33 @@ fn board() -> tend_wire::board::Snapshot {
 }
 
 #[tokio::test]
+async fn an_agent_wears_the_scarf_its_session_hosts_and_its_programs_name_only_while_that_read_fails() {
+    let live = daemon(|server| {
+        server.handle::<tend_wire::next::SessionsHosting>(|of: SessionOf| {
+            let answer = if of.session.as_str() == "s-bold-finch" {
+                Ok(tend_wire::next::SessionHosting {
+                    display_name: "bold-finch".to_owned(),
+                    identity_revision: 0,
+                    alive: true,
+                    scarf: ScarfId::parse("builder").unwrap(),
+                    pinned: None,
+                    ladders: Vec::new(),
+                })
+            } else {
+                Err(refused("no record"))
+            };
+            futures::future::ready(answer)
+        });
+    })
+    .await;
+
+    let (filled, _) = data(&live.link, &board()).await;
+
+    let worn: Vec<&str> = filled.agents.iter().map(|agent| agent.scarf.as_str()).collect();
+    assert_eq!(worn, ["builder", "claude-code"]);
+}
+
+#[tokio::test]
 async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_and_drawing_and_the_daemon_s_lists() {
     let fixture = Data::fixture();
     let (gardens, scarves, tendies, asks) = (fixture.gardens.clone(), fixture.scarves.clone(), fixture.code_tendies.clone(), fixture.asks.clone());

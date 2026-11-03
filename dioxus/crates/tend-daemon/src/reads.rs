@@ -19,6 +19,7 @@ use tend_wire::r#gen::types::{
     Empty, SessionFileReading, SessionFileStamp, SessionFolderEntry, SessionFolderEntryKind, SessionFolderListing, SessionsFilesListInput,
     SessionsFilesReadInput, SessionsRevealInput,
 };
+use tend_wire::next::HOME;
 use tend_wire::next::{
     Answered, Answering, Control, FileWrite, GardenId, Landing, ListedSetting, MachineLink, RefusalKind, RefusalRecord, RefusedKind, ScarfInfo, StorageLine,
     TendyStart, WorkState,
@@ -64,15 +65,29 @@ pub(crate) fn storage(records: &tend_sessions::Sessions) -> Vec<StorageLine> {
     vec![StorageLine { machine: line.machine.to_string(), live: count(line.live), archived: count(line.archived), worktrees: count(line.worktrees) }]
 }
 
-/// Every scarf compiled in, each in the slot of its place in the book.
+/// The colour slot of each scarf in catalogue order: agent scarves take 1 to 6, cycling; Home and a
+/// code-only scarf take none, 0.
+fn slots<'a>(scarves: impl Iterator<Item = (&'a str, bool)>) -> impl Iterator<Item = u8> {
+    let mut last = 0;
+    scarves.map(move |(id, code_only)| {
+        if code_only || id == HOME.as_str() {
+            return 0;
+        }
+        last = last % 6 + 1;
+        last
+    })
+}
+
+/// Every scarf compiled in, each in its colour slot.
 /// shortcut: a scarf is named by its id and every one is a base scarf, until C5's `Scarf` carries
 /// a display name and the person adds scarves of their own.
 pub(crate) fn scarves(book: &Registry) -> Vec<ScarfInfo> {
-    let compiled = book.scarves().into_iter().filter_map(|id| book.scarf(id));
-    let info = compiled.enumerate().map(|(slot, scarf)| ScarfInfo {
+    let compiled: Vec<_> = book.scarves().into_iter().filter_map(|id| book.scarf(id)).collect();
+    let slots = slots(compiled.iter().map(|scarf| (scarf.id.as_str(), scarf.code_only)));
+    let info = compiled.iter().zip(slots).map(|(scarf, slot)| ScarfInfo {
         id: scarf.id.clone(),
         name: scarf.id.to_string(),
-        slot: u8::try_from(slot).unwrap_or(u8::MAX),
+        slot,
         code_only: scarf.code_only,
         base: true,
     });
@@ -243,4 +258,18 @@ pub(crate) async fn reveal(desk: &Desk, caller: &SessionId, input: SessionsRevea
 /// The latest file `s`'s agent revealed to the person, none before its first.
 pub(crate) fn revealed(desk: &Desk, s: &SessionId) -> Option<String> {
     desk.reveals(s).borrow().as_ref().map(|path| path.as_str().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_scarves_cycle_through_the_six_slots_while_home_and_code_only_scarves_take_none() {
+        let book = [("builder", false), ("home", false), ("pantry", true), ("a", false), ("b", false), ("c", false), ("d", false), ("e", false), ("f", false)];
+
+        let slots: Vec<u8> = slots(book.into_iter()).collect();
+
+        assert_eq!(slots, [1, 0, 0, 2, 3, 4, 5, 6, 1]);
+    }
 }

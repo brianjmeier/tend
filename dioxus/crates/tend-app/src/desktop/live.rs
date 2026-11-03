@@ -435,16 +435,21 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     let each = on_board.filter_map(|(station, session)| Some((station, session, SessionId::parse(session.id.as_str()).ok()?))).map(
         |(station, session, id)| async move {
             let board = BoardOf { board: Subject::Agent(id.clone()) };
-            let (state, shown, pages, threads) = futures::future::join4(
-                link.call::<SessionsState>(&SessionOf { session: id.clone() }),
-                link.call::<BoardsDrawn>(&board),
-                link.call::<BoardsPages>(&board),
-                link.call::<CommentsThreads>(&board),
+            let of = SessionOf { session: id.clone() };
+            let ((state, hosting), (shown, pages, threads)) = futures::future::join(
+                futures::future::join(link.call::<SessionsState>(&of), link.call::<SessionsHosting>(&of)),
+                futures::future::join3(link.call::<BoardsDrawn>(&board), link.call::<BoardsPages>(&board), link.call::<CommentsThreads>(&board)),
             )
             .await;
             let drawn: Vec<Drawn> = shown.unwrap_or_default().into_iter().map(|(region, view)| Drawn { session: id.clone(), region, view }).collect();
             let pages: Vec<DrawnPage> = pages.unwrap_or_default().into_iter().map(|(page, body)| DrawnPage { session: id.clone(), page, body }).collect();
-            let agent = agent(id, session, GardenId::parse(station.id.as_str()).ok(), state.unwrap_or_else(|_| streamed_state(session)));
+            let agent = agent(
+                id,
+                session,
+                hosting.ok().map(|hosting| hosting.scarf),
+                GardenId::parse(station.id.as_str()).ok(),
+                state.unwrap_or_else(|_| streamed_state(session)),
+            );
             (agent, (drawn, (pages, threads.unwrap_or_default())))
         },
     );
@@ -476,10 +481,14 @@ fn streamed_state(session: &Session) -> WorkState {
     }
 }
 
-/// An agent as the stream lists it.
-/// shortcut: the stream names no scarf, so an agent wears its program's name, and none reads as
-/// ungated, until the daemon serves each session's scarf and gate.
-fn agent(session: SessionId, streamed: &Session, garden: Option<GardenId>, state: WorkState) -> Option<Agent> {
-    let scarf = ScarfId::parse(streamed.conversation.as_ref()?.program.as_str()).ok()?;
+/// An agent as the stream lists it, wearing the `scarf` its session's hosting read named. One whose
+/// hosting did not read wears its program's name, which no scarf has, so it wears grey until the
+/// next read.
+/// shortcut: none reads as ungated, until the daemon serves each session's gate.
+fn agent(session: SessionId, streamed: &Session, scarf: Option<ScarfId>, garden: Option<GardenId>, state: WorkState) -> Option<Agent> {
+    let scarf = match scarf {
+        Some(scarf) => scarf,
+        None => ScarfId::parse(streamed.conversation.as_ref()?.program.as_str()).ok()?,
+    };
     Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, gated: true })
 }
