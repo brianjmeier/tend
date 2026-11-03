@@ -191,6 +191,13 @@ struct ReviewIn {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct AutoMergeIn {
+    pr: PrRef,
+    on: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct MergeIn {
     pr: PrRef,
     how: MergeHow,
@@ -405,6 +412,25 @@ async fn merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Res
         rules::hold(cx, &pr, false)?;
     }
     Ok(Done::new("merged", pr.number).with("head", facts.head))
+}
+
+/// The person's Auto merge press. Tend itself only restores what it turned off (`rules::keep`).
+async fn auto_merge(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
+    let AutoMergeIn { pr, on } = parse("pr.auto_merge", input)?;
+    let pr = scope(rulings, &pr)?;
+    if !locks::persons(&cx.caller().who, cx.checked()) {
+        return Err(refused(RefusalKind::Denied, format!("only the person turns #{}'s auto merge on or off", pr.number)));
+    }
+    if let Some(why) = locks::refusal(cx, &pr, false).filter(|_| on) {
+        return Err(refused(RefusalKind::Denied, why));
+    }
+    let facts = facts(client, &pr).await?;
+    let blocked = || rules::merge_refusal(cx, &pr, &facts.head).or_else(|| facts.draft.then(|| format!("#{} is a draft: mark it ready first", pr.number)));
+    if let Some(why) = on.then(blocked).flatten() {
+        return Err(refused(RefusalKind::Denied, why));
+    }
+    rules::press_auto_merge(cx, client, &pr, &facts, on).await?;
+    Ok(Done::new("autoMerge", on).with("pr", pr.number))
 }
 
 async fn request_review(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
@@ -679,6 +705,7 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
             })
         }
         "pr.merge" => merge(cx, &rulings, &client, input).await,
+        "pr.auto_merge" => auto_merge(cx, &rulings, &client, input).await,
         "pr.close" => {
             let pr = on(input)?;
             rest(&client, Method::Patch, &pr.pull(""), Some(json!({ "state": "closed" }))).await?;
@@ -787,6 +814,11 @@ fn input_of(verb: &str) -> Schema {
             json!({ "how": { "enum": ["squash", "merge", "rebase"] } }),
             &["how"],
         ),
+        "pr.auto_merge" => schema(
+            "The person's Auto merge press: GitHub merges the PR once its checks and reviews allow it, or no longer does. Refused to a draft, a gated PR or one with unmet merge rules, and to anyone but the person.",
+            json!({ "on": { "type": "boolean" } }),
+            &["on"],
+        ),
         "pr.close" => schema("Close a PR without merging it; its branch stays.", json!({}), &[]),
         "pr.request_review" => schema(
             "Request reviewers on a PR. The person chooses reviewers: an agent's request goes through for the logins their reviewer rule names, or their own words in your conversation; else it is refused with the question to ask them.",
@@ -890,8 +922,8 @@ mod tests {
     use tend_sdk::testing::{input, input_mismatches};
 
     use super::{
-        At, AttachIn, ClaimIn, DiffIn, DismissIn, EditIn, KeepIn, LiftGateIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn, Progress,
-        ProgressIn, ReplyIn, ReviewIn, ReviewersIn, RuleMetIn, SetGateIn, TOOL_DEADLINE,
+        At, AttachIn, AutoMergeIn, ClaimIn, DiffIn, DismissIn, EditIn, KeepIn, LiftGateIn, LogsIn, MergeIn, MergeRulesIn, On, OwesIn, PlaceIn, PlacedIn,
+        Progress, ProgressIn, ReplyIn, ReviewIn, ReviewersIn, RuleMetIn, SetGateIn, TOOL_DEADLINE,
     };
     use crate::report::ReportIn;
     use crate::{FindQuery, FixOutcome, JudgmentOutcome, ReviewOutcome, toolset};
@@ -908,6 +940,7 @@ mod tests {
             ("pr.reply", input::<ReplyIn>()),
             ("pr.review", input::<ReviewIn>()),
             ("pr.merge", input::<MergeIn>()),
+            ("pr.auto_merge", input::<AutoMergeIn>()),
             ("pr.close", input::<On>()),
             ("pr.request_review", input::<ReviewersIn>()),
             ("pr.dismiss", input::<DismissIn>()),

@@ -424,6 +424,15 @@ fn updated(cx: &Cx, pr: &Scoped, change: impl FnOnce(Option<Book>) -> Result<Opt
     answer
 }
 
+/// The person's Auto merge press: writes what `facts` do not show yet, and a keep no longer turns
+/// it on again for them.
+pub(crate) async fn press_auto_merge(cx: &Cx, client: &Client, pr: &Scoped, facts: &PrFacts, on: bool) -> Result<(), Answer> {
+    if facts.auto_merge != on {
+        written(client, &facts.id, if on { Write::AutoMergeOn } else { Write::AutoMergeOff }).await?;
+    }
+    updated(cx, pr, |book| Ok(book.map(|book| Book { requeue: false, ..book }))).map(drop)
+}
+
 /// Why `pr.merge` refuses `pr` at the head it read now, for its rules.
 pub(crate) fn merge_refusal(cx: &Cx, pr: &Scoped, head: &str) -> Option<String> {
     load(cx, pr).and_then(|book| refusal(pr.number, &book, head))

@@ -27,7 +27,7 @@ pub use rulings::Rulings;
 pub use text::{BODY_AT_MOST, clip, tail};
 
 /// Every verb this toolset adds to T2's.
-pub const VERBS: [&str; 27] = [
+pub const VERBS: [&str; 28] = [
     "pr.find",
     "pr.view",
     "pr.diff",
@@ -36,6 +36,7 @@ pub const VERBS: [&str; 27] = [
     "pr.reply",
     "pr.review",
     "pr.merge",
+    "pr.auto_merge",
     "pr.close",
     "pr.request_review",
     "pr.dismiss",
@@ -237,6 +238,11 @@ pub struct Kept {
     pub held: bool,
     #[serde(default)]
     pub gated: Vec<String>,
+}
+
+/// The person's Auto merge press: GitHub merges the PR once it may, or no longer does.
+pub async fn auto_merge(cx: &Cx, pr: &PrRef, on: bool) -> Answer {
+    call(cx, "pr.auto_merge", json!({ "pr": pr, "on": on })).await
 }
 
 /// Gates the PR by `name` until the check `check` passes at its head: until then it stays a draft

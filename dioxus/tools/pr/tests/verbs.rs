@@ -100,6 +100,7 @@ fn every_verb(pr: &PrRef) -> Vec<(&'static str, Value)> {
         ("pr.reply", json!({ "pr": pr, "thread": null, "body": "b", "resolve": false })),
         ("pr.review", json!({ "pr": pr, "verdict": "comment", "body": "b" })),
         ("pr.merge", json!({ "pr": pr, "how": "squash" })),
+        ("pr.auto_merge", json!({ "pr": pr, "on": true })),
         ("pr.close", json!({ "pr": pr })),
         ("pr.request_review", json!({ "pr": pr, "reviewers": ["ana"] })),
         ("pr.dismiss", json!({ "pr": pr, "reviews": ["R1"], "why": "w" })),

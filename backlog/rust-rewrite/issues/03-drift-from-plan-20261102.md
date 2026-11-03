@@ -79,7 +79,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 
 ### 4. Agent tools and daily habits
 - [x] Agent tools: monitors, `files.give`, reveal, `workflows.run`, peers, transcript reads, `board.read`. Toolset `session` (T17). The daemon already did the work behind each; nothing let an agent reach it. Left: revealing a line or a board part, mail among peers, per-PR-head monitors (a check on any PR read does it, no shorthand), reading an archived peer.
-- [ ] PR work: Auto merge press, file gates, named gates, setter ownership.
+- [x] PR work: Auto merge press, file gates, named gates, setter ownership. Named gates and setter ownership were already there (`tools/pr/src/locks.rs`). `pr.auto_merge` is the person's verb, which Home presses on their word; left: the press drawn on a row, which waits for the plan grid (Garden board).
 - [ ] Composer: attachments, slash commands, stash, history, @mentions, model at start.
 - [ ] Take over, CodeMirror, ask notices, retry policy connected, one ladder per scarf set.
 

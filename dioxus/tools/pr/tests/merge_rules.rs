@@ -82,6 +82,27 @@ fn while_a_rule_is_unmet_a_keep_posts_a_pending_status_a_banner_turns_auto_merge
     assert!(banner.ends_with("<!-- /tend:merge-rules -->\n\nThe change."), "{banner}");
 }
 
+// traces: T3 keep "A person's Auto merge off is not turned on again by a keep"
+#[test]
+fn a_keep_does_not_turn_on_again_what_the_person_turned_off() {
+    let garden = garden();
+    let world = garden.world();
+    let (cx, me) = (agent(&garden), person(&garden));
+    let mut f = approved();
+    f.auto_merge = true;
+    keeps(world, &f, 2, "");
+    set(&cx, &["preview"]);
+    let held = PrFacts { draft: true, auto_merge: false, ..f };
+    shows(world, &held);
+    done(block_on(pr::auto_merge(&me, &pr_ref(), false)));
+    shows(world, &held);
+    keeps(world, &held, 1, "");
+
+    done(block_on(pr::rule_met(&cx, &pr_ref(), ProofKind::Preview, LINK)));
+
+    assert_eq!(mutations(world)[2..], ["markPullRequestReadyForReview"]);
+}
+
 // traces: T3 test "Once every rule holds, a keep marks the draft it made ready, turns auto-merge on again and posts success"
 #[test]
 fn once_every_rule_holds_a_keep_readies_its_draft_turns_auto_merge_on_again_and_posts_success() {

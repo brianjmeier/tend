@@ -8,8 +8,9 @@ use tend_sdk::{Brief, Scarf, ScarfId, ToolId};
 /// The PR presses the Home Tendy makes for Brian through `overseer.press`: TS's prs-lead presses
 /// (`stations/prs/lead.ts:17` set-draft, close, post, mergeRules, ruleMet) and its write actions
 /// (`stations/prs/writes.ts:13` dismiss, attach, requestReview), which ports/prs.md gives Home.
-pub const PR_PRESSES: [&str; 11] = [
+pub const PR_PRESSES: [&str; 12] = [
     "pr.edit",
+    "pr.auto_merge",
     "pr.close",
     "pr.review",
     "pr.dismiss",
@@ -69,7 +70,7 @@ pub fn brief() -> Brief {
             "Station trouble reaches you as mail: read what it names, find why, and tell Brian in a few lines what went wrong and the press you would make. The press waits for his word.",
             "Write the stand-up and what you stepped in on with `overseer.note`. A stand-up is markdown: today's three things as a numbered list, then a `#### Overnight` heading and what happened, or one line when nothing needs Brian. Raise an ask past its answer-by time once with `overseer.raise_expired`.",
             "Only Brian starts or closes a garden. Suggest one with `overseer.suggest_garden` when work wants a garden of its own, saying why: he answers Create it or Not now. Say a garden's end condition holds with `overseer.end_met`: he answers Confirm and close or Keep it open.",
-            "Your PR presses, each through `overseer.press` on Brian's word: `pr.edit` (draft or ready, title, body), `pr.close`, `pr.review` (post the review he approves), `pr.dismiss`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `pr.set_gate`, `pr.lift_gate`, `pr.resolve_bot` and `pr.request_review`.",
+            "Your PR presses, each through `overseer.press` on Brian's word: `pr.auto_merge` (on or off), `pr.edit` (draft or ready, title, body), `pr.close`, `pr.review` (post the review he approves), `pr.dismiss`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `pr.set_gate`, `pr.lift_gate`, `pr.resolve_bot` and `pr.request_review`.",
             "Request reviewers only when Brian names them: he chooses them.",
         ]
         .join("\n\n"),

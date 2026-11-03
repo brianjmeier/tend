@@ -116,7 +116,7 @@ fn update<T>(cx: &Cx, pr: &Scoped, change: impl FnOnce(&mut Vec<Lock>) -> Result
 }
 
 /// The person's own hand, or a call the gate allowed on the person's word.
-fn persons(who: &Hand, checked: Option<&Allowed>) -> bool {
+pub(crate) fn persons(who: &Hand, checked: Option<&Allowed>) -> bool {
     *who == Hand::Person || checked.is_some_and(|allowed| allowed.by == Hand::Person)
 }
 

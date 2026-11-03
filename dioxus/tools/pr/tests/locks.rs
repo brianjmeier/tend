@@ -82,6 +82,45 @@ fn setter_with_desk(garden: &tend_sdk::testing::Garden, worktree: Option<&str>) 
     garden.wear_as(&"builder".parse().unwrap(), Hand::Session(setter)).unwrap()
 }
 
+// traces: T3 keep "The Auto merge press is the person's"
+#[test]
+fn the_persons_press_turns_auto_merge_on_and_off_and_an_agents_is_refused_with_nothing_sent() {
+    let garden = garden();
+    let world = garden.world();
+    let (me, them) = (person(&garden), agent(&garden));
+
+    let refusal = refused(block_on(pr::auto_merge(&them, &pr_ref(), true)));
+    assert_eq!(refusal.kind, RefusalKind::Denied, "{refusal:?}");
+    assert!(world.http.sent().is_empty(), "an agent's press reached GitHub");
+
+    shows(world, &approved());
+    answer(world, Method::Post, GRAPHQL, graphql_ok());
+    done(block_on(pr::auto_merge(&me, &pr_ref(), true)));
+    shows(world, &PrFacts { auto_merge: true, ..approved() });
+    answer(world, Method::Post, GRAPHQL, graphql_ok());
+    done(block_on(pr::auto_merge(&me, &pr_ref(), false)));
+
+    assert_eq!(mutations(world), ["enablePullRequestAutoMerge", "disablePullRequestAutoMerge"]);
+}
+
+#[test]
+fn a_press_that_changes_nothing_writes_nothing_and_a_draft_or_a_gated_pr_stays_off() {
+    let garden = garden();
+    let world = garden.world();
+    let me = person(&garden);
+
+    shows(world, &PrFacts { auto_merge: true, ..approved() });
+    done(block_on(pr::auto_merge(&me, &pr_ref(), true)));
+    shows(world, &PrFacts { draft: true, ..approved() });
+    let draft = refused(block_on(pr::auto_merge(&me, &pr_ref(), true)));
+    done(block_on(pr::set_gate(&me, &pr_ref(), "launch", "release")));
+    let gated = refused(block_on(pr::auto_merge(&me, &pr_ref(), true)));
+
+    assert!(draft.why.contains("draft"), "{}", draft.why);
+    assert!(gated.why.contains("launch"), "{}", gated.why);
+    assert!(mutations(world).is_empty(), "{:?}", mutations(world));
+}
+
 // traces: T3 keep "A file gate holds the PR until a file its pattern names is filed on its setter's desk"
 #[test]
 fn a_file_gate_holds_the_pr_until_its_setter_files_what_it_names_and_then_lifts_telling_them() {
