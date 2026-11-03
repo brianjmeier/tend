@@ -361,14 +361,14 @@ impl SessionVerbs for Link {
     fn press<'a>(&'a self, session: &'a SessionId, verb: &'a Verb) -> Call<'a, ()> {
         Box::pin(async move {
             let id = session.to_string();
-            let revive = || SessionsReviveInput { id: id.clone(), then: SessionsReviveInputThen::Continue, expected_input_revision: None, refresh: None };
+            let revive = |then| SessionsReviveInput { id: id.clone(), then, expected_input_revision: None, refresh: None };
             match verb {
                 Verb::Rest => self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await.map(drop),
-                Verb::Revive => self.call::<sessions::Revive>(&revive()).await.map(drop),
+                Verb::Revive => self.call::<sessions::Revive>(&revive(SessionsReviveInputThen::Words)).await.map(drop),
                 Verb::Restart | Verb::Reload => {
                     let then = if *verb == Verb::Reload { SessionsReviveInputThen::Words } else { SessionsReviveInputThen::Continue };
                     self.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await?;
-                    self.call::<sessions::Revive>(&SessionsReviveInput { then, ..revive() }).await.map(drop)
+                    self.call::<sessions::Revive>(&revive(then)).await.map(drop)
                 }
                 Verb::End => self.call::<sessions::Delete>(&SessionsAbortInput { id }).await.map(drop),
                 Verb::Rename { name, revision } => {

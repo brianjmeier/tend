@@ -1475,3 +1475,142 @@ async fn files_alone_still_ask_for_something_and_an_unreadable_image_goes_by_its
     assert!(delivered[0].images.is_empty());
     assert!(delivered[0].text.contains("saved at: /up/gone.png"), "{}", delivered[0].text);
 }
+
+fn notice(words: &str) -> Delivery {
+    said(words, Hand::Tend, When::Notice)
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn a_notice_to_a_resting_conversation_starts_no_turn_and_goes_first_with_the_words_that_wake_it_in_that_one_turn() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+
+    assert_eq!(turns.deliver(notice("You wear the scout scarf now.")).await, Delivered::Queued);
+    assert!(program.taken().is_empty(), "a notice woke a resting conversation");
+
+    assert_eq!(turns.deliver(person("what next?")).await, Delivered::Started);
+    assert_eq!(program.taken(), [(Mode::Prompt, "You wear the scout scarf now.\n\nwhat next?".to_owned())], "one turn, the notice first");
+    let rows: Vec<String> = turns.page(Cursor::Recent).rows.iter().map(shown).collect();
+    assert_eq!(rows, ["User: You wear the scout scarf now.", "User: what next?"]);
+    assert_eq!(turns.person_lines().len(), 1, "the person never said the notice");
+
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    settle().await;
+    turns.deliver(person("and then?")).await;
+    assert_eq!(program.taken()[1], (Mode::Prompt, "and then?".to_owned()), "a notice is told once");
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn two_notices_before_a_wake_tell_only_where_it_now_stands() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+
+    turns.deliver(notice("You wear the scout scarf now.")).await;
+    turns.deliver(notice("You wear the reviewer scarf now.")).await;
+    turns.deliver(person("go")).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "You wear the reviewer scarf now.\n\ngo".to_owned())]);
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn a_notice_replaces_one_a_turn_left_waiting_behind_the_persons_stop() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(turns.deliver(notice("You wear the scout scarf now.")).await, Delivered::Queued);
+    turns.stop(Hand::Person).await;
+    program.send([ProgramEvent::TurnEnded]).await;
+    settle().await;
+
+    assert_eq!(turns.deliver(notice("You wear the reviewer scarf now.")).await, Delivered::Queued);
+    turns.deliver(person("carry on")).await;
+
+    assert_eq!(program.taken()[1], (Mode::Prompt, "You wear the reviewer scarf now.\n\ncarry on".to_owned()));
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn a_notice_during_a_turn_waits_behind_it_and_starts_the_next_one() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert_eq!(turns.deliver(notice("You wear the scout scarf now.")).await, Delivered::Queued);
+    program.send([ProgramEvent::TurnEnded]).await;
+    settle().await;
+
+    assert_eq!(program.taken()[1], (Mode::Prompt, "You wear the scout scarf now.".to_owned()));
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn a_notice_survives_a_rest_and_a_restart_and_reaches_the_conversation_that_wakes_it_once() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(notice("You wear the scout scarf now.")).await;
+    turns.rest(Hand::Person).await;
+
+    let (next, second) = b.started(Interrupt::Accepted).await;
+    assert!(second.taken().is_empty(), "a revive alone told it");
+    drop(next);
+    let (woken, third) = b.started(Interrupt::Accepted).await;
+    woken.deliver(person("go")).await;
+
+    assert!(program.taken().is_empty());
+    assert_eq!(third.taken(), [(Mode::Prompt, "You wear the scout scarf now.\n\ngo".to_owned())]);
+    drop(woken);
+    let (after, fourth) = b.started(Interrupt::Accepted).await;
+    after.deliver(person("again")).await;
+    assert_eq!(fourth.taken(), [(Mode::Prompt, "again".to_owned())], "a notice told once was kept again");
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn a_notice_for_a_session_with_no_conversation_waits_in_its_folder_and_the_last_one_stands() {
+    let b = bench();
+    let (turns, _program) = b.started(Interrupt::Accepted).await;
+    turns.stop(Hand::Person).await;
+    turns.deliver(said("Tend says carry on", Hand::Tend, When::Queue)).await;
+    turns.rest(Hand::Person).await;
+    drop(turns);
+
+    b.conversations.notify(&session(), "You wear the scout scarf now.".to_owned()).await.unwrap();
+    let told = b.conversations.notify(&session(), "You wear the reviewer scarf now.".to_owned()).await;
+
+    assert_eq!(told, Ok(Delivered::Queued));
+    let (next, program) = b.started(Interrupt::Accepted).await;
+    next.deliver(person("go")).await;
+    assert_eq!(program.taken()[0], (Mode::Prompt, "You wear the reviewer scarf now.\n\nTend says carry on".to_owned()), "what it held still goes first");
+}
+
+// traces: D5 keep "A notice to a resting conversation starts no turn"
+#[tokio::test]
+async fn a_notice_with_no_conversation_or_folder_yet_waits_there_too() {
+    let b = bench();
+
+    b.conversations.notify(&session(), "You wear the scout scarf now.".to_owned()).await.unwrap();
+
+    let (next, program) = b.started(Interrupt::Accepted).await;
+    next.deliver(person("go")).await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "You wear the scout scarf now.\n\ngo".to_owned())]);
+}
+
+// traces: D5 keep "Putting a conversation to rest hands back every word it still held"
+#[tokio::test]
+async fn a_rest_during_a_turn_ends_that_turn_for_whoever_follows_the_session() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    drained(&mut b.events);
+
+    turns.rest(Hand::Person).await;
+
+    let told = drained(&mut b.events);
+    assert!(told.contains(&TurnEvent::Ended), "the turn never ended, so the session reads as working while it rests: {told:?}");
+}

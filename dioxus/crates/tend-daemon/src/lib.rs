@@ -1369,7 +1369,7 @@ pub(crate) fn own_sign_ins(parts: &Parts) -> Setup {
 
 /// Home's agents' ladder, as `AGENTS` holds it, serving every scarf an agent wears.
 fn agents_ladder(parts: &Parts, settings: &Settings) -> Result<tend_models::Ladder, Refusal> {
-    standing::agents_ladder(settings, &parts.garden, sessions::wearable(parts))
+    standing::agents_ladder(settings, &parts.garden, sessions::wearable(parts).into_keys().collect())
 }
 
 /// This install's conversations, and D11 following their turns: its records in the state document

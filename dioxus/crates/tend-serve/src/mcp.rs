@@ -192,7 +192,7 @@ impl Endpoint {
 }
 
 /// A tool's MCP name: its id with `.` and `:` as `_`, since programs refuse other names.
-fn mcp_name(tool: &ToolId) -> String {
+pub fn mcp_name(tool: &ToolId) -> String {
     tool.as_str().replace(['.', ':'], "_")
 }
 

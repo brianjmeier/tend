@@ -587,6 +587,22 @@ impl Sessions {
         .await
     }
 
+    /// Names a session `display_name` as it starts, at the revision it stands at: a start's name is
+    /// no rename, so it moves no one's read. A blank name leaves it its callsign.
+    pub async fn name_at_start(&self, id: &SessionId, display_name: &str) -> Result<(), Refused> {
+        let display_name = display_name.trim();
+        if display_name.is_empty() {
+            return Ok(());
+        }
+        self.write(|doc| {
+            let Some(mut record) = live(doc, id)? else { return Err(Refused::NoSession(SessionRef::from(id))) };
+            record.display_name = Some(display_name.to_owned());
+            doc.put(kept::live(id)?, record)?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Moves a live session to `scarf` in its garden: what it wears from the next read of the
     /// roster, so its tool list and every call it makes after are that scarf's.
     pub async fn wear(&self, id: &SessionId, scarf: ScarfId) -> Result<(), Refused> {

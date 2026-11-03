@@ -25,6 +25,12 @@ impl BoardPath {
         }
     }
 
+    /// Leaves the open board for good, for `to`: what was open stays on no path.
+    pub fn leave_for(&mut self, to: Subject) {
+        self.rise();
+        self.open(to);
+    }
+
     /// The board open now.
     pub fn open_board(&self) -> Subject {
         self.0.last().cloned().unwrap_or(Subject::Home)

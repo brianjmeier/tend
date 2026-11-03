@@ -41,7 +41,7 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 pub use collection::{Collection, PAGE};
-pub use mcp::Listings;
+pub use mcp::{Listings, mcp_name};
 pub use tend_wire::stream::BuildId;
 
 /// Answers one procedure. The root registers one per procedure it serves; a closure from the

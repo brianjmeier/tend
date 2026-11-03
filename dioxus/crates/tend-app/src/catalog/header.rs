@@ -9,7 +9,7 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 use dioxus_primitives::dropdown_menu::{DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger};
 use jiff::tz::TimeZone;
-use tend_view::{Data, ScarfId, SessionId, View, WorkState, resolve};
+use tend_view::{BoardPath, Data, ScarfId, SessionId, Subject, View, WorkState, resolve};
 use tend_wire::next::{Face, HOME, SessionHosting};
 
 use super::Show;
@@ -76,6 +76,8 @@ pub struct HeaderView {
     pub callsign: String,
     /// The name of the scarf it wears.
     pub scarf: String,
+    /// The board its garden is, which End rises to.
+    pub garden: Subject,
     pub state: WorkState,
     /// How it stands, in words: its state's word and, while it waits, since when.
     pub word: String,
@@ -103,6 +105,7 @@ impl HeaderView {
             session: session.clone(),
             callsign: agent.map_or_else(|| session.to_string(), |agent| agent.callsign.clone()),
             scarf,
+            garden: agent.and_then(|agent| agent.garden.clone()).filter(|garden| *garden != HOME).map_or(Subject::Home, Subject::Garden),
             state,
             word,
             facts: agent.map_or_else(Vec::new, |agent| agent.facts.clone()),
@@ -235,11 +238,12 @@ pub fn Header(h: HeaderView) -> Element {
     // its presses disabled.
     let verbs = try_use_context::<Rc<dyn SessionVerbs>>();
     let taken = try_use_context::<Signal<TakenOver>>();
+    let open = try_use_context::<Signal<BoardPath>>();
     let mut refused = use_signal(|| None::<String>);
     let mut renaming = use_signal(|| false);
     let shown_name = h.hosting.as_ref().map_or_else(|| h.callsign.clone(), |hosting| hosting.name.clone());
     let mut name = use_signal(|| shown_name.clone());
-    let HeaderView { session, callsign, scarf, state, word, facts, hosting, downloads } = h;
+    let HeaderView { session, callsign, scarf, garden, state, word, facts, hosting, downloads } = h;
     let revision = hosting.as_ref().map_or(0, |hosting| hosting.revision);
     let off = verbs.is_none();
     let face = View::Face(Face { session: session.clone() });
@@ -250,8 +254,15 @@ pub fn Header(h: HeaderView) -> Element {
             return;
         }
         if let Some(verbs) = verbs.clone() {
-            let session = session.clone();
-            spawn(async move { refused.set(press(verbs.as_ref(), &session, &verb).await) });
+            let (session, garden) = (session.clone(), garden.clone());
+            spawn(async move {
+                let refusal = press(verbs.as_ref(), &session, &verb).await;
+                let ended = verb == Verb::End && refusal.is_none();
+                refused.set(refusal);
+                if ended && let Some(mut open) = open {
+                    open.write().leave_for(garden);
+                }
+            });
         }
     });
     let stalled = matches!(state, WorkState::Stalled { .. });

@@ -18,8 +18,8 @@ use tend_programs::calls::OwnCall;
 use tend_programs::{
     Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, ModelId, Program, ProgramName, Resume, Route, Running, Skill, SkillName, TurnEvent, TurnEvents,
 };
-use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, Words};
-use tend_serve::{Snapshot, Speakers, same_credential};
+use tend_sdk::{Answer, Brief, CallKind, Caller, CheckId, Gated, GatedCall, Said, SessionLookup, SessionRef, Told, ToolId, Words};
+use tend_serve::{Snapshot, Speakers, mcp_name, same_credential};
 use tend_sessions::{EndReason, Ended, Refused, SessionView, SpawnSpec, Spawned};
 use tend_turns::{AttachedFile, Conversations, Cursor, Delivered, Delivery, Launcher, Pages, Turns, When};
 use tend_wire::r#gen::types::{
@@ -67,7 +67,6 @@ fn gone(id: &SessionId) -> Refusal {
 }
 
 struct Live {
-    name: String,
     program: Arc<dyn Program>,
     /// The folder it was launched to work in.
     cwd: PathBuf,
@@ -84,8 +83,9 @@ pub(crate) struct Sessions {
     world: World,
     machine: MachineId,
     garden: GardenId,
-    /// The scarves an agent can wear: every compiled scarf that is not code-only.
-    wearable: BTreeSet<ScarfId>,
+    /// The scarves an agent can wear, each with the tools it picks: every compiled scarf that is not
+    /// code-only.
+    wearable: BTreeMap<ScarfId, Vec<ToolId>>,
     /// Every program a session may run, by its name.
     programs: BTreeMap<ProgramName, Arc<dyn Program>>,
     helper: PathBuf,
@@ -100,6 +100,8 @@ pub(crate) struct Sessions {
     /// The pages of each session read while no program runs for it, decoded once: the words it held
     /// stay in its folder, and go to it in order when it wakes (c3d832889).
     rested: Mutex<BTreeMap<SessionId, Pages>>,
+    /// The sessions the person rested while a turn ran, which `Continue` then carries on.
+    cut_off: Mutex<BTreeSet<SessionId>>,
     /// Held while a session's program launches, so words that wake it revive it once.
     /// shortcut: one for every session, so a slow launch holds others' wakes and launches, until one
     /// is kept per session.
@@ -140,6 +142,7 @@ impl Sessions {
             records,
             live: Mutex::default(),
             rested: Mutex::default(),
+            cut_off: Mutex::default(),
             launching: tokio::sync::Mutex::default(),
             machines,
             waiting: Mutex::default(),
@@ -224,7 +227,7 @@ impl Sessions {
 
     /// The scarf a station names, when an agent can wear it.
     fn scarf(&self, station: &str) -> Result<ScarfId, Refusal> {
-        ScarfId::parse(station).ok().filter(|scarf| self.wearable.contains(scarf)).ok_or_else(|| invalid(format!("no scarf {station} is compiled in")))
+        ScarfId::parse(station).ok().filter(|scarf| self.wearable.contains_key(scarf)).ok_or_else(|| invalid(format!("no scarf {station} is compiled in")))
     }
 
     pub(crate) async fn spawn(&self, input: SessionsSpawnInput) -> Result<SpawnAnswer, Refusal> {
@@ -240,9 +243,10 @@ impl Sessions {
         let spec = SpawnSpec { scarf: self.scarf(&input.station_id)?, garden, by: Hand::Person, program, credential: None, model, brief: None, skills };
         let id = self.records.spawn(spec).await.map_err(Refusal::from)?;
         let answer = SpawnAnswer { id: id.to_string(), fallback_from: None };
-        let (name, cwd) = (input.display_name, conversation.cwd.map(PathBuf::from));
+        self.records.name_at_start(&id, &input.display_name).await.map_err(Refusal::from)?;
+        let cwd = conversation.cwd.map(PathBuf::from);
         let rest = move |this: Arc<Sessions>, in_line| async move {
-            let turns = this.open(&id, Some(name), cwd, StartedBy::Person, in_line).await?;
+            let turns = this.open(&id, cwd, StartedBy::Person, in_line).await?;
             if let Some(words) = conversation.prompt {
                 prompted(turns.deliver(Delivery { words, from: Hand::Person, when: When::Queue, files: Vec::new() }).await)?;
             }
@@ -278,7 +282,7 @@ impl Sessions {
             let id = id.map_err(Refusal::from)?;
             let (from, at) = (caller.who.clone(), id.clone());
             let rest = move |this: Arc<Sessions>, in_line| async move {
-                let turns = this.open(&at, None, None, started_by(&from), in_line).await?;
+                let turns = this.open(&at, None, started_by(&from), in_line).await?;
                 prompted(turns.deliver(Delivery { words, from, when: When::Queue, files: Vec::new() }).await).map(drop)
             };
             self.in_line(rest).await?;
@@ -298,7 +302,7 @@ impl Sessions {
             let by = started_by(&from);
             let turns = match revived {
                 true => this.relaunched(&holder, by, in_line).await.map_err(launch_refused)?,
-                false => this.open(&holder, None, None, by, in_line).await?,
+                false => this.open(&holder, None, by, in_line).await?,
             };
             prompted(turns.deliver(Delivery { words, from, when: When::Queue, files: Vec::new() }).await).map(drop)
         };
@@ -373,24 +377,40 @@ impl Sessions {
     }
 
     /// The person moves a session to the station that wears `station_id`: D11 records the scarf, so
-    /// its next tool list and every call it makes after are that scarf's, and its words go through
-    /// D5 like any words, after a running turn (KI-C); a resting session reads none.
+    /// every call it makes after is that scarf's, and the board moving has its helper list the tools
+    /// again. It hears so through D5: after a running turn (KI-C), or, resting, with whatever wakes it.
     /// shortcut: a move to another garden waits on a station naming its garden.
     pub(crate) async fn move_to(&self, input: SessionsMoveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
-        self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(Refusal::from)?;
-        if let Ok(turns) = self.turns(id.as_str()) {
-            let words = format!("The person changed your scarf: you wear the {} scarf now.", input.station_id);
-            prompted(turns.deliver(Delivery { words, from: Hand::Tend, when: When::Queue, files: Vec::new() }).await)?;
-        }
+        let scarf = self.scarf(&input.station_id)?;
+        self.records.wear(&id, scarf.clone()).await.map_err(Refusal::from)?;
+        self.publish();
+        let _launching = self.launching.lock().await;
+        self.conversations.notify(&id, self.scarf_notice(&scarf)).await.map(drop)?;
         Ok(Empty {})
+    }
+
+    /// What `scarf` means to the session that now wears it.
+    fn scarf_notice(&self, scarf: &ScarfId) -> String {
+        let tools = self.wearable.get(scarf).map_or_else(Vec::new, |tools| tools.iter().map(mcp_name).collect());
+        let tools = match tools.as_slice() {
+            [] => "It has no Tend tools".to_owned(),
+            tools => format!("Tend answers these tools for it: {}", tools.join(", ")),
+        };
+        format!(
+            "The person changed your scarf: you wear the {scarf} scarf now, and that is your role. {tools}. Any other Tend tool on your list is refused, and every call you make is judged as this scarf."
+        )
     }
 
     /// The person rests a session: its running turn stops and its program ends, and its record and
     /// conversation stay for a revive.
     pub(crate) async fn rest(&self, input: SessionsRestInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
-        self.turns(id.as_str())?.rest(Hand::Person).await;
+        let turns = self.turns(id.as_str())?;
+        if lock(&self.live).get(&id).is_some_and(|live| live.working) {
+            lock(&self.cut_off).insert(id.clone());
+        }
+        turns.rest(Hand::Person).await;
         let pages = lock(&self.live).remove(&id).map(|live| live.turns.pages());
         lock(&self.rested).extend(pages.map(|pages| (id, pages)));
         self.publish();
@@ -398,19 +418,26 @@ impl Sessions {
     }
 
     /// The person revives a resting session: its program launches again on its conversation, from
-    /// its record, and `continue` tells it to carry on.
+    /// its record, and no turn starts but for the words it held, or for `continue` when its rest cut
+    /// a turn off, which tells it to carry on.
     /// shortcut: `refresh` and `expectedInputRevision` are not read, until D5 counts input revisions.
     pub(crate) async fn revive(&self, input: SessionsReviveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         if lock(&self.live).contains_key(&id) {
             return Err(invalid(format!("{id} is not resting; nothing to revive")));
         }
+        let cut_off = lock(&self.cut_off).remove(&id);
         let rest = move |this: Arc<Sessions>, in_line| async move {
             let turns = this.relaunched(&id, StartedBy::Person, in_line).await.map_err(launch_refused)?;
-            if input.then == SessionsReviveInputThen::Continue {
-                prompted(turns.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() }).await)?;
+            match cut_off && input.then == SessionsReviveInputThen::Continue {
+                true => {
+                    prompted(turns.deliver(Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() }).await).map(drop)
+                }
+                false => {
+                    turns.resume(Hand::Person).await;
+                    Ok(())
+                }
             }
-            Ok(())
         };
         self.in_line(rest).await.map(|()| Empty {})
     }
@@ -462,15 +489,13 @@ impl Sessions {
     }
 
     /// Launches the session D11 recorded as `id`, in the worktree its spawn checked out, on the
-    /// route D11 resolved for it, shown as `name` or else its callsign; a launch refused ends that
-    /// record.
-    async fn open(&self, id: &SessionId, name: Option<String>, cwd: Option<PathBuf>, by: StartedBy, in_line: oneshot::Sender<()>) -> Result<Turns, Refusal> {
+    /// route D11 resolved for it; a launch refused ends that record.
+    async fn open(&self, id: &SessionId, cwd: Option<PathBuf>, by: StartedBy, in_line: oneshot::Sender<()>) -> Result<Turns, Refusal> {
         let opened = async {
             let Some(view) = self.records.get(&SessionRef::from(id)) else {
                 return Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} ended as it started") });
             };
-            let name = name.unwrap_or_else(|| view.callsign.clone());
-            self.launch(view, name, cwd, None, by, in_line).await.map_err(launch_refused)
+            self.launch(view, cwd, None, by, in_line).await.map_err(launch_refused)
         };
         let opened = opened.await;
         if let Err(refusal) = &opened {
@@ -488,7 +513,6 @@ impl Sessions {
     async fn launch(
         &self,
         view: SessionView,
-        name: String,
         cwd: Option<PathBuf>,
         resume: Option<Resume>,
         by: StartedBy,
@@ -536,7 +560,7 @@ impl Sessions {
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
         lock(&self.rested).remove(&view.id);
-        lock(&self.live).insert(view.id.clone(), Live { name, program, cwd, credential, turns: turns.clone(), working: false });
+        lock(&self.live).insert(view.id.clone(), Live { program, cwd, credential, turns: turns.clone(), working: false });
         self.publish();
         Ok(turns)
     }
@@ -558,6 +582,7 @@ impl Sessions {
     fn close(&self, id: &SessionId) {
         lock(&self.live).remove(id);
         lock(&self.rested).remove(id);
+        lock(&self.cut_off).remove(id);
         self.publish();
     }
 
@@ -630,8 +655,8 @@ impl Sessions {
             self.records.route_anew(&view.id).await.map_err(Refusal::from)?;
         }
         let Some(view) = self.records.get(&at) else { return Err(unknown) };
-        let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
-        self.launch(view, name, None, resume, StartedBy::Person, oneshot::channel().0).await.map_err(launch_refused)
+        let resume = view.resume.clone().map(Resume::Continue);
+        self.launch(view, None, resume, StartedBy::Person, oneshot::channel().0).await.map_err(launch_refused)
     }
 
     /// Tend's own `words` to session `id`, into the turn the person's words just started, as
@@ -681,26 +706,25 @@ impl Sessions {
     /// C2's garden board from D21; a garden with no session is not on it.
     pub(crate) fn publish(&self) {
         let waiting = lock(&self.waiting).clone();
-        let row = |id: &SessionId, name: &str, program: ProgramName, status: Option<&str>| {
-            let memory = waiting.get(id).map(|since| json!({ "since": since }));
-            let renamed = self.records.get(&SessionRef::from(id)).filter(|view| view.identity_revision > 0).map(|view| view.display_name);
+        let row = |view: &SessionView, program: ProgramName, status: Option<&str>| {
+            let memory = waiting.get(&view.id).map(|since| json!({ "since": since }));
             json!({
-                "id": id, "callsign": name, "displayName": renamed.as_deref().unwrap_or(name), "subtitle": null, "alive": status.is_some(),
+                "id": view.id, "callsign": view.callsign, "displayName": view.display_name, "subtitle": null, "alive": status.is_some(),
                 "machine": self.machine.to_string(),
                 "conversation": { "status": status.unwrap_or("idle"), "revision": 0, "epoch": 0, "program": program, "statusLine": null, "question": null, "waitingForMemory": memory },
             })
         };
         let live = lock(&self.live);
         let roster = self.records.watch().borrow().clone();
-        let garden_of = |id: &SessionId| roster.get(id).map_or_else(|| self.garden.to_string(), |entry| entry.garden.to_string());
         let mut gardens: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         for (id, live) in live.iter() {
-            gardens.entry(garden_of(id)).or_default().push(row(id, &live.name, live.program.name(), Some(if live.working { "running" } else { "idle" })));
+            let Some(view) = self.records.get(&SessionRef::from(id)) else { continue };
+            gardens.entry(view.garden.to_string()).or_default().push(row(&view, live.program.name(), Some(if live.working { "running" } else { "idle" })));
         }
         let resting = roster.entries.iter().filter(|entry| entry.host == self.machine && !live.contains_key(&entry.id));
         for entry in resting {
             let Some(view) = self.records.get(&SessionRef::from(&entry.id)) else { continue };
-            gardens.entry(entry.garden.to_string()).or_default().push(row(&entry.id, &entry.callsign, view.route.program, None));
+            gardens.entry(entry.garden.to_string()).or_default().push(row(&view, view.route.program.clone(), None));
         }
         drop(live);
         for (garden, far) in lock(&self.far).iter() {
@@ -716,9 +740,10 @@ impl Sessions {
     }
 }
 
-/// The scarves an agent can wear: every compiled scarf that is not code-only.
-pub(crate) fn wearable(parts: &Parts) -> BTreeSet<ScarfId> {
-    parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| scarf.id.clone()).collect()
+/// The scarves an agent can wear, each with the tools it picks: every compiled scarf that is not
+/// code-only.
+pub(crate) fn wearable(parts: &Parts) -> BTreeMap<ScarfId, Vec<ToolId>> {
+    parts.scarves.iter().filter(|scarf| !scarf.code_only).map(|scarf| (scarf.id.clone(), scarf.tools.clone())).collect()
 }
 
 /// A launch its program refused, in C2's words.
@@ -840,8 +865,8 @@ impl Relaunch for Sessions {
 impl Sessions {
     async fn relaunched(&self, s: &SessionId, by: StartedBy, in_line: oneshot::Sender<()>) -> Result<Turns, LaunchRefusal> {
         let view = self.records.get(&SessionRef::from(s)).ok_or_else(|| LaunchRefusal::Missing(format!("{s} has no record")))?;
-        let (name, resume) = (view.callsign.clone(), view.resume.clone().map(Resume::Continue));
-        self.launch(view, name, None, resume, by, in_line).await
+        let resume = view.resume.clone().map(Resume::Continue);
+        self.launch(view, None, resume, by, in_line).await
     }
 }
 
@@ -1400,6 +1425,126 @@ mod tests {
 
     fn until(id: &SessionId, until: SessionsAwaitInputSessionUntil, timeout_ms: Option<u64>) -> SessionsAwaitInput {
         SessionsAwaitInput { message: None, session: Some(SessionsAwaitInputSession { id: id.to_string(), until }), timeout_ms: timeout_ms.map(Into::into) }
+    }
+
+    /// What the program has been told, once every task settles.
+    async fn settled_words(program: &FakeProgram) -> Vec<String> {
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+        program.deliveries().into_iter().map(|delivery| delivery.text).collect()
+    }
+
+    async fn following() -> (Arc<Sessions>, Arc<FakeProgram>) {
+        let (sessions, program) = spawning().await;
+        let records = sessions.records.clone();
+        tokio::spawn(async move { records.follow().await });
+        tokio::task::yield_now().await;
+        (sessions, program)
+    }
+
+    fn change(id: &SessionId, scarf: &str) -> SessionsMoveInput {
+        SessionsMoveInput { id: id.to_string(), station_id: scarf.to_owned() }
+    }
+
+    fn revive(id: &SessionId, then: SessionsReviveInputThen) -> SessionsReviveInput {
+        SessionsReviveInput { id: id.to_string(), then, expected_input_revision: None, refresh: None }
+    }
+
+    // traces: D5 keep "A notice to a resting conversation starts no turn"
+    #[tokio::test]
+    async fn a_scarf_changed_on_an_idle_agent_starts_no_turn_moves_the_board_and_the_next_wake_says_where_it_stands() {
+        let (sessions, program) = following().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        let before = sessions.board().borrow().revision;
+
+        sessions.move_to(change(&id, "tracer")).await.unwrap();
+        sessions.move_to(change(&id, "builder")).await.unwrap();
+
+        assert!(settled_words(&program).await.is_empty(), "a scarf press woke a resting agent");
+        assert!(sessions.board().borrow().revision > before, "the board did not move, so the helper never looks at the new tool list");
+
+        sessions.prompt(said(&id, "what can you do?")).await.unwrap();
+        let told = settled_words(&program).await;
+        assert_eq!(told.len(), 1, "the notice took a turn of its own: {told:?}");
+        assert!(told[0].starts_with("The person changed your scarf: you wear the builder scarf now"), "{told:?}");
+        assert!(!told[0].contains("tracer"), "it replayed a change: {told:?}");
+        assert!(told[0].ends_with("what can you do?"), "{told:?}");
+    }
+
+    // traces: D5 keep "A notice to a resting conversation starts no turn"
+    #[tokio::test]
+    async fn a_scarf_changed_on_an_agent_with_no_program_launches_nothing_and_the_words_that_wake_it_carry_it() {
+        let (sessions, program) = following().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+
+        sessions.move_to(change(&id, "tracer")).await.unwrap();
+        assert_eq!(program.launches().len(), 1, "a scarf press launched a resting agent");
+        assert!(settled_words(&program).await.is_empty());
+
+        sessions.prompt(said(&id, "are you there?")).await.unwrap();
+        let told = settled_words(&program).await;
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].starts_with("The person changed your scarf: you wear the tracer scarf now"), "{told:?}");
+    }
+
+    #[tokio::test]
+    async fn reviving_or_restarting_an_agent_no_turn_ran_on_tells_it_nothing_and_a_restart_of_a_working_one_carries_on() {
+        let (sessions, program) = following().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        sessions.revive(revive(&id, SessionsReviveInputThen::Words)).await.unwrap();
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        sessions.revive(revive(&id, SessionsReviveInputThen::Continue)).await.unwrap();
+        assert_eq!(program.launches().len(), 3, "each press launches it again");
+        assert!(settled_words(&program).await.is_empty(), "a press on a resting agent spent a turn");
+
+        program.play(vec![Step::Agent("helper".to_owned())]);
+        sessions.prompt(said(&id, "go")).await.unwrap();
+        settled_words(&program).await;
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        sessions.revive(revive(&id, SessionsReviveInputThen::Continue)).await.unwrap();
+        let told = settled_words(&program).await;
+        assert_eq!(told.last().map(String::as_str), Some(CONTINUE), "a restart that cut a turn off does not carry on: {told:?}");
+    }
+
+    #[tokio::test]
+    async fn a_revive_sends_the_words_a_session_held_and_adds_none() {
+        let (sessions, program) = following().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        let turns = sessions.turns(id.as_str()).unwrap();
+        turns.stop(Hand::Person).await;
+        turns.deliver(Delivery { words: "Tend says carry on".to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() }).await;
+        drop(turns);
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+
+        sessions.revive(revive(&id, SessionsReviveInputThen::Words)).await.unwrap();
+
+        assert_eq!(settled_words(&program).await, ["Tend says carry on"]);
+    }
+
+    // traces: D11 keep "A session's heading is always its callsign"
+    #[tokio::test]
+    async fn the_board_heads_an_agent_with_its_callsign_and_keeps_its_first_name_beside_it_through_a_rest_and_a_revive() {
+        let (sessions, _program) = following().await;
+        let mut input = on("builder", None);
+        input.display_name = "paint the fence".to_owned();
+        let id = spawned(&sessions, input).await;
+        let callsign = sessions.records.get(&SessionRef::from(&id)).unwrap().callsign;
+        let shown = || {
+            let board = sessions.board().borrow().rows.clone();
+            let found = board[0]["sessions"].as_array().unwrap().iter().find(|session| session["id"] == id.as_str()).cloned().unwrap();
+            (found["callsign"].as_str().unwrap().to_owned(), found["displayName"].as_str().unwrap().to_owned())
+        };
+
+        assert_eq!(shown(), (callsign.clone(), "paint the fence".to_owned()), "a new agent");
+        sessions.rest(SessionsRestInput { id: id.to_string() }).await.unwrap();
+        assert_eq!(shown(), (callsign.clone(), "paint the fence".to_owned()), "a resting agent");
+        sessions.revive(revive(&id, SessionsReviveInputThen::Words)).await.unwrap();
+        assert_eq!(shown(), (callsign, "paint the fence".to_owned()), "a revived agent");
+        assert_eq!(sessions.records.get(&SessionRef::from(&id)).unwrap().identity_revision, 0, "a start's name is no rename");
     }
 
     fn said(id: &SessionId, words: &str) -> SessionsPromptInput {

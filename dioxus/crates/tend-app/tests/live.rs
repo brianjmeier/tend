@@ -296,6 +296,7 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
     let started =
         live.link.start(Starting { scarf: &ScarfId::parse("painter").unwrap(), garden: &ERRANDS, on: None, model: None }, "paint the fence blue please").await;
     live.link.press(&wren, &Verb::Restart).await.unwrap();
+    live.link.press(&wren, &Verb::Revive).await.unwrap();
     live.link.press(&wren, &Verb::End).await.unwrap();
     let pinned = live.link.press(&wren, &Verb::Pin("careful".to_owned())).await;
     live.link.press(&wren, &Verb::Reload).await.unwrap();
@@ -306,17 +307,18 @@ async fn a_new_agent_is_spawned_wearing_its_scarf_with_its_first_message_and_the
     let calls = asked.all();
     assert_eq!(
         calls.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-        ["sessions.spawnOn", "sessions.rest", "sessions.revive", "sessions.delete", "sessions.rest", "sessions.revive", "sessions.spawnOn"]
+        ["sessions.spawnOn", "sessions.rest", "sessions.revive", "sessions.revive", "sessions.delete", "sessions.rest", "sessions.revive", "sessions.spawnOn"]
     );
-    assert_eq!(calls[5].1["then"], "words", "a reload tells the program nothing");
-    assert_eq!(calls[6].1["spawn"]["conversation"]["program"], "pi");
-    assert_eq!(calls[6].1["spawn"]["conversation"]["model"]["modelId"], "anthropic/claude-sonnet");
+    assert_eq!(calls[6].1["then"], "words", "a reload tells the program nothing");
+    assert_eq!(calls[7].1["spawn"]["conversation"]["program"], "pi");
+    assert_eq!(calls[7].1["spawn"]["conversation"]["model"]["modelId"], "anthropic/claude-sonnet");
     assert_eq!(calls[0].1["machine"], "mac");
     assert_eq!(calls[0].1["garden"], "errands");
     assert_eq!(calls[0].1["spawn"]["stationId"], "painter");
     assert_eq!(calls[0].1["spawn"]["displayName"], "paint the fence blue");
     assert_eq!(calls[0].1["spawn"]["conversation"]["prompt"], "paint the fence blue please");
-    assert_eq!(calls[2].1["then"], "continue");
+    assert_eq!(calls[2].1["then"], "continue", "a restart carries on what it cuts off");
+    assert_eq!(calls[3].1["then"], "words", "a revive waits for words");
     assert!(pinned.is_err(), "a verb the daemon does not serve was answered");
 }
 

@@ -13,6 +13,8 @@ use tend_daemon::{Daemon, compose, tracer};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
+use tend_wire::r#gen::sessions;
+use tend_wire::r#gen::types::{SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery};
 use tend_wire::next::{GardenId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn};
 use tend_world::{FakeWorld, Install, MachineId, Script, World};
 
@@ -113,6 +115,35 @@ fn picks(scarf: &str) -> Vec<&'static str> {
         "scout" => READS.to_vec(),
         _ => Vec::new(),
     }
+}
+
+/// What the notice said was so of a scarf is what its helper now lists, and a tool it left no longer answers.
+#[tokio::test]
+async fn the_notice_of_a_new_scarf_names_the_tools_it_lists_and_a_tool_of_the_old_one_is_refused() {
+    let bed = bed().await;
+    let (id, agent) = bed.agent("builder", "worker").await;
+    let change = SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() };
+    bed.person.call::<sessions::Move>(&change).await.unwrap();
+    settle().await;
+    let prompt = SessionsPromptInput {
+        id,
+        message: "what can you do?".to_owned(),
+        attachments: None,
+        delivery: SessionsPromptInputDelivery::Queue,
+        recall: None,
+        request_id: None,
+        expected_input_revision: None,
+    };
+    bed.person.call::<sessions::Prompt>(&prompt).await.unwrap();
+    settle().await;
+
+    let said = bed.program.deliveries().last().unwrap().text.clone();
+    let listed = listed(&agent).await;
+    assert!(!listed.is_empty());
+    let named = said.split("Tend answers these tools for it: ").nth(1).and_then(|rest| rest.split(". ").next()).unwrap_or_default();
+    assert_eq!(named.split(", ").collect::<Vec<_>>(), listed, "{said}");
+    let left = mcp(&agent, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "monitors_list", "arguments": {} } })).await;
+    assert_eq!(left["result"]["isError"], true, "a tool the old scarf picked still answers: {left}");
 }
 
 // traces: T17 keep "The Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these"

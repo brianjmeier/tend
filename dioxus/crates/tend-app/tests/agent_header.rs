@@ -19,7 +19,7 @@ use tend_app::catalog::header::{
 };
 use tend_app::catalog::press::{Actions, Pressing, ShowPress, ShowPressProps, run};
 
-use tend_view::{At, BoardPath, Data, SessionId, WorkState};
+use tend_view::{At, BoardPath, Data, SessionId, Subject, WorkState};
 use tend_wire::next::SessionHosting;
 use tend_wire::next::{ActionId, GardenId, Press};
 use tend_wire::next::{TendyLogKind as LogKind, TendyLogLine as LogRow};
@@ -56,6 +56,7 @@ fn header(hosting: Hosting, state: WorkState) -> HeaderView {
         session: session(),
         callsign: "bold-finch".to_owned(),
         scarf: "Builder".to_owned(),
+        garden: Subject::Home,
         state,
         word: "building".to_owned(),
         facts: vec!["Retry webhook deliveries".to_owned(), "devbox".to_owned()],
@@ -281,6 +282,41 @@ fn a_tendy_in_a_garden_is_offered_only_the_scarves_its_garden_picks() {
 
     let wearable: Vec<&str> = hosting.wearable.iter().map(|wearable| wearable.scarf.as_str()).collect();
     assert_eq!(wearable, ["builder", "checker"], "only what the garden picks, never Home's");
+}
+
+#[test]
+fn a_header_names_the_garden_its_agent_ends_up_in() {
+    let mut data = Data::fixture();
+    let agent = data.agents[0].session.clone();
+    let zone = jiff::tz::TimeZone::UTC;
+    data.agents[0].garden = Some(GardenId::from_static("errands"));
+    assert_eq!(HeaderView::of(&agent, &data, &zone).garden, Subject::Garden(GardenId::from_static("errands")));
+    data.agents[0].garden = None;
+    assert_eq!(HeaderView::of(&agent, &data, &zone).garden, Subject::Home, "an agent no garden names stands in Home");
+    data.agents[0].garden = Some(tend_wire::next::HOME);
+    assert_eq!(HeaderView::of(&agent, &data, &zone).garden, Subject::Home, "Home's own agent rises to Home");
+}
+
+// traces: A12 keep "End rises to the agent's garden"
+#[test]
+fn ending_an_agent_rises_to_its_garden_wherever_it_was_opened_from() {
+    let errands = Subject::Garden(GardenId::from_static("errands"));
+    let agent = Subject::Agent(session());
+    let mut under_its_garden = BoardPath::home();
+    under_its_garden.open(errands.clone());
+    under_its_garden.open(agent.clone());
+    under_its_garden.leave_for(errands.clone());
+    assert_eq!(under_its_garden.subjects(), [Subject::Home, errands.clone()]);
+
+    let mut from_home = BoardPath::home();
+    from_home.open(agent.clone());
+    from_home.leave_for(errands.clone());
+    assert_eq!(from_home.subjects(), [Subject::Home, errands], "the ended agent stays on no path");
+
+    let mut in_home = BoardPath::home();
+    in_home.open(agent);
+    in_home.leave_for(Subject::Home);
+    assert_eq!(in_home.subjects(), [Subject::Home]);
 }
 
 #[test]

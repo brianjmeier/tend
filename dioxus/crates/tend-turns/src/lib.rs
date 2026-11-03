@@ -75,6 +75,10 @@ pub enum When {
     Queue,
     /// Into the running turn, once, when its program takes words mid-turn; else queued.
     Steer,
+    /// What changed about the conversation's session while it rests: no turn starts for it, it goes
+    /// first with whatever wakes the conversation next, and a later notice replaces it. While a turn
+    /// runs it waits as `Queue` does.
+    Notice,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,6 +219,23 @@ impl Conversations {
     /// this machine.
     pub fn deliver(&self, s: &SessionId, d: Delivery) -> impl Future<Output = Result<Delivered, Refusal>> + Send + 'static {
         self.ask(s, |answer| Command::Deliver(d, answer))
+    }
+
+    /// Tells the session `words` as a `When::Notice`, whether or not a conversation runs for it: with
+    /// none, they wait in its folder for the conversation that wakes it, so nothing may start one
+    /// for it meanwhile.
+    ///
+    /// # Errors
+    /// The refusal a running conversation answers, or `Unreachable` when its folder cannot keep them.
+    pub async fn notify(&self, s: &SessionId, words: String) -> Result<Delivered, Refusal> {
+        let notice = Delivery { words: words.clone(), from: Hand::Tend, when: When::Notice, files: Vec::new() };
+        if let Ok(answered) = self.deliver(s, notice).await {
+            return Ok(answered);
+        }
+        match conversation::keep_notice(&self.folder(s), &self.world.files, words).await {
+            Ok(()) => Ok(Delivered::Queued),
+            Err(error) => Err(Refusal { kind: RefusalKind::Unreachable, why: format!("{s}'s folder did not keep what changed: {error}") }),
+        }
     }
 
     /// Where a switch finds the session's task; tasks whose conversations ended are forgotten.

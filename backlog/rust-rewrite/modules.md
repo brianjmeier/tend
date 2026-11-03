@@ -1026,6 +1026,7 @@ The Agent header (state, Take over, Revive, Rest, Restart now, Rename, downloads
 - Owner: K3 · reviewed by K2, K7
 - Adapters and fakes: Fixture code Tendy; daemon test presses a stand-in Pantry button.
 - Ports: `C:613`, `C:737-817`, `renderer/sessions/downloads.tsx:104`, `renderer/shell/station-history-menu.tsx:29` · rows port-session-verbs, port-rename, port-downloads, port-callsigns, fix-lifecycle (presses), dec-history
+- Must keep: End rises to the agent's garden, and the ended agent stays on no path; Revive asks for no words, and Restart now asks to carry on only what its rest cut off.
 - Must keep: The header shows a pin with Unpin, or a Pin press listing the hosting machine's ladders (30f8dc18c, e20e1fd6c, UPK-218, UPK-219).
 
 #### A13 `desk` · core · M · wave 2
@@ -1517,6 +1518,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Must keep: A turn whose program still runs background agents stays open; messages that arrive meanwhile go in as steers instead of waiting for the turn to end.
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
 - Test: A conversation's pages still read once its task has ended, as a rested session's do.
+- Must keep: A notice to a resting conversation starts no turn: it goes first in the one prompt that wakes it, as its own row from Tend, a later notice replaces it, and it is kept in the folder with the held words, with or without a conversation running. During a turn it waits as queued words do (`Conversations::notify`, `When::Notice`).
 - Must keep: Putting a conversation to rest hands back every word it still held, the person's, a station's and mail alike, oldest first, for the conversation that wakes it; words sent after it are refused, never dropped (c3d832889, UPK-184).
 - Must keep: What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder before a delivery answers, so a rest, a restart and a handover lose none of it: the next conversation takes it on, and its words go first, once something wakes it.
 - Test: A program switch that does not settle within its deadline returns the session to its prior program, or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch (report 150).
@@ -1644,6 +1646,7 @@ pub enum Spawned { Started(SessionId), Already(SessionId) }   // what a start un
 - Owner: K7 · reviewed by K3, K5, K6, K8, K10, K11, K12, K13
 - Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; `FakeTurnEvents` and `FakeTerminal` from C6; D6 with fake probes; fake processes; manual clock.
 - Ports: `D/sessions/session-host.ts` (incl. :3445), `D/state/callsign.ts:41`, `D/sessions/session-peers.ts`, `C:368,410,613,631,653`, `lib/finished-pr-archive.ts`, `lib/worker-retirement.ts`, `stations/upkeep/clones.ts`, Backlog `io.ts` · rows port-callsigns, port-rename, port-peers, port-session-verbs, dec-handed-off, rebuild-lifecycle, rebuild-archive-page
+- Must keep: A session's heading is always its callsign. The name its start gave it is kept on its record at identity revision 0, so a rename after it starts from 0 and a restart keeps it.
 - Must keep: The run records `home`, `left_from` and `pinned {ladder, by, at}` (80559029c, 30f8dc18c, UPK-203, UPK-218).
 - Must keep: D6's one timer wakes every live session: a spent account due a try is tried, and a session off its best rung moves back up without waiting for a turn (8775a4dc3).
 - Must keep: Session states move only through one transition table (which event may move a session from which state, and what is refused while archived). It is applied with a compare-and-swap on the state read, and a refusal is a typed no-op: illegal transition, superseded, or conflict.
