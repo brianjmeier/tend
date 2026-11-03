@@ -136,7 +136,11 @@ async fn pantrys_pass_and_tunnels_close_wait_for_the_switch_and_neither_tendy_is
 
     let tendies = bed.tendies().await;
     assert!(tendies.iter().all(|tendy| matches!(tendy.state, TendyState::Working { .. })), "{tendies:?}");
-    assert!(bed.fake.processes.ran().is_empty(), "a code Tendy ran a process while automations were off: {:?}", bed.fake.processes.ran());
+    let ran = bed.fake.processes.ran();
+    let only_reads = ran
+        .iter()
+        .all(|command| matches!((command.program.to_str(), command.args.first().map(String::as_str)), (Some("docker"), Some("ps")) | (Some("df"), Some("-P"))));
+    assert!(only_reads, "a code Tendy acted through a process while automations were off: {ran:?}");
 }
 
 // traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"

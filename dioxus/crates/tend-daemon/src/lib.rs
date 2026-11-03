@@ -520,26 +520,39 @@ async fn write_automations_down(settings: &Settings, garden: &GardenId) {
     }
 }
 
-/// Writes the starter rules into the install's data folder and names them as Home's rules file when
-/// the person has chosen none, so the first agent has rules to work by. A file already there stays
-/// as it is. Once chosen this never runs again, so a file the person deletes stays gone and the gate
-/// refuses without it; clearing the choice comes back to this file.
-async fn write_rules_down(w: &World, install: &Install, settings: &Settings, garden: &GardenId) {
-    let id = tool_safety_rules::RULES_FILE;
+/// Names `path` as Home's `id` once `made` has put it there, when the person has chosen none. Once
+/// chosen this never runs again; clearing the choice comes back to it. A path not made leaves `id`
+/// unset, and `unset` says what that means.
+async fn name_unless_chosen(settings: &Settings, garden: &GardenId, id: SettingId, path: &Path, made: impl Future<Output = std::io::Result<()>>, unset: &str) {
     if settings.value(garden, &id).is_none_or(|value| value.chosen.is_some()) {
         return;
     }
-    let path = install.data_dir.join(tool_safety_rules::STARTER_AT);
-    let written = match w.files.kind(&path).await {
-        Ok(tend_world::FileKind::Missing) => w.files.write_atomic(&path, tool_safety_rules::STARTER.into()).await,
-        Ok(_) => Ok(()),
-        Err(error) => Err(error),
-    };
-    if let Err(error) = written {
-        tracing::warn!(%error, path = %path.display(), "the starter rules were not written, so {id} stays unset and the gate refuses every call");
+    if let Err(error) = made.await {
+        tracing::warn!(%error, path = %path.display(), "{id} stays unset: {unset}");
     } else if let Answer::Refused(refusal) = settings.write(Scope::Home, &id, &[], serde_json::json!(path)).await {
         tracing::warn!(why = refusal.why, "{id} was not written down");
     }
+}
+
+/// Writes the starter rules into the install's data folder and names them as Home's rules file, so
+/// the first agent has rules to work by. A file already there stays as it is, and a file the person
+/// deletes after stays gone, and the gate refuses without it.
+async fn write_rules_down(w: &World, install: &Install, settings: &Settings, garden: &GardenId) {
+    let path = install.data_dir.join(tool_safety_rules::STARTER_AT);
+    let made = async {
+        match w.files.kind(&path).await? {
+            tend_world::FileKind::Missing => w.files.write_atomic(&path, tool_safety_rules::STARTER.into()).await,
+            _ => Ok(()),
+        }
+    };
+    name_unless_chosen(settings, garden, tool_safety_rules::RULES_FILE, &path, made, "the gate refuses every call").await;
+}
+
+/// Makes Pantry a folder in the install's data folder and names it in Home's settings, so Pantry
+/// stands on a fresh install.
+async fn write_pantry_down(w: &World, install: &Install, settings: &Settings, garden: &GardenId) {
+    let path = install.data_dir.join(tool_databases::ROOT_AT);
+    name_unless_chosen(settings, garden, tool_databases::ROOT, &path, w.files.create_dir_all(&path), "Pantry says it has no folder").await;
 }
 
 /// The daemon's boot phases (D32's `Phases`): hosting is ready, the parts are composed over the
@@ -720,6 +733,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let settings = Arc::new(Settings::on(writer.clone(), declared));
     write_automations_down(&settings, &parts.garden).await;
     write_rules_down(w, install, &settings, &parts.garden).await;
+    write_pantry_down(w, install, &settings, &parts.garden).await;
     let automations = watch::Sender::new(automations_on(&settings, &parts.garden));
     let opened_models = opened.models.clone();
     let homes = parts.programs.iter().filter_map(|program| program.home().map(|kind| (program.name(), kind))).collect();
@@ -2262,6 +2276,39 @@ mod tests {
         let read = judge_as_new_agent(&install, &person, &program, "Read", json!({ "file_path": "/work/notes.md" })).await;
         assert_ne!(read.verdict, ProgramJudgmentVerdict::Allowed, "{}", read.text);
         assert!(read.text.contains("rules.json"), "the refusal does not say which file is gone: {}", read.text);
+        drop(daemon);
+    }
+
+    /// What `person` reads Pantry's folder as, and whether it was chosen.
+    async fn pantry_root(person: &tend_client::Client) -> (Value, bool) {
+        let settings = person.call::<next::SettingsList>(&tend_wire::r#gen::types::NoInput {}).await.unwrap();
+        let root = settings.iter().find(|listed| listed.setting.id == tool_databases::ROOT).unwrap();
+        (root.setting.value.clone(), root.chosen)
+    }
+
+    #[tokio::test]
+    async fn a_fresh_install_gives_pantry_a_folder_under_its_data_folder_and_says_so_in_settings() {
+        let (_dir, fake, install) = fresh();
+
+        let (daemon, person) = judged(&fake, &install, reading(&fake)).await;
+
+        let folder = install.data_dir.join(tool_databases::ROOT_AT);
+        assert_eq!(pantry_root(&person).await, (json!(folder), true));
+        assert_eq!(fake.world.files.kind(&folder).await.unwrap(), tend_world::FileKind::Folder, "Pantry's folder was not made");
+        drop(daemon);
+    }
+
+    #[tokio::test]
+    async fn the_persons_own_pantry_folder_stands_across_a_restart() {
+        let (_dir, fake, install) = fresh();
+        let (daemon, person) = judged(&fake, &install, reading(&fake)).await;
+        let own = next::SettingChoice { garden: tend_gardens::HOME, id: tool_databases::ROOT, path: Vec::new(), value: json!("/home/person/pool") };
+        person.call::<next::SettingsWrite>(&own).await.unwrap();
+        stopped(daemon, &install).await;
+
+        let (daemon, person) = judged(&fake, &install, reading(&fake)).await;
+
+        assert_eq!(pantry_root(&person).await, (json!("/home/person/pool"), true));
         drop(daemon);
     }
 
