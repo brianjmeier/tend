@@ -425,6 +425,9 @@ impl Mail {
     }
 }
 
+/// The file in a session's conversation folder that holds the mail parked for its revive.
+const PARKED: &str = "parked.words";
+
 /// The senders a session's mail is owed to, until a turn carries it through, and its hold.
 #[derive(Default)]
 struct Owed {
@@ -453,6 +456,8 @@ impl Watcher {
         mut roster: watch::Receiver<Arc<Roster>>,
     ) {
         let mut sticking = FuturesUnordered::new();
+        let first = roster.borrow_and_update().clone();
+        self.unpark(&first).await;
         loop {
             tokio::select! {
                 biased;
@@ -462,7 +467,8 @@ impl Watcher {
                     Some(Note::Held { to, wait }) => sticking.extend(self.hold(&to, wait)),
                     Some(Note::Parked { to, delivery }) => {
                         sticking.extend(self.hold(&to, WaitReason::Reviving));
-                        self.parked.entry(to).or_default().push(delivery);
+                        self.parked.entry(to.clone()).or_default().push(delivery);
+                        self.keep_parked(&to).await;
                         roster.mark_changed();
                     }
                 },
@@ -473,6 +479,33 @@ impl Watcher {
                 }
                 Some((s, hold)) = sticking.next() => self.stuck(&s, hold).await,
             }
+        }
+    }
+
+    /// Mail parked for a session the daemon before this one stopped, kept in its conversation's
+    /// folder, parked again here until the roster has it back.
+    async fn unpark(&mut self, roster: &Roster) {
+        for entry in roster.entries.iter().filter(|entry| entry.state == WorkState::StoppedByDaemon) {
+            let Ok(bytes) = self.w.files.read(&self.conversations.folder(&entry.id).join(PARKED)).await else { continue };
+            match serde_json::from_slice(&bytes) {
+                Ok(mail) => drop(self.parked.insert(entry.id.clone(), mail)),
+                Err(error) => tracing::warn!(session = %entry.id, %error, "mail parked for a revive does not read"),
+            }
+        }
+    }
+
+    /// Writes down the mail parked for `s`, or that none is.
+    async fn keep_parked(&self, s: &SessionId) {
+        let path = self.conversations.folder(s).join(PARKED);
+        let written = match self.parked.get(s) {
+            Some(mail) => match serde_json::to_vec(mail) {
+                Ok(bytes) => self.w.files.write_atomic(&path, bytes.into()).await,
+                Err(error) => Err(error.into()),
+            },
+            None => self.w.files.remove(&path).await,
+        };
+        if let Err(error) = written {
+            tracing::warn!(session = %s, %error, "mail parked for a revive was not kept");
         }
     }
 
@@ -501,6 +534,7 @@ impl Watcher {
                     Ok(Delivered::Started | Delivered::Queued | Delivered::Steered) => {}
                 }
             }
+            self.keep_parked(&s).await;
         }
         sticking
     }

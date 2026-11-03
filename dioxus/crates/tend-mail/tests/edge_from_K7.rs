@@ -291,3 +291,34 @@ async fn mail_waiting_on_a_revive_that_brings_back_no_conversation_here_is_never
     let told: Vec<String> = home.heard("s-2").await.into_iter().filter(|words| words.contains("s-1")).collect();
     assert_eq!(told.len(), 1, "mail answered Queued that never reaches s-1 is told to its sender once: {told:?}");
 }
+
+// traces: D26 keep "Mail parked for a session the daemon stopped is kept in that session's folder until it is delivered"
+#[tokio::test]
+async fn mail_parked_for_a_revive_survives_a_daemon_that_dies_before_it_and_goes_once() {
+    let stopped = || RosterEntry { state: WorkState::StoppedByDaemon, ..entry("s-1", "amber-otter") };
+    let mut before = Home::new(vec![stopped(), entry("s-2", "brisk-heron")]).await;
+    before.converse("s-2").await;
+    let waiting = before.send("s-2", "s-1", "the plan is ready").await;
+    assert!(matches!(waiting, Answer::Queued(_)), "{waiting:?}");
+    settle().await;
+
+    let conversations = Conversations::new(before.fw.world.clone(), ROOT, Arc::new(NoSwitch));
+    let roster = FakeRoster::new(vec![stopped(), entry("s-2", "brisk-heron")]);
+    let (_links, read): (_, Links) = watch::channel(BTreeMap::new());
+    let _mail = Mail::new(Arc::new(FakeLookup::new(roster.clone())), conversations.clone(), read, writer(&before.fw.world).await, before.fw.world.clone());
+    settle().await;
+    let mut after = Home { fw: before.fw, roster: roster.clone(), conversations, mail: _mail, programs: BTreeMap::new(), turns: BTreeMap::new(), _links };
+    after.converse("s-1").await;
+
+    roster.put(entry("s-1", "amber-otter"));
+    settle().await;
+
+    assert_eq!(
+        after.heard("s-1").await.iter().filter(|words| words.contains("the plan is ready")).count(),
+        1,
+        "the next daemon lost the parked mail, or sent it twice"
+    );
+    settle().await;
+    let left = after.fw.world.files.read(&Path::new(ROOT).join("s-1").join("parked.words")).await;
+    assert!(left.is_err(), "mail delivered is still kept as parked");
+}

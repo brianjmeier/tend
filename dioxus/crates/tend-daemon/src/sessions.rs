@@ -93,12 +93,9 @@ pub(crate) struct Sessions {
     /// D11: every session's record, what it wears and the roster.
     records: Arc<tend_sessions::Sessions>,
     live: Mutex<BTreeMap<SessionId, Live>>,
-    /// The pages of each session the person rested here, read while no program runs for it, and
-    /// the words it still held, which go to it in order when it wakes (c3d832889).
-    /// shortcut: kept only for a rest in this daemon's life, so a session resting since before it
-    /// started reads no rows until it is woken, and its held words are gone, until D5 keeps a
-    /// resting conversation's rows and held words.
-    rested: Mutex<BTreeMap<SessionId, (Pages, Vec<Delivery>)>>,
+    /// The pages of each session read while no program runs for it, decoded once: the words it held
+    /// stay in its folder, and go to it in order when it wakes (c3d832889).
+    rested: Mutex<BTreeMap<SessionId, Pages>>,
     /// Held while a session's program launches, so words that wake it revive it once.
     /// shortcut: one for every session, so a slow launch holds others' wakes and launches, until one
     /// is kept per session.
@@ -346,9 +343,9 @@ impl Sessions {
     /// conversation stay for a revive.
     pub(crate) async fn rest(&self, input: SessionsRestInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
-        let held = self.turns(id.as_str())?.rest(Hand::Person).await;
+        self.turns(id.as_str())?.rest(Hand::Person).await;
         let pages = lock(&self.live).remove(&id).map(|live| live.turns.pages());
-        lock(&self.rested).extend(pages.map(|pages| (id, (pages, held))));
+        lock(&self.rested).extend(pages.map(|pages| (id, pages)));
         self.publish();
         Ok(Empty {})
     }
@@ -483,14 +480,9 @@ impl Sessions {
         let running = program.launch(plan).await?;
         admitted.running(running.pid());
         let turns = self.conversations.start(view.id.clone(), running).await;
-        let held = lock(&self.rested).remove(&view.id).map(|(_, held)| held).unwrap_or_default();
+        lock(&self.rested).remove(&view.id);
         lock(&self.live).insert(view.id.clone(), Live { name, program, cwd, credential, turns: turns.clone(), working: false });
         self.publish();
-        for words in held {
-            if let Delivered::Refused(refusal) = turns.deliver(Delivery { when: When::Queue, ..words }).await {
-                tracing::warn!(session = %view.id, why = %refusal.why, "words held through a rest did not reach the woken session");
-            }
-        }
         Ok(turns)
     }
 
@@ -515,9 +507,20 @@ impl Sessions {
     }
 
     /// The pages of session `id`, running here or rested here.
-    fn pages(&self, id: &str) -> Result<Pages, Refusal> {
-        let rested = SessionId::parse(id).ok().and_then(|id| lock(&self.rested).get(&id).map(|(pages, _)| pages.clone()));
-        self.turns(id).map(|turns| turns.pages()).or_else(|unknown| rested.ok_or(unknown))
+    async fn pages(&self, id: &str) -> Result<Pages, Refusal> {
+        let unknown = match self.turns(id) {
+            Ok(turns) => return Ok(turns.pages()),
+            Err(unknown) => unknown,
+        };
+        let Some(session) = SessionId::parse(id).ok().filter(|session| self.records.get(&SessionRef::from(session)).is_some_and(|view| view.ended.is_none()))
+        else {
+            return Err(unknown);
+        };
+        if let Some(pages) = lock(&self.rested).get(&session) {
+            return Ok(pages.clone());
+        }
+        let pages = self.conversations.rows(&session).await;
+        Ok(lock(&self.rested).entry(session).or_insert(pages).clone())
     }
 
     fn turns(&self, id: &str) -> Result<Turns, Refusal> {
@@ -563,7 +566,7 @@ impl Sessions {
         Ok(ConversationRecallAnswer { stopping: stopped.stopping, withdrawn })
     }
 
-    pub(crate) fn transcript(&self, input: &SessionsTranscriptInput) -> Result<SessionsTranscriptAnswer, Refusal> {
+    pub(crate) async fn transcript(&self, input: &SessionsTranscriptInput) -> Result<SessionsTranscriptAnswer, Refusal> {
         let row = input.cursor.as_deref().map(str::parse::<usize>).transpose().map_err(|error| invalid(format!("a cursor is a row number: {error}")))?;
         let cursor = match (&input.read, row) {
             (Some(SessionsTranscriptInputRead::Content), _) => return Err(invalid("reading a message's content waits on D26")),
@@ -572,7 +575,7 @@ impl Sessions {
             _ => Cursor::Recent,
         };
         let working = SessionId::parse(input.id.as_str()).ok().is_some_and(|id| lock(&self.live).get(&id).is_some_and(|live| live.working));
-        let page = self.pages(&input.id)?.page(cursor);
+        let page = self.pages(&input.id).await?.page(cursor);
         let revision = page.rows.last().and_then(|row| row.cursor.as_deref()).and_then(|cursor| cursor.parse::<u64>().ok()).map_or(0, |row| row + 1);
         serde_json::from_value(json!({
             "epoch": 0,
@@ -1072,7 +1075,7 @@ mod tests {
         let board = sessions.board().borrow().stations.clone();
         let shown = board[0]["sessions"].as_array().unwrap().iter().find(|session| session["id"] == id.as_str()).cloned();
         assert_eq!(shown.as_ref().map(|session| session["alive"].clone()), Some(json!(false)), "the board does not show it resting: {board}");
-        let read = sessions.transcript(&SessionsTranscriptInput { id: id.to_string(), read: None, cursor: None, content_id: None, offset: None });
+        let read = sessions.transcript(&SessionsTranscriptInput { id: id.to_string(), read: None, cursor: None, content_id: None, offset: None }).await;
         let rows = serde_json::to_value(read.unwrap()).unwrap()["items"].to_string();
         assert!(rows.contains("remember pineapple") && rows.contains("Pineapple."), "its rows no longer read: {rows}");
     }

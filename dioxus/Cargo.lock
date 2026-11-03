@@ -7407,6 +7407,7 @@ name = "tend-turns"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "serde",
  "serde_json",
  "tend-programs",
  "tend-wire",

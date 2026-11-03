@@ -864,7 +864,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
         |c, input| async move { asks::prompt(&c.sessions, &c.asks, input).await },
     );
     served.handle_on_host::<wire::Recall, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.recall(input).await });
-    served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input) });
+    served.handle_on_host::<wire::Transcript, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.transcript(&input).await });
     served.handle_on_host::<wire::Move, _, _>(&mut server, |input| input.id.clone(), |c, input| async move { c.sessions.move_to(input).await });
     served.handle_on_host::<wire::Await, _, _>(
         &mut server,

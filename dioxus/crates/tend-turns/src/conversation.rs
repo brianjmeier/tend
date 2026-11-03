@@ -2,12 +2,13 @@
 
 use std::collections::VecDeque;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use futures::channel::oneshot;
 use futures::future::pending;
 use futures::{FutureExt, StreamExt};
+use serde::{Deserialize, Serialize};
 use tend_programs::{BoxFuture, DeliveryFault, Hand, Interrupt, LaunchRefusal, ProgramEvent, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent};
 use tend_wire::r#gen::types::{
     ConversationItemRole, ConversationPart, ConversationPartNoteNote, ConversationPreview, ConversationPreviewOmitted, Letter, LetterContent, LetterSender,
@@ -68,6 +69,11 @@ pub(crate) struct Conversation {
     /// Since the person's Stop, only the person's own words or Continue start a turn (KI-1).
     stopped: bool,
     queue: VecDeque<Delivery>,
+    /// What the folder holds of the queue and the stop, for the conversation after this one.
+    kept: Kept,
+    /// The queue came from the conversation before this one: its words go first, once something
+    /// wakes this one.
+    woken_by_next: bool,
     grace: Option<BoxFuture<'static, ()>>,
     /// The running turn's program last said something then; the window ends `STALL_SILENCE` later.
     heard: Instant,
@@ -78,6 +84,47 @@ pub(crate) struct Conversation {
     compacting: bool,
     switch: Option<Switch>,
     gone: bool,
+}
+
+/// The file in a conversation's folder that holds what the next conversation takes on. Its rows
+/// are `.json`, its attachments `.txt`, and mail's receipts `.mail`.
+const HELD: &str = "held.words";
+
+/// What a conversation still held, and whether the person's Stop still held it, as its next one
+/// reads it after a rest, a restart or a handover.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kept {
+    stopped: bool,
+    words: Vec<Delivery>,
+}
+
+/// The rows the session's folder holds, into `transcript`, answering whether it holds words kept
+/// for the next conversation too; `None` when the folder cannot be read.
+pub(crate) async fn read_rows(id: &SessionId, folder: &Path, hub: &Conversations, transcript: &Mutex<Transcript>) -> Option<bool> {
+    let files = hub.world.files.clone();
+    let listed = match files.list(folder).await {
+        Ok(listed) => listed,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            tracing::warn!(session = %id, %error, "the transcript's folder could not be read; its rows stay in memory");
+            return None;
+        }
+    };
+    let held = listed.iter().any(|path| path.file_name().is_some_and(|name| name == HELD));
+    let mut rows = Vec::with_capacity(listed.len());
+    for path in listed.into_iter().filter(|path| path.extension().is_some_and(|ext| ext == "json")) {
+        let read = files.read(&path).await.map_err(|error| error.to_string());
+        match read.and_then(|bytes| serde_json::from_slice::<Row>(&bytes).map_err(|error| error.to_string())) {
+            Ok(row) => rows.push(row),
+            Err(error) => {
+                tracing::warn!(session = %id, path = %path.display(), %error, "a transcript row could not be read");
+                assembler::note(&mut rows, ConversationPartNoteNote::Error, "This row could not be read.", hub.world.clock.wall());
+            }
+        }
+    }
+    lock(transcript).rows = rows;
+    Some(held)
 }
 
 fn gone() -> Refusal {
@@ -125,27 +172,19 @@ impl Conversation {
         folder: PathBuf,
         transcript: Arc<Mutex<Transcript>>,
     ) -> Conversation {
-        let files = hub.world.files.clone();
-        let (listed, folder) = match files.list(&folder).await {
-            Ok(listed) => (listed, Some(folder)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), Some(folder)),
-            Err(error) => {
-                tracing::warn!(session = %id, %error, "the transcript's folder could not be read; its rows stay in memory");
-                (Vec::new(), None)
+        let held = read_rows(&id, &folder, &hub, &transcript).await;
+        let kept = match held {
+            Some(true) => match hub.world.files.read(&folder.join(HELD)).await.map_err(|error| error.to_string()) {
+                Ok(bytes) => serde_json::from_slice::<Kept>(&bytes).map_err(|error| error.to_string()),
+                Err(error) => Err(error),
             }
+            .unwrap_or_else(|error| {
+                tracing::warn!(session = %id, %error, "the words this conversation held do not read");
+                Kept::default()
+            }),
+            Some(false) | None => Kept::default(),
         };
-        let mut rows = Vec::with_capacity(listed.len());
-        for path in listed.into_iter().filter(|path| path.extension().is_some_and(|ext| ext == "json")) {
-            let read = files.read(&path).await.map_err(|error| error.to_string());
-            match read.and_then(|bytes| serde_json::from_slice::<Row>(&bytes).map_err(|error| error.to_string())) {
-                Ok(row) => rows.push(row),
-                Err(error) => {
-                    tracing::warn!(session = %id, path = %path.display(), %error, "a transcript row could not be read");
-                    assembler::note(&mut rows, ConversationPartNoteNote::Error, "This row could not be read.", hub.world.clock.wall());
-                }
-            }
-        }
-        lock(&transcript).rows = rows;
+        let folder = held.map(|_| folder);
         let heard = hub.world.clock.now();
         Conversation {
             id,
@@ -156,8 +195,10 @@ impl Conversation {
             assembler: Assembler::default(),
             turn: Turn::Idle,
             stops: 0,
-            stopped: false,
-            queue: VecDeque::new(),
+            stopped: kept.stopped,
+            queue: kept.words.iter().cloned().collect(),
+            woken_by_next: !kept.words.is_empty(),
+            kept,
             grace: None,
             heard,
             silence: None,
@@ -185,12 +226,17 @@ impl Conversation {
                 Next::Command(None) => return,
                 Next::Command(Some(Command::Deliver(d, answer))) => {
                     let delivered = self.deliver(d).await;
+                    self.keep().await;
                     let _ = answer.send(delivered);
                 }
                 Next::Command(Some(Command::Stop(by, answer))) => self.stop(by, answer).await,
                 Next::Command(Some(Command::Rest(by, answer))) => {
-                    let held = self.queue.drain(..).collect();
+                    let held: Vec<Delivery> = self.queue.drain(..).collect();
                     self.stop(by, oneshot::channel().0).await;
+                    self.queue = held.iter().cloned().collect();
+                    // The next conversation wakes on what wakes it; this rest's stop ends here.
+                    self.stopped = false;
+                    self.keep().await;
                     let _ = answer.send(held);
                     return;
                 }
@@ -209,6 +255,7 @@ impl Conversation {
                 Next::Event(Some(event)) => self.read(event).await,
                 Next::Event(None) => self.read(ProgramEvent::Exited { code: None }).await,
             }
+            self.keep().await;
         }
     }
 
@@ -234,6 +281,12 @@ impl Conversation {
             (Turn::Idle, _) if self.stopped => {
                 self.queue.push_back(d);
                 Delivered::Held(Wait::Stopped)
+            }
+            (Turn::Idle, _) if self.woken_by_next => {
+                self.woken_by_next = false;
+                self.queue.push_back(d);
+                self.dispatch().await;
+                Delivered::Queued
             }
             (Turn::Idle, _) => self.prompt(d).await,
             (Turn::Running(_), _) if self.assembler.holding() => self.steer(d).await,
@@ -482,6 +535,28 @@ impl Conversation {
             }
         }
         self.dispatch().await;
+    }
+
+    /// Writes what the next conversation takes on, when it changed; one that cannot be written is
+    /// tried again on the next change, and the words stay held here meanwhile.
+    async fn keep(&mut self) {
+        if self.stopped == self.kept.stopped && self.queue.iter().eq(self.kept.words.iter()) {
+            return;
+        }
+        let Some(folder) = &self.folder else { return };
+        let (kept, path) = (Kept { stopped: self.stopped, words: self.queue.iter().cloned().collect() }, folder.join(HELD));
+        let files = &self.hub.world.files;
+        let written = match kept == Kept::default() {
+            true => files.remove(&path).await,
+            false => match serde_json::to_vec(&kept) {
+                Ok(bytes) => files.write_atomic(&path, bytes.into()).await,
+                Err(error) => Err(error.into()),
+            },
+        };
+        match written {
+            Ok(()) => self.kept = kept,
+            Err(error) => tracing::warn!(session = %self.id, %error, "the words this conversation holds were not kept"),
+        }
     }
 
     async fn dispatch(&mut self) {

@@ -49,7 +49,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Words for a conversation, and who says them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Delivery {
     pub words: String,
     pub from: Hand,
@@ -57,7 +57,7 @@ pub struct Delivery {
 }
 
 /// Where words go when a turn is running.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum When {
     /// After the running turn, as the next one.
     Queue,
@@ -187,6 +187,13 @@ impl Conversations {
         Turns { commands, transcript }
     }
 
+    /// The rows the session's folder holds, read with no program running for it.
+    pub async fn rows(&self, s: &SessionId) -> Pages {
+        let transcript = Arc::new(Mutex::new(Transcript::default()));
+        conversation::read_rows(s, &self.folder(s), self, &transcript).await;
+        Pages(transcript)
+    }
+
     /// Where the session's conversation lives: its rows, its attachments and what mail keeps of it.
     pub fn folder(&self, s: &SessionId) -> PathBuf {
         self.root.join(s.as_str())
@@ -275,9 +282,9 @@ impl Turns {
         self.ask(|answer| Command::Stop(by, answer), Stopped { stopping: false, withdrawn: Vec::new() }).await
     }
 
-    /// Puts the conversation to rest: its turn stops as `by` stops it and its task ends, and every word
-    /// still held comes back, oldest first, for the conversation that wakes it. Words sent after it
-    /// are refused `Gone`, never lost.
+    /// Puts the conversation to rest: its turn stops as `by` stops it and its task ends. Every word
+    /// still held stays in its folder for the conversation that wakes it, and comes back here too,
+    /// oldest first. Words sent after it are refused `Gone`, never lost.
     pub async fn rest(&self, by: Hand) -> Vec<Delivery> {
         self.ask(|answer| Command::Rest(by, answer), Vec::new()).await
     }

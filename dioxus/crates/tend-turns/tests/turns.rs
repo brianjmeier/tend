@@ -1286,3 +1286,77 @@ async fn the_persons_lines_read_whole_oldest_first_each_with_the_agent_message_i
     let lines: Vec<_> = turns.person_lines().into_iter().map(|line| (line.line, line.answered, line.at)).collect();
     assert_eq!(lines, [("refund the order".to_owned(), None, at), (long, Some("Which ledger?".to_owned()), at)]);
 }
+
+// traces: D5 keep "What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder"
+#[tokio::test]
+async fn words_queued_behind_a_turn_reach_the_next_conversation_once_after_a_restart_first_among_what_wakes_it() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Queued);
+    drop(turns);
+
+    let (next, program) = b.started(Interrupt::Accepted).await;
+    assert!(program.taken().is_empty(), "nothing woke the next conversation, so nothing goes to it yet");
+
+    next.deliver(said("Continue", Hand::Tend, When::Queue)).await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "mail for you".to_owned())], "what it held goes first");
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    settle().await;
+    assert_eq!(program.taken()[1], (Mode::Prompt, "Continue".to_owned()));
+
+    drop(next);
+    let (after, program) = b.started(Interrupt::Accepted).await;
+    after.deliver(said("nothing else", Hand::Tend, When::Queue)).await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "nothing else".to_owned())], "words delivered once were kept again");
+}
+
+// traces: D5 keep "What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder"
+#[tokio::test]
+async fn the_persons_stop_still_holds_mail_after_a_restart_until_their_own_words() {
+    let b = bench();
+    let (turns, _program) = b.started(Interrupt::Accepted).await;
+    turns.stop(Hand::Person).await;
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Held(Wait::Stopped));
+    drop(turns);
+
+    let (next, program) = b.started(Interrupt::Accepted).await;
+
+    let more = next.deliver(said("more mail", mail_from(), When::Queue)).await;
+    assert_eq!(more, Delivered::Held(Wait::Stopped), "a restart let go of the person's Stop");
+    assert!(program.taken().is_empty());
+    next.deliver(person("carry on")).await;
+    assert_eq!(program.taken().first(), Some(&(Mode::Prompt, "mail for you".to_owned())), "what it held goes first, oldest first");
+}
+
+// traces: D5 keep "Putting a conversation to rest hands back every word it still held"
+#[tokio::test]
+async fn words_held_through_a_rest_reach_the_conversation_that_wakes_it_and_the_rest_leaves_no_stop_behind() {
+    let b = bench();
+    let (turns, _program) = b.started(Interrupt::Accepted).await;
+    turns.stop(Hand::Person).await;
+    turns.deliver(said("the station says carry on", Hand::Tend, When::Queue)).await;
+    turns.rest(Hand::Person).await;
+
+    let (next, program) = b.started(Interrupt::Accepted).await;
+    next.deliver(said("Continue", Hand::Tend, When::Queue)).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "the station says carry on".to_owned())], "a revive after a rest is held by no stop");
+}
+
+#[tokio::test]
+async fn a_resting_conversations_rows_read_with_no_program_running_for_it() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    settle().await;
+    let written = turns.page(Cursor::Recent).rows.len();
+    assert!(written > 0);
+    turns.rest(Hand::Person).await;
+
+    let read = b.conversations.rows(&session()).await;
+
+    assert_eq!(read.page(Cursor::Recent).rows.len(), written);
+}

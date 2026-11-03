@@ -81,7 +81,7 @@ impl Served for Forwarded {
                 SessionsSpawnOn::NAME => run::<SessionsSpawnOn, _>(r.input, |on| async move { s.spawn_in(on.garden, on.spawn).await }).await,
                 wire::Prompt::NAME => run::<wire::Prompt, _>(r.input, |input| async move { crate::asks::prompt(&s, &asks, input).await }).await,
                 wire::Recall::NAME => run::<wire::Recall, _>(r.input, |input| async move { s.recall(input).await }).await,
-                wire::Transcript::NAME => run::<wire::Transcript, _>(r.input, |input| async move { s.transcript(&input) }).await,
+                wire::Transcript::NAME => run::<wire::Transcript, _>(r.input, |input| async move { s.transcript(&input).await }).await,
                 wire::Abort::NAME => run::<wire::Abort, _>(r.input, |input| async move { s.abort(input).await }).await,
                 wire::Delete::NAME => run::<wire::Delete, _>(r.input, |input| async move { s.delete(input).await }).await,
                 wire::Rest::NAME => run::<wire::Rest, _>(r.input, |input| async move { s.rest(input).await }).await,

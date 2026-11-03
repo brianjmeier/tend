@@ -1513,6 +1513,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
 - Test: A conversation's pages still read once its task has ended, as a rested session's do.
 - Must keep: Putting a conversation to rest hands back every word it still held, the person's, a station's and mail alike, oldest first, for the conversation that wakes it; words sent after it are refused, never dropped (c3d832889, UPK-184).
+- Must keep: What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder before a delivery answers, so a rest, a restart and a handover lose none of it: the next conversation takes it on, and its words go first, once something wakes it.
 - Test: A program switch that does not settle within its deadline returns the session to its prior program, or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch (report 150).
 - Test: A Claude Code turn with a background agent running stays open, and a message sent meanwhile is delivered as a steer, not queued behind the turn.
 - Test: The assembler turns each recorded C6 scenario's semantic events into the scenario's expected transcript, for every program.
@@ -1852,6 +1853,7 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 - Must keep: Mail for a session the far machine does not host is handed up: links run from home only, so it waits in that machine's outbox, answered queued, never as a session that does not exist, until home's courier collects it (`mail.collect`); home delivers it only from a sender the forwarding machine hosts, signed from home's own record of that sender, each letter once, and tells the sender when it cannot be delivered (74e1aef0c, b8858539b, ed931476c, e922ace08).
 - Must keep: The outbox and who collects it survive a restart and a handover; a letter the state document refused is refused to its sender, never answered queued.
 - Test: `mail_both_ways_between_machines` (C9 scenario, groups 2, 6; D26, D10, D16, R2): a session on Home mails a session on the devbox, which Home's roster lists from the devbox's own, and the devbox session mails back; each mail arrives once in its receiver's conversation, the one handed up signed from Home's own record of its sender, though Home collects again.
+- Must keep: Mail parked for a session the daemon stopped is kept in that session's folder until it is delivered, so a daemon that dies before the revive loses none of it.
 - Must not migrate: KI-2: per-state cases in a retry loop; KI-A: mail to a role or the person (they are a hand-off and an ask); KI-9
 
 #### D27 `asks` · core · M · wave 3

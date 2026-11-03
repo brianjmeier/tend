@@ -6,14 +6,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use futures::StreamExt;
+use serde_json::json;
 use tend_client::Client;
 use tend_daemon::{Daemon, app_credential, compose, tracer};
+use tend_link::{FakePipe, Link, Request};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_wire::r#gen::types::{GatewayConfigureInput, NoInput};
-use tend_wire::r#gen::{gateway, memory};
-use tend_wire::next::{MemoryConfigure, MemoryFloor};
+use tend_wire::r#gen::types::{
+    GatewayConfigureInput, NoInput, SessionsAbortInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsSpawnInput, SessionsSpawnInputConversation,
+};
+use tend_wire::r#gen::{gateway, memory, sessions};
+use tend_wire::next::{Hand, MemoryConfigure, MemoryFloor};
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
 const GIB: u64 = 1 << 30;
@@ -22,6 +26,8 @@ struct Bed {
     _dir: tempfile::TempDir,
     fake: FakeWorld,
     install: Install,
+    program: Arc<FakeProgram>,
+    pipe: FakePipe,
 }
 
 impl Bed {
@@ -31,14 +37,15 @@ impl Bed {
         let meminfo = format!("MemTotal: {} kB\nMemAvailable: {} kB\n", 16 * GIB / 1024, 8 * GIB / 1024);
         fake.world.files.write_atomic(Path::new("/proc/meminfo"), Bytes::from(meminfo)).await.unwrap();
         let install = Install::under(dir.path());
-        Bed { _dir: dir, fake, install }
+        let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone()));
+        Bed { _dir: dir, fake, install, program, pipe: FakePipe::default() }
     }
 
     async fn daemon(&self) -> Daemon {
-        let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), self.fake.world.clone());
-        let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
+        let (lanes, at) = (self.pipe.clone(), MachineId::parse("mac").unwrap());
+        let far: tend_daemon::TakeLanes = Box::new(move || Ok(lanes.serve(&at)));
         let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![Arc::new(program)], PathBuf::from("/helper"), repo, terminal, far).unwrap();
+        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![self.program.clone()], PathBuf::from("/helper"), repo, terminal, far).unwrap();
         compose(self.fake.world.clone(), self.install.clone(), parts).await.unwrap()
     }
 
@@ -128,4 +135,88 @@ async fn phone_access_and_the_seal_phones_pinned_survive_a_handover() {
     let status = bed.person().await.call::<gateway::Status>(&NoInput {}).await.unwrap();
     assert!(status.enabled, "a handover turned phone access off");
     assert_eq!(status.fingerprint.unwrap(), pinned, "a handover changed the seal, so every phone would pair again");
+}
+
+/// A session the person stopped, holding mail another machine forwarded to it. Answers its id.
+async fn stopped_holding_mail(bed: &Bed) -> String {
+    let person = bed.person().await;
+    let conversation = SessionsSpawnInputConversation {
+        prompt: None,
+        program: Some("claude-code".to_owned()),
+        cwd: None,
+        env: None,
+        skills: None,
+        model: None,
+        thinking_level: None,
+        account: None,
+        keep_alive: true,
+    };
+    let spawn = SessionsSpawnInput {
+        station_id: "builder".to_owned(),
+        display_name: "receiver".to_owned(),
+        subtitle: None,
+        refs: None,
+        launch: None,
+        conversation: Some(conversation),
+        resting: None,
+        link: None,
+        parent: None,
+        unlisted: None,
+    };
+    let id = person.call::<sessions::Spawn>(&spawn).await.unwrap().id;
+    person.call::<sessions::Abort>(&SessionsAbortInput { id: id.clone() }).await.unwrap();
+    let link = Link::start(MachineId::parse("mac").unwrap(), Arc::new(bed.pipe.clone()), bed.fake.world.clone());
+    let mail = json!({ "to": id, "words": "Mail from home: the plan is ready", "key": "held-1" });
+    let answer = link.request(&Hand::Tend, Request { procedure: "mail.deliver".to_owned(), input: mail }).await.unwrap();
+    assert!(answer.get("queued").is_some(), "the stopped session did not hold the mail: {answer}");
+    id
+}
+
+async fn the_person_says_carry_on(bed: &Bed, id: String) {
+    let prompt = SessionsPromptInput {
+        id,
+        message: "carry on".to_owned(),
+        attachments: None,
+        delivery: SessionsPromptInputDelivery::Queue,
+        recall: None,
+        request_id: None,
+        expected_input_revision: None,
+    };
+    bed.person().await.call::<sessions::Prompt>(&prompt).await.unwrap();
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn said_first_then(bed: &Bed, first: &str) {
+    let said: Vec<String> = bed.program.deliveries().into_iter().map(|delivery| delivery.text).collect();
+    let held = said.iter().filter(|text| text.contains(first)).count();
+    assert_eq!(held, 1, "the words it held did not reach it once: {said:?}");
+    assert!(said[0].contains(first), "the words it held did not go first: {said:?}");
+}
+
+// traces: D5 keep "What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder"
+#[tokio::test]
+async fn mail_a_stopped_session_held_reaches_it_once_after_a_restart() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = stopped_holding_mail(&bed).await;
+
+    let _second = bed.restart(first).await;
+    the_person_says_carry_on(&bed, id).await;
+
+    said_first_then(&bed, "the plan is ready");
+}
+
+// traces: D5 keep "What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder"
+#[tokio::test]
+async fn mail_a_stopped_session_held_reaches_it_once_after_a_handover() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = stopped_holding_mail(&bed).await;
+
+    let _second = bed.hand_over(first).await;
+    the_person_says_carry_on(&bed, id).await;
+
+    said_first_then(&bed, "the plan is ready");
 }
