@@ -441,6 +441,10 @@ struct ReleaseInput {
 }
 
 impl Tool for PoolTool {
+    fn only_reads(&self) -> bool {
+        matches!(self.0, Which::Status)
+    }
+
     fn id(&self) -> ToolId {
         ToolId::from_static(match self.0 {
             Which::Status => "pool.status",

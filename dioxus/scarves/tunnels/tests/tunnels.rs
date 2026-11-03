@@ -111,3 +111,14 @@ fn a_tunnel_that_will_not_close_fails_the_run_naming_it_and_the_rest_still_close
     assert!(refusal.why.contains(":3000") && refusal.why.contains("permission denied"), "{}", refusal.why);
     assert_eq!(mac.stopped(), ["3000", "4000"]);
 }
+
+#[test]
+fn with_no_remote_host_set_a_tick_settles_and_runs_nothing() {
+    let garden = Garden::new(vec![tool_tunnels::toolset()], vec![scarf_tunnels::scarf()]);
+    let cx = garden.wear(&id("tunnels")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+
+    let ran = block_on(garden.emit(&cx, Event::Tick { at: tend_sdk::At::constant(1_767_603_600, 0) }));
+
+    assert!(ran.iter().all(|(_, outcome)| matches!(outcome, Outcome::Settled)), "{ran:?}");
+    assert!(garden.world().processes.ran().is_empty());
+}

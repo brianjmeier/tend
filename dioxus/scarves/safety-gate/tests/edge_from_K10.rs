@@ -248,3 +248,66 @@ fn a_check_from_a_hand_that_is_no_session_is_decided_or_failed_never_left_waitin
         assert!(reached || failed(&outcomes) || verdict_of(&garden, "check-1").is_some(), "{who:?}'s check-1 waits with nobody to settle it: {outcomes:?}");
     }
 }
+
+fn tendy_call(check: &str, tool: &str, input: Value) -> GatedCall {
+    gated(check, Hand::Tendy(parse("t-upkeep")), "upkeep", Gated::Tool { tool: parse(tool), input })
+}
+
+/// A garden whose shared rules deny one tool outright, and say nothing of the rest.
+fn denying(tool: &str) -> Garden {
+    let garden = garden(true);
+    let rules = json!({ "tend": { "tend": { "deny": [format!("{tool}*")] } } }).to_string();
+    garden.world().files.write_atomic(Path::new(RULES), rules.into()).now_or_never().unwrap().unwrap();
+    garden
+}
+
+// traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"
+#[test]
+fn a_code_tendys_call_the_rules_leave_to_judgment_is_decided_in_code_with_no_reviewer_or_mail() {
+    let garden = denying("pool.reclaim");
+
+    let outcomes = emit(&garden, tendy_call("check-1", "overseer.machines", json!({})));
+
+    assert!(!failed(&outcomes), "{outcomes:?}");
+    assert!(matches!(verdict_of(&garden, "check-1"), Some(Verdict::Allow { words: None, .. })), "{:?}", garden.record().verdicts);
+    assert!(garden.record().starts.is_empty(), "a code Tendy's call started a reviewer: {:?}", garden.record().starts);
+    assert!(garden.record().mails.is_empty(), "a code Tendy's call was mailed: {:?}", garden.record().mails);
+}
+
+// traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"
+#[test]
+fn a_code_tendys_call_the_shared_rules_deny_stays_refused() {
+    let garden = denying("pool.reclaim");
+
+    let outcomes = emit(&garden, tendy_call("check-1", "pool.reclaim", json!({})));
+
+    assert!(!failed(&outcomes), "{outcomes:?}");
+    assert!(matches!(verdict_of(&garden, "check-1"), Some(Verdict::Refuse { .. })), "{:?}", garden.record().verdicts);
+}
+
+// traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"
+#[test]
+fn a_code_tendy_answers_no_check_and_requests_no_review() {
+    let garden = denying("pool.reclaim");
+
+    let verdict = emit(&garden, tendy_call("check-1", "safety.verdict", json!({ "check": "check-9", "allow": true, "reason": "fits" })));
+    let request = emit(&garden, tendy_call("check-2", "pr.request_review", json!({ "pr": 7, "reviewers": ["someone"] })));
+
+    assert!(!failed(&verdict), "{verdict:?}");
+    assert!(matches!(verdict_of(&garden, "check-1"), Some(Verdict::Refuse { .. })), "{:?}", garden.record().verdicts);
+    assert!(failed(&request), "a code Tendy's review request was decided without Brian's words: {request:?}");
+    assert_eq!(verdict_of(&garden, "check-2"), None);
+}
+
+// traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"
+#[test]
+fn a_call_in_any_other_hand_with_no_session_still_finds_no_reviewer_and_fails_closed() {
+    for who in [Hand::Tend, Hand::Person] {
+        let garden = denying("pool.reclaim");
+
+        let outcomes = emit(&garden, gated("check-1", who.clone(), "builder", Gated::Tool { tool: parse("overseer.machines"), input: json!({}) }));
+
+        assert!(failed(&outcomes), "{who:?}: {outcomes:?}");
+        assert_eq!(verdict_of(&garden, "check-1"), None, "{who:?}");
+    }
+}

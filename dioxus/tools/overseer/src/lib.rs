@@ -262,6 +262,10 @@ enum Which {
 struct OverseerTool(Which);
 
 impl Tool for OverseerTool {
+    fn only_reads(&self) -> bool {
+        matches!(self.0, Which::Machines)
+    }
+
     fn id(&self) -> ToolId {
         ToolId::from_static(match self.0 {
             Which::Stalls => "overseer.stalls",

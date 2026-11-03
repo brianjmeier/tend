@@ -133,6 +133,10 @@ enum Which {
 struct TunnelTool(Which);
 
 impl Tool for TunnelTool {
+    fn only_reads(&self) -> bool {
+        matches!(self.0, Which::List)
+    }
+
     fn id(&self) -> ToolId {
         ToolId::from_static(match self.0 {
             Which::Open => "tunnel",

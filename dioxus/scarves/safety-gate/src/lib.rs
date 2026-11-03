@@ -5,7 +5,9 @@
 //! own reviewer by mail, with what that session and each one above it was told, and the rule returns
 //! at once: the reviewer settles the check through `safety.verdict` (T12) while the gate waits. Each
 //! working session has one reviewer, started when it starts working and ended when it ends; when none
-//! can be started, the session hears it once.
+//! can be started, the session hears it once. A code Tendy is Tend running its rules, so no model
+//! judges its calls: what the shared rules do not deny it is allowed in code, and it requests no
+//! reviewers, since only Brian's words in a session do that.
 
 use std::sync::Arc;
 
@@ -27,6 +29,7 @@ const SLACK_SCHEDULES: [&str; 3] = ["slack_schedule_message", "schedule_message"
 const OVERRIDE_HINT: &str = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
 const BRIAN_CHOOSES: &str = "Brian chooses reviewers: ask him to name them, and request them with pr.request_review once he has.";
 const OUTAGE: &str = "outage";
+const CODE_TENDY: &str = "A code Tendy is Tend running its rules: the shared rules do not deny this call, and no model is asked.";
 /// Programs that run text they are handed, so the line that names them is not read plainly.
 const RUNS_TEXT: [&str; 14] = ["eval", "exec", "source", ".", "bash", "sh", "zsh", "dash", "ksh", "fish", "env", "command", "xargs", "sudo"];
 /// Programs that run the words after them: their bare flags, flags that take a value, and the
@@ -316,6 +319,7 @@ async fn judged(cx: &Cx, call: &GatedCall) -> Result<Judged, Refusal> {
         },
         _ if line == Line::Unread => Judged::Review { claim: Some(Claim::Unread) },
         (Tier::Allow, _) => Judged::Settle(Settle::Allow { reason: classified.reason, words: None }),
+        (Tier::Check, _) if matches!(call.caller.who, tend_sdk::Hand::Tendy(_)) => Judged::Settle(Settle::Allow { reason: CODE_TENDY.to_owned(), words: None }),
         (Tier::Check, _) => Judged::Review { claim: None },
     })
 }
@@ -448,7 +452,7 @@ fn hold(cx: &Cx, call: &GatedCall, reviewer: &SessionId, session: &SessionId, cl
 /// Mails the check to the session's reviewer, starting one when it has none or its last has gone.
 async fn review(cx: &Cx, call: &GatedCall, claim: Option<Claim>) -> Result<(), Refusal> {
     let tend_sdk::Hand::Session(session) = &call.caller.who else {
-        return Err(refusal(RefusalKind::Unreachable, "only a session's calls have a reviewer; this one is left unjudged"));
+        return Err(refusal(RefusalKind::Unreachable, "only a session's calls have a reviewer, so this one is refused"));
     };
     let body = check_text(cx, call, session, claim.as_ref()).await;
     if let Some(reviewer) = reviewer_of(cx, session) {

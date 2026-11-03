@@ -13,10 +13,12 @@ const CLOSE: ToolId = ToolId::from_static("closeTunnel");
 const LIST: ToolId = ToolId::from_static("tunnels.list");
 
 /// Closes every tunnel whose opener the roster no longer holds; the ports it could not close, why.
+/// With no remote host set no agent can have opened one, so there is nothing to close.
 async fn close_ended(cx: &Cx) -> Result<(), Refusal> {
     let up = match cx.call(&LIST, json!({})).await {
         Answer::Done(done) => done.fields().get("tunnels").and_then(Value::as_array).cloned().unwrap_or_default(),
         Answer::Queued(waits) => return Err(Refusal { kind: RefusalKind::Unreachable, why: format!("the tunnels could not be listed: {}", waits.waits_for) }),
+        Answer::Refused(Refusal { kind: RefusalKind::Invalid, .. }) => return Ok(()),
         Answer::Refused(refused) => return Err(refused),
     };
     let roster = cx.roster();
