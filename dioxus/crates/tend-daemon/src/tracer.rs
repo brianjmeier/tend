@@ -112,7 +112,7 @@ pub fn parts(
         helper,
         // The one garden is Home, so a hand-off to one of Home's standing roles resolves there.
         garden: tend_gardens::HOME,
-        roles: BTreeMap::from([(tend_tendies::KEEPER, scarf_upkeep::keeper().id)]),
+        roles: BTreeMap::new(),
         repo,
         terminal,
         toolsets,

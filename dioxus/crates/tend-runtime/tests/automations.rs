@@ -173,12 +173,12 @@ fn an_agents_own_mail_flows_while_automations_are_off_and_a_tendys_is_held() {
 fn a_hand_off_tend_makes_outside_a_run_is_held_and_acts_as_asked_once_automations_are_on() {
     let bed = watcher();
     let turn = switch(&bed, false);
-    let keeper = Caller { who: Hand::Tend, scarf: id("watcher"), garden: id("garden") };
+    let holder = Caller { who: Hand::Tend, scarf: id("watcher"), garden: id("garden") };
     let work = || Work { title: "watcher-1 is failing".to_owned(), brief: Brief::new("Find why."), report: None };
 
-    let cx = bed.runtime.wear(&keeper).unwrap();
-    let first = run(cx.hand_off(id("garden"), id("keeper"), work()));
-    let second = run(cx.hand_off(id("garden"), id("keeper"), work()));
+    let cx = bed.runtime.wear(&holder).unwrap();
+    let first = run(cx.hand_off(id("garden"), id("holder"), work()));
+    let second = run(cx.hand_off(id("garden"), id("holder"), work()));
     assert!(matches!(first, Answer::Queued(ref waits) if waits.on == Waits::Automations), "{first:?}");
     assert!(matches!(second, Answer::Queued(_)));
     assert!(kinds(&bed).is_empty());

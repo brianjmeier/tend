@@ -39,21 +39,21 @@ fn judges(settle: Settle) -> Arc<dyn Rule> {
     })
 }
 
-/// A runtime whose `gatekeeper`, named to answer judge events, wears `rules`.
+/// A runtime whose `gateholder`, named to answer judge events, wears `rules`.
 fn checker_over(rules: Vec<Arc<dyn Rule>>) -> Runtime {
-    let scarves = vec![scarf("worker", &[], vec![]), scarf("gatekeeper", &[], rules)];
-    bed_of(vec![fixture::toolset(vec![])], scarves, Some(id("gatekeeper")), FakeJudge::answering(allow())).runtime
+    let scarves = vec![scarf("worker", &[], vec![]), scarf("gateholder", &[], rules)];
+    bed_of(vec![fixture::toolset(vec![])], scarves, Some(id("gateholder")), FakeJudge::answering(allow())).runtime
 }
 
 // traces: D3 keep "is refused when it is built, never resolved by iteration order"
 #[test]
 fn a_table_whose_judge_rules_are_not_exactly_the_named_scarfs_is_refused_when_built() {
-    let judging = || vec![scarf("auditor", &[], vec![judges(reads())]), scarf("gatekeeper", &[], vec![judges(reads())])];
-    let only_auditor = || vec![scarf("auditor", &[], vec![judges(reads())]), scarf("gatekeeper", &[], vec![])];
+    let judging = || vec![scarf("auditor", &[], vec![judges(reads())]), scarf("gateholder", &[], vec![judges(reads())])];
+    let only_auditor = || vec![scarf("auditor", &[], vec![judges(reads())]), scarf("gateholder", &[], vec![])];
 
-    let two = RuleTable::new(judging(), Some(id("gatekeeper")));
+    let two = RuleTable::new(judging(), Some(id("gateholder")));
     let unnamed = RuleTable::new(only_auditor(), None);
-    let misnamed = RuleTable::new(only_auditor(), Some(id("gatekeeper")));
+    let misnamed = RuleTable::new(only_auditor(), Some(id("gateholder")));
 
     for built in [two, unnamed, misnamed] {
         let Err(refusal) = built else { panic!("the table was built") };
@@ -80,7 +80,7 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_revi
         ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned(), on: tend_sdk::Waits::Authored })).boxed()
     });
     let runtime = checker_over(vec![parks]);
-    let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
+    let reviewer = runtime.cx(caller("s-9", "gateholder"));
 
     let later = async {
         yield_now().await;
@@ -100,7 +100,7 @@ async fn run_verdict(cx: &tend_sdk::Cx, check: &str, settle: Settle) -> Answer {
 fn a_verdict_on_a_settled_check_is_gone_and_on_no_check_unknown() {
     let runtime = checker_over(vec![judges(reads())]);
     run(runtime.checker().check(gated("check-1")));
-    let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
+    let reviewer = runtime.cx(caller("s-9", "gateholder"));
 
     let again = run(run_verdict(&reviewer, "check-1", reads()));
     let never = run(run_verdict(&reviewer, "check-2", reads()));
@@ -118,7 +118,7 @@ fn a_check_the_gate_gave_up_on_answers_a_late_verdict_gone_and_an_unknown_one_na
     let checker = runtime.checker();
     let mut check = checker.check(gated("check-1"));
     assert!((&mut check).now_or_never().is_none());
-    let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
+    let reviewer = runtime.cx(caller("s-9", "gateholder"));
     assert_eq!(kind(&run(run_verdict(&reviewer, "check-2", reads()))), &RefusalKind::Unknown { closest: vec![] });
 
     drop(check);

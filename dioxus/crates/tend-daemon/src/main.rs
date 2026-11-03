@@ -92,10 +92,6 @@ fn run(args: &Args) -> Result<(), String> {
     let lanes = world.clone();
     let mut parts = parts(&world, &install, Box::new(move || far_ends(lanes, &at, credential)))?;
     parts.reach = reach(&world, &install);
-    if args.link_credential_on_stdin {
-        // Started by another machine: Home's keeper is the one keeper, and Home reads this one's outages.
-        parts.roles.clear();
-    }
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");

@@ -273,14 +273,14 @@ pub fn Composer(session: SessionId) -> Element {
         }
     };
 
-    let keeper = use_coroutine({
+    let saver = use_coroutine({
         let (ports, session) = (ports.clone(), session.clone());
         move |drafts: UnboundedReceiver<String>| {
             let (ports, session) = (ports.clone(), session.clone());
             async move { keep_drafts(&ports.drafts, &DraftOf::Session(session), drafts, &mut changer()).await }
         }
     });
-    let keep = move |words: String| keeper.send(words);
+    let keep = move |words: String| saver.send(words);
     use_future({
         let (ports, session) = (ports.clone(), session.clone());
         move || {
@@ -356,14 +356,14 @@ pub fn NewAgent() -> Element {
             })
         }
     };
-    let keeper = use_coroutine({
+    let saver = use_coroutine({
         let ports = ports.clone();
         move |drafts: UnboundedReceiver<String>| {
             let ports = ports.clone();
             async move { keep_drafts(&ports.drafts, &DraftOf::NewAgent, drafts, &mut changer()).await }
         }
     });
-    let keep = move |words: String| keeper.send(words);
+    let keep = move |words: String| saver.send(words);
     use_future(move || {
         let ports = ports.clone();
         async move { restore(&ports.drafts, &DraftOf::NewAgent, &mut changer()).await }

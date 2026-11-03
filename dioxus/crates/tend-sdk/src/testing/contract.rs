@@ -82,29 +82,29 @@ pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
         }
         .boxed()
     });
-    let scarves = vec![fixture::scarf("keeper", &["count"], vec![note]), fixture::scarf("visitor", &["count", "count.peek", "other.peek"], Vec::new())];
+    let scarves = vec![fixture::scarf("holder", &["count"], vec![note]), fixture::scarf("visitor", &["count", "count.peek", "other.peek"], Vec::new())];
     let garden = make(vec![fixture::toolset(vec![count, peek("count.peek")]), fixture::toolset(vec![peek("other.peek")])], scarves);
-    let (keeper, visitor) = (wear(&garden, "keeper"), wear(&garden, "visitor"));
+    let (holder, visitor) = (wear(&garden, "holder"), wear(&garden, "visitor"));
 
-    let tally = || keeper.store().update("tally", &mut |slot| *slot = Some(json!(slot.as_ref().and_then(Value::as_u64).unwrap_or(0) + 1)));
+    let tally = || holder.store().update("tally", &mut |slot| *slot = Some(json!(slot.as_ref().and_then(Value::as_u64).unwrap_or(0) + 1)));
     thread::scope(|threads| {
         threads.spawn(tally);
         threads.spawn(tally);
     });
-    assert_eq!(keeper.store().get("tally"), Some(json!(2)), "two updates of one key at the same time did not both land");
-    let cleared = keeper.store().update("tally", &mut |slot| *slot = None);
-    assert_eq!((cleared, keeper.store().get("tally")), (Ok(()), None), "an update that left nothing kept its key");
-    let counted = [keeper.call(&id("count"), json!({})).await, visitor.call(&id("count"), json!({})).await];
+    assert_eq!(holder.store().get("tally"), Some(json!(2)), "two updates of one key at the same time did not both land");
+    let cleared = holder.store().update("tally", &mut |slot| *slot = None);
+    assert_eq!((cleared, holder.store().get("tally")), (Ok(()), None), "an update that left nothing kept its key");
+    let counted = [holder.call(&id("count"), json!({})).await, visitor.call(&id("count"), json!({})).await];
     assert_eq!(counted, [1, 2].map(|seen| Answer::Done(Done::new("count", seen))), "two scarves that pick one tool do not share its store");
     let peeked = visitor.call(&id("count.peek"), json!({})).await;
     assert_eq!(peeked, Answer::Done(Done::new("count", 2)), "two tools of one toolset do not share its store");
     let elsewhere = visitor.call(&id("other.peek"), json!({})).await;
     assert_eq!(elsewhere, Answer::Done(Done::new("count", json!(null))), "a tool read another toolset's store");
-    let ran = garden.emit(&keeper, Event::Started).await;
+    let ran = garden.emit(&holder, Event::Started).await;
     assert_eq!(ran, vec![(id("note"), Outcome::Settled)], "a rule could not write its scarf's store or call a tool its scarf picks during its run");
     let tallied = visitor.call(&id("count.peek"), json!({})).await;
     assert_eq!(tallied, Answer::Done(Done::new("count", 3)), "a rule's call did not reach the store its toolset shares with every scarf that picks one");
-    assert_eq!(wear(&garden, "keeper").store().get("plan"), Some(json!({ "step": 2 })), "a rule's write did not reach its scarf's next session");
+    assert_eq!(wear(&garden, "holder").store().get("plan"), Some(json!({ "step": 2 })), "a rule's write did not reach its scarf's next session");
     assert!(visitor.store().keys().is_empty(), "a scarf read another scarf's store");
     let left = lock(&kept).take().unwrap_or_else(|| panic!("the rule never ran"));
     let late = [left.store().put("plan", json!({ "step": 3 })), left.store().update("plan", &mut |slot| *slot = None)];

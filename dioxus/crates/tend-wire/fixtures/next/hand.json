@@ -1,7 +1,7 @@
 [
   "person",
   { "session": "quiet-heron" },
-  { "tendy": "pool-keeper" },
+  { "tendy": "pool-watcher" },
   "tend",
   { "machine": "devbox" }
 ]

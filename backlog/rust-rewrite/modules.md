@@ -1471,7 +1471,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: A settled verdict's `by` is the settling caller's hand, never a value the verdict carries.
 - Must keep: The scarf that answers judge events is named by R2; a table whose scarves waking on `Judge` are not exactly the one R2 names is refused when it is built, never resolved by iteration order.
 - Must keep: A push names only the branch its caller's worktree holds, as the repository port lists it (`Repo::worktrees`, from Tend's own record as P6 keeps it, never what the worktree has checked out since); any other ref (`refs/tend/*`, another session's branch, a tag) is refused `Denied`, naming the branch it may push, and never reaches the port. This is the one place a push's ref is judged: no tool (T13 among them) checks it.
-- Must keep: While Home's `automations.run` is off, a context that acts on Tend's own (a rule run woken by a tick, a session's change, a monitor, `Started`, or a Tendy's press, answer or mail; a code Tendy or Tend outside a run, as D24's keeper hand-off) starts, hands off, mails and pushes nothing, and its writes out through HTTP (any method but GET, and a GraphQL mutation) are held: each answers `Queued` on `Waits::Automations`, "Automations are off", and is kept, never dropped. Reads and draws still run, so the boards show what would happen. Before R2 hands over Home's choice, automations are off (Brian, 2026-11-02, the TS rail's `off · on`: the TS daemon reviews and fixes the same PRs).
+- Must keep: While Home's `automations.run` is off, a context that acts on Tend's own (a rule run woken by a tick, a session's change, a monitor, `Started`, or a Tendy's press, answer or mail; a code Tendy or Tend outside a run) starts, hands off, mails and pushes nothing, and its writes out through HTTP (any method but GET, and a GraphQL mutation) are held: each answers `Queued` on `Waits::Automations`, "Automations are off", and is kept, never dropped. Reads and draws still run, so the boards show what would happen. Before R2 hands over Home's choice, automations are off (Brian, 2026-11-02, the TS rail's `off · on`: the TS daemon reviews and fixes the same PRs).
 - Must keep: A press, an answer or mail from the person or an agent acts for the person, as do an agent's own call over MCP and the judging of a call that is theirs: it starts, mails and writes out whatever the switch says.
 - Must keep: Once R2 writes the switch on, turning automations on lets the held work go: each rule that held work runs again once on the event that woke it (every held tick of one Tendy is one rerun), and each verb held outside a run acts as it was asked; nothing goes twice.
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
@@ -1780,7 +1780,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Ports: `lib/delegate-requests.ts:10`, `stations/workers/station.ts:829` (one-off Workers) · rows fix-errands, drop-new-station, dec-handoff, drop-requests-panel
 - Must keep: A start from a new-agent draft is finished once its first message is delivered; the answer carries the session whose board opens (bac3089d0, UPK-216).
 - Test: A hand-off whose resolved holder is gone (not archived) drops that holder from every binding naming it and resolves again, starting a new holder under the same role; an archived holder is revived; the answer says which (64ba05134).
-- Must keep: Home holds the standing roles R2 names at open, each in its scarf, its holder kept across a restart while its scarf stays the same; a role R2 no longer names is dropped. R2 names Home's `keeper` (S19's `keeper()`) on the person's own machine and none on a machine another one starts.
+- Must keep: Home holds the standing roles R2 names at open, each in its scarf, its holder kept across a restart while its scarf stays the same; a role R2 no longer names is dropped.
 - Must keep: A session and a code Tendy start in the garden the person names, one that picks their scarf, and go when it ends; the board groups sessions by garden.
 - Must keep: Only the person starts a garden: `gardens.create` and `gardens.end` answer the person's app alone, no session's credential reaches them, and a Tendy may only suggest one.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
@@ -1830,8 +1830,7 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 - Adapters and fakes: Fixture scarves; manual clock.
 - Ports: `D/stations/station-health-watch.ts:98`, `renderer/shell/station-history-menu.tsx:29` · rows rebuild-hosting (health), dec-history
 - Must keep: A code Tendy runs in the garden the person starts it in, one per scarf in a garden, with that garden's store and hand; ending the garden ends it for good.
-- Must keep: A Tendy entering an outage hands its failure to Home's keeper role once per outage, the failure beside the brief as the work's report (d585ef92e).
-- Must keep: A Tendy outage on any machine reaches Home's keeper, once per outage: Home reads each linked machine's `tendies.list` and hands each new outage to its own `keeper` role, as it hands this machine's; a machine another one starts binds no keeper of its own.
+- Must keep: A Tendy's outage shows in its listing and core hands it on to nobody: a scarf that wants it reads `tendies.list` or `overseer.machines` and hands it on by its own rules.
 - Must not migrate: Restart forever with backoff
 
 #### D26 `mail` · core · M · wave 2
@@ -2476,11 +2475,13 @@ pub fn scarf() -> Scarf;   // agent scarf; picks verdicts, messages
 
 #### S19 `upkeep` · scarf · M · wave 1
 
-Upkeep as an ordinary garden's scarves: the keeper (an agent's, holding Home's `keeper` role), the report watcher that files only live errors, landed fixes known installed. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
+Upkeep as an ordinary garden's scarves: the keeper (an agent's, holding its garden's `keeper` role), the report watcher that files only live errors, landed fixes known installed. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
 
 ```rust
 pub fn scarf() -> Scarf;
-pub fn keeper() -> Scarf;   // the agent holding Home's `keeper` role
+pub fn keeper() -> Scarf;   // the agent holding its garden's `keeper` role
+pub fn scarves() -> [Scarf; 2];   // both, for a catalog
+pub const ROLE: RoleName;   // the role its garden binds
 ```
 
 - `scarves/upkeep` · depends on C5
@@ -2488,7 +2489,7 @@ pub fn keeper() -> Scarf;   // the agent holding Home's `keeper` role
 - Adapters and fakes: Fake garden; fixture reports.
 - Ports: `stations/upkeep/station.ts:652` · rows dec-upkeep
 - Must keep: `upkeep.outages` reads every machine through `overseer.machines`, the tool its scarf picks, and hands each new outage of a code Tendy to its own garden's `keeper` role, once per outage; a machine that does not answer waits for the next tick.
-- Test: The keeper is an agent's scarf (`keeper()`), the one Home's `keeper` role is held in: it mails and asks through Tend's messages tools.
+- Test: The keeper is an agent's scarf (`keeper()`), the one its garden's `keeper` role is held in: it mails and asks through Tend's messages tools.
 - Must not migrate: KI-D: a health run past the grace
 
 #### S20 `home` · scarf · S · wave 2

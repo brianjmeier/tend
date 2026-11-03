@@ -136,7 +136,6 @@ async fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -
         book,
         roster: roster.watch(),
         machine: mac(),
-        home: home(),
         every: Duration::from_secs(60),
     });
     Bed { fake, admit, runtime, tendies }
@@ -232,12 +231,12 @@ fn a_tendys_tool_call_admission_refuses_never_reaches_its_tool() {
 #[test]
 fn a_tendy_answers_its_start_once_its_rules_heard_started_as_its_own_hand() {
     run(async {
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
 
-        let t = bed.start("keeper").await;
+        let t = bed.start("holder").await;
 
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(1)));
-        assert_eq!(bed.kept("keeper", "hands"), Some(json!([format!("{:?}", Hand::Tendy(t))])));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(1)));
+        assert_eq!(bed.kept("holder", "hands"), Some(json!([format!("{:?}", Hand::Tendy(t))])));
     });
 }
 
@@ -245,16 +244,16 @@ fn a_tendy_answers_its_start_once_its_rules_heard_started_as_its_own_hand() {
 fn a_rule_that_panics_restarts_its_tendy_once_as_the_same_hand_over_the_same_store_and_a_second_stops_it() {
     run(async {
         let crashes = on_press(|_| async { wheel_comes_off() }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), crashes])], FakeJudge::answering(allow())).await;
-        let t = bed.start("keeper").await;
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts(), crashes])], FakeJudge::answering(allow())).await;
+        let t = bed.start("holder").await;
 
         let first = bed.tendies.press(&t, &button("go")).await;
 
         assert_eq!(refusal(&first).kind, RefusalKind::Unreachable);
         assert!(refusal(&first).why.contains("the wheel came off"), "{first:?}");
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(2)));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(2)));
         let hand = format!("{:?}", Hand::Tendy(t.clone()));
-        assert_eq!(bed.kept("keeper", "hands"), Some(json!([hand, hand])));
+        assert_eq!(bed.kept("holder", "hands"), Some(json!([hand, hand])));
         assert!(!matches!(bed.tendies.state(&t), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&t));
         assert_eq!(bed.faults(&t), 1);
 
@@ -262,7 +261,7 @@ fn a_rule_that_panics_restarts_its_tendy_once_as_the_same_hand_over_the_same_sto
 
         assert_eq!(refusal(&second).kind, RefusalKind::Unreachable);
         assert!(matches!(bed.tendies.state(&t), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&t));
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(2)));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(2)));
         assert_eq!(bed.faults(&t), 2);
         assert_eq!(refusal(&bed.tendies.press(&t, &button("go")).await).kind, RefusalKind::Gone);
     });
@@ -273,8 +272,8 @@ fn a_rule_that_hands_on_a_real_tools_panic_fails_and_never_restarts_its_tendy() 
     run(async {
         let tool = fixture::tool("probe.boom", |_, _| async { tool_wheel_comes_off() }.boxed());
         let hands_on = on_press(|cx| async move { Outcome::from(cx.call(&"probe.boom".parse().unwrap(), json!({})).await) }.boxed());
-        let bed = bed(vec![tool], vec![code_scarf("keeper", &["probe.boom"], vec![counts_starts(), hands_on])], FakeJudge::answering(allow())).await;
-        let t = bed.start("keeper").await;
+        let bed = bed(vec![tool], vec![code_scarf("holder", &["probe.boom"], vec![counts_starts(), hands_on])], FakeJudge::answering(allow())).await;
+        let t = bed.start("holder").await;
 
         for _ in 0..3 {
             let pressed = bed.tendies.press(&t, &button("go")).await;
@@ -283,7 +282,7 @@ fn a_rule_that_hands_on_a_real_tools_panic_fails_and_never_restarts_its_tendy() 
         }
 
         assert!(matches!(bed.tendies.state(&t), Some(TendyState::Outage { failed: 3, .. })), "{:?}", bed.tendies.state(&t));
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(1)));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(1)));
         assert_eq!(bed.faults(&t), 0);
     });
 }
@@ -292,8 +291,8 @@ fn a_rule_that_hands_on_a_real_tools_panic_fails_and_never_restarts_its_tendy() 
 fn a_run_d3_cancels_at_its_deadline_is_a_failure_never_a_restart() {
     run(async {
         let waits = on_press(|_| async { pending::<Outcome>().await }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow())).await;
-        let t = bed.start("keeper").await;
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow())).await;
+        let t = bed.start("holder").await;
 
         for _ in 0..2 {
             let go = button("go");
@@ -306,7 +305,7 @@ fn a_run_d3_cancels_at_its_deadline_is_a_failure_never_a_restart() {
         }
 
         assert!(matches!(bed.tendies.state(&t), Some(TendyState::Outage { failed: 2, .. })), "{:?}", bed.tendies.state(&t));
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(1)));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(1)));
         assert_eq!(bed.faults(&t), 0);
     });
 }
@@ -315,8 +314,8 @@ fn a_run_d3_cancels_at_its_deadline_is_a_failure_never_a_restart() {
 fn a_shutdown_that_lets_go_of_a_tendys_run_neither_restarts_nor_faults_it() {
     run(async {
         let waits = on_press(|_| async { pending::<Outcome>().await }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow())).await;
-        let t = bed.start("keeper").await;
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts(), waits])], FakeJudge::answering(allow())).await;
+        let t = bed.start("holder").await;
 
         let go = button("go");
         let (pressed, ()) = futures::join!(bed.tendies.press(&t, &go), async {
@@ -325,7 +324,7 @@ fn a_shutdown_that_lets_go_of_a_tendys_run_neither_restarts_nor_faults_it() {
         });
 
         assert_eq!(refusal(&pressed).kind, RefusalKind::Gone);
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(1)));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(1)));
         assert_eq!(bed.faults(&t), 0);
         assert!(!matches!(bed.tendies.state(&t), Some(TendyState::Stopped { .. } | TendyState::Restarting { .. })), "{:?}", bed.tendies.state(&t));
     });
@@ -336,13 +335,13 @@ fn a_tendy_stopped_by_its_crashes_leaves_another_tendys_rules_running() {
     run(async {
         let crashes = on_press(|_| async { wheel_comes_off() }.boxed());
         let settles = on_press(|_| async { Outcome::Settled }.boxed());
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![crashes]), code_scarf("other", &[], vec![settles])], FakeJudge::answering(allow())).await;
-        let (keeper, other) = (bed.start("keeper").await, bed.start("other").await);
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![crashes]), code_scarf("other", &[], vec![settles])], FakeJudge::answering(allow())).await;
+        let (holder, other) = (bed.start("holder").await, bed.start("other").await);
 
-        bed.tendies.press(&keeper, &button("go")).await;
-        bed.tendies.press(&keeper, &button("go")).await;
+        bed.tendies.press(&holder, &button("go")).await;
+        bed.tendies.press(&holder, &button("go")).await;
 
-        assert!(matches!(bed.tendies.state(&keeper), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&keeper));
+        assert!(matches!(bed.tendies.state(&holder), Some(TendyState::Stopped { .. })), "{:?}", bed.tendies.state(&holder));
         assert!(matches!(bed.tendies.press(&other, &button("go")).await, Answer::Done(_)));
         assert!(matches!(bed.tendies.state(&other), Some(TendyState::Working { .. })), "{:?}", bed.tendies.state(&other));
     });
@@ -380,27 +379,27 @@ fn start_refuses_an_agent_scarf_the_registry_holds() {
 #[test]
 fn start_refuses_a_scarf_the_registry_lacks_as_unknown_and_starts_nothing() {
     run(async {
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
 
         let started = bed.tendies.start(&scarf_id("keepr"), &tend_sdk::GardenId::from_static("home"), &mac()).await;
 
         assert!(matches!(started, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "{started:?}");
-        assert_eq!(bed.kept("keeper", "starts"), None);
+        assert_eq!(bed.kept("holder", "starts"), None);
     });
 }
 
 #[test]
 fn a_second_start_of_a_scarf_whose_tendy_runs_starts_no_second_tendy_over_its_scarfs_one_store() {
     run(async {
-        let bed = bed(Vec::new(), vec![code_scarf("keeper", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
-        let first = bed.start("keeper").await;
+        let bed = bed(Vec::new(), vec![code_scarf("holder", &[], vec![counts_starts()])], FakeJudge::answering(allow())).await;
+        let first = bed.start("holder").await;
 
-        let again = bed.tendies.start(&scarf_id("keeper"), &tend_sdk::GardenId::from_static("home"), &mac()).await;
+        let again = bed.tendies.start(&scarf_id("holder"), &tend_sdk::GardenId::from_static("home"), &mac()).await;
 
         match again {
-            Ok(t) => assert_eq!(t, first, "a second Tendy wears keeper"),
+            Ok(t) => assert_eq!(t, first, "a second Tendy wears holder"),
             Err(refusal) => assert_eq!(refusal.kind, RefusalKind::Invalid, "{refusal:?}"),
         }
-        assert_eq!(bed.kept("keeper", "starts"), Some(json!(1)));
+        assert_eq!(bed.kept("holder", "starts"), Some(json!(1)));
     });
 }

@@ -21,7 +21,8 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::r#gen::{sessions as wire, stations};
 use tend_wire::next::{
-    Hand, MachineFault, MachineReason, MachinesLinks, ScarfId, SessionId, SessionOf, SessionsSpawnOn, SessionsState, SpawnOn, TendiesStart, TendyStart,
+    GardenId, GardensCreate, Hand, MachineFault, MachineReason, MachinesLinks, NewGarden, ScarfId, SessionId, SessionOf, SessionsSpawnOn, SessionsState,
+    SettingChoice, SettingId, SettingsWrite, SpawnOn, TendiesStart, TendyStart,
 };
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 
@@ -458,37 +459,65 @@ async fn another_machine_reads_the_log_groups_here_named_for_this_machine() {
     assert_eq!(answer["hosts"][0]["machine"], "devbox", "{answer}");
 }
 
-// traces: D24 keep "A Tendy outage on any machine reaches Home's keeper"
+/// The garden an Upkeep Tendy runs in on Home, and its folder of reports, which holds none.
+async fn upkeep_garden(h: &Home) -> GardenId {
+    let holder = scarf_upkeep::scarves().into_iter().find(|scarf| !scarf.code_only).unwrap().id;
+    let new = NewGarden {
+        name: "Upkeep".to_owned(),
+        goal: "Tend keeps working".to_owned(),
+        end_condition: None,
+        scarves: scarf_upkeep::scarves().into_iter().map(|scarf| scarf.id).collect(),
+        roles: BTreeMap::from([(scarf_upkeep::ROLE, holder)]),
+    };
+    h.person.call::<GardensCreate>(&new).await.unwrap();
+    let garden = GardenId::from_static("upkeep");
+    let root = SettingChoice { garden: garden.clone(), id: SettingId::from_static("upkeep.root"), path: Vec::new(), value: json!("/upkeep-reports") };
+    h.person.call::<SettingsWrite>(&root).await.unwrap();
+    h.reached.fake.world.files.write_atomic(std::path::Path::new("/upkeep-reports/reports/none.txt"), "nothing".into()).await.unwrap();
+    garden
+}
+
+// traces: S19 keep "`upkeep.outages` reads every machine"
 #[tokio::test]
-async fn a_code_tendy_failing_on_the_devbox_is_handed_to_homes_keeper_who_holds_the_keeper_role() {
+async fn an_upkeep_garden_on_home_hands_a_tendy_failing_on_the_devbox_to_its_own_role_through_the_tool_its_scarf_picks() {
     let h = home().await;
     let on = StationsConfigureInput { name: "automations".to_owned(), values: BTreeMap::from([("run".to_owned(), json!("on"))]) };
     h.person.call::<stations::Configure>(&on).await.unwrap();
-    let start = json!({ "scarf": "upkeep", "garden": "home", "machine": "devbox" });
-    let started = h.reached.link.request(&Hand::Person, ask("tendies.start", start)).await.unwrap();
-    // No session runs anywhere before the outage, so the one that starts is the keeper.
-    let keepers = async || {
+    let garden = upkeep_garden(&h).await;
+    let here = TendyStart { scarf: ScarfId::from_static("upkeep"), garden: garden.clone(), machine: "home".to_owned() };
+    h.person.call::<TendiesStart>(&here).await.unwrap();
+    let in_garden = async || {
         let mut board = h.person.board().await.unwrap();
         let snapshot = board.next().await.unwrap().expect("Home's board ended");
-        snapshot.stations.iter().flat_map(|station| station.sessions.iter().map(|row| row.machine.clone())).collect::<Vec<_>>()
+        snapshot
+            .stations
+            .iter()
+            .filter(|station| station.id == garden.as_str())
+            .flat_map(|station| station.sessions.iter().map(|row| row.machine.clone()))
+            .collect::<Vec<_>>()
     };
-    let before = keepers().await;
-
-    // Upkeep with no folder set fails on its tick: an outage on the devbox. Home reads it within a minute.
-    for _ in 0..3 {
-        h.reached.fake.clock.advance(std::time::Duration::from_secs(61));
-        for _ in 0..2_000 {
-            tokio::task::yield_now().await;
+    let tick = async || {
+        for _ in 0..3 {
+            h.reached.fake.clock.advance(std::time::Duration::from_secs(61));
+            for _ in 0..2_000 {
+                tokio::task::yield_now().await;
+            }
         }
-    }
+    };
+    tick().await;
+    let before = in_garden().await;
+
+    // Upkeep on the devbox has no folder set, so it fails on its tick: an outage there and only there.
+    let start = json!({ "scarf": "upkeep", "garden": "home", "machine": "devbox" });
+    let started = h.reached.link.request(&Hand::Person, ask("tendies.start", start)).await.unwrap();
+    tick().await;
     let after = eventually(async || {
-        let keepers = keepers().await;
-        (!keepers.is_empty()).then_some(keepers)
+        let holders = in_garden().await;
+        (!holders.is_empty()).then_some(holders)
     })
     .await;
 
     assert!(started.get("done").is_some(), "the devbox did not start Upkeep: {started}");
-    assert!(before.is_empty(), "a keeper held the role before anything failed: {before:?}");
-    assert_eq!(after.len(), 1, "the devbox's outage was not handed to one keeper on Home: {after:?}");
-    assert_eq!(after[0], "home", "the keeper started on the devbox, not on Home");
+    assert!(before.is_empty(), "the role was held before anything failed: {before:?}");
+    assert_eq!(after, ["home"], "the devbox's outage did not reach the Upkeep garden's role on Home");
 }

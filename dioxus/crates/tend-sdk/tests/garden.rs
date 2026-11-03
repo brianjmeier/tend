@@ -71,15 +71,15 @@ async fn a_rule_run_lists_what_its_scarfs_sessions_keep_and_what_it_removes_is_g
         }
         .boxed()
     });
-    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], vec![tidy])]);
-    let keeper = garden.wear(&scarf("keeper")).unwrap();
-    keeper.store().put("plan", json!({ "step": 2 })).unwrap();
-    keeper.store().put("notes", json!(["refunds"])).unwrap();
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("holder", &[], vec![tidy])]);
+    let holder = garden.wear(&scarf("holder")).unwrap();
+    holder.store().put("plan", json!({ "step": 2 })).unwrap();
+    holder.store().put("notes", json!(["refunds"])).unwrap();
 
-    garden.emit(&keeper, Event::Started).await;
+    garden.emit(&holder, Event::Started).await;
 
-    assert_eq!(keeper.store().get("plan"), None);
-    assert_eq!(keeper.store().get("left"), Some(json!(["notes"])));
+    assert_eq!(holder.store().get("plan"), None);
+    assert_eq!(holder.store().get("left"), Some(json!(["notes"])));
 }
 
 #[test]
@@ -856,10 +856,10 @@ async fn an_event_runs_only_the_rules_that_wake_on_it_answering_each_in_the_orde
         fixture::rule("mail-only", &[EventKind::Mail], settle),
         fixture::rule("second", &[EventKind::Started], settle),
     ];
-    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], rules)]);
-    let keeper = garden.wear(&scarf("keeper")).unwrap();
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("holder", &[], rules)]);
+    let holder = garden.wear(&scarf("holder")).unwrap();
 
-    let ran = garden.emit(&keeper, Event::Started).await;
+    let ran = garden.emit(&holder, Event::Started).await;
 
     let names: Vec<&str> = ran.iter().map(|(rule, _)| rule.as_str()).collect();
     assert_eq!(names, ["first", "second"]);
@@ -879,11 +879,11 @@ async fn a_rule_counting_on_what_another_rule_does_on_the_same_event_sees_none_o
         };
         futures::future::ready(outcome).boxed()
     });
-    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], vec![write, read])]);
-    let keeper = garden.wear(&scarf("keeper")).unwrap();
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("holder", &[], vec![write, read])]);
+    let holder = garden.wear(&scarf("holder")).unwrap();
 
-    let first = garden.emit(&keeper, Event::Started).await;
-    let next = garden.emit(&keeper, Event::Started).await;
+    let first = garden.emit(&holder, Event::Started).await;
+    let next = garden.emit(&holder, Event::Started).await;
 
     assert!(matches!(first.as_slice(), [(_, Outcome::Settled), (_, Outcome::Failed(_))]), "the reader saw what the writer did on the same event: {first:?}");
     assert!(next.iter().all(|(_, outcome)| *outcome == Outcome::Settled), "the reader missed what the writer did on the event before: {next:?}");

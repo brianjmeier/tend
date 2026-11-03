@@ -197,7 +197,7 @@ fn reads_the_ledger(after: Duration) -> Arc<dyn Rule> {
 // traces: D3 keep "A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting"
 #[test]
 fn a_step_the_rule_names_itself_logs_one_line_past_thirty_seconds_and_keeps_waiting() {
-    let bed = bed(vec![], vec![scarf("keeper", &[], vec![reads_the_ledger(Duration::from_secs(40))])], FakeJudge::answering(allow()));
+    let bed = bed(vec![], vec![scarf("holder", &[], vec![reads_the_ledger(Duration::from_secs(40))])], FakeJudge::answering(allow()));
     let clock = bed.fake.clock.clone();
     let advance = async move {
         yield_now().await;
@@ -206,23 +206,23 @@ fn a_step_the_rule_names_itself_logs_one_line_past_thirty_seconds_and_keeps_wait
         clock.advance(Duration::from_secs(10));
     };
 
-    let ((ran, ()), logs) = logged(|| run(join(bed.runtime.emit(&caller("s-1", "keeper"), Event::Started), advance)));
+    let ((ran, ()), logs) = logged(|| run(join(bed.runtime.emit(&caller("s-1", "holder"), Event::Started), advance)));
 
     assert_eq!(ran, vec![(id("ledger"), Outcome::Settled)]);
-    assert_eq!(lines(&logs, "WARN", "rule ledger of keeper on Started: reading the ledger waited past 30 s").len(), 1, "{logs:?}");
+    assert_eq!(lines(&logs, "WARN", "rule ledger of holder on Started: reading the ledger waited past 30 s").len(), 1, "{logs:?}");
 }
 
 // traces: D3 keep "an overrun names the step it was at"
 #[test]
 fn an_overrun_names_the_step_the_rule_named() {
-    let bed = bed(vec![], vec![scarf("keeper", &[], vec![reads_the_ledger(Duration::from_secs(3600))])], FakeJudge::answering(allow()));
+    let bed = bed(vec![], vec![scarf("holder", &[], vec![reads_the_ledger(Duration::from_secs(3600))])], FakeJudge::answering(allow()));
     let clock = bed.fake.clock.clone();
     let advance = async move {
         yield_now().await;
         clock.advance(RUN_DEADLINE);
     };
 
-    let ((ran, ()), logs) = logged(|| run(join(bed.runtime.emit(&caller("s-1", "keeper"), Event::Started), advance)));
+    let ((ran, ()), logs) = logged(|| run(join(bed.runtime.emit(&caller("s-1", "holder"), Event::Started), advance)));
 
     assert!(matches!(ran.as_slice(), [(_, Outcome::Failed(_))]), "{ran:?}");
     assert_eq!(lines(&logs, "WARN", "waited past 180 s at reading the ledger").len(), 1, "{logs:?}");

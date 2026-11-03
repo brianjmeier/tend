@@ -13,7 +13,7 @@ use tend_registry::Registry;
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
-use tend_sdk::wire::{Answered, AnsweredBy, AskId, GardenId, RefusalKind, ScarfId, TendyId, TendyState};
+use tend_sdk::wire::{Answered, AnsweredBy, AskId, RefusalKind, ScarfId, TendyId, TendyState};
 use tend_sdk::world::Clock;
 use tend_sdk::{Answer, Done, Event, EventKind, Hand, MachineId, Outcome, Refusal, Rule, Scarf, Verdict, World};
 use tend_state::Writer;
@@ -71,8 +71,7 @@ impl Bench {
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
-        let home = GardenId::parse("home").unwrap();
-        let parts = Parts { world: w.world.clone(), writer, runtime, book, roster: roster.watch(), machine: mac(), home, every: EVERY };
+        let parts = Parts { world: w.world.clone(), writer, runtime, book, roster: roster.watch(), machine: mac(), every: EVERY };
         let tendies = Arc::new(Tendies::new(parts));
         let running = tendies.clone();
         let runner = tokio::spawn(async move { running.run().await });

@@ -2090,10 +2090,9 @@ agent's `board.reply` shows on the thread as its own, and `comments.resolve` res
   for `x86_64-unknown-linux-gnu` with cargo-zigbuild and zig (both in `mise.toml`), printing their
   paths (`.cache/cargo/x86_64-unknown-linux-gnu/release/`). Stage them in the devbox's
   `~/.local/share/dev.tend/current/`. Built here in 46 s; not run on a devbox.
-- **The keeper.** S19's `keeper()` is the agent scarf Home's `keeper` role is held in; D20 binds
-  R2's standing roles in Home, and Home is now the one garden (`tracer::parts`), so D24's and
-  Upkeep's hand-offs to the keeper resolve. A daemon started by another machine binds no keeper;
-  Home reads each linked machine's `tendies.list` every minute and hands new outages to its own.
+- **The keeper.** Since the ruling of 2026-11-02 core names no keeper: Upkeep is a garden the person
+  creates, whose `upkeep.outages` rule reads every machine through `overseer.machines` and hands new
+  outages to that garden's `keeper` role.
 - **Lane proof.** `link_two_binaries` kills the far daemon (SIGKILL by its path), waits for `Down`,
   then for Home to start it again and connect, spawns there, and unlinks it: about 30 s.
 

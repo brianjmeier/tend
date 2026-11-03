@@ -195,16 +195,16 @@ async fn a_draft_in_a_scarf_its_garden_does_not_pick_is_refused_naming_what_it_p
 #[tokio::test]
 async fn a_hand_off_to_a_standing_role_of_home_starts_its_holder_who_holds_it_across_a_restart() {
     let bench = Bench::new().await;
-    let roles = || BTreeMap::from([(role("keeper"), scarf("steward"))]);
+    let roles = || BTreeMap::from([(role("holder"), scarf("steward"))]);
     let gardens = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], roles()).await.unwrap();
 
-    let first = gardens.resolve(&HOME, &role("keeper"), &work("Pantry is failing")).await.unwrap();
+    let first = gardens.resolve(&HOME, &role("holder"), &work("Pantry is failing")).await.unwrap();
     let again = Gardens::open(bench.writer.clone(), bench.sessions.clone(), bench.book.clone(), vec![scarf("steward")], roles()).await.unwrap();
-    let second = again.resolve(&HOME, &role("keeper"), &work("Pantry is failing again")).await.unwrap();
-    let unbound = bench.reopened().await.resolve(&HOME, &role("keeper"), &work("anyone?")).await;
+    let second = again.resolve(&HOME, &role("holder"), &work("Pantry is failing again")).await.unwrap();
+    let unbound = bench.reopened().await.resolve(&HOME, &role("holder"), &work("anyone?")).await;
 
     let Resolved::Started(holder) = first else { panic!("{first:?}") };
-    assert_eq!(second, Resolved::Reached(holder), "the keeper's holder was not kept across a restart");
+    assert_eq!(second, Resolved::Reached(holder), "the holder's holder was not kept across a restart");
     assert!(matches!(unbound, Err(Refusal { kind: RefusalKind::Unknown { .. }, .. })), "a role R2 no longer names was kept: {unbound:?}");
 }
 

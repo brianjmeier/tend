@@ -11,7 +11,6 @@ use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs,
 use tend_sdk::{Answer, Done, Hand, Scarf, Verdict};
 use tend_state::Writer;
 use tend_tendies::{Parts, Tendies};
-use tend_wire::next::GardenId;
 use tend_world::{MachineId, World};
 
 /// The Tendies of a daemon on `mac` running `scarves`, kept over `writer`.
@@ -34,7 +33,6 @@ pub fn tendies(w: &World, writer: Arc<Writer>, scarves: Vec<Scarf>) -> Arc<Tendi
         book,
         roster: roster.watch(),
         machine: MachineId::parse("mac").unwrap(),
-        home: GardenId::parse("home").unwrap(),
         every: Duration::from_secs(60),
     }))
 }

@@ -30,7 +30,6 @@ mod cuts;
 mod far;
 mod linking;
 mod lookup;
-mod outages;
 mod person;
 mod reads;
 mod runs;
@@ -122,8 +121,7 @@ pub struct Parts {
     pub scarves: Vec<Scarf>,
     /// The scarf whose rules answer the gate's judge events; none while no scarf judges.
     pub judging: Option<ScarfId>,
-    /// Home's standing roles, each held in its scarf: the keeper of all of Tend on the person's own
-    /// machine, none on a machine another one starts (its outages reach Home's keeper through Home).
+    /// Home's standing roles, each held in its scarf.
     pub roles: BTreeMap<tend_sdk::RoleName, ScarfId>,
     /// The person's other machines this daemon links to, each over its pipe: whose open asks it
     /// collects and answers.
@@ -544,7 +542,6 @@ impl Phases for Booting {
             tasks.push(tokio::spawn(async move { mail.courier().await }));
             tasks.push(tokio::spawn(answers_to(composed.tendies.clone(), answered)));
             tasks.push(tokio::spawn(async move { tendies.run().await }));
-            tasks.push(tokio::spawn(outages::follow(composed.links.clone(), composed.tools.runtime.clone(), composed.garden.clone(), self.w.clone())));
             drop(tasks);
             *lock(&self.composing) = Some(Arc::new(composed));
             revival
@@ -725,7 +722,6 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         book: book.clone(),
         roster: roster.clone(),
         machine: parts.machine.clone(),
-        home: parts.garden.clone(),
         every: Duration::from_mins(1),
     }));
     code_tendies.get_or_init(|| Arc::downgrade(&code));

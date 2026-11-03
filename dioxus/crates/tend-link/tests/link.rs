@@ -544,7 +544,7 @@ async fn a_forwarded_call_reaches_the_verb_as_the_hand_of_the_machine_whose_link
     let b = Bench::up().await;
     let near = [
         Hand::Session(SessionId::parse("quiet-heron").unwrap()),
-        Hand::Tendy(TendyId::parse("pool-keeper").unwrap()),
+        Hand::Tendy(TendyId::parse("pool-watcher").unwrap()),
         Hand::Tend,
         Hand::Machine("phone".to_owned()),
     ];

@@ -260,7 +260,7 @@ impl Desk {
         }
     }
 
-    /// Runs `act` with the composer's keeper wired to the drafts loop, then lets every kept edit land.
+    /// Runs `act` with the composer's saver wired to the drafts loop, then lets every kept edit land.
     fn with_drafts(&self, act: impl AsyncFnOnce(&dyn Fn(String))) {
         let (tx, rx) = mpsc::unbounded();
         let keep = move |words: String| {

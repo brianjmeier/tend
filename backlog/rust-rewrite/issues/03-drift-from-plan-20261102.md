@@ -13,8 +13,8 @@ were judged from code. Rulings that answer these are in `gardens-build-plan.md`.
 Tick each off here with its commit.
 
 ### 1. Foundation
-- [ ] Gardens are real: create, confirm, delete; per-garden settings and lifecycle; no `gardens.list`-only surface; New garden.
-- [ ] Upkeep is an ordinary garden with reach over every machine; no `KEEPER` in core.
+- [x] Gardens are real: create, confirm, delete; per-garden settings and lifecycle; no `gardens.list`-only surface; New garden.
+- [x] Upkeep is an ordinary garden with reach over every machine; no `KEEPER` in core.
   Slices for the two boxes above (each lands alone, gates green; tools and scarves push apart from core):
   1. `gardens.create` and `gardens.end` on the person's credential alone: New garden, Confirm and close, Delete garden. The id comes from the name.
   2. End met and suggestions in D20: `Garden.endMet` with its why, `endCondition` optional, `gardens.keepOpen`, `gardens.suggestions`, `gardens.accept`, `gardens.dismiss`, and two verbs an agent reaches. An agent can suggest and say the end is met; only the person's credential creates or closes.

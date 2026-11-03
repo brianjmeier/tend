@@ -100,8 +100,7 @@ impl Bench {
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
         runtime.automate(tokio::sync::watch::channel(true).1);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
-        let home = GardenId::parse("home").unwrap();
-        let parts = Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), home, every: EVERY };
+        let parts = Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), every: EVERY };
         let tendies = Arc::new(Tendies::new(parts));
         let running = tendies.clone();
         let runner = tokio::spawn(async move { running.run().await });
@@ -234,9 +233,9 @@ async fn a_failed_run_is_a_warning_row_and_an_outage_counting_failures_never_a_r
     assert!(warnings.iter().all(|words| words.contains("reclaim") && words.contains("the pool did not answer")), "{warnings:?}");
 }
 
-// traces: D24 keep "A Tendy entering an outage hands its failure to Home's keeper role once per outage"
+// traces: D24 keep "A Tendy's outage shows in its listing and core hands it on to nobody"
 #[tokio::test]
-async fn a_tendy_entering_an_outage_hands_its_failure_to_the_keeper_once_per_outage() {
+async fn a_tendy_in_an_outage_shows_it_in_the_listing_and_core_hands_nothing_on() {
     let fails = |_: &Event| Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the pool did not answer".to_owned() });
     let bench = Bench::new(vec![code("pantry", vec![Heard::default().rule("reclaim", &[EventKind::Started, EventKind::Tick], fails)])]).await;
     bench.start("pantry").await;
@@ -244,19 +243,9 @@ async fn a_tendy_entering_an_outage_hands_its_failure_to_the_keeper_once_per_out
     bench.advance(EVERY).await;
     bench.advance(EVERY).await;
 
-    let handed: Vec<(Hand, String, String, String)> = bench
-        .verbs
-        .asked()
-        .into_iter()
-        .filter_map(|(caller, verb)| match verb {
-            tend_sdk::Verb::HandOff { garden, to, work } => Some((caller.who, garden.to_string(), to.to_string(), work.title)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(handed.len(), 1, "one outage, one hand-off: {handed:?}");
-    let (who, garden, to, title) = &handed[0];
-    assert_eq!((who, garden.as_str(), to.as_str()), (&Hand::Tend, "home", "keeper"));
-    assert!(title.contains("pantry"), "{title}");
+    let listed = bench.tendies.list();
+    assert!(matches!(&listed[0].state, TendyState::Outage { cause, .. } if cause == "the pool did not answer"), "{listed:?}");
+    assert!(!bench.verbs.asked().iter().any(|(_, verb)| matches!(verb, tend_sdk::Verb::HandOff { .. })), "core handed an outage on");
 }
 
 #[tokio::test]

@@ -165,8 +165,8 @@ fn a_store_refuses_writes_once_its_run_has_ended() {
     rt().block_on(async {
         let kept = Arc::new(Mutex::new(None));
         let rule: Arc<dyn Rule> = Arc::new(Detaches { kept: kept.clone() });
-        let garden = Garden::new(vec![], vec![scarf("keeper", &[], vec![rule])]);
-        let cx = garden.wear(&scarf_id("keeper")).unwrap();
+        let garden = Garden::new(vec![], vec![scarf("holder", &[], vec![rule])]);
+        let cx = garden.wear(&scarf_id("holder")).unwrap();
         garden.emit(&cx, Event::Tick { at: tend_sdk::world::FakeWorld::START }).await;
         let detached = kept.lock().unwrap().take().expect("the rule ran");
         assert_eq!(detached.store().put("after", json!(true)), Err(StoreFault::Closed));
@@ -181,14 +181,14 @@ fn a_context_kept_past_its_run_pushes_and_starts_nothing() {
     rt().block_on(async {
         let kept = Arc::new(Mutex::new(None));
         let rule: Arc<dyn Rule> = Arc::new(Detaches { kept: kept.clone() });
-        let garden = Garden::new(vec![], vec![scarf("keeper", &[], vec![rule])]);
-        let cx = garden.wear(&scarf_id("keeper")).unwrap();
+        let garden = Garden::new(vec![], vec![scarf("holder", &[], vec![rule])]);
+        let cx = garden.wear(&scarf_id("holder")).unwrap();
         garden.emit(&cx, Event::Tick { at: tend_sdk::world::FakeWorld::START }).await;
         let detached = kept.lock().unwrap().take().expect("the rule ran");
 
         let push = Push { to: RefName::parse("refs/heads/topic").unwrap(), lease: None };
         let pushed = detached.push(push).await;
-        let started = detached.start(&scarf_id("keeper"), Brief::new("carry on")).await;
+        let started = detached.start(&scarf_id("holder"), Brief::new("carry on")).await;
 
         assert!(matches!(pushed, Answer::Refused(_)), "a detached push answered {pushed:?}");
         assert!(matches!(started, Answer::Refused(_)), "a detached start answered {started:?}");
