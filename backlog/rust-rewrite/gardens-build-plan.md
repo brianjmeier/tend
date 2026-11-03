@@ -79,7 +79,7 @@ stand in for gardens and code Tendies (D8).
 |---|---|---|
 | **Home** | Stand-up (with the clock), garden cards, Home's code Tendies card, asks (collected from every agent's board), Tendy chat, settings band | Shipped with Tend, locked |
 | **Garden** | Plan grid, roster (faces by scarf), notes ("Tendy stepped in", refusals). No Tendy chat region. | From the garden's scarves; no rearranging at launch |
-| **Agent** | Header (state, presses, context), chat (the composer, or the terminal while taken over), the agent's asks, the drawn regions the agent fills (its card and boards), desk | The template places every region, the drawn ones included; the agent fills a drawn region by its id |
+| **Agent** | Header (state, presses, context), chat (the composer), the agent's asks, the drawn regions the agent fills (its card and boards), desk | The template places every region, the drawn ones included; the agent fills a drawn region by its id |
 | **Code Tendy** | State, log, buttons. No chat. Used by Pantry, Tunnels, GitHub, the Safety gate and the Lander | Fixed |
 | **Settings** | One region per section; opened from Home's settings band | Fixed |
 
@@ -106,9 +106,9 @@ below is a region kind (a catalog `View`) or part of one, except the top bar.
 | **Home's code Tendies card** | dx `card` with one row per code Tendy: `Face` (grey ring), name, one line of state. A row opens that code Tendy's board. | |
 | New garden, end condition | Primitive `dialog` and dx `input`/`textarea`. Delete garden uses primitive `alert_dialog`. | |
 | **Plan grid** (Garden region) | Own `PlanGrid`: a CSS grid with `role="grid"`, a sticky ticket column, roving-tabindex arrow keys, and primitive `scroll_area` for overflow. Cells hold `Face` and a state word. In a container under 640 px the same `Grid` entry draws one row per ticket as an own `StepTrack` of segments. | Primitives have only a 1-D `virtual_list`, and a plan board is tens of rows, so it needs no virtualisation. |
-| **Agent header** | Own `Face` (sprite, scarf ring, state dot; §4) wrapped in primitive `tooltip`, dx `badge`, dx `button`s (Take over, Restart now, Open PR), primitive `progress` (context), and read-only `checkbox` for findings. | The face is art, not a control. |
+| **Agent header** | Own `Face` (sprite, scarf ring, state dot; §4) wrapped in primitive `tooltip`, dx `badge`, dx `button`s (Revive, Open PR), primitive `progress` (context), and read-only `checkbox` for findings. | The face is art, not a control. |
 | **Chat region** (Agent and Home) | The POC's chat. The composer is a dx `textarea` that sends with `sessions.prompt`, the person's own turn and never mail, plus primitive `dropdown_menu` for the program and model menu. Home's chat region is bound to the Home Tendy (a chosen session until Tendy is on `main`). | Built in the POC. |
-| Take over | dxterm `TerminalView` over `sessions.attach`, drawn in the chat region in place of the conversation | Spike 4. No primitive. |
+| Terminal | dxterm `TerminalView` over `sessions.attach`, where a board draws the `Terminal` view; no press opens one | Spike 4. No primitive. |
 | **Drawn regions** (Agent) | Each is a region in the board's grid, filled by the agent. A drawn board is the POC's SVG fitted to the region's width (its `viewBox` scales), scrolling inside the region when taller. No pan or zoom. The agent's card (`sessions.draw`) fills a drawn region too. | Fitting an SVG needs no primitive. |
 | Desk region (files, editor, reveal) | Primitive `collapsible` tree rows, CodeMirror kept as a web island (README), and a reveal chip in dx `badge` | No tree or editor primitive. |
 | **Ask card** (Agent region; collected by Home's asks region) | Own `AskCard`: options as dx `button`s showing label, consequence and the lean mark, a `radio_group` per question when there are several, a `textarea` for the person's own words, and an own `TimeLeft` hairline (a port of the kit's CSS keyframe). It answers through `sessions.answerAsk` optimistically, and a refusal rolls it back with its reason beside the card. Home's asks region groups by `wait` (blocks / assumption), and answered rows carry Undo. In a container under 640 px the asks region shows one card at a time: pointer swipe plus visible Previous/Next buttons, "1 of 4", and "Read the whole ask". A new ask raises a primitive `toast` with an Answer press that opens the asking agent's board. | Composition. One ask shape everywhere. No swipe primitive exists. |
@@ -156,7 +156,7 @@ Each state resolves once, in `fill`, to a **dot** (`none`, `you`, `stall`), a
 | **Home · asks** | n/a | n/a | Grouped "it blocks" / "carrying on with an assumption". Options carry a consequence line and the agent's **lean**, plus "your own words". TimeLeft runs to `answerBy`. Stacked: "1 of 4" with Previous/Next. | "Answered today" (by Tendy or by you), with **Undo** while its bar runs |
 | **Garden · plan grid cell** (desktop) | Face, verb, callsign ("reading quiet-heron") | Face, "silent 18 min · Tendy restarting" | "asked you 10:02" in amber | "done", "2 rounds" or "merged Mon", muted, no face |
 | **Garden · plan grid row** (stacked) | One row per ticket: a track of step segments with the holder's face at the right, and "Build · fixing round 3 · PR #418" | Same, "silent 18 min · Tendy restarting" | "asked you · Spec" | "shipped" |
-| **Agent · header and chat** | Composer live, "last step 40s ago", Take over | Banner "No step for 18 minutes", **Take over** and **Restart now** | The ask card region above the chat | Read-only conversation, "Handed to review", the next holder named |
+| **Agent · header and chat** | Composer live, "last step 40s ago" | The word in red in State, composer live | The ask card region above the chat | Read-only conversation, "Handed to review", the next holder named |
 | **Code Tendy · state, log, buttons** | Face and word, log runs, buttons live | Red dot and word; after its one restart, "stopped". A stopped Safety gate also shows in the top bar as a Tend-wide outage. | A card in its asks, also collected by Home | n/a |
 
 Other v6 elements in the map: a suggested garden ("Create it" / "Not now") on
@@ -261,8 +261,8 @@ each dropped whole before the header truncates; the row's press and its ⋯
 menu) · `Ask { from,
 ask }` (embeds the live ask; `from` is the session or code Tendy that asks) · `Note { by, at, text }` (stepped in, refused) ·
 `Progress` · `Board { session, board }` (a drawn board fitted to its region) ·
-`Conversation { session }` (chat and composer) · `Terminal { session }` (Take
-over) · `Desk { session }` · `Setting { id, path, label, value, control }` (a
+`Conversation { session }` (chat and composer) · `Terminal { session }` (a
+session's terminal) · `Desk { session }` · `Setting { id, path, label, value, control }` (a
 select, toggle, text, secret or JSON field, the last for a number, a list or an
 object, on the whole setting or on the place inside it `path` names, such as one
 column's Auto in a setting kept per column; one write procedure per id, where
@@ -404,11 +404,10 @@ slice 0. The procedures each slice calls:
    their buttons are station actions. A Safety gate outage shows in the top bar.
    *Proof:* a fixture code Tendy renders its state, log and buttons and no
    composer. A daemon test presses a stand-in Pantry button from its board.
-8. **Take over.** A terminal attach through `sessions.attach` into dxterm
-   (spike 4: one write per frame), drawn in the chat region in place of the
-   conversation.
-   *Proof:* a daemon test types into a live session's terminal and reads the
-   echo. WebKit at 390 px gets the same attach.
+8. **Take over: dropped** (Brian, 2026-11-03). Opening an agent shows its chat,
+   and typing there is a plain message in any state. The `Terminal` view and
+   its attach stay as they are until Brian answers the shell question
+   (`issues/04-overnight-run.md`, For Brian).
 9. **Desk region.** Files explorer, one open file, and reveal (`sessions.desk`,
    `sessions.reveal`) as a region on the Agent template. CodeMirror is kept as
    the editor, per the README.
@@ -464,7 +463,7 @@ slice 0. The procedures each slice calls:
     native edit menu, the same-version rule, and a signed IPA and APK with every
     install. It opens on Home, stacked.
     *Proof:* the Simulator answers an ask in Home's asks region on an isolated
-    daemon, every template and Take over is reachable, a mismatched version is
+    daemon, every template is reachable, a mismatched version is
     refused, and a VoiceOver pass by hand.
 
 **Held for Brian's ruling, not in any slice:** budgets, one-off Workers
@@ -569,8 +568,7 @@ reference. The kit's tokens stay (D1).
 - **Leaf Tray, free-written views and their lock:** dropped. Chat is a region, never an overlay tray.
 - **Sprites:** one base sprite, and every colour is a recolour of it by one script. No rings.
 - **Behaviour stays as coded during the screen round:** where the design and the code disagree on behaviour, the
-  code wins for now. Pantry raises no ask of its own; its row turns amber. A stalled agent shows the word in its
-  State region and Take over fills, with no banner. Terminal is paper and ink.
+  code wins for now. Pantry raises no ask of its own; its row turns amber. A stalled agent shows the word in red in its State region and nothing else special: no banner, no filled press, and its composer stays live. There is no Take over (Brian, 2026-11-03: "I don't think there should be a take over flow at all. There are just agents like on TS, and you can open all of then and get a chat interface to see what's going on or type. Typing is taking over but is not a particular flow, is just another message."). Terminal is paper and ink.
 - **Vocabulary:** a Tendy's scarf changes; nothing "moves". The word Move leaves the app.
 - **The model:** README "Gardens all the way down" overrides this plan's boards, D4, D5's Garden wording and
   garden-only scarves until they are rewritten. The screens stay as the design draws them.

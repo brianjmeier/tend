@@ -23,7 +23,7 @@ Paths are relative to the repo root. `D/` is `apps/daemon/src/`, `C` is
 ## Top 10, ranked by harm to Brian's daily work if lost
 
 1. **The PRs store and its verbs** (`B/stations/prs/station.ts:429`). This covers review, fix, babysit and land, the autonomy rail, leases, gates, the reviewer rule and the progress ladder. The plan builds a generic `Grid`. Nothing ports the PRs store's behaviour, and the design files Reviews under "an ordinary garden". **c.** It becomes the GitHub code Tendy in Home and a Lander code Tendy per garden, plus the Reviewer and Fixer scarves (`ports/prs.md`). Port it as-is first (README "Stations"), with known-issues groups 16, 17, 19 and 21 as its tests.
-2. **Take over: a terminal attach to a live session** (`D/sessions/terminal-attachments.ts:58`, `packages/renderer/src/platform/TerminalAttachmentPanel.tsx:154`). Slice 5 draws a Take over *button*, but no slice builds the terminal behind it. The README puts dxterm under "port later". **b.**
+2. **Take over: a terminal attach to a live session (dropped by Brian, 2026-11-03: typing is just another message)** (`D/sessions/terminal-attachments.ts:58`, `packages/renderer/src/platform/TerminalAttachmentPanel.tsx:154`). Slice 5 draws a Take over *button*, but no slice builds the terminal behind it. The README puts dxterm under "port later". **b.**
 3. **Ad-hoc Workers: one-off delegated sessions** (`B/stations/workers/station.ts:829`: delegate, newWorker, frontline/background, clones). Q9 says "no one-off chats; everything happens in a garden or with the Home Tendy". Brian starts Workers for one-off tasks every day. **c / contradiction.** Proposal: an "Errands" garden with no end condition, which Brian creates once, so Q9 holds without losing the flow. Brian decides.
 4. **Safety, the permission-gate checker** (`D/permissions/call-gate.ts:103`, `B/stations/safety/station.ts:297`). This includes the reviewer conversation, `permissions.allowOnce`, `brianSaid` and the `tend hook claude-code` PreToolUse hook. It is absent from the design and the plan. Without it, every gated agent call is either refused or unchecked. **c.** The gate stays in Tend (the runtime). The checker becomes the Safety gate, a code Tendy in Home, which starts an agent Tendy wearing the Safety reviewer scarf (`ports/safety.md`).
 5. **The Desk: chat and board side by side, files explorer, CodeMirror editor, reveal** (`packages/kit/src/desk.tsx:73`, `desk-files.tsx:60`, `file-editor.tsx:385`, `C:453` `sessions.reveal`). The design's agent page shows the board and the chat, but no files and no editor. The README phase 3 names "desk" and keeps CodeMirror. No slice builds either. **b.**
@@ -200,7 +200,7 @@ A row marked "a, in part" counts as a; its Proposal names the part that is not c
 | Sealed line, heartbeat, reconnect backoff | `native/tend-shell/src/connection/seal.rs:83`, `packages/renderer/src/client/phone-connection.ts:5` | a. README: seal and connection become crates. | — |
 | Phone must match the Mac's version | `apps/mobile/web/src/PairedRoot.tsx:187` | b. Design: "same version as this Mac". | Slice 11, plus an APK/IPA built with every install. |
 | Deep links (tend://) | `native/tend-shell/src/mobile.rs:27` | b. Tauri-glue list | Slice 11 |
-| Phone terminal take-over | `docs/mobile-app-plan.md:265` | b. Q14 says "everything the desktop can". | With the top 10, item 2 |
+| Phone terminal take-over (dropped 2026-11-03) | `docs/mobile-app-plan.md:265` | b. Q14 says "everything the desktop can". | With the top 10, item 2 |
 | Native edit menu on the phone | `apps/mobile/web/src/native-edit-menu.ts:30` | c | Tend (the runtime) phone |
 | Phone signing and release (TestFlight, APK) | `docs/releases.md:247` | c | Release slice before switch-over |
 
@@ -228,7 +228,7 @@ A row marked "a, in part" counts as a; its Proposal names the part that is not c
 5. **The wire generator sees only `catalogue.ts`, but the plan relies on app procedures.**
    The procedures it needs:
    - slice 4: `sessions.openAsks`;
-   - slice 5 Take over: `sessions.attach`;
+   - slice 5 Take over: `sessions.attach` (dropped 2026-11-03);
    - the phone: `gateway.*` and `devices.pair`;
    - Settings edits: `agents.policy`, `accounts.*` and `credentials.*`;
    - search: `filters.*`, `stations.press` and `stations.configure`.

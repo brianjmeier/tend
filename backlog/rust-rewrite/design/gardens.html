@@ -320,7 +320,6 @@ a.askmini{color:inherit;text-decoration:none}
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
-  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
@@ -713,7 +712,7 @@ a.askmini{color:inherit;text-decoration:none}
               <h2 style="font-size:17px;display:flex;align-items:center;gap:8px">tidal-wren <span class="chip">Builder</span></h2>
               <div class="row" style="gap:12px;margin-top:2px;flex-wrap:wrap">
                 <span class="st ok work" data-when="work">fixing round 3 · last step 40s ago</span>
-                <span class="st stall" data-when="stall">silent 18 min · Tendy restarted it at 10:38</span>
+                <span class="st stall" data-when="stall">silent 18 min</span>
                 <span class="st you" data-when="you">waiting on you since 10:31</span>
                 <span class="st done" data-when="done">handed to review at 10:48</span>
                 <span class="muted" style="font-size:12px">"Retry webhook deliveries" · PR #418 · devbox · frontier model</span>
@@ -721,9 +720,6 @@ a.askmini{color:inherit;text-decoration:none}
             </div>
             <div style="display:grid;gap:4px"><div class="between"><span class="muted" style="font-size:11.5px">context</span><span class="mono muted">58%</span></div><div class="prog"><i style="width:58%"></i></div></div>
             <div class="row">
-              <span class="press quiet" data-when="work you"><svg class="i"><use href="#i-hand"/></svg>Take over</span>
-              <span class="press" data-when="stall"><svg class="i"><use href="#i-hand"/></svg>Take over</span>
-              <span class="press quiet" data-when="stall"><svg class="i"><use href="#i-restart"/></svg>Restart now</span>
               <span class="press quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span>
               <button type="button" class="icon-press" aria-label="More for tidal-wren"><svg class="i"><use href="#i-more"/></svg></button>
             </div>
@@ -789,7 +785,7 @@ a.askmini{color:inherit;text-decoration:none}
             <header><h3>State</h3></header>
             <div class="rb">
               <div class="row"><span class="face r2 work" data-when="work"></span><span class="face r2" data-when="stall"><b class="stall"></b></span><span class="face r2 you" data-when="you"><b class="you"></b></span><span class="face r2 done" data-when="done"></span><span class="grow"><span class="st ok work" data-when="work">fixing round 3</span><span class="st stall" data-when="stall">silent 18 min</span><span class="st you" data-when="you">waiting on you</span><span class="st done" data-when="done">handed to review</span></span><span class="chip">Builder</span></div>
-              <div class="row"><span class="press sm quiet" data-when="work you"><svg class="i"><use href="#i-hand"/></svg>Take over</span><span class="press sm" data-when="stall"><svg class="i"><use href="#i-hand"/></svg>Take over</span><span class="press sm quiet" data-when="stall"><svg class="i"><use href="#i-restart"/></svg>Restart now</span><span class="press sm quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span></div>
+              <div class="row"><span class="press sm quiet" data-when="done"><svg class="i"><use href="#i-open"/></svg>Open PR #418</span></div>
             </div>
           </div>
           <div class="reg ask-reg" data-when="you">
@@ -827,11 +823,11 @@ a.askmini{color:inherit;text-decoration:none}
     </div>
     <div class="notes">
       <div class="note-d"><h4>A scarf is a role</h4><p>tidal-wren wears the Builder scarf: its tools and its rules. Fixing review findings is a skill the Builder uses, so there is no Fixer scarf.</p></div>
-      <div class="note-d"><h4>Chat is one region</h4><p>The composer sends to tidal-wren itself. Take over when you want the work in your own hands.</p></div>
+      <div class="note-d"><h4>Chat is one region</h4><p>The composer sends to tidal-wren itself, whatever state it is in. Typing is just another message.</p></div>
       <div class="note-d"><h4>Agents add regions to be checked</h4><p>An agent's own regions sit in its board's grid like any other. tidal-wren added the retry ladder it built and the findings it closed.</p></div>
       <div class="note-d"><h4>Answer where it is read</h4><p>An ask is a card region on the asking agent's board, with its context and its options. Home's asks region shows the same ask.</p></div>
-      <div class="note-d"><h4>Other verbs sit in its menu</h4><p>Take over, and Restart now when stalled, stay on the row. Rest, Rename, its scarf, its pin and End sit behind the three dots. A Tendy changes scarf; nothing moves.</p></div>
-      <div class="note-d"><h4>The four states</h4><p>Working: the composer is live. Stalled: Tendy is restarting it and Take over leads. Waiting on you: the ask card comes up first. Done: the chat is read-only and the next step has started.</p></div>
+      <div class="note-d"><h4>Other verbs sit in its menu</h4><p>Rest, Restart now, Rename, its scarf, its pin and End sit behind the three dots. A Tendy changes scarf; nothing moves.</p></div>
+      <div class="note-d"><h4>The four states</h4><p>Working: the composer is live. Stalled: the word in State turns red, and the composer stays live. Waiting on you: the ask card comes up first. Done: the chat is read-only and the next step has started.</p></div>
       <div class="note-d"><h4>Phone: state, ask, chat, its regions</h4><p>The same regions in one column. Pick a state above and the phone follows.</p></div>
     </div>
   </div>

@@ -98,7 +98,7 @@ The daemon itself names no station outside tests and migration fixtures.
 | port-models | Model selection (Brian's list) | `kit/program-menu.tsx:223`, `kit/provider-model-menu.tsx`, `renderer/sessions/model-menu.tsx:40`; `D/conversations/agent-routing.ts`, `managed-model-discovery.ts`, `resting-model-catalog.ts`, `program-palette.ts` | Program, model and effort per conversation; the launch choice shown before a session exists; models read from Pi's catalog. A scarf never names a ladder: each of Home's ladders lists the scarves it serves (`serves`); a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback (`docs/adr/2026-10-28-agent-routing-and-credentials.md`). |
 | port-skills | Skills around tools (Brian's list) | `packages/tend/src/skills.ts`; `D/conversations/conversation-skills.ts`; `lib/caveman-skills.ts` | A scarf names its skills; Tend writes them where the running program reads them (Pi, Claude Code, Codex, OpenCode). The skills stay in the user's setup. |
 | port-desk | Desk: files, editor, reveal | `kit/desk.tsx:73`, `kit/desk-files.tsx:60`, `kit/file-editor.tsx:385`, `sessions.reveal` | Becomes regions on the Agent board (D19). CodeMirror stays. |
-| port-takeover | Take over: terminal attach | `D/sessions/terminal-attachments.ts:58`, `renderer/platform/TerminalAttachmentPanel.tsx:154` | Daemon side ports as is. Needs its own slice; the terminal widget is dxterm. |
+| port-terminal | A session's terminal: attach | `D/sessions/terminal-attachments.ts:58`, `renderer/platform/TerminalAttachmentPanel.tsx:154` | Take over is gone (Brian, 2026-11-03): no press opens a terminal, and the daemon serves no attach. The widget is dxterm. What it is for waits on `drop-shells`. |
 | port-session-verbs | Restart, abort, answer a program's dialog, configure | `C:737-817` | Plain session verbs. |
 | port-attachments | Attachments and file drop | `renderer/sessions/attachments.ts:4` | 4 images, 8 files. The composer needs it for screenshots. |
 | port-said | Said markers and mail rows | `D/conversations/conversation-state.ts:148`, `kit/chat.tsx:125` | Without them a rule's prompt reads as the person's own words. |
@@ -357,7 +357,7 @@ layer above it is rebuilt. Revisit the relay line after launch.
 | drop-requests-panel | Station requests panel | `kit/request-list.tsx:162` | Gardens hand off by role; a refusal is the hand-off's answer. |
 | drop-intake | Intake form | `kit/intake.tsx:16` | Asks and pages cover it. |
 | drop-sidebar | Sidebar | `renderer/shell/Sidebar.tsx:259` | The breadcrumb navigates inside a pane. Tabs, splits and windows stay (rebuild-windows). |
-| drop-shells | Shells station | `stations/shells/station.ts:11` | Take over gives a terminal. Add a Shell button on Settings › Machines if it is missed. |
+| drop-shells | Shells station | `stations/shells/station.ts:11` | Take over would have given a terminal and is gone (Brian, 2026-11-03). Whether to add a Shell button on Settings › Machines is his question (`issues/04-overnight-run.md`). |
 | drop-station-builder | Station builder | `examples/stations/station-builder/tend.station.ts:53` | Agents manage scarves directly. |
 | drop-templates | Template stations | `examples/stations/{planner,pr-babysitters,pr-reviewers,files,delivery-*}` | Default scarves replace them. |
 | drop-customize | Customize (copy a managed station) | README "Getting started" | Scarves are agent-managed; nothing to copy. |
