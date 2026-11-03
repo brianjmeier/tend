@@ -77,7 +77,7 @@ return {
   scrolls: document.documentElement.scrollHeight > innerHeight,
   height: innerHeight,
   board: box('[data-board]').bottom,
-  grid: box('[data-grid]').bottom,
+  grid: box('[data-foot]').bottom,
   tab: box('[data-tab]').left,
   clear: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lights-clear')),
   title_to_close: box('[data-tab] [role=tab] + button').left - title.getBoundingClientRect().right,
@@ -128,7 +128,7 @@ fn laid_out(page: &Value) -> Result<(), String> {
     let held = [
         ("the page itself does not scroll", page["scrolls"] == false),
         ("the board reaches the window's foot", number("board") == number("height")),
-        ("the grid fills its board", number("grid") >= number("board")),
+        ("the foot stands at its board's foot", number("grid") >= number("board")),
         ("the first tab clears the traffic lights", number("clear") >= 74.0 && number("tab") >= number("clear")),
         ("a tab's title stands off its close", number("title_to_close") >= 6.0),
         ("regions stand off the pane", number("pane_to_region") >= 14.0),

@@ -51,6 +51,34 @@
   }
 }
 
+/* A board's foot: one band along the window's foot, a region in the stack on a phone. */
+[data-foot] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-foot] > [data-region-head] {
+  flex: none;
+  margin: 0;
+  border-right: 1px solid var(--color-line);
+  border-bottom: 0;
+  border-radius: 0;
+}
+
+@container (width < 640px) {
+  [data-foot] { position: static; display: block; margin: 0 14px 12px; border-width: 1px; border-radius: var(--radius-pane); }
+  [data-foot] > [data-region-head] { border-right: 0; border-bottom: 1px solid var(--color-line); border-radius: var(--radius-pane) var(--radius-pane) 0 0; }
+}
+
 /* The region's head reaches its frame: it takes back the region's padding. */
 [data-region-head] {
   display: flex;

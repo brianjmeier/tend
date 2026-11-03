@@ -63,6 +63,7 @@ pub fn Board(board: Filled) -> Element {
         .filter_map(|region| board.views.iter().find(|(id, _)| *id == region.id).map(|(_, shown)| (region, shown.clone())))
         .collect();
     let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
+    let (foot, regions): (Vec<_>, Vec<_>) = regions.into_iter().partition(|(region, _)| region.source == Source::SettingsBand);
     let drawn = stacks(regions);
     rsx! {
         div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
@@ -90,6 +91,12 @@ pub fn Board(board: Filled) -> Element {
                             }
                         }
                     }
+                }
+            }
+            for (region, shown) in foot {
+                div { key: "{region.id}", "data-region": "{region.id}", "data-foot": "",
+                    header { "data-region-head": "", h3 { "Settings" } }
+                    Region { id: region.id.clone(), shown }
                 }
             }
         }
@@ -124,7 +131,7 @@ fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
         Source::Asks(AskScope::ThisAgent) => Some("Asks you"),
         Source::Chat if template.as_str() == "home" => Some("Tendy"),
         Source::Chat => Some("Chat"),
-        Source::SettingsBand => Some("Settings"),
+        Source::SettingsBand => None,
         Source::PlanGrid => Some("Plan"),
         Source::Roster => Some("Scarves"),
         Source::Notes => Some("Notes"),

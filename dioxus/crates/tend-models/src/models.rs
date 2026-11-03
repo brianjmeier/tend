@@ -234,6 +234,11 @@ impl Models {
         self.ledger().free_at(account)
     }
 
+    /// Whether no mark holds `account` now.
+    pub fn is_free(&self, account: &Account) -> bool {
+        self.ledger().is_free(account)
+    }
+
     /// The one timer: the next moment any mark ends or any retry still ahead is due.
     pub fn next_wake(&self) -> Option<At> {
         let ledger = self.ledger();

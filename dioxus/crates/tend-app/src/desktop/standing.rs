@@ -2,14 +2,21 @@
 //! and the appearance Home's settings choose, which the app's root follows.
 
 use serde_json::Value;
-use tend_wire::next::{AutomationsHeld, HealthKind, HealthShow, ListedSetting};
+use tend_wire::next::{AutomationsHeld, HealthFoot, HealthFootShow, HealthKind, HealthShow, ListedSetting};
 
 use super::live::Link;
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::health::{GroupKind, GroupRow, HealthReads, HealthView, LinkRow};
+use crate::catalog::home_foot::FootReads;
 
 /// The Home setting the appearance is chosen in.
 pub const APPEARANCE: &str = "appearance.mode";
+
+impl FootReads for Link {
+    fn foot(&self) -> Call<'_, HealthFoot> {
+        Box::pin(self.call::<HealthFootShow>(&tend_wire::r#gen::types::NoInput {}))
+    }
+}
 
 impl HealthReads for Link {
     fn health(&self) -> Call<'_, HealthView> {

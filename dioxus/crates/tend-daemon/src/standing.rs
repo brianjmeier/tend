@@ -11,13 +11,16 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_diagnostics::{LogGroup, LogKind};
+use tend_models::Account;
 use tend_models::{Catalog, Catalogs, Crossing, Fence, Ladder, LadderName, LadderRules, Models};
 use tend_programs::{Credential, ProgramName, Route};
 use tend_registry::Registry;
 use tend_sdk::{Answer, ScarfBook, SettingDecl, SettingId, Toolset, ToolsetId};
 use tend_settings::Settings;
+use tend_wire::r#gen::types::PairedPhoneView;
 use tend_wire::next::{
-    Control, FenceView, GardenId, Health, HealthGroup, HealthKind, LadderView, ListedSetting, MachineLink, ModelsView, Refusal, RefusalKind, ScarfId,
+    Control, FenceView, GardenId, Health, HealthFoot, HealthGroup, HealthKind, LadderView, ListedSetting, MachineLink, ModelsView, Refusal, RefusalKind,
+    RungUse, ScarfId, WorkingDay,
 };
 use tend_world::{Instant, World};
 
@@ -112,6 +115,22 @@ pub(crate) async fn models(models: &Models, settings: &[ListedSetting]) -> Model
     });
     let offered = models.catalog().await.models.into_iter().map(|(program, model)| format!("{program}: {model}")).collect();
     ModelsView { ladders: ladders.collect(), fences: fences.collect(), offered }
+}
+
+/// Home's foot: how the agents' ladder's first two rungs stand, with what the daemon's other reads
+/// say of its links, phones and the person's hours.
+pub(crate) fn foot(models: &Models, links: Vec<MachineLink>, phones: Vec<PairedPhoneView>, settings: &[ListedSetting]) -> HealthFoot {
+    let ladder = models.ladders().into_iter().find(|ladder| ladder.name.as_str() == "agents");
+    let rung = |at: usize| {
+        let route = ladder.as_ref()?.rungs.get(at)?;
+        let account = Account::of(route);
+        Some(if models.is_free(&account) { RungUse::Ready } else { RungUse::Spent { until: models.free_at(&account) } })
+    };
+    let hours = settings.iter().find(|listed| listed.setting.id.as_str() == "hours.week").and_then(|listed| {
+        let hour = |of: &str| u8::try_from(listed.setting.value.get(of)?.as_u64()?).ok();
+        Some(WorkingDay { start: hour("start")?, end: hour("end")? })
+    });
+    HealthFoot { main: rung(0), fallback: rung(1), links, phones, hours }
 }
 
 /// Home's agents' ladder, as `AGENTS` holds it in `garden`, serving every scarf in `serves`.

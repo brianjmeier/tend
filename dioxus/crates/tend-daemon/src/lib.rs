@@ -950,6 +950,10 @@ fn server(app: &str, served: &Served) -> Server {
         let build = build.clone();
         async move { Ok(standing::health(build, reads::links(&c.links, &c.joined), c.diagnostics.groups())) }
     });
+    served.handle::<next::HealthFootShow, _, _>(&mut server, |c, _| async move {
+        let settings = reads::settings(&c.settings, &c.garden);
+        Ok(standing::foot(&c.models, reads::links(&c.links, &c.joined), c.phones.status().devices, &settings))
+    });
     served.handle::<next::AutomationsHeld, _, _>(&mut server, |c, _| async move { Ok(c.tools.runtime.held()) });
     served.handle::<logs::Groups, _, _>(&mut server, |c, _| async move { Ok(log_groups(&c.here, c.diagnostics.groups())) });
     served.handle::<wire::OpenAsks, _, _>(&mut server, |c, _| async move { Ok(asks::open(&c.here, c.asks.open().await, c.records.as_ref())) });

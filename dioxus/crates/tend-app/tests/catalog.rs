@@ -199,6 +199,7 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Refusals => "refusals",
         Own::Logs => "logs",
         Own::HomeTendy(_) => "homeTendy",
+        Own::Foot => "foot",
     }
 }
 
@@ -207,6 +208,7 @@ fn own_regions() -> Vec<Own> {
     let data = Data::fixture();
     vec![
         Own::HomeTendy(data.home_tendy.clone().unwrap()),
+        Own::Foot,
         Own::Standup,
         Own::Gardens,
         Own::CodeTendies,

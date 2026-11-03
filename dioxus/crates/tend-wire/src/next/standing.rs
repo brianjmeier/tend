@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{At, ListedSetting, MachineLink, ScarfId};
 use crate::Procedure;
-use crate::r#gen::types::NoInput;
+use crate::r#gen::types::{NoInput, PairedPhoneView};
 
 /// A ladder as Settings › Models shows it: its rungs in words, best first, and the scarves it serves.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,7 +80,48 @@ impl Procedure for ModelsShow {
     type Output = ModelsView;
 }
 
-/// `health.view`: Home's health region (D7, the links, the build).
+/// How one rung of Home's agents' ladder stands now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "use", rename_all = "camelCase", deny_unknown_fields)]
+pub enum RungUse {
+    Ready,
+    /// Spent or signed out, free again at `until` if that is known.
+    Spent {
+        until: Option<At>,
+    },
+}
+
+/// The working day as Home's settings hold it, in whole hours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkingDay {
+    pub start: u8,
+    pub end: u8,
+}
+
+/// Home's foot: the first two rungs of Home's agents' ladder, the machines it links to, its paired
+/// phones and the person's hours.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HealthFoot {
+    pub main: Option<RungUse>,
+    pub fallback: Option<RungUse>,
+    pub links: Vec<MachineLink>,
+    pub phones: Vec<PairedPhoneView>,
+    pub hours: Option<WorkingDay>,
+}
+
+/// `health.foot`: the one line along the foot of Home.
+pub struct HealthFootShow;
+
+impl crate::sealed::Sealed for HealthFootShow {}
+impl Procedure for HealthFootShow {
+    const NAME: &'static str = "health.foot";
+    type Input = NoInput;
+    type Output = HealthFoot;
+}
+
+/// `health.view`: the daemon's health region (D7, the links, the build).
 pub struct HealthShow;
 
 impl crate::sealed::Sealed for HealthShow {}

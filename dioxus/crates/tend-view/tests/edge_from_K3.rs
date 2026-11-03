@@ -44,16 +44,6 @@ fn all(view: &View) -> Vec<&View> {
     std::iter::once(view).chain(nested.into_iter().flat_map(all)).collect()
 }
 
-fn opened(view: &View) -> Vec<Subject> {
-    all(view)
-        .into_iter()
-        .filter_map(|v| match v {
-            View::Opens(opens) => Some(opens.subject.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 fn session(text: &str) -> tend_view::SessionId {
     text.parse().unwrap()
 }
@@ -117,10 +107,9 @@ fn home_code_tendies_region_is_the_apps_own_row_per_code_tendy() {
 }
 
 #[test]
-fn home_settings_band_opens_settings() {
+fn home_settings_band_is_its_foot() {
     let filled = board(Subject::Home);
-    let band = region(&filled, "settings").expect("Home's settings band is filled");
-    assert_eq!(opened(band), vec![Subject::Settings]);
+    assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "settings" && *shown == Shown::Own(tend_view::Own::Foot)));
 }
 
 fn asks_shown(filled: &Filled) -> Option<&Shown> {

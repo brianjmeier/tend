@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use tend_app::catalog::code_tendies::{CodeTendies, CodeTendiesProps, ShowCodeTendies, TendyRow};
 use tend_app::catalog::garden_card::{GardenCard, GardenCardProps, GardenCardView, ShowGardens, ShowRoster, ShowRosterProps};
 use tend_app::catalog::health::{GroupKind, GroupRow, Health, HealthProps, HealthView, LinkRow};
+use tend_app::catalog::home_foot::{Foot, FootPart, FootProps, parts_of};
 use tend_app::catalog::home_tendy::{ShowHomeTendy, ShowHomeTendyProps};
 use tend_app::catalog::standup::ShowStandup;
 use tend_app::options::Options;
@@ -271,4 +272,44 @@ fn homes_tendy_region_is_the_blue_face_and_a_composer_that_invites_with_nothing_
     assert_eq!(page.tagged("textarea")[0].attr("placeholder"), Some("Talk to Tendy"));
     let presses: Vec<_> = page.tagged("button").iter().map(|press| press.words()).collect();
     assert_eq!(presses, ["Send"]);
+}
+
+fn foot_said(foot: &tend_wire::next::HealthFoot) -> Vec<FootPart> {
+    parts_of(foot, at("2026-01-05T10:42:00Z"), &jiff::tz::TimeZone::UTC)
+}
+
+fn all_well() -> tend_wire::next::HealthFoot {
+    tend_wire::next::HealthFoot {
+        main: Some(tend_wire::next::RungUse::Ready),
+        fallback: Some(tend_wire::next::RungUse::Ready),
+        links: vec![tend_wire::next::MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected, seen: None }],
+        phones: vec![serde_json::from_value(serde_json::json!({ "id": "p", "name": "iPhone", "pairedAt": "2026-01-01T00:00:00Z", "connected": false, "lastSeenAt": "2026-01-05T10:39:00Z" })).unwrap()],
+        hours: Some(tend_wire::next::WorkingDay { start: 9, end: 18 }),
+    }
+}
+
+#[test]
+fn the_foot_names_each_thing_in_one_line_and_open_settings_is_its_only_press() {
+    let parts = foot_said(&all_well());
+
+    let words: Vec<_> = parts.iter().map(|part| format!("{} {}", part.name, part.words)).collect();
+    assert_eq!(words, ["Main ready", "Fallback ready", "Devbox connected", "Phone paired · seen 3m ago", "Your hours 09:00–18:00"]);
+    assert!(parts.iter().all(|part| part.tone == Dot::None));
+    let page = render(Foot, FootProps { parts }, BoardPath::home());
+    assert_eq!(page.tagged("button").iter().map(|press| press.words()).collect::<Vec<_>>(), ["Open Settings"]);
+}
+
+#[test]
+fn when_something_is_wrong_the_word_turns_and_the_rest_stays() {
+    let mut foot = all_well();
+    foot.main = Some(tend_wire::next::RungUse::Spent { until: Some(at("2026-01-05T14:00:00Z")) });
+    foot.links[0].link = LinkState::Down { since: at("2026-01-05T10:00:00Z") };
+
+    let parts = foot_said(&foot);
+
+    let word = |name: &str| parts.iter().find(|part| part.name == name).unwrap();
+    assert_eq!((word("Main").words.as_str(), word("Main").tone), ("spent · on Fallback", Dot::You));
+    assert_eq!(word("Fallback").words, "running");
+    assert_eq!((word("Devbox").words.as_str(), word("Devbox").tone), ("unreachable", Dot::Stall));
+    assert_eq!(word("Phone").tone, Dot::None);
 }

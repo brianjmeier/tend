@@ -8,8 +8,7 @@
       { "id": "gardens", "source": "gardens", "area": { "columns": [4, 10], "rows": [1, 3] }, "stacked": 2 },
       { "id": "code-tendies", "source": "codeTendies", "area": { "columns": [1, 4], "rows": [2, 4] }, "stacked": 3 },
       { "id": "chat", "source": "chat", "area": { "columns": [4, 10], "rows": [3, 4] }, "stacked": 4 },
-      { "id": "settings", "source": "settingsBand", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 },
-      { "id": "health", "source": "health", "area": { "columns": [1, 13], "rows": [5, 6] }, "stacked": 6 }
+      { "id": "settings", "source": "settingsBand", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 }
     ]
   },
   {
@@ -55,7 +54,8 @@
       { "id": "updates", "source": { "section": "updates" }, "area": { "columns": [1, 13], "rows": [7, 8] }, "stacked": 6 },
       { "id": "storage", "source": { "section": "storage" }, "area": { "columns": [1, 13], "rows": [8, 9] }, "stacked": 7 },
       { "id": "refusals", "source": "refusals", "area": { "columns": [1, 13], "rows": [9, 10] }, "stacked": 8 },
-      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 }
+      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 },
+      { "id": "health", "source": "health", "area": { "columns": [1, 13], "rows": [11, 12] }, "stacked": 10 }
     ]
   }
 ]

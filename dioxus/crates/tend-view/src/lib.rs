@@ -53,6 +53,8 @@ pub enum Own {
     Refusals,
     /// The log groups of this machine and those it links to.
     Logs,
+    /// Home's foot: one line of health and the way into Settings.
+    Foot,
     /// Home's chat: the Home Tendy's conversation, under its face.
     HomeTendy(SessionId),
 }

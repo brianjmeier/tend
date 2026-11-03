@@ -2,7 +2,7 @@
 
 use tend_view::fixture::templates;
 use tend_view::{At, Data, Filled, Own, Shown, Subject, Template, Templates, View, fill};
-use tend_wire::next::{Asker, Conversation, Desk, Face, Opens, Prose, Row, TendyState};
+use tend_wire::next::{Asker, Conversation, Desk, Face, Prose, Row, TendyState};
 
 /// Twenty minutes after the fixture's tunnels outage began.
 fn now() -> At {
@@ -35,7 +35,7 @@ fn each_settings_section_shows_the_apps_own_section_region_beside_the_refusals_a
     let sections: Vec<Own> = filled.views.iter().filter_map(|(id, _)| own(&filled, id.as_str())).collect();
 
     assert!(!sections.is_empty(), "the Settings board showed no section");
-    assert!(sections.iter().all(|own| matches!(own, Own::Section(_) | Own::Refusals | Own::Logs)), "{sections:?}");
+    assert!(sections.iter().all(|own| matches!(own, Own::Section(_) | Own::Refusals | Own::Logs | Own::Health)), "{sections:?}");
     assert_eq!(sections.iter().filter(|own| matches!(own, Own::Refusals | Own::Logs)).count(), 2, "{sections:?}");
 }
 
@@ -55,10 +55,6 @@ fn prose(markdown: &str) -> View {
     View::Prose(Prose { markdown: markdown.to_owned() })
 }
 
-fn opens(label: &str, subject: Subject) -> View {
-    View::Opens(Opens { label: label.to_owned(), subject })
-}
-
 fn row(items: Vec<View>) -> View {
     View::Row(Row { items })
 }
@@ -68,7 +64,7 @@ fn a_filled_board_keeps_its_template_and_fills_only_regions_it_has_something_for
     let filled = board(Subject::Home);
 
     assert_eq!(filled.template.id.as_str(), "home");
-    assert_eq!(filled_regions(&filled), ["standup", "asks", "gardens", "code-tendies", "chat", "settings", "health"]);
+    assert_eq!(filled_regions(&filled), ["standup", "asks", "gardens", "code-tendies", "chat", "settings"]);
 }
 
 #[test]
@@ -127,10 +123,8 @@ fn every_code_tendy_state_reads_as_one_line() {
 }
 
 #[test]
-fn homes_settings_band_opens_the_settings_board() {
-    let filled = board(Subject::Home);
-
-    assert_eq!(region(&filled, "settings"), Some(opens("Settings", Subject::Settings)));
+fn homes_settings_band_is_its_foot() {
+    assert_eq!(own(&board(Subject::Home), "settings"), Some(Own::Foot));
 }
 
 #[test]
@@ -188,7 +182,7 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
         filled.views,
         [
             ("mine".parse().unwrap(), Shown::Own(Own::Asks(Some(Asker::Session("s-calm-otter".parse().unwrap()))))),
-            ("band".parse().unwrap(), Shown::View(opens("Settings", Subject::Settings)))
+            ("band".parse().unwrap(), Shown::Own(Own::Foot))
         ]
     );
 }

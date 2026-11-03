@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, TendyState};
+use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Prose, Region, Row, Source, TendyState};
 
 use crate::state::span;
 use crate::{At, CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
@@ -31,6 +31,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         }
         (Source::CodeTendies, _) => Some(Shown::Own(Own::CodeTendies)),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
+        (Source::SettingsBand, _) => Some(Shown::Own(Own::Foot)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
         (Source::Logs, _) => Some(Shown::Own(Own::Logs)),
         (Source::Chat, Subject::Home) => {
@@ -47,7 +48,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Subject::Home | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => None,
     };
     match &region.source {
-        Source::SettingsBand => Some(opens("Settings", Subject::Settings)),
         Source::Roster => roster(garden(subject, data)?, data),
         Source::Chat => Some(View::Conversation(Conversation { session: agent?.clone() })),
         Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
@@ -72,13 +72,10 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         | Source::Buttons
         | Source::Section(_)
         | Source::Health
+        | Source::SettingsBand
         | Source::Refusals
         | Source::Logs => None,
     }
-}
-
-fn opens(label: &str, subject: Subject) -> View {
-    View::Opens(Opens { label: label.to_owned(), subject })
 }
 
 fn garden<'a>(subject: &Subject, data: &'a Data) -> Option<&'a Garden> {

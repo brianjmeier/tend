@@ -336,6 +336,13 @@
 @keyframes pulse { 50% { opacity: 0.35; } }
 [data-pulse]::before { animation: pulse 1.6s ease-in-out infinite; }
 
+/* Home's foot, as 05-forms-settings draws it. */
+[data-own="foot"] { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 18px; min-width: 0; padding: 6px 12px; color: var(--color-muted); font-size: 12px; }
+[data-own="foot"] b { color: var(--color-ink); font-weight: 500; }
+[data-own="foot"] [data-tone="you"] { color: var(--color-amber); }
+[data-own="foot"] [data-tone="stall"] { color: var(--color-red); }
+[data-open-settings] { margin-left: auto; }
+
 /* Home's Tendy region: the product's largest face, 60 by 64. */
 [data-own="homeTendy"] [data-face] { --face: 64px; margin-left: -2px; }
 [data-own="homeTendy"] [data-chat-scroll] { max-height: 320px; }

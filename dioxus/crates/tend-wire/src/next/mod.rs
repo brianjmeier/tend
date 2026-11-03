@@ -33,7 +33,10 @@ pub use procedures::{
     SettingChoice, SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplatesList, TendiesDrawn, TendiesList, TendiesPress, TendiesStart, TendiesStop,
     TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
-pub use standing::{AutomationsHeld, FenceView, Health, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView};
+pub use standing::{
+    AutomationsHeld, FenceView, Health, HealthFoot, HealthFootShow, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView, RungUse,
+    WorkingDay,
+};
 pub use state::{HoldLine, LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{
