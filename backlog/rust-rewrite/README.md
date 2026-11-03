@@ -7,26 +7,23 @@ UI renders it from one fixed component catalog. Nothing here touches ai-sharing,
 
 ## The story (Brian, 2026-11-02)
 
-This is how Tend explains itself. It is a story, not a spec: being the original, or being
-bigger, grants nothing in code.
+Tendy loves gardens. He loves them so much that he keeps a garden of gardens, and calls it Home.
+Home is built like any garden, with its own tools, rules and Tendies. What sets it apart is that
+every other garden grows inside it, and that he tends it himself, in a scarf nobody else wears.
 
-Tendy loves gardens so much he keeps a garden of gardens, called Home. It is built like the
-others, with its own tools, rules and Tendies. What sets it apart is that it holds all the other
-gardens, and that he tends it himself, in a scarf nobody else wears.
+He is also a bit full of himself, so the gardens are worked by clones of him. A clone is smaller,
+because it was only just planted. Each one gets a scarf, and the scarf is what makes it good for
+the job: the tools it may use and the rules it keeps. When the work changes, he changes the scarf.
+Some clones think and talk. Others only follow their rules.
 
-He is a bit full of himself, so he fills his gardens with clones of himself. They are smaller
-because they were only just planted. He gives each one a scarf, and the scarf is what lets it do
-its job: its tools and its rules. He can change a clone's scarf whenever the work changes. Some
-clones think and talk, and others only follow rules.
+A clone tends its garden the way Tendy tends Home. It can plant smaller clones of its own, and
+those can plant theirs. It is the same thing at every level, which he finds very satisfying.
 
-Each clone tends a garden of its own, where it can plant smaller clones, and those can plant
-theirs. It is the same thing at every level.
+So there is a pecking order. A clone answers to whoever planted it. When a garden gets stuck, its
+rules try first, then the original at Home, then you. At Home, a new garden goes in when you say
+so. The decisions are yours.
 
-So there is a pecking order. Clones answer to whoever planted them. When a garden gets stuck, its
-rules try first, then the original at Home, then you. The decisions are yours.
-
-What you are looking at is literally his garden of gardens. Open one and you are looking at that
-garden.
+What you are looking at is his garden of gardens. Open one, and you are looking at that garden.
 
 ## Gardens all the way down (Brian, 2026-11-02; overrides the model below where they differ)
 

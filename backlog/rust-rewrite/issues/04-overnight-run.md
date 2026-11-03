@@ -1,0 +1,48 @@
+# 04 · Run sheet while Brian sleeps (from 2026-11-03)
+
+Status: ready-for-agent
+
+Brian: "you have all the decisions we locked on disk so you can go through all the pending work step
+by step and don't deviate". Decisions: `README.md` (The story, Gardens all the way down),
+`gardens-build-plan.md` "Rulings of 2026-11-02", `issues/03-drift-from-plan-20261102.md`.
+
+## How to run it
+- One step at a time, in this order. One agent per step, brief = `issues/agent-rules.md` plus the step.
+  At most three agents at once; steps that edit `tend-daemon` go one after another. On a 429, resume
+  fewer at a time.
+- Read each hand-back, check its key claim in the code or a screenshot, tick it here and in `03`, start
+  the next step. Remove a worktree when its work has landed.
+- Don't deviate. New behaviour only where these docs say. A question goes under "For Brian" below and
+  the run carries on with the next step that doesn't depend on it. Don't guess a ruling, and don't
+  stop the whole run for one.
+- Story wording: Brian will tweak it later. Don't polish it.
+- Screens follow `design/gardens.html`, then `design/system/`. Never TS screens. A screen isn't done
+  without a real-window screenshot beside the design.
+- Never: ~/.config/tend, the installed app, ai-sharing, the real devbox, any Theo repo; force push;
+  automations on. Real agent turns: Claude subscription, Haiku, throwaway repos.
+- Scanner findings: cheap and real gets fixed, the rest goes in `issues/02`; no loops. Findings about
+  the keeper's reach are Brian's ruling.
+
+## Steps
+- [ ] 1. Durable state (running: `03` Foundation).
+- [ ] 2. Sprites land (running: branch `brian/tendy-one-base`): Brian approved column 4 of the playback.
+      Slot 6 indigo, Home blue with its own tokens, indigo scarf lifted to `#655bda`, dark mark `#907ffb`.
+- [ ] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
+      Home Tendy starts (`03` Foundation). A wedged link must not stall the other code Tendies.
+- [ ] 4. Phone flake fixed: `tend-phone` `answers_the_phone_dropped_free_their_flights_for_the_next_requests`.
+- [ ] 5. Per-garden picks really narrow. Brian: "A Reviewers garden cannot have all the same tools as
+      Home." Today Home shares every compiled scarf, and `holds` passes everything on Home.
+- [ ] 6. Rest of `03` Foundation: core leaks, CodeRabbit nudge, direct `Cx::verdict`, one garden one machine.
+- [ ] 7. Redraw `design/system/` without rings, with the rulings: indigo in slot 6, Home blue, Pantry no ask,
+      stalled = word only, terminal paper and ink. Fix `design/gardens.html`'s stale "wears no scarf at
+      Home" and grey ring lines. The other leans drawn there stand: Brian said to take them.
+- [ ] 8. Apply `held/window-look` (c68c1cd21, local in the base-rules worktree) against the design system.
+- [ ] 9. Screens, in `03` section 3's order, one at a time.
+- [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
+      "After the screen round: the model".
+- [ ] 11. Finish line: every TS fix on main since the audit is on this version; QA with computer use;
+      the demo tour; a scenario list for Brian to try; plan docs rewritten for the rulings; worktrees
+      cleared; MEMORY.md trimmed under its limit.
+
+## For Brian
+(Questions go here; the run doesn't wait on them.)

@@ -564,7 +564,7 @@ reference. The kit's tokens stay (D1).
   from owner state; a real need gets a tool on a scarf.
 - **Colours:** colours identify gardens and scarves; how they are handed out does not matter. This retires
   D4: a garden has a colour of its own.
-- **Tendy sizes:** no fixed meanings. The Home Tendy is the largest, particular Tendies are smaller, and the
+- **Tendy sizes:** no fixed meanings in code; the story's "smaller, because it was only just planted" is its reason, not a rule. The Home Tendy is the largest, particular Tendies are smaller, and the
   smallest can sit on things like Settings.
 - **Leaf Tray, free-written views and their lock:** dropped. Chat is a region, never an overlay tray.
 - **Sprites:** one base sprite, and every colour is a recolour of it by one script. No rings.
