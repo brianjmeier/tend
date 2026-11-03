@@ -310,14 +310,17 @@ fn all_well() -> tend_wire::next::HealthFoot {
 }
 
 #[test]
-fn the_foot_names_each_thing_in_one_line_and_open_settings_is_its_only_press() {
+fn the_foot_names_each_thing_in_one_line_and_the_whole_band_opens_settings() {
     let parts = foot_said(&all_well());
 
     let words: Vec<_> = parts.iter().map(|part| format!("{} {}", part.name, part.words)).collect();
     assert_eq!(words, ["Main ready", "Fallback ready", "Devbox connected", "Phone paired · seen 3m ago", "Your hours 09:00–18:00"]);
     assert!(parts.iter().all(|part| part.tone == Dot::None));
     let page = render(Foot, FootProps { parts }, BoardPath::home());
-    assert_eq!(page.tagged("button").iter().map(|press| press.words()).collect::<Vec<_>>(), ["Open Settings"]);
+    let presses = page.tagged("button");
+    assert_eq!(presses.len(), 1);
+    assert!(presses[0].words().contains("Devbox connected"), "{}", presses[0].words());
+    assert_eq!((presses[0].attr("data-tip"), presses[0].attr("data-tip-keys")), (Some("Open Settings"), Some("⌘,")));
 }
 
 #[test]

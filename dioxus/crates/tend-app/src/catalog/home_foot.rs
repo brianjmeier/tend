@@ -1,5 +1,5 @@
-//! Home's foot: one line of health along the window's foot. Bold names the thing; the word turns
-//! amber or red when it is wrong and the rest stays; Open Settings is the only press.
+//! Home's foot: one line of health along the window's foot, and the whole band is the press into
+//! Settings. Bold names the thing; the word turns amber or red when it is wrong and the rest stays.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -12,6 +12,7 @@ use tend_wire::next::{HealthFoot, LinkState, RungUse, WorkingDay};
 use super::conversation::composer::{Call, ComposerPorts};
 use super::garden_card::Glyph;
 use crate::face::dot_name;
+use crate::palette::{Command, keys_of};
 
 /// How often the foot reads again. shortcut: read on a timer, until health reaches the app as a stream.
 const FOOT_EVERY: Duration = Duration::from_secs(15);
@@ -97,7 +98,13 @@ pub fn parts_of(foot: &HealthFoot, now: At, zone: &TimeZone) -> Vec<FootPart> {
 pub fn Foot(parts: Vec<FootPart>) -> Element {
     let path = try_use_context::<Signal<BoardPath>>();
     rsx! {
-        div { "data-own": "foot",
+        button { r#type: "button", "data-own": "foot", "data-tip": "Open Settings", "data-tip-keys": keys_of(Command::Settings),
+            onclick: move |_| {
+                if let Some(mut path) = path {
+                    path.write().open(Subject::Settings);
+                }
+            },
+            Glyph { d: GEAR }
             for FootPart { name, words, tone } in parts {
                 span { key: "{name}",
                     b { "{name}" }
@@ -105,19 +112,11 @@ pub fn Foot(parts: Vec<FootPart>) -> Element {
                     span { "data-tone": dot_name(tone), "{words}" }
                 }
             }
-            button { r#type: "button", "data-btn": "sm-quiet", "data-open-settings": "", onclick: move |_| {
-                    if let Some(mut path) = path {
-                        path.write().open(Subject::Settings);
-                    }
-                },
-                Glyph { d: GEAR }
-                "Open Settings"
-            }
         }
     }
 }
 
-/// The foot as the daemon reads it; before the first read it holds the press alone.
+/// The foot as the daemon reads it; before the first read it holds its gear alone.
 #[component]
 pub fn ShowFoot() -> Element {
     let (reads, ports) = (try_use_context::<Rc<dyn FootReads>>(), try_use_context::<ComposerPorts>());

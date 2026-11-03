@@ -102,7 +102,6 @@ pub fn Board(board: Filled) -> Element {
             }
             for (region, shown) in foot {
                 div { key: "{region.id}", "data-region": "{region.id}", "data-foot": "",
-                    header { "data-region-head": "", h3 { "Settings" } }
                     Region { id: region.id.clone(), shown }
                 }
             }
