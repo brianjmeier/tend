@@ -349,6 +349,7 @@ type Held = (Route, oneshot::Sender<()>);
 pub struct FakeTurnEvents {
     listeners: Mutex<Vec<mpsc::UnboundedSender<(SessionId, TurnEvent)>>>,
     switches: Mutex<Vec<(SessionId, Route)>>,
+    asked_again: Mutex<Vec<SessionId>>,
     /// Each session whose turn has started and not ended, with the switches asked meanwhile.
     turns: Mutex<BTreeMap<SessionId, Vec<Held>>>,
 }
@@ -374,6 +375,10 @@ impl FakeTurnEvents {
     }
 
     /// Every switch asked for, in order.
+    pub fn asked_again(&self) -> Vec<SessionId> {
+        lock(&self.asked_again).clone()
+    }
+
     pub fn switches(&self) -> Vec<(SessionId, Route)> {
         lock(&self.switches).clone()
     }
@@ -399,6 +404,11 @@ impl TurnEvents for FakeTurnEvents {
             self.send(s.clone(), TurnEvent::Switched(to));
             ready(Ok(())).boxed()
         }
+    }
+
+    fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>> {
+        lock(&self.asked_again).push(s.clone());
+        ready(Ok(())).boxed()
     }
 
     /// Heard at once as stopped by `by`; the test ends the turn.

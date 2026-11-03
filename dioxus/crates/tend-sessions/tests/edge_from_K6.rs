@@ -113,6 +113,9 @@ impl TurnEvents for UnsettledSwitch {
     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
         self.events.stop(s, by)
     }
+    fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.events.ask_again(s)
+    }
 }
 
 struct Bench {

@@ -556,6 +556,35 @@ impl Models {
         Ok(decision)
     }
 
+    /// The sessions whose retry has come due, each once: the record stays, so the next refusal
+    /// counts on from it.
+    pub async fn due_retries(&self) -> io::Result<Vec<SessionId>> {
+        let now = self.world.clock.wall();
+        let due: Vec<SessionId> = {
+            let mut state = self.state();
+            let due: Vec<SessionId> =
+                state.retries.iter().filter(|(_, record)| matches!(record.decision, Retry::At(at) if at <= now)).map(|(session, _)| session.clone()).collect();
+            for session in &due {
+                if let Some(record) = state.retries.get_mut(session) {
+                    record.decision = Retry::Never("it was asked again".to_owned());
+                }
+            }
+            due
+        };
+        if !due.is_empty() {
+            self.keep().await?;
+        }
+        Ok(due)
+    }
+
+    /// `session`'s model answered: the next refusal starts its count again.
+    pub async fn answered(&self, session: &SessionId) -> io::Result<()> {
+        if self.state().retries.remove(session).is_some() {
+            self.keep().await?;
+        }
+        Ok(())
+    }
+
     pub fn last_retry(&self, session: &SessionId) -> Option<RetryRecord> {
         self.state().retries.get(session).cloned()
     }

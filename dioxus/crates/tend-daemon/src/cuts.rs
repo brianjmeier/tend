@@ -24,6 +24,10 @@ impl TurnEvents for CutsCode {
         self.turns.switch(s, to)
     }
 
+    fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.turns.ask_again(s)
+    }
+
     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
         if let (Hand::Tend, Some(saved)) = (&by, self.saved.get().and_then(Weak::upgrade)) {
             saved.turn_stopped(s);

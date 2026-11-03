@@ -927,9 +927,20 @@ impl Sessions {
         self.w.timers.sleep_until(self.w.clock.now() + wait).await;
     }
 
-    /// D6's timer fired: every spent account due a try is tried, and every live session is woken,
-    /// so one off its best rung moves back up as that rung frees.
+    /// D6's timer fired: a refused turn whose retry is due is asked again, every spent account due a
+    /// try is tried, and every live session is woken, so one off its best rung moves back up as that
+    /// rung frees.
     async fn woken(&self) -> Vec<BoxFuture<'_, ()>> {
+        match self.models.due_retries().await {
+            Ok(due) => {
+                for id in due {
+                    if let Err(refusal) = self.turns.ask_again(&id).await {
+                        tracing::warn!(session = id.as_str(), why = refusal.why, "a refused turn was not asked again");
+                    }
+                }
+            }
+            Err(error) => tracing::warn!(%error, "a due retry was not kept"),
+        }
         if let Err(error) = self.models.try_spent().await {
             tracing::warn!(%error, "a spent account's try was not kept");
         }
@@ -962,7 +973,14 @@ impl Sessions {
                 if let Err(error) = self.models.mark(&Account::of(&route), &refusal, self.w.clock.wall()).await {
                     tracing::warn!(session = id.as_str(), %error, "a refusal was not marked");
                 }
-                return self.route(&record, route, RoutingEvent::Refused(refusal)).await;
+                let moved = self.route(&record, route, RoutingEvent::Refused(refusal.clone())).await;
+                if moved.is_none() {
+                    let retried = self.models.last_retry(id).map_or(0, |last| last.retried + 1);
+                    if let Err(error) = self.models.retry(id, &refusal, retried).await {
+                        tracing::warn!(session = id.as_str(), %error, "a retry was not kept");
+                    }
+                }
+                return moved;
             }
             TurnEvent::Switched(to) => {
                 self.landed(id, |record| {
@@ -974,6 +992,11 @@ impl Sessions {
                 .await;
             }
             TurnEvent::Resumable(token) => self.landed(id, |record| record.resume = Some(token.0)).await,
+            TurnEvent::Working => {
+                if let Err(error) = self.models.answered(id).await {
+                    tracing::warn!(session = id.as_str(), %error, "a retry's end was not kept");
+                }
+            }
             _ => {}
         }
         None

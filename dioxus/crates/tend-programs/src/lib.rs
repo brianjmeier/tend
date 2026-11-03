@@ -417,6 +417,8 @@ pub trait TurnEvents: Send + Sync {
     /// Interrupts the running turn, and answers once the stop is sent, never waiting for the turn to
     /// end: the gate stops a turn from inside one of its calls.
     fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>>;
+    /// Tells the session to carry on with a turn its model refused, once it rests.
+    fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1051,3 +1051,88 @@ async fn a_keyed_start_whose_worktree_cannot_be_checked_out_leaves_its_key_free(
     assert!(refused.is_err(), "{refused:?}");
     assert!(matches!(started, Ok(Spawned::Started(_))), "a start that spawned nothing kept its key: {started:?}");
 }
+
+/// A session on a ladder of one rung, with nowhere else to go.
+async fn alone(bench: &Bench) -> SessionId {
+    let one = Ladder {
+        name: LadderName::parse("main").unwrap(),
+        rungs: vec![first()],
+        rules: LadderRules { return_on_reset: true },
+        on_refusal: None,
+        serves: vec![scarf("coder")],
+    };
+    assert!(matches!(bench.models.write_ladder(one), tend_wire::next::Answer::Done(_)));
+    bench.spawn(coder("work")).await
+}
+
+#[tokio::test]
+async fn an_overloaded_turn_is_asked_again_after_its_wait_doubling_each_time_until_its_four_are_spent() {
+    let bench = Bench::new().await;
+    let id = alone(&bench).await;
+    let refused = || bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    refused();
+    settle().await;
+    assert!(bench.turns.asked_again().is_empty(), "not before its wait");
+
+    bench.fake.clock.advance(Duration::from_secs(15));
+    settle().await;
+    assert_eq!(bench.turns.asked_again(), vec![id.clone()]);
+
+    refused();
+    settle().await;
+    bench.fake.clock.advance(Duration::from_secs(15));
+    settle().await;
+    assert_eq!(bench.turns.asked_again().len(), 1, "the second wait is twice the first");
+    bench.fake.clock.advance(Duration::from_secs(15));
+    settle().await;
+    assert_eq!(bench.turns.asked_again().len(), 2);
+
+    for wait in [60, 120] {
+        refused();
+        settle().await;
+        bench.fake.clock.advance(Duration::from_secs(wait));
+        settle().await;
+    }
+    assert_eq!(bench.turns.asked_again().len(), 4);
+
+    refused();
+    settle().await;
+    bench.fake.clock.advance(Duration::from_hours(1));
+    settle().await;
+    assert_eq!(bench.turns.asked_again().len(), 4, "four is the most a turn gets");
+    assert_eq!(bench.turns.switches(), vec![], "an overload leaves its route free, so it stays");
+}
+
+#[tokio::test]
+async fn a_model_that_answers_starts_the_count_again() {
+    let bench = Bench::new().await;
+    let id = alone(&bench).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
+    settle().await;
+    bench.fake.clock.advance(Duration::from_secs(15));
+    settle().await;
+    bench.turns.send(id.clone(), TurnEvent::Working);
+    settle().await;
+
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Overloaded));
+    settle().await;
+    bench.fake.clock.advance(Duration::from_secs(15));
+    settle().await;
+
+    assert_eq!(bench.turns.asked_again().len(), 2, "the second wait is the first's again");
+}
+
+#[tokio::test]
+async fn a_refusal_that_moves_the_session_is_not_also_asked_again_and_one_never_retried_stays_quiet() {
+    let bench = Bench::new().await;
+    let id = bench.spawn(coder("work")).await;
+    bench.turns.send(id.clone(), TurnEvent::Started);
+    bench.turns.send(id.clone(), TurnEvent::ModelRefused(ModelRefusal::Spent { window: WindowName::parse("five_hour").unwrap(), resets: None }));
+    settle().await;
+    bench.fake.clock.advance(Duration::from_hours(1));
+    settle().await;
+
+    assert!(bench.turns.asked_again().is_empty());
+}

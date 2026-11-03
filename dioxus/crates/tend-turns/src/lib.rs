@@ -48,6 +48,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// What Tend tells a conversation whose work was cut short to carry on.
+pub const CONTINUE: &str = "Continue the interrupted work.";
+
 /// Words for a conversation, and who says them.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Delivery {
@@ -273,6 +276,12 @@ impl TurnEvents for Conversations {
     /// Lands once the running turn rests, and answers once the switch settled or its deadline passed.
     fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
         self.ask(s, |answer| Command::Switch(to, answer)).map(Result::flatten).boxed()
+    }
+
+    fn ask_again(&self, s: &SessionId) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.deliver(s, Delivery { words: CONTINUE.to_owned(), from: Hand::Tend, when: When::Queue, files: Vec::new() })
+            .map(|delivered| delivered.map(drop))
+            .boxed()
     }
 
     /// A stop by `by`, as `Turns::stop` makes it; answers once the interrupt is sent.

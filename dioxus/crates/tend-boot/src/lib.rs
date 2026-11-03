@@ -33,7 +33,7 @@ use tend_turns::{Conversations, Delivered, Delivery, When};
 pub use tend_handover::{HandoverFault as BootFault, Health, Revived, Running};
 
 /// What a session that was working when the daemon stopped is told once it is back.
-pub const CONTINUE: &str = "Continue the interrupted work.";
+pub use tend_turns::CONTINUE;
 
 /// How long a boot waits for its sessions to come back before it goes on without those still coming.
 pub const WAIT_FOR_SESSIONS: Duration = Duration::from_secs(30);
