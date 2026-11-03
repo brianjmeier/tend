@@ -461,11 +461,14 @@ fn revive_and_move_through_delivery<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d,
         steps::move_to(&person, &s, MOVED_TO).await;
         steps::commands_run(d, 0);
         let program = d.program(0);
+        transcript_once(&person, &s, |rows| rows.status == Some(ConversationGlanceStatus::Idle)).await;
+        assert_eq!(program.deliveries().len(), delivered, "the move's words reach the program neither while its turn runs nor when it ends");
+        steps::prompt(&person, &s, "what next?").await;
         transcript_once(&person, &s, |rows| program.deliveries().len() > delivered && rows.status == Some(ConversationGlanceStatus::Idle)).await;
         // The fake takes a prompt only between turns, so one prompt and nothing else shows nothing came mid-turn.
         let moved = program.deliveries().split_off(delivered);
-        let queued = matches!(moved.as_slice(), [Delivery { mode: Mode::Prompt, .. }]);
-        assert!(queued, "nothing reaches the program while its turn runs, and once it ends the move's words go once, as the next prompt: {moved:?}");
+        let next_turn = matches!(moved.as_slice(), [Delivery { mode: Mode::Prompt, text, .. }] if text.starts_with("The person changed your scarf") && text.ends_with("what next?"));
+        assert!(next_turn, "the move's words go once, first in the next real turn: {moved:?}");
 
         let resting = steps::spawn(&person, "resting").await;
         steps::until(&person, &resting, Until::Alive).await;

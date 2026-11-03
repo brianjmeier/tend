@@ -378,7 +378,7 @@ impl Sessions {
 
     /// The person moves a session to the station that wears `station_id`: D11 records the scarf, so
     /// every call it makes after is that scarf's, and the board moving has its helper list the tools
-    /// again. It hears so through D5: after a running turn (KI-C), or, resting, with whatever wakes it.
+    /// again. It hears so through D5, first in its next real turn; the change spends no turn of its own.
     /// shortcut: a move to another garden waits on a station naming its garden.
     pub(crate) async fn move_to(&self, input: SessionsMoveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
@@ -386,7 +386,7 @@ impl Sessions {
         self.records.wear(&id, scarf.clone()).await.map_err(Refusal::from)?;
         self.publish();
         let _launching = self.launching.lock().await;
-        self.conversations.notify(&id, self.scarf_notice(&scarf)).await.map(drop)?;
+        self.conversations.notify(&id, self.scarf_notice(&scarf)).await?;
         Ok(Empty {})
     }
 
@@ -1451,7 +1451,7 @@ mod tests {
         SessionsReviveInput { id: id.to_string(), then, expected_input_revision: None, refresh: None }
     }
 
-    // traces: D5 keep "A notice to a resting conversation starts no turn"
+    // traces: D5 keep "A notice never starts a turn and never steers"
     #[tokio::test]
     async fn a_scarf_changed_on_an_idle_agent_starts_no_turn_moves_the_board_and_the_next_wake_says_where_it_stands() {
         let (sessions, program) = following().await;
@@ -1472,7 +1472,35 @@ mod tests {
         assert!(told[0].ends_with("what can you do?"), "{told:?}");
     }
 
-    // traces: D5 keep "A notice to a resting conversation starts no turn"
+    // traces: D5 keep "A notice never starts a turn and never steers"
+    #[tokio::test]
+    async fn a_scarf_changed_on_a_working_agent_spends_no_turn_moves_the_board_now_and_the_next_real_turn_hears_it() {
+        let (sessions, program) = following().await;
+        let id = spawned(&sessions, on("builder", None)).await;
+        program.play(vec![Step::Agent("scout".to_owned())]);
+        sessions.prompt(said(&id, "go")).await.unwrap();
+        assert_eq!(settled_words(&program).await.len(), 1);
+        assert!(lock(&sessions.live).get(&id).is_some_and(|live| live.working), "the agent never worked");
+        let before = sessions.board().borrow().revision;
+
+        sessions.move_to(change(&id, "tracer")).await.unwrap();
+        sessions.move_to(change(&id, "builder")).await.unwrap();
+
+        assert!(sessions.board().borrow().revision > before, "the board waited for the turn, so the tools are wrong until the agent hears");
+        assert_eq!(settled_words(&program).await, ["go"], "the notice steered in");
+        program.report("scout");
+        assert_eq!(settled_words(&program).await, ["go"], "the notice spent a turn");
+        assert!(!lock(&sessions.live).get(&id).is_some_and(|live| live.working), "a held notice keeps it working");
+
+        sessions.prompt(said(&id, "what can you do?")).await.unwrap();
+        let told = settled_words(&program).await;
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!(told[1].starts_with("The person changed your scarf: you wear the builder scarf now"), "{told:?}");
+        assert!(!told[1].contains("tracer"), "it replayed a change: {told:?}");
+        assert!(told[1].ends_with("what can you do?"), "{told:?}");
+    }
+
+    // traces: D5 keep "A notice never starts a turn and never steers"
     #[tokio::test]
     async fn a_scarf_changed_on_an_agent_with_no_program_launches_nothing_and_the_words_that_wake_it_carry_it() {
         let (sessions, program) = following().await;

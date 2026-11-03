@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tend_client::Client;
 use tend_daemon::{Daemon, app_credential, compose, tracer};
 use tend_link::{FakePipe, Link, Request};
-use tend_programs::{Capabilities, FakeProgram};
+use tend_programs::{Capabilities, FakeProgram, Step};
 use tend_repo::FakeRepo;
 use tend_sdk::testing::fixture;
 use tend_sdk::{EventKind, Outcome, Scarf};
@@ -420,20 +420,75 @@ async fn a_tendy_still_waits_on_its_open_ask_after_a_restart_and_after_a_handove
     assert!(matches!(the_tendy(&bed).await.state, TendyState::WaitingOnYou { .. }), "a handover forgot what the Tendy waits on");
 }
 
+async fn scarf_changed_twice(bed: &Bed, id: &str) {
+    let person = bed.person().await;
+    for scarf in ["reviewer", "scout"] {
+        person.call::<sessions::Move>(&SessionsMoveInput { id: id.to_owned(), station_id: scarf.to_owned() }).await.unwrap();
+    }
+}
+
 /// A resting session whose scarf the person changed, then changed again to `scout`. Answers its id.
 async fn resting_in_another_scarf(bed: &Bed) -> String {
-    let person = bed.person().await;
     let id = spawned(bed).await;
     settle().await;
-    for scarf in ["reviewer", "scout"] {
-        person.call::<sessions::Move>(&SessionsMoveInput { id: id.clone(), station_id: scarf.to_owned() }).await.unwrap();
-    }
+    scarf_changed_twice(bed, &id).await;
     settle().await;
     assert!(bed.program.deliveries().is_empty(), "a scarf press woke a resting agent");
     id
 }
 
-// traces: D5 keep "A notice to a resting conversation starts no turn"
+/// A session in a turn its background agent holds open, whose scarf the person changed, then changed
+/// again to `scout`. Answers its id.
+async fn working_in_another_scarf(bed: &Bed) -> String {
+    let id = spawned(bed).await;
+    settle().await;
+    bed.program.play(vec![Step::Agent("scout".to_owned())]);
+    the_person_says_carry_on(bed, id.clone()).await;
+    scarf_changed_twice(bed, &id).await;
+    settle().await;
+    assert_eq!(bed.program.deliveries().len(), 1, "a scarf press reached a working agent");
+    id
+}
+
+/// The restart carries on the turn it cut off, and that real wake tells the last change, once and first.
+fn told_once_with_the_wake(bed: &Bed) {
+    let said: Vec<String> = bed.program.deliveries().into_iter().map(|delivery| delivery.text).collect();
+    let told: Vec<&String> = said.iter().filter(|text| text.contains("you wear the scout scarf now")).collect();
+    assert_eq!(told.len(), 1, "the notice did not reach it once: {said:?}");
+    assert!(told[0].starts_with("The person changed your scarf"), "the notice did not go first: {said:?}");
+    assert!(told[0].ends_with("Continue the interrupted work."), "the notice took a turn of its own: {said:?}");
+    assert!(!said.iter().any(|text| text.contains("reviewer")), "it replayed a change: {said:?}");
+}
+
+// traces: D5 keep "A notice never starts a turn and never steers"
+#[tokio::test]
+async fn a_working_agents_new_scarf_survives_a_restart_and_reaches_it_once_with_the_turn_that_carries_on() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = working_in_another_scarf(&bed).await;
+
+    let _second = bed.restart(first).await;
+    settle().await;
+    the_person_says_carry_on(&bed, id).await;
+
+    told_once_with_the_wake(&bed);
+}
+
+// traces: D5 keep "A notice never starts a turn and never steers"
+#[tokio::test]
+async fn a_working_agents_new_scarf_survives_a_handover_and_reaches_it_once_with_the_turn_that_carries_on() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = working_in_another_scarf(&bed).await;
+
+    let _second = bed.hand_over(first).await;
+    settle().await;
+    the_person_says_carry_on(&bed, id).await;
+
+    told_once_with_the_wake(&bed);
+}
+
+// traces: D5 keep "A notice never starts a turn and never steers"
 #[tokio::test]
 async fn a_resting_agents_new_scarf_reaches_it_once_with_what_wakes_it_after_a_restart() {
     let bed = Bed::new().await;
@@ -451,7 +506,7 @@ async fn a_resting_agents_new_scarf_reaches_it_once_with_what_wakes_it_after_a_r
     assert!(!said[0].text.contains("reviewer"), "it replayed a change: {said:?}");
 }
 
-// traces: D5 keep "A notice to a resting conversation starts no turn"
+// traces: D5 keep "A notice never starts a turn and never steers"
 #[tokio::test]
 async fn a_resting_agents_new_scarf_reaches_it_once_with_what_wakes_it_after_a_handover() {
     let bed = Bed::new().await;

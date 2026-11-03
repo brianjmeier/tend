@@ -73,7 +73,8 @@ pub(crate) struct Conversation {
     /// Since the person's Stop, only the person's own words or Continue start a turn (KI-1).
     stopped: bool,
     queue: VecDeque<Delivery>,
-    /// What changed while it rested, for the first words it hears next.
+    /// What changed about its session, for the first words of the next turn; words of their own, so
+    /// nothing counts it as queued and nothing waits on it.
     notice: Option<String>,
     /// What the folder holds of the queue, the stop and the notice, for the conversation after this one.
     kept: Kept,
@@ -140,7 +141,6 @@ pub(crate) async fn keep_notice(folder: &Path, files: &Arc<dyn Files>, words: St
         Err(error) if error.kind() == io::ErrorKind::NotFound => Kept::default(),
         Err(error) => return Err(error),
     };
-    kept.words.retain(|held| held.when != When::Notice);
     kept.notice = Some(words);
     files.write_atomic(&path, serde_json::to_vec(&kept)?.into()).await
 }
@@ -276,6 +276,11 @@ impl Conversation {
                     self.keep().await;
                     let _ = answer.send(delivered);
                 }
+                Next::Command(Some(Command::Notice(words, answer))) => {
+                    self.notice = Some(words);
+                    self.keep().await;
+                    let _ = answer.send(());
+                }
                 Next::Command(Some(Command::Stop(by, answer))) => self.stop(by, answer).await,
                 Next::Command(Some(Command::Rest(by, answer))) => {
                     let held: Vec<Delivery> = self.queue.drain(..).collect();
@@ -308,11 +313,6 @@ impl Conversation {
     }
 
     async fn deliver(&mut self, d: Delivery) -> Delivered {
-        if d.when == When::Notice && matches!(self.turn, Turn::Idle) {
-            self.queue.retain(|held| held.when != When::Notice);
-            self.notice = Some(d.words);
-            return Delivered::Queued;
-        }
         let switching = self.switch.is_some() && matches!(self.turn, Turn::Idle);
         if self.gone && !switching {
             return Delivered::Refused(gone());
@@ -344,7 +344,7 @@ impl Conversation {
             (Turn::Idle, _) => self.prompt(d).await,
             (Turn::Running(_), _) if self.assembler.holding() => self.steer(d).await,
             (Turn::Running(_), When::Steer) => self.steer(d).await,
-            (Turn::Running(_), When::Queue | When::Notice) => {
+            (Turn::Running(_), When::Queue) => {
                 self.queue.push_back(d);
                 Delivered::Queued
             }
@@ -352,7 +352,8 @@ impl Conversation {
     }
 
     async fn prompt(&mut self, d: Delivery) -> Delivered {
-        let (text, images) = self.with_files(&d).await;
+        let words = self.heard(&d.words);
+        let (text, images) = self.with_files(&d, &words).await;
         match self.running.deliver(tend_programs::Delivery { text, mode: tend_programs::Mode::Prompt, images }).await {
             Ok(()) => {
                 self.told().await;
@@ -373,11 +374,10 @@ impl Conversation {
 
     /// Into the running turn once; a program that takes no words mid-turn gets them as the next turn.
     async fn steer(&mut self, d: Delivery) -> Delivered {
-        let (text, images) = self.with_files(&d).await;
+        let (text, images) = self.with_files(&d, &d.words).await;
         let steer = tend_programs::Delivery { text, mode: tend_programs::Mode::Steer, images };
         match self.running.deliver(steer).await {
             Ok(()) => {
-                self.told().await;
                 self.said(&d).await;
                 Delivered::Steered
             }
@@ -626,25 +626,25 @@ impl Conversation {
         }
     }
 
-    /// The words as the program hears them: what changed while it rested first, once they reach it.
-    async fn heard(&mut self, words: &str) -> String {
-        match self.notice.clone() {
-            Some(notice) => self.spoken(&format!("{notice}\n\n{words}")).await,
-            None => self.spoken(words).await,
+    /// The words that start a turn as the program hears them: what changed first, once they reach it.
+    fn heard(&self, words: &str) -> String {
+        match &self.notice {
+            Some(notice) => format!("{notice}\n\n{words}"),
+            None => words.to_owned(),
         }
     }
 
     /// The notice reached the program: its own row, as Tend's, and never again.
     async fn told(&mut self) {
         if let Some(words) = self.notice.take() {
-            self.said(&Delivery { words, from: Hand::Tend, when: When::Notice, files: Vec::new() }).await;
+            self.said(&Delivery { words, from: Hand::Tend, when: When::Queue, files: Vec::new() }).await;
         }
     }
 
     /// The words and files as the program takes them: the images that fit going with the words, and
     /// a line naming the path of every other file. An image that cannot be read goes by its path alone.
-    async fn with_files(&mut self, d: &Delivery) -> (String, Vec<tend_programs::InlineImage>) {
-        let spoken = self.heard(&d.words).await;
+    async fn with_files(&mut self, d: &Delivery, words: &str) -> (String, Vec<tend_programs::InlineImage>) {
+        let spoken = self.spoken(words).await;
         if d.files.is_empty() {
             return (spoken, Vec::new());
         }
