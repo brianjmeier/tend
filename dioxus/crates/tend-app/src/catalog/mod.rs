@@ -5,6 +5,7 @@
 //! naming the region, so a board and its tests can tell what a region shows.
 
 pub mod ask;
+pub mod ask_notices;
 pub mod asks_region;
 mod board;
 mod card;

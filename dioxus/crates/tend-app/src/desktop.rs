@@ -106,6 +106,24 @@ mod root {
 
     const SEND: &str = r#"document.querySelector('[data-composer] [data-send]').click(); return true;"#;
 
+    /// The system's notification, and this window's focus.
+    /// shortcut: `osascript` names Script Editor as its sender, until a signed bundle takes a notifier.
+    struct SystemNotes;
+
+    impl crate::catalog::ask_notices::AskNotifier for SystemNotes {
+        fn focused(&self) -> bool {
+            dioxus::desktop::window().is_focused()
+        }
+
+        fn notify(&self, title: &str, body: &str) {
+            let quoted = |words: &str| format!("\"{}\"", words.replace('\\', "\\\\").replace('"', "\\\""));
+            let script = format!("display notification {} with title {}", quoted(body), quoted(title));
+            if let Err(error) = std::process::Command::new("osascript").args(["-e", &script]).spawn() {
+                tracing::warn!(%error, "an ask's notification did not go");
+            }
+        }
+    }
+
     #[component]
     pub fn App() -> Element {
         use_lights();
@@ -128,6 +146,7 @@ mod root {
             let link = link.clone();
             move || Rc::new(link) as Rc<dyn crate::catalog::conversation::attaching::Uploads>
         });
+        use_context_provider(|| Rc::new(SystemNotes) as Rc<dyn crate::catalog::ask_notices::AskNotifier>);
         use_context_provider(move || ComposerPorts {
             turns: Rc::new(ports.1.clone()),
             drafts: draft_store(ports.0.files.clone(), ports.2.clone()),

@@ -190,6 +190,7 @@ pub fn Window(id: WindowId) -> Element {
                 }
                 BarFacts { id }
             }
+            crate::catalog::ask_notices::AskNotices { id }
             if dragging().is_some() {
                 div {
                     "data-new-window": "",
