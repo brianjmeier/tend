@@ -32,6 +32,6 @@ fn the_web_root_draws_home_under_only_the_contexts_it_provides_itself_the_wall_c
     let boards: Vec<_> = page.with("data-board").into_iter().filter_map(|el| el.attr("data-board")).collect();
     assert_eq!(boards, ["home"]);
     let views: Vec<_> = page.with("data-view").into_iter().filter_map(|el| el.attr("data-view")).collect();
-    assert!(views.contains(&"ask"), "an ask's time-left bar reads the wall clock: {views:?}");
+    assert!(views.contains(&"timeLeft"), "an ask's time-left bar reads the wall clock: {views:?}");
     assert_eq!(page.with("data-composer").len(), 1, "Tendy's composer reads the composer's ports");
 }

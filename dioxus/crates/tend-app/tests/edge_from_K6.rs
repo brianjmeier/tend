@@ -17,7 +17,7 @@ use dioxus::prelude::*;
 use futures::channel::{mpsc, oneshot};
 use futures::executor::block_on;
 use futures::future::poll_immediate;
-use tend_app::catalog::ask::{self, AskCard, AskView, Asking, new_notices};
+use tend_app::catalog::ask::{self, AskCard, AskView, Asking, Shape, new_notices};
 use tend_app::catalog::conversation::composer::{self, Call, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Turns, draft_store, keep_drafts};
 use tend_app::catalog::conversation::rows::{RowView, Rows, RowsProps, Sender, ToolState, rows_of};
 use tend_view::{Ask, Asker, At, BoardPath, Data, SessionId};
@@ -550,7 +550,7 @@ struct CardProps {
 
 #[allow(non_snake_case)]
 fn Card(props: CardProps) -> Element {
-    rsx! { AskCard { ask: props.ask, on_answer: |_| {} } }
+    rsx! { AskCard { ask: props.ask, shape: Shape::Whole, on_answer: |_| {} } }
 }
 
 fn presses(page: &common::El) -> Vec<&common::El> {

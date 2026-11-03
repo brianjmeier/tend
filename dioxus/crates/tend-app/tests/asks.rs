@@ -15,7 +15,7 @@ use dioxus::prelude::*;
 use futures::channel::oneshot;
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
-use tend_app::catalog::ask::{Answer, Answers, AskCard, AskView, Asking, Change, Field, ShowAsk, ShowAskProps, answer, new_notices, undo};
+use tend_app::catalog::ask::{Answer, Answers, AskCard, AskView, Asking, Change, Field, Shape, ShowAsk, ShowAskProps, answer, new_notices, undo};
 use tend_app::catalog::asks_region::{AsksRegion, AsksRegionProps, ShowAsks, ShowAsksProps, in_scope};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::time_left::{ShowTimeLeft, ShowTimeLeftProps, share_left};
@@ -37,11 +37,19 @@ fn view(n: usize) -> AskView {
 }
 
 fn card(ask: AskView) -> Element {
-    rsx! { AskCard { ask, on_answer: |_| {} } }
+    rsx! { AskCard { ask, shape: Shape::Whole, on_answer: |_| {} } }
 }
 
 fn shown(ask: AskView) -> El {
     render(card, ask, BoardPath::home())
+}
+
+fn on_home(ask: AskView) -> Element {
+    rsx! { AskCard { ask, shape: Shape::Options, on_answer: |_| {} } }
+}
+
+fn row(ask: AskView) -> Element {
+    rsx! { AskCard { ask, shape: Shape::Row, on_answer: |_| {} } }
 }
 
 /// The daemon's ask calls: each answer waits until the test settles it.
@@ -109,27 +117,60 @@ impl Region {
 fn an_ask_card_shows_its_question_each_option_with_its_consequence_and_the_lean() {
     let page = shown(view(0));
 
-    assert_eq!(page.tagged("legend")[0].words(), "When should refunds go out?");
-    let options: Vec<_> = page.with("aria-pressed").iter().map(|el| el.words()).collect();
-    assert_eq!(options, ["Nightly · Tendy leans this way", "On every request"]);
+    assert_eq!(page.with("data-question-title")[0].words(), "When should refunds go out?");
+    let options: Vec<_> = page.with("data-opt-title").iter().map(|el| el.words()).collect();
+    assert_eq!(options, ["Nightly A lean", "On every request B"]);
+    assert_eq!(page.with("data-lean").len(), 1);
     let consequences: Vec<_> = page.with("data-consequence").iter().map(|el| el.words()).collect();
     assert_eq!(consequences, ["One batch a day, simpler to check", "Faster, more calls to the bank"]);
-    assert_eq!(page.with("data-asker")[0].words(), "calm-otter asks");
 }
 
 #[test]
 fn an_ask_says_whether_its_agent_stops_for_the_answer_or_what_it_assumes() {
-    assert_eq!(shown(view(0)).with("data-wait")[0].words(), "Stopped until you answer");
-    assert_eq!(shown(view(1)).with("data-wait")[0].words(), "Carries on assuming: Whole refunds only for now");
+    assert_eq!(shown(view(0)).with("data-wait")[0].words(), "It waits for your answer.");
+    assert_eq!(shown(view(1)).with("data-wait")[0].words(), "It keeps going, assuming \"Whole refunds only for now\".");
 }
 
 #[test]
-fn the_whole_ask_reads_behind_a_press_and_answer_waits_until_every_question_is_picked() {
-    let page = shown(view(0));
+fn on_home_an_ask_says_who_asks_where_and_when_with_options_but_no_consequences() {
+    let page = render(on_home, view(0), BoardPath::home());
 
-    assert_eq!(page.tagged("summary")[0].words(), "Read the whole ask");
-    assert_eq!(page.tagged("details")[0].words(), "Read the whole ask The refund step can run nightly or on every request.");
+    assert_eq!(page.with("data-asker-who")[0].words(), "calm-otter · Spec writer · Payments");
+    assert_eq!(page.tagged("time")[0].words(), "08:02");
+    assert!(page.with("data-consequence").is_empty());
+    assert!(page.with("data-send").is_empty(), "one question answers in one press");
+    assert_eq!(page.with("data-btn")[0].words(), "Open calm-otter");
+}
+
+#[test]
+fn a_row_shows_its_question_and_opens_its_asker() {
+    let page = render(row, view(0), BoardPath::home());
+
+    assert!(page.with("data-opt").is_empty());
+    assert_eq!(page.with("data-question-title")[0].words(), "When should refunds go out?");
+    assert_eq!(page.with("data-ask-opens")[0].attr("aria-label"), Some("Open calm-otter"));
+}
+
+#[test]
+fn an_ask_past_its_time_says_so_in_the_past_and_still_waits() {
+    let mut late = view(0);
+    late.answer_by = At::constant(0, 0);
+
+    let page = render(row, late, BoardPath::home());
+
+    assert!(page.with("data-due")[0].words().ends_with("passed · still waits"), "{}", page.with("data-due")[0].words());
+    assert_eq!(page.with("data-due-bar")[0].attr("data-due-bar"), Some("gone"));
+}
+
+#[test]
+fn several_questions_share_one_send_that_waits_until_each_is_picked() {
+    let mut ask = view(0);
+    ask.questions.push(ask.questions[0].clone());
+
+    let page = shown(ask);
+
     assert_eq!(page.with("data-send")[0].attr("disabled"), Some("true"));
+    assert_eq!(page.with("data-send")[0].words(), "Send answers");
 }
 
 #[test]
@@ -169,7 +210,7 @@ fn a_code_tendy_asks_by_its_name() {
     let view = AskView::of(&data.asks[2], &data);
 
     assert_eq!((view.who.as_str(), view.gone), ("Lander", false));
-    assert_eq!(shown(view).with("data-asker")[0].words(), "Lander asks");
+    assert!(render(on_home, view, BoardPath::home()).with("data-asker-who")[0].words().starts_with("Lander"));
 }
 
 #[test]
@@ -333,7 +374,17 @@ fn the_asks_region_draws_a_card_per_open_ask_and_says_when_nothing_waits() {
     let mut quiet = Data::fixture();
     quiet.asks.clear();
     let page = common::render_with(AsksRegion, AsksRegionProps { asker: None }, quiet, BoardPath::home());
-    assert_eq!(page.with("data-no-asks")[0].words(), "Nothing waits on you");
+    assert_eq!(page.with("data-no-asks")[0].words(), "Nothing waits for you.");
+}
+
+#[test]
+fn home_puts_a_code_tendys_ask_on_top_then_what_waits_then_what_carries_on() {
+    let page = render(ShowAsks, ShowAsksProps { asker: None }, BoardPath::home());
+
+    let order: Vec<_> = page.with("data-ask").iter().map(|ask| (ask.attr("data-ask").unwrap(), ask.attr("data-ask-shape").unwrap())).collect();
+    assert_eq!(order, [("ask-9", "code"), ("ask-7", "options"), ("ask-8", "options")]);
+    let groups: Vec<_> = page.with("data-asks-group").iter().map(|group| group.words()).collect();
+    assert_eq!(groups, ["Waits for you", "Carries on with a guess"]);
 }
 
 #[test]

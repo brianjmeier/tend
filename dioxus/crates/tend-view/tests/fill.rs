@@ -2,7 +2,7 @@
 
 use tend_view::fixture::templates;
 use tend_view::{At, Data, Filled, Own, Shown, Subject, Template, Templates, View, fill};
-use tend_wire::next::{AskEntry, Asker, Conversation, Desk, Face, Opens, Prose, Row, Stack, TendyState};
+use tend_wire::next::{Asker, Conversation, Desk, Face, Opens, Prose, Row, TendyState};
 
 /// Twenty minutes after the fixture's tunnels outage began.
 fn now() -> At {
@@ -51,20 +51,12 @@ fn face(callsign: &str) -> View {
     View::Face(Face { session: format!("s-{callsign}").parse().unwrap() })
 }
 
-fn ask(callsign: &str, id: &str) -> View {
-    View::Ask(AskEntry { from: Asker::Session(format!("s-{callsign}").parse().unwrap()), ask: id.parse().unwrap() })
-}
-
 fn prose(markdown: &str) -> View {
     View::Prose(Prose { markdown: markdown.to_owned() })
 }
 
 fn opens(label: &str, subject: Subject) -> View {
     View::Opens(Opens { label: label.to_owned(), subject })
-}
-
-fn stack(items: Vec<View>) -> View {
-    View::Stack(Stack { items })
 }
 
 fn row(items: Vec<View>) -> View {
@@ -98,20 +90,14 @@ fn home_without_a_tendy_the_data_holds_leaves_its_chat_region_empty() {
 }
 
 #[test]
-fn homes_asks_region_collects_every_open_ask_a_code_tendys_among_them() {
-    let filled = board(Subject::Home);
+fn homes_asks_region_is_every_askers_and_an_agents_only_its_own() {
+    let home = board(Subject::Home);
+    assert_eq!(own(&home, "asks"), Some(Own::Asks(None)));
 
-    let landers = View::Ask(AskEntry { from: Asker::Tendy("lander".parse().unwrap()), ask: "ask-9".parse().unwrap() });
-    assert_eq!(region(&filled, "asks"), Some(stack(vec![ask("calm-otter", "ask-7"), ask("bold-finch", "ask-8"), landers])));
-}
-
-#[test]
-fn an_agents_asks_region_holds_only_its_own_asks() {
     let asking = board(agent("calm-otter"));
     let quiet = board(agent("swift-wren"));
-
-    assert_eq!(region(&asking, "asks"), Some(stack(vec![ask("calm-otter", "ask-7")])));
-    assert_eq!(region(&quiet, "asks"), None);
+    assert_eq!(own(&asking, "asks"), Some(Own::Asks(Some(Asker::Session("s-calm-otter".parse().unwrap())))));
+    assert_eq!(own(&quiet, "asks"), None);
 }
 
 #[test]
@@ -201,7 +187,7 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
     assert_eq!(
         filled.views,
         [
-            ("mine".parse().unwrap(), Shown::View(stack(vec![ask("calm-otter", "ask-7")]))),
+            ("mine".parse().unwrap(), Shown::Own(Own::Asks(Some(Asker::Session("s-calm-otter".parse().unwrap()))))),
             ("band".parse().unwrap(), Shown::View(opens("Settings", Subject::Settings)))
         ]
     );

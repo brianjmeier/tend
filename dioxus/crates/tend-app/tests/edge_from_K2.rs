@@ -195,7 +195,7 @@ fn an_ask_whose_asker_is_gone_disables_every_press() {
 fn an_asks_time_left_is_told_until_its_end_and_never_in_seconds() {
     let words = own(Own::Asks(Some(Asker::Session(session("s-calm-otter"))))).words();
 
-    assert!(words.contains("until"), "{words:?}");
+    assert!(words.contains("Answer by"), "{words:?}");
     let seconds = words
         .split_whitespace()
         .any(|word| word.contains("second") || word.strip_suffix('s').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())));

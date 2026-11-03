@@ -123,41 +123,19 @@ fn home_settings_band_opens_settings() {
     assert_eq!(opened(band), vec![Subject::Settings]);
 }
 
-/// The id of whoever asks: a session's or a code Tendy's.
-fn asker(from: &Asker) -> String {
-    match from {
-        Asker::Session(session) => session.to_string(),
-        Asker::Tendy(tendy) => tendy.to_string(),
-    }
-}
-
-fn asks_in(view: &View) -> Vec<(String, String)> {
-    all(view)
-        .into_iter()
-        .filter_map(|v| match v {
-            View::Ask(entry) => Some((asker(&entry.from), entry.ask.as_str().to_owned())),
-            _ => None,
-        })
-        .collect()
+fn asks_shown(filled: &Filled) -> Option<&Shown> {
+    filled.views.iter().find(|(id, _)| id.as_str() == "asks").map(|(_, shown)| shown)
 }
 
 #[test]
-fn home_asks_region_holds_every_open_ask_once() {
-    let filled = board(Subject::Home);
-    let asks = asks_in(region(&filled, "asks").expect("Home's asks region is filled"));
-    let mut expected: Vec<(String, String)> = Data::fixture().asks.iter().map(|a| (asker(&a.from), a.id.as_str().to_owned())).collect();
-    let mut got = asks.clone();
-    expected.sort();
-    got.sort();
-    assert_eq!(got, expected);
+fn home_asks_region_is_every_askers() {
+    assert_eq!(asks_shown(&board(Subject::Home)), Some(&Shown::Own(Own::Asks(None))));
 }
 
 #[test]
 fn an_agents_asks_region_holds_only_that_agents_asks() {
     let filled = board(Subject::Agent(session("s-calm-otter")));
-    let asks = asks_in(region(&filled, "asks").expect("calm-otter has an open ask"));
-    assert!(!asks.is_empty());
-    assert!(asks.iter().all(|(s, _)| s == "s-calm-otter"), "{asks:?}");
+    assert_eq!(asks_shown(&filled), Some(&Shown::Own(Own::Asks(Some(Asker::Session(session("s-calm-otter")))))));
 }
 
 #[test]

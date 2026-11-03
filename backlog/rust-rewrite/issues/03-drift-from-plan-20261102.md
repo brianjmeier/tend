@@ -65,7 +65,7 @@ Tick each off here with its commit.
 - [ ] Home foot: health line, replacing the Home health region.
 - [x] Stand-up: the Home Tendy's note under its byline, or "Tendy draws this at 09:00."; Home in the design's three columns, each column its own stack. Left: nothing wakes Tendy at 09:00 yet, and the Home Tendy itself waits on step 3.
 - [x] Gardens region: card shape, Home not listed, end met only with an end condition, New garden with its dialog, suggestions. A garden's colour comes from its id (`Garden::slot_of`), nothing stored; its tile also on tabs, crumbs, Goal and ⌘K. Left: the track and "2 of 6 shipped" wait on the plan grid; "on track" says "N working" until then; the line a Tendy writes on a card has no source.
-- [ ] Asks region: two groups, past-time wording, Open, code-Tendy asks.
+- [x] Asks region: two groups, past-time wording, Open, code-Tendy asks on top in a wash; one press answers a one-question ask; the first ask of each group shows its options, the rest open their asker; the top bar's count scrolls here. Left: Pantry's amber (no Tendy draws its state yet, see the run sheet's For Brian); "Tendy raised it once" has no source on the wire; own words in an answer; the Answered row is unit-tested only, as a fake ask can't be answered.
 - [ ] Tendy region: Home Tendy chat.
 - [ ] Agent board: layout, four states, verbs in a menu, Desk hidden with no worktree.
 - [ ] Settings: the seven designed regions, This Mac, refused calls moved to the Safety gate's board, logs to Upkeep's.

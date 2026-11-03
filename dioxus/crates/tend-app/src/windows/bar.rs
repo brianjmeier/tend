@@ -57,7 +57,10 @@ fn Now() -> Element {
     rsx! { span { "data-clock": "", "{shown}" } }
 }
 
-/// The bar's right end. The asks count opens Home in the focused pane, where every ask is.
+/// Once Home has drawn, brings its Asks region into view.
+const SCROLL_TO_ASKS: &str = "setTimeout(() => document.querySelector('[data-region=\"asks\"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80);";
+
+/// The bar's right end. The asks count opens Home in the focused pane and scrolls to its Asks.
 #[component]
 pub fn BarFacts(id: WindowId) -> Element {
     let mut layout = use_context::<Signal<Layout>>();
@@ -81,7 +84,10 @@ pub fn BarFacts(id: WindowId) -> Element {
                     r#type: "button",
                     "data-st": "you",
                     "data-count": "asks",
-                    onclick: move |_| layout.write().open(id, Subject::Home, Opening::Here),
+                    onclick: move |_| {
+                        layout.write().open(id, Subject::Home, Opening::Here);
+                        document::eval(SCROLL_TO_ASKS);
+                    },
                     "{asks} {asks_word}"
                 }
             } else {

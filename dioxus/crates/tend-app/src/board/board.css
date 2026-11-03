@@ -27,6 +27,7 @@
 
 [data-region] {
   min-width: 0;
+  scroll-margin-top: 14px;
   /* A margin, not a row gap: a template's empty rows take no space, their gaps would. */
   margin-bottom: 12px;
   padding: 10px 12px;

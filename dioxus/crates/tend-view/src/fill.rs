@@ -3,10 +3,10 @@
 
 use std::time::Duration;
 
-use tend_wire::next::{AskEntry, AskScope, Asker, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
+use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, TendyState};
 
 use crate::state::span;
-use crate::{Ask, At, CodeTendy, Data, Filled, Garden, Own, SessionId, Shown, Subject, Template, View};
+use crate::{At, CodeTendy, Data, Filled, Garden, Own, SessionId, Shown, Subject, Template, View};
 
 /// The board `subject` opens: `template`, with what each region `data` fills shows at `now`, the
 /// wall time its asks' `answer_by` and its outages' `since` are read against.
@@ -24,6 +24,11 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
         (Source::Standup, _) => Some(Shown::Own(Own::Standup)),
         (Source::Gardens, _) => Some(Shown::Own(Own::Gardens)),
+        (Source::Asks(AskScope::Everyone), _) => Some(Shown::Own(Own::Asks(None))),
+        (Source::Asks(AskScope::ThisAgent), Subject::Agent(session)) => {
+            let asker = Asker::Session(session.clone());
+            data.asks.iter().any(|ask| ask.from == asker).then_some(Shown::Own(Own::Asks(Some(asker))))
+        }
         (Source::CodeTendies, _) => Some(Shown::Own(Own::CodeTendies)),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
@@ -38,11 +43,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Subject::Home | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => None,
     };
     match &region.source {
-        Source::Asks(AskScope::Everyone) => stack(data.asks.iter().map(entry).collect()),
-        Source::Asks(AskScope::ThisAgent) => {
-            let session = agent?;
-            stack(data.asks.iter().filter(|ask| matches!(&ask.from, Asker::Session(from) if from == session)).map(entry).collect())
-        }
         Source::SettingsBand => Some(opens("Settings", Subject::Settings)),
         Source::Roster => roster(garden(subject, data)?, data),
         Source::Chat => Some(View::Conversation(Conversation { session: chat(subject, agent, data)?.clone() })),
@@ -61,6 +61,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         | Source::Header
         | Source::Standup
         | Source::Gardens
+        | Source::Asks(_)
         | Source::PlanGrid
         | Source::Notes
         | Source::Log
@@ -79,14 +80,6 @@ fn chat<'a>(subject: &Subject, agent: Option<&'a SessionId>, data: &'a Data) -> 
         Subject::Home => data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy)),
         Subject::Agent(_) | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => agent,
     }
-}
-
-fn stack(items: Vec<View>) -> Option<View> {
-    (!items.is_empty()).then_some(View::Stack(Stack { items }))
-}
-
-fn entry(ask: &Ask) -> View {
-    View::Ask(AskEntry { from: ask.from.clone(), ask: ask.id.clone() })
 }
 
 fn opens(label: &str, subject: Subject) -> View {
