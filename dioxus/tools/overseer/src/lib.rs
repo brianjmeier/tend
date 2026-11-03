@@ -302,7 +302,7 @@ impl Tool for OverseerTool {
                 json!(["garden", "role", "title", "brief"]),
             ),
             Which::Note => (
-                "Draws the stand-up, or a note saying where you stepped in for the person.",
+                "Draws the stand-up, in markdown, or a note saying where you stepped in for the person.",
                 json!({ "kind": { "enum": ["standup", "steppedIn"] }, "text": text }),
                 json!(["kind", "text"]),
             ),

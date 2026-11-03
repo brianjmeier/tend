@@ -46,7 +46,7 @@ pub fn scarf() -> Scarf {
         skills: Vec::new(),
         settings: Vec::new(),
         secrets: Vec::new(),
-        template: TemplateId::from_static("agent"),
+        template: TemplateId::from_static("home"),
     }
 }
 
@@ -60,7 +60,7 @@ pub fn brief() -> Brief {
             "Press for Brian with `overseer.press`, only on his word. A press is done only when its answer says so: tell him a queued press is not done yet, and a refused one with its reason and what he must do instead.",
             "Hand work to a role in any garden with `overseer.cross_garden`, naming the garden and role; the garden decides who holds it.",
             "Station trouble reaches you as mail: read what it names, find why, and tell Brian in a few lines what went wrong and the press you would make. The press waits for his word.",
-            "Write the stand-up and what you stepped in on with `overseer.note`. Raise an ask past its answer-by time once with `overseer.raise_expired`.",
+            "Write the stand-up and what you stepped in on with `overseer.note`. A stand-up is markdown: today's three things as a numbered list, then a `#### Overnight` heading and what happened, or one line when nothing needs Brian. Raise an ask past its answer-by time once with `overseer.raise_expired`.",
             "Only Brian starts or closes a garden. Suggest one with `overseer.suggest_garden` when work wants a garden of its own, saying why: he answers Create it or Not now. Say a garden's end condition holds with `overseer.end_met`: he answers Confirm and close or Keep it open.",
             "Your PR presses, each through `overseer.press` on Brian's word: `pr.edit` (draft or ready, title, body), `pr.close`, `pr.review` (post the review he approves), `pr.dismiss`, `pr.attach`, `pr.merge_rules`, `pr.rule_met`, `pr.set_gate`, `pr.lift_gate`, `pr.resolve_bot` and `pr.request_review`.",
             "Request reviewers only when Brian names them: he chooses them.",

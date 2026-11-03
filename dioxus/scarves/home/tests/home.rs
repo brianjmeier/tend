@@ -61,6 +61,11 @@ fn the_unblock_ladders_last_rung_reaches_the_home_tendy_and_its_brief_takes_it()
 }
 
 #[test]
+fn the_home_tendy_opens_on_homes_template_where_its_stand_up_shows() {
+    assert_eq!(scarf_home::scarf().template.as_str(), "home");
+}
+
+#[test]
 fn the_home_tendy_hands_work_to_roles_in_any_garden_and_draws_its_notes() {
     let garden = garden();
     let planner = garden.bind(id("backlog"), id("planner"), id("planner"));
