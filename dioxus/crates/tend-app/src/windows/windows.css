@@ -61,8 +61,11 @@
 }
 
 [data-tab] > [role="tab"] {
+  max-width: 220px;
   height: 100%;
   padding: 0 6px 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -189,6 +192,7 @@
 
 [data-facts] [data-st] {
   padding: 0;
+  white-space: nowrap;
   background: none;
   border: 0;
 }
@@ -202,8 +206,9 @@
   z-index: 50;
   padding: 4px 8px;
   color: var(--color-paper);
+  max-width: min(420px, calc(100vw - 12px));
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   background: var(--color-ink);
   border-radius: var(--radius-chip);
   box-shadow: var(--shadow-pop);

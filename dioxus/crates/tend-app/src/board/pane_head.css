@@ -47,6 +47,17 @@
   color: var(--color-ink);
 }
 
+[data-crumb] {
+  flex: none;
+}
+
+[data-crumb][aria-current="page"] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 [data-crumb][aria-current="page"] {
   color: var(--color-ink);
   font-weight: 600;

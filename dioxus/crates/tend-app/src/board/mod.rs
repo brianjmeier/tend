@@ -200,14 +200,14 @@ pub fn PaneHead(path: BoardPath) -> Element {
             nav { aria_label: "Board path",
                 for (depth, (subject, name)) in crumbs.into_iter().enumerate() {
                     if depth == current {
-                        span { "data-crumb": "", aria_current: "page",
+                        span { "data-crumb": "", aria_current: "page", "data-tip": "{name}",
                             if let Some(slot) = garden_slot(&subject) {
                                 Tile { slot }
                             }
                             "{name}"
                         }
                     } else {
-                        button { "data-crumb": "", r#type: "button", onclick: move |_| open.write().open(subject.clone()),
+                        button { "data-crumb": "", r#type: "button", "data-tip": "{name}", onclick: move |_| open.write().open(subject.clone()),
                             if let Some(slot) = garden_slot(&subject) {
                                 Tile { slot }
                             }

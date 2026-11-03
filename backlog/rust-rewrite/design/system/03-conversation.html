@@ -125,8 +125,8 @@
 <div class="sp"><span class="sp-l">Open, with its diff</span>
 <div class="toolbody"><div class="tool"><span class="ok">✓</span>edit retry.ts</div><div class="code" tabindex="0"><span class="del">- await sleep(1000);</span><span class="add">+ await clock.wait(backoff(attempt));</span></div></div>
 </div>
-<div class="sp"><span class="sp-l">Long command clips, opens to the whole line</span>
-<div class="tool" style="overflow:hidden"><span class="ok">✓</span><span class="ell">bun test webhooks/ retry/ billing/ --rerun-each 3 --timeout 20000 --bail</span></div>
+<div class="sp"><span class="sp-l">A long command wraps</span>
+<div class="tool"><span class="ok">✓</span><span>bun test webhooks/ retry/ billing/ --rerun-each 3 --timeout 20000 --bail</span></div>
 
 </div>
 </div></div>

@@ -510,7 +510,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                             }
                         }
                         if !entry.detail.is_empty() {
-                            span { "data-detail": "", "{entry.detail}" }
+                            span { "data-detail": "", "data-tip": "{entry.detail}", "{entry.detail}" }
                         }
                         if let Some(keys) = entry.keys {
                             kbd { "{keys}" }

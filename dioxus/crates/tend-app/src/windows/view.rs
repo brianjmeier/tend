@@ -149,6 +149,7 @@ pub fn Window(id: WindowId) -> Element {
                                 r#type: "button",
                                 role: "tab",
                                 aria_selected: tab == active,
+                                "data-tip": "{label}",
                                 draggable: true,
                                 ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
                                 ondragend: move |_| dragging.set(None),
