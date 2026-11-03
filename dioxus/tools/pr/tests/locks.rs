@@ -67,6 +67,61 @@ fn a_gated_pr_stays_a_draft_and_does_not_merge_until_its_check_passes() {
     assert!(mails[0].body.starts_with("The attack gate on #7 lifted: its attack-round check passed."), "{}", mails[0].body);
 }
 
+fn setter_with_desk(garden: &tend_sdk::testing::Garden, worktree: Option<&str>) -> tend_sdk::Cx {
+    let setter: SessionId = "session-setter".parse().unwrap();
+    garden.roster().put(RosterEntry {
+        id: setter.clone(),
+        callsign: "setter".to_owned(),
+        scarf: "builder".parse().unwrap(),
+        garden: "garden".parse().unwrap(),
+        host: MachineId::parse("mac").unwrap(),
+        worktree: worktree.map(Into::into),
+        state: WorkState::Idle,
+        parent: None,
+    });
+    garden.wear_as(&"builder".parse().unwrap(), Hand::Session(setter)).unwrap()
+}
+
+// traces: T3 keep "A file gate holds the PR until a file its pattern names is filed on its setter's desk"
+#[test]
+fn a_file_gate_holds_the_pr_until_its_setter_files_what_it_names_and_then_lifts_telling_them() {
+    let garden = garden();
+    let world = garden.world();
+    let agent = setter_with_desk(&garden, Some("/desk"));
+    done(block_on(pr::set_file_gate(&agent, &pr_ref(), "report", "reports/*.md")));
+    let tend = garden.wear_as(&"builder".parse().unwrap(), Hand::Tend).unwrap();
+    let draft = PrFacts { draft: true, ..approved() };
+
+    block_on(world.world.files.write_atomic(std::path::Path::new("/desk/reports/notes.txt"), "not it".to_owned().into())).unwrap();
+    block_on(world.world.files.write_atomic(std::path::Path::new("/desk/other/round.md"), "not here".to_owned().into())).unwrap();
+    let waiting = block_on(pr::keep_rules(&tend, &pr_ref(), Some((&draft, &[])))).unwrap();
+    assert_eq!(waiting.gated, ["report (until reports/*.md is filed)"]);
+
+    block_on(world.world.files.write_atomic(std::path::Path::new("/desk/reports/round.md"), "the round".to_owned().into())).unwrap();
+    let lifted = block_on(pr::keep_rules(&tend, &pr_ref(), Some((&draft, &[])))).unwrap();
+
+    assert!(lifted.gated.is_empty(), "{lifted:?}");
+    let mails = garden.record().mails;
+    assert_eq!(mails.len(), 1, "{:?}", lifted.troubles);
+    assert!(mails[0].body.starts_with("The report gate on #7 lifted: reports/*.md was filed."), "{}", mails[0].body);
+}
+
+#[test]
+fn a_file_gate_names_a_place_on_a_desk_its_setter_holds() {
+    let garden = garden();
+    let agent = setter_with_desk(&garden, Some("/desk"));
+
+    for pattern in ["../secret", "/etc/passwd", "a/../b", "a*/b.md", "a*b*.md", "", "a//b"] {
+        let refusal = refused(block_on(pr::set_file_gate(&agent, &pr_ref(), "report", pattern)));
+        assert_eq!(refusal.kind, RefusalKind::Invalid, "{pattern}: {refusal:?}");
+    }
+    let no_desk = setter_with_desk(&garden, None);
+    let refusal = refused(block_on(pr::set_file_gate(&no_desk, &pr_ref(), "report", "a.md")));
+    assert_eq!(refusal.kind, RefusalKind::Invalid, "{refusal:?}");
+    let refusal = refused(block_on(pr::set_file_gate(&person(&garden), &pr_ref(), "report", "a.md")));
+    assert_eq!(refusal.kind, RefusalKind::Invalid, "the person has no desk: {refusal:?}");
+}
+
 // traces: T3 test "A session replaces only a gate it set, and only the person lifts one"
 #[test]
 fn a_session_replaces_only_its_own_gate_and_only_the_person_lifts_one() {

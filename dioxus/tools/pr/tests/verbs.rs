@@ -116,7 +116,7 @@ fn every_verb(pr: &PrRef) -> Vec<(&'static str, Value)> {
         ("pr.keep_rules", json!({ "pr": pr })),
         ("pr.place", json!({ "repo": pr.repo, "garden": "garden", "read": [pr.number], "skipped": [] })),
         ("pr.placed", json!({ "repo": pr.repo })),
-        ("pr.set_gate", json!({ "pr": pr, "name": "attack", "check": "attack-round" })),
+        ("pr.set_gate", json!({ "pr": pr, "name": "attack", "until": { "check": "attack-round" } })),
         ("pr.lift_gate", json!({ "pr": pr, "name": "attack" })),
         ("pr.resolve_bot", json!({ "pr": pr })),
     ]

@@ -242,7 +242,12 @@ pub struct Kept {
 /// Gates the PR by `name` until the check `check` passes at its head: until then it stays a draft
 /// with auto-merge off and only the person merges it. A session replaces only a gate it set.
 pub async fn set_gate(cx: &Cx, pr: &PrRef, name: &str, check: &str) -> Answer {
-    call(cx, "pr.set_gate", json!({ "pr": pr, "name": name, "check": check })).await
+    call(cx, "pr.set_gate", json!({ "pr": pr, "name": name, "until": { "check": check } })).await
+}
+
+/// Gates the PR by `name` until a file `pattern` names is filed on the calling session's desk.
+pub async fn set_file_gate(cx: &Cx, pr: &PrRef, name: &str, pattern: &str) -> Answer {
+    call(cx, "pr.set_gate", json!({ "pr": pr, "name": name, "until": { "file": pattern } })).await
 }
 
 /// Asks the review bot to resolve its threads on the PR, once per head.

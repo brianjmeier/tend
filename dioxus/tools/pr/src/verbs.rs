@@ -130,7 +130,7 @@ struct On {
 struct SetGateIn {
     pr: PrRef,
     name: String,
-    check: String,
+    until: locks::Until,
 }
 
 #[derive(Deserialize)]
@@ -709,8 +709,8 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
             rules::keep(cx, &rulings, &client, &scope(&rulings, &pr)?, seen).await
         }
         "pr.set_gate" => {
-            let SetGateIn { pr, name, check } = parse(verb, input)?;
-            locks::set(cx, &scope(&rulings, &pr)?, &name, &check)
+            let SetGateIn { pr, name, until } = parse(verb, input)?;
+            locks::set(cx, &scope(&rulings, &pr)?, &name, until)
         }
         "pr.lift_gate" => {
             let LiftGateIn { pr, name } = parse(verb, input)?;
@@ -829,9 +829,15 @@ fn input_of(verb: &str) -> Schema {
             &[],
         ),
         "pr.set_gate" => schema(
-            "Gate the PR by name until the check you name passes at its head: until then Tend keeps it a draft with auto-merge off, no one marks it ready, and only the person merges it. Tend tells you when it lifts. You replace only a gate you set.",
-            json!({ "name": text, "check": text }),
-            &["name", "check"],
+            "Gate the PR by name until a check you name passes at its head or a file you name is filed on your desk: until then Tend keeps it a draft with auto-merge off, no one marks it ready, and only the person merges it. Tend tells you when it lifts. You replace only a gate you set.",
+            json!({
+                "name": text,
+                "until": { "oneOf": [
+                    { "type": "object", "properties": { "check": text }, "required": ["check"], "additionalProperties": false, "description": "The check that must pass at its head." },
+                    { "type": "object", "properties": { "file": text }, "required": ["file"], "additionalProperties": false, "description": "A file on your desk, relative to your working folder, such as reports/*.md. Only the file name may hold one *." },
+                ] },
+            }),
+            &["name", "until"],
         ),
         "pr.resolve_bot" => schema(
             "Ask the review bot to resolve its review threads: posts exactly the comment the person's github.bot_nudge setting names on the PR and nothing else, once per head; asked again at the same head, it posts nothing and says so.",
