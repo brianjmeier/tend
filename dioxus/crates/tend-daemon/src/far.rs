@@ -27,8 +27,8 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, Hand, Refusal, RefusalKind,
-    ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SettingsWrite, TendiesList, TendiesStart, UndoOf,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensPress, GardensSettings, Hand, Refusal,
+    RefusalKind, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SettingsWrite, TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -61,6 +61,8 @@ pub(crate) struct Forwarded {
     pub(crate) logs: tend_diagnostics::Diagnostics,
     /// This machine, as those groups name it.
     pub(crate) machine: tend_world::MachineId,
+    /// The runtime a press another machine's person makes on a garden here runs through.
+    pub(crate) runtime: tend_runtime::Runtime,
 }
 
 impl Served for Forwarded {
@@ -71,6 +73,7 @@ impl Served for Forwarded {
         let (logs, machine) = (self.logs.clone(), self.machine.clone());
         let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
         let (gardens, settings, verbs) = (self.gardens.clone(), self.settings.clone(), self.verbs.clone());
+        let runtime = self.runtime.clone();
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -119,6 +122,13 @@ impl Served for Forwarded {
                     run::<GardensSettings, _>(r.input, |of| async move {
                         gardens?.picks(&of.garden)?;
                         Ok(settings.own(&of.garden))
+                    })
+                    .await
+                }
+                GardensPress::NAME => {
+                    run::<GardensPress, _>(r.input, |press| async move {
+                        gardens?.picks(&press.garden)?;
+                        Ok(crate::reads::garden_press(&runtime, &by, None, press).await)
                     })
                     .await
                 }

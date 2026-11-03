@@ -215,11 +215,19 @@ impl GardenVerbs for Link {
         Box::pin(async move {
             match verb {
                 GardenVerb::Close(garden) => self.call::<GardensEnd>(&GardenEnding { garden: garden.clone(), why: "Its end was met".to_owned() }).await,
+                GardenVerb::Delete(garden) => self.call::<GardensEnd>(&GardenEnding { garden: garden.clone(), why: "You deleted it".to_owned() }).await,
                 GardenVerb::KeepOpen(garden) => self.call::<GardensKeepOpen>(&GardenOf { garden: garden.clone() }).await,
                 GardenVerb::Accept(garden) => self.call::<GardensAccept>(&GardenOf { garden: garden.clone() }).await,
                 GardenVerb::Dismiss(garden) => self.call::<GardensDismiss>(&GardenOf { garden: garden.clone() }).await,
             }
             .map(drop)
+        })
+    }
+
+    fn set<'a>(&'a self, garden: &'a GardenId, id: &'a SettingId, path: &'a [String], value: &'a Value) -> Call<'a, ()> {
+        Box::pin(async move {
+            let choice = next::SettingChoice { garden: garden.clone(), id: id.clone(), path: path.to_vec(), value: value.clone() };
+            self.call::<next::SettingsWrite>(&choice).await.map(drop)
         })
     }
 }
@@ -285,13 +293,19 @@ fn named(words: &str) -> String {
 }
 
 impl Actions for Link {
-    /// A code Tendy's press reaches its rules. An agent's board has no daemon verb for a press yet,
-    /// so it says so.
-    fn invoke<'a>(&'a self, board: &'a Subject, action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
+    /// A code Tendy's press reaches its rules, and a garden's runs what it names there, input and all.
+    /// An agent's board has no daemon verb for a press yet, so it says so.
+    fn invoke<'a>(&'a self, board: &'a Subject, action: &'a ActionId, input: &'a Value) -> Call<'a, ()> {
         Box::pin(async move {
-            let Subject::CodeTendy(tendy) = board else { return Err(format!("{action} is drawn where the daemon has no press to run it")) };
-            // shortcut: a Tendy's rule hears a press with no input, as `tendies.press` carries none; carry it once a rule draws a press that has one.
-            answered(self.call::<TendiesPress>(&TendyPress { tendy: tendy.clone(), action: action.clone() }).await?)
+            match board {
+                // shortcut: a Tendy's rule hears a press with no input, as `tendies.press` carries none; carry it once a rule draws a press that has one.
+                Subject::CodeTendy(tendy) => answered(self.call::<TendiesPress>(&TendyPress { tendy: tendy.clone(), action: action.clone() }).await?),
+                Subject::Garden(garden) => {
+                    let press = next::GardenPress { garden: garden.clone(), action: action.clone(), input: input.clone() };
+                    answered(self.call::<next::GardensPress>(&press).await?)
+                }
+                Subject::Home | Subject::Agent(_) | Subject::Settings => Err(format!("{action} is drawn where the daemon has no press to run it")),
+            }
         })
     }
 }

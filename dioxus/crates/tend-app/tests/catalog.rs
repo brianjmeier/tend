@@ -193,6 +193,8 @@ fn own_mark(own: &Own) -> &'static str {
         Own::CodeTendies => "codeTendies",
         Own::Asks(_) => "asks",
         Own::Roster(_) => "roster",
+        Own::Plan(_) => "plan",
+        Own::Notes(_) => "notes",
         Own::Header(_) => "header",
         Own::Drawn(..) => "drawn",
         Own::Log(_) => "log",

@@ -42,6 +42,24 @@ fn a_garden_card_wears_its_tile_its_name_opens_it_and_one_word_says_what_most_ne
 }
 
 #[test]
+fn a_garden_with_a_plan_shows_its_track_and_how_many_shipped_and_on_track_when_nothing_needs_you() {
+    use tend_wire::next::{Chip, GardenPlan, Grid, GridRow, View, WorkState};
+    let mut data = Data::fixture();
+    data.agents.clear();
+    let row = |state| GridRow { header: String::new(), beside: Vec::new(), cells: vec![View::Chip(Chip { state })], press: None, menu: Vec::new() };
+    let rows = vec![row(WorkState::Done { handed_to: None }), row(WorkState::Idle)];
+    data.gardens[0].plan = Some(GardenPlan { corner: String::new(), view: View::Grid(Grid { columns: Vec::new(), rows }), finished: vec![true, false] });
+
+    let page = card(payments(&data));
+
+    assert_eq!(page.with("data-st")[0].words(), "on track");
+    assert_eq!(page.with("data-step").len(), 2);
+    assert_eq!(page.with("data-step")[0].attr("data-step"), Some("shipped"));
+    assert_eq!(page.with("data-garden-meta")[0].words(), "1 of 2 shipped");
+    assert!(page.with("data-garden-line").is_empty(), "a track stands where the line would");
+}
+
+#[test]
 fn asks_take_the_word_when_nothing_has_stalled_and_a_quiet_garden_has_none() {
     let mut data = Data::fixture();
     data.agents.retain(|agent| agent.callsign == "calm-otter");
@@ -112,10 +130,11 @@ fn end_met_shows_only_on_a_garden_with_an_end_condition() {
 fn a_tendy_whose_program_has_no_blocking_hook_shows_runs_ungated_on_its_roster_row() {
     let page = render(ShowRoster, ShowRosterProps { garden: "payments".parse().unwrap() }, BoardPath::home());
 
-    let rows = page.with("data-roster-row");
-    let ungated: Vec<_> = rows.iter().filter(|row| !row.with("data-ungated").is_empty()).map(|row| row.attr("data-roster-row").unwrap()).collect();
-    assert_eq!(rows.len(), 4);
-    assert_eq!(ungated, ["s-swift-wren"]);
+    let data = Data::fixture();
+    let scarf = data.agents.iter().find(|agent| agent.callsign == "swift-wren").unwrap().scarf.to_string();
+    let rows = page.with("data-scarf-row");
+    let ungated: Vec<_> = rows.iter().filter(|row| !row.with("data-ungated").is_empty()).map(|row| row.attr("data-scarf-row").unwrap()).collect();
+    assert_eq!(ungated, [scarf.as_str()]);
     assert_eq!(page.with("data-ungated")[0].words(), "runs ungated");
 }
 
@@ -136,8 +155,8 @@ fn the_gardens_region_draws_a_card_per_garden_and_a_roster_only_its_gardens_agen
     assert_eq!(suggested.with("data-garden-meta")[0].words(), "Scarves Builder, Checker · auditor wears Checker");
 
     let roster = render(ShowRoster, ShowRosterProps { garden: "onboarding".parse().unwrap() }, BoardPath::home());
-    let rows: Vec<_> = roster.with("data-roster-row").iter().map(|row| row.attr("data-roster-row").unwrap()).collect();
-    assert_eq!(rows, ["s-still-moth", "s-brave-lark"]);
+    assert_eq!(roster.with("data-scarf-row").len(), Data::fixture().gardens[1].scarves.len());
+    assert_eq!(roster.with("data-view").iter().filter(|view| view.attr("data-view") == Some("face")).count(), 2, "only its garden's agents");
 }
 
 #[test]

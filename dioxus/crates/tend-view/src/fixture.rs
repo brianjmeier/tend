@@ -86,6 +86,8 @@ impl Data {
                     end_met: None,
                     scarves: vec![parsed("spec-writer"), parsed("builder"), parsed("checker")],
                     machine: String::new(),
+                    notes: Vec::new(),
+                    plan: None,
                 },
                 Garden {
                     id: parsed("onboarding"),
@@ -99,6 +101,8 @@ impl Data {
                     }),
                     scarves: vec![parsed("builder")],
                     machine: String::new(),
+                    notes: Vec::new(),
+                    plan: None,
                 },
                 Garden {
                     id: tend_wire::next::ERRANDS,
@@ -108,6 +112,8 @@ impl Data {
                     end_met: None,
                     scarves: vec![parsed("builder")],
                     machine: String::new(),
+                    notes: Vec::new(),
+                    plan: None,
                 },
             ],
             suggestions: vec![GardenSuggestion {

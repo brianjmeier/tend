@@ -12,11 +12,14 @@ use serde::{Deserialize, Serialize};
 use tend_sdk::{Brief, Caller, ScarfBook, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
-use tend_wire::next::{Answer, At, Done, EndMet, Garden, GardenId, GardenSuggestion, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest};
+use tend_wire::next::{
+    Answer, At, Done, EndMet, Garden, GardenId, GardenNote, GardenSuggestion, Hand, NoteKind, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest,
+};
 pub use tend_wire::next::{ERRANDS, HOME, NewGarden};
 
 const FOLDER: &str = "gardens";
 const SUGGESTED: &str = "garden-suggestions";
+const NOTES_KEPT: usize = 20;
 
 /// Who a hand-off to a role reached, and how.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,14 +147,34 @@ fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Refusal> {
 
 fn made(id: GardenId, g: NewGarden) -> Kept {
     Kept {
-        garden: Garden { id, name: g.name, goal: g.goal, end_condition: g.end_condition, end_met: None, scarves: g.scarves, machine: String::new() },
+        garden: Garden {
+            id,
+            name: g.name,
+            goal: g.goal,
+            end_condition: g.end_condition,
+            end_met: None,
+            scarves: g.scarves,
+            machine: String::new(),
+            notes: Vec::new(),
+            plan: None,
+        },
         roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
     }
 }
 
 fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept {
     Kept {
-        garden: Garden { id, name: name.to_owned(), goal: goal.to_owned(), end_condition: None, end_met: None, scarves, machine: String::new() },
+        garden: Garden {
+            id,
+            name: name.to_owned(),
+            goal: goal.to_owned(),
+            end_condition: None,
+            end_met: None,
+            scarves,
+            machine: String::new(),
+            notes: Vec::new(),
+            plan: None,
+        },
         roles: BTreeMap::new(),
     }
 }
@@ -390,6 +413,27 @@ impl Gardens {
             Ok(()) => Answer::Done(Done::new("ended", g.as_str()).with("sessions", inside.iter().map(SessionId::as_str).collect::<Vec<_>>())),
             Err(refusal) => Answer::Refused(refusal),
         }
+    }
+
+    /// Keeps a note on `g`'s board. Only a hand in `g` or in Home notes there: any other is refused
+    /// `Denied`. The same words as the last note only move its time, so a rule refusing over and
+    /// over fills no board; a board keeps its last `NOTES_KEPT`.
+    pub async fn note(&self, g: &GardenId, kind: NoteKind, text: String, by: &Caller, at: At) -> Answer {
+        if by.garden != *g && by.garden != HOME {
+            return Answer::Refused(refused(RefusalKind::Denied, format!("{} cannot note on {g}: only {g} or Home can", by.garden)));
+        }
+        let noted = self.write(|doc| {
+            let mut garden = kept(doc, g)?;
+            let notes = &mut garden.garden.notes;
+            match notes.last_mut().filter(|last| last.kind == kind && last.text == text) {
+                Some(last) => last.at = at,
+                None => notes.push(GardenNote { kind, at, text }),
+            }
+            notes.drain(..notes.len().saturating_sub(NOTES_KEPT));
+            put(doc, &garden)?;
+            Ok(g.clone())
+        });
+        answered("noted", noted.await)
     }
 
     /// Puts the live session `holder` in `role` of `g`, in place of any holder before it. One that

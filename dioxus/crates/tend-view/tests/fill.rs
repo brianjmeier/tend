@@ -2,7 +2,7 @@
 
 use tend_view::fixture::templates;
 use tend_view::{Data, Filled, Own, Shown, Subject, Template, Templates, Tone, View, Word, fill};
-use tend_wire::next::{Asker, Conversation, Desk, Face, Row};
+use tend_wire::next::{Asker, Conversation, Desk};
 
 /// Twenty minutes after the fixture's tunnels outage began.
 fn board(subject: Subject) -> Filled {
@@ -59,14 +59,6 @@ fn filled_regions(filled: &Filled) -> Vec<&str> {
 
 fn agent(callsign: &str) -> Subject {
     Subject::Agent(format!("s-{callsign}").parse().unwrap())
-}
-
-fn face(callsign: &str) -> View {
-    View::Face(Face { session: format!("s-{callsign}").parse().unwrap() })
-}
-
-fn row(items: Vec<View>) -> View {
-    View::Row(Row { items })
 }
 
 #[test]
@@ -147,12 +139,46 @@ fn what_one_agent_drew_never_shows_on_another_agents_board() {
 }
 
 #[test]
-fn a_gardens_roster_shows_its_agents_faces_grouped_by_scarf_in_the_gardens_order() {
-    let filled = board(Subject::Garden("payments".parse().unwrap()));
+fn a_gardens_board_is_its_goal_and_scarves_until_it_has_a_plan_or_notes() {
+    let id: tend_view::GardenId = "payments".parse().unwrap();
+    assert_eq!(filled_regions(&board(Subject::Garden(id.clone()))), ["goal", "roster"]);
 
-    let by_scarf = row(["calm-otter", "bold-finch", "quiet-heron", "swift-wren"].map(face).to_vec());
-    assert_eq!(filled_regions(&filled), ["goal", "roster"]);
-    assert_eq!(region(&filled, "roster"), Some(by_scarf));
+    let mut data = Data::fixture();
+    data.gardens[0].plan = Some(tend_wire::next::GardenPlan {
+        corner: String::new(),
+        view: View::Grid(tend_wire::next::Grid { columns: Vec::new(), rows: Vec::new() }),
+        finished: Vec::new(),
+    });
+    data.gardens[0].notes.push(tend_wire::next::GardenNote {
+        kind: tend_wire::next::NoteKind::SteppedIn,
+        at: "2026-01-05T08:10:00Z".parse().unwrap(),
+        text: "Merged it".to_owned(),
+    });
+    let shipped = Templates::new(templates()).unwrap();
+    let subject = Subject::Garden(id.clone());
+    let filled = fill(&subject, shipped.for_subject(&subject), &data);
+
+    assert_eq!(own(&filled, "plan"), Some(Own::Plan(id.clone())));
+    assert_eq!(own(&filled, "notes"), Some(Own::Notes(id.clone())));
+    assert_eq!(own(&filled, "roster"), Some(Own::Roster(id)));
+}
+
+#[test]
+fn a_plans_track_says_what_its_rules_finished_and_how_each_other_row_stands() {
+    use tend_view::Step;
+    use tend_wire::next::{Chip, Face, GardenPlan, Grid, GridRow, WorkState};
+    let mut data = Data::fixture();
+    let id: tend_view::GardenId = "payments".parse().unwrap();
+    let row = |cells| GridRow { header: String::new(), beside: Vec::new(), cells, press: None, menu: Vec::new() };
+    let working = data.agents.iter().find(|agent| agent.callsign == "quiet-heron").unwrap().session.clone();
+    let rows = vec![row(Vec::new()), row(vec![View::Face(Face { session: working })]), row(vec![View::Chip(Chip { state: WorkState::Idle })])];
+    assert_eq!(data.plan_track(&id), None);
+    data.gardens[0].plan = Some(GardenPlan { corner: String::new(), view: View::Grid(Grid { columns: Vec::new(), rows }), finished: vec![true, false, false] });
+
+    let track = data.plan_track(&id).unwrap();
+
+    assert_eq!(track[0], Step::Shipped);
+    assert_eq!(track[2], Step::NotYet);
 }
 
 #[test]

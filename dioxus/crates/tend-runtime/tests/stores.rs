@@ -95,6 +95,22 @@ fn counted(answer: &Answer) -> u64 {
     done.fields()["count"].as_u64().unwrap()
 }
 
+#[tokio::test]
+async fn a_read_of_a_toolsets_state_sees_what_its_calls_kept_and_what_it_forgets_is_gone_from_the_next_daemon() {
+    let tools = || vec![set("counter", vec![bump("counter.bump")])];
+    let first = daemon(FakeWorld::new(), tools()).await;
+    first.count("counter.bump").await;
+    let counter = id("counter");
+
+    let read = first.runtime.reading(caller("s-1", "worker"), &counter);
+    assert_eq!(read.store().get("count"), Some(json!(1)));
+
+    read.store().remove("count").unwrap();
+    first.runtime.keep(&counter).await;
+    let second = first.next(tools()).await;
+    assert_eq!(second.runtime.reading(caller("s-1", "worker"), &id("counter")).store().get("count"), None);
+}
+
 // traces: D3 keep "Every toolset's store and every scarf's in a garden is kept over the state writer"
 #[tokio::test]
 async fn a_toolsets_store_is_kept_by_the_time_its_call_answers_and_the_next_daemon_reads_it() {

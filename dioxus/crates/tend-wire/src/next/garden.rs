@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SkillName, TendyId};
+use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SkillName, TendyId, View};
 
 /// The top garden: it holds every scarf the person may start there, and no other garden shares them.
 pub const HOME: GardenId = GardenId::from_static("home");
@@ -27,6 +27,24 @@ pub struct Garden {
     /// says so when it lists it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine: String,
+    /// What was noted on it, oldest first: its board's Notes region.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<GardenNote>,
+    /// What its plan shows, from what is kept of it; none with no plan. Not kept in its record: its
+    /// machine says so when it lists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<GardenPlan>,
+}
+
+/// A garden's plan as its board and card show it, as its rules say it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardenPlan {
+    /// What heads the rows.
+    pub corner: String,
+    pub view: View,
+    /// Which rows, in its grid's order, reached the end.
+    pub finished: Vec<bool>,
 }
 
 impl Garden {
@@ -43,6 +61,24 @@ impl Garden {
     pub fn slot(&self) -> u8 {
         Garden::slot_of(&self.id)
     }
+}
+
+/// Something a Tendy stepped in on, or that its rules refused, kept on the garden it happened in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GardenNote {
+    pub kind: NoteKind,
+    pub at: At,
+    pub text: String,
+}
+
+/// What a garden's note says it is, signed in its head.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoteKind {
+    SteppedIn,
+    /// What refused it, in the words its rules use for themselves.
+    RefusedBy(String),
 }
 
 /// That a garden's end condition holds: why, who said so, and when.

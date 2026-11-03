@@ -44,7 +44,12 @@ pub enum Own {
     CodeTendies,
     /// The asks of one asker, or of every asker when none is named (Home's).
     Asks(Option<Asker>),
+    /// The scarves a garden picks and who wears them.
     Roster(GardenId),
+    /// What a garden's plan shows, its settings written to that garden.
+    Plan(GardenId),
+    /// A garden's notes.
+    Notes(GardenId),
     Header(SessionId),
     /// What an agent drew into a region of its board, and that it was the one who drew it.
     Drawn(SessionId, Box<View>),
@@ -123,6 +128,50 @@ impl Data {
         self.scarves.iter().filter(move |scarf| !scarf.code_only && picks.is_none_or(|picks| picks.contains(&scarf.id)))
     }
 
+    /// The garden called `id`.
+    pub fn garden(&self, id: &GardenId) -> Option<&Garden> {
+        self.gardens.iter().find(|garden| garden.id == *id)
+    }
+
+    /// A step per row of `garden`'s plan; none with no plan, or a plan with no rows yet.
+    pub fn plan_track(&self, garden: &GardenId) -> Option<Vec<Step>> {
+        let plan = self.garden(garden)?.plan.as_ref()?;
+        let View::Grid(grid) = &plan.view else { return None };
+        let track: Vec<Step> = grid.rows.iter().zip(&plan.finished).map(|(row, finished)| if *finished { Step::Shipped } else { self.step_of(row) }).collect();
+        (!track.is_empty()).then_some(track)
+    }
+
+    fn step_of(&self, row: &tend_wire::next::GridRow) -> Step {
+        let states: Vec<WorkState> = row
+            .cells
+            .iter()
+            .filter_map(|cell| match cell {
+                View::Face(face) => self.agents.iter().find(|agent| agent.session == face.session).map(|agent| agent.state.clone()),
+                _ => None,
+            })
+            .collect();
+        let attention = roll_up(&states);
+        match (attention.stalled, attention.waiting, attention.working) {
+            (1.., _, _) => Step::Stalled,
+            (_, 1.., _) => Step::Asked,
+            (_, _, 1..) => Step::Working,
+            _ => Step::NotYet,
+        }
+    }
+
+    /// The scarves on `garden`'s Scarves region: those it picks, then any a Tendy in it wears.
+    pub fn roster_of(&self, garden: &Garden) -> Vec<ScarfId> {
+        let worn = self.agents.iter().filter(|agent| agent.garden.as_ref() == Some(&garden.id)).map(|agent| &agent.scarf);
+        let coded = self.code_tendies.iter().filter(|tendy| tendy.garden == garden.id).map(|tendy| &tendy.scarf);
+        let mut scarves = garden.scarves.clone();
+        for scarf in worn.chain(coded) {
+            if !scarves.contains(scarf) {
+                scarves.push(scarf.clone());
+            }
+        }
+        scarves
+    }
+
     /// The code Tendies that stand in Home.
     pub fn home_code_tendies(&self) -> impl Iterator<Item = &CodeTendy> {
         self.code_tendies.iter().filter(|tendy| tendy.garden == HOME)
@@ -157,6 +206,16 @@ impl Data {
         let tendy = self.home_tendy.as_ref()?;
         self.drawn.iter().find(|drawn| drawn.session == *tendy && drawn.region.as_str() == "standup").map(|drawn| &drawn.view)
     }
+}
+
+/// One row of a plan, as a track's segment shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Shipped,
+    Working,
+    Asked,
+    Stalled,
+    NotYet,
 }
 
 /// A region a code Tendy drew on its own board.

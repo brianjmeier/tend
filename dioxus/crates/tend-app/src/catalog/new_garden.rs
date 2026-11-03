@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
+use serde_json::Value;
 use tend_view::{Data, ScarfId};
-use tend_wire::next::{Garden, GardenId, GardenSuggestion, NewGarden};
+use tend_wire::next::{Garden, GardenId, GardenSuggestion, NewGarden, SettingId};
 
 use super::conversation::composer::Call;
 use super::garden_card::{Action, Glyph, Tile};
@@ -16,6 +17,7 @@ use super::press::{Pressing, run};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GardenVerb {
     Close(GardenId),
+    Delete(GardenId),
     KeepOpen(GardenId),
     Accept(GardenId),
     Dismiss(GardenId),
@@ -25,6 +27,8 @@ pub enum GardenVerb {
 pub trait GardenVerbs {
     fn create<'a>(&'a self, new: &'a NewGarden) -> Call<'a, ()>;
     fn act<'a>(&'a self, verb: &'a GardenVerb) -> Call<'a, ()>;
+    /// Chooses `value` at `path` inside setting `id`, for `garden` alone.
+    fn set<'a>(&'a self, garden: &'a GardenId, id: &'a SettingId, path: &'a [String], value: &'a Value) -> Call<'a, ()>;
 }
 
 #[component]

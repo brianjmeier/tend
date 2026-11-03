@@ -30,6 +30,7 @@ pub mod new_garden;
 mod note;
 mod opens;
 pub mod page;
+pub mod plan;
 pub mod press;
 mod progress;
 mod prose;
@@ -95,6 +96,8 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::CodeTendies => rsx! { code_tendies::ShowCodeTendies {} },
         Own::Asks(asker) => rsx! { asks_region::ShowAsks { asker } },
         Own::Roster(garden) => rsx! { garden_card::ShowRoster { garden } },
+        Own::Plan(garden) => rsx! { plan::ShowPlan { garden } },
+        Own::Notes(garden) => rsx! { plan::ShowNotes { garden } },
         Own::Header(session) => rsx! { header::ShowHeader { session } },
         Own::Drawn(session, view) => rsx! { header::ShowDrawn { session, view: *view } },
         Own::Log(tendy) => rsx! { code_tendy::ShowLog { tendy } },

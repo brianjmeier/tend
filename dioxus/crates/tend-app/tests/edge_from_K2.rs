@@ -131,7 +131,8 @@ fn the_roster_marks_only_the_agent_whose_program_runs_ungated() {
     let marked: Vec<String> = page.all().into_iter().filter(|el| el.text.contains("runs ungated")).map(|el| el.text.clone()).collect();
 
     assert_eq!(marked.len(), 1, "swift-wren alone: {marked:?}");
-    assert_eq!(faces(&page).len(), 4, "every Payments agent has a row");
+    let wearers: usize = page.with("data-scarf-wearers").iter().map(|row| faces(row).len()).sum();
+    assert_eq!(wearers, 4, "every Payments agent is on its scarf's row");
 }
 
 #[test]

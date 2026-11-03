@@ -7,10 +7,12 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
+use tend_view::{BoardPath, Data, Dot, resolve};
 pub use tend_wire::next::Grid as GridView;
-use tend_wire::next::{GridColumn, GridRow, Press, View};
+use tend_wire::next::{Chip, GridColumn, GridRow, Press, Subject, View, WorkState};
 
 use super::Show;
+use crate::face::dot_name;
 
 /// A cell by row and column, `(0, 0)` the first: where the one tab stop sits.
 pub type Cell = (usize, usize);
@@ -54,7 +56,8 @@ pub fn moved((row, column): Cell, step: Move, rows: usize, columns: usize) -> Ce
 }
 
 #[component]
-pub fn Grid(grid: GridView) -> Element {
+pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
+    let data = use_context::<Signal<Data>>();
     let mut stop = use_signal(|| (0, 0));
     let mut mounted = use_signal(BTreeMap::<Cell, Rc<MountedData>>::new);
     let GridView { columns, rows } = grid;
@@ -78,11 +81,11 @@ pub fn Grid(grid: GridView) -> Element {
                 }
             },
             div { role: "row", "data-grid-head": "",
-                div { role: "columnheader", "data-corner": "" }
+                div { role: "columnheader", "data-corner": "", "{corner}" }
                 for (at, GridColumn { label, beside }) in columns.into_iter().enumerate() {
                     div { key: "{at}", role: "columnheader", "data-column": "",
                         span { "data-label": "", "{label}" }
-                        for view in beside { Show { view } }
+                        for view in beside { Show { key: "{view:?}", view } }
                     }
                 }
             }
@@ -91,7 +94,7 @@ pub fn Grid(grid: GridView) -> Element {
                     div { role: "rowheader", "data-row-head": "",
                         span { "data-title": "", title: "{header}", "{header}" }
                         span { "data-beside": "",
-                            for view in beside { span { "data-drop": "", Show { view } } }
+                            for view in beside { span { "data-beside-mark": "", Show { view } } }
                         }
                         if let Some(press) = press {
                             span { "data-row-press": "", Show { view: View::Press(press) } }
@@ -100,21 +103,75 @@ pub fn Grid(grid: GridView) -> Element {
                             RowMenu { menu }
                         }
                     }
-                    for (c, view) in cells.into_iter().enumerate() {
+                    for (c, look, view) in cells.into_iter().enumerate().map(|(c, view)| (c, look_of(&view, &data.read()), view)) {
                         div {
                             key: "{c}",
                             role: "gridcell",
+                            "data-cell": look,
                             tabindex: if stop() == (r, c) { "0" } else { "-1" },
                             onfocus: move |_| stop.set((r, c)),
                             onmounted: move |event| {
                                 mounted.write().insert((r, c), event.data());
                             },
-                            Show { view }
+                            CellEntry { view }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/// How a cell reads at a glance: a wash when it needs the person, muted when it is past or to come.
+fn look_of(view: &View, data: &Data) -> &'static str {
+    match view {
+        View::Chip(Chip { state: WorkState::Done { .. } }) => "done",
+        View::Chip(Chip { state: WorkState::Idle | WorkState::Waits { .. } }) => "wait",
+        View::Face(face) => match data.agents.iter().find(|agent| agent.session == face.session).map(|agent| resolve(&agent.state).dot) {
+            Some(Dot::You) => "you",
+            Some(Dot::Stall) => "stall",
+            Some(Dot::None) | None => "work",
+        },
+        _ => "",
+    }
+}
+
+/// A cell's one entry. A holder's face comes with what it is doing and its name, and opens its board;
+/// a cell nothing has reached yet is a dot.
+#[component]
+fn CellEntry(view: View) -> Element {
+    let data = use_context::<Signal<Data>>();
+    let path = try_use_context::<Signal<BoardPath>>();
+    match view {
+        View::Chip(Chip { state: WorkState::Idle }) => rsx! { span { "data-view": "chip", "·" } },
+        View::Chip(Chip { state }) => rsx! { span { "data-view": "chip", {resolve(&state).word} } },
+        View::Face(face) => {
+            let holder = data.read().agents.iter().find(|agent| agent.session == face.session).map(|agent| {
+                let resolved = resolve(&agent.state);
+                let word = if resolved.dot == Dot::You { "asked you".to_owned() } else { resolved.word };
+                (word, agent.callsign.clone(), dot_name(resolved.dot))
+            });
+            let session = face.session.clone();
+            rsx! {
+                button {
+                    r#type: "button",
+                    "data-holder": "",
+                    onclick: move |_| {
+                        if let Some(mut path) = path {
+                            path.write().open(Subject::Agent(session.clone()));
+                        }
+                    },
+                    Show { view: View::Face(face) }
+                    if let Some((word, callsign, dot)) = holder {
+                        span { "data-holder-words": "",
+                            span { "data-dot": dot, "{word}" }
+                            small { "{callsign}" }
+                        }
+                    }
+                }
+            }
+        }
+        view => rsx! { Show { view } },
     }
 }
 
@@ -124,8 +181,10 @@ fn RowMenu(menu: Vec<Press>) -> Element {
     rsx! {
         details { "data-row-menu": "",
             summary { aria_label: "More", "⋯" }
-            for (at, press) in menu.into_iter().enumerate() {
-                Show { key: "{at}", view: View::Press(press) }
+            div { role: "menu",
+                for (at, press) in menu.into_iter().enumerate() {
+                    Show { key: "{at}", view: View::Press(press) }
+                }
             }
         }
     }

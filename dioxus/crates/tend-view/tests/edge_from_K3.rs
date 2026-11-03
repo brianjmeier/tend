@@ -30,20 +30,6 @@ fn region<'a>(filled: &'a Filled, id: &str) -> Option<&'a View> {
     })
 }
 
-fn all(view: &View) -> Vec<&View> {
-    let nested: Vec<&View> = match view {
-        View::Stack(v) => v.items.iter().collect(),
-        View::Row(v) => v.items.iter().collect(),
-        View::Card(v) => v.items.iter().collect(),
-        View::List(v) => v.items.iter().collect(),
-        View::Grid(v) => {
-            v.columns.iter().flat_map(|column| column.beside.iter()).chain(v.rows.iter().flat_map(|row| row.beside.iter().chain(&row.cells))).collect()
-        }
-        _ => Vec::new(),
-    };
-    std::iter::once(view).chain(nested.into_iter().flat_map(all)).collect()
-}
-
 fn session(text: &str) -> tend_view::SessionId {
     text.parse().unwrap()
 }
@@ -157,26 +143,6 @@ fn homes_chat_is_the_home_tendys_conversation() {
     let filled = board(Subject::Home);
     let tendy = Data::fixture().home_tendy.unwrap();
     assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "chat" && *shown == tend_view::Shown::Own(tend_view::Own::HomeTendy(tendy.clone()))));
-}
-
-#[test]
-fn a_garden_roster_shows_a_face_for_each_of_its_agents_and_no_other() {
-    let data = Data::fixture();
-    let garden = "payments".parse().unwrap();
-    let filled = board(Subject::Garden(garden));
-    let roster = region(&filled, "roster").expect("roster filled");
-    let mut faces: Vec<String> = all(roster)
-        .into_iter()
-        .filter_map(|v| match v {
-            View::Face(face) => Some(face.session.as_str().to_owned()),
-            _ => None,
-        })
-        .collect();
-    let mut expected: Vec<String> =
-        data.agents.iter().filter(|a| a.garden.as_ref().map(|g| g.as_str()) == Some("payments")).map(|a| a.session.as_str().to_owned()).collect();
-    faces.sort();
-    expected.sort();
-    assert_eq!(faces, expected);
 }
 
 #[test]

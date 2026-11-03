@@ -193,13 +193,16 @@ impl Store for KeptStore {
     fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
         {
             let mut held = lock(&self.held);
-            let mut slot = held.values.get(key).cloned();
+            let before = held.values.get(key).cloned();
+            let mut slot = before.clone();
             f(&mut slot);
-            match slot {
-                Some(value) => held.values.insert(key.to_owned(), value),
-                None => held.values.remove(key),
-            };
-            held.changed.insert(key.to_owned());
+            if slot != before {
+                match slot {
+                    Some(value) => held.values.insert(key.to_owned(), value),
+                    None => held.values.remove(key),
+                };
+                held.changed.insert(key.to_owned());
+            }
         }
         self.land_soon();
         Ok(())

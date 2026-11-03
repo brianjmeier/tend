@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, NewGarden, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId, ThreadId, View,
-    WorkState,
+    Answer, Ask, AskId, At, CallKind, CheckId, GardenId, Hand, NewGarden, NoteKind, PageBody, PageId, Refusal, RegionId, RoleName, ScarfId, SessionId,
+    ThreadId, View, WorkState,
 };
 use tend_world::MachineId;
 use tokio::sync::watch;
@@ -423,6 +423,8 @@ pub enum GardensCall {
     Suggest { new: NewGarden, why: String },
     /// Says a garden's end condition holds: "Confirm and close" or "Keep it open".
     EndMet { garden: GardenId, why: String },
+    /// Keeps a note on a garden's board.
+    Note { garden: GardenId, kind: NoteKind, text: String },
 }
 
 /// What a scarf asks of the machine's memory floor (D16) for one start it keys: TS's

@@ -1,7 +1,7 @@
 //! `fill`: the one place that knows what each region's source reads. A source the daemon serves no
 //! data for yet, or one the board's subject has none of, leaves its region empty.
 
-use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Region, Row, Source};
+use tend_wire::next::{AskScope, Asker, Conversation, Desk, Region, Source};
 
 use crate::{CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
 
@@ -23,6 +23,15 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
+        (Source::Roster, _) => Some(Shown::Own(Own::Roster(garden(subject, data)?.id.clone()))),
+        (Source::PlanGrid, _) => {
+            let garden = garden(subject, data)?;
+            garden.plan.is_some().then(|| Shown::Own(Own::Plan(garden.id.clone())))
+        }
+        (Source::Notes, _) => {
+            let garden = garden(subject, data)?;
+            (!garden.notes.is_empty()).then(|| Shown::Own(Own::Notes(garden.id.clone())))
+        }
         (Source::Standup, _) => Some(Shown::Own(Own::Standup)),
         (Source::Gardens, _) => Some(Shown::Own(Own::Gardens)),
         (Source::Asks(AskScope::Everyone), _) => Some(Shown::Own(Own::Asks(None))),
@@ -60,7 +69,6 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
         Subject::Home | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => None,
     };
     match &region.source {
-        Source::Roster => roster(garden(subject, data)?, data),
         Source::Chat => Some(View::Conversation(Conversation { session: agent?.clone() })),
         Source::Drawn if matches!(subject, Subject::CodeTendy(_)) => {
             let Subject::CodeTendy(tendy) = subject else { return None };
@@ -76,6 +84,7 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
         | Source::Asks(_)
         | Source::PlanGrid
         | Source::Notes
+        | Source::Roster
         | Source::Log
         | Source::Buttons
         | Source::State
@@ -90,18 +99,10 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
 
 fn garden<'a>(subject: &Subject, data: &'a Data) -> Option<&'a Garden> {
     let Subject::Garden(id) = subject else { return None };
-    data.gardens.iter().find(|garden| garden.id == *id)
+    data.garden(id)
 }
 
 fn tendy<'a>(subject: &Subject, data: &'a Data) -> Option<&'a CodeTendy> {
     let Subject::CodeTendy(id) = subject else { return None };
     data.code_tendies.iter().find(|tendy| tendy.id == *id)
-}
-
-/// The faces of `garden`'s agents, grouped by scarf in the order the garden lists its scarves.
-fn roster(garden: &Garden, data: &Data) -> Option<View> {
-    let mut agents: Vec<_> = data.agents.iter().filter(|agent| agent.garden.as_ref() == Some(&garden.id)).collect();
-    agents.sort_by_key(|agent| garden.scarves.iter().position(|scarf| *scarf == agent.scarf).unwrap_or(usize::MAX));
-    let faces: Vec<View> = agents.into_iter().map(|agent| View::Face(Face { session: agent.session.clone() })).collect();
-    (!faces.is_empty()).then_some(View::Row(Row { items: faces }))
 }

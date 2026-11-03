@@ -198,6 +198,16 @@ pub struct TendyPress {
     pub action: ActionId,
 }
 
+/// A press the person makes on a garden's board: the tool its action names, with what was drawn
+/// for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardenPress {
+    pub garden: super::GardenId,
+    pub action: ActionId,
+    pub input: serde_json::Value,
+}
+
 /// A file the person writes whole on a session's desk, by its path inside the desk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -409,6 +419,10 @@ procedure!(
 procedure!(
     /// `gardens.keepOpen`: the person's "Keep it open" on a garden whose end was said to be met (D20).
     GardensKeepOpen, "gardens.keepOpen", GardenOf, Done
+);
+procedure!(
+    /// `gardens.press`: the person presses what its plan drew, as the person, in that garden.
+    GardensPress, "gardens.press", GardenPress, Answer
 );
 procedure!(
     /// `gardens.suggestions`: the gardens Tendies suggest, waiting for the person (D20).

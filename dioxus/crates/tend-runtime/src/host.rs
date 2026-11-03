@@ -45,7 +45,7 @@ fn refused(kind: RefusalKind, why: String) -> Answer {
 
 /// What a run wrote lands before it answers; one the state document refused stays to be tried again
 /// with the store's next write, the answer standing.
-async fn kept_before_answering(store: &KeptStore) {
+pub(crate) async fn kept_before_answering(store: &KeptStore) {
     if let Err(fault) = store.land().await {
         tracing::warn!(%fault, "a run's store writes were not kept");
     }
@@ -84,6 +84,10 @@ impl Inner {
             true => self.stores.of_judging(scarf),
             false => self.stores.of_scarf(garden, scarf),
         }
+    }
+
+    pub(crate) fn toolset_store(&self, toolset: &tend_sdk::ToolsetId) -> Arc<KeptStore> {
+        self.stores.of_toolset(toolset)
     }
 
     /// The context `caller` acts in over `store`, for `origin`; inside `run`, its verbs are that

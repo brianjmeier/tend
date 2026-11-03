@@ -18,7 +18,7 @@ fn fixture_grid() -> GridView {
 }
 
 fn shown(grid: GridView) -> El {
-    render(Grid, GridProps { grid }, BoardPath::home())
+    render(Grid, GridProps { grid, corner: String::new() }, BoardPath::home())
 }
 
 fn by_role<'a>(page: &'a El, role: &str) -> Vec<&'a El> {
@@ -54,7 +54,7 @@ fn a_rows_header_holds_its_title_then_what_is_drawn_beside_it_each_droppable_who
         head.children.iter().map(|child| child.attrs.iter().find(|(name, _)| name.starts_with("data-")).map(|(name, _)| name.as_str()).unwrap()).collect();
     assert_eq!(order, ["data-title", "data-beside", "data-row-press", "data-row-menu"]);
     assert_eq!(head.with("data-title")[0].attr("title"), Some("Refund webhook"));
-    assert_eq!(head.with("data-drop").iter().map(|el| el.words()).collect::<Vec<_>>(), ["In Progress", "payments", "Ana"]);
+    assert_eq!(head.with("data-beside-mark").iter().map(|el| el.words()).collect::<Vec<_>>(), ["In Progress", "payments", "Ana"]);
     assert_eq!(head.with("data-row-press")[0].words(), "Open");
     let menu = &head.with("data-row-menu")[0];
     assert_eq!(menu.tagged("summary")[0].attr("aria-label"), Some("More"));
@@ -109,7 +109,7 @@ fn the_title_keeps_12ch_and_truncates_last_beside_marks_drop_whole_first_labels_
     assert!(title.contains("min-width: 12ch") && title.contains("text-overflow: ellipsis") && title.contains("white-space: nowrap"));
     let beside = rule("[data-beside]", SHEET);
     assert!(beside.contains("flex: 0 1000 auto") && beside.contains("flex-wrap: wrap") && beside.contains("overflow: hidden"));
-    assert!(rule("[data-drop]", SHEET).contains("flex: none"));
+    assert!(rule("[data-beside-mark]", SHEET).contains("flex: none"));
     assert!(rule("[data-row-menu]", SHEET).contains("flex: none"));
     assert!(rule("[role=\"columnheader\"]", SHEET).contains("white-space: nowrap"));
     let narrow = &SHEET[SHEET.find("@container grid (width < 640px)").unwrap()..];

@@ -38,12 +38,20 @@ pub fn ShowStandup() -> Element {
 fn Signed(note: Note) -> Element {
     let zone = use_context::<TimeZone>();
     let time = note.at.to_zoned(zone).strftime("%H:%M").to_string();
+    rsx! {
+        TendyByline { words: "Drawn by Tendy at {time}" }
+        ShowProse { entry: Prose { markdown: note.text } }
+    }
+}
+
+/// Tendy's signature: its smallest face and what it says of what it did.
+#[component]
+pub(super) fn TendyByline(words: String) -> Element {
     let quiet = Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() };
     rsx! {
         div { "data-standup-by": "",
             Face { callsign: "Tendy", scarf: "", edition: Edition::Blue, resolved: quiet }
-            "Drawn by Tendy at {time}"
+            "{words}"
         }
-        ShowProse { entry: Prose { markdown: note.text } }
     }
 }

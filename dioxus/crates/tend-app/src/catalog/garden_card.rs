@@ -5,12 +5,14 @@
 use std::rc::Rc;
 
 use dioxus::prelude::*;
-use tend_view::{Attention, BoardPath, Data, Garden, GardenId, SessionId, Subject, View, roll_up};
-use tend_wire::next::{Face, Hand};
+use tend_view::{Attention, BoardPath, Data, Dot, Garden, GardenId, Pose, Resolved, ScarfId, SessionId, Step, Subject, TendyId, View, roll_up};
+use tend_wire::next::{Face, Hand, WorkState};
 
 use super::Show;
+use super::goal::plan_count;
 use super::new_garden::{GardenVerb, GardenVerbs, NewGardenCard};
 use super::press::{Pressing, run};
+use crate::face::{Edition, Face as CardFace};
 
 /// What a garden card shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +27,8 @@ pub struct GardenCardView {
     pub attention: Attention,
     /// The garden's agents, grouped by scarf in the order the garden lists its scarves.
     pub roster: Vec<SessionId>,
+    /// A step per row of its plan, when it has one with rows.
+    pub track: Option<Vec<Step>>,
 }
 
 impl GardenCardView {
@@ -41,6 +45,7 @@ impl GardenCardView {
             end_met: garden.end_condition.as_ref().and(garden.end_met.as_ref()).map(|met| (who(&met.by, data), met.why.clone())),
             attention: roll_up(&states),
             roster: agents.into_iter().map(|agent| agent.session.clone()).collect(),
+            track: data.plan_track(&garden.id),
         }
     }
 
@@ -49,7 +54,11 @@ impl GardenCardView {
         if self.end_met.is_some() {
             return Some(("done", "end met".to_owned()));
         }
-        self.trouble().into_iter().next().or_else(|| (self.attention.working > 0).then(|| ("work", format!("{} working", self.attention.working))))
+        let quiet = || match self.track {
+            Some(_) => Some(("work", "on track".to_owned())),
+            None => (self.attention.working > 0).then(|| ("work", format!("{} working", self.attention.working))),
+        };
+        self.trouble().into_iter().next().or_else(quiet)
     }
 
     /// What still needs the person, stalled first: an end said to be met doesn't hide it.
@@ -137,7 +146,7 @@ pub fn GardenCard(card: GardenCardView) -> Element {
     let mut path = use_context::<Signal<BoardPath>>();
     let word = card.word();
     let trouble = if card.end_met.is_some() { card.trouble() } else { Vec::new() };
-    let GardenCardView { garden, slot, name, goal, end_condition, end_met, roster, .. } = card;
+    let GardenCardView { garden, slot, name, goal, end_condition, end_met, roster, track, .. } = card;
     let (open, close, keep) = (garden.clone(), garden.clone(), garden.clone());
     rsx! {
         article { "data-garden-card": "{garden}",
@@ -175,6 +184,9 @@ pub fn GardenCard(card: GardenCardView) -> Element {
                     Action { label: "Confirm and close", glyph: "M5 12l5 5 9-10", look: "sm", verb: GardenVerb::Close(close) }
                     Action { label: "Keep it open", glyph: "M4 12a8 8 0 1 0 3-6.2M4 4v5h5", look: "ghost", verb: GardenVerb::KeepOpen(keep) }
                 }
+            } else if let Some(track) = track {
+                p { "data-garden-meta": "", {plan_count(&track, end_condition.is_some())} }
+                Track { steps: track }
             } else {
                 p { "data-garden-line": "", "{goal}" }
                 p { "data-garden-meta": "",
@@ -204,41 +216,119 @@ pub fn ShowGardens() -> Element {
     }
 }
 
-/// The Garden template's roster region for `garden`: its agents, each saying whether it runs gated.
+/// A plan as segments, as `07-layout-time` draws it.
 #[component]
-pub fn ShowRoster(garden: GardenId) -> Element {
-    let data = use_context::<Signal<Data>>();
-    let rows = data
-        .read()
-        .agents
-        .iter()
-        .filter(|agent| agent.garden.as_ref() == Some(&garden))
-        .map(|agent| RosterRow { session: agent.session.clone(), gated: agent.gated })
-        .collect();
+pub fn Track(steps: Vec<Step>) -> Element {
     rsx! {
-        div { "data-own": "roster", Roster { rows } }
+        div { "data-track": "",
+            for (at, step) in steps.into_iter().enumerate() {
+                i {
+                    key: "{at}",
+                    "data-step": match step {
+                        Step::Shipped => "shipped",
+                        Step::Working => "working",
+                        Step::Asked => "asked",
+                        Step::Stalled => "stalled",
+                        Step::NotYet => "",
+                    },
+                }
+            }
+        }
     }
 }
 
-/// One agent on a garden's roster, and whether its program's own commands go through the gate.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RosterRow {
-    pub session: SessionId,
-    /// False when its program has no blocking hook (F8): its own commands run unjudged.
-    pub gated: bool,
+/// The Garden template's Scarves region: a row per scarf, its wearers' faces, its name and the count
+/// at work; a code Tendy's row wears the code chip and opens its board.
+#[component]
+pub fn ShowRoster(garden: GardenId) -> Element {
+    let data = use_context::<Signal<Data>>();
+    let data = data.read();
+    let Some(shown) = data.garden(&garden) else { return rsx! {} };
+    let scarves = data.roster_of(shown);
+    let rows: Vec<_> = scarves
+        .iter()
+        .map(|scarf| {
+            let wearers: Vec<_> = data.agents.iter().filter(|agent| agent.garden.as_ref() == Some(&garden) && agent.scarf == *scarf).collect();
+            let tendy = data.code_tendies.iter().find(|tendy| tendy.garden == garden && tendy.scarf == *scarf).map(|tendy| tendy.id.clone());
+            let info = data.scarves.iter().find(|info| info.id == *scarf);
+            ScarfRow {
+                scarf: scarf.clone(),
+                name: info.map_or_else(|| scarf.to_string(), |info| info.name.clone()),
+                edition: info.map_or(Edition::Grey, Edition::of),
+                code: info.is_some_and(|info| info.code_only) || tendy.is_some(),
+                garden_only: info.is_some_and(|info| !info.base),
+                faces: wearers.iter().map(|agent| agent.session.clone()).collect(),
+                at_work: wearers.iter().filter(|agent| matches!(agent.state, WorkState::Working { .. })).count(),
+                ungated: wearers.iter().any(|agent| !agent.gated),
+                tendy,
+            }
+        })
+        .collect();
+    rsx! {
+        div { "data-own": "roster",
+            if rows.is_empty() {
+                p { "data-roster-none": "", "This garden picks no scarves yet." }
+            }
+            for row in rows {
+                ScarfRowView { key: "{row.scarf}", row }
+            }
+        }
+    }
 }
 
-/// The Garden template's roster: a row per agent, its face and, when its program has no blocking
-/// hook, "runs ungated".
+/// One scarf on a garden's Scarves region.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ScarfRow {
+    scarf: ScarfId,
+    name: String,
+    edition: Edition,
+    code: bool,
+    garden_only: bool,
+    faces: Vec<SessionId>,
+    at_work: usize,
+    /// False unless a wearer's program has no blocking hook (F8): its own commands run unjudged.
+    ungated: bool,
+    /// The code Tendy wearing it here.
+    tendy: Option<TendyId>,
+}
+
 #[component]
-pub fn Roster(rows: Vec<RosterRow>) -> Element {
+fn ScarfRowView(row: ScarfRow) -> Element {
+    let mut path = use_context::<Signal<BoardPath>>();
+    let quiet = Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() };
     rsx! {
-        ul { "data-roster-rows": "",
-            for RosterRow { session, gated } in rows {
-                li { key: "{session}", "data-roster-row": "{session}",
-                    Show { view: View::Face(Face { session: session.clone() }) }
-                    if !gated {
-                        span { "data-ungated": "", "runs ungated" }
+        div { "data-scarf-row": "{row.scarf}",
+            if !row.code {
+                CardFace { callsign: "", scarf: row.name.clone(), edition: row.edition, resolved: quiet }
+            }
+            match row.tendy {
+                Some(tendy) => rsx! {
+                    button { r#type: "button", "data-scarf-name": "", onclick: move |_| path.write().open(Subject::CodeTendy(tendy.clone())), "{row.name}" }
+                },
+                None => rsx! { span { "data-scarf-name": "", "{row.name}" } },
+            }
+            if row.ungated {
+                span { "data-ungated": "", "runs ungated" }
+            }
+            if row.code {
+                span { "data-code-chip": "", "code" }
+            } else if row.garden_only {
+                span { "data-chip": "", "garden-only" }
+            } else {
+                span { "data-scarf-count": "", "{row.at_work}" }
+            }
+            if !row.faces.is_empty() {
+                div { "data-scarf-wearers": "",
+                    for session in row.faces {
+                        button {
+                            key: "{session}",
+                            r#type: "button",
+                            onclick: {
+                                let session = session.clone();
+                                move |_| path.write().open(Subject::Agent(session.clone()))
+                            },
+                            Show { view: View::Face(Face { session: session.clone() }) }
+                        }
                     }
                 }
             }

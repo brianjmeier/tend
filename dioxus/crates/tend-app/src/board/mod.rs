@@ -7,7 +7,7 @@
 
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
-use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
+use tend_view::{BoardPath, Data, Filled, Own, RegionId, Shown, Subject};
 use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Source, TemplateId};
 
 use crate::catalog::comments::Commenting;
@@ -89,7 +89,7 @@ pub fn Board(board: Filled) -> Element {
                                 if let Some(title) = title(&region.source, &board.template.id) {
                                     header { "data-region-head": "",
                                         h3 { "{title}" }
-                                        if let Some(n) = count(&region.source, &data.read()) {
+                                        if let Some(n) = count(&region.source, &shown, &data.read()) {
                                             span { "data-n": "", "{n}" }
                                         }
                                     }
@@ -111,12 +111,15 @@ pub fn Board(board: Filled) -> Element {
 }
 
 /// How many a region's head counts, where the design counts them.
-fn count(source: &Source, data: &Data) -> Option<usize> {
-    match source {
-        Source::Gardens => Some(data.listed_gardens().count()),
-        Source::Asks(AskScope::Everyone) => Some(data.asks.len()),
-        Source::Section(SettingsSection::HomeScarves) => Some(data.home_code_tendies().count()),
-        Source::Section(SettingsSection::BaseScarves) => Some(data.base_scarves().count()),
+fn count(source: &Source, shown: &Shown, data: &Data) -> Option<usize> {
+    match (source, shown) {
+        (Source::PlanGrid, Shown::Own(Own::Plan(id))) => Some(data.plan_track(id).map_or(0, |track| track.len())),
+        (Source::Notes, Shown::Own(Own::Notes(id))) => data.garden(id).map(|garden| garden.notes.len()),
+        (Source::Roster, Shown::Own(Own::Roster(id))) => data.garden(id).map(|garden| data.roster_of(garden).len()),
+        (Source::Gardens, _) => Some(data.listed_gardens().count()),
+        (Source::Asks(AskScope::Everyone), _) => Some(data.asks.len()),
+        (Source::Section(SettingsSection::HomeScarves), _) => Some(data.home_code_tendies().count()),
+        (Source::Section(SettingsSection::BaseScarves), _) => Some(data.base_scarves().count()),
         _ => None,
     }
 }

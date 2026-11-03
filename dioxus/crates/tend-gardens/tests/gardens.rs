@@ -17,7 +17,7 @@ use tend_sdk::{Brief, Caller, Scarf, SessionLookup, SessionRef};
 use tend_sessions::{ArchiveWindows, EndReason, Event, Parts, SessionState, Sessions, Window};
 use tend_state::{Change, Key, Writer};
 use tend_terminal::FakeTerminal;
-use tend_wire::next::{Answer, GardenId, Hand, Refusal, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
+use tend_wire::next::{Answer, GardenId, Hand, NoteKind, Refusal, RefusalKind, RoleName, ScarfId, SessionId, TemplateId};
 use tend_worktrees::{Root, Worktrees};
 use tend_world::{BoxFuture, Clock, FakeWorld, MachineId};
 
@@ -482,6 +482,35 @@ fn stored(bench: &Bench, at_key: &str) -> Option<serde_json::Value> {
 
 fn shown(bench: &Bench, g: &GardenId) -> tend_wire::next::Garden {
     bench.gardens.list().into_iter().find(|garden| garden.id == *g).unwrap()
+}
+
+// traces: D20 keep "A note stays on its garden's board, from a hand in it or in Home alone, and the same words only move its time."
+#[tokio::test]
+async fn a_note_stays_on_its_gardens_board_only_from_inside_it_or_home_and_the_same_words_only_move_its_time() {
+    let bench = Bench::new().await;
+    let billing = bench.billing().await;
+    let (first, later) = (at("2026-11-02T06:10:00Z"), at("2026-11-02T06:20:00Z"));
+    let note = |text: &str| (NoteKind::RefusedBy("the plan".to_owned()), text.to_owned());
+
+    let (kind, text) = note("held");
+    assert!(matches!(bench.gardens.note(&billing, kind, text, &in_garden(&billing), first).await, Answer::Done(_)));
+    let (kind, text) = note("held");
+    assert!(matches!(bench.gardens.note(&billing, kind, text, &in_garden(&HOME), later).await, Answer::Done(_)));
+    let (kind, text) = note("from elsewhere");
+    let elsewhere = bench.gardens.note(&billing, kind, text, &in_garden(&ERRANDS), later).await;
+
+    assert!(matches!(&elsewhere, Answer::Refused(r) if r.kind == RefusalKind::Denied), "{elsewhere:?}");
+    let notes = shown(&bench, &billing).notes;
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].text.as_str(), notes[0].at), ("held", later));
+
+    for n in 0..30 {
+        let (kind, text) = note(&format!("refusal {n}"));
+        bench.gardens.note(&billing, kind, text, &in_garden(&billing), later).await;
+    }
+    let notes = shown(&bench, &billing).notes;
+    assert_eq!(notes.len(), 20, "a board keeps its last notes");
+    assert_eq!(notes.last().unwrap().text, "refusal 29");
 }
 
 #[tokio::test]

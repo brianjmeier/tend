@@ -407,6 +407,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         verbs: composed.verbs.clone(),
         logs: composed.diagnostics.clone(),
         machine: composed.here.clone(),
+        runtime: composed.tools.runtime.clone(),
     };
     let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(forwarded)));
     drop(composed);
@@ -995,6 +996,15 @@ fn server(app: &str, served: &Served) -> Server {
         }
         gardens_of(&c)?.picks(&input.garden)?;
         Ok(c.settings.own(&input.garden))
+    });
+    served.handle::<next::GardensPress, _, _>(&mut server, |c, input| async move {
+        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
+            let answer = lookup::forward::<next::GardensPress>(&link, &Hand::Person, machine.as_str(), input).await?;
+            c.joined.read_gardens(&machine, &link).await;
+            return Ok(answer);
+        }
+        gardens_of(&c)?.picks(&input.garden)?;
+        Ok(reads::garden_press(&c.tools.runtime, &Hand::Person, None, input).await)
     });
     let given = served.clone();
     server.handle_as::<files::Give>(move |caller: SessionId, input: FilesGiveInput| {
@@ -1773,6 +1783,7 @@ impl ComposedVerbs {
         match call {
             tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, why, caller.who.clone(), at).await,
             tend_sdk::GardensCall::EndMet { garden, why } => gardens.met(&garden, why, caller, at).await,
+            tend_sdk::GardensCall::Note { garden, kind, text } => gardens.note(&garden, kind, text, caller, at).await,
         }
     }
 

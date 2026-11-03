@@ -12,9 +12,14 @@ use tend_wire::next::{ActionId, Press, PressGlyph, Subject};
 use super::conversation::composer::Call;
 use super::garden_card::Glyph;
 
+pub(super) const TRASH: &str = "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2";
+
 fn glyph_path(glyph: PressGlyph) -> &'static str {
     match glyph {
-        PressGlyph::Trash => "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+        PressGlyph::Trash => TRASH,
+        PressGlyph::Play => "M6 4l14 8-14 8z",
+        PressGlyph::On => "M5 12l5 5 9-10",
+        PressGlyph::Off => "M6 6l12 12M18 6L6 18",
     }
 }
 

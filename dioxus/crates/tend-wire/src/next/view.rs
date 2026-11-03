@@ -254,6 +254,9 @@ pub struct Press {
 #[serde(rename_all = "camelCase")]
 pub enum PressGlyph {
     Trash,
+    Play,
+    On,
+    Off,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -80,6 +80,19 @@ impl Runtime {
         self.inner.cx(caller, None, store, origin)
     }
 
+    /// The context a read of `toolset`'s kept state acts in, for `caller`: no call, no gate and no
+    /// run behind it, so a board shows what is kept with nothing running.
+    pub fn reading(&self, caller: Caller, toolset: &tend_sdk::ToolsetId) -> Cx {
+        let store = self.inner.toolset_store(toolset);
+        let origin = Origin::of(&caller.who);
+        self.inner.cx(caller, None, store, origin)
+    }
+
+    /// What a `reading` context wrote to `toolset`'s store lands now, as a call's does before it answers.
+    pub async fn keep(&self, toolset: &tend_sdk::ToolsetId) {
+        host::kept_before_answering(&self.inner.toolset_store(toolset)).await;
+    }
+
     /// The context `caller` acts in, as `cx` gives it, wearing a scarf compiled in; one wearing a
     /// scarf this runtime does not hold is refused `Unknown`, naming the closest.
     ///
