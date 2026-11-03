@@ -2471,6 +2471,7 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Must keep: During an outage each session refused hears it once, and each hears once when a reviewer starts again, with the outage's window (0361502bb).
 - Must keep: A code Tendy's call the shared rules leave to judgment is allowed in code: it passes admission and the gate as every call does, the rules' deny stands, no reviewer starts and no model is asked, since a code Tendy is Tend running its rules and never calls a model (README). It requests no reviewers, as only Brian's words in a session name them. A call in any other hand with no session has no reviewer and fails closed.
 - Must not migrate: The lease check; the lead's word; the 30-minute wait; the price ceiling
+- Must keep: A session in a garden on Yolo keeps no reviewer: the gate sends nothing to judge, so its reviewer ends and none starts until the garden reviews again. A reviewer it starts needs no pick: the gate is the one caller `Verb::Start` lets start outside its garden's picks.
 
 #### S18 `safety-reviewer` · scarf · S · wave 2
 

@@ -11,10 +11,11 @@ use std::time::Duration;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::wire::Control;
 use tend_sdk::world::Bytes;
 use tend_sdk::{
-    Answer, Brief, CallKind, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, Said, ScarfId, SessionId, ToolId, Verdict,
-    WorkState,
+    Answer, Brief, CallKind, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, MachineId, Outcome, RosterEntry, Said, ScarfId, SessionId, SettingDecl,
+    ToolId, Verdict, WorkState,
 };
 
 fn id<T: std::str::FromStr>(text: &str) -> T
@@ -53,7 +54,14 @@ impl Gate {
         if reviewers {
             scarves.push(fixture::scarf("safety-reviewer", &["safety.verdict", "safety.askBrianSaid", "safety.brianSaid"], Vec::new()));
         }
-        let garden = Garden::new(vec![tool_safety_rules::toolset(), tool_verdicts::toolset(), tool_hours::toolset()], scarves);
+        let mut safety = tool_safety_rules::toolset();
+        safety.settings.push(SettingDecl {
+            id: id("gate.safety"),
+            label: "Safety".to_owned(),
+            default: json!("reviewing"),
+            control: Control::Select { options: vec!["reviewing".to_owned(), "yolo".to_owned()] },
+        });
+        let garden = Garden::new(vec![safety, tool_verdicts::toolset(), tool_hours::toolset()], scarves);
         garden.world().env.set("HOME", "/home/me");
         garden.choose(id("safety.rulesFile"), json!("/rules.json"));
         let tendy = garden.wear_as(&id("safety-gate"), Hand::Tend).unwrap_or_else(|refusal| panic!("{refusal:?}"));
@@ -722,4 +730,24 @@ fn a_citation_counts_only_from_the_checks_calling_session_or_its_ancestors_and_a
     assert!(gate.allows(&reviewer, "safety.askBrianSaid", asking(&root)));
     assert!(gate.allows(&reviewer, "safety.verdict", citing(&root)));
     assert!(gate.allows(&reviewer, "safety.verdict", citing(&child)));
+}
+
+// traces: S17 keep "A session in a garden on Yolo keeps no reviewer"
+#[test]
+fn a_session_in_a_garden_on_yolo_keeps_no_reviewer_and_gets_one_when_its_garden_reviews_again() {
+    let gate = Gate::new();
+    let agent = gate.session("worker", None);
+    let reviewer = gate.reviewer_of(&agent);
+    let garden = gate.garden.roster().roster().get(&agent).unwrap().garden.clone();
+
+    gate.garden.choose_in(garden.clone(), id("gate.safety"), json!("yolo"));
+    gate.emit(Event::SessionChanged { session: agent.clone(), state: working() });
+    assert_eq!(gate.garden.record().ends.len(), 1, "its reviewer ends: nothing is judged now");
+    assert_eq!(gate.garden.record().ends[0].0, reviewer);
+    gate.emit(Event::SessionChanged { session: agent.clone(), state: working() });
+    assert_eq!(gate.reviewers().len(), 1, "Yolo starts none");
+
+    gate.garden.choose_in(garden, id("gate.safety"), json!("reviewing"));
+    gate.emit(Event::SessionChanged { session: agent, state: working() });
+    assert_eq!(gate.reviewers().len(), 2, "reviewing again, a reviewer stands again");
 }

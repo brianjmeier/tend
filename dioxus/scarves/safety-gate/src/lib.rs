@@ -7,12 +7,13 @@
 //! working session has one reviewer, started when it starts working and ended when it ends; when none
 //! can be started, the session hears it once. A code Tendy is Tend running its rules, so no model
 //! judges its calls: what the shared rules do not deny it is allowed in code, and it requests no
-//! reviewers, since only Brian's words in a session do that.
+//! reviewers, since only Brian's words in a session do that. A garden on Yolo sends the gate nothing
+//! to judge, so its sessions keep no reviewer.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tend_sdk::wire::TemplateId;
+use tend_sdk::wire::{SAFETY, SafetySetting, TemplateId};
 use tend_sdk::{
     Answer, BoxFuture, Brief, Cx, Event, EventKind, Gated, GatedCall, Outcome, Refusal, RefusalKind, Roster, Rule, RuleId, Scarf, ScarfId, SessionId, Settle,
     Told, ToolId, WorkState,
@@ -508,10 +509,12 @@ async fn check(cx: &Cx, call: GatedCall) -> Result<(), Refusal> {
 }
 
 /// A session that starts working gets its reviewer then, so its first check finds one standing; one
-/// that leaves the roster has its reviewer ended.
+/// that leaves the roster, or whose garden went on Yolo, has its reviewer ended.
 async fn reviewers(cx: &Cx, session: &SessionId, state: &WorkState) -> Result<(), Refusal> {
     let roster = cx.roster();
-    let gated = roster.get(session).is_some_and(|entry| entry.scarf != REVIEWER);
+    let gated = roster
+        .get(session)
+        .is_some_and(|entry| entry.scarf != REVIEWER && cx.setting_in::<SafetySetting>(&entry.garden, &SAFETY).unwrap_or_default().is_reviewing());
     match gated {
         false => retire(cx, session).await,
         true if matches!(state, WorkState::Working { .. }) && cx.store().get(&reviewer_key(session)).is_none() => start_reviewer(cx, session).await.map(|_| ()),

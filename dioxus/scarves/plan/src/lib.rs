@@ -53,7 +53,7 @@ async fn advance(cx: &Cx, session: Hand) -> Outcome {
         (Err(refusal), _) | (_, Err(refusal)) => return Outcome::Failed(refusal),
     };
     let Some(next) = steps.iter().skip_while(|each| **each != step).nth(1) else { return Outcome::Settled };
-    let Some(column) = columns.get(next).filter(|column| column.auto) else { return Outcome::Settled };
+    let Some(column) = columns.get(next).filter(|column| column.auto && !cx.is_code_only(&column.scarf)) else { return Outcome::Settled };
     let brief = Brief::new(format!("Ticket {ticket} is through {step}. Take it through {next}."));
     Outcome::from(plan::start(cx, &CellRef { route, ticket, step: next.clone() }, &column.scarf, &brief).await)
 }
