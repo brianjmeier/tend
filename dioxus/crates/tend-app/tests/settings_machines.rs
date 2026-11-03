@@ -55,7 +55,7 @@ fn machines_draws_each_machine_machines_links_answers_with_its_links_word() {
     let links: Vec<MachineLink> = serde_json::from_str(include_str!("../../tend-wire/fixtures/next/machine-link.json")).unwrap();
     let LinkState::Down { since } = links[2].link else { panic!("{:?}", links[2]) };
     let clock = FakeWorld::starting_at(since.checked_add(SignedDuration::from_mins(5)).unwrap()).world.clock;
-    let m = links.into_iter().map(|MachineLink { machine, link }| MachineView { name: machine, link, memory: None }).collect();
+    let m = links.into_iter().map(|MachineLink { machine, link, .. }| MachineView { name: machine, link, memory: None }).collect();
 
     let page = render_in(Machines, MachinesProps { m, linked: BTreeMap::new() }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(clock));
 

@@ -51,10 +51,10 @@ pub(crate) fn settings(settings: &Settings, garden: &GardenId) -> Vec<ListedSett
     listed.collect()
 }
 
-/// Each machine this daemon links to, with its link's state now.
-pub(crate) fn links(links: &Links) -> Vec<MachineLink> {
+/// Each machine this daemon links to, with its link's state now and when it last answered.
+pub(crate) fn links(links: &Links, joined: &crate::lookup::Joined) -> Vec<MachineLink> {
     let links = links.borrow().clone();
-    links.iter().map(|(machine, link)| MachineLink { machine: machine.to_string(), link: link.state().borrow().clone() }).collect()
+    links.iter().map(|(machine, link)| MachineLink { machine: machine.to_string(), link: link.state().borrow().clone(), seen: joined.seen(machine) }).collect()
 }
 
 /// This machine's storage line.
@@ -161,7 +161,8 @@ pub(crate) async fn answer(asks: &Asks, links: &Links, input: Answering) -> Resu
         });
         if let Some(machine) = far {
             let link = links.borrow().get(&machine).cloned();
-            let link = link.ok_or_else(|| refusal(RefusalKind::Unreachable, format!("{} is open on {machine}, which this machine no longer links to", input.ask)))?;
+            let link =
+                link.ok_or_else(|| refusal(RefusalKind::Unreachable, format!("{} is open on {machine}, which this machine no longer links to", input.ask)))?;
             return crate::lookup::forward::<AsksAnswer>(&link, &Hand::Person, machine.as_str(), input).await;
         }
     }

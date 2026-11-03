@@ -11,7 +11,7 @@ use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 use serde_json::Value;
 use tend_client::{Client, ClientError};
-use tend_view::{Agent, At, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
+use tend_view::{Agent, At, Away, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
@@ -485,6 +485,7 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
         link.call::<TendiesList>(&NoInput {}),
         link.call::<AsksList>(&NoInput {}),
     );
+    let links = link.call::<MachinesLinks>(&NoInput {}).await;
     let on_board = board.stations.iter().flat_map(|station| station.sessions.iter().map(move |session| (station, session)));
     let each = on_board.filter_map(|(station, session)| Some((station, session, SessionId::parse(session.id.as_str()).ok()?))).map(
         |(station, session, id)| async move {
@@ -511,6 +512,7 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     let ((home_tendy, tendies_drew), ((gardens, scarves, code_tendies, asks), suggestions), read) =
         futures::future::join3(standing, futures::future::join(lists, suggested), futures::future::join_all(each)).await;
     let mut problems = Vec::new();
+    let links = part(links, &mut problems);
     let home_tendy = home_tendy.unwrap_or_else(|why| {
         problems.push(why);
         None
@@ -526,10 +528,28 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     let (gardens, suggestions, scarves) = (part(gardens, &mut problems), part(suggestions, &mut problems), part(scarves, &mut problems));
     let (code_tendies, asks) = (part(code_tendies, &mut problems), part(asks, &mut problems));
     let (agents, (drawn, (pages, threads))): (Vec<_>, (Vec<_>, (Vec<_>, Vec<_>))) = read.into_iter().unzip();
-    let (agents, drawn) = (agents.into_iter().flatten().collect(), drawn.into_iter().flatten().collect());
+    let machine_of: BTreeMap<SessionId, String> = board
+        .stations
+        .iter()
+        .flat_map(|station| station.sessions.iter())
+        .filter_map(|session| Some((SessionId::parse(session.id.as_str()).ok()?, session.machine.clone())))
+        .collect();
+    let agents: Vec<Agent> = agents
+        .into_iter()
+        .flatten()
+        .map(|agent: Agent| Agent { away: machine_of.get(&agent.session).and_then(|machine| away(&links, machine)), ..agent })
+        .collect();
+    let drawn = drawn.into_iter().flatten().collect();
     let (pages, threads) = (pages.into_iter().flatten().collect(), threads.into_iter().flatten().collect());
     let data = Data { gardens, suggestions, scarves, agents, home_tendy, code_tendies, asks, drawn, tendy_drawn, pages, threads };
     (data, problems)
+}
+
+/// `machine`, when its link is down: heard last when it last answered, else when its link went down.
+fn away(links: &[next::MachineLink], machine: &str) -> Option<Away> {
+    let at = links.iter().find(|link| link.machine == machine)?;
+    let LinkState::Down { since } = at.link else { return None };
+    Some(Away { machine: machine.to_owned(), seen: at.seen.unwrap_or(since) })
 }
 
 /// What a read served, or nothing and why among `problems`.
@@ -558,5 +578,5 @@ fn agent(session: SessionId, streamed: &Session, scarf: Option<ScarfId>, garden:
         Some(scarf) => scarf,
         None => ScarfId::parse(streamed.conversation.as_ref()?.program.as_str()).ok()?,
     };
-    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, gated: true })
+    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, gated: true, away: None })
 }

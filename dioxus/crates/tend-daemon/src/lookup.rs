@@ -170,7 +170,8 @@ impl Joined {
         lock(&self.shown).retain(|machine, _| now.contains_key(machine));
         lock(&self.seen).retain(|machine, _| now.contains_key(machine));
         let doc = self.state.watch().borrow().clone();
-        let gone: Vec<Key> = doc.keys(LAST_READ).filter(|key| !key.as_str().rsplit('/').next().is_some_and(|name| now.keys().any(|m| m.as_str() == name))).cloned().collect();
+        let gone: Vec<Key> =
+            doc.keys(LAST_READ).filter(|key| !key.as_str().rsplit('/').next().is_some_and(|name| now.keys().any(|m| m.as_str() == name))).cloned().collect();
         if gone.is_empty() {
             return;
         }

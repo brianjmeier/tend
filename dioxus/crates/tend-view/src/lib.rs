@@ -145,6 +145,15 @@ pub struct Agent {
     /// False when its program has no blocking hook (F8): its own commands run unjudged, and its
     /// roster row says it runs ungated.
     pub gated: bool,
+    /// Its machine's link is down: which machine, and when it was last heard.
+    pub away: Option<Away>,
+}
+
+/// A machine away, as a row on it says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Away {
+    pub machine: String,
+    pub seen: At,
 }
 
 /// What an agent drew into one region of its board.

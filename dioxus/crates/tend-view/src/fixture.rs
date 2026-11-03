@@ -32,7 +32,15 @@ fn scarf(id: &str, name: &str, slot: u8, code_only: bool) -> ScarfInfo {
 }
 
 fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) -> Agent {
-    Agent { session: parsed(&format!("s-{callsign}")), callsign: callsign.to_owned(), scarf: parsed(scarf), garden: garden.map(parsed), state, gated: true }
+    Agent {
+        session: parsed(&format!("s-{callsign}")),
+        callsign: callsign.to_owned(),
+        scarf: parsed(scarf),
+        garden: garden.map(parsed),
+        state,
+        gated: true,
+        away: None,
+    }
 }
 
 fn tendy(id: &str, name: &str, scarf: &str, state: TendyState) -> CodeTendy {

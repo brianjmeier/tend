@@ -25,8 +25,8 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, TendiesList,
-    TendiesStart, UndoOf,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, Hand, Refusal, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState,
+    TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 

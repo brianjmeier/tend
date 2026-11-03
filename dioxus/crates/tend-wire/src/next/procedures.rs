@@ -23,12 +23,14 @@ pub struct ListedSetting {
     pub chosen: bool,
 }
 
-/// A machine this daemon links to, by the name C3's `MachineId` spells, and its link's state.
+/// A machine this daemon links to, by the name C3's `MachineId` spells, its link's state, and when it
+/// last answered; none before it ever has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MachineLink {
     pub machine: String,
     pub link: LinkState,
+    pub seen: Option<super::At>,
 }
 
 /// What one machine's sessions take up: those live, those archived, and the worktrees they hold.

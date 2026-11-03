@@ -137,6 +137,28 @@ async fn an_agent_wears_the_scarf_its_session_hosts_and_its_programs_name_only_w
 }
 
 #[tokio::test]
+async fn an_agent_on_a_machine_away_says_which_and_when_it_was_last_heard_and_one_on_a_machine_up_does_not() {
+    let (seen, since) = (At::constant(1_767_603_000, 0), At::constant(1_767_603_600, 0));
+    let live = daemon(move |server| {
+        server.handle::<MachinesLinks>(move |_: NoInput| {
+            futures::future::ready(Ok(vec![
+                MachineLink { machine: "devbox".to_owned(), link: LinkState::Down { since }, seen: Some(seen) },
+                MachineLink { machine: "lab".to_owned(), link: LinkState::Connected, seen: Some(seen) },
+            ]))
+        });
+    })
+    .await;
+    let mut shown = board();
+    shown.stations[0].sessions[0].machine = "devbox".to_owned();
+    shown.stations[0].sessions[1].machine = "lab".to_owned();
+
+    let (filled, _) = data(&live.link, &shown).await;
+
+    let away: Vec<_> = filled.agents.iter().map(|agent| agent.away.clone()).collect();
+    assert_eq!(away, [Some(tend_view::Away { machine: "devbox".to_owned(), seen }), None]);
+}
+
+#[tokio::test]
 async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_and_drawing_and_the_daemon_s_lists() {
     let fixture = Data::fixture();
     let (gardens, scarves, tendies, asks) = (fixture.gardens.clone(), fixture.scarves.clone(), fixture.code_tendies.clone(), fixture.asks.clone());
@@ -147,6 +169,7 @@ async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_an
     let (sweeper, swept) = (fixture.code_tendies[0].id.clone(), drawn.clone());
     let tendy = sweeper.clone();
     let live = daemon(move |server| {
+        server.handle::<MachinesLinks>(|_: NoInput| futures::future::ready(Ok(Vec::new())));
         server.handle::<GardensList>(move |_: NoInput| futures::future::ready(Ok(gardens.clone())));
         server.handle::<GardensSuggestions>(|_: NoInput| futures::future::ready(Ok(Vec::new())));
         server.handle::<ScarvesList>(move |_: NoInput| futures::future::ready(Ok(scarves.clone())));
@@ -342,7 +365,9 @@ async fn a_new_agent_on_a_linked_machine_is_spawned_there_and_new_agent_offers_e
             spawns.note("sessions.spawnOn", &input);
             futures::future::ready(Ok(SpawnAnswer { id: "s-far-wren".to_owned(), fallback_from: None }))
         });
-        server.handle::<MachinesLinks>(|_: NoInput| futures::future::ready(Ok(vec![MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected }])));
+        server.handle::<MachinesLinks>(|_: NoInput| {
+            futures::future::ready(Ok(vec![MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected, seen: None }]))
+        });
     })
     .await;
 
@@ -684,8 +709,11 @@ async fn models_appearance_and_health_read_what_the_daemon_serves_and_appearance
         last: at,
         words: "cut off".to_owned(),
     };
-    let health =
-        Health { build: "b-live".to_owned(), links: vec![MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected }], groups: vec![group] };
+    let health = Health {
+        build: "b-live".to_owned(),
+        links: vec![MachineLink { machine: "devbox".to_owned(), link: LinkState::Connected, seen: None }],
+        groups: vec![group],
+    };
     let served = models.clone();
     let live = daemon(move |server| {
         server.handle::<SettingsList>(move |_: NoInput| futures::future::ready(Ok(settings.clone())));

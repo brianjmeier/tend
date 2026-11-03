@@ -948,7 +948,7 @@ fn server(app: &str, served: &Served) -> Server {
     let build = served.build.to_string();
     served.handle::<next::HealthShow, _, _>(&mut server, move |c, _| {
         let build = build.clone();
-        async move { Ok(standing::health(build, reads::links(&c.links), c.diagnostics.groups())) }
+        async move { Ok(standing::health(build, reads::links(&c.links, &c.joined), c.diagnostics.groups())) }
     });
     served.handle::<next::AutomationsHeld, _, _>(&mut server, |c, _| async move { Ok(c.tools.runtime.held()) });
     served.handle::<logs::Groups, _, _>(&mut server, |c, _| async move { Ok(log_groups(&c.here, c.diagnostics.groups())) });
@@ -958,7 +958,7 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::AsksList, _, _>(&mut server, |c, _| async move { Ok(c.asks.here()) });
     served.handle::<next::AsksAnswer, _, _>(&mut server, |c, input| async move { reads::answer(&c.asks, &c.links, input).await });
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
-    served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links)) });
+    served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links, &c.joined)) });
     served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });
     served.handle::<account_wire::List, _, _>(&mut server, |c, _| async move { accounts::list(&c.here, &c.accounts, &c.models).await });
     served.handle::<account_wire::Add, _, _>(&mut server, |c, input| async move {

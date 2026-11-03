@@ -1,5 +1,24 @@
 [
-  { "machine": "devbox", "link": { "link": "connected" } },
-  { "machine": "build-box", "link": { "link": "signedOut" } },
-  { "machine": "lab", "link": { "link": "down", "since": "2026-10-28T09:30:00Z" } }
+  {
+    "machine": "devbox",
+    "link": {
+      "link": "connected"
+    },
+    "seen": "2026-01-05T09:00:00Z"
+  },
+  {
+    "machine": "build-box",
+    "link": {
+      "link": "signedOut"
+    },
+    "seen": null
+  },
+  {
+    "machine": "lab",
+    "link": {
+      "link": "down",
+      "since": "2026-10-28T09:30:00Z"
+    },
+    "seen": null
+  }
 ]

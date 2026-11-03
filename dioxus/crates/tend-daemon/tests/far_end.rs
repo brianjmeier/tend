@@ -306,7 +306,7 @@ async fn a_devbox_session_home_last_read_still_shows_after_home_restarts_with_th
     let refused = person.call::<wire::Prompt>(&prompt).await;
 
     assert_eq!(shown.machine, "devbox");
-    let refused = format!("{:?}", refused.err().expect("a prompt to a machine away reached nothing, yet it answered"));
+    let refused = format!("{:?}", refused.expect_err("a prompt to a machine away reached nothing, yet it answered"));
     assert!(refused.contains("devbox"), "the refusal does not name the machine: {refused}");
 }
 
