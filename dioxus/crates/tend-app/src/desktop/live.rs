@@ -11,7 +11,7 @@ use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 use serde_json::Value;
 use tend_client::{Client, ClientError};
-use tend_view::{Agent, At, Away, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
+use tend_view::{Agent, Ask, Asker, At, Away, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
@@ -24,7 +24,7 @@ use tend_wire::r#gen::types::{
     SignInStatus, StationsConfigureInput,
 };
 use tend_wire::r#gen::{accounts, logs, memory, sessions};
-use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesDrawn, TendiesPress, TendiesStart, TendyPress, TendyStart};
+use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesDrawn, TendiesPress, TendiesStart, TendyPress, TendyStart, Wait};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
     CommentsThreads, Control, FileWrite, FilesWrite, GardenEnding, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen,
@@ -295,7 +295,7 @@ impl SessionVerbs for Link {
                         SessionsRenameInput { id, expected_identity_revision: (*revision).into(), display_name: name.clone(), subtitle: None, refs: None };
                     self.call::<sessions::Rename>(&input).await.map(drop)
                 }
-                Verb::Move(scarf) => self.call::<sessions::Move>(&SessionsMoveInput { id, station_id: scarf.to_string() }).await.map(drop),
+                Verb::ChangeScarf(scarf) => self.call::<sessions::Move>(&SessionsMoveInput { id, station_id: scarf.to_string() }).await.map(drop),
                 Verb::Pin(ladder) => self.call::<sessions::Pin>(&SessionsPinInput { id, ladder: ladder.clone() }).await.map(drop),
                 Verb::Unpin => self.call::<sessions::Unpin>(&SessionsAbortInput { id }).await.map(drop),
                 Verb::TakeOver => Err("Take over opens the session's terminal on its board.".to_owned()),
@@ -498,13 +498,7 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
             .await;
             let drawn: Vec<Drawn> = shown.unwrap_or_default().into_iter().map(|(region, view)| Drawn { session: id.clone(), region, view }).collect();
             let pages: Vec<DrawnPage> = pages.unwrap_or_default().into_iter().map(|(page, body)| DrawnPage { session: id.clone(), page, body }).collect();
-            let agent = agent(
-                id,
-                session,
-                hosting.ok().map(|hosting| hosting.scarf),
-                GardenId::parse(station.id.as_str()).ok(),
-                state.unwrap_or_else(|_| streamed_state(session)),
-            );
+            let agent = agent(id, session, hosting.ok(), GardenId::parse(station.id.as_str()).ok(), state.unwrap_or_else(|_| streamed_state(session)));
             (agent, (drawn, (pages, threads.unwrap_or_default())))
         },
     );
@@ -537,7 +531,7 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     let agents: Vec<Agent> = agents
         .into_iter()
         .flatten()
-        .map(|agent: Agent| Agent { away: machine_of.get(&agent.session).and_then(|machine| away(&links, machine)), ..agent })
+        .map(|agent: Agent| Agent { away: machine_of.get(&agent.session).and_then(|machine| away(&links, machine)), state: waiting(&agent, &asks), ..agent })
         .collect();
     let drawn = drawn.into_iter().flatten().collect();
     let (pages, threads) = (pages.into_iter().flatten().collect(), threads.into_iter().flatten().collect());
@@ -560,6 +554,16 @@ fn part<T>(read: Result<Vec<T>, String>, problems: &mut Vec<String>) -> Vec<T> {
     })
 }
 
+/// What `agent` is doing, given the open `asks`: one that blocks on an ask of its own waits on the
+/// person, until it is done.
+pub fn waiting(agent: &Agent, asks: &[Ask]) -> WorkState {
+    let asker = Asker::Session(agent.session.clone());
+    match (&agent.state, asks.iter().find(|ask| ask.from == asker && ask.wait == Wait::Blocks)) {
+        (WorkState::Done { .. }, _) | (_, None) => agent.state.clone(),
+        (_, Some(ask)) => WorkState::WaitingOnYou { ask: ask.id.clone(), since: ask.raised_at },
+    }
+}
+
 /// What a session on the stream is doing when the daemon cannot say: working while its conversation
 /// runs, else idle.
 fn streamed_state(session: &Session) -> WorkState {
@@ -569,14 +573,18 @@ fn streamed_state(session: &Session) -> WorkState {
     }
 }
 
-/// An agent as the stream lists it, wearing the `scarf` its session's hosting read named. One whose
+/// An agent as the stream lists it, wearing the scarf its session's `hosting` read named. One whose
 /// hosting did not read wears its program's name, which no scarf has, so it wears grey until the
-/// next read.
+/// next read, and shows no desk.
 /// shortcut: none reads as ungated, until the daemon serves each session's gate.
-fn agent(session: SessionId, streamed: &Session, scarf: Option<ScarfId>, garden: Option<GardenId>, state: WorkState) -> Option<Agent> {
-    let scarf = match scarf {
-        Some(scarf) => scarf,
-        None => ScarfId::parse(streamed.conversation.as_ref()?.program.as_str()).ok()?,
+fn agent(session: SessionId, streamed: &Session, hosting: Option<SessionHosting>, garden: Option<GardenId>, state: WorkState) -> Option<Agent> {
+    let program = streamed.conversation.as_ref().map(|conversation| conversation.program.clone());
+    let worktree = hosting.as_ref().is_some_and(|hosting| hosting.worktree);
+    let scarf = match hosting {
+        Some(hosting) => hosting.scarf,
+        None => ScarfId::parse(program.as_deref()?).ok()?,
     };
-    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, gated: true, away: None })
+    let machine = Some(streamed.machine.clone()).filter(|machine| machine != "local");
+    let facts = streamed.subtitle.iter().cloned().chain(machine).chain(program).collect();
+    Some(Agent { session, callsign: streamed.callsign.clone(), scarf, garden, state, facts, worktree, gated: true, away: None })
 }

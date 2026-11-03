@@ -114,6 +114,7 @@ impl DeskFiles for Refusing {
 /// `dom` rendered under the root contexts the app root provides.
 fn rendered(mut dom: VirtualDom) -> VirtualDom {
     let world = FakeWorld::new().world;
+    dom.provide_root_context(jiff::tz::TimeZone::UTC);
     let ports = ComposerPorts {
         turns: Rc::new(Refusing),
         drafts: draft_store(world.files, PathBuf::from("/app/drafts")),
@@ -193,6 +194,7 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Asks(_) => "asks",
         Own::Roster(_) => "roster",
         Own::Header(_) => "header",
+        Own::Drawn(..) => "drawn",
         Own::Log(_) => "log",
         Own::Section(_) => "section",
         Own::Health => "health",
@@ -223,6 +225,7 @@ fn own_regions() -> Vec<Own> {
         Own::Goal(data.gardens[0].id.clone()),
         Own::Roster(data.gardens[0].id.clone()),
         Own::Header(data.agents[0].session.clone()),
+        Own::Drawn(data.agents[0].session.clone(), Box::new(data.drawn[0].view.clone())),
         Own::Log(data.code_tendies[0].id.clone()),
         Own::Section(SettingsSection::Models),
         Own::Refusals,
@@ -274,7 +277,7 @@ fn a_board_draws_an_own_region_through_its_own_component_and_an_entry_through_sh
     let dom = rendered(VirtualDom::new_with_props(Board, BoardProps { board: Filled { template, views } }));
 
     assert_eq!(marks(&dom, "data-own"), ["standup"]);
-    assert_eq!(kinds(&dom), ["heading"]);
+    assert_eq!(kinds(&dom), ["prose", "heading"], "the stand-up draws its note, then the entry");
 }
 
 #[component]

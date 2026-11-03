@@ -121,6 +121,7 @@ async fn an_agent_wears_the_scarf_its_session_hosts_and_its_programs_name_only_w
                     scarf: ScarfId::parse("builder").unwrap(),
                     pinned: None,
                     ladders: Vec::new(),
+                    worktree: false,
                 })
             } else {
                 Err(refused("no record"))
@@ -199,8 +200,11 @@ async fn the_boards_are_filled_from_the_stream_s_agents_with_each_one_s_state_an
     let agents: Vec<_> = filled.agents.iter().map(|agent| (agent.callsign.as_str(), agent.garden.as_ref().map(|g| g.as_str()), agent.state.clone())).collect();
     assert_eq!(
         agents,
-        [("bold-finch", Some("home"), waiting), ("calm-otter", Some("home"), WorkState::Idle)],
-        "a state the daemon cannot say is read off the stream"
+        [
+            ("bold-finch", Some("home"), waiting),
+            ("calm-otter", Some("home"), WorkState::WaitingOnYou { ask: "ask-7".parse().unwrap(), since: "2026-01-05T08:02:00Z".parse().unwrap() })
+        ],
+        "a state the daemon cannot say is read off the stream, and an agent with an open ask of its own waits on the person"
     );
     assert_eq!(filled.drawn.iter().map(|d| (d.session.as_str(), d.region.as_str(), d.view.clone())).collect::<Vec<_>>(), [("s-bold-finch", "card", drawn)]);
 }
@@ -335,6 +339,7 @@ async fn the_header_renames_from_the_revision_it_read_moves_pins_and_unpins_and_
                 scarf: ScarfId::parse("builder").unwrap(),
                 pinned: Some("agents".to_owned()),
                 ladders: vec!["agents".to_owned()],
+                worktree: false,
             }))
         });
     })
@@ -342,7 +347,7 @@ async fn the_header_renames_from_the_revision_it_read_moves_pins_and_unpins_and_
     let wren = session("s-new-wren");
 
     live.link.press(&wren, &Verb::Rename { name: "Refund builder".to_owned(), revision: 4 }).await.unwrap();
-    live.link.press(&wren, &Verb::Move(ScarfId::parse("checker").unwrap())).await.unwrap();
+    live.link.press(&wren, &Verb::ChangeScarf(ScarfId::parse("checker").unwrap())).await.unwrap();
     live.link.press(&wren, &Verb::Pin("agents".to_owned())).await.unwrap();
     let unpinned = live.link.press(&wren, &Verb::Unpin).await;
     let hosting = live.link.hosting(&wren).await.unwrap();

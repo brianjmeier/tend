@@ -93,7 +93,8 @@ fn mail_from_another_session_names_its_callsign_from_the_roster_with_its_stamp()
         [RowView::Mail {
             from: Sender::Session("s-quiet-heron".parse().unwrap()),
             markdown: "ready for *a look*".to_owned(),
-            stamp: Some("via Workers · notes · message 4".to_owned())
+            stamp: Some("via Workers · notes · message 4".to_owned()),
+            at: None,
         }]
     );
     assert_eq!(page.with("data-said")[0].words(), "quiet-heron");
@@ -156,7 +157,9 @@ fn restarts_stops_switches_and_refusals_each_read_as_their_own_row() {
     assert_eq!(notes, ["started over", "aborted", "Pi → Claude Code"]);
     assert_eq!(page.with("data-caveats")[0].words(), "tools reload");
     let refusal = &page.with("data-refusal")[0];
-    assert_eq!((refusal.attr("role"), refusal.words().as_str()), (Some("alert"), "refused: curl to the bank"));
+    assert_eq!(refusal.attr("role"), Some("alert"));
+    assert_eq!(refusal.tagged("p")[0].words(), "refused: curl to the bank");
+    assert!(refusal.tagged("h4")[0].words().starts_with("Refused"));
 }
 
 #[test]

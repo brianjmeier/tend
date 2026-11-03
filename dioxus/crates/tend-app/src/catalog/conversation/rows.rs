@@ -45,26 +45,26 @@ pub enum RowView {
     Thinking { text: String },
     Tool { name: String, state: ToolState, output: Option<String> },
     Subagent { task: String, state: ToolState },
-    Mail { from: Sender, markdown: String, stamp: Option<String> },
+    Mail { from: Sender, markdown: String, stamp: Option<String>, at: Option<At> },
     Compaction { summary: String },
     Restart,
     Aborted,
     Switch { from: String, to: String, caveats: String },
-    Refusal { why: String },
+    Refusal { why: String, at: Option<At> },
     Note { text: String },
 }
 
 /// The rows one transcript row shows, in order: what was said into it (`said`), else its parts.
 pub fn rows_of(row: &ConversationTranscriptRow) -> Vec<RowView> {
+    let at = row.item.at.as_deref().and_then(|at| at.parse().ok());
     if let Some(said) = &row.said {
-        return said.letters.iter().map(letter).collect();
+        return said.letters.iter().map(|said| letter(said, at)).collect();
     }
     let role = &row.item.role;
-    let at = row.item.at.as_deref().and_then(|at| at.parse().ok());
     row.item.parts.iter().filter_map(|part| part_row(role, at, part)).collect()
 }
 
-fn letter(letter: &Letter) -> RowView {
+fn letter(letter: &Letter, at: Option<At>) -> RowView {
     let from = sender(&letter.from);
     let markdown = match &letter.content {
         LetterContent::Words { body } => body.clone(),
@@ -78,7 +78,7 @@ fn letter(letter: &Letter) -> RowView {
     };
     match (&from, &letter.mail, &letter.content) {
         (Sender::Person, None, LetterContent::Words { body }) => RowView::Person { words: body.clone() },
-        _ => RowView::Mail { from, markdown, stamp: letter.mail.as_ref().map(stamp) },
+        _ => RowView::Mail { from, markdown, stamp: letter.mail.as_ref().map(stamp), at },
     }
 }
 
@@ -132,12 +132,14 @@ fn part_row(role: &ConversationItemRole, at: Option<At>, part: &ConversationPart
             Some(ConversationPartNoteNote::Compaction) => RowView::Compaction { summary: text.clone() },
             Some(ConversationPartNoteNote::Restart) => RowView::Restart,
             Some(ConversationPartNoteNote::Aborted) => RowView::Aborted,
-            Some(ConversationPartNoteNote::Error) => RowView::Refusal { why: text.clone() },
+            Some(ConversationPartNoteNote::Error) => RowView::Refusal { why: text.clone(), at },
             Some(ConversationPartNoteNote::System) | None => RowView::Note { text: text.clone() },
         },
         ConversationPart::Image { .. } => RowView::Note { text: "an image".to_owned() },
     })
 }
+
+const INBOX: &str = "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z";
 
 fn state_word(state: ToolState) -> &'static str {
     match state {
@@ -179,6 +181,7 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
     let zone = use_context::<TimeZone>();
     let signed = speaker(&session, &data);
     let first_turn = rows.iter().position(|row| matches!(row, RowView::Agent { .. }));
+    let clock = move |at: At| at.to_zoned(zone.clone()).strftime("%H:%M").to_string();
     rsx! {
         ol { "data-rows": "{session}",
             for (at, row) in rows.into_iter().enumerate() {
@@ -186,7 +189,7 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
                     match row {
                         RowView::Person { words } => rsx! { p { "data-turn": "person", "{words}" } },
                         RowView::Agent { markdown, at: said } => {
-                            let byline = said.map_or_else(|| signed.clone(), |said| format!("{signed} · {}", said.to_zoned(zone.clone()).strftime("%H:%M")));
+                            let byline = said.map_or_else(|| signed.clone(), |said| format!("{signed} · {}", clock(said)));
                             let beside = face.clone().filter(|_| first_turn == Some(at));
                             rsx! {
                                 div { "data-turn-row": "",
@@ -219,11 +222,15 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
                         RowView::Subagent { task, state } => rsx! {
                             article { "data-subagent": state_word(state), "Subagent: {task} · {state_word(state)}" }
                         },
-                        RowView::Mail { from, markdown, stamp } => rsx! {
-                            details { "data-mail": "",
-                                summary { "Message from " span { "data-said": "", "{who(&from, &data)}" } }
-                                Show { view: prose(&markdown) }
-                                if let Some(stamp) = stamp { p { "data-stamp": "", "{stamp}" } }
+                        RowView::Mail { from, markdown, stamp, at: said } => rsx! {
+                            div { "data-mail": "", title: stamp,
+                                svg { "data-glyph": "", "aria-hidden": "true", view_box: "0 0 24 24", path { d: INBOX } }
+                                div {
+                                    b { "data-said": "", "{who(&from, &data)}" }
+                                    {said.map(|said| format!(" · {}", clock(said))).unwrap_or_default()}
+                                    " · "
+                                    Show { view: prose(&markdown) }
+                                }
                             }
                         },
                         RowView::Compaction { summary } => rsx! {
@@ -235,7 +242,12 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
                             p { "data-note": "switch", "{from} → {to}" }
                             if !caveats.is_empty() { p { "data-caveats": "", "{caveats}" } }
                         },
-                        RowView::Refusal { why } => rsx! { article { role: "alert", "data-refusal": "", "{why}" } },
+                        RowView::Refusal { why, at: said } => rsx! {
+                            article { role: "alert", "data-refusal": "",
+                                h4 { "Refused" {said.map(|said| format!(" · {}", clock(said))).unwrap_or_default()} }
+                                p { "{why}" }
+                            }
+                        },
                         RowView::Note { text } => rsx! { p { "data-note": "system", "{text}" } },
                     }
                 }

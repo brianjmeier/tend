@@ -132,15 +132,19 @@ impl Turns for Silent {
 }
 
 #[test]
-fn the_chat_region_offers_take_over_beside_its_conversation() {
+fn the_chat_region_leaves_take_over_to_state_and_shows_its_conversation() {
     let world = FakeWorld::new().world;
-    let ports =
-        ComposerPorts { turns: Rc::new(Silent), drafts: draft_store(world.files.clone(), "/app/drafts".into()), clock: world.clock, timers: world.timers };
+    let ports = ComposerPorts {
+        turns: Rc::new(Silent),
+        drafts: draft_store(world.files.clone(), "/app/drafts".into()),
+        clock: world.clock.clone(),
+        timers: world.timers.clone(),
+    };
     let view = View::Conversation(Conversation { session: session() });
-    let page = render_in(Show, ShowProps { view }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(ports));
+    let page = render_in(Show, ShowProps { view }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(ports.clone()));
 
     let presses: Vec<String> = page.tagged("button").into_iter().map(|button| button.words()).collect();
-    assert!(presses.contains(&"Take over".to_owned()), "{presses:?}");
+    assert!(!presses.contains(&"Take over".to_owned()), "{presses:?}");
     assert!(page.with("data-terminal").is_empty());
 }
 
@@ -152,10 +156,10 @@ fn a_terminal_with_no_way_to_attach_says_so() {
 }
 
 #[test]
-fn a_terminal_attaching_names_the_agent_it_takes_over() {
+fn a_terminal_attaching_says_it_opens() {
     let pane: Rc<dyn Attaches> = Rc::new(Pane::showing(Vec::new()));
     let page = render_in(Terminal, TerminalProps { session: session() }, Data::fixture(), BoardPath::home(), |dom| dom.provide_root_context(pane));
 
     let words = page.with("data-terminal")[0].words();
-    assert!(words.starts_with("Taking over bold-finch"), "{words}");
+    assert!(words.starts_with("Opening the terminal"), "{words}");
 }

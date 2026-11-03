@@ -125,9 +125,9 @@ pub fn Terminal(session: SessionId) -> Element {
     };
     let callsign = data.read().agents.iter().find(|agent| agent.session == session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone());
     let line = match &*taking.read() {
-        Taking::Attaching => Some(format!("Taking over {callsign}…")),
+        Taking::Attaching => Some("Opening the terminal…".to_owned()),
         Taking::Attached(_) => None,
-        Taking::Ended => Some(format!("{callsign}'s terminal ended")),
+        Taking::Ended => Some(format!("{callsign}'s terminal closed. The last output stays above.")),
         Taking::Refused(why) => Some(why.clone()),
     };
     let refused = matches!(*taking.read(), Taking::Refused(_));

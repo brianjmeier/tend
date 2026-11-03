@@ -12,11 +12,13 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
-use tend_view::{BoardPath, Data, ScarfInfo, Subject};
+use tend_view::{BoardPath, Data, ScarfInfo, Subject, resolve};
 use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
 use crate::catalog::garden_card::Glyph;
+use crate::catalog::header::HAND;
+use crate::catalog::terminal::TakenOver;
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
@@ -265,6 +267,11 @@ pub async fn stop(ports: &ComposerPorts, session: &SessionId, apply: Apply<'_>) 
     }
 }
 
+/// Why the composer's Send is off: `session` has stalled, in the word its board says it in.
+fn stalled(data: &Data, session: &SessionId) -> Option<String> {
+    data.agents.iter().find(|agent| &agent.session == session && matches!(agent.state, WorkState::Stalled { .. })).map(|agent| resolve(&agent.state).word)
+}
+
 fn running(data: &Data, session: &SessionId) -> bool {
     data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
 }
@@ -313,11 +320,17 @@ pub fn Composer(session: SessionId, to: String) -> Element {
     });
 
     let is_running = running(&data.read(), &session);
+    let silent = stalled(&data.read(), &session);
+    let is_home_tendy = data.read().home_tendy.as_ref() == Some(&session);
+    let taken_over = try_use_context::<Signal<TakenOver>>().filter(|_| !is_home_tendy);
     let composing = state.read().clone();
     let on_input = move |event: FormEvent| edit(event.value(), &mut changer(), &keep);
     let send_it = use_callback({
         let (ports, session) = (ports.clone(), session.clone());
         move |()| {
+            if stalled(&data.peek(), &session).is_some() {
+                return;
+            }
             let (ports, session) = (ports.clone(), session.clone());
             let words = state.peek().text.clone();
             spawn(async move { send(&ports, &session, words, &mut changer(), &keep).await });
@@ -337,24 +350,35 @@ pub fn Composer(session: SessionId, to: String) -> Element {
             spawn(async move { steer(&ports, &session, words, &mut changer(), &keep).await });
         }
     };
+    let held = session.clone();
     let on_stop = move |_| {
         let (ports, session) = (ports.clone(), session.clone());
         spawn(async move { stop(&ports, &session, &mut changer()).await });
     };
 
     rsx! {
-        div { "data-composer": "",
-            textarea { "aria-label": "Message", placeholder: if is_running { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
+        div { "data-composer": "", "data-stalled": silent.is_some(),
+            textarea { "aria-label": "Message", placeholder: if is_running && silent.is_none() { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
             div { "data-composer-foot": "",
-                if is_running {
-                    span { "data-st": "work", "working" }
+                match &silent {
+                    Some(word) => rsx! { span { "data-st": "stall", "{word}" } },
+                    None if is_running => rsx! { span { "data-st": "work", "working" } },
+                    None => rsx! {},
                 }
                 span { "data-grow": "" }
-                if is_running {
-                    button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
-                    button { r#type: "button", "data-btn": "sm-quiet", onclick: on_stop, Glyph { d: STOP } "Stop" }
+                match (&silent, taken_over) {
+                    (Some(_), Some(mut taken_over)) => {
+                        let held = held.clone();
+                        rsx! { button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| taken_over.write().toggle(&held), Glyph { d: HAND } "Take over" } }
+                    }
+                    (Some(_), None) => rsx! {},
+                    (None, _) if is_running => rsx! {
+                        button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
+                        button { r#type: "button", "data-btn": "sm-quiet", onclick: on_stop, Glyph { d: STOP } "Stop" }
+                    },
+                    (None, _) => rsx! {},
                 }
-                button { r#type: "button", "data-btn": "sm", "data-send": "", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
+                button { r#type: "button", "data-btn": "sm", "data-send": "", disabled: silent.is_some(), onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
             }
             if let Some(status) = composing.status(is_running) {
                 p { role: "status", {status} }

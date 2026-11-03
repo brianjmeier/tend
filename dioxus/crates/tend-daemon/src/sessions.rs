@@ -374,7 +374,7 @@ impl Sessions {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         self.records.wear(&id, self.scarf(&input.station_id)?).await.map_err(Refusal::from)?;
         if let Ok(turns) = self.turns(id.as_str()) {
-            let words = format!("The person moved you: you wear the {} scarf now.", input.station_id);
+            let words = format!("The person changed your scarf: you wear the {} scarf now.", input.station_id);
             prompted(turns.deliver(Delivery { words, from: Hand::Tend, when: When::Queue }).await)?;
         }
         Ok(Empty {})

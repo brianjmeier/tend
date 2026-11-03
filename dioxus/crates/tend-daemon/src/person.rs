@@ -64,6 +64,7 @@ async fn unpin(c: &Composed, input: SessionsAbortInput) -> Result<Empty, Refusal
 fn hosting(c: &Composed, id: &SessionId) -> Result<SessionHosting, Refusal> {
     let view = view(c, id)?;
     Ok(SessionHosting {
+        worktree: view.worktree().is_some(),
         display_name: view.display_name,
         identity_revision: view.identity_revision,
         alive: c.sessions.alive(id),

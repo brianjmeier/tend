@@ -27,8 +27,9 @@ struct Stack<'a> {
 }
 
 /// `regions` in stacks. A row no region crosses starts a new band; inside a band, regions whose
-/// columns overlap share a stack, so what a template stacks in a column reads as that stack.
-fn stacks(mut regions: Vec<(&TemplateRegion, Shown)>) -> Vec<Stack<'_>> {
+/// columns overlap share a stack, so what a template stacks in a column reads as that stack. A stack
+/// alone in its band fills the board's `columns`: a region with nothing to show takes no space.
+fn stacks(mut regions: Vec<(&TemplateRegion, Shown)>, columns: u8) -> Vec<Stack<'_>> {
     regions.sort_by_key(|(region, _)| (region.area.rows.0, region.area.columns.0));
     let (mut stacks, mut band, mut band_ends): (Vec<Stack>, usize, u8) = (Vec::new(), 0, 0);
     for (region, shown) in regions {
@@ -47,6 +48,12 @@ fn stacks(mut regions: Vec<(&TemplateRegion, Shown)>) -> Vec<Stack<'_>> {
         stacks.push(Stack { band, span: joined, regions: held });
     }
     stacks.sort_by_key(|stack| (stack.band, stack.span.0));
+    let bands: Vec<usize> = stacks.iter().map(|stack| stack.band).collect();
+    for stack in &mut stacks {
+        if bands.iter().filter(|band| **band == stack.band).count() == 1 {
+            stack.span = (1, columns + 1);
+        }
+    }
     stacks
 }
 
@@ -64,7 +71,7 @@ pub fn Board(board: Filled) -> Element {
         .collect();
     let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
     let (foot, regions): (Vec<_>, Vec<_>) = regions.into_iter().partition(|(region, _)| region.source == Source::SettingsBand);
-    let drawn = stacks(regions);
+    let drawn = stacks(regions, columns);
     rsx! {
         div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
             style { {SHEETS.concat()} }
@@ -139,7 +146,8 @@ fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
         Source::Log => Some("Log"),
         Source::Buttons => Some("Buttons"),
         Source::Health => Some("Health"),
-        Source::Drawn | Source::Desk | Source::Section(_) | Source::Refusals | Source::Logs | Source::Scarf => None,
+        Source::Desk => Some("Files"),
+        Source::Drawn | Source::Section(_) | Source::Refusals | Source::Logs | Source::Scarf => None,
     }
 }
 

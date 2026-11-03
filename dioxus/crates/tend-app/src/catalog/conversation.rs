@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
-use tend_view::{Data, SessionId};
+use tend_view::{Data, SessionId, WorkState};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
 use tend_wire::next::Conversation;
 
@@ -58,28 +58,40 @@ pub fn use_rows(session: &SessionId) -> (Signal<Vec<RowView>>, Signal<Option<Str
 }
 
 /// A session's conversation with the composer that speaks into it, or its terminal while the person
-/// has taken it over.
+/// has taken it over. Once the agent is done or gone its chat is read-only, and says who it went to.
 #[component]
 pub fn ShowConversation(entry: Conversation) -> Element {
     let alone = use_signal(TakenOver::default);
-    let mut taken_over = try_use_context::<Signal<TakenOver>>().unwrap_or(alone);
+    let taken_over = try_use_context::<Signal<TakenOver>>().unwrap_or(alone);
     let session = entry.session;
     let taken = taken_over.read().holds(&session);
-    let toggled = session.clone();
     let (rows, unread) = use_rows(&session);
     let data = use_context::<Signal<Data>>();
     let to = format!("Message {}", speaker(&session, &data.read()));
+    let ended = match data.read().agents.iter().find(|agent| agent.session == session).map(|agent| &agent.state) {
+        Some(WorkState::Done { handed_to: Some(role) }) => Some(format!("Handed to {role}")),
+        Some(WorkState::Done { handed_to: None }) | None => Some("Ended".to_owned()),
+        Some(_) => None,
+    };
+    let unread = unread().filter(|_| ended.is_none());
     rsx! {
         div { "data-view": "conversation",
-            button { r#type: "button", onclick: move |_| taken_over.write().toggle(&toggled), if taken { "Back to chat" } else { "Take over" } }
             if taken {
                 Terminal { key: "{session}", session }
             } else {
                 div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows(), face: None } }
-                if let Some(why) = unread() {
+                if let Some(why) = unread {
                     p { role: "alert", "data-unread": "", "{why}" }
                 }
-                composer::Composer { session, to }
+                match ended {
+                    Some(ended) => rsx! {
+                        div { "data-ended": "",
+                            span { "data-st": "done", "{ended}" }
+                            p { "This chat is now read-only." }
+                        }
+                    },
+                    None => rsx! { composer::Composer { session, to } },
+                }
             }
         }
     }

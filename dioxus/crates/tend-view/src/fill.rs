@@ -34,6 +34,13 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::Log, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Log(tendy(subject, data)?.id.clone()))),
         (Source::Buttons, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyButtons(tendy(subject, data)?.id.clone()))),
         (Source::Scarf, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Scarf(tendy(subject, data)?.id.clone()))),
+        (Source::Drawn, Subject::Agent(session)) => {
+            let drawn = data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id)?;
+            Some(Shown::Own(Own::Drawn(session.clone(), Box::new(drawn.view.clone()))))
+        }
+        (Source::Desk, Subject::Agent(session)) => {
+            data.agents.iter().any(|agent| agent.session == *session && agent.worktree).then(|| Shown::View(View::Desk(Desk { session: session.clone() })))
+        }
         (Source::Chat, Subject::Home) => {
             let tendy = data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy))?;
             Some(Shown::Own(Own::HomeTendy(tendy.clone())))
@@ -50,16 +57,13 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
     match &region.source {
         Source::Roster => roster(garden(subject, data)?, data),
         Source::Chat => Some(View::Conversation(Conversation { session: agent?.clone() })),
-        Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
         Source::Drawn if matches!(subject, Subject::CodeTendy(_)) => {
             let Subject::CodeTendy(tendy) = subject else { return None };
             data.tendy_drawn.iter().find(|drawn| drawn.tendy == *tendy && drawn.region == region.id).map(|drawn| drawn.view.clone())
         }
-        Source::Drawn => {
-            let session = agent?;
-            data.drawn.iter().find(|drawn| drawn.session == *session && drawn.region == region.id).map(|drawn| drawn.view.clone())
-        }
-        Source::Goal
+        Source::Drawn
+        | Source::Desk
+        | Source::Goal
         | Source::CodeTendies
         | Source::Header
         | Source::Standup

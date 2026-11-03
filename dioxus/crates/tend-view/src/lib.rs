@@ -46,6 +46,8 @@ pub enum Own {
     Asks(Option<Asker>),
     Roster(GardenId),
     Header(SessionId),
+    /// What an agent drew into a region of its board, and that it was the one who drew it.
+    Drawn(SessionId, Box<View>),
     Log(TendyId),
     /// A code Tendy's face, name, word and what it drew of how it stands.
     TendyState(TendyId),
@@ -164,6 +166,10 @@ pub struct Agent {
     pub scarf: ScarfId,
     pub garden: Option<GardenId>,
     pub state: WorkState,
+    /// What it works on, where and on what, as its State line says them.
+    pub facts: Vec<String>,
+    /// Whether it holds a worktree: with none, its board has no desk.
+    pub worktree: bool,
     /// False when its program has no blocking hook (F8): its own commands run unjudged, and its
     /// roster row says it runs ungated.
     pub gated: bool,

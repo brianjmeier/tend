@@ -16,9 +16,9 @@ use crate::face::{Edition, Face};
 use crate::palette::TendyStarts;
 use crate::windows::GATE;
 
-const PAUSE: &str =
+pub(super) const PAUSE: &str =
     "M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM6 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z";
-const RESTART: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5";
+pub(super) const RESTART: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5";
 /// How often an open log reads again.
 const LOG_EVERY: Duration = Duration::from_secs(5);
 

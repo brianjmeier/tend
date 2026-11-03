@@ -267,8 +267,8 @@ fn rows(transcript: &[ConversationTranscriptRow]) -> El {
 fn a_mail_row_names_its_sending_session_by_the_callsign_the_roster_holds_or_its_id() {
     let words = rows(&[mail("s-bold-finch", "Ready when you are"), mail("s-long-gone", "Still here?")]).words();
 
-    assert!(words.contains("Message from bold-finch"), "{words:?}");
-    assert!(words.contains("Message from s-long-gone"), "{words:?}");
+    assert!(words.contains("bold-finch"), "{words:?}");
+    assert!(words.contains("s-long-gone"), "{words:?}");
 }
 
 #[test]

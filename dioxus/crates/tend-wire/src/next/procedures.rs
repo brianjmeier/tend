@@ -122,6 +122,8 @@ pub struct SessionHosting {
     pub scarf: ScarfId,
     pub pinned: Option<String>,
     pub ladders: Vec<String>,
+    /// Whether it holds a worktree, so its board has a desk.
+    pub worktree: bool,
 }
 
 /// The refused call a dismiss is about, by its check.

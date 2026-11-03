@@ -38,6 +38,8 @@ fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) ->
         scarf: parsed(scarf),
         garden: garden.map(parsed),
         state,
+        facts: Vec::new(),
+        worktree: true,
         gated: true,
         away: None,
     }

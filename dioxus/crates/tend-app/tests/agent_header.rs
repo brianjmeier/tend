@@ -9,14 +9,17 @@ use std::rc::Rc;
 use common::{El, render, render_in};
 use futures::executor::block_on;
 use serde_json::{Value, json};
+use std::time::Duration;
 use tend_app::catalog::code_tendy::{ShowLog, ShowLogProps};
 use tend_app::catalog::code_tendy::{TendyLog, TendyLogProps};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::header::{
-    Download, Header, HeaderProps, HeaderView, Hosting, Life, Pin, SessionVerbs, ShowHeader, ShowHeaderProps, Station, Verb, life_presses, press,
+    Does, Download, Group, Header, HeaderProps, HeaderView, Hosting, Life, SessionVerbs, ShowHeader, ShowHeaderProps, Verb, Wearable, menu_rows, press,
+    row_presses,
 };
 use tend_app::catalog::press::{Actions, Pressing, ShowPress, ShowPressProps, run};
-use tend_view::{At, BoardPath, Data, SessionId};
+
+use tend_view::{At, BoardPath, Data, SessionId, WorkState};
 use tend_wire::next::SessionHosting;
 use tend_wire::next::{ActionId, GardenId, Press};
 use tend_wire::next::{TendyLogKind as LogKind, TendyLogLine as LogRow};
@@ -25,12 +28,38 @@ fn session() -> SessionId {
     "s-bold-finch".parse().unwrap()
 }
 
-fn header(life: Life, pin: Pin) -> HeaderView {
+fn working() -> WorkState {
+    WorkState::Working { verb: "building".to_owned() }
+}
+
+fn stalled() -> WorkState {
+    WorkState::Stalled { silent_for: Duration::from_secs(18 * 60) }
+}
+
+fn hosted(life: Life, pinned: Option<&str>, ladders: &[&str]) -> Hosting {
+    Hosting {
+        life,
+        wears: "builder".parse().unwrap(),
+        pinned: pinned.map(str::to_owned),
+        ladders: ladders.iter().map(|ladder| (*ladder).to_owned()).collect(),
+        name: "bold-finch".to_owned(),
+        revision: 0,
+        wearable: vec![
+            Wearable { scarf: "builder".parse().unwrap(), name: "Builder".to_owned() },
+            Wearable { scarf: "checker".parse().unwrap(), name: "Checker".to_owned() },
+        ],
+    }
+}
+
+fn header(hosting: Hosting, state: WorkState) -> HeaderView {
     HeaderView {
         session: session(),
         callsign: "bold-finch".to_owned(),
+        scarf: "Builder".to_owned(),
+        state,
         word: "building".to_owned(),
-        hosting: Some(Hosting { life, pin, name: "bold-finch".to_owned(), revision: 0, moves: Vec::new() }),
+        facts: vec!["Retry webhook deliveries".to_owned(), "devbox".to_owned()],
+        hosting: Some(hosting),
         downloads: vec![Download { name: "report.pdf".to_owned(), href: "tend://downloads/report.pdf".to_owned() }],
     }
 }
@@ -80,10 +109,12 @@ fn buttons(page: &El) -> Vec<String> {
 
 #[test]
 fn the_header_shows_the_agents_face_callsign_and_state_word() {
-    let page = shown(header(Life::Running, Pin::Pinned { ladder: "fast".to_owned() }));
+    let page = shown(header(hosted(Life::Running, Some("fast"), &[]), working()));
 
     assert_eq!(page.with("data-callsign")[0].words(), "bold-finch");
+    assert_eq!(page.with("data-chip")[0].words(), "Builder");
     assert_eq!(page.with("data-state-word")[0].words(), "building");
+    assert_eq!(page.with("data-facts")[0].words(), "Retry webhook deliveries · devbox");
     assert_eq!(page.with("data-face")[0].attr("aria-label"), Some("bold-finch, Builder, building"));
 }
 
@@ -97,8 +128,7 @@ fn an_agent_boards_header_region_reads_the_agent_from_the_data_and_offers_no_lif
         page.with("data-state-word")[0].words(),
         Data::fixture().agents.iter().find(|agent| agent.callsign == "quiet-heron").map(|agent| tend_view::resolve(&agent.state).word).unwrap()
     );
-    assert_eq!(buttons(&page), ["Rename", "End"]);
-    assert!(page.with("data-pin").is_empty());
+    assert!(buttons(&page).is_empty());
 
     let gone = render(ShowHeader, ShowHeaderProps { session: "s-nobody".parse().unwrap() }, BoardPath::home());
     assert_eq!(gone.with("data-state-word")[0].words(), "gone");
@@ -113,39 +143,85 @@ fn a_code_tendy_boards_log_region_shows_its_log() {
 }
 
 #[test]
-fn a_running_agent_offers_take_over_rest_and_restart_now_and_a_resting_one_revive() {
-    assert_eq!(life_presses(Life::Running), [Verb::TakeOver, Verb::Rest, Verb::Restart]);
-    assert_eq!(life_presses(Life::Resting), [Verb::Revive]);
+fn take_over_stands_on_the_row_restart_joins_it_once_stalled_and_a_resting_agent_offers_revive() {
+    let done = WorkState::Done { handed_to: None };
+    assert_eq!(row_presses(Life::Running, &working()), [Verb::TakeOver]);
+    assert_eq!(row_presses(Life::Running, &stalled()), [Verb::TakeOver, Verb::Restart]);
+    assert_eq!(row_presses(Life::Resting, &WorkState::Idle), [Verb::Revive]);
+    assert!(row_presses(Life::Running, &done).is_empty());
+}
 
-    let page = connected(header(Life::Resting, Pin::Pinned { ladder: "fast".to_owned() }));
-    assert_eq!(buttons(&page), ["Revive", "Rename", "End", "Unpin"]);
+#[test]
+fn stalled_take_over_fills_and_at_any_other_state_it_stays_quiet() {
+    let word_of = |state| {
+        connected(header(hosted(Life::Running, None, &[]), state))
+            .tagged("button")
+            .iter()
+            .find(|button| button.words() == "Take over")
+            .and_then(|button| button.attr("data-btn").map(str::to_owned))
+    };
+
+    assert_eq!(word_of(working()).as_deref(), Some("quiet"));
+    assert_eq!(word_of(stalled()).as_deref(), Some(""));
+}
+
+#[test]
+fn what_is_not_on_the_row_sits_in_the_menu_with_no_word_move() {
+    let words = |hosting: &Hosting, state: &WorkState| menu_rows(hosting, state).into_iter().map(|row| row.words).collect::<Vec<_>>();
+    let running = hosted(Life::Running, None, &[]);
+
+    assert_eq!(words(&running, &working()), ["Rest", "Restart now", "Rename", "Builder", "Checker", "End"]);
+    assert_eq!(words(&running, &stalled()), ["Rest", "Rename", "Builder", "Checker", "End"], "Restart now stands on the row");
+    assert_eq!(words(&hosted(Life::Resting, None, &[]), &WorkState::Idle), ["Rename", "Builder", "Checker", "End"], "Revive stands on the row");
+    assert_eq!(words(&hosted(Life::Resting, None, &[]), &WorkState::Done { handed_to: None }), ["Revive", "Rename", "Builder", "Checker", "End"]);
+
+    let scarf = menu_rows(&running, &working());
+    let scarf: Vec<_> = scarf.iter().filter(|row| row.group == Group::Scarf).collect();
+    assert!(scarf[0].chosen, "it wears the first");
+    assert_eq!(scarf[1].does, Does::Press(Verb::ChangeScarf("checker".parse().unwrap())));
+}
+
+#[test]
+fn with_no_other_scarf_to_wear_the_menu_offers_none() {
+    let mut alone = hosted(Life::Running, None, &[]);
+    alone.wearable.truncate(1);
+
+    assert!(menu_rows(&alone, &working()).iter().all(|row| row.group != Group::Scarf));
 }
 
 // traces: A12 keep "The header shows a pin with Unpin, or a Pin press listing the hosting machine's ladders"
 #[test]
 fn the_header_shows_a_pin_with_unpin_or_a_pin_press_listing_the_hosting_machines_ladders() {
-    let pinned = connected(header(Life::Running, Pin::Pinned { ladder: "fast".to_owned() }));
-    assert_eq!(pinned.with("data-pin")[0].words(), "Pinned to fast");
-    assert!(buttons(&pinned).contains(&"Unpin".to_owned()));
+    let pin_rows = |hosting: Hosting| {
+        menu_rows(&hosting, &working()).into_iter().filter(|row| row.group == Group::Pin).map(|row| (row.words, row.chosen, row.does)).collect::<Vec<_>>()
+    };
 
-    let unpinned = connected(header(Life::Running, Pin::Unpinned { ladders: vec!["fast".to_owned(), "careful".to_owned()] }));
-    let menu = &unpinned.with("data-pin")[0];
-    assert_eq!(menu.tagged("summary")[0].words(), "Pin");
-    assert_eq!(menu.tagged("button").iter().map(|button| button.words()).collect::<Vec<_>>(), ["fast", "careful"]);
+    let unpinned = pin_rows(hosted(Life::Running, None, &["fast", "careful"]));
+    assert_eq!(
+        unpinned,
+        [
+            ("Not pinned".to_owned(), true, Does::Press(Verb::Unpin)),
+            ("fast".to_owned(), false, Does::Press(Verb::Pin("fast".to_owned()))),
+            ("careful".to_owned(), false, Does::Press(Verb::Pin("careful".to_owned()))),
+        ]
+    );
+    let pinned = pin_rows(hosted(Life::Running, Some("fast"), &["fast"]));
+    assert_eq!(pinned[0], ("Not pinned".to_owned(), false, Does::Press(Verb::Unpin)));
+    assert!(pinned[1].1, "it is pinned to fast");
+    assert!(pin_rows(hosted(Life::Running, None, &[])).is_empty(), "with no ladder there is nothing to pin to");
 }
 
 #[test]
-fn rename_is_a_field_holding_the_callsign_and_downloads_are_links_to_save() {
-    let page = connected(header(Life::Running, Pin::Unpinned { ladders: Vec::new() }));
+fn downloads_are_links_to_save() {
+    let page = connected(header(hosted(Life::Running, None, &[]), working()));
 
-    assert_eq!(page.with("data-rename")[0].tagged("input")[0].attr("value"), Some("bold-finch"));
     let link = &page.with("data-downloads")[0].tagged("a")[0];
     assert_eq!((link.attr("href"), link.attr("download")), (Some("tend://downloads/report.pdf"), Some("report.pdf")));
 }
 
 #[test]
 fn without_the_daemons_verbs_every_header_press_is_disabled() {
-    let page = shown(header(Life::Running, Pin::Pinned { ladder: "fast".to_owned() }));
+    let page = shown(header(hosted(Life::Running, Some("fast"), &[]), working()));
 
     assert!(page.tagged("button").iter().all(|button| button.attr("disabled") == Some("true")));
 }
@@ -169,11 +245,12 @@ fn served(alive: bool, pinned: Option<&str>) -> SessionHosting {
         scarf: "builder".parse().unwrap(),
         pinned: pinned.map(str::to_owned),
         ladders: vec!["agents".to_owned(), "careful".to_owned()],
+        worktree: false,
     }
 }
 
 #[test]
-fn the_header_reads_its_life_pin_name_and_the_stations_it_can_move_to_from_what_the_daemon_hosts() {
+fn the_header_reads_its_life_pin_name_and_the_scarves_it_can_wear_from_what_the_daemon_hosts() {
     let data = Data::fixture();
 
     let at_home = "s-home".parse().unwrap();
@@ -181,10 +258,10 @@ fn the_header_reads_its_life_pin_name_and_the_stations_it_can_move_to_from_what_
     let resting = Hosting::of(served(false, Some("careful")), &at_home, &data);
 
     assert_eq!((running.life, running.name.as_str(), running.revision), (Life::Running, "Refund builder", 2));
-    assert_eq!(running.pin, Pin::Unpinned { ladders: vec!["agents".to_owned(), "careful".to_owned()] });
-    assert_eq!((resting.life, resting.pin), (Life::Resting, Pin::Pinned { ladder: "careful".to_owned() }));
-    let moves: Vec<&str> = running.moves.iter().map(|station| station.scarf.as_str()).collect();
-    assert_eq!(moves, ["home", "checker", "spec-writer"], "at Home, every agent scarf but the one it wears, never a code-only one");
+    assert_eq!(running.pinned, None);
+    assert_eq!((resting.life, resting.pinned.as_deref()), (Life::Resting, Some("careful")));
+    let wearable: Vec<&str> = running.wearable.iter().map(|wearable| wearable.scarf.as_str()).collect();
+    assert_eq!(wearable, ["home", "builder", "checker", "spec-writer"], "at Home, every agent scarf, never a code-only one");
 }
 
 #[test]
@@ -202,24 +279,18 @@ fn a_tendy_in_a_garden_is_offered_only_the_scarves_its_garden_picks() {
 
     let hosting = Hosting::of(served(true, None), &"s-reviewer".parse().unwrap(), &data);
 
-    let moves: Vec<&str> = hosting.moves.iter().map(|station| station.scarf.as_str()).collect();
-    assert_eq!(moves, ["checker"], "only what the garden picks, never Home's or the one it wears");
+    let wearable: Vec<&str> = hosting.wearable.iter().map(|wearable| wearable.scarf.as_str()).collect();
+    assert_eq!(wearable, ["builder", "checker"], "only what the garden picks, never Home's");
 }
 
 #[test]
-fn a_renamed_agent_shows_its_name_beside_its_callsign_and_offers_a_move_to_each_station() {
-    let mut view = header(Life::Running, Pin::Unpinned { ladders: Vec::new() });
-    if let Some(hosting) = view.hosting.as_mut() {
-        hosting.name = "Refund builder".to_owned();
-        hosting.moves = vec![Station { scarf: "checker".parse().unwrap(), name: "Checker".to_owned() }];
-    }
+fn a_renamed_agent_shows_its_name_beside_its_callsign() {
+    let mut hosting = hosted(Life::Running, None, &[]);
+    hosting.name = "Refund builder".to_owned();
 
-    let page = connected(view);
+    let page = connected(header(hosting, working()));
 
     assert_eq!(page.with("data-display-name")[0].words(), "Refund builder");
-    assert_eq!(page.with("data-rename")[0].tagged("input")[0].attr("value"), Some("Refund builder"), "a rename starts from the name the person reads");
-    let menu = &page.with("data-move")[0];
-    assert_eq!((menu.tagged("summary")[0].words(), menu.tagged("button")[0].words()), ("Move".to_owned(), "Checker".to_owned()));
 }
 
 fn at(text: &str) -> At {

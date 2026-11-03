@@ -118,14 +118,14 @@ fn an_agents_board_holds_its_face_its_chat_its_desk_and_what_it_drew() {
     assert_eq!(own(&finch, "header"), Some(Own::Header(session())));
     assert_eq!(region(&finch, "chat"), Some(View::Conversation(Conversation { session: session() })));
     assert_eq!(region(&finch, "desk"), Some(View::Desk(Desk { session: session() })));
-    assert_eq!(region(&finch, "card"), Some(Data::fixture().drawn[0].view.clone()));
+    assert_eq!(own(&finch, "card"), Some(Own::Drawn(session(), Box::new(Data::fixture().drawn[0].view.clone()))));
 }
 
 #[test]
 fn what_one_agent_drew_never_shows_on_another_agents_board() {
     let otter = board(agent("calm-otter"));
 
-    assert_eq!(region(&otter, "card"), None);
+    assert_eq!(own(&otter, "card"), None);
 }
 
 #[test]
