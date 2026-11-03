@@ -51,3 +51,6 @@ f889dd901 made `tend-line`'s outgoing queue unbounded so a stop keeps its place.
 
 ## A linked machine's hand-off isn't checked again at home (2026-11-03)
 Hand-offs across machines reach home's `Verb::HandOff` with the sender's scarf and garden as the far machine reports them, and nothing at home limits which garden or role it may name. Skipped: a linked machine is the person's own and is trusted the same way as its other calls, and hand-offs crossing through Home are ruled. An allow list needs a ruling on what may cross.
+
+## The far side trusts what Home sends over the link (2026-11-03)
+`tend-daemon/src/far.rs` runs `gardens.create`, `gardens.end`, `settings.write` and the rest for any hand that arrives on the link, without checking it is the person's. Its hand-off builds the caller with a fixed `home` scarf rather than the real sender's. The link's credential comes from the Mac, and Home makes its checks before forwarding, so this only matters if a linked machine is compromised. Skipped: session verbs already take no hand (the `shortcut:` at `far.rs:67`), and the fix belongs with D11's verbs. Same family as the hand-off row above: it needs a ruling on what may cross.
