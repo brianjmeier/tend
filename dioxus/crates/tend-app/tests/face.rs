@@ -211,7 +211,7 @@ fn a_face_drawn_with_its_own_state_is_the_cant_show_this_box() {
 
 /// A colour token's value in the light (`@theme`) or dark block of the copied sheet.
 fn token(dark: bool, name: &str) -> (u8, u8, u8) {
-    let block = if dark { TOKENS.split(":root[data-appearance=\"dark\"]").nth(1).unwrap() } else { TOKENS.split("@theme").nth(1).unwrap() };
+    let block = if dark { TOKENS.split("\n:root[data-appearance=\"dark\"]").nth(1).unwrap() } else { TOKENS.split("@theme").nth(1).unwrap() };
     let line = block.lines().find(|line| line.trim_start().starts_with(&format!("{name}:"))).unwrap();
     let hex = line.split('#').nth(1).unwrap();
     let byte = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();

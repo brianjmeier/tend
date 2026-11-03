@@ -39,7 +39,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - [x] 7. Redraw `design/system/` without rings, with the rulings: indigo in slot 6, Home blue, Pantry no ask,
       stalled = word only, terminal paper and ink. Fix `design/gardens.html`'s stale "wears no scarf at
       Home" and grey ring lines. The other leans drawn there stand: Brian said to take them.
-- [ ] 8. Apply `held/window-look` (c68c1cd21, local in the base-rules worktree) against the design system.
+- [x] 8. Apply `held/window-look` (c68c1cd21, local in the base-rules worktree) against the design system.
 - [ ] 9. Screens, in `03` section 3's order, one at a time.
 - [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
       "After the screen round: the model".
@@ -56,3 +56,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - Sprite display budget: without the ring `feet` reads about .30, so its budget went from .30 to .40, and `uneven` now counts a pair of late refreshes as one, with a 5% budget. Main failed at 41-44% uneven; this reads 0%.
 - Picks (step 5): does Home still hold every scarf the person may start there? The rulings stop new gardens inheriting Home's scarves but don't say what Home itself holds, so Home keeps today's behaviour: it holds every compiled scarf. Should it narrow too, and to what?
 - Picks (step 5): Errands picks builder, reviewer, scout and spec-writer (`tend-daemon/src/catalog.rs`). No ruling names its list; this is one-off work without Home's or the Safety reviewer's scarf. Right list?
+- The window never draws the tab bar and the top bar together on `design/system/10-shell.html`, and a split pane's head shows only its path. In the app each pane's head still holds the asks and working counts and New agent. Lean for step 9's top bar: one bar (lights, tabs, ⌘K, counts, clock), and the head keeps the path alone.
+- A Home tab has no close on the board. In the app every tab has one, because ＋ opens more Home tabs and each must close. Should a sole Home tab lose it?
+- Dark `--color-card` is `#2b2730` on the design system and `#26222b` in the kit, whose test holds one paper for every surface. The Rust app's sheet takes the design's value and `--color-dot` beside the copied kit block; the kit is untouched. Should the kit follow when TS goes?
+- A real pointer drag of a pane or tab was not tried: the screen was locked all night. The handlers ran on real DOM drag events and moved the pane. Try it once by hand.

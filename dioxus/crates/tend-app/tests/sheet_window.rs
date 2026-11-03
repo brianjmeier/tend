@@ -1,8 +1,8 @@
 //! A real window from the app's own config: the compiled sheet reaches its page, the fonts load and
 //! `data-appearance` paints from the setting and the system. Headless checks hid a page with no
 //! sheet at all, so this one asks the webview what it computed. It also lays the real window out on
-//! C8's fixture: boards fill it, tabs clear the traffic lights, and a face's sprite decodes from a
-//! binary run by hand.
+//! C8's fixture: boards fill it, regions stand off its edges, tabs clear the traffic lights, a pane
+//! moves by its head, fields show, and a face's sprite decodes from a binary run by hand.
 
 use std::process::exit;
 use std::sync::Arc;
@@ -40,6 +40,8 @@ return {
 const LAID_OUT: &str = r"
 const box = (query) => document.querySelector(query).getBoundingClientRect();
 const style = (query) => getComputedStyle(document.querySelector(query));
+const title = document.createRange();
+title.selectNodeContents(document.querySelector('[data-tab] [role=tab]'));
 const regions = [...document.querySelectorAll('[data-region]')].map((region) => region.getBoundingClientRect());
 const overlapping = regions.some((a, n) => regions.slice(n + 1).some((b) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
@@ -47,6 +49,24 @@ const sprite = style('[data-sprite]').backgroundImage.slice(5, -2);
 const atlas = new Image();
 atlas.src = sprite;
 await atlas.decode();
+const colour = (token) => {
+  const probe = document.createElement('i');
+  probe.style.color = `var(${token})`;
+  document.body.append(probe);
+  const painted = getComputedStyle(probe).color;
+  probe.remove();
+  return painted;
+};
+const grabbed = () => {
+  const head = box('[data-top-bar]');
+  const at = document.elementFromPoint(head.left + head.width / 2, head.top + head.height / 2);
+  return at.matches('[data-pane-handle]');
+};
+const crumb_press = () => {
+  const count = box('[data-count=asks]');
+  return document.elementFromPoint(count.left + 2, count.top + 2).matches('[data-count=asks]');
+};
+const shown = (query) => { const field = style(query); return `${field.borderTopWidth} ${field.borderTopStyle}`; };
 return {
   scrolls: document.documentElement.scrollHeight > innerHeight,
   height: innerHeight,
@@ -54,9 +74,25 @@ return {
   grid: box('[data-grid]').bottom,
   tab: box('[data-tab]').left,
   clear: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lights-clear')),
+  title_to_close: box('[data-tab] [role=tab] + button').left - title.getBoundingClientRect().right,
+  pane_to_region: box('[data-region]').left - box('[data-pane]').left,
+  region_padding: parseFloat(style('[data-region]').paddingLeft),
+  lone_pane_outline: style('[data-pane]').outlineStyle,
+  tab_height: box('[data-tab]').height,
+  strip_height: box('[data-tab-bar]').height,
+  tab_on: style('[data-tab]:has([aria-selected=true])').backgroundColor,
+  control: colour('--color-control'),
+  region_edge: style('[data-region]').borderTopColor,
+  line_strong: colour('--color-line-strong'),
+  head_height: box('[data-top-bar]').height,
+  grabbed_at_head: grabbed(),
+  crumb_stays_a_press: crumb_press(),
   regions: regions.length,
   overlapping,
   atlas: atlas.naturalWidth,
+  textarea: shown('[data-probe] textarea'),
+  input: shown('[data-probe] input'),
+  select: shown('[data-probe] select'),
 };
 ";
 
@@ -85,8 +121,22 @@ fn laid_out(page: &Value) -> Result<(), String> {
         ("the board reaches the window's foot", number("board") == number("height")),
         ("the grid fills its board", number("grid") >= number("board")),
         ("the first tab clears the traffic lights", number("clear") >= 74.0 && number("tab") >= number("clear")),
+        ("a tab's title stands off its close", number("title_to_close") >= 6.0),
+        ("regions stand off the pane", number("pane_to_region") >= 14.0),
+        ("a region's text stands off its edge", number("region_padding") >= 12.0),
+        ("the only pane wears no focus border", page["lone_pane_outline"] == "none"),
+        ("the strip is the board's bar", number("strip_height") == 44.0),
+        ("a tab is the board's height", number("tab_height") == 28.0),
+        ("the open tab wears the control colour", page["tab_on"] == page["control"]),
+        ("a region wears the strong line", page["region_edge"] == page["line_strong"]),
+        ("a pane's head is the board's height", number("head_height") == 28.0),
+        ("a pane is grabbed by its head", page["grabbed_at_head"] == true),
+        ("the head's presses still press", page["crumb_stays_a_press"] == true),
         ("the template's areas hold", number("regions") > 1.0 && page["overlapping"] == false),
         ("the sprite decodes", number("atlas") == 480.0),
+        ("a textarea shows", page["textarea"] == "1px solid"),
+        ("an input shows", page["input"] == "1px solid"),
+        ("a select shows", page["select"] == "1px solid"),
     ];
     match held.iter().find(|(_, held)| !held) {
         Some((what, _)) => Err(format!("{what}: {page}")),
@@ -137,6 +187,9 @@ fn Page() -> Element {
     rsx! {
         Window { id: WindowId(0) }
         div { "data-probe": "", style: "position: fixed; bottom: 0; opacity: 0",
+            textarea {}
+            input {}
+            select {}
             Face { callsign: "probe", scarf: "probe", edition: Edition::Sage, resolved: Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() } }
         }
     }

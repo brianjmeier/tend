@@ -243,6 +243,28 @@ fn drawn(layout: Layout) -> El {
 }
 
 #[test]
+fn a_pane_moves_by_its_head_with_no_mark_of_its_own() {
+    let mut layout = Layout::default();
+    layout.open(FIRST, agent("s-bold-finch"), Opening::Beside(Edge::Right));
+
+    let shown = drawn(layout);
+
+    let handles = shown.with("data-pane-handle");
+    assert_eq!(handles.len(), 2, "each pane can be picked up");
+    assert!(handles.iter().all(|handle| handle.attr("draggable") == Some("true") && handle.words().is_empty()));
+}
+
+#[test]
+fn the_bar_holds_the_tabs_and_presses_to_split_and_to_open_a_window() {
+    let shown = drawn(Layout::default());
+
+    let bar = shown.with("data-tab-bar");
+    assert_eq!(bar.len(), 1);
+    let labels: Vec<&str> = bar[0].with("aria-label").iter().map(|press| press.attr("aria-label").unwrap()).collect();
+    assert_eq!(labels, ["Tabs", "Close Home", "New tab", "Split", "New window"]);
+}
+
+#[test]
 fn a_window_draws_its_tabs_with_the_active_one_selected_and_each_pane_on_its_own_board() {
     let mut layout = Layout::default();
     layout.open(FIRST, garden("payments"), Opening::Tab);

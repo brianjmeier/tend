@@ -1,4 +1,5 @@
 [data-window] {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -7,34 +8,121 @@
   background: var(--color-paper);
 }
 
-/* The strip's height and the native traffic lights' room come from the shell's window head. */
-[data-tabs] {
+/* The bar's height and the native traffic lights' room come from the shell's window head. */
+[data-tab-bar] {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--spacing);
-  height: var(--tab-strip, 38px);
-  overflow-x: auto;
-  padding: 0 calc(var(--spacing) * 2) 0 var(--lights-clear, calc(var(--spacing) * 2));
+  gap: calc(var(--spacing) * 3);
+  height: var(--tab-strip, 44px);
+  padding: 0 12px 0 var(--lights-clear, 14px);
+  background: var(--color-turn);
   border-bottom: 1px solid var(--color-line);
+}
+
+[data-tabs] {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 [data-tab] {
   display: flex;
   flex: none;
   align-items: center;
+  height: 28px;
+  color: var(--color-muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  border-radius: var(--radius-tab);
 }
 
-[data-tab] > [role="tab"][aria-selected="true"] {
-  background: var(--color-selected);
+[data-tab]:hover {
+  background: var(--color-hover);
 }
 
+[data-tab]:has([aria-selected="true"]) {
+  color: var(--color-control-ink);
+  font-weight: 500;
+  background: var(--color-control);
+}
+
+[data-tab]:has([role="tab"]:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+[data-tab][data-lifted="true"] {
+  opacity: 0.45;
+}
+
+[data-tab] > [role="tab"] {
+  height: 100%;
+  padding: 0 6px 0 10px;
+  cursor: pointer;
+}
+
+[data-tab] > [role="tab"]:focus-visible {
+  outline: none;
+}
+
+[data-tab] > [role="tab"] + button {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  border-radius: 4px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+[data-press] {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--color-muted);
+  border-radius: var(--radius-tab);
+  cursor: pointer;
+}
+
+[data-press]:hover {
+  color: var(--color-ink);
+  background: var(--color-hover);
+}
+
+[data-glyph] {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-tab] [data-glyph] {
+  width: 11px;
+  height: 11px;
+}
+
+/* Over the panes: a drag under way must not move what it is being dragged across. */
 [data-new-window] {
+  position: absolute;
+  inset: var(--tab-strip, 44px) 0 auto;
+  z-index: 4;
   padding: calc(var(--spacing) * 2);
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--radius-card);
   color: var(--color-muted);
   text-align: center;
+  background: var(--color-card);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-card);
 }
 
 [data-tab-body] {
@@ -63,6 +151,7 @@
 }
 
 [data-pane] {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -70,9 +159,58 @@
   background: var(--color-paper);
 }
 
-[data-pane][data-focused="true"] {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
+[data-pane]:focus {
+  outline: none;
+}
+
+/* An outline, not the board's inset shadow: the pane's own head and board would paint over that. */
+[data-split] [data-pane][data-focused="true"] {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+/* The pane's head is its top bar. The handle lies over the whole head; the head's presses stand above it. */
+[data-pane] [data-top-bar] {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: calc(var(--spacing) * 2);
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}
+
+[data-pane] [data-top-bar] > nav {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+[data-pane] [data-top-bar] :is(button, details) {
+  position: relative;
+  z-index: 2;
+}
+
+[data-pane] [data-new-agent] > form {
+  white-space: normal;
+}
+
+[data-pane-handle] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 28px;
+  cursor: grab;
+}
+
+[data-drop] {
+  position: absolute;
+  inset: 28px 0 0 50%;
+  z-index: 3;
+  background: var(--color-accent-wash);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  opacity: 0.85;
+  pointer-events: none;
 }
 
 @container (width < 640px) {

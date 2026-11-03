@@ -48,12 +48,65 @@
   /* The root's own lines. Its problems sit at the window's foot, under the boards; what shows while
      no tab strip is drawn keeps clear of the traffic lights. */
   [data-daemon-line],
+  [data-problem],
+  [data-panic],
+  [data-reading] {
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+  [data-daemon-line],
+  [data-problem],
+  [data-panic] {
+    color: var(--color-red);
+    background: var(--color-red-wash);
+  }
+  [data-daemon-line],
   [data-problem] {
     order: 1;
   }
   [data-panic],
   [data-reading] {
-    padding-left: var(--lights-clear, 0);
+    padding-left: var(--lights-clear, 12px);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  /* The reset takes every field's border away; these are the board's field and select. */
+  textarea,
+  select,
+  input:not([type="checkbox"], [type="radio"], [type="file"]) {
+    min-height: 30px;
+    padding: 5px 9px;
+    color: var(--color-ink);
+    font-size: var(--text-ui);
+    background: var(--color-card);
+    border: 1px solid var(--color-input-line);
+    border-radius: var(--radius-press);
+    &:focus-visible {
+      outline-offset: 0;
+    }
+    &:disabled {
+      opacity: 0.5;
+    }
+    @media (pointer: coarse) {
+      min-height: 44px;
+      font-size: 16px;
+    }
+  }
+  select {
+    min-height: 28px;
+    padding: 3px 8px;
+  }
+  textarea {
+    min-height: 68px;
+    resize: vertical;
+  }
+  input:is([type="checkbox"], [type="radio"]) {
+    accent-color: var(--color-accent);
+  }
+  ::placeholder {
+    color: var(--color-faint);
   }
 }
 
@@ -83,6 +136,16 @@
 }
 [data-edition="grey"] [data-sprite] {
   filter: grayscale(1);
+}
+
+/* The design system's tokens past the kit's (design/system/assets/system.css): the board's dots, and a
+   dark card lifted off the paper, where the kit keeps one paper. */
+:root {
+  --color-dot: #e4dee8;
+}
+html:root[data-appearance="dark"] {
+  --color-dot: #38323f;
+  --color-card: #2b2730;
 }
 
 /* copied from packages/kit/src/design-system.css */

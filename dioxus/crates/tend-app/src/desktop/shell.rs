@@ -117,16 +117,16 @@ mod window {
 
     /// The tab strip's height, which the native traffic lights are centred in. The app has no page
     /// zoom, so a CSS pixel stays a point.
-    const TAB_STRIP: f64 = 38.0;
+    const TAB_STRIP: f64 = 44.0;
 
     /// How far in from the window's edge the lights start.
     #[cfg(target_os = "macos")]
     const LIGHTS_FROM_EDGE: f64 = 14.0;
 
-    /// The strip's measures for the page, with the room the lights take at its head: they end 74 pt
-    /// in, and a margin.
+    /// The strip's measures for the page, with the room the lights take at its head: the edge, the
+    /// board's 78 pt gutter, and the bar's gap.
     fn strip_rule() -> String {
-        let lights = if cfg!(target_os = "macos") { "--lights-clear:84px" } else { "" };
+        let lights = if cfg!(target_os = "macos") { "--lights-clear:104px" } else { "" };
         format!(":root{{--tab-strip:{TAB_STRIP}px;{lights}}}")
     }
 

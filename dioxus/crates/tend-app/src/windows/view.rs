@@ -44,32 +44,62 @@ pub fn Window(id: WindowId) -> Element {
                     run(layout, id, palette, command);
                 }
             },
-            div {
-                role: "tablist",
-                "data-tabs": "",
-                aria_label: "Tabs",
-                ondragover: |event| event.prevent_default(),
-                ondrop: move |_| {
-                    if let Some(piece) = dragging.take() {
-                        layout.write().move_to(piece, Target::Tab(id));
-                    }
-                },
-                for (tab, label) in tabs.into_iter().enumerate() {
-                    div { key: "{tab}", "data-tab": "",
-                        button {
-                            r#type: "button",
-                            role: "tab",
-                            aria_selected: tab == active,
-                            draggable: true,
-                            ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
-                            ondragend: move |_| dragging.set(None),
-                            onclick: move |_| layout.write().show_tab(id, tab),
-                            "{label}"
+            div { "data-tab-bar": "",
+                div {
+                    role: "tablist",
+                    "data-tabs": "",
+                    aria_label: "Tabs",
+                    ondragover: |event| event.prevent_default(),
+                    ondrop: move |_| {
+                        if let Some(piece) = dragging.take() {
+                            layout.write().move_to(piece, Target::Tab(id));
                         }
-                        button { r#type: "button", aria_label: "Close {label}", onclick: move |_| layout.write().close_tab(id, tab), "✕" }
+                    },
+                    for (tab, label) in tabs.into_iter().enumerate() {
+                        div {
+                            key: "{tab}",
+                            "data-tab": "",
+                            "data-lifted": dragging() == Some(Piece::Tab { window: id, tab }),
+                            button {
+                                r#type: "button",
+                                role: "tab",
+                                aria_selected: tab == active,
+                                draggable: true,
+                                ondragstart: move |_| dragging.set(Some(Piece::Tab { window: id, tab })),
+                                ondragend: move |_| dragging.set(None),
+                                onclick: move |_| layout.write().show_tab(id, tab),
+                                "{label}"
+                            }
+                            button {
+                                r#type: "button",
+                                aria_label: "Close {label}",
+                                onclick: move |_| layout.write().close_tab(id, tab),
+                                Glyph { path: "M18 6 6 18M6 6l12 12" }
+                            }
+                        }
+                    }
+                    button {
+                        r#type: "button",
+                        "data-press": "",
+                        aria_label: "New tab",
+                        onclick: move |_| layout.write().open(id, Subject::Home, Opening::Tab),
+                        Glyph { path: "M5 12h14M12 5v14" }
                     }
                 }
-                button { r#type: "button", "data-new-tab": "", aria_label: "New tab", onclick: move |_| layout.write().open(id, Subject::Home, Opening::Tab), "＋" }
+                button {
+                    r#type: "button",
+                    "data-press": "",
+                    aria_label: "Split",
+                    onclick: move |_| run(layout, id, palette, Command::SplitRight),
+                    Glyph { path: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM12 3v18" }
+                }
+                button {
+                    r#type: "button",
+                    "data-press": "",
+                    aria_label: "New window",
+                    onclick: move |_| run(layout, id, palette, Command::NewWindow),
+                    Glyph { path: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20" }
+                }
             }
             if dragging().is_some() {
                 div {
@@ -88,6 +118,16 @@ pub fn Window(id: WindowId) -> Element {
                     SplitView { window: id, tab: active, at: Vec::new(), split: tab.split.clone(), focus: tab.focus.clone(), palette }
                 }
             }
+        }
+    }
+}
+
+/// A press's mark, from the design's icon set.
+#[component]
+fn Glyph(path: &'static str) -> Element {
+    rsx! {
+        svg { "data-glyph": "", "aria-hidden": "true", view_box: "0 0 24 24",
+            path { d: path }
         }
     }
 }
@@ -150,6 +190,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
     let templates = use_context::<Templates>();
     let mut dragging = use_context::<Signal<Option<Piece>>>();
     let mut palette = palette;
+    let mut over = use_signal(|| false);
     let mut own = use_context_provider(|| Signal::new(path.clone()));
     use_effect(use_reactive!(|path| {
         if *own.peek() != path {
@@ -179,8 +220,15 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                     layout.write().focus(window, focus_at.clone());
                 }
             },
-            ondragover: |event| event.prevent_default(),
+            ondragover: move |event| {
+                event.prevent_default();
+                if !over() {
+                    over.set(true);
+                }
+            },
+            ondragleave: move |_| over.set(false),
             ondrop: move |_| {
+                over.set(false);
                 if let Some(piece) = dragging.take() {
                     layout.write().move_to(piece, Target::Beside { window, tab, at: drop_at.clone(), edge: Edge::Right });
                 }
@@ -192,9 +240,11 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 draggable: true,
                 ondragstart: move |_| dragging.set(Some(Piece::Split { window, tab, at: drag_at.clone() })),
                 ondragend: move |_| dragging.set(None),
-                "⠿"
             }
             Route { board, asks, working }
+            if over() && dragging().is_some() {
+                div { "data-drop": "" }
+            }
             if focused && palette() {
                 Palette { index: index(&data.read()), on_close: move |()| palette.set(false), on_command: move |command| run(layout, window, palette, command) }
             }

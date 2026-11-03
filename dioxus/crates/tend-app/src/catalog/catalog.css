@@ -212,11 +212,6 @@
   background: var(--color-hover);
 }
 
-[data-view="opens"]:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 [data-view="unknown"] {
   padding: calc(var(--spacing) * 3);
   color: var(--color-muted);
