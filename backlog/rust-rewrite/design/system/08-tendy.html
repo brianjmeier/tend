@@ -51,11 +51,11 @@
 </svg>
 <div class="sys-top">
   <a class="brand" href="index.html"><img src="assets/tendy/tendy-hero.png" alt="" width="22" height="29"><span class="wordmark">Tend</span></a>
-  <nav class="boards-nav" aria-label="Boards"><a href="index.html">Overview</a><a href="00-foundations.html">Foundations</a><a href="01-controls.html">Controls</a><a href="02-navigation-rows.html">Navigation and rows</a><a href="03-conversation.html">Conversation</a><a href="04-menus-feedback.html">Menus and feedback</a><a href="05-forms-settings.html">Forms and settings</a><a href="06-programs-files.html">Programs and files</a><a href="07-boards-time.html">Boards and time</a><a href="08-tendy.html" aria-current="page">Tendy</a><a href="09-states-density.html">States and density</a><a href="10-shell.html">Shell</a><a href="11-platform.html">Platform</a><a href="12-asks.html">Asks</a><a href="13-gardens.html">Gardens</a><a href="14-code-tendy.html">Code Tendy</a><a href="15-pages-comments.html">Pages and comments</a></nav>
+  <nav class="boards-nav" aria-label="Sheets"><a href="index.html">Overview</a><a href="00-foundations.html">Foundations</a><a href="01-controls.html">Controls</a><a href="02-navigation-rows.html">Navigation and rows</a><a href="03-conversation.html">Conversation</a><a href="04-menus-feedback.html">Menus and feedback</a><a href="05-forms-settings.html">Forms and settings</a><a href="06-programs-files.html">Programs and files</a><a href="07-layout-time.html">Layout and time</a><a href="08-tendy.html" aria-current="page">Tendy</a><a href="09-states-density.html">States and density</a><a href="10-shell.html">Shell</a><a href="11-platform.html">Platform</a><a href="12-asks.html">Asks</a><a href="13-gardens.html">Gardens</a><a href="14-code-tendy.html">Code Tendy</a><a href="15-pages-comments.html">Pages and comments</a></nav>
   <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
 </div>
 <main class="sys">
-<div class="head"><h1>Tendy</h1><p>Sprite, poses, sizes, the Home Tendy, faces with scarf rings.</p></div>
+<div class="head"><h1>Tendy</h1><p>Sprite, poses, sizes, the Home Tendy, scarves.</p></div>
 <section class="fam" id="sizes"><header><h2>Sizes</h2><code>.tendy, .face, .tendy-16</code><p>Sizes have no fixed meanings. The Home Tendy is the largest thing with a face on any screen. A particular Tendy is smaller, and the place it's in picks the size. The smallest goes on things like Settings rows and a note's byline. Keep a usable target around small faces.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp full"><span class="sp-l">Largest to smallest</span>
@@ -70,7 +70,7 @@
 </div>
 </div></div>
 </section>
-<section class="fam" id="poses"><header><h2>Poses</h2><code>from WorkState, resolved once in fill</code><p>One sprite, four poses. The view never picks one. Done runs once and holds. Reduced motion shows the pose's still frame.</p></header>
+<section class="fam" id="poses"><header><h2>Poses</h2><code>from WorkState, resolved once in fill</code><p>One sprite, four poses, drawn here as their still frames. The view never picks one. Done runs once and holds.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp"><span class="sp-l">Pose by state</span>
 <div class="cluster" style="gap:18px"><div class="row"><span class="face lg r2" role="img" aria-label="Quiet"></span><span>Quiet<br><small class="muted">idle, stalled</small></span></div><div class="row"><span class="face lg r2 work" role="img" aria-label="Working"></span><span>Working<br><small class="muted">working</small></span></div><div class="row"><span class="face lg r2 you" role="img" aria-label="Attentive"></span><span>Attentive<br><small class="muted">waiting on you</small></span></div><div class="row"><span class="face lg r2 done" role="img" aria-label="Presenting"></span><span>Presenting<br><small class="muted">done, once</small></span></div></div>
@@ -81,16 +81,13 @@
 </div>
 </div></div>
 </section>
-<section class="fam" id="scarf-ring"><header><h2>Scarf ring</h2><code>--ring</code><p>The ring is the scarf until the tinted scarf art exists. Solid is a base scarf, dashed is garden-only, grey is a code Tendy.</p></header>
+<section class="fam" id="scarves"><header><h2>Scarves</h2><code>assets/tendy-&lt;scarf&gt;.png</code><p>One base sprite, recoloured by one script. A Tendy wears its scarf's colour, and when the work changes it changes scarf. A code-only scarf, or a face with no edition, is grey.</p></header>
 <div class="sheet "><div class="sheet-in">
-<div class="sp"><span class="sp-l">Each ring</span>
-<div class="cluster" style="gap:10px"><span class="face r1" role="img" aria-label="Scout"></span><span class="face r2" role="img" aria-label="Builder"></span><span class="face r3" role="img" aria-label="Reviewer"></span><span class="face r4" role="img" aria-label="Spec writer"></span><span class="face r5" role="img" aria-label="Slot 5"></span><span class="face r6" role="img" aria-label="Slot 6"></span><span class="face r6 dash" role="img" aria-label="Garden-only"></span><span class="face rh" role="img" aria-label="Code Tendy"></span></div>
-</div>
-<div class="sp"><span class="sp-l">Where tinted art is heading: the five baked minis</span>
-<div class="cluster" style="gap:10px"><img src="assets/tendy/mini-sage.png" alt="Sage scarf" width="32"><img src="assets/tendy/mini-lavender.png" alt="Lavender scarf" width="32"><img src="assets/tendy/mini-ochre.png" alt="Ochre scarf" width="32"><img src="assets/tendy/mini-rose.png" alt="Rose scarf" width="32"><img src="assets/tendy/mini-teal.png" alt="Teal scarf" width="32"><img src="assets/tendy/mini-canonical.png" alt="Plain sprite" width="32"></div>
+<div class="sp"><span class="sp-l">Each scarf</span>
+<div class="cluster" style="gap:10px"><span class="face r1" role="img" aria-label="Scout"></span><span class="face r2" role="img" aria-label="Builder"></span><span class="face r3" role="img" aria-label="Reviewer"></span><span class="face r4" role="img" aria-label="Spec writer"></span><span class="face r5" role="img" aria-label="Slot 5"></span><span class="face r6" role="img" aria-label="Slot 6"></span><span class="face home" role="img" aria-label="The Home Tendy"></span><span class="face rh" role="img" aria-label="Code Tendy"></span></div>
 </div>
 <div class="sp"><span class="sp-l">A roster keeps names beside faces</span>
-<div class="rows"><div class="row"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="grow">Spec writer</span><span class="muted mono">2</span></div><div class="row"><span class="face r6 dash" role="img" aria-label="Migration checker"></span><span class="grow">Migration checker</span><span class="chip ">garden-only</span></div><div class="row"><span class="face rh" role="img" aria-label="Lander"></span><span class="grow">Lander</span><span class="chip code">code</span></div></div>
+<div class="rows"><div class="row"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="grow">Spec writer</span><span class="muted mono">2</span></div><div class="row"><span class="face r6" role="img" aria-label="Migration checker"></span><span class="grow">Migration checker</span><span class="chip ">garden-only</span></div><div class="row"><span class="face rh" role="img" aria-label="Lander"></span><span class="grow">Lander</span><span class="chip code">code</span></div></div>
 </div>
 <div class="sp"><span class="sp-l">A row of faces without names names each by tip and accessible name</span>
 <div class="faces"><span class="face r4 work" role="img" aria-label="Spec writer, working"></span><span class="face r3 work" role="img" aria-label="Reviewer, working"></span><span class="face r2 you" role="img" aria-label="Builder, waiting on you"><b class="you"></b></span><span class="face rh done" role="img" aria-label="Lander, done"></span></div>
@@ -98,7 +95,7 @@
 </div>
 </div></div>
 </section>
-<section class="fam" id="home-tendy"><header><h2>Home Tendy</h2><code>Tendy region on Home</code><p>A region like any other, largest face in the product, no scarf ring. Chat in the region. No Talk-to-Tendy button: the composer is the invitation.</p></header>
+<section class="fam" id="home-tendy"><header><h2>Home Tendy</h2><code>Tendy region on Home</code><p>A region like any other, largest face in the product, in Home's blue scarf that nobody else wears. Chat in the region. No Talk-to-Tendy button: the composer is the invitation.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp"><span class="sp-l">Its region</span>
 <div class="reg"><header><h3>Tendy</h3></header><div class="rb"><div class="row" style="align-items:flex-end"><span class="tendy attentive" role="img" aria-label="The Home Tendy"></span><div class="turn"><small>Tendy · 10:40</small>Two asks need you before lunch. The pairing one blocks a builder; the CSV one doesn't.</div></div><div class="turn user">What's Upkeep doing?</div><div class="turn"><small>Tendy · 10:41</small>The builder on "Fallback switch-back" went quiet 18 minutes ago. I restarted it at 10:38.</div><div class="composer" style="margin:0"><div class="text">Talk to Tendy</div><div class="foot"><span class="grow"></span><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Send</button></div></div></div></div>
@@ -121,7 +118,7 @@
 
 </div>
 </div></div>
-</section><div class="foot-nav"><a class="press quiet" href="07-boards-time.html"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Boards and time</a><a class="press quiet" href="09-states-density.html">States and density<svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></div>
+</section><div class="foot-nav"><a class="press quiet" href="07-layout-time.html"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg>Layout and time</a><a class="press quiet" href="09-states-density.html">States and density<svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a></div>
 </main>
 <script src="assets/system.js"></script>
 </body></html>

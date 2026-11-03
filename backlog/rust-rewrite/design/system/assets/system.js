@@ -68,14 +68,4 @@
       });
     }
   });
-
-  var QUIET = [900,43,43,43,43,43,43,43,43,43,43,43,43,43,43,43,43,42,42,42,42,42,42,1100];
-  if (mq && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    var f = 0;
-    (function step() {
-      f = (f + 1) % QUIET.length;
-      document.querySelectorAll(".tendy").forEach(function (el) { el.style.setProperty("--f", f); });
-      setTimeout(step, QUIET[f]);
-    })();
-  }
 })();

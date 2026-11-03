@@ -51,12 +51,12 @@
 </svg>
 <div class="sys-top">
   <a class="brand" href="index.html"><img src="assets/tendy/tendy-hero.png" alt="" width="22" height="29"><span class="wordmark">Tend</span></a>
-  <nav class="boards-nav" aria-label="Boards"><a href="index.html">Overview</a><a href="00-foundations.html">Foundations</a><a href="01-controls.html">Controls</a><a href="02-navigation-rows.html">Navigation and rows</a><a href="03-conversation.html">Conversation</a><a href="04-menus-feedback.html">Menus and feedback</a><a href="05-forms-settings.html">Forms and settings</a><a href="06-programs-files.html">Programs and files</a><a href="07-boards-time.html">Boards and time</a><a href="08-tendy.html">Tendy</a><a href="09-states-density.html">States and density</a><a href="10-shell.html">Shell</a><a href="11-platform.html">Platform</a><a href="12-asks.html">Asks</a><a href="13-gardens.html" aria-current="page">Gardens</a><a href="14-code-tendy.html">Code Tendy</a><a href="15-pages-comments.html">Pages and comments</a></nav>
+  <nav class="boards-nav" aria-label="Sheets"><a href="index.html">Overview</a><a href="00-foundations.html">Foundations</a><a href="01-controls.html">Controls</a><a href="02-navigation-rows.html">Navigation and rows</a><a href="03-conversation.html">Conversation</a><a href="04-menus-feedback.html">Menus and feedback</a><a href="05-forms-settings.html">Forms and settings</a><a href="06-programs-files.html">Programs and files</a><a href="07-layout-time.html">Layout and time</a><a href="08-tendy.html">Tendy</a><a href="09-states-density.html">States and density</a><a href="10-shell.html">Shell</a><a href="11-platform.html">Platform</a><a href="12-asks.html">Asks</a><a href="13-gardens.html" aria-current="page">Gardens</a><a href="14-code-tendy.html">Code Tendy</a><a href="15-pages-comments.html">Pages and comments</a></nav>
   <div class="statebar show" role="group" aria-label="Show appearance"><button type="button" data-show-set="both" aria-pressed="true"><svg class="i" aria-hidden="true"><use href="#i-both"/></svg>Both</button><button type="button" data-show-set="light" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button type="button" data-show-set="dark" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
 </div>
 <main class="sys">
 <div class="head"><h1>Gardens</h1><p>Stand-up, garden card, plan grid with Auto, Scarves, notes.</p></div>
-<section class="fam" id="garden-colour"><header><h2>Garden colour</h2><code>--gc from slot</code><p>A garden has its own colour: a square tile beside its name. It's never a ring, so it can't be read as a scarf. Same slot rule as scarves, and changeable. Home has no tile.</p></header>
+<section class="fam" id="garden-colour"><header><h2>Garden colour</h2><code>--gc from slot</code><p>A garden has its own colour: a square tile beside its name. It's never on a Tendy, so it can't be read as a scarf. Home has no tile.</p></header>
 <div class="sheet wide"><div class="sheet-in">
 <div class="sp full"><span class="sp-l">Everywhere a garden's name appears, its tile goes with it</span>
 <div class="cluster" style="gap:18px;align-items:flex-start">
@@ -88,7 +88,7 @@
 </div>
 </div></div>
 </section>
-<section class="fam" id="garden-card"><header><h2>Garden card</h2><code>dx card, Opens</code><p>On Home. Its tile and name, its state word, the faces at work, then a track or a line, then a meta line. No cost. Press the card to open the board.</p></header>
+<section class="fam" id="garden-card"><header><h2>Garden card</h2><code>dx card, Opens</code><p>On Home. Its tile and name, its state word, the faces at work, then a track or a line, then a meta line. No cost. Press the card to open the garden.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp"><span class="sp-l">On track</span>
 <a class="card isl" href="#garden-card"><div class="between"><span class="gname"><i class="gt g5"></i><h4>Billing rewrite</h4></span><span class="st ok work">on track</span></div><div class="faces"><span class="face r4 work" role="img" aria-label="Spec writer, working"></span><span class="face r3 work" role="img" aria-label="Reviewer, working"></span><span class="face r3 work" role="img" aria-label="Reviewer, working"></span><span class="face r2 work" role="img" aria-label="Builder, working"></span><span class="face r2 work" role="img" aria-label="Builder, working"></span></div><div class="seg"><i class="d"></i><i class="d"></i><i class="w"></i><i class="w"></i><i class="y"></i><i class="s"></i></div><div class="meta"><span>2 of 6 shipped · 3 PRs open</span></div></a>
@@ -119,7 +119,10 @@
 <section class="fam" id="goal"><header><h2>Goal</h2><code>Garden region</code><p>The name, what it's for, when it ends, one state word and one count. Delete lives here.</p></header>
 <div class="sheet wide"><div class="sheet-in">
 <div class="sp full"><span class="sp-l">With an end</span>
-<div class="reg"><header><h3>Goal</h3></header><div class="rb" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px"><div style="flex:1 1 260px;min-width:0"><h2 style="font-size:19px;font-weight:600"><span class="gname" style="gap:8px"><i class="gt lg g5"></i>Billing rewrite</span></h2><p class="muted">Move every plan to the new billing service. Ends when new billing is live for all plans.</p></div><div style="display:grid;gap:4px;justify-items:end"><span class="st ok work">on track</span><span class="muted mono">2 of 6 shipped</span></div><button type="button" class="press sm quiet"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete garden</button></div></div>
+<div class="reg"><header><h3>Goal</h3></header><div class="rb" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px"><div style="flex:1 1 260px;min-width:0"><h2 style="font-size:19px;font-weight:600"><span class="gname" style="gap:8px"><i class="gt lg g5"></i>Billing rewrite</span></h2><p class="muted">Put every plan on the new billing service. Ends when new billing is live for all plans.</p></div><div style="display:grid;gap:4px;justify-items:end"><span class="st ok work">on track</span><span class="muted mono">2 of 6 shipped</span></div><button type="button" class="press sm quiet"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete garden</button></div></div>
+</div>
+<div class="sp full"><span class="sp-l">Errands: where a new agent starts</span>
+<div class="reg"><header><h3>Goal</h3></header><div class="rb" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px"><div style="flex:1 1 260px;min-width:0"><h2 style="font-size:19px;font-weight:600"><span class="gname" style="gap:8px"><i class="gt lg g4"></i>Errands</span></h2><p class="muted">Ongoing, no end set.</p></div><div style="display:grid;gap:4px;justify-items:end"><span class="st ok work">2 working</span></div><button type="button" class="press sm"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New agent</button></div></div>
 </div>
 <div class="sp full"><span class="sp-l">Ongoing</span>
 <div class="reg"><header><h3>Goal</h3></header><div class="rb" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px"><div style="flex:1 1 260px;min-width:0"><h2 style="font-size:19px;font-weight:600"><span class="gname" style="gap:8px"><i class="gt lg g1"></i>Upkeep</span></h2><p class="muted">Keep Tend healthy. Ongoing, no end set.</p></div><div style="display:grid;gap:4px;justify-items:end"><span class="st stall">1 stalled</span><span class="muted mono">3 open</span></div><button type="button" class="press sm quiet"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete garden</button></div></div>
@@ -156,17 +159,17 @@
 </div>
 </div></div>
 </section>
-<section class="fam" id="scarves"><header><h2>Scarves</h2><code>Garden region</code><p>Who's here. A face and a name per scarf, the count at work. Dashed is garden-only; a code Tendy's row wears the code chip.</p></header>
+<section class="fam" id="scarves"><header><h2>Scarves</h2><code>Garden region</code><p>Who's here. A face and a name per scarf, the count at work. A code Tendy's row wears the code chip.</p></header>
 <div class="sheet "><div class="sheet-in">
 <div class="sp"><span class="sp-l">Roster</span>
-<div class="reg"><header><h3>Scarves</h3><span class="n">5</span></header><div class="rb"><div class="row"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="grow">Spec writer</span><span class="muted mono">2</span></div><div class="row"><span class="face r3" role="img" aria-label="Reviewer"></span><span class="grow">Reviewer</span><span class="muted mono">2</span></div><div class="row"><span class="face r2" role="img" aria-label="Builder"></span><span class="grow">Builder</span><span class="muted mono">1</span></div><div class="row"><span class="face r6 dash" role="img" aria-label="Migration checker"></span><span class="grow">Migration checker</span><span class="chip ">garden-only</span></div><div class="row"><span class="grow">Lander</span><span class="chip code">code</span></div></div></div>
+<div class="reg"><header><h3>Scarves</h3><span class="n">5</span></header><div class="rb"><div class="row"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="grow">Spec writer</span><span class="muted mono">2</span></div><div class="row"><span class="face r3" role="img" aria-label="Reviewer"></span><span class="grow">Reviewer</span><span class="muted mono">2</span></div><div class="row"><span class="face r2" role="img" aria-label="Builder"></span><span class="grow">Builder</span><span class="muted mono">1</span></div><div class="row"><span class="face r6" role="img" aria-label="Migration checker"></span><span class="grow">Migration checker</span><span class="chip ">garden-only</span></div><div class="row"><span class="grow">Lander</span><span class="chip code">code</span></div></div></div>
 </div>
 <div class="sp"><span class="sp-l">Nobody here yet</span>
 <div class="reg"><header><h3>Scarves</h3><span class="n">0</span></header><div class="rb"><span class="muted">This garden uses Home's scarves until you add one.</span></div></div>
 </div>
 <div class="sp"><span class="sp-l">Phone: a row of faces</span>
 <div class="w390">
-<div class="reg"><header><h3>Scarves</h3><span class="n">5</span></header><div class="rb"><div class="faces"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="face r3" role="img" aria-label="Reviewer"></span><span class="face r2" role="img" aria-label="Builder"></span><span class="face r6 dash" role="img" aria-label="Migration checker"></span></div></div></div>
+<div class="reg"><header><h3>Scarves</h3><span class="n">5</span></header><div class="rb"><div class="faces"><span class="face r4" role="img" aria-label="Spec writer"></span><span class="face r3" role="img" aria-label="Reviewer"></span><span class="face r2" role="img" aria-label="Builder"></span><span class="face r6" role="img" aria-label="Migration checker"></span></div></div></div>
 
 </div>
 </div>
