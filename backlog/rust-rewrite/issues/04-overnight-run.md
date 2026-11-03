@@ -55,6 +55,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
       (b) A new garden's dialog offers `plan`, and an option you can't pick is never listed anywhere: "why would we list an option you can't pick?" That includes Start on a step whose scarf can't start (Land).
       (c) Start a Spec writer stays without a goal: "we should be ok with agent having no goal at the beginning". Nothing to build.
       (d) Far gardens' presses work once what may cross between machines is ruled ("agreed"): still open.
+- [ ] 9f. Brian agreed, 2026-11-03: narrow the starter's dotenv denies to real dotenv paths (`* .env`, `* .env.*`, `*/.env`, `*/.env.*`), so `grep process.env.NODE_ENV src` and `cat config.env.ts` aren't refused; quoted spellings stay caught and `.env.example` stays refused. Pantry says when Docker isn't there, rather than a calm "0 running". The plain-characters allow list stays for every rules file: nothing to build.
 - [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
       "After the screen round: the model".
 - [ ] 11. Finish line: every TS fix on main since the audit is on this version; QA with computer use;
