@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test"
-import { factsOf, mergedFactsOf } from "../../examples/stations/brian/stations/prs/facts"
-import { lanes, settle, type Lane } from "../../examples/stations/brian/stations/prs/lanes"
+import { factsOf, mergedFactsOf } from "../../examples/stations/brian/lib/pr-station/facts"
+import { lanes, settle, type Lane } from "../../examples/stations/brian/lib/pr-station/lanes"
 import { asSeenBy } from "../../examples/stations/brian/lib/lanes/lane"
 import { emptyMemory, presses, remember } from "../../examples/stations/brian/lib/lanes/memory"
 import { possibleStatesOf, type Model } from "../../examples/stations/brian/lib/rules-engine/check"
 import { traceRule } from "../../examples/stations/brian/lib/rules-engine/trace"
 import { doesPass } from "../../examples/stations/brian/lib/rules-engine/rules"
-import type { PullRequest } from "../../examples/stations/brian/stations/prs/memory"
-import { ME, mineModel, theirsModel, type Code, type Seen } from "../../examples/stations/brian/stations/prs/testing/model"
+import type { PullRequest } from "../../examples/stations/brian/lib/pr-station/memory"
+import { ME, mineModel, theirsModel, type Code, type Seen } from "../../examples/stations/brian/lib/pr-station/testing/model"
 
 const code: Code = { factsOf, mergedFactsOf, lanes, settle, asSeenBy, emptyMemory, presses, remember }
 

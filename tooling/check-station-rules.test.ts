@@ -27,6 +27,7 @@ const check = async (root: string, ...flags: readonly string[]) => {
 }
 
 const prs = "examples/stations/brian/stations/prs"
+const engine = "examples/stations/brian/lib/pr-station"
 const plainView = `export const SITUATIONS = [] as const\n`
 
 test("a station that finds its situation by hand fails", async () => {
@@ -39,6 +40,20 @@ test("a station that finds its situation by hand fails", async () => {
   expect(result.stderr).toBe([
     "SITUATIONS.find appears once; station code reaches decisions through the rules engine:",
     `  ${prs}/landing.ts:2`,
+  ].join("\n"))
+})
+
+test("the engine under lib/pr-station is checked, and the rest of lib is not", async () => {
+  const root = await tree({
+    [`${prs}/view.ts`]: plainView,
+    [`${engine}/x.ts`]: `export const a = isMine.holds(pr, me)\n`,
+    "examples/stations/brian/lib/other.ts": `export const b = isMine.holds(pr, me)\n`,
+  })
+  const result = await check(root)
+  expect(result.exit).toBe(1)
+  expect(result.stderr).toBe([
+    ".holds( appears once; station code reaches decisions through the rules engine:",
+    `  ${engine}/x.ts:1`,
   ].join("\n"))
 })
 
@@ -75,13 +90,13 @@ test("names in the files that own them, in tests and outside station code are no
 
 test("a prs component reading the plate fails, the same read in a backlog component passes", async () => {
   const root = await tree({
-    [`${prs}/view.ts`]: plainView,
-    [`${prs}/line.tsx`]: `export const Line = ({ row }) => row.plate\n`,
+    [`${engine}/view.ts`]: plainView,
+    [`${engine}/line.tsx`]: `export const Line = ({ row }) => row.plate\n`,
     "examples/stations/brian/stations/backlog/line.tsx": `export const Line = ({ row }) => row.plate\n`,
   })
   const result = await check(root)
   expect(result.exit).toBe(1)
-  expect(result.stderr).toBe([".plate in a prs .tsx appears once; station code reaches decisions through the rules engine:", `  ${prs}/line.tsx:1`].join("\n"))
+  expect(result.stderr).toBe([".plate in a prs .tsx appears once; station code reaches decisions through the rules engine:", `  ${engine}/line.tsx:1`].join("\n"))
 })
 
 test("--counts prints the totals of every name on this tree", async () => {

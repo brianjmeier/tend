@@ -3,7 +3,7 @@ import {SubagentCard,SubagentDeck,ToolStrip} from '../../../packages/kit/src/ind
 import {TailLoader} from '../../../packages/renderer/src/sessions/Transcript';
 import {TendViewProvider,Press,Intake,IntakeField,IntakeInput} from '../../../packages/kit/src/index';
 import Workers from '../../../examples/stations/brian/stations/workers/tend.view';
-import {drawOf} from '../../../examples/stations/brian/stations/prs/testing/board';
+import {drawOf} from '../../../examples/stations/brian/lib/pr-station/testing/board';
 import Prs from '../../../examples/stations/brian/stations/prs/tend.view';
 import Shells from '../../../examples/stations/brian/stations/shells/tend.view';
 import Tunnels from '../../../examples/stations/brian/stations/tunnels/tend.view';

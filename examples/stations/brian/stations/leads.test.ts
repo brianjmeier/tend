@@ -6,7 +6,7 @@ import { LEADS_KIND } from "../lib/lead-ref"
 import { projectLeadRefsOf } from "../lib/projects"
 
 import type { Lead, Subject } from "../lib/lead"
-import { PR_FACTS, prsLead, prSubject } from "./prs/lead"
+import { PR_FACTS, prsLead, prSubject } from "../lib/pr-station/lead"
 import { WORKER_FACTS, workersLead, workerSubject } from "./workers/lead"
 import { backlogLead, TICKET_FACTS, ticketSubject } from "./backlog/station-lead"
 import { NO_MONITORS } from "../testing/monitors"

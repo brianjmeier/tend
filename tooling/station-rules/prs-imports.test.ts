@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
-const directory = resolve(import.meta.dir, "../../examples/stations/brian/stations/prs")
+const directory = resolve(import.meta.dir, "../../examples/stations/brian/lib/pr-station")
 
 test("PR policy and view can be imported without a dependency cycle", async () => {
   const imports = async (file: string) => {

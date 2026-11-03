@@ -41,7 +41,7 @@ describe("one filter library", () => {
   })
 
   test("the scan reaches the example stations", () => {
-    expect(files.some(({ path }) => path.startsWith("examples/stations/brian/stations/prs/"))).toBe(true)
+    expect(files.some(({ path }) => path.startsWith("examples/stations/brian/lib/pr-station/"))).toBe(true)
     expect(files.some(({ path }) => path.startsWith("examples/stations/brian/stations/backlog/"))).toBe(true)
   })
 

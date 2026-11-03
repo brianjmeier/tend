@@ -5,7 +5,7 @@ import { materializeStations, repo, stations, verifyStationFactories } from "../
 import { labBunRuntime } from "../../tooling/verification/rules-engine-lab/runtime"
 import { prepareFixture } from "../../tooling/verification/rules-engine-lab/fixture"
 import { runOwnedGit } from "../../tooling/verification/rules-engine-lab/owned-git"
-import { factsOf, type PullNode } from "../../examples/stations/brian/stations/prs/facts"
+import { factsOf, type PullNode } from "../../examples/stations/brian/lib/pr-station/facts"
 import { collectStationTransferSnapshotInProcess } from "../../apps/daemon/src/stations/station-discovery"
 import { buildStationSourceInProcess, loadStationBundle } from "../../apps/daemon/src/stations/station-build"
 import { realTimers } from "../../packages/protocol/src/timers"
@@ -47,7 +47,8 @@ ownedTest("lab copies the actual Brian station factories and view bytes without 
   for (const station of stations) {
     const source = join(repo, "examples/stations/brian/stations", station)
     const copied = join(root, "stations", station)
-    expect(await readFile(join(copied, "station.ts"), "utf8")).toBe(await readFile(join(source, "station.ts"), "utf8"))
+    const stationFile = station === "prs" ? "lib/pr-station/station.ts" : "station.ts"
+    expect(await readFile(join(copied, stationFile), "utf8")).toBe(await readFile(station === "prs" ? join(repo, "examples/stations/brian", stationFile) : join(source, stationFile), "utf8"))
     expect(await readFile(join(copied, "tend.view.tsx"), "utf8")).toBe(await readFile(join(source, "tend.view.tsx"), "utf8"))
     expect((await stat(join(copied, "lib", "workflow-profile.ts"))).isFile()).toBe(true)
     expect((await lstat(join(copied, "lib"))).isSymbolicLink()).toBe(false)

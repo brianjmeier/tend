@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import { realStationIo } from "./lib/station-io";
 import { createWorkflowProfile } from "./lib/workflow-profile";
 import { settingsOf } from "./lib/prs-settings";
-import { createPrsStation } from "./station";
+import { createPrsStation } from "./lib/pr-station/station";
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 
 const io = realStationIo(process.env);

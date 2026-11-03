@@ -1,7 +1,7 @@
 import { EmptyState, Press, sessionOfKey, useStationView, type DeskProps } from "tend/kit";
 import { SessionBoardDesk } from "./lib/session-board-desk";
-import { Desk as PrsDesk } from "./region";
-export { default, present } from "./region";
+import { Desk as PrsDesk } from "./lib/pr-station/region";
+export { default, present } from "./lib/pr-station/region";
 
 function SessionDesk({ id, Conversation, Boards, rememberDesk, stage }: { readonly id: string; readonly Conversation: DeskProps["Conversation"]; readonly Boards: DeskProps["Boards"]; readonly rememberDesk: DeskProps["rememberDesk"]; readonly stage: DeskProps["stage"] }) {
 	const board = useStationView();

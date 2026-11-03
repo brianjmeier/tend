@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 import type { LeadWatchConfig } from "./lib/lead"
-import { WRITE_ACTIONS } from "./stations/prs/writes"
+import { WRITE_ACTIONS } from "./lib/pr-station/writes"
 
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety", "upkeep"] as const
 
@@ -171,7 +171,7 @@ type LeadOf = (station: string, watch: LeadWatchConfig) => { userGrant(sessionId
 
 const NO_WATCH: LeadWatchConfig = { root: "/no-watches", facts: { subject: "thing", facts: {}, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" }
 const leadOf = async (station: "prs" | "workers"): Promise<LeadOf> => {
-	const module = await import(`./stations/${station}/lead.ts`)
+	const module = await import(station === "prs" ? "./lib/pr-station/lead.ts" : "./stations/workers/lead.ts")
 	return (station === "prs" ? module.prsLead : module.workersLead) as LeadOf
 }
 

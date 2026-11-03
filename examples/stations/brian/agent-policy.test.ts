@@ -8,7 +8,7 @@ import { ALLOW_EVERYTHING } from "../../../apps/daemon/src/conversations/agent-f
 import { credentialKindOf, OWN_ACCOUNT, type CredentialAvailability } from "../../../packages/tend/src/program-accounts"
 import { BUDGET_WINDOW, REST_OF_STATIONS, namedStationsOf, type AgentChoice } from "tend"
 import { laddersEdited } from "../../../packages/protocol/src/agents-wire"
-import { PRS_AGENTS } from "./stations/prs/station"
+import { PRS_AGENTS } from "./lib/pr-station/station"
 import { UPKEEP_AGENTS } from "./stations/upkeep/station"
 
 const DEVBOX = "brian@dev-example"

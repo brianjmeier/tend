@@ -9,11 +9,11 @@ export type RuleCount = { readonly rule: string; readonly at: readonly string[] 
 type Rule = { readonly name: string; readonly pattern: RegExp; readonly appliesTo: (path: string) => boolean }
 
 const STATIONS = "examples/stations"
-const isStationSource = (path: string) => /^examples\/stations\/[^/]+\/stations\/.+\.tsx?$/.test(path) && !/\.test\.|\.d\.ts$|\/lib\//.test(path)
+const isStationSource = (path: string) => (/^examples\/stations\/[^/]+\/stations\/.+\.tsx?$/.test(path) && !/\/lib\//.test(path) || /^examples\/stations\/[^/]+\/lib\/pr-station\/.+\.tsx?$/.test(path)) && !/\.test\.|\.d\.ts$/.test(path)
 
 const anywhere = () => true
 const outside = (file: string) => (path: string) => basename(path) !== file
-const isPrsComponent = (path: string) => path.includes("/stations/prs/") && path.endsWith(".tsx")
+const isPrsComponent = (path: string) => path.includes("/lib/pr-station/") && path.endsWith(".tsx")
 
 const RULES: readonly Rule[] = [
   { name: ".holds(", pattern: /\.holds\(/g, appliesTo: anywhere },

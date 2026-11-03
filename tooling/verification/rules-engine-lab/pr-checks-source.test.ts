@@ -19,7 +19,7 @@ test("PR check reads reflect the fictional source rollup and its named checks", 
   const program = `
     import { readFile, writeFile } from "node:fs/promises";
     import { labProfile } from ${JSON.stringify(join(import.meta.dir, "station-ports.ts"))};
-    import { checksOf } from ${JSON.stringify(join(repo, "examples/stations/brian/stations/prs/checks.ts"))};
+    import { checksOf } from ${JSON.stringify(join(repo, "examples/stations/brian/lib/pr-station/checks.ts"))};
     const path = ${JSON.stringify(join(root, "external/github.json"))};
     const host = { manage: async (start) => { const work = start(); try { return await work.result; } finally { await work.teardown(); } } };
     const runner = labProfile().execution.commands(host);

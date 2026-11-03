@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 
 import { TendViewProvider, type TendViewRuntime } from "../../../packages/kit/src/index"
 import { cleanup, fireEvent, render } from "../../../packages/renderer/test-support/render"
-import PrsView from "../../../examples/stations/brian/stations/prs/region"
+import PrsView from "../../../examples/stations/brian/lib/pr-station/region"
 import { DesignAdoptionFixture } from "./design-adoption-fixture"
 import { getVisualState } from "./visual-fixtures"
 
