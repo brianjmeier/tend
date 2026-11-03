@@ -76,14 +76,8 @@ struct Tendy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Kept {
     scarf: ScarfId,
-    /// A record from before Tendies named a garden was in Home, the only garden there was.
-    #[serde(default = "home")]
     garden: GardenId,
     stopped: Option<At>,
-}
-
-fn home() -> GardenId {
-    GardenId::from_static("home")
 }
 
 type Record = BTreeMap<TendyId, Kept>;

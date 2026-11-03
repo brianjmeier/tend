@@ -513,22 +513,3 @@ async fn a_scarf_runs_once_in_each_garden_each_tendy_acts_in_its_own_and_ending_
     after.tendies.revive().await;
     assert_eq!(after.tendies.list().len(), 1, "an ended garden's Tendy came back: {:?}", after.tendies.list());
 }
-
-#[tokio::test]
-async fn a_tendy_saved_before_tendies_named_a_garden_runs_again_in_home() {
-    let before = Bench::new(vec![code("pantry", Vec::new())]).await;
-    let saved = serde_json::json!({ "t-old": { "scarf": "pantry", "stopped": null } });
-    before
-        .writer
-        .commit(|doc| {
-            doc.put(tend_state::Key::parse("tendies").unwrap(), saved).unwrap();
-            tend_state::Change::Write
-        })
-        .await
-        .unwrap();
-
-    let after = before.next(vec![code("pantry", Vec::new())]).await;
-
-    assert_eq!(after.tendies.revive().await, 1, "the old record was lost");
-    assert_eq!(after.tendies.list()[0].garden.as_str(), "home");
-}

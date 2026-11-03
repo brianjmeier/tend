@@ -67,54 +67,10 @@ struct Role {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "Stored")]
+#[serde(deny_unknown_fields)]
 struct Kept {
     garden: Garden,
     roles: BTreeMap<RoleName, Role>,
-}
-
-/// A garden as a state document holds it, today's shape or the one before end conditions could be
-/// absent and an end could be said to be met.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Stored {
-    garden: StoredGarden,
-    roles: BTreeMap<RoleName, Role>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StoredGarden {
-    id: GardenId,
-    name: String,
-    goal: String,
-    end_condition: Option<String>,
-    end_met: Option<StoredEnd>,
-    scarves: Vec<ScarfId>,
-}
-
-/// The old shape's flag says nothing of why, who or when, and nothing ever set it, so it reads as
-/// no end said to be met.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum StoredEnd {
-    Flag(bool),
-    Said(EndMet),
-}
-
-/// What the old shape wrote for a garden with no end.
-const NEVER_ENDS: &str = "It never ends";
-
-impl From<Stored> for Kept {
-    fn from(stored: Stored) -> Kept {
-        let StoredGarden { id, name, goal, end_condition, end_met, scarves } = stored.garden;
-        let end_condition = end_condition.filter(|end| !end.trim().is_empty() && end != NEVER_ENDS);
-        let end_met = end_met.and_then(|end| match end {
-            StoredEnd::Flag(false | true) => None,
-            StoredEnd::Said(said) => Some(said),
-        });
-        Kept { garden: Garden { id, name, goal, end_condition, end_met, scarves }, roles: stored.roles }
-    }
 }
 
 fn refused(kind: RefusalKind, why: impl Into<String>) -> Refusal {

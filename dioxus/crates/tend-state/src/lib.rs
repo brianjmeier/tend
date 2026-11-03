@@ -7,6 +7,7 @@
 //! the nodes above them, then the new `state.json`, so it lands whole or not at all.
 
 mod doc;
+mod ladder;
 mod parts;
 
 use std::collections::{BTreeMap, HashSet};
@@ -29,7 +30,7 @@ type Rung = fn(&mut Doc);
 
 /// Rung `n` takes schema `n + 1` to `n + 2`. Every change of shape is a rung here; nothing else
 /// rewrites a stored document.
-const LADDER: &[Rung] = &[];
+const LADDER: &[Rung] = &[ladder::gardens_say_their_end, ladder::tendies_name_their_garden];
 
 /// The schema this build writes.
 pub const SCHEMA: u32 = schema_of(LADDER);
