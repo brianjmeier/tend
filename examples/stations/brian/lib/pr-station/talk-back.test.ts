@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 import { stationIoFixture } from "../../testing/station-io"
 
 import { afterEach, expect, test } from "bun:test"
@@ -41,7 +42,7 @@ const standing = async () => {
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
   } }) } }
-  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
@@ -66,7 +67,7 @@ const standing = async () => {
   }
   const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
-  const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  const open = () => createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
   const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
   return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, requests, statePath: settings.statePath }

@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 
 import { memoryLeases } from "./testing/leases"
 import { describe, expect, test } from "bun:test"
@@ -51,7 +52,7 @@ describe("a store reading a budgeted GitHub", () => {
       roster: async () => [], reports: { take: async () => null }, configuration: () => null, ledger: { append: async () => {} }, warn: () => {}, log: () => {}, toWorkers: async () => "sent",
       workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
     }
-    const store = makeStore(io)
+    const store = makeStore(io, UNSPLIT)
     await store.refresh()
     return { store, reads: () => reads, wait: (minutes: number) => { nowMs += minutes * MINUTE_MS } }
   }

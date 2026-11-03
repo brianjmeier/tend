@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./lib/pr-station/testing/side"
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -172,7 +173,7 @@ type LeadOf = (station: string, watch: LeadWatchConfig) => { userGrant(sessionId
 const NO_WATCH: LeadWatchConfig = { root: "/no-watches", facts: { subject: "thing", facts: {}, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" }
 const leadOf = async (station: "prs" | "workers"): Promise<LeadOf> => {
 	const module = await import(station === "prs" ? "./lib/pr-station/lead.ts" : "./stations/workers/lead.ts")
-	return (station === "prs" ? module.prsLead : module.workersLead) as LeadOf
+	return (station === "prs" ? (name: string, watch: LeadWatchConfig) => module.prsLead(UNSPLIT, name, watch) : module.workersLead) as LeadOf
 }
 
 const LEADS = {

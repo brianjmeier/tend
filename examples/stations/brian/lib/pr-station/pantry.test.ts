@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 import { memoryLeases } from "./testing/leases";
 import { stationIoFixture } from "../../testing/station-io";
 
@@ -89,7 +90,7 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null, signal: new AbortController().signal });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: () => {}, now: () => 0 }), () => ({ tend, ctx: ctx() }), { headChecks: async () => ({ kind: "not-asked" as const }),
+	const owner = () => tendIoOf(settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: () => {}, now: () => 0 }), () => ({ tend, ctx: ctx() }), { station: "prs", headChecks: async () => ({ kind: "not-asked" as const }),
 		now: clock.now, pause: () => new Promise(() => {}), githubLine: profile.execution.githubLine, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true,
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
@@ -167,7 +168,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, "isolated", clock.now, newId);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
-	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog, null), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0, checkoutExists: async () => true });
+	const station = createPrsStation(UNSPLIT, profile, settingsOf(UNSPLIT.name, environment, profile.identity.login, catalog, null), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0, checkoutExists: async () => true });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 	expect(await readFile(join(checkout, ".env"), "utf8").catch(() => "")).not.toContain("# tend pantry lease l-1");

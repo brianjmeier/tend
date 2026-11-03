@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 import { stationIoFixture } from "../../testing/station-io"
 
 import { afterEach, expect, test } from "bun:test"
@@ -45,7 +46,7 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, open.isOpen ? [nodeOf(world.prs![0]!, world, now, now - 60_000)] : []) }
   } }) } }
-  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
@@ -59,7 +60,7 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
   const lastActive = new Map<string, string>()
   const tend = { sessions: { ...kit.sessions, transcript: async () => ({ revision: 0, items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local", ...(lastActive.has(session.id) ? { lastActiveAt: lastActive.get(session.id)! } : {}) })), ...requests.props("prs"), fallback: null, signal: new AbortController().signal }) as unknown as StationProps
-  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  const station = createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = () => station.loop!.run(tend, ctx())
   const ranAt = async (head: string, handled: boolean) => {
     const state = JSON.parse(await readFile(settings.statePath, "utf8"))

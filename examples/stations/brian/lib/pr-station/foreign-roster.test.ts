@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 import { stationIoFixture } from "../../testing/station-io"
 
 import { afterEach, expect, test } from "bun:test"
@@ -35,7 +36,7 @@ test("a PRs pass completes on a Workers roster where one entry carries a field P
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000))) }
   } }) } }
-  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
@@ -52,7 +53,7 @@ test("a PRs pass completes on a Workers roster where one entry carries a field P
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
   const tend = { sessions: { ...kit.sessions, transcript: async () => ({ items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller: agentCaller(worker.id), agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal } as unknown as StationProps
-  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  const station = createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
 
   await station.loop!.run(tend, ctx)
   expect(await readFile(join(workersRoot, "roster.json"), "utf8")).toBe(roster)

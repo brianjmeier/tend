@@ -34,6 +34,7 @@ import { heldByChildren } from "../worker-projection";
 import { databaseRestoreChips, type DatabaseWritesReader } from "../database-writes";
 import { isCheckerAnswered, isLeaseAnswered } from "../lanes/parking";
 import type { Io, Settings } from "./lanes";
+import type { SideName } from "./side";
 import type { Report } from "./memory";
 import { waitingOf, type Session } from "../lanes/memory";
 import { GitHubRateLimited, isGitHubTimeout } from "./store";
@@ -101,6 +102,7 @@ export type PrsWorld = {
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (activation: Activation) => ManagedCommandRunner;
 	readonly databaseWrites: DatabaseWritesReader;
+	readonly station: SideName;
 	readonly stationId: string;
 	readonly workersStationId: string;
 	readonly backlogStationId: string;
@@ -150,14 +152,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	const releaseLeases = releaseLeasesOf({
 		book: () => world.leases.book(),
 		release: (as, pr) => current().tend.actions.invoke({ as, operation: releaseLeaseOperation(world.stationId), input: { pr } }),
-		warn: (line) => console.warn(`[prs] ${line}`),
+		warn: (line) => console.warn(`[${world.station}] ${line}`),
 	});
 	const archiveReleasing = async (sessionId: string): Promise<void> => {
 		await releaseLeases(sessionId);
 		await current().tend.sessions.archive(sessionId);
 	};
 	const gh = (activation: Activation, args: string[], timeoutMs?: number) => {
-		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs", ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: world.station, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 	};
 	const refusedOn = (verb: string, number: number, error: unknown) => new Error(`${verb} on ${repository}#${number} refused: ${messageOf(error)}`, { cause: error });
 	const graphql = async (query: string, variables: Record<string, unknown>): Promise<unknown> => {
@@ -253,7 +255,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	};
 	let squashing: Promise<unknown> = Promise.resolve();
 	const sentAway = new Set<string>();
-	const traceStamps = stampFailuresTraced((line) => console.error(`[prs] ${line}`));
+	const traceStamps = stampFailuresTraced((line) => console.error(`[${world.station}] ${line}`));
 	const restoreForWork = async (tend: PrsTend, id: string): Promise<"restored" | "gone"> => {
 		try { await tend.sessions.restore(id); return "restored"; }
 		catch (first) { if (isNotArchived(first)) return "gone"; }
@@ -264,7 +266,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		if (await restoreForWork(tend, id) === "gone") throw new SessionGone(id);
 	};
 	const inBackground = (tend: PrsTend, id: string, after: string, delivering: Promise<void>): void => {
-		const delivered = delivering.catch((error: unknown) => console.warn(`[prs] Words for the worker ${id} were not delivered after ${after}: ${messageOf(error)}`));
+		const delivered = delivering.catch((error: unknown) => console.warn(`[${world.station}] Words for the worker ${id} were not delivered after ${after}: ${messageOf(error)}`));
 		void Promise.resolve(tend.manage(() => ({ result: delivered, teardown: () => {} }))).catch(() => undefined);
 	};
 	const onceReady = async (tend: PrsTend, session: Session, deliver: () => Promise<void>): Promise<void> => {
@@ -512,13 +514,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			send: async (session, body, tags, requestId) => {
 				const { tend } = current();
 				if (session.offBoard === true) await restoreOrGone(tend, session.id);
-				await onceReady(tend, session, () => continueSession(tend.sessions, session, body, tags, `prs-${requestId}`));
+				await onceReady(tend, session, () => continueSession(tend.sessions, session, body, tags, `${world.station}-${requestId}`));
 			},
 			relay: async (session, said) => {
 				const { tend, ctx } = current();
 				if (session.offBoard === true) await restoreOrGone(tend, session.id);
 				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);
-				const requestId = `prs-${world.newId()}`;
+				const requestId = `${world.station}-${world.newId()}`;
 				await onceReady(tend, session, () => relaySaid(tend.sessions, { id: session.id, isAlive }, said, requestId));
 			},
 			stop: (session) => archiveReleasing(session.id),
@@ -530,9 +532,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			retire: (session) => archiveReleasing(session.id),
 		},
 		reports: { take: (session) => mailbox.take(session.id), peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
-		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
+		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, world.station), record) },
 		configuration: () => agentConfigurationOf(current().ctx),
-		warn: (line) => console.warn(`[prs] ${line}`),
-		log: (line) => console.log(`[prs] ${line}`),
+		warn: (line) => console.warn(`[${world.station}] ${line}`),
+		log: (line) => console.log(`[${world.station}] ${line}`),
 	};
 };

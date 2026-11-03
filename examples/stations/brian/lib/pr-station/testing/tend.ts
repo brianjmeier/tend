@@ -1,3 +1,5 @@
+import type { PrSide } from "../side"
+import { UNSPLIT } from "./side"
 
 import { REQUEST_ID_PATTERN } from "tend"
 import { agentCaller } from "tend/testing"
@@ -89,6 +91,7 @@ export type ReviewConnectionFixture = {
 }
 
 export type TendFixtureOptions = {
+  readonly side?: PrSide
   readonly reviewConnections?: ReadonlyMap<number, ReviewConnectionFixture>
   readonly cheap?: CheapModel
   readonly workers?: readonly { readonly sessionId: string; readonly slot: string; readonly branch: string }[]
@@ -288,6 +291,7 @@ const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["s
 }
 
 export const tendOf = async (world: World, options: TendFixtureOptions = {}) => {
+  const side = options.side ?? UNSPLIT
   const dev = world.me ?? DEV
   let nowMs = Date.parse(world.now ?? NOW)
   const ejectedCommits = new Map<number, { head: string; at: number }>()
@@ -937,7 +941,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     }
   }
 
-  let store = makeStore(io)
+  let store = makeStore(io, side)
   await store.load()
   await store.refresh()
 
@@ -1061,11 +1065,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       sourcesOf: (pr: number) => store.reviewers.sourcesOf(pr),
     },
     climb: (asker: Parameters<typeof store.climb>[0] = { ask: async () => null, answerOf: () => null, isOpen: () => false, withdraw: null, raised: () => [] }) => store.climb(asker),
-    reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
+    reboot: async () => { store = makeStore(io, side); await store.load(); await store.refresh() },
     rebootRemembering: async (pr: number, change: (memory: StoredMemory) => StoredMemory) => {
       const saved = JSON.parse(files.get(statePath)!) as { memories: Record<string, StoredMemory> }
       files.set(statePath, JSON.stringify({ ...saved, memories: { ...saved.memories, [pr]: change(saved.memories[String(pr)]!) } }))
-      store = makeStore(io)
+      store = makeStore(io, side)
       await store.load()
       await store.refresh()
     },

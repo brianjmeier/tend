@@ -1,3 +1,4 @@
+import { UNSPLIT } from "../lib/pr-station/testing/side"
 import { describe, expect, test } from "bun:test"
 import { agentCaller } from "tend/testing"
 
@@ -17,7 +18,7 @@ type Configured = { station: string; lead: Lead; subject: Subject; word: string 
 
 const CONFIGURED: readonly Configured[] = [
   { station: "Workers", lead: workersLead("workers", watchOf("Worker", WORKER_FACTS), NO_MONITORS), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
-  { station: "Pull Requests", lead: prsLead("prs", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
+  { station: "Pull Requests", lead: prsLead(UNSPLIT, "prs", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
   { station: "Backlog", lead: backlogLead("backlog", watchOf("ticket", TICKET_FACTS), NO_MONITORS), subject: ticketSubject("THE-412"), word: "look at THE-412" },
 ]
 

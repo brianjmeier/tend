@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 import { stationIoFixture } from "../../testing/station-io"
 
 import { afterEach, expect, test } from "bun:test"
@@ -48,7 +49,7 @@ const standing = async () => {
     if (argv.some((arg) => arg.startsWith("query=query PrHeads"))) return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: Object.fromEntries(Object.entries(liveHeads).map(([pr, head]) => [`pr${pr}`, { headRefOid: head }])) } }) }
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000))) }
   } }) } }
-  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
@@ -59,7 +60,7 @@ const standing = async () => {
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
   const tend = { sessions: { ...kit.sessions, transcript: async () => ({ items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
-  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  const station = createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const watched = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("watch"))
   return { kit, first, second, lead, station, pass, ctx, tend, watched, world, pushedOnGitHub: (heads: Readonly<Record<number, string>>) => { liveHeads = heads } }
@@ -84,7 +85,7 @@ test("the PRs lead arms one watch on two PRs' fixers and is mailed exactly once,
 test("a PR the station gave up on, or one that left the page, meets the lead's watch too", async () => {
   const read = (standing: Record<string, Readonly<Record<string, string>>>) => async (ids: readonly string[]) => new Map(ids.map((id) => [id, standing[id]!]))
   const mailed: string[] = []
-  const lead = prsLead("prs", { root: (await realpath(await mkdtemp(join(tmpdir(), "tend-prs-gave-up-")))), facts: { subject: "pull request", facts: PR_FACTS, held: async (ids) => ids, read: read({
+  const lead = prsLead(UNSPLIT, "prs", { root: (await realpath(await mkdtemp(join(tmpdir(), "tend-prs-gave-up-")))), facts: { subject: "pull request", facts: PR_FACTS, held: async (ids) => ids, read: read({
     "1": prFactsOf({ fixer: { running: true }, gaveUp: true, plate: "needsYou" }),
     "2": UNLISTED_PR,
   }) }, now: () => NOW, newId: () => "watch-1" }, createSessionMonitors({ store: createMonitorStore({ root: await realpath(await mkdtemp(join(tmpdir(), "tend-prs-monitors-"))) }), now: () => Date.parse(NOW), newId: () => "monitor-1" }))

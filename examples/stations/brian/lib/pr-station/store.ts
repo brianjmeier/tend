@@ -12,7 +12,8 @@ import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
-import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import type { PrSide } from "./side"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
 import { STATION_TROUBLE_TAG } from "../lead-ref"
@@ -490,7 +491,7 @@ const rebaseOnlyWords = (n: number): string =>
   `Only a rebase runs on #${n}: it is a draft, and Safety found no words of Brian's asking for this fix, so your words ride along but the fixer is told to leave review threads and CI alone. To have them done, ask Brian for them with mcp__tend__sessions_ask, then call fix again.`
 
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
-export const PRS_SETTLE: SettleTarget = { station: "prs", keyField: "pr" }
+export const settleTargetOf = (station: string): SettleTarget => ({ station, keyField: "pr" })
 const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
 
 const stuckPr = (pr: PullRequest): StuckSubject => ({
@@ -499,7 +500,7 @@ const stuckPr = (pr: PullRequest): StuckSubject => ({
   extra: pr.memory.refusal === null ? [] : [`Its last report was refused: it ${pr.memory.refusal.why}.`],
 })
 
-export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
+export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreState> = {}) => {
   const given = leaseGuarded(unguarded)
   let leaseBook: LeaseBook = EMPTY_BOOK
   let leaseKeepers: KeeperBook = EMPTY_KEEPERS
@@ -1087,7 +1088,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readLeased,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf).filter((pr) => side.owns(pr.gh, io.settings.me)),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
     ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)), botRounds: botRoundsOf(mergedFactsOf(before?.gh, number)) }),
@@ -1182,14 +1183,14 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
     io: stamped,
     source,
-    lanes,
+    lanes: [...side.lanes],
     switches: SWITCHES,
     state: STATE,
-    ledger: { station: "prs", subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
+    ledger: { station: side.name, subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
     accounting: {
       kind: "obligations",
       assignment: (pr, laneName, ledger) => {
-        const lane = lanes.find((entry) => entry.name === laneName)
+        const lane = side.lanes.find((entry) => entry.name === laneName)
         if (lane === undefined) throw new Error(`Unknown PR lane: ${laneName}`)
         return assignmentOf(pr, laneName, outer.settings.me, ledger, lane.rules)
       },
@@ -1218,7 +1219,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       return settled
     },
     verify: (pr, uncertain, _io, neverRan) => verifyUncertain(pr, uncertain, neverRan),
-    settleCall: PRS_SETTLE,
+    settleCall: settleTargetOf(side.name),
     onStuck: stuckToLead(STATION, stuckPr),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
@@ -1437,7 +1438,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(core.read().factsReadAt === 0 ? `#${n} has not been read from GitHub since the station started.` : `#${n} is no longer on the board.`)
     const state = core.read()
-    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
+    return { ...explainPr(pr, io.settings.me, state.engine, side.lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
@@ -1496,7 +1497,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     if (last === null || (report.kind !== "reviewed" && report.kind !== "nothing" && report.kind !== "failed")) return null
     const pr = core.subjectOf(last.pr)
     const subject = pr === undefined ? { id: `#${last.pr}`, url: NO_URL, title: "" } : { id: `#${last.pr}`, url: pr.gh.url, title: pr.gh.title }
-    await io.ledger.append({ at: io.now(), station: "prs", lane: last.lane, subject, stamp: report.kind === "reviewed" ? report.head : last.head, land: false, why: lateWhyOf(report), session: sessionId })
+    await io.ledger.append({ at: io.now(), station: side.name, lane: last.lane, subject, stamp: report.kind === "reviewed" ? report.head : last.head, land: false, why: lateWhyOf(report), session: sessionId })
     return { pr: last.pr, isMerged: pr === undefined || pr.gh.isMerged }
   }
 
@@ -1622,13 +1623,13 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const verifyManual = async (n: number, id: string, lane: LaneName, neverRan: () => Promise<boolean>): Promise<Verified> => {
     if (handoffClaimsOf(core.memoryOf(n)).some((claim) => manualEffectKey(claim.effectId) === id)) return "unknown"
     if (await neverRan()) return "absent"
-    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub. ${settleWordsOf(PRS_SETTLE, n, lane)}`)
+    throw new CannotRetry(`#${n}'s interrupted ${lane} write is not one Tend can check against GitHub. ${settleWordsOf(settleTargetOf(side.name), n, lane)}`)
   }
   const verifyReport = async (n: number, id: string, claim: Uncertain<LaneName>["effect"], neverRan: () => Promise<boolean>): Promise<Verified> => {
     const session = core.memoryOf(n).sessions[claim.lane]
     const pending = session === undefined || claim.kind !== "report" || session.id !== claim.sessionId ? null : await io.reports.peek?.(session)
     if (pending?.id === id || await neverRan()) return "absent"
-    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled. ${settleWordsOf(PRS_SETTLE, n, claim.lane)}`)
+    throw new CannotRetry(`#${n}'s interrupted ${claim.lane} report is no longer in its worker's mailbox, so Tend cannot tell whether it was settled. ${settleWordsOf(settleTargetOf(side.name), n, claim.lane)}`)
   }
   const verifyUncertain = async (pr: PullRequest, uncertain: Uncertain<LaneName>, neverRan: () => Promise<boolean>): Promise<Verified> => {
     const n = pr.gh.number

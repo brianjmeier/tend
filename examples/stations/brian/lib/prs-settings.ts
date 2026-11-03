@@ -17,9 +17,9 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	/** Bot-only fix rounds a PR may run in a row before its fixer waits for a person. */
 	botRoundLimit: number };
 
-const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");
+const prsStatePath = (environment: Readonly<Record<string, string | undefined>>, station: string) => join(defaultRosterRoot(environment, station), "prs.json");
 
-export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"]): Settings => {
+export const settingsOf = (station: string, environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"]): Settings => {
 	const configured = environment.PRS_WORKSPACE_REPO ?? Object.keys(catalog)[0];
 	const workspaceRepo = configured === undefined ? "" : managedRepositoryOf(configured, "PRS_WORKSPACE_REPO", catalog);
 	const repository = environment.PRS_REPOSITORY ?? (workspaceRepo === "" ? "" : githubNameOf(workspaceRepo, catalog));
@@ -31,7 +31,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		repo,
 		workspaceRepo,
 		capacity: Number(environment.PRS_CAPACITY ?? 30),
-		statePath: prsStatePath(environment),
+		statePath: prsStatePath(environment, station),
 		guided: environment.PRS_GUIDED_MODEL === undefined || environment.PRS_GUIDED_MODEL === "" ? guided : { model: environment.PRS_GUIDED_MODEL, thinkingLevel: environment.PRS_GUIDED_THINKING_LEVEL ?? null },
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },

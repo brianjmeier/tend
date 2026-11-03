@@ -1,3 +1,4 @@
+import { UNSPLIT } from "./testing/side"
 import { stationIoFixture } from "../../testing/station-io"
 import { expect, test } from "bun:test"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
@@ -10,8 +11,8 @@ const PRS_READS = ["inspect", "logs", "leases", "overview", "inspectPr", "find",
 const prsOn = (actionFields?: readonly string[]) => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const environment = { XDG_STATE_HOME: "/nowhere", PRS_REPOSITORY: "a/b" }
-  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
-  return createPrsStation(profile, settings, { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true, ...(actionFields === undefined ? {} : { actionFields }) })
+  const settings = settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null)
+  return createPrsStation(UNSPLIT, profile, settings, { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true, ...(actionFields === undefined ? {} : { actionFields }) })
 }
 
 const readsOf = (actions: Readonly<Record<string, { readOnly?: true }>>): string[] =>

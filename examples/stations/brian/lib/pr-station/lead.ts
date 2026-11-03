@@ -10,18 +10,11 @@ import { attentionOf } from "./page";
 import type { Row } from "./view";
 
 export { LEAD_NAME, LEAD_REF } from "./lead-ref";
-import { LEAD_NAME, LEAD_REF } from "./lead-ref";
+import type { PrSide } from "./side";
 import { STATION_TROUBLE_TAG } from "../lead-ref";
 import { LEAD_NEVER_REQUESTS_REVIEWERS } from "../reviewer-requests";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
-
-export const LEAD_ACTIONS = [
-	"overview", "inspectPr", "explain", "refresh",
-	"fix", "review", "verdict", "followups", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
-	"push", "post", "discard", "set-draft", "auto-merge", "rebase", "squash", "close", "reassignLease", "releaseLease", "delegateLease", "leases", "requestReview", "settleEffect",
-	"fixing", "reviewing", "setReviewerRule", "clearReviewerRule", "watchPrs", "resolveCodeRabbit", "mergeRules", "ruleMet", "dismissFindings", "setRulings",
-] as const;
 
 export const leadSkill = (station: string): LeadSkill => ({
 	who: "his pull requests, on the review side and the fix side. Each PR has its own worker sessions (a fixer, a reviewer) that file reports and draw on their `pr` board; you do not do their work, you see it all, help him decide, and press for him",
@@ -62,7 +55,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const prsLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, READ_DECISIONS_ACTION, PROPOSE_DECISION_ACTION], skill: leadSkill(station), watch, monitors });
+export const prsLead = (side: PrSide, station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ station, voice, name: side.lead.name, ref: side.lead.ref, actions: side.lead.actions, extraActions: [BACKLOG_COLLABORATE, READ_DECISIONS_ACTION, PROPOSE_DECISION_ACTION], skill: leadSkill(station), watch, monitors });
 
 const OFF_THE_PAGE = "none";
 

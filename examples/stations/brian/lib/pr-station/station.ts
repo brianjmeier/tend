@@ -48,9 +48,10 @@ import { pageInput, readSession, speakable, type Hand, type HandKind } from "../
 import { deterministicSlot } from "../managed-workspaces";
 import { reportAction } from "./report-action";
 import { askerOfLead } from "./lead-asker";
-import { makeStore, PRS_SETTLE, type Sender, type Store } from "./store";
+import { makeStore, settleTargetOf, type Sender, type Store } from "./store";
 import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
+import type { PrSide } from "./side";
 import type { ActionEffect } from "tend";
 import * as tendSdk from "tend";
 import { actionFieldsOf, readsMarked, titled } from "../action-titles";
@@ -154,6 +155,12 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly actionFields?: readonly string[];
 };
 
+const pickActions = <Action,>(names: readonly string[], table: Readonly<Record<string, Action>>): Record<string, Action> => {
+	const missing = names.filter((name) => !(name in table));
+	if (missing.length > 0) throw new Error(`This station names actions it has no code for: ${missing.join(", ")}.`);
+	return Object.fromEntries(names.map((name) => [name, table[name]!]));
+};
+
 export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["home", "tag"] } };
 
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
@@ -162,17 +169,17 @@ const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
-export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
+export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
-	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
+	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: side.name, environment, now, idleClones: "reclaim", finishedPrs: "station", checksRestedWork: false, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
-	const stationId = profile.state.stationId("prs");
+	const stationId = profile.state.stationId(side.name);
 	const backlogStationId = profile.state.stationId("backlog");
-	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, "prs"));
+	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, side.name));
 	const repository = `${settings.owner}/${settings.repo}`;
-	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: (line) => console.warn(`[prs] ${line}`), now });
-	const { within, current } = activationScopeOf<Activation>("PRs");
+	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: (line) => console.warn(`[${side.name}] ${line}`), now });
+	const { within, current } = activationScopeOf<Activation>(side.title);
 	const headChecks = headChecksOf({ now, run: (argv) => runChecked(githubRunnerOf(current()), argv, { source: "prs.checks" }) });
 	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
@@ -180,7 +187,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		(head, base) => headChecks(repository, head, base),
 	);
 
-	const workersRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "prs").warn });
+	const workersRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, side.name).warn });
 	const leases = leaseIoOf({
 		station: stationId,
 		environment,
@@ -207,13 +214,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			return keeper.id;
 		},
 		git: (argv, cwd, timeoutMs) => profile.execution.commands(current().tend).run(["git", ...argv], { cwd, source: "prs.leases", timeoutMs }),
-		warn: (line) => console.warn(`[prs] ${line}`),
+		warn: (line) => console.warn(`[${side.name}] ${line}`),
 	});
 
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { headChecks, now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { station: side.name, headChecks, now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }), side);
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -336,7 +343,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			teardown: () => controller.abort(),
 		}))).catch((error: unknown) => {
 			controller.abort();
-			console.warn(`[prs] GitHub requests are answered only on the loop again: ${error instanceof Error ? error.message : String(error)}`);
+			console.warn(`[${side.name}] GitHub requests are answered only on the loop again: ${error instanceof Error ? error.message : String(error)}`);
 		});
 	};
 	const gateOf: GateOf = async (repo, pr, head) => {
@@ -357,7 +364,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	};
 	const askBrian: AskBrian = async (repo, pr, reviewers, requester) => {
 		const { tend, ctx } = current();
-		await keepPeople(repo, reviewers).catch((error: unknown) => console.warn(`[prs] the names of ${reviewers.join(", ")} were not kept for Safety: ${messageOf(error)}`));
+		await keepPeople(repo, reviewers).catch((error: unknown) => console.warn(`[${side.name}] the names of ${reviewers.join(", ")} were not kept for Safety: ${messageOf(error)}`));
 		return (await storeOf()).reviewers.asked().raise(askerOf(tend, ctx.sessions), { repo, pr, logins: reviewers, requester });
 	};
 	const headPushOf: HeadPushOf = async (repo, pr) => {
@@ -414,7 +421,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		const listed = new Set((await storeOf()).listed().map((pr) => `${pr.gh.number}`));
 		return ids.filter((id) => listed.has(id.replace(/^#/, "")));
 	};
-	const lead = prsLead(stationId, { root: stateRoot, facts: { subject: "pull request", facts: PR_FACTS, held: heldPrs, read: prFacts }, now: () => new Date(now()).toISOString(), newId: profile.execution.newId }, createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId }), profile.caveman.lead);
+	const lead = prsLead(side, stationId, { root: stateRoot, facts: { subject: "pull request", facts: PR_FACTS, held: heldPrs, read: prFacts }, now: () => new Date(now()).toISOString(), newId: profile.execution.newId }, createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId }), profile.caveman.lead);
 	const watchPrs = leadWatchPrs(lead.spec.monitors, lead.leadOf, { lastRead: async () => (await storeOf()).listed().map((pr) => pr.gh), live: reads.heads });
 	const askerOf = askerOfLead(lead.isLead, stationId);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
@@ -427,7 +434,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await lead.mailTrouble(tend, ctx.sessions, leadClone(tend), body, requestId);
 	};
 
-	const retirement = createSessionRetirement<PrsTend>({ station: stationId, now, warn: (line) => console.warn(`[prs] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
+	const retirement = createSessionRetirement<PrsTend>({ station: stationId, now, warn: (line) => console.warn(`[${side.name}] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
 	const ranBy = (standing: Store, sessionId: string) => {
 		const owner = standing.subjectOfSession(sessionId);
 		const last = standing.lastAssignmentOf(sessionId);
@@ -471,6 +478,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : speakable(hand, words));
 	const overviewOn = (standing: Store, rows = standing.rows()) => overviewOf(rows, (pr) => standing.read().memories.get(pr));
 
+	const everyStationActions = { ...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }), ...lead.monitors, ...boardActions };
+
 	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: stationId,
 		sessionCapabilities: {
@@ -482,7 +491,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				return delegation.capabilitiesFor(session, { ...ctx, ...(await briefs(session.id) ? { briefedBy: stationId } : {}) });
 			},
 		},
-		title: "Pull Requests",
+		title: side.title,
 		icon: "git",
 		machine: profile.execution.machine(),
 		agents: PRS_AGENTS,
@@ -519,7 +528,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("archiving finished sessions", quietly(retireSessions(tend as PrsTend, ctx, standing)));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
-					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
+					for (const failure of failures) console.warn(`[${side.name}] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
 					await quietly(tend.draw(drawOf(standing)));
 				});
 				await step("publishing rows", quietly(publishRows(standing)));
@@ -539,8 +548,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			},
 			restore: (tend, session) => delegation.restoreQuickly(tend, session),
 		},
-		actions: readsMarked(PRS_READS, actionFields ?? actionFieldsOf(tendSdk), titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
-			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }),
+		actions: pickActions([...side.actions, ...Object.keys(everyStationActions)], readsMarked(PRS_READS, actionFields ?? actionFieldsOf(tendSdk), titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
+			...everyStationActions,
 			fix: {
 				description: "Fix this pull request of mine. Answers `pending` when a fixer starts on the next tick, `relayed` when the words reached the worker already on it, `started` when a worker woke for them, or `waiting` with `why` when nothing can start yet and the words wait. Refused while a worker runs or a press is pending.",
 				input: wordsInput, access: "all",
@@ -693,7 +702,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					handed<InferActionInput<typeof reassignLeaseInput>>(asHand, (standing, pressed, hand) => standing.leases.reassign(pressed.pr, actorOf(ctx.caller, hand), pressed.to))(tend, input, ctx),
 			},
 			settleEffect: {
-				description: `Settle a write on this pull request that was cut off before Tend recorded whether it ran, such as a worker start lost to a crash. never-ran lets the lane start again; ran accepts it and does not run it again. Brian's press; a lead makes it only on his word. Example: ${settleEffectCall(PRS_SETTLE, 3902, "fix", "the start crashed before a session existed")}.`,
+				description: `Settle a write on this pull request that was cut off before Tend recorded whether it ran, such as a worker start lost to a crash. never-ran lets the lane start again; ran accepts it and does not run it again. Brian's press; a lead makes it only on his word. Example: ${settleEffectCall(settleTargetOf(side.name), 3902, "fix", "the start crashed before a session existed")}.`,
 				input: settleEffectInput, access: "user", delegable: true,
 				run: (tend, input: InferActionInput<typeof settleEffectInput>, ctx: ActionProps) =>
 					handed<InferActionInput<typeof settleEffectInput>>(asHand, (standing, pressed, hand) => {
@@ -765,7 +774,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			},
 			watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within(activationOf(tend, ctx), () => lead.watches.actions.watch.run(tend, input, ctx)) },
 			unwatch: lead.watches.actions.unwatch,
-			...lead.monitors,
 			watchPrs: { ...watchPrs, run: (tend, input: InferActionInput<typeof watchPrs.input>, ctx: ActionProps) => within(activationOf(tend, ctx), () => watchPrs.run(tend, input, ctx)) },
 			lead: {
 				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
@@ -851,7 +859,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					return babysitting.request(tend as PrsTend, ctx, input.pr, caller.sessionId, NO_HANDBACK);
 				},
 			},
-			...boardActions,
-		}))),
+		})))),
 	});
 };
