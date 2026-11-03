@@ -856,7 +856,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                    span { "data-grow": "" }
                    if is_running {
                        button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Send it now, without waiting for this turn to end", onclick: on_steer, "Steer now" }
-                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Stop this turn", "data-tip-keys": esc_stops.then_some("Esc"), onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
+                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip-keys": esc_stops.then_some("Esc"), onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
                    }
                    button { r#type: "button", "data-btn": "sm", "data-send": "", "data-tip-keys": "↵", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
                }

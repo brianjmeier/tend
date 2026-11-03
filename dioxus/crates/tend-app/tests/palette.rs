@@ -112,6 +112,8 @@ fn keys_resolve_to_their_commands_shifted_brackets_as_typed() {
     assert_eq!(command_of("K", false), Some(Command::Palette));
     assert_eq!(command_of(",", false), Some(Command::Settings));
     assert_eq!(command_of("w", false), Some(Command::Close));
+    assert_eq!(command_of("t", false), Some(Command::NewTab));
+    assert_eq!(command_of("n", false), Some(Command::NewWindow));
     assert_eq!(command_of("|", true), Some(Command::SplitDown));
     assert_eq!(command_of("}", true), Some(Command::NextTab));
     assert_eq!(command_of("[", false), Some(Command::Back));
@@ -172,7 +174,7 @@ fn the_palette_is_a_dialog_with_a_combobox_over_its_results_and_one_highlighted(
     assert_eq!(shown.tagged("input")[0].attr("role"), Some("combobox"));
     let options = shown.with("aria-selected");
     assert_eq!(options.iter().filter(|option| option.attr("aria-selected") == Some("true")).count(), 1);
-    assert_eq!(shown.with("data-save-filter")[0].words(), "★ Save for this board");
+    assert_eq!(shown.with("data-save-filter")[0].words(), "★ Start here on this board");
 }
 
 fn press(label: &str, action: &str) -> Press {

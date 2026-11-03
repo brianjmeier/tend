@@ -265,6 +265,8 @@ pub enum Command {
     Back,
     /// Undoes a `Back`.
     Forward,
+    /// A tab of its own on Home.
+    NewTab,
     /// A window of its own on Home.
     NewWindow,
 }
@@ -278,7 +280,7 @@ pub struct Binding {
     pub command: Command,
 }
 
-const KEYMAP: [Binding; 9] = [
+const KEYMAP: [Binding; 11] = [
     Binding { chord: "⌘K", key: "k", shift: false, command: Command::Palette },
     Binding { chord: "⌘,", key: ",", shift: false, command: Command::Settings },
     Binding { chord: "⌘W", key: "w", shift: false, command: Command::Close },
@@ -288,6 +290,8 @@ const KEYMAP: [Binding; 9] = [
     Binding { chord: "⌘⇧[", key: "[", shift: true, command: Command::PreviousTab },
     Binding { chord: "⌘[", key: "[", shift: false, command: Command::Back },
     Binding { chord: "⌘]", key: "]", shift: false, command: Command::Forward },
+    Binding { chord: "⌘T", key: "t", shift: false, command: Command::NewTab },
+    Binding { chord: "⌘N", key: "n", shift: false, command: Command::NewWindow },
 ];
 
 /// The app's keys.
@@ -474,7 +478,7 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
                     }
                 }
                 if ports.is_some() && saved.is_some() {
-                    button { r#type: "button", "data-save-filter": "", "data-tip": "Start here the next time ⌘K opens on this board", onclick: save, "★ Save for this board" }
+                    button { r#type: "button", "data-save-filter": "", onclick: save, "★ Start here on this board" }
                 }
             }
             if let Some(why) = refused() {

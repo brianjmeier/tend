@@ -265,7 +265,7 @@ fn Account(machine: String, row: AccountRow, on_removed: EventHandler<()>) -> El
                 }
             }
             details { "data-fold": "",
-                summary { "data-tip": "Tell Tend when this account's usage window resets each day", "Declare a daily reset" }
+                summary { "Declare a daily reset" }
             form { "data-declare-reset": "", onsubmit: on_declare,
                 input { aria_label: "Window", disabled: off, value: "{window}", oninput: move |event| window.set(event.value()) }
                 input { r#type: "time", aria_label: "Resets at", disabled: off, value: "{at}", oninput: move |event| at.set(event.value()) }

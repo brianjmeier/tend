@@ -284,7 +284,7 @@ fn the_palette_saves_for_the_board_not_for_a_page() {
 
     let shown = palette_on(path, SavedFilters::default());
 
-    let save: Vec<String> = shown.tagged("button").iter().map(|button| button.words()).filter(|words| words.contains("Save")).collect();
+    let save: Vec<String> = shown.tagged("button").iter().map(|button| button.words()).filter(|words| words.contains("Start here")).collect();
     assert_eq!(save.len(), 1, "{save:?}");
     assert!(save[0].contains("board") && !save[0].contains("page"), "{save:?}");
 }

@@ -121,9 +121,9 @@ pub fn Setting(s: SettingView) -> Element {
                     },
                     Control::Secret => rsx! {
                         input { r#type: "password", disabled: off, autocomplete: "off", value: "{secret}", oninput: move |event| secret.set(event.value()) }
-                        button { r#type: "button", "data-tip": "Hand this secret to Tend; the field empties", disabled: off,
+                        button { r#type: "button", disabled: off,
                             onclick: move |_| send(Ok(Value::String(std::mem::take(&mut *secret.write())))),
-                            "Give" }
+                            "Save secret" }
                     },
                 }
             }

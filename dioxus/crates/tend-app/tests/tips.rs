@@ -151,3 +151,18 @@ fn the_bars_presses_say_what_they_do() {
     let split = bar[0].tagged("button").into_iter().find(|press| press.attr("aria-label") == Some("Split this pane")).unwrap();
     assert_eq!(split.attr("data-tip-keys"), Some("⌘\\"));
 }
+
+#[test]
+fn a_new_tab_and_a_new_window_show_their_keys_in_their_tips() {
+    let window = window_on(Subject::Home);
+    let keys = |name: &str| {
+        window
+            .with("data-tip-keys")
+            .iter()
+            .find(|press| press.attr("aria-label") == Some(name))
+            .and_then(|press| press.attr("data-tip-keys").map(str::to_owned))
+    };
+
+    assert_eq!(keys("New tab on Home").as_deref(), Some("⌘T"));
+    assert_eq!(keys("New window on Home").as_deref(), Some("⌘N"));
+}

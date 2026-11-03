@@ -247,7 +247,7 @@ fn every_draft_on_the_board_waits_for_one_send_whichever_page_it_is_on() {
     );
 
     assert_eq!(shown.with("data-draft").len(), 1, "this page lists its own draft");
-    assert_eq!(shown.with("data-send")[0].words(), "➤ Send 2", "the board's one Send carries both");
+    assert_eq!(shown.with("data-send")[0].words(), "➤ Send 2 comments", "the board's one Send carries both");
 }
 
 fn layer(anchors: Vec<Anchor>, threads: Vec<Thread>) -> El {

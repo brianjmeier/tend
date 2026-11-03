@@ -172,7 +172,8 @@ pub fn Window(id: WindowId) -> Element {
                         r#type: "button",
                         "data-press": "",
                         aria_label: "New tab on Home",
-                        onclick: move |_| layout.write().open(id, Subject::Home, Opening::Tab),
+                        "data-tip-keys": keys_of(Command::NewTab),
+                        onclick: move |_| act(Command::NewTab),
                         Glyph { path: "M5 12h14M12 5v14" }
                     }
                 }
@@ -188,6 +189,7 @@ pub fn Window(id: WindowId) -> Element {
                     r#type: "button",
                     "data-press": "",
                     aria_label: "New window on Home",
+                    "data-tip-keys": keys_of(Command::NewWindow),
                     onclick: move |_| act(Command::NewWindow),
                     Glyph { path: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20" }
                 }
@@ -263,6 +265,7 @@ fn run(mut layout: Signal<Layout>, data: Signal<Data>, id: WindowId, mut palette
         Command::Palette => palette.toggle(),
         Command::Settings => layout.write().open(id, Subject::Settings, Opening::Here),
         Command::Close => layout.write().close(id),
+        Command::NewTab => layout.write().open(id, Subject::Home, Opening::Tab),
         Command::NewWindow => layout.write().open(id, Subject::Home, Opening::Window),
         Command::SplitRight => split(Edge::Right),
         Command::SplitDown => split(Edge::Down),

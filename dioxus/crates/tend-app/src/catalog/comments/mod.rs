@@ -277,7 +277,7 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
                     "✎ Comment"
                 }
                 if outbox.is_some() && waiting > 0 {
-                    button { r#type: "button", "data-send": "", "data-tip": "Send your comments to the agent", onclick: send, "➤ Send {waiting}" }
+                    button { r#type: "button", "data-send": "", onclick: send, {if waiting == 1 { "➤ Send 1 comment".to_owned() } else { format!("➤ Send {waiting} comments") }} }
                 }
             }
             for why in refused {

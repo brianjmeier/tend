@@ -200,8 +200,11 @@ fn only_a_floor_the_person_set_offers_a_quarter_back_and_both_presses_need_the_d
     let derived = vec![MachineView { memory: Some(memory("derived")), ..machine("mac", LinkState::Connected) }];
     let live = Some("false".to_owned());
 
-    assert_eq!(presses(&shown_with(set.clone(), Floors::answering(Ok(())))), [("Keep this free".into(), live.clone()), ("Use a quarter".into(), live.clone())]);
-    assert_eq!(presses(&shown_with(derived, Floors::answering(Ok(())))), [("Keep this free".into(), live)]);
+    assert_eq!(
+        presses(&shown_with(set.clone(), Floors::answering(Ok(())))),
+        [("Keep free".into(), live.clone()), ("Keep a quarter free".into(), live.clone())]
+    );
+    assert_eq!(presses(&shown_with(derived, Floors::answering(Ok(())))), [("Keep free".into(), live)]);
     let unbound = render(Machines, MachinesProps { m: set, linked: BTreeMap::new() }, BoardPath::home());
     assert!(presses(&unbound).iter().all(|(_, disabled)| disabled.as_deref() == Some("true")), "{:?}", presses(&unbound));
     assert_eq!(unbound.tagged("input")[0].attr("disabled"), Some("true"), "nothing to type a floor into without memory.configure");
