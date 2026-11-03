@@ -19,7 +19,7 @@ use tend_wire::r#gen::types::{
     StationsConfigureInput,
 };
 use tend_wire::r#gen::{gateway, memory, sessions};
-use tend_wire::next::{Hand, MemoryConfigure, MemoryFloor};
+use tend_wire::next::{Ask, AskId, AskOption, Asker, AsksList, Hand, MemoryConfigure, MemoryFloor, Question, SessionId, Wait};
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
 const GIB: u64 = 1 << 30;
@@ -289,4 +289,49 @@ async fn a_newcomer_runs_a_monitor_on_and_the_daemon_it_took_over_from_runs_it_n
     settle().await;
 
     assert_eq!(woken(&bed), 1, "the schedule did not run once across the handover");
+}
+
+/// An ask on the state document, as the daemon before kept it.
+async fn kept_ask(bed: &Bed, asker: &str) {
+    let (writer, _) = Writer::open(&bed.install.state_dir(), &bed.fake.world).await.unwrap();
+    let raised_at = tend_world::Clock::wall(&bed.fake.clock);
+    let option = |label: &str| AskOption { label: label.to_owned(), consequence: "none".to_owned(), lean: false, whole: None };
+    let ask = Ask {
+        id: AskId::parse("ask-kept").unwrap(),
+        from: Asker::Session(SessionId::parse(asker).unwrap()),
+        context: "choosing the store".to_owned(),
+        questions: vec![Question { question: "Which store?".to_owned(), options: vec![option("Files"), option("Postgres")] }],
+        wait: Wait::Blocks,
+        raised_at,
+        answer_by: raised_at,
+    };
+    let kept = json!({ "ask": ask, "state": "open", "round": 0 });
+    writer
+        .commit(|doc| {
+            doc.put(Key::parse("asks/ask-kept").unwrap(), kept).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+}
+
+async fn asks_listed(bed: &Bed) -> Vec<String> {
+    let listed = bed.person().await.call::<AsksList>(&NoInput {}).await.unwrap();
+    listed.into_iter().map(|ask| ask.id.to_string()).collect()
+}
+
+// traces: D27 keep "Every ask is a part of the state document"
+#[tokio::test]
+async fn the_person_still_reads_an_open_ask_after_a_restart_and_after_a_handover() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = spawned(&bed).await;
+    first.run(futures::future::ready(())).await.unwrap();
+    kept_ask(&bed, &id).await;
+
+    let second = bed.daemon().await;
+    assert_eq!(asks_listed(&bed).await, ["ask-kept"], "a restart lost the open ask");
+
+    let _third = bed.hand_over(second).await;
+    assert_eq!(asks_listed(&bed).await, ["ask-kept"], "a handover lost the open ask");
 }

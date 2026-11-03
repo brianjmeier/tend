@@ -370,6 +370,14 @@ impl Tendies {
         }
     }
 
+    /// The Tendy still waits on `ask`, raised at `since` before this daemon started (R2 tells it from
+    /// the asks D27 kept, once it is revived).
+    pub fn waits_on(&self, t: &TendyId, ask: AskId, since: At) {
+        if let Some(tendy) = self.lock().get_mut(t) {
+            tendy.asks.insert(ask, since);
+        }
+    }
+
     /// The Tendy withdrew `ask` (R2 tells it on D27's `Done`): it no longer waits on it.
     pub fn withdrawn(&self, t: &TendyId, ask: &AskId) {
         let at = self.w.clock.wall();

@@ -23,14 +23,18 @@ use tend_wire::next::{
 };
 use tokio::sync::{mpsc, watch};
 
+async fn writer(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), w).await.unwrap().0)
+}
+
 /// Raises `ask` as the hand its `from` names, as R2 hands on its caller; an id raised again is
 /// refused and the first stays.
-fn raised(asks: &Asks, ask: Ask) {
+async fn raised(asks: &Asks, ask: Ask) {
     let by = match &ask.from {
         Asker::Session(s) => Hand::Session(s.clone()),
         Asker::Tendy(t) => Hand::Tendy(t.clone()),
     };
-    let _ = asks.raise(&by, ask);
+    let _ = asks.raise(&by, ask).await;
 }
 
 struct NoSwitch;
@@ -67,7 +71,7 @@ struct Home {
 }
 
 impl Home {
-    fn new() -> Home {
+    async fn new() -> Home {
         let fake = FakeWorld::new();
         let world = fake.world.clone();
         let roster = FakeRoster::new(Vec::new());
@@ -75,7 +79,7 @@ impl Home {
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
         let (links, read) = watch::channel(BTreeMap::new());
         let (tell, tendies) = mpsc::unbounded_channel();
-        let asks = Asks::new(sessions, conversations.clone(), read, tell, world.clone());
+        let asks = Asks::new(sessions, conversations.clone(), read, tell, writer(&world).await, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
         Home { fake, program, roster, conversations, asks, _tendies: tendies, _links: links, turns: Default::default() }
     }
@@ -123,8 +127,8 @@ impl Home {
         }
     }
 
-    fn raise(&self, ask: &str, from: Asker) {
-        raised(&self.asks, self.ask(ask, from, vec![option("Postgres", "one more table"), option("Files", "no migration")]));
+    async fn raise(&self, ask: &str, from: Asker) {
+        raised(&self.asks, self.ask(ask, from, vec![option("Postgres", "one more table"), option("Files", "no migration")])).await;
     }
 
     async fn press(&self, ask: &str, value: &str) -> Answer {
@@ -181,9 +185,9 @@ fn refusal(answer: &Answer) -> (&RefusalKind, &str) {
 
 #[tokio::test]
 async fn the_persons_answer_carries_undo_until_a9_offers_undo_by_and_the_ask_leaves_the_open_asks_meanwhile() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker).await;
     let now = home.fake.clock.wall();
 
     let answer = home.press("ask-1", "Files").await;
@@ -196,15 +200,15 @@ async fn the_persons_answer_carries_undo_until_a9_offers_undo_by_and_the_ask_lea
 
 #[tokio::test]
 async fn undo_before_undo_until_brings_the_same_ask_back_whole_and_nothing_reaches_the_asker() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
     let long = "x".repeat(LABEL_CAP + 20);
-    raised(&home.asks, home.ask("ask-1", asker, vec![option(&long, "no migration"), option("Postgres", "one more table")]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![option(&long, "no migration"), option("Postgres", "one more table")])).await;
     let before = home.open_ask("ask-1").await;
     home.press("ask-1", "Postgres").await;
 
     home.pass(UNDO / 2).await;
-    let undone = home.asks.undo(&ask_id("ask-1"), &Hand::Person);
+    let undone = home.asks.undo(&ask_id("ask-1"), &Hand::Person).await;
     home.pass(UNDO * 3).await;
 
     assert!(matches!(undone, Answer::Done(_)), "{undone:?}");
@@ -214,14 +218,14 @@ async fn undo_before_undo_until_brings_the_same_ask_back_whole_and_nothing_reach
 
 #[tokio::test]
 async fn an_undo_at_undo_until_is_refused_with_a_why_and_the_ask_stays_answered() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker).await;
     let until = answered(&home.press("ask-1", "Files").await).undo_until;
     let wait = Duration::try_from(until.duration_since(home.fake.clock.wall())).unwrap();
 
     home.pass(wait).await;
-    let late = home.asks.undo(&ask_id("ask-1"), &Hand::Person);
+    let late = home.asks.undo(&ask_id("ask-1"), &Hand::Person).await;
 
     let (_, why) = refusal(&late);
     assert!(!why.trim().is_empty(), "A9 shows D27's why");
@@ -231,11 +235,11 @@ async fn an_undo_at_undo_until_is_refused_with_a_why_and_the_ask_stays_answered(
 
 #[tokio::test]
 async fn undo_on_an_ask_nobody_answered_is_refused_and_leaves_it_open() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker).await;
 
-    let undone = home.asks.undo(&ask_id("ask-1"), &Hand::Person);
+    let undone = home.asks.undo(&ask_id("ask-1"), &Hand::Person).await;
 
     let (_, why) = refusal(&undone);
     assert!(!why.trim().is_empty());
@@ -244,9 +248,9 @@ async fn undo_on_an_ask_nobody_answered_is_refused_and_leaves_it_open() {
 
 #[tokio::test]
 async fn a_second_press_on_another_device_while_undo_lasts_is_refused_and_the_first_answer_goes() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker).await;
     home.press("ask-1", "Files").await;
 
     let second = home.press("ask-1", "Postgres").await;
@@ -260,11 +264,11 @@ async fn a_second_press_on_another_device_while_undo_lasts_is_refused_and_the_fi
 
 #[tokio::test]
 async fn a_press_racing_its_askers_withdrawal_is_refused_with_the_askers_why() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker.clone());
+    home.raise("ask-1", asker.clone()).await;
     let Asker::Session(session) = asker else { unreachable!() };
-    let withdrawn = home.asks.withdraw(&ask_id("ask-1"), "the store was chosen in the spec".to_owned(), &Hand::Session(session));
+    let withdrawn = home.asks.withdraw(&ask_id("ask-1"), "the store was chosen in the spec".to_owned(), &Hand::Session(session)).await;
     assert!(matches!(withdrawn, Answer::Done(_)), "{withdrawn:?}");
 
     let late = home.press("ask-1", "Files").await;
@@ -277,9 +281,9 @@ async fn a_press_racing_its_askers_withdrawal_is_refused_with_the_askers_why() {
 
 #[tokio::test]
 async fn a_press_on_an_ask_whose_session_ended_is_refused_naming_the_asker() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker).await;
     home.roster.remove(&SessionId::parse("s-asker").unwrap());
     settle().await;
 
@@ -292,9 +296,9 @@ async fn a_press_on_an_ask_whose_session_ended_is_refused_naming_the_asker() {
 
 #[tokio::test]
 async fn a_code_tendys_ask_reaches_a9_under_its_asker_and_takes_the_persons_answer() {
-    let home = Home::new();
+    let home = Home::new().await;
     let tendy = TendyId::parse("lander").unwrap();
-    home.raise("ask-9", Asker::Tendy(tendy.clone()));
+    home.raise("ask-9", Asker::Tendy(tendy.clone())).await;
 
     assert_eq!(home.open_ask("ask-9").await.from, Asker::Tendy(tendy));
     let answer = home.press("ask-9", "Files").await;
@@ -303,11 +307,11 @@ async fn a_code_tendys_ask_reaches_a9_under_its_asker_and_takes_the_persons_answ
 
 #[tokio::test]
 async fn a_multibyte_label_and_consequence_past_their_caps_are_clipped_within_the_caps_and_whole_keeps_both() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
     let label = "é".repeat(LABEL_CAP * 2);
     let consequence = "ü".repeat(CONSEQUENCE_CAP + 1);
-    raised(&home.asks, home.ask("ask-1", asker, vec![option(&label, &consequence), option("Files", "no migration")]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![option(&label, &consequence), option("Files", "no migration")])).await;
 
     let shown = home.open_ask("ask-1").await;
     let clipped = &shown.questions[0].options[0];
@@ -322,11 +326,11 @@ async fn a_multibyte_label_and_consequence_past_their_caps_are_clipped_within_th
 
 #[tokio::test]
 async fn an_option_cut_in_its_label_only_keeps_the_consequence_whole_too_and_one_at_the_cap_is_not_cut() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
     let long = "a".repeat(LABEL_CAP + 1);
     let exact = "b".repeat(LABEL_CAP);
-    raised(&home.asks, home.ask("ask-1", asker, vec![option(&long, "no migration"), option(&exact, "one more table")]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![option(&long, "no migration"), option(&exact, "one more table")])).await;
 
     let shown = home.open_ask("ask-1").await;
     let options = &shown.questions[0].options;
@@ -339,9 +343,9 @@ async fn an_option_cut_in_its_label_only_keeps_the_consequence_whole_too_and_one
 
 #[tokio::test]
 async fn past_answer_by_the_ask_is_still_open_to_a9_and_its_press_works() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker).await;
 
     home.pass(Duration::from_secs(7200)).await;
 
@@ -351,10 +355,10 @@ async fn past_answer_by_the_ask_is_still_open_to_a9_and_its_press_works() {
 
 #[tokio::test]
 async fn an_ask_read_many_times_and_raised_again_is_one_ask_to_a9() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
-    home.raise("ask-1", asker.clone());
-    home.raise("ask-1", asker);
+    home.raise("ask-1", asker.clone()).await;
+    home.raise("ask-1", asker).await;
 
     home.open_ids().await;
     assert_eq!(home.open_ids().await, vec![ask_id("ask-1")]);
@@ -362,14 +366,14 @@ async fn an_ask_read_many_times_and_raised_again_is_one_ask_to_a9() {
 
 #[tokio::test]
 async fn a_whole_the_asker_wrote_never_reaches_a9_only_the_one_d27_keeps_for_a_cut() {
-    let home = Home::new();
+    let home = Home::new().await;
     let asker = home.session("s-asker").await;
     let planted = |label: &str| AskOption {
         whole: Some(Whole { label: "not what was asked".to_owned(), consequence: "nor this".to_owned() }),
         ..option(label, "no migration")
     };
     let long = "c".repeat(LABEL_CAP + 1);
-    raised(&home.asks, home.ask("ask-1", asker, vec![planted("Files"), planted(&long)]));
+    raised(&home.asks, home.ask("ask-1", asker, vec![planted("Files"), planted(&long)])).await;
 
     let shown = home.open_ask("ask-1").await;
     let options = &shown.questions[0].options;

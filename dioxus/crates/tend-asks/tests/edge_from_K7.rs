@@ -21,13 +21,17 @@ use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{Answer, Ask, AskId, AskOption, Asker, GardenId, Hand, Question, Refusal, RefusalKind, ScarfId, TendyId, Wait, WorkState};
 use tokio::sync::{mpsc, watch};
 
+async fn writer(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    Arc::new(tend_state::Writer::open(std::path::Path::new("/state"), w).await.unwrap().0)
+}
+
 /// Raises `ask` as the hand its `from` names, as R2 hands on its caller.
-fn raised(asks: &Asks, ask: Ask) -> AskId {
+async fn raised(asks: &Asks, ask: Ask) -> AskId {
     let by = match &ask.from {
         Asker::Session(s) => Hand::Session(s.clone()),
         Asker::Tendy(t) => Hand::Tendy(t.clone()),
     };
-    asks.raise(&by, ask).unwrap()
+    asks.raise(&by, ask).await.unwrap()
 }
 
 fn id(text: &str) -> SessionId {
@@ -77,7 +81,7 @@ struct Daemon {
 }
 
 impl Daemon {
-    fn new() -> Daemon {
+    async fn new() -> Daemon {
         let fake = FakeWorld::new();
         let world = fake.world.clone();
         let roster = FakeRoster::new(Vec::new());
@@ -85,7 +89,7 @@ impl Daemon {
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
         let (_links, read) = watch::channel(BTreeMap::new());
         let (tell, tendies) = mpsc::unbounded_channel();
-        let asks = Asks::new(sessions, conversations.clone(), read, tell, world.clone());
+        let asks = Asks::new(sessions, conversations.clone(), read, tell, writer(&world).await, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
         Daemon { fake, program, roster, conversations, _tendies: tendies, asks, turns: Default::default() }
     }
@@ -116,7 +120,7 @@ impl Daemon {
         settle().await;
     }
 
-    fn raise(&self, ask: &str, from: &SessionId) -> AskId {
+    async fn raise(&self, ask: &str, from: &SessionId) -> AskId {
         let now = self.fake.clock.wall();
         let option = |label: &str| AskOption { label: label.to_owned(), consequence: "none".to_owned(), lean: false, whole: None };
         raised(
@@ -131,6 +135,7 @@ impl Daemon {
                 answer_by: now.checked_add(Duration::from_secs(3600)).unwrap(),
             },
         )
+        .await
     }
 
     async fn answer(&self, ask: &AskId, value: &str, by: Hand) -> Answer {
@@ -165,11 +170,11 @@ fn refused(answer: &Answer) -> Option<&Refusal> {
 
 #[tokio::test]
 async fn an_ask_whose_session_d11_ends_leaves_the_open_asks_at_once() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let asker = d.spawn("s-asker", None).await;
     let other = d.spawn("s-other", None).await;
-    let gone = d.raise("a-gone", &asker);
-    let kept = d.raise("a-kept", &other);
+    let gone = d.raise("a-gone", &asker).await;
+    let kept = d.raise("a-kept", &other).await;
     assert_eq!(d.open_here().await, vec![gone.clone(), kept.clone()]);
 
     d.end(&asker).await;
@@ -180,9 +185,9 @@ async fn an_ask_whose_session_d11_ends_leaves_the_open_asks_at_once() {
 
 #[tokio::test]
 async fn a_press_on_an_ask_whose_asker_d11_has_ended_is_refused_gone_naming_it_and_reaches_no_one() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let asker = d.spawn("s-asker", None).await;
-    let ask = d.raise("a-cache", &asker);
+    let ask = d.raise("a-cache", &asker).await;
     d.end(&asker).await;
 
     let answer = d.answer(&ask, "Disk", Hand::Person).await;
@@ -197,11 +202,11 @@ async fn a_press_on_an_ask_whose_asker_d11_has_ended_is_refused_gone_naming_it_a
 
 #[tokio::test]
 async fn an_ask_a_session_raises_after_d11_ended_it_is_never_open() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let asker = d.spawn("s-asker", None).await;
     d.end(&asker).await;
 
-    d.raise("a-late", &asker);
+    d.raise("a-late", &asker).await;
 
     assert!(d.open_here().await.is_empty());
     assert!(d.asks.here().is_empty());
@@ -209,26 +214,26 @@ async fn an_ask_a_session_raises_after_d11_ended_it_is_never_open() {
 
 #[tokio::test]
 async fn the_session_that_started_a_child_cannot_withdraw_the_childs_ask_and_the_child_can() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let parent = d.spawn("s-parent", None).await;
     let child = d.spawn("s-child", Some(&parent)).await;
-    let ask = d.raise("a-child", &child);
+    let ask = d.raise("a-child", &child).await;
 
-    let by_parent = d.asks.withdraw(&ask, "no longer needed".to_owned(), &Hand::Session(parent.clone()));
+    let by_parent = d.asks.withdraw(&ask, "no longer needed".to_owned(), &Hand::Session(parent.clone())).await;
     assert_eq!(refused(&by_parent).map(|r| &r.kind), Some(&RefusalKind::Denied));
     assert_eq!(d.open_here().await, vec![ask.clone()]);
 
-    let by_child = d.asks.withdraw(&ask, "no longer needed".to_owned(), &Hand::Session(child.clone()));
+    let by_child = d.asks.withdraw(&ask, "no longer needed".to_owned(), &Hand::Session(child.clone())).await;
     assert!(refused(&by_child).is_none(), "{by_child:?}");
     assert!(d.open_here().await.is_empty());
 }
 
 #[tokio::test]
 async fn an_ask_of_a_session_with_a_live_child_stays_open_when_the_child_ends() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let parent = d.spawn("s-parent", None).await;
     let child = d.spawn("s-child", Some(&parent)).await;
-    let ask = d.raise("a-parent", &parent);
+    let ask = d.raise("a-parent", &parent).await;
 
     d.end(&child).await;
     let answer = d.answer(&ask, "Memory", Hand::Person).await;

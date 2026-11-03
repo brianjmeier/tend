@@ -566,6 +566,12 @@ impl Phases for Booting {
                 lock(&self.tasks).push(tokio::spawn(composed.diagnostics.clone().watch()));
                 let monitors = composed.monitors.revive().await;
                 tracing::info!(monitors, "released");
+                for ask in composed.asks.here() {
+                    if let tend_sdk::Asker::Tendy(tendy) = &ask.from {
+                        composed.tendies.waits_on(tendy, ask.id.clone(), ask.raised_at);
+                    }
+                }
+                composed.asks.resume().await;
             }
         }
         .boxed()
@@ -692,7 +698,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), writer.clone(), w.clone()));
     let comments = Arc::new(Comments::new(writer.clone(), boards.clone(), mail.clone(), w.ids.clone()));
     let (tendies, answered) = mpsc::unbounded_channel();
-    let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
+    let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, writer.clone(), w.clone()));
     let tools = Arc::new(LateTools::default());
     let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), writer.clone(), automations.subscribe(), w.clone()));
     let code_tendies = Arc::new(OnceLock::new());
@@ -1487,12 +1493,12 @@ impl ComposedVerbs {
     }
 
     /// Raises `ask` as the caller's own under an id minted here, whatever id and asker it names.
-    fn ask(&self, caller: &Caller, mut ask: tend_sdk::Ask) -> Answer {
+    async fn ask(&self, caller: &Caller, mut ask: tend_sdk::Ask) -> Answer {
         ask.id = match tend_sdk::AskId::parse(format!("ask-{}", self.w.ids.mint())) {
             Ok(id) => id,
             Err(error) => return Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("no ask id could be minted: {error}") }),
         };
-        match self.asks.raise(&caller.who, ask) {
+        match self.asks.raise(&caller.who, ask).await {
             Ok(id) => {
                 if let (Hand::Tendy(tendy), Some(tendies)) = (&caller.who, self.tendies()) {
                     tendies.asked(tendy, id.clone());
@@ -1614,10 +1620,10 @@ impl Verbs for ComposedVerbs {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
         match verb {
             Verb::Mail { to, body } => self.mail(caller, to, body).boxed(),
-            Verb::Ask(ask) => futures::future::ready(self.ask(caller, ask)).boxed(),
-            Verb::Withdraw { ask, why } => futures::future::ready(self.settled(caller, &ask, self.asks.withdraw(&ask, why, &caller.who))).boxed(),
+            Verb::Ask(ask) => self.ask(caller, ask).boxed(),
+            Verb::Withdraw { ask, why } => async move { self.settled(caller, &ask, self.asks.withdraw(&ask, why, &caller.who).await) }.boxed(),
             Verb::Close { ask, why, answered_elsewhere } => {
-                futures::future::ready(self.settled(caller, &ask, self.asks.close(&ask, why, answered_elsewhere, &caller.who))).boxed()
+                async move { self.settled(caller, &ask, self.asks.close(&ask, why, answered_elsewhere, &caller.who).await) }.boxed()
             }
             Verb::Monitor(m) => self.monitor(caller, m).boxed(),
             Verb::Unmonitor { monitor } => async move { self.unmonitor(caller, &monitor).await }.boxed(),
@@ -1950,7 +1956,7 @@ mod tests {
             let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(), machines.clone());
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), state.clone(), w.clone()));
-            let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
+            let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, state.clone(), w.clone()));
             let monitors =
                 Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), state.clone(), watch::channel(true).1, w.clone()));
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();

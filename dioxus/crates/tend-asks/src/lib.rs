@@ -8,18 +8,20 @@
 //! ask closes only through it or the person. An answered, withdrawn or closed ask stays so. An ask whose asker has ended is open no
 //! more, and an answer to it is refused naming that asker (KI-26). `answer_by` only informs. Open
 //! asks come from this machine and from every linked machine, each machine's fault beside the
-//! others' asks.
+//! others' asks. Every ask is a part of the state document, its one copy, changed before anything
+//! answers: a restart or a handover keeps it, and `resume` sends what was waiting out its Undo.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::join_all;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tend_link::{Links, Request};
 use tend_sdk::wire::{AnsweredBy, AskOption, MachineFault, MachineReason, Wait, Whole, closest};
 use tend_sdk::world::{Instant, MachineId};
 use tend_sdk::{Answer, Answered, Ask, AskId, Asker, Done, Hand, Refusal, RefusalKind, SessionId, SessionLookup, TendyId, World};
+use tend_state::{Change, Doc, Key, Writer};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tokio::sync::mpsc;
 
@@ -36,6 +38,13 @@ pub const LABEL_CAP: usize = 80;
 /// The most characters an option's consequence shows; the rest is kept in its `whole`.
 pub const CONSEQUENCE_CAP: usize = 240;
 
+/// Where the state document keeps the asks, one part each.
+const FOLDER: &str = "asks";
+
+/// How long a settled ask stays once a daemon starts, to say what became of it.
+// shortcut: a settled ask stays until a daemon starts this long after it was raised; drop it with its asker once D11's end tells D27.
+const SETTLED_KEPT: Duration = Duration::from_hours(30 * 24);
+
 /// An answer: one value per question, in order, chosen or in the answerer's own words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnswerBody {
@@ -50,6 +59,8 @@ pub enum OpenAsk {
     Unreachable(MachineFault),
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 enum State {
     Open,
     /// Answered by `by`, the one hand that can take it back; `sent` once it went to its asker,
@@ -69,6 +80,8 @@ enum State {
     },
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Kept {
     ask: Ask,
     state: State,
@@ -81,10 +94,8 @@ struct Inner {
     conversations: Conversations,
     links: Links,
     tendies: mpsc::UnboundedSender<(TendyId, Answered)>,
+    writer: Arc<Writer>,
     w: World,
-    /// shortcut: asks live in memory, so a daemon restart drops the open ones; keep them in the
-    /// asker's conversation folder when a restart must keep them.
-    asks: Mutex<BTreeMap<AskId, Kept>>,
 }
 
 /// Every ask raised on this machine.
@@ -92,8 +103,29 @@ pub struct Asks {
     inner: Arc<Inner>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+fn key_of(id: &AskId) -> Result<Key, Answer> {
+    Key::parse(&format!("{FOLDER}/{id}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
+}
+
+/// The ask `id` as `doc` keeps it.
+fn kept_of(doc: &Doc, id: &AskId) -> Option<Kept> {
+    doc.get::<Kept>(&key_of(id).ok()?).ok().flatten().map(|kept| (*kept).clone())
+}
+
+/// Every ask `doc` keeps, in id order.
+fn every(doc: &Doc) -> impl Iterator<Item = Kept> + '_ {
+    doc.keys(FOLDER).filter_map(|key| match doc.get::<Kept>(key) {
+        Ok(kept) => kept.map(|kept| (*kept).clone()),
+        Err(error) => {
+            tracing::warn!(%key, %error, "a kept ask does not read");
+            None
+        }
+    })
+}
+
+fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Answer> {
+    let key = key_of(&kept.ask.id)?;
+    doc.put(key, kept).map_err(|error| refused(RefusalKind::Unreachable, format!("the ask could not be written: {error}")))
 }
 
 fn refused(kind: RefusalKind, why: String) -> Answer {
@@ -123,15 +155,54 @@ fn capped(mut ask: Ask) -> Ask {
 impl Asks {
     /// `conversations` is this machine's, which a session's answer goes into; `tendies` takes each
     /// code Tendy's answer to its rules (R2 hands it on as `Event::Answered`); `links` reach the
-    /// machines whose open asks `open` reads.
+    /// machines whose open asks `open` reads; `writer` keeps every ask.
     pub fn new(
         sessions: Arc<dyn SessionLookup>,
         conversations: Conversations,
         links: Links,
         tendies: mpsc::UnboundedSender<(TendyId, Answered)>,
+        writer: Arc<Writer>,
         w: World,
     ) -> Asks {
-        Asks { inner: Arc::new(Inner { sessions, conversations, links, tendies, w, asks: Mutex::default() }) }
+        Asks { inner: Arc::new(Inner { sessions, conversations, links, tendies, writer, w }) }
+    }
+
+    fn doc(&self) -> Arc<Doc> {
+        self.inner.writer.watch().borrow().clone()
+    }
+
+    /// Picks up what the daemon before this one left, once the sessions are back: each answer
+    /// waiting out its Undo goes once the Undo is over, and a settled ask whose asker has ended, or
+    /// that was raised long ago, is let go.
+    pub async fn resume(&self) {
+        let inner = &self.inner;
+        let (doc, now, wall) = (self.doc(), inner.w.clock.now(), inner.w.clock.wall());
+        let mut stale = Vec::new();
+        for kept in every(&doc) {
+            match &kept.state {
+                State::Answered { answered, by, sent: false } => {
+                    let left = Duration::try_from(answered.undo_until.duration_since(wall)).unwrap_or_default();
+                    tokio::spawn(inner.clone().send(kept.ask.id.clone(), kept.round, by.clone(), now + left));
+                }
+                State::Open => {}
+                State::Answered { .. } | State::Withdrawn { .. } | State::Closed { .. } => {
+                    let aged = Duration::try_from(wall.duration_since(kept.ask.raised_at)).is_ok_and(|age| age > SETTLED_KEPT);
+                    if aged || !inner.is_live(&kept.ask.from) {
+                        stale.extend(key_of(&kept.ask.id));
+                    }
+                }
+            }
+        }
+        if stale.is_empty() {
+            return;
+        }
+        let let_go = inner.writer.commit(|doc| {
+            stale.iter().for_each(|key| doc.remove(key));
+            Change::Write
+        });
+        if let Err(fault) = let_go.await {
+            tracing::warn!(%fault, "settled asks stay in the state document");
+        }
     }
 
     /// Raises `a` as `by`'s own, whatever its `from` says, its options' long fields clipped. Refused
@@ -139,55 +210,67 @@ impl Asks {
     ///
     /// # Errors
     /// The refusal, with nothing raised.
-    pub fn raise(&self, by: &Hand, mut a: Ask) -> Result<AskId, Refusal> {
+    pub async fn raise(&self, by: &Hand, mut a: Ask) -> Result<AskId, Refusal> {
         let denied = |why: String| Refusal { kind: RefusalKind::Denied, why };
         a.from = Asker::of(by).ok_or_else(|| denied("only a session or a code Tendy asks the person".to_owned()))?;
-        let mut asks = lock(&self.inner.asks);
-        if asks.contains_key(&a.id) {
-            return Err(denied(format!("{} is already raised", a.id)));
-        }
         let id = a.id.clone();
-        asks.insert(id.clone(), Kept { ask: capped(a), state: State::Open, round: 0 });
-        Ok(id)
+        let raised = self
+            .inner
+            .change(|doc| {
+                if kept_of(doc, &a.id).is_some() {
+                    return Err(refused(RefusalKind::Denied, format!("{} is already raised", a.id)));
+                }
+                put(doc, &Kept { ask: capped(a), state: State::Open, round: 0 })
+            })
+            .await;
+        match raised {
+            Ok(()) => Ok(id),
+            Err(Answer::Refused(refusal)) => Err(refusal),
+            Err(_) => Err(denied(format!("{id} was not raised"))),
+        }
     }
 
     /// Answers the ask as `by`: the person, or a Tendy for them. It goes to its asker once `UNDO`
     /// has passed, unless it is taken back first.
     pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer {
         let inner = &self.inner;
-        let mut asks = lock(&inner.asks);
-        let kept = match settled(&mut asks, id) {
-            Ok(kept) => kept,
+        let given = inner
+            .change(|doc| {
+                let mut kept = settled(doc, id)?;
+                let answered = inner.stamped(id, &kept, a.values, &by, UNDO)?;
+                kept.round += 1;
+                let round = kept.round;
+                kept.state = State::Answered { answered: answered.clone(), by: by.clone(), sent: false };
+                put(doc, &kept)?;
+                Ok((answered, round))
+            })
+            .await;
+        let (answered, round) = match given {
+            Ok(given) => given,
             Err(answer) => return answer,
         };
-        let answered = match inner.stamped(id, kept, a.values, &by, UNDO) {
-            Ok(answered) => answered,
-            Err(answer) => return answer,
-        };
-        kept.round += 1;
-        kept.state = State::Answered { answered: answered.clone(), by: by.clone(), sent: false };
-        let send = inner.clone().send(id.clone(), kept.round, by, inner.w.clock.now() + UNDO);
-        drop(asks);
-        tokio::spawn(send);
+        tokio::spawn(inner.clone().send(id.clone(), round, by, inner.w.clock.now() + UNDO));
         Answer::Done(Done::new("answered", serde_json::to_value(&answered).unwrap_or(Value::Null)))
     }
 
     /// Withdraws the ask `by` raised and no longer needs, saying why. It settles as its asker's and
     /// tells no one.
-    pub fn withdraw(&self, id: &AskId, why: String, by: &Hand) -> Answer {
-        let mut asks = lock(&self.inner.asks);
-        let kept = match settled(&mut asks, id) {
-            Ok(kept) => kept,
-            Err(answer) => return answer,
-        };
-        if Asker::of(by).as_ref() != Some(&kept.ask.from) {
-            return refused(RefusalKind::Denied, format!("{id} is its asker's to withdraw"));
-        }
-        if why.trim().is_empty() {
-            return refused(RefusalKind::Invalid, format!("say why {id} is withdrawn"));
-        }
-        kept.state = State::Withdrawn { why };
-        Answer::Done(Done::new("withdrawn", id.as_str()))
+    pub async fn withdraw(&self, id: &AskId, why: String, by: &Hand) -> Answer {
+        let withdrawn = self
+            .inner
+            .change(|doc| {
+                let mut kept = settled(doc, id)?;
+                if Asker::of(by).as_ref() != Some(&kept.ask.from) {
+                    return Err(refused(RefusalKind::Denied, format!("{id} is its asker's to withdraw")));
+                }
+                if why.trim().is_empty() {
+                    return Err(refused(RefusalKind::Invalid, format!("say why {id} is withdrawn")));
+                }
+                kept.state = State::Withdrawn { why };
+                put(doc, &kept)
+            })
+            .await;
+        withdrawn.map_or_else(|answer| answer, |()| Answer::Done(Done::new("withdrawn", id.as_str())))
     }
 
     /// Closes the open ask `id` as `by`: its asker's own withdraws it as `withdraw` does; another
@@ -195,27 +278,33 @@ impl Asks {
     /// asker hears from the closer who closed it, why, and what it says the person answered elsewhere. A code Tendy's ask
     /// closes only through it or the person, and only a session closes another's: anything else is
     /// refused `Denied`.
-    pub fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer {
-        let mut asks = lock(&self.inner.asks);
-        let kept = match settled(&mut asks, id) {
-            Ok(kept) => kept,
+    pub async fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer {
+        let own = settled(&*self.doc(), id).is_ok_and(|kept| Asker::of(by).as_ref() == Some(&kept.ask.from));
+        if own {
+            return self.withdraw(id, why, by).await;
+        }
+        let inner = &self.inner;
+        let closed = inner
+            .change(|doc| {
+                let mut kept = settled(doc, id)?;
+                let (Hand::Session(closer), Asker::Session(asker)) = (by, kept.ask.from.clone()) else {
+                    return Err(refused(RefusalKind::Denied, format!("{id} closes only through its asker or the person")));
+                };
+                if why.trim().is_empty() {
+                    return Err(refused(RefusalKind::Invalid, format!("say why {id} is closed")));
+                }
+                let elsewhere = answered_elsewhere.map(|words| words.trim().to_owned()).filter(|words| !words.is_empty());
+                let words = inner.closed_words(&kept.ask, closer, &why, elsewhere.as_deref());
+                kept.state = State::Closed { by: closer.clone(), why };
+                put(doc, &kept)?;
+                Ok((asker, closer.clone(), words))
+            })
+            .await;
+        let (asker, closer, words) = match closed {
+            Ok(closed) => closed,
             Err(answer) => return answer,
         };
-        if Asker::of(by).as_ref() == Some(&kept.ask.from) {
-            drop(asks);
-            return self.withdraw(id, why, by);
-        }
-        let (Hand::Session(closer), Asker::Session(asker)) = (by, &kept.ask.from) else {
-            return refused(RefusalKind::Denied, format!("{id} closes only through its asker or the person"));
-        };
-        if why.trim().is_empty() {
-            return refused(RefusalKind::Invalid, format!("say why {id} is closed"));
-        }
-        let elsewhere = answered_elsewhere.map(|words| words.trim().to_owned()).filter(|words| !words.is_empty());
-        let words = self.inner.closed_words(&kept.ask, closer, &why, elsewhere.as_deref());
-        kept.state = State::Closed { by: closer.clone(), why };
-        let (inner, asker, closer) = (self.inner.clone(), asker.clone(), closer.clone());
-        drop(asks);
+        let inner = inner.clone();
         tokio::spawn(async move {
             let told = inner.conversations.deliver(&asker, Delivery { words, from: Hand::Session(closer), when: When::Queue }).await;
             if let Err(refusal) | Ok(Delivered::Refused(refusal)) = told {
@@ -227,31 +316,37 @@ impl Asks {
 
     /// Takes the answer back while Undo lasts, as `by`, the hand that gave it; the ask is open
     /// again. Any other hand is refused `Denied`.
-    pub fn undo(&self, id: &AskId, by: &Hand) -> Answer {
+    pub async fn undo(&self, id: &AskId, by: &Hand) -> Answer {
         let now = self.inner.w.clock.wall();
-        let mut asks = lock(&self.inner.asks);
-        match asks.get_mut(id) {
-            Some(kept) => match &kept.state {
-                State::Answered { by: answerer, .. } if answerer != by => {
-                    refused(RefusalKind::Denied, format!("the answer to {id} is its answerer's to take back"))
+        let undone = self
+            .inner
+            .change(|doc| {
+                let Some(mut kept) = kept_of(doc, id) else {
+                    let raised: Vec<Kept> = every(doc).collect();
+                    let closest = closest(id.as_str(), raised.iter().map(|kept| kept.ask.id.as_str()));
+                    return Err(refused(RefusalKind::Unknown { closest }, format!("no ask {id} was raised")));
+                };
+                match &kept.state {
+                    State::Answered { by: answerer, .. } if answerer != by => {
+                        Err(refused(RefusalKind::Denied, format!("the answer to {id} is its answerer's to take back")))
+                    }
+                    State::Answered { answered, sent: false, .. } if now < answered.undo_until => {
+                        kept.state = State::Open;
+                        put(doc, &kept)
+                    }
+                    State::Answered { .. } => Err(refused(RefusalKind::Gone, format!("the answer to {id} has gone to its asker; it stands"))),
+                    State::Open => Err(refused(RefusalKind::Gone, format!("{id} has no answer to take back"))),
+                    State::Withdrawn { why } => Err(refused(RefusalKind::Gone, format!("{id} was withdrawn by its asker: {why}"))),
+                    State::Closed { by, why } => Err(refused(RefusalKind::Gone, format!("{id} was closed by {by}: {why}"))),
                 }
-                State::Answered { answered, sent: false, .. } if now < answered.undo_until => {
-                    kept.state = State::Open;
-                    Answer::Done(Done::new("undone", id.as_str()))
-                }
-                State::Answered { .. } => refused(RefusalKind::Gone, format!("the answer to {id} has gone to its asker; it stands")),
-                State::Open => refused(RefusalKind::Gone, format!("{id} has no answer to take back")),
-                State::Withdrawn { why } => refused(RefusalKind::Gone, format!("{id} was withdrawn by its asker: {why}")),
-                State::Closed { by, why } => refused(RefusalKind::Gone, format!("{id} was closed by {by}: {why}")),
-            },
-            None => refused(RefusalKind::Unknown { closest: closest(id.as_str(), asks.keys().map(AskId::as_str)) }, format!("no ask {id} was raised")),
-        }
+            })
+            .await;
+        undone.map_or_else(|answer| answer, |()| Answer::Done(Done::new("undone", id.as_str())))
     }
 
     /// This machine's open asks whose askers are still here: what a far daemon serves for `OPEN`.
     pub fn here(&self) -> Vec<Ask> {
-        let asks = lock(&self.inner.asks);
-        asks.values().filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask.clone()).collect()
+        every(&*self.doc()).filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask).collect()
     }
 
     /// Tend's one line to session `s` after the person's words, naming each ask `s` raised that is
@@ -259,9 +354,7 @@ impl Asks {
     /// holds no open ask. The person's own words are never changed.
     pub fn open_asks_line(&self, s: &SessionId) -> Option<String> {
         let asker = Asker::Session(s.clone());
-        let asks = lock(&self.inner.asks);
-        let named: Vec<String> = asks
-            .values()
+        let named: Vec<String> = every(&*self.doc())
             .filter(|kept| matches!(kept.state, State::Open) && kept.ask.from == asker)
             .map(|kept| {
                 let first = kept.ask.questions.first().map(|q| q.question.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_default();
@@ -297,12 +390,12 @@ impl Asks {
 }
 
 /// The ask, while it is open; why it cannot be answered or withdrawn otherwise.
-fn settled<'a>(asks: &'a mut BTreeMap<AskId, Kept>, id: &AskId) -> Result<&'a mut Kept, Answer> {
-    if !asks.contains_key(id) {
-        let open = asks.iter().filter(|(_, kept)| matches!(kept.state, State::Open)).map(|(id, _)| id.as_str());
-        return Err(refused(RefusalKind::Unknown { closest: closest(id.as_str(), open) }, format!("no ask {id} is open")));
-    }
-    let kept = asks.get_mut(id).ok_or_else(|| refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no ask {id} is open")))?;
+fn settled(doc: &Doc, id: &AskId) -> Result<Kept, Answer> {
+    let Some(kept) = kept_of(doc, id) else {
+        let open: Vec<Kept> = every(doc).filter(|kept| matches!(kept.state, State::Open)).collect();
+        let closest = closest(id.as_str(), open.iter().map(|kept| kept.ask.id.as_str()));
+        return Err(refused(RefusalKind::Unknown { closest }, format!("no ask {id} is open")));
+    };
     match &kept.state {
         State::Open => Ok(kept),
         State::Answered { .. } => Err(refused(RefusalKind::Gone, format!("{id} is already answered"))),
@@ -312,6 +405,23 @@ fn settled<'a>(asks: &'a mut BTreeMap<AskId, Kept>, id: &AskId) -> Result<&'a mu
 }
 
 impl Inner {
+    /// Changes the asks in one commit; what `change` refuses, or a commit that does not land, is the
+    /// answer, with the asks as they were.
+    async fn change<T>(&self, change: impl FnOnce(&mut Doc) -> Result<T, Answer>) -> Result<T, Answer> {
+        let mut made = None;
+        let committed = self
+            .writer
+            .commit(|doc| {
+                let changed = change(doc);
+                let write = if changed.is_ok() { Change::Write } else { Change::Discard };
+                made = Some(changed);
+                write
+            })
+            .await;
+        committed.map_err(|fault| refused(RefusalKind::Unreachable, format!("this could not be kept: {fault}")))?;
+        made.unwrap_or_else(|| Err(refused(RefusalKind::Unreachable, "the commit never ran".to_owned())))
+    }
+
     fn is_live(&self, asker: &Asker) -> bool {
         match asker {
             Asker::Session(s) => self.sessions.get(s).is_some(),
@@ -341,13 +451,21 @@ impl Inner {
     /// Once Undo is over, sends the answer of `round` to its asker, unless it was taken back.
     async fn send(self: Arc<Inner>, id: AskId, round: u64, by: Hand, at: Instant) {
         self.w.timers.sleep_until(at).await;
-        let sent = {
-            let mut asks = lock(&self.asks);
-            let Some(kept) = asks.get_mut(&id).filter(|kept| kept.round == round) else { return };
-            let State::Answered { answered, sent, .. } = &mut kept.state else { return };
-            *sent = true;
-            (kept.ask.clone(), answered.clone())
-        };
+        // Marked sent before it goes: a daemon that let go of the document sends nothing, as the next
+        // one does, and one that dies between the two has told the asker nothing.
+        let sent = self
+            .change(|doc| {
+                let Some(mut kept) = kept_of(doc, &id).filter(|kept| kept.round == round) else { return Ok(None) };
+                let State::Answered { answered, sent, .. } = &mut kept.state else { return Ok(None) };
+                if std::mem::replace(sent, true) {
+                    return Ok(None);
+                }
+                let sent = (kept.ask.clone(), answered.clone());
+                put(doc, &kept)?;
+                Ok(Some(sent))
+            })
+            .await;
+        let Ok(Some(sent)) = sent else { return };
         let to = sent.0.from.clone();
         self.hand(&to, &[sent], &by).await;
     }

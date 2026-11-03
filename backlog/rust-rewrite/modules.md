@@ -1833,6 +1833,7 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 - Owner: K7 · reviewed by K3, K8, K10, K12, K13
 - Adapters and fakes: Fixture scarves; manual clock.
 - Ports: `D/stations/station-health-watch.ts:98`, `renderer/shell/station-history-menu.tsx:29` · rows rebuild-hosting (health), dec-history
+- Must keep: A code Tendy that raised an ask still open waits on it after a restart or a handover (R2 tells it from D27).
 - Must keep: A code Tendy runs in the garden the person starts it in, one per scarf in a garden, with that garden's store and hand; ending the garden ends it for good.
 - Must keep: A Tendy's outage shows in its listing and core hands it on to nobody: a scarf that wants it reads `tendies.list` or `overseer.machines` and hands it on by its own rules.
 - Must not migrate: Restart forever with backoff
@@ -1862,10 +1863,10 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 Asks: raise (each its asker's own, a session's or a code Tendy's, as `Ask.from` names it), answer by verb with the answered-by stamp, withdraw, close, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
 
 ```rust
-pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer; pub fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
+pub struct Asks; impl Asks { pub async fn raise(&self, by: &Hand, a: Ask) -> Result<AskId, Refusal>; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub async fn withdraw(&self, id: &AskId, why: String, by: &Hand) -> Answer; pub async fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer; pub async fn undo(&self, id: &AskId, by: &Hand) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; pub async fn resume(&self); }
 ```
 
-- `crates/tend-asks` · depends on D11, D5, D10
+- `crates/tend-asks` · depends on D1, D11, D5, D10
 - Owner: K6 · reviewed by K3, K7, K9, K11
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; `FakePipe` links; manual clock.
 - Ports: `C:473-602`, `D/sessions/session-asks.ts:42`, `sign-in-asks.ts:37`, `open-asks.ts`, `packages/protocol/src/open-asks-wire.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, dec-answer-by, dec-undo
@@ -1874,6 +1875,7 @@ pub struct Asks; impl Asks { pub fn raise(&self, a: Ask) -> AskId; pub async fn 
 - Must keep: An ask field with a display cap (an option's label, its consequence) is clipped at a character boundary by its constructor, the full text kept in the option's `whole` (C2); a capped field never refuses the ask (reports 100, 101).
 - Must keep: only the hand that answered takes its answer back: an answer keeps the hand that gave it, and `undo` refuses any other hand `Denied`, here or forwarded from another machine.
 - Must keep: An ask's asker is the caller, never what the ask says: `raise` takes the caller's hand and sets the asker from it, and the daemon mints the ask's id, so no session raises a question in another's name or takes over an id already held.
+- Must keep: Every ask is a part of the state document, changed before anything answers, so a restart or a handover keeps it open or settled as it was; an answer inside its Undo can still be taken back, and goes once when the Undo is over (R2's release calls `resume`, once the sessions are back).
 - Test: An ask whose option label and consequence run past their caps is raised, shows clipped text, and keeps the full text (reports 100, 101).
 - Must not migrate: KI-26: a press that silently does nothing when the asker is gone; asks left open after the condition that raised them cleared (UPK-194)
 

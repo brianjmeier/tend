@@ -6717,10 +6717,12 @@ name = "tend-asks"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "serde",
  "serde_json",
  "tend-link",
  "tend-programs",
  "tend-sdk",
+ "tend-state",
  "tend-turns",
  "tend-wire",
  "tokio",
