@@ -27,7 +27,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
   the keeper's reach are Brian's ruling.
 
 ## Steps
-- [ ] 1. Durable state (running: `03` Foundation).
+- [x] 1. Durable state (`03` Foundation): landed c17943d29.
 - [x] 2. Sprites land: Brian approved column 4 of the playback.
       Slot 6 indigo, Home blue with its own tokens, indigo scarf lifted to `#655bda`, dark mark `#907ffb`.
 - [ ] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
@@ -49,3 +49,4 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 
 ## For Brian
 (Questions go here; the run doesn't wait on them.)
+- Store writes made outside a run land after a 200 ms wait, so a burst is one write. One made in the last 200 ms before the daemon dies or hands over is lost; writes inside a run are not affected. Lean: keep it. Say if you want a final landing step at handover.
