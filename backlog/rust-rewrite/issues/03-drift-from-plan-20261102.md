@@ -75,3 +75,19 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Board images, who-is-looking, saved filters, report filing, reports reads.
 - [ ] Codex and OpenCode recordings; question and auth failure recorded per program.
 - [ ] Separate dev instances via `for_checkout`; `narrowed_to` used by adapters.
+
+### After the screen round: the model (README "Gardens all the way down")
+- [ ] Agents can start helpers: a tool a scarf can pick; the helper's garden sits inside the caller's.
+- [ ] A Tendy's garden: every session tends one; the session tree and garden tree become one.
+- [ ] Looking upwards: hand-offs, settings and scarf stores find the garden above (`caller().garden` sites).
+- [ ] Code gardens: each garden's rules in one code scarf; empty rules for a garden with none. `plan` and `lander` combine.
+- [ ] Gardens may show their gardens, by template; roster and shown gardens become one source.
+- [ ] `goal` optional on `Garden` (`tend-wire/src/next/garden.rs:14`).
+- [ ] Home's Tendy can read the plan and boards; its notes reach a garden (`overseer.note` writes only the caller's own).
+- [ ] Home has a colour no scarf or garden gets.
+- [ ] Knitting: propose a scarf, tool or layout; Brian locks it in. Garden-only scarves wait for this.
+
+Leans not yet ruled by Brian:
+- A garden's rules cover everything below it, and a lower garden can only add rules.
+- A new garden inherits its parent's scarf picks, as it does settings, at any depth.
+- A garden's "end met" appears only with an end condition; a worker's garden ends with the worker, and its helpers with it.

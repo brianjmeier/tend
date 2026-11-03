@@ -572,6 +572,8 @@ reference. The kit's tokens stay (D1).
   code wins for now. Pantry raises no ask of its own; its row turns amber. A stalled agent shows the word in its
   State region and Take over fills, with no banner. Terminal is paper and ink.
 - **Vocabulary:** a Tendy's scarf changes; nothing "moves". The word Move leaves the app.
+- **The model:** README "Gardens all the way down" overrides this plan's boards, D4, D5's Garden wording and
+  garden-only scarves until they are rewritten. The screens stay as the design draws them.
 - **Upkeep:** an ordinary garden, and its keeper reaches every machine. No keeper
   role in core.
 - **One-press ask answer, any agent closes a stale ask, merge rules:** follow TS.

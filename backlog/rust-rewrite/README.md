@@ -5,6 +5,54 @@ backlog. Views become agent-driven: stations and agents emit catalog data; the
 UI renders it from one fixed component catalog. Nothing here touches ai-sharing,
 `~/.config/tend` or the installed app.
 
+## The story (Brian, 2026-11-02)
+
+This is how Tend explains itself. It is a story, not a spec: being the original, or being
+bigger, grants nothing in code.
+
+Tendy loves gardens so much he keeps a garden of gardens, called Home. It is built like the
+others, with its own tools, rules and Tendies. What sets it apart is that it holds all the other
+gardens, and that he tends it himself, in a scarf nobody else wears.
+
+He is a bit full of himself, so he fills his gardens with clones of himself. They are smaller
+because they were only just planted. He gives each one a scarf, and the scarf is what lets it do
+its job: its tools and its rules. He can change a clone's scarf whenever the work changes. Some
+clones think and talk, and others only follow rules.
+
+Each clone tends a garden of its own, where it can plant smaller clones, and those can plant
+theirs. It is the same thing at every level.
+
+So there is a pecking order. Clones answer to whoever planted them. When a garden gets stuck, its
+rules try first, then the original at Home, then you. The decisions are yours.
+
+What you are looking at is literally his garden of gardens. Open one and you are looking at that
+garden.
+
+## Gardens all the way down (Brian, 2026-11-02; overrides the model below where they differ)
+
+- **A garden is what you look at.** There is no board: every view is a garden, laid out by its
+  template as a fitted grid of regions. A garden may show the gardens inside it, one level deep,
+  if its template says so. Home does; that is all that is special about its view.
+- **Every garden is tended by an agent or by code.** Home's Tendy tends Home. A worker tends its
+  own garden. A **code garden** is tended by a code Tendy: Billing's wears one scarf holding
+  Billing's rules, and Pantry tends its own. The rules do the work; they call an agent only where
+  they mean to, so Home's Tendy does not have to step in. A code Tendy is never a lead, because it
+  never calls a model. **There are still no leads.**
+- **A garden with no rules** has a code Tendy with empty rules, which shows the garden through its
+  template and does nothing else.
+- **A Tendy stands in the garden above the one it tends.** Hand-offs, settings and what a scarf
+  keeps are found by looking in that garden and upwards.
+- **Creating a garden is a tool on a scarf**, like any other power, and only within the caller's
+  own garden. Home's Tendy can only suggest one: at Home, Brian creates it.
+- **Every garden has a colour and a lifecycle.** A worker's colour comes from its scarf. A goal is
+  something a template may show, not something a garden must have.
+- **Settings are part of Home's garden.** A garden's own settings are only what it changes.
+- **Scarves are a fixed catalogue for now**, shipped with Tend; which ones a garden uses is Brian's
+  config. Knitting, where a Tendy with the right tool proposes a scarf, tool or layout and Brian
+  locks it in, comes later and is on the work list. Hot reload is a development tool only.
+- **Sprites:** one base and a recolour per colour. No rings. A code Tendy has no ring either.
+- **Code still says `Board`.** Those names go after the screen round.
+
 ## The model (decided by Brian 2026-10-28)
 
 This is the charter. It changes only by Brian's ruling.
@@ -39,7 +87,7 @@ done in another garden, it goes through the Home Tendy (Q7).
 **Tend hosts every Tendy** and owns the gate every tool call passes through.
 A code Tendy is Tend running its rules, not a separate program.
 
-**Code Tendies** use the same sprite as agents, with a grey scarf ring. Talking
+**Code Tendies** use the same sprite as agents. Talking
 to one opens its log and its buttons; there is no chat. Home's code Tendies
 always sit in Home's card on the board, one line of state each; they are not
 counted among agents, and one that needs Brian also comes up beside his asks. They
