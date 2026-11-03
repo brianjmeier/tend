@@ -278,7 +278,7 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
                             article { "data-subagent": state_word(state), "Subagent: {task} · {state_word(state)}" }
                         },
                         RowView::Mail { from, markdown, stamp, at: said } => rsx! {
-                            div { "data-mail": "", title: stamp,
+                            div { "data-mail": "", "data-tip": stamp,
                                 svg { "data-glyph": "", "aria-hidden": "true", view_box: "0 0 24 24", path { d: INBOX } }
                                 div {
                                     b { "data-said": "", "{who(&from, &data)}" }

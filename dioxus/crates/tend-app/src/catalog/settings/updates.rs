@@ -41,6 +41,7 @@ pub fn Updates(u: UpdatesView) -> Element {
             if let Some(press) = u.press {
                 button {
                     r#type: "button",
+                    "data-tip": if press == UpdatePress::SwitchNow { "Switch to the new build now, cutting off running conversations" },
                     disabled: presses.is_none() || busy,
                     aria_busy: busy,
                     onclick: move |_| {

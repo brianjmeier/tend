@@ -357,6 +357,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 r#type: "button",
                 "data-pane-handle": "",
                 aria_label: "Move this pane",
+                "data-no-tip": "",
                 draggable: true,
                 ondragstart: move |_| dragging.set(Some(Piece::Split { window, tab, at: drag_at.clone() })),
                 ondragend: move |_| dragging.set(None),

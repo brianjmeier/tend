@@ -191,9 +191,9 @@ fn Machine(machine: MachineView, line: String) -> Element {
                         value: "{typed}",
                         oninput: move |event| typed.set(event.value()),
                     }
-                    button { r#type: "submit", disabled: off, aria_busy: busy, "Keep this free" }
+                    button { r#type: "submit", "data-tip": "Keep this much memory free on this machine before starting an agent", disabled: off, aria_busy: busy, "Keep this free" }
                     if memory.floor == FloorSource::Set {
-                        button { r#type: "button", disabled: off, onclick: move |_| quarter(None), "Use a quarter" }
+                        button { r#type: "button", "data-tip": "Go back to keeping a quarter of its memory free", disabled: off, onclick: move |_| quarter(None), "Use a quarter" }
                     }
                 }
             }

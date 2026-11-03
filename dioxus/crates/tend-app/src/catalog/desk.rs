@@ -352,7 +352,7 @@ fn Editor(
                 span { "data-grow": "" }
                 if drafted {
                     button { r#type: "button", "data-btn": "ghost", disabled: busy, onclick: move |_| on_discard(()), Glyph { d: CROSS } "Discard" }
-                    button { r#type: "button", "data-btn": "sm", "data-save": "", disabled: busy, onclick: move |_| save(), Glyph { d: TICK } "Save" }
+                    button { r#type: "button", "data-btn": "sm", "data-save": "", "data-tip-keys": "⌘S", disabled: busy, onclick: move |_| save(), Glyph { d: TICK } "Save" }
                 }
             }
             textarea {

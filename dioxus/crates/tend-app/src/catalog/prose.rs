@@ -52,7 +52,6 @@ fn draw<'a>(node: &'a AstNode<'a>) -> Element {
                         r#type: "button",
                         "data-copy": "",
                         aria_label: "Copy the code",
-                        title: "Copy the code",
                         onclick: move |_| {
                             // The code reaches the script as a JSON string literal, never as script of its own.
                             document::eval(&format!("navigator.clipboard.writeText({});", serde_json::Value::from(literal.as_str())));

@@ -271,12 +271,13 @@ pub fn Comments(region: RegionId, anchors: Vec<Anchor>) -> Element {
                 button {
                     r#type: "button",
                     "data-commenting": "",
+                    "data-tip": "Click part of the page to comment on it",
                     aria_pressed: active(),
                     onclick: move |_| active.toggle(),
                     "✎ Comment"
                 }
                 if outbox.is_some() && waiting > 0 {
-                    button { r#type: "button", "data-send": "", onclick: send, "➤ Send {waiting}" }
+                    button { r#type: "button", "data-send": "", "data-tip": "Send your comments to the agent", onclick: send, "➤ Send {waiting}" }
                 }
             }
             for why in refused {

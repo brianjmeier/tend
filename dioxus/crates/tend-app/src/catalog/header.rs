@@ -169,18 +169,26 @@ pub struct MenuRow {
     pub glyph: Option<&'static str>,
     pub chosen: bool,
     pub does: Does,
+    /// What it does, where its words alone don't say.
+    pub tip: Option<&'static str>,
 }
 
 /// `hosting`'s menu: what of its life is not on the row, Rename, the scarves it can choose between,
 /// its pin where it has ladders, and End.
 pub fn menu_rows(hosting: &Hosting, state: &WorkState) -> Vec<MenuRow> {
-    let row = |group, words: &str, glyph, chosen, does| MenuRow { group, words: words.to_owned(), glyph, chosen, does };
-    let life: &[(Verb, &str, &str)] = match hosting.life {
-        Life::Running => &[(Verb::Rest, "Rest", PAUSE), (Verb::Restart, "Restart now", RESTART)],
+    let row = |group, words: &str, glyph, chosen, does| MenuRow { group, words: words.to_owned(), glyph, chosen, does, tip: None };
+    let life: &[(Verb, &str, &str, &str)] = match hosting.life {
+        Life::Running => &[
+            (Verb::Rest, "Rest", PAUSE, "Stop its program and keep the conversation, to revive later"),
+            (Verb::Restart, "Restart now", RESTART, "Stop its program and start it again now"),
+        ],
         Life::Resting if revive_on_row(hosting.life, state) => &[],
-        Life::Resting => &[(Verb::Revive, "Revive", RESTART)],
+        Life::Resting => &[(Verb::Revive, "Revive", RESTART, REVIVES)],
     };
-    let mut rows: Vec<MenuRow> = life.iter().map(|(verb, words, glyph)| row(Group::Verbs, words, Some(*glyph), false, Does::Press(verb.clone()))).collect();
+    let mut rows: Vec<MenuRow> = life
+        .iter()
+        .map(|(verb, words, glyph, tip)| MenuRow { tip: Some(*tip), ..row(Group::Verbs, words, Some(*glyph), false, Does::Press(verb.clone())) })
+        .collect();
     rows.push(row(Group::Verbs, "Rename", Some(PEN), false, Does::Rename));
     if hosting.wearable.len() > 1 {
         rows.extend(hosting.wearable.iter().map(|wearable| {
@@ -195,7 +203,7 @@ pub fn menu_rows(hosting: &Hosting, state: &WorkState) -> Vec<MenuRow> {
             row(Group::Pin, ladder, None, chosen, Does::Press(Verb::Pin(ladder.clone())))
         }));
     }
-    rows.push(row(Group::End, "End", Some(TRASH), false, Does::Press(Verb::End)));
+    rows.push(MenuRow { tip: Some("End this agent for good"), ..row(Group::End, "End", Some(TRASH), false, Does::Press(Verb::End)) });
     rows
 }
 
@@ -204,6 +212,7 @@ pub async fn press(verbs: &dyn SessionVerbs, session: &SessionId, verb: &Verb) -
     verbs.press(session, verb).await.err()
 }
 
+const REVIVES: &str = "Start its program again, where the conversation left off";
 const PEN: &str = "M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z";
 const TRASH: &str = "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2";
 const CHECK: &str = "M20 6 9 17l-5-5";
@@ -271,7 +280,7 @@ pub fn Header(h: HeaderView) -> Element {
             }
             div { "data-agent-presses": "",
                 if revive {
-                    button { r#type: "button", "data-btn": "quiet", disabled: off, onclick: move |_| run(Verb::Revive),
+                    button { r#type: "button", "data-btn": "quiet", "data-tip": REVIVES, disabled: off, onclick: move |_| run(Verb::Revive),
                         Glyph { d: RESTART }
                         "Revive"
                     }
@@ -333,6 +342,7 @@ fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback
                         value: at,
                         "data-menu-row": if row.group == Group::End { "bad" } else { "" },
                         "aria-checked": row.chosen,
+                        "data-tip": row.tip,
                         on_select: {
                             let acts = acts.clone();
                             move |at: usize| match acts.get(at).map(|row| row.does.clone()) {

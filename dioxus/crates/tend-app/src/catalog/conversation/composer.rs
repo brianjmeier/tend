@@ -813,7 +813,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                                key: "{at}-{words}",
                                r#type: "button",
                                "data-stashed": "",
-                               title: "{words}",
+                               "data-tip": "{words}",
                                onclick: {
                                    let mut keep_stash = keep_stash.clone();
                                    move |_| {
@@ -832,7 +832,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                textarea { "aria-label": "Message", "data-menu": if menu_open { "open" }, placeholder: if working { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
                div { "data-composer-foot": "",
                    if uploads.is_some() {
-                       label { "data-clip": "", aria_label: "Attach a file", title: "Attach a file",
+                       label { "data-clip": "", aria_label: "Attach a file",
                            input {
                                r#type: "file",
                                multiple: true,
@@ -850,10 +850,10 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                    }
                    span { "data-grow": "" }
                    if is_running {
-                       button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
-                       button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
+                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Send it now, without waiting for this turn to end", onclick: on_steer, "Steer now" }
+                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Stop this turn", "data-tip-keys": "Esc", onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
                    }
-                   button { r#type: "button", "data-btn": "sm", "data-send": "", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
+                   button { r#type: "button", "data-btn": "sm", "data-send": "", "data-tip-keys": "↵", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
                }
                if let Some(status) = composing.status(is_running) {
                    p { role: "status", {status} }
@@ -894,7 +894,7 @@ fn Chip(slot: super::attaching::Slot, on_retry: Callback<u64>, on_remove: Option
         Standing::Attaching | Standing::Attached(_) => String::new(),
     };
     rsx! {
-        span { "data-attach": "", "data-bad": failed, title: "{why}",
+        span { "data-attach": "", "data-bad": failed, "data-tip": "{why}",
             match slot.standing {
                 Standing::Attaching => rsx! { span { "data-attaching": "", Glyph { d: crate::catalog::standup::LEAF } } },
                 Standing::Attached(_) => rsx! { Glyph { d: CLIP } },

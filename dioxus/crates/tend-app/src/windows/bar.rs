@@ -75,6 +75,7 @@ pub fn BarFacts(id: WindowId) -> Element {
                     r#type: "button",
                     "data-st": "stall",
                     "data-count": "outage",
+                    "data-tip": "Open the Safety gate",
                     onclick: move |_| layout.write().open(id, Subject::CodeTendy(gate.clone()), Opening::Here),
                     "Safety gate stopped · all tools refused"
                 }
@@ -84,6 +85,7 @@ pub fn BarFacts(id: WindowId) -> Element {
                     r#type: "button",
                     "data-st": "you",
                     "data-count": "asks",
+                    "data-tip": "See your asks on Home",
                     onclick: move |_| {
                         layout.write().open(id, Subject::Home, Opening::Here);
                         document::eval(SCROLL_TO_ASKS);

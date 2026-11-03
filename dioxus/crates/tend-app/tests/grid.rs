@@ -53,11 +53,11 @@ fn a_rows_header_holds_its_title_then_what_is_drawn_beside_it_each_droppable_who
     let order: Vec<_> =
         head.children.iter().map(|child| child.attrs.iter().find(|(name, _)| name.starts_with("data-")).map(|(name, _)| name.as_str()).unwrap()).collect();
     assert_eq!(order, ["data-title", "data-beside", "data-row-press", "data-row-menu"]);
-    assert_eq!(head.with("data-title")[0].attr("title"), Some("Refund webhook"));
+    assert_eq!(head.with("data-title")[0].attr("data-tip"), Some("Refund webhook"));
     assert_eq!(head.with("data-beside-mark").iter().map(|el| el.words()).collect::<Vec<_>>(), ["In Progress", "payments", "Ana"]);
     assert_eq!(head.with("data-row-press")[0].words(), "Open");
     let menu = &head.with("data-row-menu")[0];
-    assert_eq!(menu.tagged("summary")[0].attr("aria-label"), Some("More"));
+    assert_eq!(menu.tagged("summary")[0].attr("aria-label"), Some("More for this row"));
     assert_eq!(menu.tagged("button")[0].words(), "Give back");
 }
 

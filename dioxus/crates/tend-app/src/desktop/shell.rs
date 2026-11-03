@@ -115,6 +115,10 @@ mod window {
 
     const SHEET_SCHEME: &str = "tend-sheet";
 
+    /// What shows a press's tip on hover and on keyboard focus.
+    const TIP_SCRIPT: &str = include_str!("../windows/tip.js");
+
+
     /// The tab strip's height, which the native traffic lights are centred in. The app has no page
     /// zoom, so a CSS pixel stays a point.
     const TAB_STRIP: f64 = 44.0;
@@ -199,10 +203,14 @@ mod window {
     /// copies the head for each request the page makes, each event included.
     pub fn sheeted(window: WindowBuilder) -> Config {
         let strip_rule = strip_rule();
-        let head = format!(r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script>"#);
-        Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| match atlas(request.uri().path()) {
-            Some(atlas) => served(atlas, "image/png"),
-            None => served(SHEET.as_bytes(), "text/css"),
+        let head = format!(
+            r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script><script>{TIP_SCRIPT}</script>"#
+        );
+        Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| {
+            match atlas(request.uri().path()) {
+                Some(atlas) => served(atlas, "image/png"),
+                None => served(SHEET.as_bytes(), "text/css"),
+            }
         })
     }
 

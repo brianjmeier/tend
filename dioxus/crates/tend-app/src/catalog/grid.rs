@@ -92,7 +92,7 @@ pub fn Grid(grid: GridView, #[props(default)] corner: String) -> Element {
             for (r, GridRow { header, beside, cells, press, menu }) in rows.into_iter().enumerate() {
                 div { key: "{r}", role: "row", "data-grid-row": "",
                     div { role: "rowheader", "data-row-head": "",
-                        span { "data-title": "", title: "{header}", "{header}" }
+                        span { "data-title": "", "data-tip": "{header}", "{header}" }
                         span { "data-beside": "",
                             for view in beside { span { "data-beside-mark": "", Show { view } } }
                         }
@@ -180,7 +180,7 @@ fn CellEntry(view: View) -> Element {
 fn RowMenu(menu: Vec<Press>) -> Element {
     rsx! {
         details { "data-row-menu": "",
-            summary { aria_label: "More", "⋯" }
+            summary { aria_label: "More for this row", "⋯" }
             div { role: "menu",
                 for (at, press) in menu.into_iter().enumerate() {
                     Show { key: "{at}", view: View::Press(press) }
