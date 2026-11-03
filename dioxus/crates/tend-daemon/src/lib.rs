@@ -344,8 +344,12 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         SettingId::from_static(LINKED),
         tend_runtime::automations::SETTING,
         standing::APPEARANCE,
+        tend_wire::next::NEW_SCARVES,
+        tend_wire::next::NEW_SAFETY,
+        tend_wire::next::NEW_TEMPLATE,
     ];
-    let declared = Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?.home_alone(&tend_reads);
+    let declared =
+        Declarations::of(&parts.toolsets, &parts.scarves).map_err(ComposeFault::Settings)?.home_alone(&tend_reads).garden_alone(&[tend_wire::next::SAFETY]);
     let opened = opened(&w, &install, own_sign_ins(&parts)).await?;
     let diagnostics = diagnostics(&w, &install, this_build()?).await?;
     let lanes = std::mem::replace(&mut parts.far, Box::new(|| Ok(Box::pin(futures::stream::empty()))));
@@ -401,6 +405,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         tendies: composed.tendies.clone(),
         gardens: composed.gardens.clone(),
         settings: composed.settings.clone(),
+        templates: composed.templates.clone(),
         verbs: composed.verbs.clone(),
         logs: composed.diagnostics.clone(),
         machine: composed.here.clone(),
@@ -761,7 +766,9 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let roster = records.watch();
     let checker = Arc::new(RuntimeChecker::default());
     let cuts = Arc::new(cuts::CutsCode { turns: sessions.turn_events(), saved: OnceLock::new() });
-    let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), cuts.clone(), w.clone()));
+    let setting = settings.clone();
+    let safety = Arc::new(move |garden: &GardenId| catalog::safety_of(&setting, garden));
+    let gate = Arc::new(Gate::new(checker.clone(), safety, roster.clone(), cuts.clone(), w.clone()));
     let admit = Admission::new(roster.clone(), book.clone());
     let joined = Arc::new(lookup::Joined::new(w.clone(), writer.clone(), records.clone(), links.clone()));
     let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), writer.clone(), w.clone()));
@@ -773,6 +780,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let code_tendies = Arc::new(OnceLock::new());
     let started_workflows = Arc::new(OnceLock::new());
     let verbs = Arc::new(ComposedVerbs {
+        judging: parts.judging.clone(),
         joined: joined.clone(),
         sessions: sessions.clone(),
         mail: mail.clone(),
@@ -1077,9 +1085,14 @@ fn server(app: &str, served: &Served) -> Server {
         |c, input| async move { reads::landed(&c.records, &c.models, &input.session) },
     );
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
+    served.handle::<next::TemplatesWrite, _, _>(&mut server, |c, input| async move { reads::done(c.templates.write(input.template, Hand::Person).await) });
+    served.handle::<next::GardensStart, _, _>(
+        &mut server,
+        |c, input| async move { catalog::start_garden(gardens_of(&c)?, &c.settings, &c.templates, input).await },
+    );
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move {
-        let here =
-            catalog::with_plans(&c.tools.runtime, gardens_of(&c)?.list()).into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
+        let here = catalog::listed(&c.tools.runtime, &c.settings, &c.templates, gardens_of(&c)?.list());
+        let here = here.into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
         let far = c.joined.far_gardens().into_iter().filter(|garden| gardens_of(&c).is_ok_and(|kept| kept.picks(&garden.id).is_err()));
         Ok(here.chain(far).collect())
     });
@@ -1102,7 +1115,7 @@ fn server(app: &str, served: &Served) -> Server {
             c.joined.read_gardens(&machine, &link).await;
             return Ok(ended);
         }
-        end_garden(gardens_of(&c)?, &c.tendies, &c.boards, &c.settings, &c.tools.runtime, input).await
+        end_garden(gardens_of(&c)?, &c.tendies, &c.boards, &c.settings, &c.templates, &c.tools.runtime, input).await
     });
     served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move {
         if let Some((machine, link)) = far_garden(&c, &input.garden)? {
@@ -1113,7 +1126,11 @@ fn server(app: &str, served: &Served) -> Server {
         reads::done(gardens_of(&c)?.keep_open(&input.garden).await)
     });
     served.handle::<next::GardensSuggestions, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.suggestions()) });
-    served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.accept(&input.garden).await) });
+    served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move {
+        let accepted = reads::done(gardens_of(&c)?.accept(&input.garden).await)?;
+        catalog::opens_on_the_default(&c.settings, &c.templates, &input.garden).await?;
+        Ok(accepted)
+    });
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(reads::named_tendies(c.tendies.list())) });
@@ -1222,6 +1239,7 @@ pub(crate) async fn end_garden(
     tendies: &Tendies,
     boards: &Boards,
     settings: &Settings,
+    templates: &Templates,
     runtime: &Runtime,
     input: next::GardenEnding,
 ) -> Result<Done, Refusal> {
@@ -1232,6 +1250,7 @@ pub(crate) async fn end_garden(
     }
     catalog::forget_plan(runtime, &input.garden).await?;
     settings.forget(&input.garden).await?;
+    templates.forget(&input.garden).await?;
     Ok(ended)
 }
 
@@ -1616,6 +1635,8 @@ impl McpTools for SessionTools {
 /// monitors added, listed and removed to D23, its draws to D21, and hand-offs to the holder D20
 /// resolves.
 struct ComposedVerbs {
+    /// The scarf whose rule answers the gate, which starts its reviewer in any garden.
+    judging: Option<ScarfId>,
     /// The linked machines' gardens, where a hand-off to one goes.
     joined: Arc<lookup::Joined>,
     sessions: Arc<Sessions>,
@@ -1835,8 +1856,12 @@ impl ComposedVerbs {
         }
     }
 
-    /// `Verb::Start`, of a scarf the caller's garden picks.
+    /// `Verb::Start`, of a scarf the caller's garden picks. The checker always stands, so what the
+    /// gate's own rules start needs no pick.
     async fn start(&self, caller: &Caller, scarf: ScarfId, brief: tend_sdk::Brief, once: Option<String>) -> Answer {
+        if self.judging.as_ref() == Some(&caller.scarf) {
+            return self.sessions.start(caller, scarf, brief, once).await;
+        }
         match self.gardens.as_ref().map_err(Clone::clone).and_then(|gardens| gardens.holds(&caller.garden, &scarf)) {
             Ok(()) => self.sessions.start(caller, scarf, brief, once).await,
             Err(refusal) => Answer::Refused(refusal),
@@ -2356,6 +2381,7 @@ mod tests {
             let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
             let comments = Arc::new(Comments::new(state.clone(), boards.clone(), mail.clone(), w.ids.clone()));
             let verbs = ComposedVerbs {
+                judging: None,
                 joined: Arc::new(lookup::Joined::new(w.clone(), state.clone(), records.clone(), watch::channel(BTreeMap::new()).1)),
                 sessions: sessions.clone(),
                 mail,

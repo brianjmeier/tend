@@ -7,10 +7,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use tend_state::{Change, Doc, Key, Writer};
-use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, Template, TemplateId, closest};
-
-/// The template every garden opens on until it names another.
-const GARDEN: TemplateId = TemplateId::from_static("garden");
+use tend_wire::next::{Answer, Done, GARDEN_TEMPLATE, GardenId, Hand, Refusal, RefusalKind, Template, TemplateId, closest};
 
 /// A written template and whose hand wrote it.
 #[derive(Serialize, Deserialize)]
@@ -151,9 +148,28 @@ impl Templates {
         }
     }
 
+    /// Forgets the template `garden` named, so a later garden of its name starts on the one it is given.
+    ///
+    /// # Errors
+    ///
+    /// `Unreachable` when the write fails; the choice stays.
+    pub async fn forget(&self, garden: &GardenId) -> Result<(), Refusal> {
+        let Some(key) = named_key(garden) else { return Ok(()) };
+        let forgot = self.writer.commit(|doc| {
+            doc.remove(&key);
+            Change::Write
+        });
+        forgot.await.map(|_| ()).map_err(|fault| Refusal { kind: RefusalKind::Unreachable, why: fault.to_string() })
+    }
+
+    /// The template `garden` named, if it named one.
+    pub fn named(&self, garden: &GardenId) -> Option<TemplateId> {
+        let doc = self.writer.watch().borrow().clone();
+        named_key(garden).and_then(|key| doc.get::<TemplateId>(&key).ok().flatten()).map(|named| (*named).clone())
+    }
+
     /// The template `garden` opens on: the one it named, else the shipped Garden template.
     pub fn of_garden(&self, garden: &GardenId) -> TemplateId {
-        let doc = self.writer.watch().borrow().clone();
-        named_key(garden).and_then(|key| doc.get::<TemplateId>(&key).ok().flatten()).map_or(GARDEN, |named| (*named).clone())
+        self.named(garden).unwrap_or(GARDEN_TEMPLATE)
     }
 }

@@ -13,8 +13,8 @@ use tend_view::fixture::templates;
 use tend_view::{At, Data, SessionId, Templates};
 use tend_wire::r#gen::types::{GatewayLine, GatewayLineKind, GatewayStatus, GatewayStatusCode};
 use tend_wire::next::{
-    ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, NewGarden, Press, PressGlyph, Prose,
-    RungUse, Setting, SettingId, Subject, View, WorkState,
+    ActionId, Chip, Control, Face, GardenId, GardenPlan, Grid, GridColumn, GridRow, HealthFoot, LinkState, MachineLink, Press, PressGlyph, Prose, RungUse,
+    Setting, SettingId, Subject, View, WorkState,
 };
 use tend_world::{Clock, ManualClock, MemFiles, Timers};
 
@@ -50,7 +50,7 @@ impl Turns for NoDaemon {
 }
 
 impl GardenVerbs for NoDaemon {
-    fn create<'a>(&'a self, _new: &'a NewGarden) -> Call<'a, ()> {
+    fn create<'a>(&'a self, _start: &'a tend_wire::next::GardenStart) -> Call<'a, ()> {
         refused()
     }
 

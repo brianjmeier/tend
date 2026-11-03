@@ -25,7 +25,7 @@ pub fn HomeScarves() -> Element {
     let rows: Vec<_> = data
         .home_code_tendies()
         .map(|tendy| {
-            let (resolved, tone) = stands(&tendy.state, tendy.scarf.as_str(), data.tendy_word(&tendy.id));
+            let (resolved, tone) = stands(&tendy.state, tendy.scarf.as_str(), data.tendy_says(tendy).as_ref());
             (tendy.id.clone(), tendy.name.clone(), resolved.word, crate::catalog::code_tendy::st_name(tone))
         })
         .collect();
@@ -159,7 +159,7 @@ pub fn Appearance(s: SettingView) -> Element {
     }
 }
 
-fn capitalized(word: &str) -> String {
+pub(crate) fn capitalized(word: &str) -> String {
     let mut chars = word.chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }

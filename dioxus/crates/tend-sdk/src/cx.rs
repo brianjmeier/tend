@@ -115,6 +115,14 @@ pub trait Host: Send + Sync {
     fn step<'a>(&'a self, cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()>;
     /// The setting as this caller sees it; `None` when nothing declares it.
     fn setting(&self, cx: &Cx, id: &SettingId) -> Option<SettingValue>;
+    /// The setting as `garden` sees it; `None` when nothing declares it, as for a host that keeps no gardens.
+    fn setting_in(&self, _garden: &GardenId, _id: &SettingId) -> Option<SettingValue> {
+        None
+    }
+    /// Whether `scarf` runs with no model, so no agent can wear it; never, for a host that holds no scarves.
+    fn code_only(&self, _scarf: &ScarfId) -> bool {
+        false
+    }
     /// Every session, as the roster has it now.
     fn roster(&self) -> Arc<Roster>;
     /// What `session` was told, as the daemon's `Words` port has it.
@@ -357,14 +365,24 @@ impl Cx {
     /// a setting it never declared, or as another type, has a bug its `testing::Garden` tests catch.
     pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> Result<T, Refusal> {
         let Some(value) = self.host.setting(self, id) else { panic!("nothing declares the setting {id}") };
-        let Some(chosen) = value.chosen else {
-            return Ok(serde_json::from_value(value.default).unwrap_or_else(|error| panic!("the setting {id} is declared as another type: {error}")));
+        decoded(id, value)
+    }
+
+    /// The setting `id` as `garden` reads it, for a rule that keeps a session of another garden.
+    ///
+    /// # Errors
+    ///
+    /// `Unknown` when nothing declares it; otherwise as [`Cx::setting`].
+    pub fn setting_in<T: DeserializeOwned>(&self, garden: &GardenId, id: &SettingId) -> Result<T, Refusal> {
+        let Some(value) = self.host.setting_in(garden, id) else {
+            return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("nothing declares the setting {id}") });
         };
-        let shown = !chosen.is_string();
-        serde_json::from_value(chosen).map_err(|error| {
-            let error = if shown { format!(" ({error})") } else { String::new() };
-            Refusal { kind: RefusalKind::Invalid, why: format!("the value chosen for {id} does not read as that setting{error}; choose it again in settings") }
-        })
+        decoded(id, value)
+    }
+
+    /// Whether `scarf` runs with no model, so a press that starts an agent in it could never run.
+    pub fn is_code_only(&self, scarf: &ScarfId) -> bool {
+        self.host.code_only(scarf)
     }
 
     pub fn store(&self) -> &dyn Store {
@@ -438,4 +456,16 @@ impl Cx {
         let Some(answer) = answer else { panic!("the host ended the step {name} without running it") };
         answer
     }
+}
+
+/// The setting `id` as `T`: the person's choice, else its declared default.
+fn decoded<T: DeserializeOwned>(id: &SettingId, value: SettingValue) -> Result<T, Refusal> {
+    let Some(chosen) = value.chosen else {
+        return Ok(serde_json::from_value(value.default).unwrap_or_else(|error| panic!("the setting {id} is declared as another type: {error}")));
+    };
+    let shown = !chosen.is_string();
+    serde_json::from_value(chosen).map_err(|error| {
+        let error = if shown { format!(" ({error})") } else { String::new() };
+        Refusal { kind: RefusalKind::Invalid, why: format!("the value chosen for {id} does not read as that setting{error}; choose it again in settings") }
+    })
 }

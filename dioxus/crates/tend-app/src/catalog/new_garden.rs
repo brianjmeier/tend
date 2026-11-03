@@ -7,11 +7,14 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 use serde_json::Value;
 use tend_view::{Data, ScarfId};
-use tend_wire::next::{Garden, GardenId, GardenSuggestion, NewGarden, SettingId};
+use tend_wire::next::{GARDEN_TEMPLATE, Garden, GardenId, GardenStart, GardenSuggestion, NewGarden, SettingId, SettingsSection};
 
 use super::conversation::composer::Call;
 use super::garden_card::{Action, Glyph, Tile};
 use super::press::{Pressing, run};
+use super::safety::SafetyBar;
+use super::settings::new_gardens::{ScarfPicks, Starts, TemplateRow};
+use super::settings::{SectionView, SettingsReads};
 
 /// What the person can say about a garden that is there or suggested.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,7 +28,7 @@ pub enum GardenVerb {
 
 /// The daemon's verbs on a garden, each on the person's credential.
 pub trait GardenVerbs {
-    fn create<'a>(&'a self, new: &'a NewGarden) -> Call<'a, ()>;
+    fn create<'a>(&'a self, start: &'a GardenStart) -> Call<'a, ()>;
     fn act<'a>(&'a self, verb: &'a GardenVerb) -> Call<'a, ()>;
     /// Chooses `value` at `path` inside setting `id`, for `garden` alone.
     fn set<'a>(&'a self, garden: &'a GardenId, id: &'a SettingId, path: &'a [String], value: &'a Value) -> Call<'a, ()>;
@@ -48,7 +51,7 @@ pub fn NewGardenCard() -> Element {
                 Suggested { key: "{suggestion.garden}", suggestion }
             }
             if opened() {
-                NewGardenDialog { on_close: move |()| opened.set(false) }
+                Opening { on_close: move |()| opened.set(false) }
             }
         }
     }
@@ -82,18 +85,40 @@ fn Suggested(suggestion: GardenSuggestion) -> Element {
     }
 }
 
-/// Its form: a name, what it is for, when it ends, and the scarves it picks. A refusal keeps what
-/// was typed.
+/// What the dialog opens on: the person's defaults, read as it opens. Read or not, it opens, and
+/// what was not read starts with nothing picked and reviewing.
 #[component]
-fn NewGardenDialog(on_close: EventHandler<()>) -> Element {
-    let data = use_context::<Signal<Data>>();
+fn Opening(on_close: EventHandler<()>) -> Element {
+    let reads = try_use_context::<Rc<dyn SettingsReads>>();
+    let read = use_resource(move || {
+        let reads = reads.clone();
+        async move {
+            match reads {
+                Some(reads) => reads.section(SettingsSection::NewGardens).await,
+                None => Err("no daemon".to_owned()),
+            }
+        }
+    });
+    let starts = match &*read.read() {
+        None => return rsx! {},
+        Some(Ok(SectionView::NewGardens(settings))) => Starts::of(settings),
+        Some(_) => Starts::default(),
+    };
+    rsx! { NewGardenDialog { starts, on_close } }
+}
+
+/// Its form: a name, what it is for, when it ends, and what the person's defaults start it from:
+/// the scarves it picks, Safety, and a template once there are two. A refusal keeps what was typed.
+#[component]
+fn NewGardenDialog(starts: Starts, on_close: EventHandler<()>) -> Element {
     let verbs = try_use_context::<Rc<dyn GardenVerbs>>();
     let mut name = use_signal(String::new);
     let mut goal = use_signal(String::new);
     let mut ends = use_signal(String::new);
-    let mut picks = use_signal(Vec::<ScarfId>::new);
+    let mut picks = use_signal(|| starts.scarves.clone());
+    let mut safety = use_signal(|| starts.safety);
+    let mut template = use_signal(|| starts.template.clone());
     let mut pressing = use_signal(Pressing::default);
-    let scarves: Vec<_> = data.read().scarves.iter().filter(|scarf| scarf.base && !scarf.code_only && scarf.id.as_str() != "home").cloned().collect();
     let slot = name.read().trim().parse::<GardenId>().ok().map(|id| Garden::slot_of(&id));
     let busy = *pressing.read() == Pressing::Busy;
     let empty = name.read().trim().is_empty() || goal.read().trim().is_empty();
@@ -110,7 +135,8 @@ fn NewGardenDialog(on_close: EventHandler<()>) -> Element {
             roles: BTreeMap::new(),
         };
         spawn(async move {
-            run(verbs.create(&new), &mut |now| pressing.set(now)).await;
+            let start = GardenStart { new, safety: *safety.peek(), template: template.peek().clone().unwrap_or(GARDEN_TEMPLATE) };
+            run(verbs.create(&start), &mut |now| pressing.set(now)).await;
             if *pressing.peek() == Pressing::Ready {
                 on_close.call(());
             }
@@ -140,28 +166,13 @@ fn NewGardenDialog(on_close: EventHandler<()>) -> Element {
                 }
                 fieldset { "data-field": "",
                     legend { "Scarves" }
-                    div { "data-scarf-picks": "",
-                        for scarf in scarves {
-                            label { key: "{scarf.id}",
-                                input {
-                                    r#type: "checkbox",
-                                    checked: picks.read().contains(&scarf.id),
-                                    onchange: {
-                                        let id = scarf.id.clone();
-                                        move |_| {
-                                            let mut picked = picks.write();
-                                            match picked.iter().position(|pick| *pick == id) {
-                                                Some(at) => { picked.remove(at); }
-                                                None => picked.push(id.clone()),
-                                            }
-                                        }
-                                    },
-                                }
-                                "{scarf.name}"
-                            }
-                        }
-                    }
+                    ScarfPicks { picks: picks.read().clone(), off: false, on_change: move |now| picks.set(now) }
                 }
+                div { "data-setrow": "",
+                    span { "data-grow": "", "Safety" }
+                    SafetyBar { chosen: safety(), off: false, on_pick: move |picked| safety.set(picked) }
+                }
+                TemplateRow { chosen: template.read().clone(), off: false, on_pick: move |picked| template.set(Some(picked)) }
                 if let Some(slot) = slot {
                     div { "data-garden-colour": "",
                         "Colour"

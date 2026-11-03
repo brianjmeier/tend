@@ -44,6 +44,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::SettingsBand, _) => Some(Shown::Own(Own::Foot)),
         (Source::Refusals, _) => (tendy(subject, data)?.scarf.as_str() == GATE).then_some(Shown::Own(Own::Refusals)),
         (Source::Logs, _) => (tendy(subject, data)?.scarf.as_str() == UPKEEP).then_some(Shown::Own(Own::Logs)),
+        (Source::Safety, _) => (tendy(subject, data)?.scarf.as_str() == GATE).then_some(Shown::Own(Own::Safety)),
         (Source::State, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyState(tendy(subject, data)?.id.clone()))),
         (Source::Log, Subject::CodeTendy(_)) => Some(Shown::Own(Own::Log(tendy(subject, data)?.id.clone()))),
         (Source::Buttons, Subject::CodeTendy(_)) => Some(Shown::Own(Own::TendyButtons(tendy(subject, data)?.id.clone()))),
@@ -89,6 +90,7 @@ fn view(subject: &Subject, region: &Region, data: &Data) -> Option<View> {
         | Source::Health
         | Source::SettingsBand
         | Source::Refusals
+        | Source::Safety
         | Source::Logs => None,
     }
 }

@@ -160,7 +160,7 @@ fn a_face_wears_its_slots_edition_and_a_scarf_with_no_slot_is_grey() {
 
 #[test]
 fn homes_scarf_is_blue_whatever_its_slot_and_a_code_only_scarf_has_no_edition() {
-    let scarf = |id: &str, slot, code_only| ScarfInfo { id: id.parse().unwrap(), name: id.to_owned(), slot, code_only, base: true };
+    let scarf = |id: &str, slot, code_only| ScarfInfo { id: id.parse().unwrap(), name: id.to_owned(), slot, code_only, base: true, pickable: true };
 
     assert_eq!(Edition::of(&scarf("home", 2, false)), Edition::Blue);
     assert_eq!(Edition::of(&scarf("builder", 2, false)), Edition::Lavender);

@@ -63,7 +63,7 @@ pub fn CodeTendies(rows: Vec<TendyRow>) -> Element {
 pub fn ShowCodeTendies() -> Element {
     let data = use_context::<Signal<Data>>();
     let data = data.read();
-    let rows = data.code_tendies.iter().map(|tendy| TendyRow::of(tendy, data.tendy_word(&tendy.id))).collect();
+    let rows = data.code_tendies.iter().map(|tendy| TendyRow::of(tendy, data.tendy_says(tendy).as_ref())).collect();
     rsx! {
         div { "data-own": "codeTendies", CodeTendies { rows } }
     }

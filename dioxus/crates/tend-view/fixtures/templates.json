@@ -40,7 +40,8 @@
       { "id": "log", "source": "log", "area": { "columns": [1, 9], "rows": [2, 3] }, "stacked": 2 },
       { "id": "scarf", "source": "scarf", "area": { "columns": [9, 13], "rows": [2, 3] }, "stacked": 3 },
       { "id": "refusals", "source": "refusals", "area": { "columns": [1, 13], "rows": [3, 4] }, "stacked": 4 },
-      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 }
+      { "id": "safety", "source": "safety", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 },
+      { "id": "logs", "source": "logs", "area": { "columns": [1, 13], "rows": [5, 6] }, "stacked": 6 }
     ]
   },
   {
@@ -55,8 +56,9 @@
       { "id": "hours", "source": { "section": "hours" }, "area": { "columns": [1, 7], "rows": [5, 7] }, "stacked": 5 },
       { "id": "this-mac", "source": { "section": "thisMac" }, "area": { "columns": [7, 13], "rows": [6, 8] }, "stacked": 7 },
       { "id": "machines", "source": { "section": "machines" }, "area": { "columns": [1, 7], "rows": [7, 9] }, "stacked": 6 },
-      { "id": "base", "source": { "section": "baseScarves" }, "area": { "columns": [1, 13], "rows": [9, 10] }, "stacked": 8 },
-      { "id": "health", "source": "health", "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 }
+      { "id": "new-gardens", "source": { "section": "newGardens" }, "area": { "columns": [1, 13], "rows": [9, 10] }, "stacked": 8 },
+      { "id": "base", "source": { "section": "baseScarves" }, "area": { "columns": [1, 13], "rows": [10, 11] }, "stacked": 9 },
+      { "id": "health", "source": "health", "area": { "columns": [1, 13], "rows": [11, 12] }, "stacked": 10 }
     ]
   }
 ]

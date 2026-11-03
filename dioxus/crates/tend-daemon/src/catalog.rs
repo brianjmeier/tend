@@ -1,9 +1,15 @@
 //! Every `tools/*` toolset and `scarves/*` scarf the daemon is compiled with: the list R2 builds
 //! the registry, the tool table and the rule table from. A new tool or scarf is listed here.
 
+use serde_json::json;
+use tend_gardens::Gardens;
 use tend_runtime::Runtime;
-use tend_sdk::wire::{Garden, GardenId, GardenPlan};
-use tend_sdk::{Caller, Hand, Refusal, Scarf, ScarfId, Toolset, ToolsetId};
+use tend_sdk::wire::{
+    Control, GARDEN_TEMPLATE, Garden, GardenId, GardenPlan, GardenStart, NEW_SAFETY, NEW_SCARVES, NEW_TEMPLATE, SAFETY, SafetySetting, TemplateId,
+};
+use tend_sdk::{Answer, Caller, Done, Hand, Refusal, RefusalKind, Scarf, ScarfId, SettingDecl, SettingId, Toolset, ToolsetId};
+use tend_settings::{Scope, Settings};
+use tend_templates::Templates;
 
 pub fn toolsets() -> Vec<Toolset> {
     vec![
@@ -45,6 +51,61 @@ pub fn scarves() -> Vec<Scarf> {
     .collect()
 }
 
+/// What New garden lists: each scarf that does something when a garden picks it. Home's, the
+/// standing code Tendies', Upkeep's and the Safety reviewer's, which the gate starts by itself in any
+/// garden, are no garden's to pick.
+pub(crate) fn pickable(scarf: &ScarfId) -> bool {
+    ["builder", "lander", "plan", "reviewer", "scout", "spec-writer"].contains(&scarf.as_str())
+}
+
+/// A setting that picks reviewing or Yolo.
+fn safety_decl(id: SettingId) -> SettingDecl {
+    let options = vec!["reviewing".to_owned(), "yolo".to_owned()];
+    SettingDecl { id, label: "Safety".to_owned(), default: json!(SafetySetting::Reviewing), control: Control::Select { options } }
+}
+
+/// The Safety checker's setting, which each garden chooses for itself alone.
+pub(crate) fn gate_settings() -> Toolset {
+    Toolset { id: ToolsetId::from_static("gate"), tools: Vec::new(), settings: vec![safety_decl(SAFETY)], secrets: Vec::new() }
+}
+
+/// What a new garden starts from, chosen in Home: the person's defaults.
+pub(crate) fn new_garden_settings() -> Toolset {
+    let scarves = SettingDecl { id: NEW_SCARVES, label: "Scarves".to_owned(), default: json!(errands()), control: Control::Json };
+    let template = SettingDecl { id: NEW_TEMPLATE, label: "Template".to_owned(), default: json!(GARDEN_TEMPLATE), control: Control::Text };
+    Toolset { id: ToolsetId::from_static("gardens"), tools: Vec::new(), settings: vec![scarves, safety_decl(NEW_SAFETY), template], secrets: Vec::new() }
+}
+
+/// The person's New garden: a template that does not exist makes no garden; then the garden, and
+/// what they chose for it. Reviewing until the setting lands, so a write that fails leaves it judged.
+pub(crate) async fn start_garden(gardens: &Gardens, settings: &Settings, templates: &Templates, input: GardenStart) -> Result<Done, Refusal> {
+    let GardenStart { new, safety, template } = input;
+    if !templates.list().iter().any(|known| known.id == template) {
+        return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("no template is called {template}") });
+    }
+    let done = crate::reads::done(gardens.create(new).await)?;
+    let garden: GardenId = done
+        .fields()
+        .get("garden")
+        .and_then(|id| id.as_str()?.parse().ok())
+        .ok_or_else(|| Refusal { kind: RefusalKind::Unreachable, why: "the garden was made under no id".to_owned() })?;
+    if !safety.is_reviewing() {
+        crate::reads::done(settings.write(Scope::Garden(garden.clone()), &SAFETY, &[], json!(safety)).await)?;
+    }
+    crate::reads::done(templates.name(&garden, &template).await)?;
+    Ok(done)
+}
+
+/// A garden a Tendy suggested starts on the person's default template, its own scarves, and
+/// reviewing whatever their defaults say: only the person puts a garden on Yolo.
+pub(crate) async fn opens_on_the_default(settings: &Settings, templates: &Templates, garden: &GardenId) -> Result<(), Refusal> {
+    let Ok(template) = settings.read::<TemplateId>(garden, &NEW_TEMPLATE) else { return Ok(()) };
+    match templates.name(garden, &template).await {
+        Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. }) | Answer::Done(_) | Answer::Queued(_) => Ok(()),
+        Answer::Refused(refusal) => Err(refusal),
+    }
+}
+
 /// What the Errands garden picks: the scarves one-off work wears.
 pub fn errands() -> Vec<ScarfId> {
     ["builder", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static).to_vec()
@@ -61,9 +122,21 @@ pub(crate) fn plan_of(runtime: &Runtime, garden: &GardenId, picks: &[ScarfId]) -
     picks_it.then(|| plan::view(&runtime.reading(plan_reader(garden), &ToolsetId::from_static("plan"))).ok()).flatten()
 }
 
-/// `gardens`, each that picks the plan's rules with what is kept of its plan.
-pub(crate) fn with_plans(runtime: &Runtime, gardens: Vec<Garden>) -> Vec<Garden> {
-    gardens.into_iter().map(|garden| Garden { plan: plan_of(runtime, &garden.id, &garden.scarves), ..garden }).collect()
+/// `gardens` as their machine says them: each that picks the plan's rules with what is kept of its
+/// plan, each with its Safety setting and the template it opens on.
+pub(crate) fn listed(runtime: &Runtime, settings: &Settings, templates: &Templates, gardens: Vec<Garden>) -> Vec<Garden> {
+    let told = |garden: Garden| Garden {
+        plan: plan_of(runtime, &garden.id, &garden.scarves),
+        safety: safety_of(settings, &garden.id),
+        template: templates.named(&garden.id),
+        ..garden
+    };
+    gardens.into_iter().map(told).collect()
+}
+
+/// How the Safety checker stands in `garden`; a choice that does not read leaves it reviewing.
+pub(crate) fn safety_of(settings: &Settings, garden: &GardenId) -> SafetySetting {
+    settings.read(garden, &SAFETY).unwrap_or_default()
 }
 
 /// `garden`'s plan goes with it.
@@ -145,6 +218,18 @@ mod tests {
         for scarf in ["builder", "github", "home", "lander", "pantry", "plan", "reviewer", "safety-reviewer", "scout", "spec-writer", "tunnels", "upkeep"] {
             assert!(ScarfBook::scarf(&registry, &ScarfId::parse(scarf).unwrap()).is_some(), "the {scarf} scarf is not in the registry");
         }
+    }
+
+    #[test]
+    fn new_garden_lists_only_scarves_compiled_in_and_a_fresh_install_starts_from_those_it_lists() {
+        let compiled: Vec<ScarfId> = scarves().into_iter().map(|scarf| scarf.id).collect();
+        for pick in ["builder", "lander", "plan", "reviewer", "scout", "spec-writer"].map(ScarfId::from_static) {
+            assert!(pickable(&pick) && compiled.contains(&pick), "{pick}");
+        }
+        for never in ["home", "safety-reviewer", "safety-gate", "tracer", "pantry"].map(ScarfId::from_static) {
+            assert!(!pickable(&never), "{never} is no garden's to pick");
+        }
+        assert!(errands().iter().all(pickable), "a fresh install's defaults are all listed");
     }
 
     #[test]

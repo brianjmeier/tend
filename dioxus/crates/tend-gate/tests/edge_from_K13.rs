@@ -64,7 +64,7 @@ fn bench(checker: FakeChecker) -> Bench {
     let turns = Arc::new(FakeTurnEvents::default());
     let heard = turns.subscribe();
     let roster = FakeRoster::new(vec![entry("s1"), entry("s2")]);
-    let gate = Gate::new(checker.clone(), roster.watch(), turns.clone(), w.world.clone());
+    let gate = Gate::new(checker.clone(), Arc::new(|_| tend_sdk::wire::SafetySetting::Reviewing), roster.watch(), turns.clone(), w.world.clone());
     Bench { w, checker, turns, heard, gate }
 }
 

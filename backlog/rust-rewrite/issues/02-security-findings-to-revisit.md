@@ -73,3 +73,6 @@ Brian chose `approval_policy="on-request"` because 0.162.1 refuses `untrusted` a
 
 ## A paired phone's credential is a file, not in the Keychain (2026-11-03)
 `mobile/kept.rs` writes the device credential to `paired.json` in the app's own folder, owner-only. TS holds a non-extractable P-256 key, and D050's pairing signs with it, so a stolen credential there is worth nothing; here it is a bearer, and it rides the sealed line only. A backup that includes the app's documents carries it. Skipped: it needs a native seam to the Keychain and Keystore. Revoking the phone ends it, once Settings offers that.
+
+## Yolo through the state files (step 9e, 2026-11-03)
+`gate.safety` is written only through the person's credential: `settings.write` and `stations.configure` refuse an agent's. An agent on this machine could still edit the state document on disk (`<data>/state/parts/`); the starter denies edits of `safety/rules.json` but not of that folder, so such an edit goes to the reviewer as any other call left to judgment. Skipped: no sandbox for now, as ruled. A `denyAbsolute` line for `*/state/parts/*` in the starter's `tend.edit` and `bash` would close it for the rules' reach.

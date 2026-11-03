@@ -333,7 +333,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
     });
 
     let subject = own.read().open_board();
-    let board = fill(&subject, templates.for_subject(&subject), &data.read());
+    let board = fill(&subject, templates.opening(&subject, &data.read()), &data.read());
     let tendy = layout.read().window(window).and_then(|held| held.tabs.get(tab)).and_then(|held| held.floating_at(&at, &data.read()).cloned());
     let (focus_at, drag_at, drop_at, close_at) = (at.clone(), at.clone(), at.clone(), at.clone());
     rsx! {

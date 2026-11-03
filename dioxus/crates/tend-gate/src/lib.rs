@@ -8,7 +8,8 @@
 //! asking, passes are kept and a call joins a check still going on only within it; at the limit Tend
 //! stops the turn. The person may let one refused call run once. Every check is journalled, newest
 //! first, and the journal drops its oldest allow before any refusal, so Tend's routine calls never
-//! push a refused one off the person's list.
+//! push a refused one off the person's list. This is the one place Yolo takes effect: under
+//! it, which only the person chooses for one garden, a call asks no checker and runs.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::mem;
@@ -19,9 +20,11 @@ use futures::future::{BoxFuture, Either, Shared, select};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{TurnEvent, TurnEvents};
+use tend_sdk::wire::SafetySetting;
 use tend_sdk::world::{Instant, World};
 use tend_sdk::{
-    Answer, At, Caller, CheckId, Checker, Done, Gated, GatedCall, Hand, Judge, Judgment, Quoted, Refusal, RefusalKind, Roster, SessionId, SessionRef, Verdict,
+    Answer, At, Caller, CheckId, Checker, Done, GardenId, Gated, GatedCall, Hand, Judge, Judgment, Quoted, Refusal, RefusalKind, Roster, SessionId, SessionRef,
+    Verdict,
 };
 use tokio::sync::watch;
 
@@ -36,14 +39,20 @@ pub const STOP_AFTER: usize = 5;
 
 const REPEATED: &str = "This exact call was already refused since the person last spoke.";
 const ALLOWED_ONCE: &str = "The person let this refused call run once.";
+const YOLO: &str = "This garden is on Yolo: nothing is judged here.";
 
-/// What decided a check: the checker, the gate refusing a repeat, or the person's allow once.
+/// What decided a check: the checker, the gate refusing a repeat, the person's allow once, or the
+/// garden's Yolo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decided {
     Checker,
     Repeat,
     Once,
+    Yolo,
 }
+
+/// How a garden's Safety setting reads: the person's choice for that garden alone.
+pub type SafetyOf = Arc<dyn Fn(&GardenId) -> SafetySetting + Send + Sync>;
 
 /// One journalled check.
 #[derive(Debug, Clone, PartialEq)]
@@ -99,6 +108,7 @@ struct State {
 
 pub struct Gate {
     checker: Arc<dyn Checker>,
+    safety: SafetyOf,
     roster: watch::Receiver<Arc<Roster>>,
     turns: Arc<dyn TurnEvents>,
     heard: Mutex<BoxStream<'static, (SessionId, TurnEvent)>>,
@@ -235,13 +245,18 @@ impl Drop for Waiting<'_> {
 }
 
 impl Gate {
-    pub fn new(checker: Arc<dyn Checker>, roster: watch::Receiver<Arc<Roster>>, turns: Arc<dyn TurnEvents>, w: World) -> Gate {
-        Gate { checker, roster, heard: Mutex::new(turns.subscribe()), turns, w, state: Mutex::default() }
+    pub fn new(checker: Arc<dyn Checker>, safety: SafetyOf, roster: watch::Receiver<Arc<Roster>>, turns: Arc<dyn TurnEvents>, w: World) -> Gate {
+        Gate { checker, safety, roster, heard: Mutex::new(turns.subscribe()), turns, w, state: Mutex::default() }
     }
 
     /// The verdict on `c`, or, once it has waited 45 s with none, still deciding. When this call's
     /// refusal reaches the limit, Tend stops the session's turn before it answers.
     pub async fn judge(&self, c: GatedCall) -> Judgment {
+        if (self.safety)(&c.caller.garden) == SafetySetting::Yolo {
+            let verdict = Verdict::Allow { reason: YOLO.to_owned(), by: Hand::Tend, words: None };
+            lock(&self.state).record(&c, verdict.clone(), Decided::Yolo);
+            return verdict.into();
+        }
         let deadline = self.w.clock.now() + CHECK_WAIT;
         self.sweep();
         let late = mem::take(&mut lock(&self.state).stops);

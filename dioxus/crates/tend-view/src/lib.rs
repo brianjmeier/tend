@@ -12,11 +12,11 @@ pub use fill::{GATE, fill};
 pub use path::BoardPath;
 pub use state::{Attention, resolve, roll_up};
 pub use templates::{MissingTemplate, Templates};
-use tend_wire::next::HOME;
 pub use tend_wire::next::{
     Ask, Asker, At, CodeTendy, Garden, GardenId, GardenSuggestion, Hand, Mark, PageBody, PageId, Point, Rect, RegionId, Reply, ScarfId, ScarfInfo, SessionId,
     SettingsSection, Subject, Template, TendyId, Thread, ThreadId, Tone, View, Word, WorkState,
 };
+use tend_wire::next::{HOME, SafetySetting};
 
 /// A board ready to render: its template, and what each region filled shows. A region that shows
 /// nothing is empty and takes no space.
@@ -66,6 +66,8 @@ pub enum Own {
     Refusals,
     /// The log groups of this machine and those it links to.
     Logs,
+    /// Every garden's Safety setting.
+    Safety,
     /// Home's foot: one line of health and the way into Settings.
     Foot,
 }
@@ -177,7 +179,24 @@ impl Data {
 
     /// The scarves every garden can pick for its agents.
     pub fn base_scarves(&self) -> impl Iterator<Item = &ScarfInfo> {
-        self.scarves.iter().filter(|scarf| scarf.base && !scarf.code_only && scarf.id.as_str() != "home")
+        self.pickable_scarves().filter(|scarf| !scarf.code_only)
+    }
+
+    /// What New garden lists: agent scarves and the code scarves that do something once picked.
+    pub fn pickable_scarves(&self) -> impl Iterator<Item = &ScarfInfo> {
+        self.scarves.iter().filter(|scarf| scarf.pickable)
+    }
+
+    /// The word for the Safety gate while any garden is on Yolo: it always stands, so a garden on
+    /// Yolo reads here and nowhere else.
+    pub fn safety_word(&self) -> Option<Word> {
+        let mut yolo = self.gardens.iter().filter(|garden| garden.safety == SafetySetting::Yolo);
+        let first = yolo.next()?;
+        let words = match yolo.count() {
+            0 => format!("Yolo in {}", first.name),
+            rest => format!("Yolo in {} gardens", rest + 1),
+        };
+        Some(Word { words, tone: Tone::Calm })
     }
 
     /// Whether `subject` is still there to be shown.
@@ -215,6 +234,13 @@ impl Data {
             View::Stack(stack) => stack.items.iter().find_map(|item| if let View::Word(word) = item { Some(word) } else { None }),
             _ => None,
         })
+    }
+
+    /// What `tendy` says of how it stands: the Safety gate says Yolo where it would say its state,
+    /// any Tendy otherwise what it drew.
+    pub fn tendy_says(&self, tendy: &CodeTendy) -> Option<Word> {
+        let yolo = (tendy.scarf.as_str() == GATE).then(|| self.safety_word()).flatten();
+        yolo.or_else(|| self.tendy_word(&tendy.id).cloned())
     }
 
     /// What the Home Tendy drew as this morning's stand-up; none until it has.

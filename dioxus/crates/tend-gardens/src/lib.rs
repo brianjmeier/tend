@@ -13,7 +13,8 @@ use tend_sdk::{Brief, Caller, ScarfBook, SessionLookup, SessionRef};
 use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
 use tend_wire::next::{
-    Answer, At, Done, EndMet, Garden, GardenId, GardenNote, GardenSuggestion, Hand, NoteKind, Refusal, RefusalKind, RoleName, ScarfId, SessionId, closest,
+    Answer, At, Done, EndMet, Garden, GardenId, GardenNote, GardenSuggestion, Hand, NoteKind, Refusal, RefusalKind, RoleName, SafetySetting, ScarfId,
+    SessionId, closest,
 };
 pub use tend_wire::next::{ERRANDS, HOME, NewGarden};
 
@@ -157,6 +158,8 @@ fn made(id: GardenId, g: NewGarden) -> Kept {
             machine: String::new(),
             notes: Vec::new(),
             plan: None,
+            safety: SafetySetting::Reviewing,
+            template: None,
         },
         roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
     }
@@ -174,6 +177,8 @@ fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept
             machine: String::new(),
             notes: Vec::new(),
             plan: None,
+            safety: SafetySetting::Reviewing,
+            template: None,
         },
         roles: BTreeMap::new(),
     }

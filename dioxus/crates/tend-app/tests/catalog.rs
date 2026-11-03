@@ -202,6 +202,7 @@ fn own_mark(own: &Own) -> &'static str {
         Own::Health => "health",
         Own::Refusals => "refusals",
         Own::Logs => "logs",
+        Own::Safety => "safety",
         Own::Foot => "foot",
         Own::TendyState(_) => "tendyState",
         Own::TendyButtons(_) => "tendyButtons",
@@ -230,6 +231,7 @@ fn own_regions() -> Vec<Own> {
         Own::Section(SettingsSection::Models),
         Own::Refusals,
         Own::Logs,
+        Own::Safety,
     ]
 }
 

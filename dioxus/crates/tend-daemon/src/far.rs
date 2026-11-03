@@ -61,6 +61,8 @@ pub(crate) struct Forwarded {
     pub(crate) logs: tend_diagnostics::Diagnostics,
     /// This machine, as those groups name it.
     pub(crate) machine: tend_world::MachineId,
+    /// The templates this machine's gardens open on.
+    pub(crate) templates: Arc<tend_templates::Templates>,
     /// The runtime whose kept state a garden here shows, and forgets when it ends.
     pub(crate) runtime: tend_runtime::Runtime,
 }
@@ -72,7 +74,7 @@ impl Served for Forwarded {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
         let (logs, machine) = (self.logs.clone(), self.machine.clone());
         let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
-        let (gardens, settings, verbs) = (self.gardens.clone(), self.settings.clone(), self.verbs.clone());
+        let (gardens, settings, templates, verbs) = (self.gardens.clone(), self.settings.clone(), self.templates.clone(), self.verbs.clone());
         let runtime = self.runtime.clone();
         async move {
             match r.procedure.as_str() {
@@ -112,12 +114,16 @@ impl Served for Forwarded {
                     serde_json::to_value(verbs.act(&caller, Verb::HandOff { garden, to, work }).await)
                         .map_err(|error| format!("{HAND_OFF} answered what it cannot write: {error}"))
                 }
-                GardensList::NAME => run::<GardensList, _>(r.input, |_| async move { Ok(crate::catalog::with_plans(&runtime, gardens?.list())) }).await,
+                GardensList::NAME => {
+                    run::<GardensList, _>(r.input, |_| async move { Ok(crate::catalog::listed(&runtime, &settings, &templates, gardens?.list())) }).await
+                }
                 GardensCreate::NAME => run::<GardensCreate, _>(r.input, |new| async move { crate::reads::done(gardens?.create(new).await) }).await,
                 GardensKeepOpen::NAME => run::<GardensKeepOpen, _>(r.input, |of| async move { crate::reads::done(gardens?.keep_open(&of.garden).await) }).await,
                 GardensEnd::NAME => {
-                    run::<GardensEnd, _>(r.input, |ending| async move { crate::end_garden(&*gardens?, &tendies, &boards, &settings, &runtime, ending).await })
-                        .await
+                    run::<GardensEnd, _>(r.input, |ending| async move {
+                        crate::end_garden(&*gardens?, &tendies, &boards, &settings, &templates, &runtime, ending).await
+                    })
+                    .await
                 }
                 GardensSettings::NAME => {
                     run::<GardensSettings, _>(r.input, |of| async move {

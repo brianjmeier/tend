@@ -136,6 +136,7 @@ struct State {
     /// session.
     roles: BTreeMap<GardenId, BTreeMap<RoleName, (ScarfId, SessionId)>>,
     chosen: BTreeMap<SettingId, Value>,
+    chosen_in: BTreeMap<(GardenId, SettingId), Value>,
     stores: BTreeMap<String, Arc<MemStore>>,
     /// The checks a judge event asked about and no verdict has settled.
     waiting: BTreeSet<CheckId>,
@@ -244,6 +245,17 @@ impl Garden {
         let session: SessionId = self.grounds.mint("session");
         lock(&self.grounds.state).roles.entry(garden).or_default().insert(role, (scarf, session.clone()));
         session
+    }
+
+    /// The person's choice for a setting in `garden` alone.
+    ///
+    /// # Panics
+    ///
+    /// As [`Garden::choose`].
+    pub fn choose_in(&self, garden: GardenId, id: SettingId, value: Value) {
+        let Some((_, control)) = self.grounds.settings.get(&id) else { panic!("nothing declares the setting {id}") };
+        assert!(control.can_write(&value), "the setting {id} is edited with {control:?}, which cannot write {value}");
+        lock(&self.grounds.state).chosen_in.insert((garden, id), value);
     }
 
     /// The person's choice for a setting, as Home's settings write it: null clears it, so the
@@ -632,6 +644,17 @@ impl Host for Grounds {
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {
         let (default, _) = self.settings.get(id)?;
         Some(SettingValue { chosen: lock(&self.state).chosen.get(id).cloned(), default: default.clone() })
+    }
+
+    fn setting_in(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
+        let (default, _) = self.settings.get(id)?;
+        let state = lock(&self.state);
+        let chosen = state.chosen_in.get(&(garden.clone(), id.clone())).or_else(|| state.chosen.get(id)).cloned();
+        Some(SettingValue { chosen, default: default.clone() })
+    }
+
+    fn code_only(&self, scarf: &ScarfId) -> bool {
+        self.scarves.get(scarf).is_some_and(|worn| worn.code_only)
     }
 
     fn roster(&self) -> Arc<Roster> {

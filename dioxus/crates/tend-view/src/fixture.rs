@@ -28,7 +28,7 @@ fn at(text: &str) -> At {
 }
 
 fn scarf(id: &str, name: &str, slot: u8, code_only: bool) -> ScarfInfo {
-    ScarfInfo { id: parsed(id), name: name.to_owned(), slot, code_only, base: true }
+    ScarfInfo { id: parsed(id), name: name.to_owned(), slot, code_only, base: true, pickable: id != "home" && id != "safety-gate" }
 }
 
 fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) -> Agent {
@@ -88,6 +88,8 @@ impl Data {
                     machine: String::new(),
                     notes: Vec::new(),
                     plan: None,
+                    safety: tend_wire::next::SafetySetting::Reviewing,
+                    template: None,
                 },
                 Garden {
                     id: parsed("onboarding"),
@@ -103,6 +105,8 @@ impl Data {
                     machine: String::new(),
                     notes: Vec::new(),
                     plan: None,
+                    safety: tend_wire::next::SafetySetting::Reviewing,
+                    template: None,
                 },
                 Garden {
                     id: tend_wire::next::ERRANDS,
@@ -114,6 +118,8 @@ impl Data {
                     machine: String::new(),
                     notes: Vec::new(),
                     plan: None,
+                    safety: tend_wire::next::SafetySetting::Reviewing,
+                    template: None,
                 },
             ],
             suggestions: vec![GardenSuggestion {

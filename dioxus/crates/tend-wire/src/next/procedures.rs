@@ -395,6 +395,15 @@ procedure!(
     TemplatesList, "templates.list", NoInput, Vec<Template>
 );
 procedure!(
+    /// `templates.write`: the person keeps a template of their own; no session or Tendy reaches it (D14).
+    TemplatesWrite, "templates.write", TemplateWriting, Done
+);
+procedure!(
+    /// `gardens.start`: the person's New garden as the dialog fills it: a garden, its Safety setting and
+    /// the template it opens on. No session or Tendy reaches it, and a template that does not exist makes no garden (D20).
+    GardensStart, "gardens.start", GardenStart, Done
+);
+procedure!(
     /// `gardens.list`: every garden, Home first (D20).
     GardensList, "gardens.list", NoInput, Vec<Garden>
 );
@@ -601,6 +610,23 @@ pub struct ThreadOf {
 }
 
 /// A spawn on a machine, by the name C3's `MachineId` spells.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateWriting {
+    pub template: super::Template,
+}
+
+/// A garden the person starts, with what only they choose: never part of [`super::NewGarden`], which a
+/// Tendy's suggestion carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardenStart {
+    pub new: super::NewGarden,
+    pub safety: super::SafetySetting,
+    pub template: super::TemplateId,
+}
+
+/// The person's spawn in a garden on a machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpawnOn {

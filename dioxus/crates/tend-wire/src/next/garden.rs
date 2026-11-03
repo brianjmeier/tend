@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SkillName, TendyId, View};
+use super::{AskId, At, GardenId, Hand, RoleName, ScarfId, SettingId, SkillName, TemplateId, TendyId, View};
 
 /// The top garden: it holds every scarf the person may start there, and no other garden shares them.
 pub const HOME: GardenId = GardenId::from_static("home");
@@ -34,6 +34,41 @@ pub struct Garden {
     /// machine says so when it lists it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<GardenPlan>,
+    /// How the Safety checker stands here. Not kept in its record: its machine says so when it lists it.
+    #[serde(default, skip_serializing_if = "SafetySetting::is_reviewing")]
+    pub safety: SafetySetting,
+    /// The template its board opens on; none for the shipped Garden template. Not kept in its record:
+    /// its machine says so when it lists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<TemplateId>,
+}
+
+/// The template a garden opens on until the person names another.
+pub const GARDEN_TEMPLATE: TemplateId = TemplateId::from_static("garden");
+/// The setting that holds a garden's [`SafetySetting`].
+pub const SAFETY: SettingId = SettingId::from_static("gate.safety");
+/// The person's defaults for a new garden, chosen in Home: the scarves it picks, its Safety setting
+/// and the template it opens on.
+pub const NEW_SCARVES: SettingId = SettingId::from_static("gardens.newScarves");
+pub const NEW_SAFETY: SettingId = SettingId::from_static("gardens.newSafety");
+pub const NEW_TEMPLATE: SettingId = SettingId::from_static("gardens.newTemplate");
+
+/// How the Safety checker stands in one garden. It always stands: no garden picks it, so only this
+/// setting, chosen by the person for that garden alone, turns it to Yolo, where nothing is judged and
+/// the rules' deny does not apply.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SafetySetting {
+    #[default]
+    Reviewing,
+    Yolo,
+}
+
+impl SafetySetting {
+    #[must_use]
+    pub fn is_reviewing(&self) -> bool {
+        *self == SafetySetting::Reviewing
+    }
 }
 
 /// A garden's plan as its board and card show it, as its rules say it.
@@ -147,6 +182,8 @@ pub struct ScarfInfo {
     pub slot: u8,
     pub code_only: bool,
     pub base: bool,
+    /// Whether New garden lists it: a scarf that does something when a garden picks it.
+    pub pickable: bool,
 }
 
 /// A skill a scarf ships (C5's `Scarf.skills`) and a launch carries (C6's `LaunchPlan.skills`): its

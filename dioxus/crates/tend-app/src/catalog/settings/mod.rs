@@ -7,6 +7,7 @@ pub mod agents;
 pub mod home;
 pub mod machines;
 pub mod models;
+pub mod new_gardens;
 pub mod storage;
 pub mod updates;
 
@@ -30,6 +31,8 @@ pub enum SectionView {
     Appearance(Vec<SettingView>),
     /// When the person works, as its one setting.
     Hours(Vec<SettingView>),
+    /// What a new garden starts from.
+    NewGardens(Vec<SettingView>),
     Models(models::ModelsView),
     Accounts(AccountsListAnswer),
     /// Each machine's link, and the machines Home's `machines.linked` names with their hosts.
@@ -97,6 +100,7 @@ pub(crate) fn Read(section: Section) -> Element {
                 home::Hours { key: "{s.setting.id}", s }
             }
         },
+        Some(Ok(SectionView::NewGardens(settings))) => rsx! { new_gardens::NewGardens { settings } },
         Some(Ok(SectionView::Models(view))) => rsx! { models::Models { view } },
         Some(Ok(SectionView::Accounts(hosts))) => rsx! { accounts::Accounts { hosts } },
         Some(Ok(SectionView::Machines(m, linked))) => rsx! { machines::Machines { m, linked } },

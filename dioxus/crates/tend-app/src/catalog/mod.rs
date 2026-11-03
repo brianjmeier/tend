@@ -36,6 +36,7 @@ mod progress;
 mod prose;
 pub mod refusals;
 mod row;
+pub mod safety;
 pub mod setting;
 pub mod settings;
 mod stack;
@@ -106,6 +107,7 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::Health => rsx! { health::ShowHealth {} },
         Own::Refusals => rsx! { refusals::ShowRefusals {} },
         Own::Logs => rsx! { logs::ShowLogs {} },
+        Own::Safety => rsx! { safety::ShowSafety {} },
         Own::Foot => rsx! { home_foot::ShowFoot {} },
     }
 }

@@ -3,7 +3,9 @@
 
 use std::fmt;
 
-use crate::{Subject, Template};
+use tend_wire::next::TemplateId;
+
+use crate::{Data, Subject, Template};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Templates {
@@ -12,6 +14,8 @@ pub struct Templates {
     agent: Template,
     code_tendy: Template,
     settings: Template,
+    /// What the person wrote, each a board a garden may open on.
+    written: Vec<Template>,
 }
 
 /// A set of templates that lacks one a board needs.
@@ -34,7 +38,21 @@ impl Templates {
             let at = templates.iter().position(|template| template.id.as_str() == id).ok_or(MissingTemplate(id))?;
             Ok(templates.swap_remove(at))
         };
-        Ok(Templates { home: take("home")?, garden: take("garden")?, agent: take("agent")?, code_tendy: take("code-tendy")?, settings: take("settings")? })
+        let (home, garden, agent, code_tendy, settings) = (take("home")?, take("garden")?, take("agent")?, take("code-tendy")?, take("settings")?);
+        templates.sort_by(|one, other| one.id.as_str().cmp(other.id.as_str()));
+        Ok(Templates { home, garden, agent, code_tendy, settings, written: templates })
+    }
+
+    /// The template `subject`'s board opens on: a garden's own when it names one that exists.
+    pub fn opening(&self, subject: &Subject, data: &Data) -> &Template {
+        let Subject::Garden(id) = subject else { return self.for_subject(subject) };
+        let named = data.garden(id).and_then(|garden| garden.template.as_ref());
+        self.written.iter().find(|written| Some(&written.id) == named).unwrap_or(&self.garden)
+    }
+
+    /// The templates a garden can open on, the shipped Garden template first.
+    pub fn for_gardens(&self) -> impl Iterator<Item = &TemplateId> {
+        std::iter::once(&self.garden.id).chain(self.written.iter().map(|written| &written.id))
     }
 
     pub fn for_subject(&self, subject: &Subject) -> &Template {

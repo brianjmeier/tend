@@ -135,6 +135,7 @@ pub(crate) fn scarves(book: &Registry) -> Vec<ScarfInfo> {
         slot,
         code_only: scarf.code_only,
         base: true,
+        pickable: crate::catalog::pickable(&scarf.id),
     });
     info.collect()
 }

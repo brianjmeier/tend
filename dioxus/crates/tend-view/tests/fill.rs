@@ -246,3 +246,43 @@ fn a_code_tendys_word_is_the_first_it_drew_of_how_it_stands_and_only_its_own() {
     assert_eq!(data.tendy_word(&larder), Some(&word));
     assert_eq!(data.tendy_word(&tunnels), None);
 }
+
+#[test]
+fn the_gate_says_yolo_where_it_says_how_it_stands_and_only_its_board_lists_each_garden() {
+    let mut data = Data::fixture();
+    assert_eq!(data.safety_word(), None, "reviewing everywhere says nothing new");
+    data.gardens[1].safety = tend_wire::next::SafetySetting::Yolo;
+    let name = data.gardens[1].name.clone();
+    assert_eq!(data.safety_word().unwrap().words, format!("Yolo in {name}"));
+    data.gardens[2].safety = tend_wire::next::SafetySetting::Yolo;
+    assert_eq!(data.safety_word().unwrap().words, "Yolo in 2 gardens");
+
+    let gate = data.code_tendies.iter().find(|tendy| tendy.scarf.as_str() == tend_view::GATE).unwrap().id.clone();
+    let other = data.code_tendies.iter().find(|tendy| tendy.scarf.as_str() != tend_view::GATE).unwrap().id.clone();
+    let shipped = Templates::new(templates()).unwrap();
+    let regions = |tendy: &tend_view::TendyId| {
+        let subject = Subject::CodeTendy(tendy.clone());
+        fill(&subject, shipped.for_subject(&subject), &data).views.into_iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>()
+    };
+    assert!(regions(&gate).contains(&"safety".to_owned()));
+    assert!(!regions(&other).contains(&"safety".to_owned()));
+}
+
+#[test]
+fn a_garden_opens_on_the_template_it_names_when_that_exists_and_new_garden_offers_only_what_exists() {
+    let mut written = templates().into_iter().find(|template| template.id.as_str() == "garden").unwrap();
+    written.id = "mine".parse().unwrap();
+    let mut all = templates();
+    all.push(written);
+    let shipped = Templates::new(all).unwrap();
+    assert_eq!(shipped.for_gardens().map(|id| id.as_str()).collect::<Vec<_>>(), ["garden", "mine"]);
+    assert_eq!(Templates::new(templates()).unwrap().for_gardens().count(), 1, "one template is nothing to pick");
+
+    let mut data = Data::fixture();
+    let subject = Subject::Garden(data.gardens[1].id.clone());
+    assert_eq!(shipped.opening(&subject, &data).id.as_str(), "garden");
+    data.gardens[1].template = Some("mine".parse().unwrap());
+    assert_eq!(shipped.opening(&subject, &data).id.as_str(), "mine");
+    data.gardens[1].template = Some("gone".parse().unwrap());
+    assert_eq!(shipped.opening(&subject, &data).id.as_str(), "garden", "one that no longer exists opens on the shipped one");
+}

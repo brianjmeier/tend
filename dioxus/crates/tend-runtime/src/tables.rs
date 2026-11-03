@@ -55,6 +55,7 @@ impl ToolTable {
 
 pub struct RuleTable {
     picks: BTreeMap<ScarfId, Vec<ToolId>>,
+    code_only: BTreeSet<ScarfId>,
     waking: BTreeMap<(ScarfId, EventKind), Vec<Arc<dyn Rule>>>,
     judging: Option<ScarfId>,
     defaults: BTreeMap<SettingId, Value>,
@@ -83,8 +84,14 @@ impl RuleTable {
             let why = format!("R2 names {named} to answer judge events, but the scarves that wake on Judge are {woken}");
             return Err(Refusal { kind: RefusalKind::Invalid, why });
         }
+        let code_only = scarves.iter().filter(|scarf| scarf.code_only).map(|scarf| scarf.id.clone()).collect();
         let picks = scarves.into_iter().map(|scarf| (scarf.id, scarf.tools)).collect();
-        Ok(RuleTable { picks, waking, judging, defaults })
+        Ok(RuleTable { picks, code_only, waking, judging, defaults })
+    }
+
+    /// Whether `scarf` runs with no model.
+    pub(crate) fn code_only(&self, scarf: &ScarfId) -> bool {
+        self.code_only.contains(scarf)
     }
 
     /// Every scarf the table holds, in order.

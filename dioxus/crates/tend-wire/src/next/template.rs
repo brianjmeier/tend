@@ -62,6 +62,8 @@ pub enum Source {
     Refusals,
     /// This machine's log groups (D7).
     Logs,
+    /// Every garden's Safety setting, which the person sets (D28).
+    Safety,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,4 +92,6 @@ pub enum SettingsSection {
     BaseScarves,
     Phone,
     Hours,
+    /// What a new garden starts from: the person's defaults.
+    NewGardens,
 }

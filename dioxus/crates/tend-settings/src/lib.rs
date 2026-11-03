@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_sdk::wire::{ListedSetting, Setting, closest};
+use tend_sdk::wire::{HOME, ListedSetting, Setting, closest};
 use tend_sdk::{Answer, Control, Done, GardenId, Refusal, RefusalKind, Scarf, ScarfId, SettingId, SettingValue, Toolset, ToolsetId};
 use tend_state::{Change, Doc, Key, Writer};
 
@@ -38,12 +38,22 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// Who a choice reaches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// Home's, which a garden reads until it chooses its own.
+    Inherited,
+    /// Chosen in Home alone: a fence, a secret or the person's defaults.
+    HomeOnly,
+    /// Chosen by each garden for itself: no garden reads another's, not even Home's.
+    GardenAlone,
+}
+
 struct Declared {
     label: String,
     default: Value,
     control: Control,
-    /// Chosen in Home alone: a fence or a secret.
-    home_only: bool,
+    reach: Reach,
     /// The toolset that declared it, the one reader of its secret.
     toolset: Option<ToolsetId>,
 }
@@ -80,7 +90,9 @@ fn given(doc: &Doc, id: &SettingId) -> Option<Secret> {
 fn seen(doc: &Doc, at: &Scope, id: &SettingId, declared: &Declared) -> Option<Value> {
     match at {
         Scope::Home => chosen(doc, at, id),
-        Scope::Garden(_) => (!declared.home_only).then(|| chosen(doc, at, id)).flatten().or_else(|| chosen(doc, &Scope::Home, id)),
+        Scope::Garden(garden) if *garden == HOME => chosen(doc, &Scope::Home, id),
+        Scope::Garden(_) if declared.reach == Reach::GardenAlone => chosen(doc, at, id),
+        Scope::Garden(_) => (declared.reach != Reach::HomeOnly).then(|| chosen(doc, at, id)).flatten().or_else(|| chosen(doc, &Scope::Home, id)),
     }
 }
 
@@ -134,12 +146,18 @@ impl Declarations {
             .chain(scarves.iter().map(|scarf| (("scarf", scarf.id.as_str()), None, &scarf.settings, &scarf.secrets)));
         for (owner, toolset, settings, secrets) in owners {
             for decl in settings {
-                let kept =
-                    Declared { label: decl.label.clone(), default: decl.default.clone(), control: decl.control.clone(), home_only: false, toolset: None };
+                let kept = Declared {
+                    label: decl.label.clone(),
+                    default: decl.default.clone(),
+                    control: decl.control.clone(),
+                    reach: Reach::Inherited,
+                    toolset: None,
+                };
                 declare(&mut declared, &decl.id, kept, owner)?;
             }
             for decl in secrets {
-                let kept = Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, home_only: true, toolset: toolset.cloned() };
+                let kept =
+                    Declared { label: decl.label.clone(), default: Value::Null, control: Control::Secret, reach: Reach::HomeOnly, toolset: toolset.cloned() };
                 declare(&mut declared, &decl.id, kept, owner)?;
             }
         }
@@ -149,7 +167,7 @@ impl Declarations {
                     label: format!("{}'s fence", scarf.id),
                     default: Value::Null,
                     control: Control::Json,
-                    home_only: true,
+                    reach: Reach::HomeOnly,
                     toolset: None,
                 });
             }
@@ -161,7 +179,15 @@ impl Declarations {
     /// could change for itself.
     #[must_use]
     pub fn home_alone(mut self, ids: &[SettingId]) -> Declarations {
-        self.0.iter_mut().filter(|(id, _)| ids.contains(id)).for_each(|(_, declared)| declared.home_only = true);
+        self.0.iter_mut().filter(|(id, _)| ids.contains(id)).for_each(|(_, declared)| declared.reach = Reach::HomeOnly);
+        self
+    }
+
+    /// Each garden chooses these for itself alone: a garden reads its own choice or the default, and
+    /// never Home's.
+    #[must_use]
+    pub fn garden_alone(mut self, ids: &[SettingId]) -> Declarations {
+        self.0.iter_mut().filter(|(id, _)| ids.contains(id)).for_each(|(_, declared)| declared.reach = Reach::GardenAlone);
         self
     }
 }
@@ -230,7 +256,7 @@ impl Settings {
     pub fn own(&self, garden: &GardenId) -> Vec<ListedSetting> {
         let at = Scope::Garden(garden.clone());
         let doc = self.writer.watch().borrow().clone();
-        let may = self.list(&at).into_iter().filter(|setting| self.declared.get(&setting.id).is_some_and(|declared| !declared.home_only));
+        let may = self.list(&at).into_iter().filter(|setting| self.declared.get(&setting.id).is_some_and(|declared| declared.reach != Reach::HomeOnly));
         may.map(|setting| ListedSetting { chosen: chosen(&doc, &at, &setting.id).is_some(), setting }).collect()
     }
 
@@ -278,7 +304,7 @@ impl Settings {
         let Some(declared) = self.declared.get(id) else {
             return refused(RefusalKind::Unknown { closest: self.closest(id) }, format!("nothing declares the setting {id}"));
         };
-        if declared.home_only && at != Scope::Home {
+        if declared.reach == Reach::HomeOnly && at != Scope::Home {
             return refused(RefusalKind::Invalid, format!("{id} is chosen once, in Home's settings, for every garden"));
         }
         let Some(at_key) = key(&at, id) else {

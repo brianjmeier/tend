@@ -380,6 +380,14 @@ impl Host for RunHost {
         self.inner.setting(&cx.caller().garden, id)
     }
 
+    fn setting_in(&self, garden: &GardenId, id: &SettingId) -> Option<SettingValue> {
+        self.inner.setting(garden, id)
+    }
+
+    fn code_only(&self, scarf: &ScarfId) -> bool {
+        self.inner.rules.code_only(scarf)
+    }
+
     fn roster(&self) -> Arc<Roster> {
         self.inner.ports.sessions.watch().borrow().clone()
     }

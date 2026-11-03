@@ -27,10 +27,10 @@ use tend_wire::r#gen::{accounts, devices, gateway, logs, memory, sessions};
 use tend_wire::next::{self as next, ActionId, HomeTendyOf, TendiesDrawn, TendiesPress, TendiesStart, TendyPress, TendyStart, Wait};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
-    CommentsThreads, Control, FileWrite, FilesWrite, GardenEnding, GardenOf, GardensAccept, GardensCreate, GardensDismiss, GardensEnd, GardensKeepOpen,
-    GardensList, GardensSuggestions, Letter, LinkState, MachinesLinks, NewComment, NewGarden, ReplyOn, ScarvesList, Sending, SessionHosting, SessionOf,
-    SessionsHosting, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList,
-    TendiesList, ThreadOf, UndoOf,
+    CommentsThreads, Control, FileWrite, FilesWrite, GardenEnding, GardenOf, GardensAccept, GardensDismiss, GardensEnd, GardensKeepOpen, GardensList,
+    GardensSuggestions, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting, SessionOf, SessionsHosting,
+    SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingId, SettingsList, SettingsSection, SpawnOn, TemplatesList, TendiesList, ThreadOf,
+    UndoOf,
 };
 use tend_wire::next::{CheckId, CheckOf, RefusalRecord, RefusalsDismiss, RefusalsList};
 use tend_world::{Clock, Timers};
@@ -223,8 +223,8 @@ impl Transcripts for Link {
 }
 
 impl GardenVerbs for Link {
-    fn create<'a>(&'a self, new: &'a NewGarden) -> Call<'a, ()> {
-        Box::pin(async move { self.call::<GardensCreate>(new).await.map(drop) })
+    fn create<'a>(&'a self, start: &'a next::GardenStart) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<next::GardensStart>(start).await.map(drop) })
     }
 
     fn act<'a>(&'a self, verb: &'a GardenVerb) -> Call<'a, ()> {
@@ -522,6 +522,10 @@ impl SettingsReads for Link {
                     Ok(SectionView::Appearance(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(appearance).collect()))
                 }
                 SettingsSection::Hours => Ok(SectionView::Hours(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(hours).collect())),
+                SettingsSection::NewGardens => {
+                    let held = [next::NEW_SCARVES, next::NEW_SAFETY, next::NEW_TEMPLATE];
+                    Ok(SectionView::NewGardens(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(|s| held.contains(&s.setting.id)).collect()))
+                }
                 SettingsSection::ThisMac | SettingsSection::HomeScarves | SettingsSection::BaseScarves | SettingsSection::Phone | SettingsSection::Updates => {
                     Err("The app draws this section itself.".to_owned())
                 }

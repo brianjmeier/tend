@@ -66,7 +66,7 @@ pub fn ShowTendyState(tendy: TendyId) -> Element {
     let data = use_context::<Signal<Data>>();
     let data = data.read();
     let Some(shown) = data.code_tendies.iter().find(|shown| shown.id == tendy) else { return rsx! {} };
-    let (resolved, tone) = stands(&shown.state, shown.scarf.as_str(), data.tendy_word(&tendy));
+    let (resolved, tone) = stands(&shown.state, shown.scarf.as_str(), data.tendy_says(shown).as_ref());
     let word = resolved.word.clone();
     let facts = data.drawn_by_tendy(&tendy, "state").and_then(|view| match view {
         View::Stack(stack) => Some(View::Stack(Stack { items: stack.items.iter().filter(|item| !matches!(item, View::Word(_))).cloned().collect() })),

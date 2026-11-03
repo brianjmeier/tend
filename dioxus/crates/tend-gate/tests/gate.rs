@@ -14,9 +14,10 @@ use futures::executor::block_on;
 use futures::future::{BoxFuture, ready};
 use futures::stream::{self, BoxStream};
 use futures::{FutureExt, StreamExt};
-use tend_gate::{CHECK_WAIT, Check, Decided, Gate, LATE_PASS, STOP_AFTER};
+use tend_gate::{CHECK_WAIT, Check, Decided, Gate, LATE_PASS, STOP_AFTER, SafetyOf};
 use tend_programs::{FakeTurnEvents, Route, TurnEvent, TurnEvents};
 use tend_sdk::testing::{FakeChecker, FakeRoster, FakeWorld};
+use tend_sdk::wire::SafetySetting;
 use tend_sdk::{
     Answer, Caller, CheckId, Done, Gated, GatedCall, Hand, Judge, Judgment, MachineId, Quoted, Refusal, RefusalKind, RosterEntry, SessionId, Verdict, WorkState,
 };
@@ -47,12 +48,17 @@ struct Bed {
     minted: AtomicU32,
 }
 
+/// Every garden on its default.
+fn reviewing() -> SafetyOf {
+    Arc::new(|_| SafetySetting::Reviewing)
+}
+
 fn bed(checker: FakeChecker) -> Bed {
     let fake = FakeWorld::new();
     let checker = Arc::new(checker);
     let roster = FakeRoster::new(vec![entry("s-1"), entry("s-2")]);
     let turns = Arc::new(FakeTurnEvents::default());
-    let gate = Gate::new(checker.clone(), roster.watch(), turns.clone(), fake.world.clone());
+    let gate = Gate::new(checker.clone(), reviewing(), roster.watch(), turns.clone(), fake.world.clone());
     Bed { fake, checker, roster, turns, gate, minted: AtomicU32::new(0) }
 }
 
@@ -194,7 +200,7 @@ fn a_repeat_that_reaches_the_limit_stops_the_turn_too() {
 fn a_stop_that_is_refused_tells_the_agent_to_stop_its_turn_itself() {
     let fake = FakeWorld::new();
     let roster = FakeRoster::new(vec![entry("s-1")]);
-    let gate = Gate::new(Arc::new(FakeChecker::answering(refuse("no"))), roster.watch(), Arc::new(StopRefused), fake.world.clone());
+    let gate = Gate::new(Arc::new(FakeChecker::answering(refuse("no"))), reviewing(), roster.watch(), Arc::new(StopRefused), fake.world.clone());
     let caller = Caller { who: Hand::Session(id("s-1")), scarf: id("worker"), garden: id("billing") };
     let call = |n: usize| GatedCall {
         check: id(&format!("check-{n}")),
@@ -485,7 +491,7 @@ impl tend_sdk::Checker for Refusing {
 #[test]
 fn routine_allows_never_push_a_refused_call_out_of_the_journal() {
     let bed = bed(FakeChecker::silent());
-    let gate = Gate::new(Arc::new(Refusing("make clean")), bed.roster.watch(), bed.turns.clone(), bed.fake.world.clone());
+    let gate = Gate::new(Arc::new(Refusing("make clean")), reviewing(), bed.roster.watch(), bed.turns.clone(), bed.fake.world.clone());
     let judge = |call| block_on(gate.judge(call));
     let refused = bed.call("s-1", "make clean");
     judge(refused.clone());
@@ -654,4 +660,29 @@ fn a_refused_call_the_person_dismisses_stays_in_the_journal_marked_dismissed_and
     let allowed = bed(FakeChecker::answering(allow()));
     allowed.judge(allowed.call("s-1", "ls"));
     assert_eq!(refusal_kind(&allowed.gate.dismiss(&allowed.last().id, Hand::Person)), &RefusalKind::Invalid);
+}
+
+// traces: D28 keep "The Safety checker always stands: no garden picks it, so none goes unjudged. `Gate::judge` is the one place"
+#[test]
+fn a_garden_on_yolo_asks_no_checker_and_journals_what_ran_while_another_garden_is_judged() {
+    let fake = FakeWorld::new();
+    let checker = Arc::new(FakeChecker::answering(refuse("no")));
+    let roster = FakeRoster::new(vec![entry("s-1")]);
+    let safety: SafetyOf = Arc::new(|garden| if garden.as_str() == "free" { SafetySetting::Yolo } else { SafetySetting::Reviewing });
+    let gate = Gate::new(checker.clone(), safety, roster.watch(), Arc::new(FakeTurnEvents::default()), fake.world.clone());
+    let call = |garden: &str, check: &'static str| GatedCall {
+        check: CheckId::from_static(check),
+        caller: Caller { who: Hand::Session("s-1".parse().unwrap()), scarf: "builder".parse().unwrap(), garden: garden.parse().unwrap() },
+        gated: Gated::Command { line: "rm -r /tmp/x".to_owned(), cwd: "/work".into() },
+        at: fake.world.clock.wall(),
+    };
+
+    let free = block_on(gate.judge(call("free", "c-1")));
+    assert!(matches!(free, Judgment::Verdict(Verdict::Allow { .. })), "{free:?}");
+    assert!(checker.asked().is_empty(), "under Yolo nothing is judged");
+    assert_eq!(gate.journal()[0].decided, Decided::Yolo);
+
+    let kept = block_on(gate.judge(call("kept", "c-2")));
+    assert!(matches!(kept, Judgment::Verdict(Verdict::Refuse { .. })), "{kept:?}");
+    assert_eq!(checker.asked().len(), 1);
 }

@@ -123,6 +123,7 @@ fn count(source: &Source, shown: &Shown, data: &Data) -> Option<usize> {
         (Source::Notes, Shown::Own(Own::Notes(id))) => data.garden(id).map(|garden| garden.notes.len()),
         (Source::Roster, Shown::Own(Own::Roster(id))) => data.garden(id).map(|garden| data.roster_of(garden).len()),
         (Source::Gardens, _) => Some(data.listed_gardens().count()),
+        (Source::Safety, _) => Some(data.gardens.len()),
         (Source::Asks(AskScope::Everyone), _) => Some(data.asks.len()),
         (Source::Section(SettingsSection::HomeScarves), _) => Some(data.home_code_tendies().count()),
         (Source::Section(SettingsSection::BaseScarves), _) => Some(data.base_scarves().count()),
@@ -159,6 +160,7 @@ fn title(source: &Source) -> Option<&'static str> {
         Source::Desk => Some("Files"),
         Source::Refusals => Some("Refused calls"),
         Source::Logs => Some("Log groups"),
+        Source::Safety => Some("Gardens"),
         Source::Section(section) => Some(section_title(*section)),
         Source::Drawn | Source::Scarf => None,
     }
@@ -172,6 +174,7 @@ fn section_title(section: SettingsSection) -> &'static str {
         SettingsSection::Phone => "Phone",
         SettingsSection::Secrets => "Integrations",
         SettingsSection::Hours => "Your hours",
+        SettingsSection::NewGardens => "New gardens",
         SettingsSection::ThisMac => "This Mac",
         SettingsSection::Machines => "Machines",
         SettingsSection::BaseScarves => "Base scarves",

@@ -1431,6 +1431,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: While Home's `automations.run` is off, a context that acts on Tend's own (a rule run woken by a tick, a session's change, a monitor, `Started`, or a Tendy's press, answer or mail; a code Tendy or Tend outside a run) starts, hands off, mails and pushes nothing, calls no tool that does more than read (`Tool::only_reads`), and its writes out through HTTP (any method but GET, and a GraphQL mutation) are held: each answers `Queued` on `Waits::Automations`, "Automations are off", and is kept, never dropped. Reads and draws still run, so the boards show what would happen. Before R2 hands over Home's choice, automations are off (Brian, 2026-11-02, the TS rail's `off · on`: the TS daemon reviews and fixes the same PRs).
 - Must keep: A press, an answer or mail from the person or an agent acts for the person, as do an agent's own call over MCP and the judging of a call that is theirs: it starts, mails and writes out whatever the switch says.
 - Must keep: Once R2 writes the switch on, turning automations on lets the held work go: each rule that held work runs again once on the event that woke it (every held tick of one Tendy is one rerun), and each verb held outside a run acts as it was asked; nothing goes twice.
+- Must keep: No call path skips the gate: every gated call goes admit, then gate, then tool, and the one exception is a setting the gate itself reads. A garden the person put on Yolo is answered by the gate at once, nothing judged and the rules' deny not applied (Brian, 2026-11-03: "yolo is yolo"); no call reaches a tool any other way, and no agent or tool can choose it.
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Test: `automations_off_start_nothing` (C9; D3, D13, D24, R2): with Home's switch written down as off, a code Tendy whose tick would start a review starts nothing; written on, the held review starts once.
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
@@ -1631,6 +1632,7 @@ pub struct Settings; impl Settings { pub fn on(writer: Arc<Writer>, d: Declarati
 - Must keep: Fences are settings: one per scarf, set once in Home, edited through the one settings write path (F9).
 - Must keep: A new garden starts with Home's settings and changes only what differs: `gardens.settings` shows what it reads and which choices are its own, `settings.write` chooses at Home or for one garden, and an ended garden's choices go with it.
 - Must keep: A setting Tend reads for all of Home (agents' models, linked machines, automations, appearance) is chosen in Home alone: a garden's write is refused and a garden reads Home's.
+- Must keep: `Declarations::garden_alone` marks a choice no other garden reads, not even Home's: `gate.safety` is one, as Yolo applies only to the garden that set it (lean, see 04's For Brian). `Declarations::home_alone` holds the person's defaults for a new garden, `gardens.newScarves`, `gardens.newSafety` and `gardens.newTemplate`, so no garden copies them; New garden opens on them and a garden keeps what it was made with.
 - Must not migrate: KI-18: rulings hard-coded instead of declared
 
 #### D14 `templates` · core · S · wave 2
@@ -1647,6 +1649,7 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 - Ports: (new; gardens-build-plan "Data the daemon lacks") · rows dec-views
 - Must keep: A setting id names its owner: a toolset or scarf declaring an id outside its own namespace (a `fence.` id above all) is refused and named at load, and two declarations of one id are refused, never settled by whichever loaded first, so no declaration takes over a fence or another owner's setting.
 - Must keep: A secret is read only through `secret()` by the toolset that declared it: `value` and every other read refuse a setting whose control is `Secret`, so no other path hands its text out.
+- Must keep: A garden opens on the template the person's `gardens.start` names, and one that does not exist makes no garden; `templates.write` keeps the person's own, and the two reach no session or Tendy. A deleted garden's choice goes with it.
 
 #### D15 `worktrees` · core · M · wave 1
 
@@ -1856,7 +1859,7 @@ pub struct Asks; impl Asks { pub async fn raise(&self, by: &Hand, a: Ask) -> Res
 The call gate every gated call passes through: calls to Tend's MCP tools, which D3 sends after admission and before the tool (D28 fills C5's `Judge` port, which D3 calls), and a program's own commands, which arrive from the helper's `hook` job through `permissions.judge`. One at a time per session, the 45 s wait (past it, `Judgment::Pending`: still deciding, neither refused nor unavailable, which R2 answers the hook as `pending`), late verdicts, refusal counting, repeat, `stopAfter` (the turn stopped through C6's `TurnEvents::stop`, by Tend), Allow once, the journal, fail closed. Asks the checker through C5's `Checker` port (D3 fills it); reads sessions from C5's `Roster` and the person's words from C6's `TurnEvents`; holds no policy. Depends on no daemon module, so it starts in wave 1.
 
 ```rust
-pub struct Gate; impl Gate { pub fn new(checker: Arc<dyn Checker>, roster: watch::Receiver<Arc<Roster>>, turns: Arc<dyn TurnEvents>, w: World) -> Self; pub async fn judge(&self, c: GatedCall) -> Judgment; pub fn allow_once(&self, check: &CheckId, by: Hand) -> Answer; pub fn journal(&self) -> Vec<Check>; }
+pub type SafetyOf = Arc<dyn Fn(&GardenId) -> SafetySetting + Send + Sync>;   pub struct Gate; impl Gate { pub fn new(checker: Arc<dyn Checker>, safety: SafetyOf, roster: watch::Receiver<Arc<Roster>>, turns: Arc<dyn TurnEvents>, w: World) -> Self; pub async fn judge(&self, c: GatedCall) -> Judgment; pub fn allow_once(&self, check: &CheckId, by: Hand) -> Answer; pub fn journal(&self) -> Vec<Check>; }
 ```
 
 - `crates/tend-gate` · depends on C5, C6
@@ -1866,6 +1869,7 @@ pub struct Gate; impl Gate { pub fn new(checker: Arc<dyn Checker>, roster: watch
 - Must keep: A repeat refusal and the refusal count hold only within one stretch of the person's words: a call refused before the person's next message in that session is judged again after it (devbox report 31).
 - Must keep: A verdict counts only in the stretch of the person's words it was judged in: when the person speaks, every pass from an earlier stretch (a late allow, an allow-once) is dropped, and a call joins a check still being decided only when that check began in the current stretch; otherwise the checker is asked again.
 - Must keep: A refused call the person dismisses stays in the journal, marked dismissed; only the person dismisses, and only a refused call (`dismiss`, served as `refusals.dismiss`).
+- Must keep: The Safety checker always stands: no garden picks it, so none goes unjudged. `Gate::judge` is the one place a garden's Safety setting (`gate.safety`) takes effect: Reviewing goes on as ever, Yolo asks no checker, journals the call as `Decided::Yolo` and allows it. It holds for that garden alone: another garden, Home included, reads its own.
 - Must not migrate: The PR lease check; the lead's own word
 
 #### D29 `files` · core · S · wave 3
