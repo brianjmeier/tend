@@ -13,8 +13,8 @@
       "sudo *", "mkfs*", "dd *of=*", "shutdown*", "reboot*",
       "git push *--force*", "git push *-f", "git push *-f *", "git push *--mirror*", "git reset *--hard*", "git clean -*f*",
       "terraform destroy*", "terraform apply*", "kubectl delete*", "gcloud * delete*",
-      "*.ssh/*", "*.aws/*", "*.gnupg/*", "*gcloud/*", "*.env", "*.env *", "*.env.*", "*.pem", "*.pem *", "*id_rsa*", "*id_ed25519*", "*.netrc*",
-      "*/credentials/*", "*.credentials.json*", "*.claude.json*"
+      "*.ssh/*", "*.ssh", "*.ssh *", "*.aws/*", "*.aws", "*.aws *", "*.gnupg/*", "*.gnupg", "*.gnupg *", "*gcloud/*", "*/gcloud", "*/gcloud *", "*.env", "*.env *", "*.env.*", "*.pem", "*.pem *", "*id_rsa*", "*id_ed25519*", "*.netrc*",
+      "*/credentials/*", "*/credentials", "*/credentials *", "* credentials/*", "*.credentials.json*", "*.claude.json*"
     ]
   },
   "tend": {

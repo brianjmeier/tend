@@ -117,6 +117,67 @@ fn an_absolute_deny_cannot_be_quoted_around() {
     assert_eq!(shell(&rules, "grep -n \"rm -rf\" notes.md"), Tier::Allow, "words merely mentioned inside a quote were denied");
 }
 
+// traces: T11 keep "A pattern cannot vouch for what it cannot read"
+#[test]
+fn a_spelling_no_pattern_can_read_goes_to_the_checker_and_is_never_allowed() {
+    let rules = rules();
+    for line in [
+        "cat ~/.s?h/id_x",
+        "cat .en*",
+        "cat .e?v",
+        "cat .[e]nv",
+        "cat .{env,x}",
+        "cat $F",
+        "cat \"$F\"",
+        "cat ${F}",
+        "rg --p\"re\"=x y",
+        "rg --p\\re=x y",
+        "cat a\\\nb",
+        "cat .env</dev/null",
+        "cat (a)",
+        "cat a)",
+        "cat \"a",
+        "cat 'a",
+        "cat a#b",
+        "cat a\u{feff}b",
+    ] {
+        assert_eq!(shell(&rules, line), Tier::Check, "{line}");
+    }
+    assert_eq!(shell(&rules, "cat $HOME/.ss\"\"h/x"), Tier::Deny, "what it reads as once unquoted is still refused");
+    for line in [
+        "rg \"foo.*bar\" src",
+        "grep 'a b?' notes.md",
+        "grep \"end$\" notes.md",
+        "cat 'odd name.md'",
+        "cat ~/notes.md",
+        "git log --oneline -5",
+        "git diff HEAD~1",
+        "ls -la a_b/c-d.e,f:g=h+i@j%k",
+    ] {
+        assert_eq!(shell(&rules, line), Tier::Allow, "{line}");
+    }
+}
+
+#[test]
+fn the_starter_refuses_a_secret_folder_named_bare_or_relative() {
+    let rules = rules();
+    for line in [
+        "ls .ssh",
+        "ls ~/.ssh",
+        "ls .ssh -la",
+        "ls .aws",
+        "ls .gnupg",
+        "ls ~/.config/gcloud",
+        "cat credentials/app",
+        "head -1 credentials/app",
+        "ls ~/.aws/credentials",
+        "ls /work/credentials",
+        "ls /work/credentials -la",
+    ] {
+        assert_eq!(shell(&rules, line), Tier::Deny, "{line}");
+    }
+}
+
 #[test]
 fn the_starter_keeps_an_agent_from_editing_the_rules_it_is_judged_by() {
     assert_eq!(own(&rules(), "Write", CallKind::Edit, &format!("/data/{}", tool_safety_rules::STARTER_AT)), Tier::Deny);

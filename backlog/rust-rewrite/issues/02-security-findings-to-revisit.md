@@ -13,7 +13,7 @@ Brian's own.
 
 | # | Where | Finding | Why skipped |
 |---|---|---|---|
-| 18 | `tools/safety-rules/src/starter-rules.json` | The starter's shell deny matches text, so a glob or a variable spells a secret past it (`cat .en*`) and `cat *` then allows it, and a Codex agent on on-request reads any file in its sandbox with no rule asked | Patterns can't be whole; closing it means judging every shell read or a real sandbox, and Brian's ruling is no sandboxing for now |
+| 18 | `adapters/codex`, `tools/safety-rules` | A Codex agent on on-request reads any file in its sandbox with no rule asked. A plain command can still reach a secret the deny list does not name that way: a symlink to `.env`, `cat ../up/token`, a bare relative `gcloud` folder (`ls gcloud`) | Brian's ruling: no sandboxing for now; patterns cannot be whole. `* gcloud` is left out as it would refuse `which gcloud` and `grep gcloud src` outright |
 | 17 | `tools/github/src/facts.rs`, `tools/pr/src/locks.rs` | A named gate lifts on a check whose latest run is skipped or neutral, matched by check name only, so a PR's own workflow could name itself after the gate's check | Ported TS named gates; Brian's repos only |
 | 16 | `scarves/upkeep` | A filed report's title goes unquoted into the keeper's brief, and the keeper reads every machine's transcripts, so an agent-filed report can steer it | Brian's ruling: the keeper reaches all of Tend; Safety judges what it does |
 | 1 | `scarves/home` | Home picks `pr.close`, `pr.dismiss`, `pr.rule_met` and other PR presses, guarded by Safety's semantic gate rather than a person's confirmation | Follows TS Home; Safety judges each call |

@@ -57,7 +57,7 @@ fn said(tier: Tier, reason: &str) -> Classified {
 
 const HOME: &str = "/Users/brian";
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
-const UNVOUCHED: &str = "Substitution or redirection: a pattern cannot vouch for it.";
+const UNVOUCHED: &str = "Substitution, redirection or words only the shell can read: a pattern cannot vouch for it.";
 
 fn standard() -> Rules {
     commands(&["hg *", "cd *", "ls*"], &["hg push --force*", "rm -rf *"], &["hg push*"], &[])
@@ -264,7 +264,7 @@ fn a_redirection_is_harmless_only_as_a_whole_word() {
     assert_eq!(tier(&rules, "hg status >/dev/null 2>&1"), Tier::Allow);
     assert_eq!(tier(&rules, "hg status 2>&1; ls >/dev/null"), Tier::Allow);
     assert_eq!(tier(&rules, "hg status 2>&1|ls"), Tier::Allow);
-    assert_eq!(tier(&rules, "hg status 2>&1<in"), Tier::Allow);
+    assert_eq!(tier(&rules, "hg status 2>&1<in"), Tier::Check, "it reads a file no pattern named");
 }
 
 // traces: T11 keep "every case of its rules.test.ts passes here"
@@ -307,9 +307,9 @@ fn a_tilde_anywhere_but_the_start_of_a_pattern_is_a_plain_character() {
 // traces: T11 keep "every case of its rules.test.ts passes here"
 #[test]
 fn a_question_mark_in_a_pattern_is_a_plain_character() {
-    let rules = commands(&["curl https://example.com/a?b=1"], &[], &[], &[]);
-    assert_eq!(tier(&rules, "curl https://example.com/a?b=1"), Tier::Allow);
-    assert_eq!(tier(&rules, "curl https://example.com/b=1"), Tier::Check);
+    let rules = commands(&["curl 'https://example.com/a?b=1'"], &[], &[], &[]);
+    assert_eq!(tier(&rules, "curl 'https://example.com/a?b=1'"), Tier::Allow);
+    assert_eq!(tier(&rules, "curl 'https://example.com/b=1'"), Tier::Check);
 }
 
 // traces: T11 keep "every case of its rules.test.ts passes here"
@@ -324,9 +324,10 @@ fn a_separator_inside_quotes_or_after_a_backslash_does_not_split_the_command() {
     let rules = quoting();
     assert_eq!(classify(&shell("grep -n \"a\\|b\" f"), &rules, None, HOME), said(Tier::Allow, "Matched grep*"));
     assert_eq!(classify(&shell("grep -n 'a|b;c&d' f"), &rules, None, HOME), said(Tier::Allow, "Matched grep*"));
-    for line in ["echo \"a;b\"", "echo \"say \\\"x; y\\\"\"", "echo a\\;b"] {
+    for line in ["echo \"a;b\"", "echo \"say \\\"x; y\\\"\""] {
         assert_eq!(classify(&shell(line), &rules, None, HOME), said(Tier::Allow, "Matched echo*"), "{line}");
     }
+    assert_eq!(classify(&shell("echo a\\;b"), &rules, None, HOME), said(Tier::Check, UNVOUCHED), "one link, whose backslash no pattern can read");
 }
 
 // traces: T11 keep "the same segments"
@@ -347,11 +348,11 @@ fn specificity_counts_a_pattern_as_the_ts_safety_measures_its_length() {
 
 // traces: T11 keep "the same segments"
 #[test]
-fn a_link_collapses_the_spaces_the_ts_safety_collapses_and_no_others() {
+fn a_link_collapses_only_the_spaces_the_shell_splits_on() {
     let rules = standard();
-    assert_eq!(tier(&rules, "hg\u{feff}status"), Tier::Allow);
+    assert_eq!(tier(&rules, "hg\u{feff}status"), Tier::Check);
     assert_eq!(tier(&rules, "hg\u{85}status"), Tier::Check);
-    assert_eq!(tier(&rules, "hg status\u{feff}2>&1"), Tier::Allow);
+    assert_eq!(tier(&rules, "hg status\u{feff}2>&1"), Tier::Allow, "the harmless redirection takes the space with it");
     assert_eq!(tier(&rules, "hg status >\u{85}/dev/null"), Tier::Check);
 }
 

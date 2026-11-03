@@ -22,7 +22,7 @@ use tend_sdk::{Answer, BoxFuture, CallKind, Cx, Gated, GatedCall, Refusal, Refus
 
 pub const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
-const UNVOUCHED: &str = "Substitution or redirection: a pattern cannot vouch for it.";
+const UNVOUCHED: &str = "Substitution, redirection or words only the shell can read: a pattern cannot vouch for it.";
 /// The rules a fresh install starts on, written once by the daemon that composes it.
 pub const STARTER: &str = include_str!("starter-rules.json");
 /// Where a fresh install keeps them, under its data folder; the starter refuses an agent's edit of it.
@@ -209,7 +209,7 @@ fn landing(path: &str, cwd: &Path, home: &str) -> Option<String> {
 
 /// What the rules say of `call`. A command is judged link by link: any denied link denies the
 /// chain, any checked link checks it, and only a chain whose every link is allowed is allowed; a
-/// link that substitutes or redirects is never allowed by a pattern. A tool call is judged whole,
+/// link a pattern cannot read is never allowed by one. A tool call is judged whole,
 /// as `<tool> <input>`, by the shared rules alone. `home` is what `~/` at a pattern's start stands for.
 pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>, home: &str) -> Classified {
     match &call.gated {

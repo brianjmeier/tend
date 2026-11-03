@@ -146,19 +146,59 @@ fn every_piece(command: &str) -> Vec<String> {
     pieces
 }
 
-/// The links of a shell chain, each with its spacing collapsed; never empty.
+/// The links of a shell chain, each with its spacing collapsed, and only what the shell splits on
+/// counting as spacing; never empty.
 pub fn links(command: &str) -> Vec<String> {
     let bare = without_harmless(command);
     let pieces = unquoted_pieces(&bare).unwrap_or_else(|| every_piece(&bare));
     let links: Vec<String> = pieces
         .iter()
-        .map(|piece| piece.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" "))
+        .map(|piece| piece.split([' ', '\t', '\r', '\n']).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" "))
         .filter(|link| !link.is_empty())
         .collect();
     if links.is_empty() { vec![String::new()] } else { links }
 }
 
-/// Whether a link substitutes or redirects, which no pattern can vouch for.
+/// Whether a link substitutes, redirects, or spells its words so that only the shell knows what they
+/// read as, which no pattern can vouch for.
 pub fn unvouchable(link: &str) -> bool {
-    ["$(", "`", "<(", ">(", ">"].iter().any(|mark| link.contains(mark))
+    ["$(", "`", "<(", ">(", ">"].iter().any(|mark| link.contains(mark)) || respelled(link)
+}
+
+/// A character that means only itself to the shell, outside quotes. `~` is here because it stands
+/// for a home, which a pattern reads, and refs and paths are full of it.
+fn plain(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "_-./,:=+@%~ \t".contains(c)
+}
+
+/// Whether the shell may make other words of `link`, which fails closed: outside quotes that wrap a
+/// whole word, only plain characters read as themselves. Inside single quotes nothing is expanded;
+/// inside double quotes a variable still is. A quote left open reads as nothing.
+fn respelled(link: &str) -> bool {
+    let mut quote: Option<char> = None;
+    let mut word_starts = true;
+    let mut chars = link.chars().peekable();
+    while let Some(c) = chars.next() {
+        let next = chars.peek().copied();
+        match (quote, c) {
+            (Some(open), c) if c == open => {
+                if next.is_some_and(|next| !is_space(next)) {
+                    return true;
+                }
+                quote = None;
+            }
+            (Some('"'), '$') if next.is_some_and(|next| next.is_alphanumeric() || "_{@*#?!-".contains(next)) => return true,
+            (Some('"'), '\\') if matches!(next, Some('\n' | '\r')) => return true,
+            (Some('"'), '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '\'' | '"') if !word_starts => return true,
+            (None, '\'' | '"') => quote = Some(c),
+            (None, c) if !plain(c) => return true,
+            (None, _) => {}
+        }
+        word_starts = quote.is_none() && is_space(c);
+    }
+    quote.is_some()
 }
