@@ -50,3 +50,6 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 ## For Brian
 (Questions go here; the run doesn't wait on them.)
 - Store writes made outside a run land after a 200 ms wait, so a burst is one write. One made in the last 200 ms before the daemon dies or hands over is lost; writes inside a run are not affected. Lean: keep it. Say if you want a final landing step at handover.
+- Scarf colours: the daemon gives each scarf its place in the catalogue as its slot, so the first scarf and any past the sixth wear grey, though Home is matched by name. Thirteen scarves are compiled and there are six colours. Which scarf gets which colour?
+- A face with no edition (a code-only scarf, a session that has gone) is grey, leaf and body too. Taken without a ruling; say if you want something else.
+- Sprite display budget: without the ring `feet` reads about .30, so its budget went from .30 to .40, and `uneven` now counts a pair of late refreshes as one, with a 5% budget. Main failed at 41-44% uneven; this reads 0%.
