@@ -95,7 +95,7 @@ pub fn parts(
     let gate = ScarfId::parse(GATE)?;
     let mut scarves = vec![
         scarf(tracer.clone(), false, vec![echo.clone()], Vec::new())?,
-        scarf(gate.clone(), true, Vec::new(), vec![Arc::new(AllowAll { id: RuleId::parse("allow-all")? })])?,
+        scarf(gate.clone(), true, vec![tend_sdk::VERDICT_TOOL], vec![Arc::new(AllowAll { id: RuleId::parse("allow-all")? })])?,
     ];
     scarves.extend(catalog::scarves());
     let mut toolsets = vec![Toolset { id: ToolsetId::parse("tracer")?, tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }];

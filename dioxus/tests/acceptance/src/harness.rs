@@ -177,7 +177,7 @@ fn hold_in(mut parts: tend_daemon::Parts) -> tend_daemon::Parts {
     let picks = ["hold.call", "hold.judged", "hold.isolate", "hold.check", "hold.monitor"];
     parts.toolsets.push(fixture::toolset(tools));
     parts.scarves.retain(|scarf| scarf.id.as_str() != tracer::GATE);
-    parts.scarves.push(Scarf { code_only: true, ..fixture::scarf(HOLD, &[], rules) });
+    parts.scarves.push(Scarf { code_only: true, ..fixture::scarf(HOLD, &[tend_sdk::VERDICT_TOOL.as_str()], rules) });
     parts.scarves.push(fixture::scarf(HOLDER, &picks, Vec::new()));
     parts.judging = Some(ScarfId::from_static(HOLD));
     let review = fixture::rule("review", &[EventKind::Tick], |cx, _| {
