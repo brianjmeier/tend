@@ -16,7 +16,9 @@ import type { Report } from "./memory";
 import { createDatabaseWrites } from "./lib/database-writes";
 import { SessionGone } from "./lib/find-or-create-session";
 import { Refused } from "./github-calls";
-import { NO_RULES } from "./lib/merge-rules";
+import { NO_RULES, parseRule, withRules } from "./lib/merge-rules";
+import { keepRules } from "./merge-rules";
+import type { GitHubFacts } from "./facts";
 
 test("a stack watch replaces a complete owner-only file and never follows an existing file symlink", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watch-"));
@@ -146,6 +148,34 @@ test("the PR's description is read through GitHub's API and set through its Grap
 		});
 		expect(heard[0]!.slice(1)).toEqual(["api", "repos/acme/repo/pulls/7", "--jq", ".body"]);
 		expect(queryIn(heard.at(-1)!)).toContain(`m0: updatePullRequest(input: { pullRequestId: "PR_7", body: ${JSON.stringify("@not-a-file\n\nnew body")} })`);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a pass keeping merge rules through the real GitHub connection posts no status and writes no description", async () => {
+	const heard: string[][] = [];
+	const githubRunnerOf = githubRunnersOf({
+		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
+		now: () => 0,
+		warn: () => {},
+		sleep: async () => {},
+		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return githubAnswerOf(argv); } }),
+	});
+	const HEAD = "b".repeat(40);
+	const leases = memoryLeases();
+	await leases.mutate(() => ({ book: { version: 1, leases: [{ pr: 7, branch: "brian/b-7", project: "packs", holder: { kind: "station", id: "prs" }, since: "2026-10-30T13:00:00.000Z", head: HEAD, headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: withRules(NO_RULES, [parseRule("note: hold this", "brian")], "brian").book, pending: null, released: [], woke: null, kept: null, hold: null }] }, result: undefined }));
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-rules-"));
+	try {
+		const { within, current } = activationScopeOf<Activation>("PRs");
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: async () => {}, githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases, checkoutExists: async () => true });
+		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
+		const facts = { number: 7, head: HEAD, isDraft: false, isAutoMergeOn: false, isApproved: false, approvals: [] } as unknown as GitHubFacts;
+		await within(activation, async () => { await keepRules(io, io.github, [facts], async () => ({ state: "unknown" }), null); });
+		const sent = heard.map((argv) => argv.join(" "));
+		expect(sent.length).toBeGreaterThan(0);
+		expect(sent.filter((call) => call.includes("/statuses/") || call.includes("tend/merge-rules") || call.includes("body:"))).toEqual([]);
 	} finally {
 		await rmdir(dir);
 	}

@@ -165,7 +165,6 @@ export type Seen = {
 };
 
 export type Happened =
-	| { kind: "status"; head: string; state: "pending" | "success"; description: string }
 	| { kind: "started"; pr: number; session: string; checkout: string; goal: string; model?: string; thinkingLevel?: string }
 	| { kind: "cloned"; pr: number }
 	| { kind: "gitPushed"; checkout: string; local: string; branch: string; remoteHead: string }

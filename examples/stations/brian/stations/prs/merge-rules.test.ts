@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { doesPass } from "./lib/rules-engine/rules";
 import { rulesHoldOf } from "./leases";
-import { BANNER_END, BANNER_START, NO_RULES, parseRule, withRules } from "./lib/merge-rules";
+import { isNotHeldByRules } from "./rules";
+import { NO_RULES, parseRule, withRules } from "./lib/merge-rules";
 import { withKept } from "./merge-rules";
 import type { LeaseBook } from "./lib/pr-leases";
 import { tendOf, type Tend } from "./testing/tend";
@@ -25,8 +27,9 @@ const approvedAt = (head: string) => [{ id: `approval-${head}`, head, by: "revie
 const pr4101 = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 4101, author: ME, ci: "green", isDraft: false, branch: "brian/guest-saml-2", remembered: { selfReviewedAtHead: true }, ...over });
 const pr4107: WorldPull = { number: 4107, author: ME, ci: "green", isDraft: false, branch: "brian/guest-saml-1", remembered: { selfReviewedAtHead: true } };
 const writes = (tend: Tend) => tend.happened.filter((event) => (event.kind === "setDraft" || event.kind === "autoMerge") && event.pr === 4101);
-const statuses = (tend: Tend) => tend.happened.flatMap((event) => (event.kind === "status" ? [[event.head.slice(0, 7), event.state]] : []));
 const fedWhat = async (tend: Tend) => (await tend.leases.feed()).filter((entry) => entry.pr === 4101).map((entry) => entry.what);
+const row = (tend: Tend, pr = 4101) => tend.seen().find((seen) => seen.number === pr)!;
+const pageRow = (tend: Tend) => tend.store().rows().find((seen) => seen.number === 4101)!;
 const mergeHold = async (tend: Tend, head = headOf(4101)) => rulesHoldOf(await tend.leases.book(), 4101, "merge", head);
 
 describe("after: #4107 holds #4101 until #4107 merges", () => {
@@ -34,13 +37,14 @@ describe("after: #4107 holds #4101 until #4107 merges", () => {
 		const tend = await standing({ prs: [pr4101(), pr4107] });
 		await tend.press.mergeRules(4101, ["after: #4107"], { kind: "session", id: "sess-yak" });
 
-		expect(await mergeHold(tend)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. They head its description; Pull Requests marks it ready once every rule holds.");
+		expect(await mergeHold(tend)).toBe("#4101 has unmet merge rules, so it does not merge and auto-merge stays off: merges after #4107. The Pull Requests page lists them; Pull Requests marks it ready once every rule holds.");
 		await expect(tend.press.autoMerge(4101, true, { kind: "session", id: "sess-yak" })).rejects.toThrow("merges after #4107");
-		expect(tend.body(4101)).toContain("- [ ] Merges after #4107: #4107 is open");
+		await tend.tick();
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", met: false }]);
 
 		tend.github(4107, { isMerged: true });
 		await tend.tick();
-		expect(tend.body(4101)).toContain(`- [x] Merges after #4107: #4107 merged at ${headOf(4107).slice(0, 7)}`);
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "Merges after #4107", met: true }]);
 		expect(await mergeHold(tend)).toBeNull();
 		await tend.press.autoMerge(4101, true);
 		expect(writes(tend).at(-1)).toEqual({ kind: "autoMerge", pr: 4101, on: true, method: null });
@@ -50,12 +54,12 @@ describe("after: #4107 holds #4101 until #4107 merges", () => {
 		const tend = await standing({ prs: [pr4101(), pr4107] });
 		await tend.press.mergeRules(4101, ["after: #4107", "note: check SAML on staging"]);
 		await expect(tend.press.autoMerge(4101, true)).rejects.toThrow("merges after #4107; Brian clears: check SAML on staging");
-		expect(writes(tend)).toEqual([]);
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: true }]);
 	});
 });
 
 describe("a new head unmeets the at-head rules", () => {
-	test("it puts an approved PR back to draft, turns its auto-merge off, and the banner and feed say so", async () => {
+	test("it puts an approved PR back to draft, turns its auto-merge off, and the page and feed say so", async () => {
 		const tend = await standing({ prs: [pr4101({ isApproved: true, isAutoMergeOn: true, recordedReviews: approvedAt(headOf(4101)) })] });
 		await tend.press.mergeRules(4101, ["preview"]);
 		expect(writes(tend)).toEqual([{ kind: "autoMerge", pr: 4101, on: false, method: null }, { kind: "setDraft", pr: 4101, draft: true }]);
@@ -65,8 +69,8 @@ describe("a new head unmeets the at-head rules", () => {
 		tend.github(4101, { head: NEW_HEAD });
 		await tend.tick();
 		expect(writes(tend).slice(4)).toEqual([{ kind: "autoMerge", pr: 4101, on: false, method: null }, { kind: "setDraft", pr: 4101, draft: true }]);
-		expect(tend.body(4101)).toContain("- [ ] A preview round passed at this head: last passed at 4101dea; the head is ccccccc");
-		expect(tend.body(4101)).toContain("> Auto-merge turned off at ccccccc: a preview round passed at this head is unmet.");
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "A preview round passed at this head", met: false }]);
+		expect(pageRow(tend).mergeRulesNotice).toBe("Auto-merge turned off at ccccccc: a preview round passed at this head is unmet.");
 		expect((await fedWhat(tend)).slice(-2)).toEqual(["auto-merge off (merge rules unmet: a preview round passed at this head)", "draft (merge rules unmet: a preview round passed at this head)"]);
 	});
 
@@ -77,8 +81,8 @@ describe("a new head unmeets the at-head rules", () => {
 		await tend.press.ruleMet(4101, "preview", LINK);
 		await tend.tick();
 		expect(writes(tend).slice(-2)).toEqual([{ kind: "setDraft", pr: 4101, draft: false }, { kind: "autoMerge", pr: 4101, on: true, method: null }]);
-		expect(tend.body(4101)).toContain(`- [x] A preview round passed at this head: [${headOf(4101).slice(0, 7)}](${LINK})`);
-		expect(tend.body(4101)).not.toContain("Auto-merge turned off");
+		expect(pageRow(tend).mergeRules).toEqual([{ words: "A preview round passed at this head", met: true }]);
+		expect(pageRow(tend).mergeRulesNotice).toBeNull();
 	});
 
 	test("while the rules hold it as a draft, Brian's ready press is refused and Pull Requests does not mark it ready", async () => {
@@ -109,33 +113,81 @@ test("a head no pass has judged yet still refuses auto-merge on its at-head rule
 	await expect(tend.press.autoMerge(4101, true)).rejects.toThrow("a preview round passed at this head");
 });
 
-describe("the commit status and the banner", () => {
-	test("tend/merge-rules is pending while a rule is unmet and success when none is", async () => {
-		const tend = await standing({ prs: [pr4101(), pr4107] });
-		expect(statuses(tend)).toEqual([]);
-		await tend.press.mergeRules(4101, ["after: #4107"]);
-		await tend.tick();
-		expect(statuses(tend)).toEqual([["4101dea", "pending"]]);
-		tend.github(4107, { isMerged: true });
-		await tend.tick();
-		await tend.tick();
-		expect(statuses(tend)).toEqual([["4101dea", "pending"], ["4101dea", "success"]]);
-	});
-
-	test("the banner is one block at the top, rewritten in place, and clearing the rules leaves the body as it was", async () => {
-		const tend = await standing({ prs: [pr4101(), pr4107] });
-		await tend.press.mergeRules(4101, ["after: #4107"]);
-		await tend.tick();
-		const body = tend.body(4101);
-		expect(body.startsWith(BANNER_START)).toBe(true);
-		expect(body.endsWith(`${BANNER_END}\n\n${BODY}`)).toBe(true);
-		expect(body.split(BANNER_START)).toHaveLength(2);
+describe("the rules stay inside Tend", () => {
+	test("passes over a held PR leave its description alone, and a note still refuses merge, auto-merge and the held draft's ready", async () => {
+		const tend = await standing({ prs: [pr4101({ isApproved: true, recordedReviews: approvedAt(headOf(4101)) })] });
 		const sets = tend.happened.filter((event) => event.kind === "bodySet").length;
+		await tend.press.mergeRules(4101, ["note: check SAML on staging"]);
 		await tend.tick();
+		await tend.tick();
+		expect(tend.body(4101)).toBe(BODY);
 		expect(tend.happened.filter((event) => event.kind === "bodySet")).toHaveLength(sets);
+		expect(await mergeHold(tend)).toContain("Brian clears: check SAML on staging");
+		await expect(tend.press.autoMerge(4101, true)).rejects.toThrow("Brian clears: check SAML on staging");
+		await expect(tend.press.setDraft(4101, false)).rejects.toThrow("Brian clears: check SAML on staging");
 		await tend.press.mergeRules(4101, []);
 		expect(tend.body(4101)).toBe(BODY);
-		expect(statuses(tend).at(-1)).toEqual(["4101dea", "success"]);
+		expect(await mergeHold(tend)).toBeNull();
+	});
+
+	test("an unapproved PR with an unmet rule goes to draft, its ready press is refused, and it goes ready once every rule holds", async () => {
+		const tend = await standing({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"]);
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: true }]);
+		await expect(tend.press.setDraft(4101, false)).rejects.toThrow("merges after #4107");
+		tend.github(4107, { isMerged: true });
+		await tend.tick();
+		expect(writes(tend).at(-1)).toEqual({ kind: "setDraft", pr: 4101, draft: false });
+	});
+
+	test("a PR that was already a draft stays one under an unmet rule and goes ready once every rule holds", async () => {
+		const tend = await standing({ prs: [pr4101({ isDraft: true }), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107"]);
+		expect(writes(tend)).toEqual([]);
+		await expect(tend.press.setDraft(4101, false)).rejects.toThrow("merges after #4107");
+		tend.github(4107, { isMerged: true });
+		await tend.tick();
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: false }]);
+	});
+
+	test("with no pending status to keep its CI from reading green, an unmet rule itself keeps self-review from starting, until the rules clear", async () => {
+		const tend = await standing({ prs: [pr4101()] });
+		const subject = () => tend.store().listed().find((each) => each.gh.number === 4101)!;
+		expect(doesPass([isNotHeldByRules], subject(), ME)).toBe(true);
+		await tend.press.mergeRules(4101, ["note: hold this"]);
+		await tend.tick();
+		expect(subject().gh.isCiGreen).toBe(true);
+		expect(doesPass([isNotHeldByRules], subject(), ME)).toBe(false);
+		expect(subject().gates.map((gate) => gate.name)).toEqual(["merge rules"]);
+		await tend.press.mergeRules(4101, []);
+		await tend.tick();
+		expect(doesPass([isNotHeldByRules], subject(), ME)).toBe(true);
+		expect(subject().gates).toEqual([]);
+		expect(await mergeHold(tend)).toBeNull();
+	});
+
+	test("passes over a held PR make no GitHub write but the draft: no description, no comment", async () => {
+		const tend = await standing({ prs: [pr4101(), pr4107] });
+		await tend.press.mergeRules(4101, ["after: #4107", "preview"]);
+		const before = tend.happened.length;
+		await tend.tick();
+		await tend.tick();
+		const after = tend.happened.slice(before).filter((event) => "pr" in event && event.pr === 4101);
+		expect(after.filter((event) => event.kind === "bodySet" || event.kind === "setDraft" || event.kind === "autoMerge")).toEqual([]);
+		expect(writes(tend)).toEqual([{ kind: "setDraft", pr: 4101, draft: true }]);
+		expect(tend.body(4101)).toBe(BODY);
+	});
+
+	test("clearing the rules on a PR the station could not put to draft leaves no stuck rule and no merge refusal", async () => {
+		const tend = await standing({ prs: [pr4101(), pr4107] });
+		tend.githubRefusesDraftOnce("GitHub is unavailable");
+		await tend.press.mergeRules(4101, ["after: #4107"]);
+		expect(writes(tend)).toEqual([]);
+		expect(await mergeHold(tend)).toContain("merges after #4107");
+		await tend.press.mergeRules(4101, []);
+		expect(await mergeHold(tend)).toBeNull();
+		await tend.press.autoMerge(4101, true);
+		expect(writes(tend).at(-1)).toEqual({ kind: "autoMerge", pr: 4101, on: true, method: null });
 	});
 
 	test("an agent cannot drop a rule Brian set", async () => {
@@ -166,7 +218,6 @@ describe("a chain of after: rules runs itself", () => {
 		await tend.press.mergeRules(4102, ["after: #4101"]);
 		return tend;
 	};
-	const row = (tend: Tend, pr: number) => tend.seen().find((seen) => seen.number === pr)!;
 	const approvalsRead = async (tend: Tend, pr: number) => {
 		await tend.reports.followups("sess-1", { pr, followups: [] });
 		await tend.tick();
@@ -258,6 +309,45 @@ describe("a chain of after: rules runs itself", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(armed(tend, 4101)).toBe(0);
+	});
+
+	test("a chain PR with an unmet rule goes to draft once, is not armed, and does not flap, approved or not", async () => {
+		const unapproved = await chained([head(), next({ isApproved: false, recordedReviews: [] })]);
+		const approved = await chained([head(), next()]);
+		for (const tend of [unapproved, approved]) {
+			await tend.tick();
+			await tend.tick();
+			await tend.tick();
+			expect(armed(tend, 4102)).toBe(0);
+			expect(tend.happened.filter((event) => event.kind === "setDraft" && event.pr === 4102)).toEqual([{ kind: "setDraft", pr: 4102, draft: true }]);
+			await expect(tend.press.autoMerge(4102, true)).rejects.toThrow("merges after #4101");
+			await expect(tend.press.setDraft(4102, false)).rejects.toThrow("merges after #4101");
+		}
+	});
+
+	test("once its after: PR merges, a held chain PR goes ready and arms in the same pass", async () => {
+		const tend = await chained([head(), next()]);
+		tend.github(4101, { isMerged: true });
+		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "setDraft" && event.pr === 4102).map((event) => event.kind === "setDraft" && event.draft)).toEqual([true, false]);
+		expect(armed(tend, 4102)).toBe(1);
+	});
+
+	test("Brian's Draft press on a PR under an unmet rule outlasts the rule: not marked ready, auto-merge not put back, until he says", async () => {
+		const tend = await chained([head(), next({ isAutoMergeOn: true })]);
+		await tend.press.setDraft(4102, true);
+		tend.github(4101, { isMerged: true });
+		await tend.tick();
+		await tend.tick();
+		const draftWrites = tend.happened.filter((event) => event.kind === "setDraft" && event.pr === 4102 && !event.draft);
+		const onWrites = armed(tend, 4102);
+		expect(draftWrites).toEqual([]);
+		expect(onWrites).toBe(0);
+		expect(await rulesHoldOf(await tend.leases.book(), 4102, "ready", headOf(4102))).toBeNull();
+		await tend.press.setDraft(4102, false);
+		await tend.press.autoMerge(4102, true);
+		await tend.tick();
+		expect(armed(tend, 4102)).toBe(1);
 	});
 
 	test("a PR with no rules and named by none is never armed", async () => {

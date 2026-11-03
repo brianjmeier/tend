@@ -348,6 +348,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let archiveRefusal: string | null = null
   let moveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
+  let draftRefusal: string | null = null
   let autoMergeOffRefusal: string | null = null
   let rebaseRefusal: string | null = null
   let closeRefusal: string | null = null
@@ -709,6 +710,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         pulls.set(number, { ...pull(number), isClosed: true })
       },
       setDraft: async (number, draft) => {
+        if (draftRefusal !== null) {
+          const reason = draftRefusal
+          draftRefusal = null
+          throw new Error(reason)
+        }
         if (draft && restoreRefusal !== null) {
           const reason = restoreRefusal
           restoreRefusal = null
@@ -728,7 +734,6 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           throw new Error(reason)
         }
       },
-      setStatus: async (head, state, description) => { happened.push({ kind: "status", head, state, description }) },
       dismissReview: async (number, reviewId, message) => {
         happened.push({ kind: "reviewDismissed", pr: number, review: reviewId, message })
         pulls.set(number, { ...pull(number), recordedReviews: (pull(number).recordedReviews ?? []).filter((review) => review.id !== reviewId) })
@@ -1096,6 +1101,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     whileEveryNestedGitHubAnswers: (change: (() => void) | null) => { duringEveryNestedRead = change },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
     githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
+    githubRefusesDraftOnce: (reason: string) => { draftRefusal = reason },
     githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },
     githubRefusesRebaseOnce: (reason: string) => { rebaseRefusal = reason },
     githubRefusesCloseOnce: (reason: string) => { closeRefusal = reason },

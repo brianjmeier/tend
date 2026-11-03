@@ -3,7 +3,6 @@ import { isRecord } from "./decode";
 export type MergeRule = ({ kind: "after"; pr: number } | { kind: "preview" } | { kind: "testRecord" } | { kind: "approvals"; count: number } | { kind: "note"; text: string }) & { setBy: string };
 export type ProofKind = "preview" | "testRecord";
 export type Proof = { kind: ProofKind; head: string; link: string; by: string; at: string };
-export type StatusState = "pending" | "success";
 export type ChainMark = "runs" | "armed" | "held";
 export type RuleBook = {
 	rules: MergeRule[];
@@ -13,7 +12,7 @@ export type RuleBook = {
 	drafted: boolean;
 	requeue: boolean;
 	notice: string | null;
-	status: { head: string; state: StatusState; description: string } | null;
+	status: null;
 	chain: ChainMark;
 };
 export const NO_RULES: RuleBook = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, notice: null, status: null, chain: "runs" };
@@ -23,10 +22,6 @@ export type RuleFacts = { head: string; approvedBy: readonly string[]; isApprove
 export type Judged = { rule: MergeRule; met: boolean; what: string; by: string };
 
 export const RULE_KINDS = "after: #<pr>, preview, testRecord, approvals: <n>, note: <text>";
-export const MERGE_RULES_CHECK = "tend/merge-rules";
-export const BANNER_START = "<!-- tend:merge-rules -->";
-export const BANNER_END = "<!-- /tend:merge-rules -->";
-const STATUS_LENGTH = 140;
 const NOTE_LENGTH = 200;
 export const isPlainLine = (text: string): boolean => !/[\r\n<>]/.test(text);
 
@@ -115,12 +110,10 @@ const judgedRule = (book: RuleBook, facts: RuleFacts) => (rule: MergeRule): Judg
 export const judgedOf = (book: RuleBook, facts: RuleFacts): Judged[] => book.rules.map(judgedRule(book, facts));
 export const unmetOf = (judged: readonly Judged[]): string[] => judged.filter((each) => !each.met).map((each) => unmetWordsOf(each.rule));
 
-export type RulesPr = { isDraft: boolean; isAutoMergeOn: boolean; isApproved: boolean };
+export type RulesPr = { isDraft: boolean; isAutoMergeOn: boolean };
 export type RuleWrite = "draft" | "ready" | "auto-merge off" | "auto-merge on";
 export const lifecycleOf = (book: RuleBook, judged: readonly Judged[], pr: RulesPr, head: string): { writes: RuleWrite[]; book: RuleBook } => {
 	const unmet = unmetOf(judged);
-	const approvals = judged.find((each) => each.rule.kind === "approvals");
-	const isApproved = approvals === undefined ? pr.isApproved : approvals.met;
 	const writes: RuleWrite[] = [];
 	let next: RuleBook = { ...book, unmet, judgedAt: head };
 	if (unmet.length > 0) {
@@ -128,50 +121,31 @@ export const lifecycleOf = (book: RuleBook, judged: readonly Judged[], pr: Rules
 			writes.push("auto-merge off");
 			next = { ...next, requeue: true, notice: `Auto-merge turned off at ${short(head)}: ${unmet.join("; ")} ${unmet.length === 1 ? "is" : "are"} unmet.` };
 		}
-		if (isApproved && !pr.isDraft) {
-			writes.push("draft");
-			next = { ...next, drafted: true };
-		}
-		if (!isApproved && pr.isDraft && book.drafted) {
-			writes.push("ready");
-			next = { ...next, drafted: false };
-		}
-		return { writes, book: next };
+		if (!pr.isDraft) writes.push("draft");
+		return { writes, book: { ...next, drafted: true } };
 	}
-	if (pr.isDraft && book.drafted) writes.push("ready");
-	if (book.requeue && !pr.isAutoMergeOn) writes.push("auto-merge on");
+	const isHeldByBrian = book.chain === "held";
+	if (pr.isDraft && book.drafted && !isHeldByBrian) writes.push("ready");
+	if (book.requeue && !pr.isAutoMergeOn && !isHeldByBrian) writes.push("auto-merge on");
 	return { writes, book: { ...next, drafted: false, requeue: false, notice: book.requeue ? null : book.notice } };
 };
 
-export const bannerOf = (judged: readonly Judged[], notice: string | null): string | null => {
-	if (judged.length === 0) return null;
-	const lines = judged.map((each) => `- [${each.met ? "x" : " "}] ${each.what}: ${each.by}`);
-	return [BANNER_START, "**Before this merges** · kept by Tend", ...lines, ...(notice === null ? [] : [`> ${notice}`]), BANNER_END].join("\n");
-};
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const BLOCK = new RegExp(`${escaped(BANNER_START)}[\\s\\S]*?${escaped(BANNER_END)}(\\n\\n|\\n)?`);
-export const withBanner = (body: string, banner: string | null): string => {
-	if (BLOCK.test(body)) return body.replace(BLOCK, banner === null ? "" : `${banner}\n\n`);
-	if (banner === null) return body;
-	return body === "" ? banner : `${banner}\n\n${body}`;
-};
-
-export const statusOf = (judged: readonly Judged[]): { state: StatusState; description: string } => {
-	const unmet = unmetOf(judged);
-	if (unmet.length === 0) return { state: "success", description: "Every merge rule holds" };
-	const description = `Unmet: ${unmet.join("; ")}`;
-	return { state: "pending", description: description.length > STATUS_LENGTH ? `${description.slice(0, STATUS_LENGTH - 1)}…` : description };
-};
-
-export const rulesRefusalOf = (pr: number, book: RuleBook, head: string): string | null => {
+const unmetAt = (book: RuleBook, head: string): string[] => {
 	const stale = book.judgedAt === head ? [] : book.rules.filter(isAtHead).map(unmetWordsOf);
-	const unmet = [...new Set([...book.unmet, ...stale])];
+	return [...new Set([...book.unmet, ...stale])];
+};
+export const rulesRefusalOf = (pr: number, book: RuleBook, head: string): string | null => {
+	const unmet = unmetAt(book, head);
 	if (unmet.length === 0) return null;
-	return `#${pr} has unmet merge rules, so it does not merge and auto-merge stays off: ${unmet.join("; ")}. They head its description; Pull Requests marks it ready once every rule holds.`;
+	return `#${pr} has unmet merge rules, so it does not merge and auto-merge stays off: ${unmet.join("; ")}. The Pull Requests page lists them; Pull Requests marks it ready once every rule holds.`;
+};
+export type RuleLine = { words: string; met: boolean };
+export const ruleLinesOf = (book: RuleBook, head: string): RuleLine[] => {
+	const unmet = new Set(unmetAt(book, head));
+	return book.rules.map((rule) => ({ words: whatOf(rule), met: !unmet.has(unmetWordsOf(rule)) }));
 };
 export const isHeldDraft = (book: RuleBook): boolean => book.drafted && book.unmet.length > 0;
-export const hasRules = (book: RuleBook): boolean => book.rules.length > 0 || book.status !== null || book.drafted || book.requeue;
+export const hasRules = (book: RuleBook): boolean => book.rules.length > 0 || book.unmet.length > 0 || book.drafted || book.requeue;
 export const readRules = (book: RuleBook) => ({ rules: book.rules.map((rule) => ({ rule: unmetWordsOf(rule), setBy: rule.setBy })), unmet: book.unmet, proofs: book.proofs, notice: book.notice });
 
 export const CHAIN_ARMED = "armed by Brian's chain rule";
@@ -192,11 +166,10 @@ const isRule = (value: unknown): value is MergeRule => {
 	return value.kind === "preview" || value.kind === "testRecord";
 };
 const isProof = (value: unknown): value is Proof => isRecord(value) && (value.kind === "preview" || value.kind === "testRecord") && isWord(value.head) && isWord(value.link) && isWord(value.by) && isWord(value.at);
-const isStatus = (value: unknown): value is NonNullable<RuleBook["status"]> => isRecord(value) && isWord(value.head) && (value.state === "pending" || value.state === "success") && typeof value.description === "string";
-export type StoredRuleBook = Omit<RuleBook, "chain"> & { chain?: ChainMark };
-export const ruleBookOf = (stored: StoredRuleBook): RuleBook => ({ ...stored, chain: stored.chain ?? "runs" });
+export type StoredRuleBook = Omit<RuleBook, "chain" | "status"> & { chain?: ChainMark };
+export const ruleBookOf = (stored: StoredRuleBook): RuleBook => ({ ...stored, status: null, chain: stored.chain ?? "runs" });
 export const isRuleBook = (value: unknown): value is StoredRuleBook =>
 	isRecord(value) && Array.isArray(value.rules) && value.rules.every(isRule) && Array.isArray(value.proofs) && value.proofs.every(isProof) &&
 	Array.isArray(value.unmet) && value.unmet.every((each) => typeof each === "string") && (value.judgedAt === null || isWord(value.judgedAt)) &&
-	typeof value.drafted === "boolean" && typeof value.requeue === "boolean" && (value.notice === null || typeof value.notice === "string") && (value.status === null || isStatus(value.status)) &&
+	typeof value.drafted === "boolean" && typeof value.requeue === "boolean" && (value.notice === null || typeof value.notice === "string") &&
 	(value.chain === undefined || value.chain === "runs" || value.chain === "armed" || value.chain === "held");

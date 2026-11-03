@@ -8,7 +8,7 @@ import { ageOf } from "./lib/text"
 import { hasLandedAt, NO_LADDER, type Ladder, type LadderAsk, type LaneName, type PullRequest, type Rung } from "./memory"
 import { owesFix } from "./obligations"
 import { hasAskedHolder, holderAskOf, isBotPastBudget, isClimbable, progressOf, type Progress } from "./progress"
-import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isBusy } from "./rules"
+import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isBusy, isHeldByRules } from "./rules"
 
 export type Step = { rung: Rung | null; says: string }
 
@@ -36,7 +36,7 @@ const draftReady = [on("isDraftOnMain", "not a draft on main", isDraftOnMain), o
 
 /** Brian's reviewer rule names someone for this ready, green PR of his, and no one approved or was asked yet. */
 const isRuleDue = (pr: PullRequest) =>
-  pr.climb.reviewersByRule.length > 0 && !pr.gh.isDraft && pr.gh.isCiGreen && !pr.gh.isApproved && pr.gh.approvals.length === 0 && pr.gh.requestedReviewers.length === 0 && !hasTried(pr, "request-review-by-rule")
+  pr.climb.reviewersByRule.length > 0 && !isHeldByRules(pr, "") && !pr.gh.isDraft && pr.gh.isCiGreen && !pr.gh.isApproved && pr.gh.approvals.length === 0 && pr.gh.requestedReviewers.length === 0 && !hasTried(pr, "request-review-by-rule")
 const byRuleWords = (pr: PullRequest) => `requesting review from ${pr.climb.reviewersByRule.map((login) => `@${login}`).join(", ")}`
 
 const answeredWords = (pr: PullRequest): string => {
@@ -47,7 +47,7 @@ const answeredWords = (pr: PullRequest): string => {
 export const RUNGS = ladder.table<Step>([
   ladder.branch("Retry the lane", [isStalled, on("untriedRetry", "retried already at this head", (pr) => !hasTried(pr, "retry")), on("hasRetryable", "nothing retryable", (pr) => retryableLaneOf(pr) !== null)], () => ({ rung: "retry", says: "retrying" })),
   ladder.branch("Mark it ready", [isStalled, on("untriedMarkReady", "marked ready already at this head", (pr) => !hasTried(pr, "mark-ready")), ...draftReady, on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded), on("isUngated", "a gate holds it", (pr) => pr.gates.length === 0)], () => ({ rung: "mark-ready", says: "marking it ready" })),
-  ladder.branch("Start self-review", [isStalled, on("untriedSelfReview", "self-review started already at this head", (pr) => !hasTried(pr, "self-review")), ...draftReady, on("hasNoSelfReview", "self-review landed at this head", (pr) => !hasSelfReviewLanded(pr)), on("isNotGivenUp", "gave up at this head", (pr) => givenUpWorkOf(pr) === null)], () => ({ rung: "self-review", says: "starting self-review" })),
+  ladder.branch("Start self-review", [isStalled, on("untriedSelfReview", "self-review started already at this head", (pr) => !hasTried(pr, "self-review")), ...draftReady, on("hasNoSelfReview", "self-review landed at this head", (pr) => !hasSelfReviewLanded(pr)), on("isNotGivenUp", "gave up at this head", (pr) => givenUpWorkOf(pr) === null), on("isNotHeldByRules", "a merge rule is unmet", (pr) => !isHeldByRules(pr, ""))], () => ({ rung: "self-review", says: "starting self-review" })),
   ladder.branch("Skip the review bot", [isStalled, on("untriedSkipBot", "review bot skipped already at this head", (pr) => !hasTried(pr, "skip-bot")), on("isBotPastBudget", "review bot within its budget", isBotPastBudget)], () => ({ rung: "skip-bot", says: "skipping the review bot" })),
   ladder.branch("Start the fixer", [isStalled, on("untriedStartFixer", "a fixer started already at this head", (pr) => !hasTried(pr, "start-fixer")), ladder.check("isFixerWork", "nothing owed", (f) => owesFix(f.pr, f.me) || f.progress.fixer !== null), on("hasNoWorker", "a worker is on it", (pr) => !isBusy(pr.memory)), on("isFixingOn", "fixing switched off", (pr) => pr.memory.mode !== "off"), on("hasNotGivenUpForGood", "gave up for good at this head", (pr) => !hasGivenUpForGood(pr))], () => ({ rung: "start-fixer", says: "starting a fixer" })),
   ladder.branch("Ask its holder for the lease", [isStalled, on("isHeldBySession", "its lease is not with a session", (pr) => pr.heldElsewhere?.holder.kind === "session"), on("hasNotAskedHolder", "its holder was asked already", (pr) => !hasAskedHolder(pr))], () => ({ rung: "ask-holder", says: "asking its holder for the lease" })),

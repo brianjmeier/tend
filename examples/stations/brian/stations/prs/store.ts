@@ -7,7 +7,7 @@ import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import type { LeaseCandidate } from "./lease-targets"
 import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
 import { armChains, keepRules, markChain, mergeRuleActions, withWrote } from "./merge-rules"
-import { chainOf, isHeldDraft, MERGE_RULES_CHECK, type Predecessor } from "./lib/merge-rules"
+import { chainOf, ruleLinesOf, type Predecessor } from "./lib/merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
@@ -158,8 +158,9 @@ const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) =>
   return (pr: number): Leased => {
     const lease = leaseOf(book, pr)
     if (lease === null) return { gates: [], lease: null }
-    const held: Gate[] = isHeldDraft(lease.rules) ? [{ name: "merge rules", until: { kind: "check", name: MERGE_RULES_CHECK }, setBy: "prs", at: lease.headAt }] : []
-    return { gates: [...lease.gates, ...held], lease: { holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates } }
+    const rules = ruleLinesOf(lease.rules, lease.head)
+    const held: Gate[] = rules.some((rule) => !rule.met) ? [{ name: "merge rules", until: { kind: "check", name: "every merge rule" }, setBy: "prs", at: lease.headAt }] : []
+    return { gates: [...lease.gates, ...held], lease: { rules, notice: lease.rules.notice, holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates } }
   }
 }
 

@@ -1068,12 +1068,15 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   `preview`, `testRecord` and `approvals: <n>` (the last three at the current
   head, so a new head unmeets them; `ruleMet` records a preview or test
   record with its comment link) and `note: <text>`, which only Brian clears.
-  Every pass judges them, rewrites one banner block at the top of the body,
-  posts the `tend/merge-rules` status (pending or success) at the head, turns
-  auto-merge off while a rule is unmet, puts an approved PR back to draft,
-  and marks it ready and queues it again once every rule holds. Merge,
-  auto-merge and, while the rules hold the draft, ready are refused with the
-  unmet rules named, for Brian's press too.
+  Rules are Tend's own: every pass judges them and shows them on the PR's desk
+  and row, and it writes no status, banner or comment on GitHub. It turns
+  auto-merge off and keeps the PR a draft while any rule is unmet, approved or
+  not, because a draft is what stops GitHub's own merge button. It marks the
+  PR ready and queues it again once every rule holds, unless Brian's Draft or
+  auto-merge-off press holds it: then it waits for his press. Merge, auto-merge and
+  ready are refused with the unmet rules named, for Brian's press too. While a
+  rule is unmet the station starts no self-review, asks no reviewer by rule,
+  and neither marks the PR ready nor queues it itself.
 - **Asking** (`lib/pr-keeper.ts`). `askLease` on an unheld lease is granted by
   code. On a held one, the holder hears the why, and the project's lock keeper
   is woken once per contest. When the holder lets go or exits, code grants the

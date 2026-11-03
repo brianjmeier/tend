@@ -2,6 +2,7 @@ import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
 
+import type { RuleLine } from "./lib/merge-rules"
 import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
 import { droppedWords } from "./auto-merge-drops"
@@ -31,7 +32,7 @@ import { leaseTargetsOf, type LeaseTarget } from "./lease-targets"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
-import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
+import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isHeldByRules, hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -80,6 +81,8 @@ export type Row = {
   commentsNeedingNoWork: string[]
   botPause: BotPause | null
   rulings: readonly string[]
+  mergeRules: readonly RuleLine[]
+  mergeRulesNotice: string | null
   followupsForSpec: string[]
   plate: Plate; plateLabel: string; isWorking: boolean; isLanded: boolean; state: LifeState; laterGroup: LaterGroup | null
   headline: string
@@ -170,6 +173,8 @@ const withWorkflowScope = (gates: Gate[], pr: PullRequest): Gate[] => {
   return gates.map((gate) => (gate.id === SCOPE_GATE[block.verb] ? { id: gate.id, tone: "bad", facts: [blockedWords] } : gate))
 }
 
+const withRulesHold = (gates: Gate[], pr: PullRequest, me: string): Gate[] =>
+  isHeldByRules(pr, me) && isReadyToLand(pr.gh) ? gates.map((gate) => (gate.id === "land" ? { id: gate.id, tone: "warn", facts: ["held"] } : gate)) : gates
 const withDroppedAutoMerge = (gates: Gate[], pr: PullRequest): Gate[] => {
   const dropped = pr.droppedAutoMerge
   if (dropped === null || pr.gh.isAutoMergeOn) return gates
@@ -198,7 +203,8 @@ const LANDING: Next[] = [
 const gateSentence = (entry: Next, pr: PullRequest, me: string): string => `${GATE_LABEL[entry.gate]} · ${entry.says(pr, me)}`
 const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
   const [first, ...rest] = pickAll(NEXT, pr.gh, me)
-  return first === undefined ? [pick(LANDING, pr.gh, me)] : [first, ...rest]
+  if (first !== undefined) return [first, ...rest]
+  return [isHeldByRules(pr, me) ? { tone: "warn", gate: "land", holds: always, says: heldWords } : pick(LANDING, pr.gh, me)]
 }
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
@@ -246,7 +252,10 @@ const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review
 const isJudgingEjection: Holds = (pr) => isRunning(pr.memory.sessions.verdict)
 const isReadingApprovals: Holds = (pr) => isRunning(pr.memory.sessions.followups)
 const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isAuthor(pr, me)
-const canLand: Holds        = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
+const wouldLand: Holds      = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
+const canLand: Holds        = (pr, me) => wouldLand(pr, me) && !isHeldByRules(pr, me)
+const isLandingHeld: Holds  = (pr, me) => wouldLand(pr, me) && isHeldByRules(pr, me)
+const heldWords = (pr: PullRequest): string => `held — ${(pr.lease?.rules ?? []).filter((rule) => !rule.met).map((rule) => rule.words).join("; ")}`
 const isLandedAtHead = (pr: PullRequest) => pr.memory.landing !== null && pr.memory.landing.land && pr.memory.landing.heldFor.length === 0 && pr.memory.landing.stamp === pr.gh.head
 const isChainArming: Holds  = (pr, me) => canLand(pr, me) && (pr.lease?.chain === "runs" || pr.lease?.chain === "armed") && isLandedAtHead(pr)
 const isChainArmed: Holds   = (pr, me) => isAuthor(pr, me) && pr.gh.isAutoMergeOn && pr.lease?.chain === "armed"
@@ -394,6 +403,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none", null)),
   row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none", null)),
   row("Left to you", [on("isLeftToYou", "not a fix left to you", isLeftToYou), owesFix], "needsYou", "fix", "needs", saysNext),
+  row("Held by merge rules", [on("isLandingHeld", "no unmet merge rule on a landable PR", isLandingHeld)], "yours", null, "resting", says(heldWords, "warn", "land")),
   row("Ready to land, the chain arms it", [on("isChainArming", "not a landable PR its chain arms", isChainArming)], "ready", null, "working", says(() => "ready — the chain arms it", "ok", "land")),
   row("Ready to land", [on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
   row("Armed by the chain", [on("isChainArmed", "auto merge not armed by the chain rule", isChainArmed)], "yours", null, "working", says(() => "auto merge on · armed by the chain rule", "ok", "land")),
@@ -617,7 +627,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const { plate, press, state, said } = presentationOf(facts, situation.value)
   const laterGroup = plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isAuthor(pr, me)
-  const gates = withWorkflowScope(withDroppedAutoMerge(gatesOf(gh, me), pr), pr)
+  const gates = withWorkflowScope(withDroppedAutoMerge(withRulesHold(gatesOf(gh, me), pr, me), pr), pr)
   const [nearest, ...later] = nextsOf(pr, me)
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
@@ -632,6 +642,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     commentsNeedingNoWork: gh.standaloneReviewCommentsAtHead.flatMap((comment) => comment.triage.needsWork ? [] : [`comment from @${comment.by} needs no work: ${comment.triage.why}`]),
     botPause: botPauseOf(pr, me),
     rulings: pr.botRounds.rulings,
+    mergeRules: bare.lease?.rules ?? [],
+    mergeRulesNotice: bare.lease?.notice ?? null,
     ...placed(plate, state), laterGroup, press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],

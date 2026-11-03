@@ -46,7 +46,7 @@ describe("a store reading a budgeted GitHub", () => {
       now: () => nowMs,
       cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
       file: { read: async () => null, write: async () => {}, exists: async () => true },
-      github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, compare: async () => { throw new Error("no compare here") }, comment: async () => {}, postComment: async () => 1, editComment: async () => "edited" as const, deleteComment: async () => "deleted" as const, requestReview: async () => {}, dismissReview: async () => {}, setStatus: async () => {} },
+      github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, compare: async () => { throw new Error("no compare here") }, comment: async () => {}, postComment: async () => 1, editComment: async () => "edited" as const, deleteComment: async () => "deleted" as const, requestReview: async () => {}, dismissReview: async () => {} },
       roster: async () => [], reports: { take: async () => null }, configuration: () => null, ledger: { append: async () => {} }, warn: () => {}, log: () => {}, toWorkers: async () => "sent",
       workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
     }

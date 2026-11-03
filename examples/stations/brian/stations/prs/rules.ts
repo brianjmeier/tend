@@ -72,6 +72,8 @@ const leaseWordsOf = (pr: PullRequest): string => {
 }
 export const isLeasedHere: Rule  = { ...wait("isLeasedHere",   "its lease is with another", (pr) => pr.heldElsewhere === null), says: (pr) => leaseWordsOf(pr) }
 export const isUngated           = wait("isUngated",           "a gate holds it",           (pr) => pr.gates.length === 0)
+export const isHeldByRules: Holds = (pr) => pr.lease?.rules.some((rule) => !rule.met) ?? false
+export const isNotHeldByRules    = wait("isNotHeldByRules",    "a merge rule is unmet",     (pr) => !isHeldByRules(pr, ""))
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))

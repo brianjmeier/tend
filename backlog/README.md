@@ -492,6 +492,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-337 — Words Brian typed in a lead's chat are confirmed by matching them, and a "not said" answer says why](upkeep/issues/337-words-brian-typed-in-a-leads-chat-are-confirmed-by-matching-them.md) | bug | done |
 | [UPK-338 — A station's page on a lead creates its board when missing, and a failure logs once instead of on every pass](upkeep/issues/338-a-stations-page-on-a-lead-creates-its-board-and-a-failure-logs-once.md) | bug | done |
 | [UPK-339 — Answering a question whose Worker is gone keeps the answer for the next Worker instead of failing](upkeep/issues/339-answering-a-question-whose-worker-is-gone-keeps-the-answer.md) | bug | done |
+| [UPK-340 — Merge rules stay inside Tend: no status or banner on GitHub, and a PR with an unmet rule stays a draft until every rule holds](upkeep/issues/340-merge-rules-stay-inside-tend.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -1,10 +1,10 @@
 import { isReadyToLand, type GitHubFacts } from "./facts";
 import type { Io } from "./lanes";
 import { messageOf } from "./lib/errors";
-import { bannerOf, CHAIN_ARMED, chainOf, hasRules, isChainArmable, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, statusOf, unmetOf, withBanner, withProof, withRules, type Judged, type ChainMark, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "./lib/merge-rules";
+import { CHAIN_ARMED, chainOf, hasRules, isChainArmable, isPlainLine, judgedOf, lifecycleOf, NO_RULES, parseRule, readRules, unmetOf, withProof, withRules, type Judged, type ChainMark, type Predecessor, type ProofKind, type RuleBook, type RuleWrite } from "./lib/merge-rules";
 import { leaseOf, type Actor, type FeedEntry, type Lease, type LeaseBook } from "./lib/pr-leases";
 
-type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge" | "body" | "setStatus">;
+type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge">;
 export type PredecessorOf = (pr: number) => Promise<Predecessor>;
 export type Wrote = { isDraft: boolean; isAutoMergeOn: boolean };
 
@@ -52,22 +52,7 @@ const keptOne = async (io: Io, unguarded: Unguarded, lease: Lease, gh: GitHubFac
 		fed.push({ pr: gh.number, at: now, by: leases.station, what: unmet.length === 0 ? `${write} (merge rules hold)` : `${write} (merge rules unmet: ${unmet.join("; ")})`, fromHead: gh.head, toHead: gh.head, newWork: false });
 	}
 	await leases.feed(lease.project, fed);
-	if (unguarded.body !== undefined) {
-		try {
-			const body = await unguarded.body.read(gh.number);
-			const next = withBanner(body, bannerOf(judged, kept.notice));
-			if (next !== body) await unguarded.body.set(gh.number, next);
-		} catch (error) { console.warn(`[prs] could not keep #${gh.number}'s merge rules banner: ${messageOf(error)}`); }
-	}
-	const status = judged.length === 0 ? { state: "success" as const, description: "No merge rules" } : statusOf(judged);
-	const posted = kept.status;
-	if (posted?.head !== gh.head || posted.state !== status.state || posted.description !== status.description) {
-		try {
-			await unguarded.setStatus(gh.head, status.state, status.description);
-			kept = { ...kept, status: { head: gh.head, ...status } };
-		} catch (error) { console.warn(`[prs] could not post #${gh.number}'s merge rules status: ${messageOf(error)}`); }
-	}
-	return { kept: judged.length === 0 && kept.status?.state === "success" && !kept.drafted && !kept.requeue ? { ...NO_RULES, chain: kept.chain } : kept, wrote };
+	return { kept: judged.length === 0 && !kept.drafted && !kept.requeue ? { ...NO_RULES, chain: kept.chain } : kept, wrote };
 };
 
 export const withKept = (book: LeaseBook, pr: number, judged: RuleBook, kept: RuleBook): LeaseBook => ({

@@ -668,7 +668,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				}),
 			},
 			mergeRules: {
-				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Pull Requests keeps a banner at the top of its description listing each rule as met or unmet, posts the tend/merge-rules commit status, refuses to merge it or switch auto-merge on while a rule is unmet, puts it back to draft once approved with a rule unmet, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
+				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Pull Requests lists each rule as met or unmet on its page, never on GitHub, refuses to merge it or switch auto-merge on while a rule is unmet, keeps it a draft while a rule is unmet, approved or not, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
 				input: mergeRulesInput, access: "all",
 				run: (tend, input: InferActionInput<typeof mergeRulesInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.set(input.pr, callerActor(ctx), input.rules)),
 			},

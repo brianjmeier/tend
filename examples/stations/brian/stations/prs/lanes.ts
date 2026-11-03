@@ -1,7 +1,6 @@
 import type { CheapModel } from "./lib/cheap-model"
 import type { GitHubLine } from "./lib/github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
-import type { StatusState } from "./lib/merge-rules"
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
@@ -28,7 +27,7 @@ import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullReques
 import { followupTitleOf, type FileAndSpec, type FiledAs } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
 import { closingOf, LEAVES, stepLinesOf, type Opening, type RunComments } from "./run-comment"
-import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor, isBelowBotRoundLimit } from "./rules"
+import { isNotHeldByRules, isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor, isBelowBotRoundLimit } from "./rules"
 
 export type { Settings }
 
@@ -85,8 +84,6 @@ export type Io = LaneIo<Report> & {
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
     /** Dismisses a review, by its GraphQL id, with the message GitHub shows on the PR. */
     dismissReview: (number: number, reviewId: string, message: string) => Promise<void>
-    /** Posts the merge rules' commit status on a head. */
-    setStatus: (head: Head, state: StatusState, description: string) => Promise<void>
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
   git: {
@@ -446,7 +443,7 @@ export const selfReviewLane: Lane = {
   needsWorker: true,
   rebrief: null,
   startsPerTick: { count: 1, startOrder: (a, b) => b.gh.headAgeMs - a.gh.headAgeMs || a.gh.number - b.gh.number },
-  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, hasNoFixInFlight, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp],
+  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, hasNoFixInFlight, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp, isNotHeldByRules],
   work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),
 }
 
