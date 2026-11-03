@@ -98,7 +98,9 @@ pub struct Stack {
     pub extra: Vec<String>,
 }
 
-pub(crate) const ROOT: SettingId = SettingId::from_static("databases.root");
+/// Where a fresh install keeps Pantry's folder, under its data folder.
+pub const ROOT_AT: &str = "databases";
+pub const ROOT: SettingId = SettingId::from_static("databases.root");
 pub(crate) const CLI: SettingId = SettingId::from_static("databases.cli");
 pub(crate) const MAX_RUNNING: SettingId = SettingId::from_static("databases.maxRunning");
 pub(crate) const SEED: SettingId = SettingId::from_static("databases.seed");
