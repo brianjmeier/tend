@@ -28,6 +28,7 @@ const DRAW: SafetyDraw = {
 	rulesPath: "/Users/brian/.pi/agent/permissions.json",
 	alert: null,
 	back: null,
+	decisions: { machine: "local", proposed: [], saved: [], unreadable: null },
 };
 
 const runtime: TendViewRuntime = { station: { id: "safety", title: "Safety", updatedRevision: 0, draw: DRAW, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"], titleId: "safety-title", now: Date.parse("2026-10-09T12:05:00.000Z") };
@@ -87,6 +88,40 @@ describe("the Safety page", () => {
 		await act(async () => { fireEvent.click(pressIn(refusedLine!, "Allow once")); });
 		await act(async () => { fireEvent.click(pressIn(refusedLine!, "Always allow")); });
 		expect(dispatched).toEqual([{ action: "allowOnce", input: { check: "chk-1" } }, { action: "alwaysAllow", input: { check: "chk-1" } }]);
+	});
+
+	test("a proposal shows its full text and expiry for Brian to edit, and his Save sends what the page shows", async () => {
+		const proposal = { id: "dec-1", text: "Workers may push their own branches overnight.", expiresAt: "2026-11-04T12:00:00.000Z", scope: "everyone" as const, proposedBy: "sandy-bear" };
+		const { view, dispatched } = mount({ ...DRAW, decisions: { machine: "local", proposed: [proposal], saved: [], unreadable: null } });
+		const line = view.container.querySelector('[data-proposal="dec-1"]')!;
+		const words = line.querySelector("textarea")!;
+		const expiry = line.querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+		expect(words.value).toBe(proposal.text);
+		expect(new Date(expiry.value).toISOString()).toBe(proposal.expiresAt);
+		await act(async () => { fireEvent.input(words, { target: { value: "Workers may push brian/ branches overnight." } }); });
+		await act(async () => { fireEvent.click(pressIn(line, "Save")); });
+		await act(async () => { fireEvent.click(pressIn(line, "Discard")); });
+		expect(dispatched).toEqual([{ action: "saveDecision", input: { id: "dec-1", text: "Workers may push brian/ branches overnight.", expiresAt: proposal.expiresAt } }, { action: "discardDecision", input: { id: "dec-1" } }]);
+	});
+
+	test("a saved decision shows its time left and a Revoke press, and the page says this machine holds it", async () => {
+		const decision = { id: "dec-2", text: "One commit per PR.", expiresAt: "2026-11-04T12:00:00.000Z", scope: ["prs"], timeLeft: "24 hours left" };
+		const { view, dispatched } = mount({ ...DRAW, decisions: { machine: "dev-brian", proposed: [], saved: [decision], unreadable: null } });
+		const plate = view.container.querySelector('[data-plate="decisions"]')!;
+		expect(plate.textContent).toContain("Held on dev-brian only");
+		const line = plate.querySelector('[data-decision="dec-2"]')!;
+		expect(line.textContent).toContain("One commit per PR.");
+		expect(line.querySelector("[data-time-left]")!.textContent).toBe("24 hours left");
+		await act(async () => { fireEvent.click(pressIn(line, "Revoke")); });
+		expect(dispatched).toEqual([{ action: "revokeDecision", input: { id: "dec-2" } }]);
+	});
+
+	test("a draw from the build before decisions still renders, and an unreadable store says so", () => {
+		const { decisions: _, ...older } = DRAW;
+		expect(mount(older as SafetyDraw).view.container.querySelector('[data-plate="rules"]')).not.toBeNull();
+		cleanup();
+		const unreadable = "The decisions in /x could not be read, so none is in force: bad JSON";
+		expect(mount({ ...DRAW, decisions: { machine: "local", proposed: [], saved: [], unreadable } }).view.container.querySelector('[data-plate="decisions"]')!.textContent).toContain(unreadable);
 	});
 
 	test("shows the rules that hold patterns, from the shared file, and a pattern's × takes it out", async () => {

@@ -46,6 +46,9 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 		allowOnce: "an agent must never let through a call the checker refused it",
 		alwaysAllow: "an agent must never widen the rules that judge it",
 		rule: "an agent must never edit the rules that judge it",
+		saveDecision: "Brian's press is what makes a decision his word (R-460)",
+		discardDecision: "a proposal is Brian's to read and throw away (R-460)",
+		revokeDecision: "a decision is Brian's word; only he takes it back (R-460)",
 	},
 	upkeep: {
 		dismiss: "Not a Tend problem is Brian's word on a report; the keeper closes one through notTend (ruling 2026-10-21)",

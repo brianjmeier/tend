@@ -10,6 +10,7 @@ import {
 	IntakeChoice,
 	IntakeField,
 	IntakeInput,
+	IntakeText,
 	Plate,
 	Press,
 	RegionIntake,
@@ -23,6 +24,8 @@ import type { SafetyDraw } from "./view";
 
 type Check = SafetyDraw["checks"][number];
 type RuleList = SafetyDraw["rules"][number];
+type Proposed = SafetyDraw["decisions"]["proposed"][number];
+type Saved = SafetyDraw["decisions"]["saved"][number];
 
 const LINE = "grid min-h-[36px] items-center gap-x-[10px] border-b border-line px-3 py-1 [grid-template-columns:52px_minmax(0,120px)_minmax(0,2fr)_minmax(0,2fr)_auto]";
 const KINDS = ["shell", "edit", "read", "mcp", "tend", "web", "other"] as const;
@@ -32,6 +35,51 @@ const VERDICT_WORD: Readonly<Record<Check["verdict"], string>> = { allowed: "All
 const VERDICT_TONE: Readonly<Record<Check["verdict"], "neutral" | "red" | "amber">> = { allowed: "neutral", refused: "red", unavailable: "amber" };
 
 const timeOf = (at: string): string => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const scopeWords = (scope: Proposed["scope"]): string => scope === "everyone" ? "Everyone" : scope.join(", ");
+const twoDigits = (value: number): string => String(value).padStart(2, "0");
+const localInputOf = (iso: string): string => {
+	const at = new Date(iso);
+	return `${String(at.getFullYear())}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())}T${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
+};
+const expiryWords = (iso: string): string => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+function ProposalLine({ proposal, controls }: { readonly proposal: Proposed; readonly controls: Controls }) {
+	const [text, setText] = useState(proposal.text);
+	const [expiry, setExpiry] = useState(localInputOf(proposal.expiresAt));
+	const save = controls.state(controlKey("saveDecision", proposal.id));
+	const discard = controls.state(controlKey("discardDecision", proposal.id));
+	const failure = save.failure ?? discard.failure;
+	const expiresAt = Date.parse(expiry);
+	const canSave = text.trim() !== "" && !Number.isNaN(expiresAt);
+	return (
+		<div data-proposal={proposal.id} className="flex flex-col gap-2 border-b border-line px-3 py-2">
+			<span className="text-meta text-muted">{proposal.proposedBy} proposes, for {scopeWords(proposal.scope)}</span>
+			<IntakeField label="Decision"><IntakeText value={text} onInput={setText} /></IntakeField>
+			<IntakeField label="Expires">
+				<input type="datetime-local" aria-label="Expires" className="h-7 rounded-card border border-line-strong bg-card px-[10px] font-mono text-fact text-ink outline-none" value={expiry} onInput={(event) => setExpiry((event.target as HTMLInputElement).value)} onChange={(event) => setExpiry(event.target.value)} />
+			</IntakeField>
+			<span className="flex items-center gap-1">
+				<Press kind="quiet" size="sm" icon="check" disabled={!canSave} busy={save.busy === true} onClick={() => controls.run(controlKey("saveDecision", proposal.id), "saveDecision", { id: proposal.id, text: text.trim(), expiresAt: new Date(expiresAt).toISOString() })}>Save</Press>
+				<Press kind="quiet" size="sm" icon="x" busy={discard.busy === true} onClick={() => controls.run(controlKey("discardDecision", proposal.id), "discardDecision", { id: proposal.id })}>Discard</Press>
+				{failure === undefined ? null : <Tip text={failure}><Chip tone="red">Failed</Chip></Tip>}
+			</span>
+		</div>
+	);
+}
+
+function SavedLine({ decision, controls }: { readonly decision: Saved; readonly controls: Controls }) {
+	const revoke = controls.state(controlKey("revokeDecision", decision.id));
+	return (
+		<div data-decision={decision.id} className="flex items-start gap-2 border-b border-line px-3 py-2">
+			<span className="min-w-0 flex-1 whitespace-pre-wrap text-row-title text-ink">{decision.text}</span>
+			<span className="flex-none text-meta text-muted">{scopeWords(decision.scope)}</span>
+			<Tip text={expiryWords(decision.expiresAt)}><span data-time-left="" className="flex-none text-meta text-muted">{decision.timeLeft}</span></Tip>
+			<Press kind="quiet" size="sm" icon="x" busy={revoke.busy === true} onClick={() => controls.run(controlKey("revokeDecision", decision.id), "revokeDecision", { id: decision.id })}>Revoke</Press>
+			{revoke.failure === undefined ? null : <Tip text={revoke.failure}><Chip tone="red">Failed</Chip></Tip>}
+		</div>
+	);
+}
 
 function CheckLine({ check, controls }: { readonly check: Check; readonly controls: Controls }) {
 	const once = controls.state(controlKey("allowOnce", check.id));
@@ -113,6 +161,15 @@ export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) 
 				{draw.alert === null ? null : <Banner tone="lost">{draw.alert}</Banner>}
 				{draw.back === null ? null : <p data-safety-back="" className="m-0 px-3 text-meta text-muted">{draw.back}</p>}
 				{refused.some((check) => check.verdict === "unavailable") ? <Banner tone="warn">The checker could not answer some calls, so they were refused. Rules still decide the calls they match.</Banner> : null}
+				{draw.decisions === undefined ? null : (
+					<div data-plate="decisions">
+						<Plate label="Decisions" count={draw.decisions.proposed.length + draw.decisions.saved.length} />
+						<p className="m-0 px-3 py-1 text-meta text-muted">Held on {draw.decisions.machine} only: each machine keeps its own decisions.</p>
+						{draw.decisions.unreadable === null ? null : <Banner tone="warn">{draw.decisions.unreadable}</Banner>}
+						{draw.decisions.proposed.map((proposal) => <ProposalLine key={proposal.id} proposal={proposal} controls={controls} />)}
+						{draw.decisions.saved.map((decision) => <SavedLine key={decision.id} decision={decision} controls={controls} />)}
+					</div>
+				)}
 				<div data-plate="refused">
 					<Plate label="Refused" count={refused.length} />
 					{refused.length === 0 ? <p className="m-0 px-3 py-2 text-meta text-muted">Nothing refused since the daemon started.</p> : refused.map((check) => <CheckLine key={check.id} check={check} controls={controls} />)}

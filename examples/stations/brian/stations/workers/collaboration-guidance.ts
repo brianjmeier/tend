@@ -1,3 +1,4 @@
+import { DECISIONS_LINE } from "./lib/decisions-guidance";
 import { USAGE_LIMIT_LINE } from "./lib/usage-limit-guidance";
 import { OFF_HOURS_SLACK_LINE } from "./lib/working-hours";
 
@@ -32,6 +33,8 @@ stopped. Do not retry an unavailable action in a loop.
 When you brief a Worker whose work ends in a PR, don't restate what happens
 to a PR after it opens; Workers already know. Write "open it as a draft and
 call done".
+
+${DECISIONS_LINE}
 
 ${USAGE_LIMIT_LINE}
 

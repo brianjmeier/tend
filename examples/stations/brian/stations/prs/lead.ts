@@ -1,3 +1,4 @@
+import { LEAD_DECISIONS_LINE, PROPOSE_DECISION_ACTION, READ_DECISIONS_ACTION } from "./lib/decisions-guidance";
 import type { Skills } from "tend";
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { SessionMonitors } from "./lib/session-monitors";
@@ -47,6 +48,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
+		LEAD_DECISIONS_LINE,
 		"Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk.",
 		"A press is done only when its answer says so. Tell Brian a refused press was refused, with its reason and what he must do instead: on an ADR PR, push from that PR's desk. Never report work as started from the press alone.",
 		`Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a PR it could not move by itself: a worker that gave up, or a step that kept failing. Its row reads station trouble and stays off Needs you. Read the PR and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make; the press waits for his word, as any other does. When the cause is a bug in the station, say where.`,
@@ -56,7 +58,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const prsLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch, monitors });
+export const prsLead = (station: string, watch: LeadWatchConfig, monitors: SessionMonitors, voice?: Skills) => createLead({ station, voice, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE, READ_DECISIONS_ACTION, PROPOSE_DECISION_ACTION], skill: leadSkill(station), watch, monitors });
 
 const OFF_THE_PAGE = "none";
 

@@ -40,7 +40,7 @@ describe("the reviewer's brief", () => {
 	});
 
 	test("a check carries the call, who makes it, the station's policy and the conversation since the last check", () => {
-		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null);
+		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null, []);
 		expect(prompt).toBe([
 			"Check chk-1",
 			"Session: PRs lead (station prs, refs prs-lead:lead)",
@@ -48,6 +48,8 @@ describe("the reviewer's brief", () => {
 			'Call: actions.prs.review {"pr":3846}',
 			'Input: {"pr":3846,"instruction":"against the ADR"}',
 			"Station policy: Only on a PR Brian asked about.",
+			"",
+			"Decisions in force for this call: none.",
 			"",
 			"Conversation not yet seen in an earlier check:",
 			">>> CONVERSATION START",

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { agentCaller } from "tend/testing"
 
+import { DECISIONS_LINE, PROPOSE_DECISION_ACTION, READ_DECISIONS_ACTION } from "../lib/decisions-guidance"
 import { LEADS_KIND } from "../lib/lead-ref"
 import { projectLeadRefsOf } from "../lib/projects"
 
@@ -21,6 +22,11 @@ const CONFIGURED: readonly Configured[] = [
 ]
 
 const said = (text: string) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text }] } })
+
+test("the Lead Worker and the PRs lead read and propose decisions, and their skill says never to widen one; the Backlog lead does neither", () => {
+  const holds = (lead: Lead, action: string) => lead.grants("sess-lead")[0]!.operations.includes(action)
+  expect(CONFIGURED.map(({ station, lead }) => [station, holds(lead, READ_DECISIONS_ACTION), holds(lead, PROPOSE_DECISION_ACTION), lead.skill.includes(DECISIONS_LINE)])).toEqual([["Workers", true, true, true], ["Pull Requests", true, true, true], ["Backlog", false, false, false]])
+})
 
 for (const configured of CONFIGURED) describe(`the ${configured.station} lead is the Lead module, configured`, () => {
   const board = [{ id: "sess-lead", refs: configured.lead.refs() }, { id: "sess-worker" }]

@@ -51,7 +51,7 @@ const world = (files: { people?: string } = {}) => {
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
 	const prompts: Array<{ id: string; message: string }> = [];
-	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, reviewerPeoplePath: PEOPLE_PATH, home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, reviewerPeoplePath: PEOPLE_PATH, decisionsPath: "/decisions.json", home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path: string) => (path === PEOPLE_PATH ? files.people ?? null : null), write: async () => {} },

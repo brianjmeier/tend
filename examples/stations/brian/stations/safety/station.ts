@@ -4,6 +4,7 @@ import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, t
 import type { KitTimers } from "tend/kit";
 
 import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-said";
+import { createDecisions, isDecisionLead, LEAD_PROPOSES, ONLY_BRIAN, ONLY_LEADS, STORE_IS_SAFETYS } from "./decisions";
 import { deltaOf, lastQuestionOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
@@ -19,6 +20,10 @@ export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const ASK = `actions.${SAFETY_STATION}.askBrianSaid`;
 const ANSWER = `actions.${SAFETY_STATION}.brianSaid`;
+const PROPOSE = `actions.${SAFETY_STATION}.proposeDecision`;
+const READ_DECISIONS = `actions.${SAFETY_STATION}.decisions`;
+const STORE_TAIL = "tend/safety/decisions";
+const READS_DECISIONS = "Any session reads the decisions in force.";
 const REVIEWER_ACTIONS: readonly string[] = [VERDICT, ASK, ANSWER];
 const MAX_REVIEWS = 50;
 const PROMPT_GRACE_MS = 30_000;
@@ -41,7 +46,7 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; decisionsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; callVerdictShapes: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
@@ -84,6 +89,18 @@ const verdictInput = {
 	check: { type: "string", description: "The id the check named." },
 	allow: { type: "boolean", description: "true lets the call run; false refuses it." },
 	reason: { type: "string", description: "One short sentence the person and the agent read." },
+	decision: { type: "string", optional: true, description: "The id of the decision this allow rests on, from the ones the check lists. Safety refuses an allow that names any other." },
+} as const;
+const proposeInput = {
+	text: { type: "string", description: "The decision, restated in your words for Brian to read. It covers exactly what it says." },
+	expiresAt: { type: "string", description: "When it stops counting: an ISO 8601 date and time, in the future." },
+	scope: { type: "array", items: { type: "string" }, optional: true, description: "The station ids it applies to. Leave it out for everyone." },
+} as const;
+const decisionInput = { id: { type: "string", description: "The decision's id." } } as const;
+const saveInput = {
+	...decisionInput,
+	text: { type: "string", description: "The decision's words, as the page shows them." },
+	expiresAt: { type: "string", description: "When it stops counting: an ISO 8601 date and time, in the future." },
 } as const;
 const askInput = {
 	check: { type: "string", description: "The check that rests on Brian's word elsewhere." },
@@ -100,6 +117,10 @@ const answerInput = {
 
 const personOnly = (ctx: ActionProps): void => {
 	if (ctx.caller.kind !== "user") throw new Error("Only the person overrides the checker or changes its rules.");
+};
+
+const brianOnly = (ctx: ActionProps): void => {
+	if (ctx.caller.kind !== "user") throw new Error(ONLY_BRIAN);
 };
 
 const readsAsPattern = (subject: string): boolean => subject.includes("*") || subject.includes("{cwd}") || subject.startsWith("~/");
@@ -196,6 +217,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		report: seams.report,
 		unjudged,
 	});
+	const decisions = createDecisions({ path: settings.decisionsPath, files: seams.files, now: () => seams.clock.now(), newId: seams.newId, report: seams.report });
 	const brianSaid = createBrianSaid({ stationId: SAFETY_STATION, clock: seams.clock, newId: seams.newId, waitMs: BRIAN_SAID_WAIT_MS, maxPages: BRIAN_SAID_MAX_PAGES, transcripts: seams.transcripts, reviewer });
 
 	const rulesFile = async (): Promise<RulesFile> => {
@@ -271,6 +293,10 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
 		if (prsReviewerRequest(call)) return { allow: false, reason: BRIAN_CHOOSES_REVIEWERS };
+		// shortcut: catches a call that names the store, not a script that writes it; upgrade when interpreters leave the allow list.
+		if (call.kind !== "tend" && call.subject.includes(STORE_TAIL)) return { allow: false, reason: STORE_IS_SAFETYS };
+		if (call.door === "tend" && call.tool === PROPOSE) return isDecisionLead(call.caller) ? { allow: true, reason: LEAD_PROPOSES } : { allow: false, reason: ONLY_LEADS };
+		if (call.door === "tend" && call.tool === READ_DECISIONS) return { allow: true, reason: READS_DECISIONS };
 		const pushes = pushTargets(call);
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };
@@ -306,7 +332,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		}
 		await loadPolicy();
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
-		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), ctx.signal);
+		const offered = call.via === null ? await decisions.offeredTo(call.caller.stationId) : [];
+		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), offered, ctx.signal);
 		cursors.set(call.sessionId, delta.last);
 		return answer;
 	};
@@ -334,9 +361,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return found;
 	};
 
-	const draw = async (tend: SafetyTend): Promise<void> => {
-		const [checks, file] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile()]);
-		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back()));
+	const draw = async (tend: SafetyTend, ctx: StationProps): Promise<void> => {
+		const [checks, file, standing] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile(), decisions.draw(ctx.machine)]);
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert(), reviewer.back(), standing));
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {
@@ -366,7 +393,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			every: "30s",
 			run: async (tend, ctx) => {
 				await reviewer.reconcile(tend, ctx.sessions);
-				await draw(tend);
+				await draw(tend, ctx);
 			},
 		},
 		actions: {
@@ -374,7 +401,9 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Answer one check: allow it or refuse it, with one short sentence. Only the Safety reviewer calls this.",
 				input: verdictInput,
 				run: async (tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
-					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), brianSaid.verdictOf(input), ctx.sessions);
+					const answerer = agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks.");
+					const answered = await decisions.verdictOf(input, seams.held.get(input.check)?.offered ?? []);
+					reviewer.verdict(answerer, brianSaid.verdictOf(answered), ctx.sessions);
 					brianSaid.settled(input.check);
 					await reviewer.flushOutage(tend);
 					return {};
@@ -402,7 +431,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				run: async (tend, input: InferActionInput<typeof checkInput>, ctx: ActionProps) => {
 					personOnly(ctx);
 					const allowed = await tend.permissions.allowOnce({ checkId: input.check });
-					await draw(tend);
+					await draw(tend, ctx);
 					return { allowed: allowed.subject };
 				},
 			},
@@ -417,7 +446,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 					if (readsAsPattern(refused.subject)) throw new Error("This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the rule you mean with Add rule.");
 					await tend.permissions.allowOnce({ checkId: refused.id });
 					await saveRules(withRule(await rulesFile(), refused.kind, "allow", refused.subject));
-					await draw(tend);
+					await draw(tend, ctx);
 					return { kind: refused.kind, pattern: refused.subject };
 				},
 			},
@@ -433,9 +462,68 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 					const file = await rulesFile();
 					const tier = input.tier as TierName;
 					await saveRules(input.change === "add" ? withRule(file, input.kind, tier, pattern) : withoutRule(file, input.kind, tier, pattern));
-					await draw(tend);
+					await draw(tend, ctx);
 					return { kind: input.kind, tier, pattern, change: input.change };
 				},
+			},
+			saveDecision: {
+				title: "Save a decision",
+				description: "Save a lead's proposal as Brian's word, with the text and expiry the page shows. Only his press does this.",
+				input: saveInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof saveInput>, ctx: ActionProps) => {
+					brianOnly(ctx);
+					await decisions.save(input);
+					await draw(tend, ctx);
+					return { saved: input.id };
+				},
+			},
+			discardDecision: {
+				title: "Discard a proposed decision",
+				description: "Throw a lead's proposal away unsaved.",
+				input: decisionInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof decisionInput>, ctx: ActionProps) => {
+					brianOnly(ctx);
+					await decisions.discard(input.id);
+					await draw(tend, ctx);
+					return { discarded: input.id };
+				},
+			},
+			revokeDecision: {
+				title: "Revoke a decision",
+				description: "End a saved decision now, before its expiry.",
+				input: decisionInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof decisionInput>, ctx: ActionProps) => {
+					brianOnly(ctx);
+					await decisions.revoke(input.id);
+					await draw(tend, ctx);
+					return { revoked: input.id };
+				},
+			},
+			proposeDecision: {
+				title: "Propose a decision",
+				description: "Restate a decision Brian told you to make, with its expiry and scope, for him to read and save on the Safety page. It grants nothing until he presses Save. Only a Lead Worker or the PRs lead proposes.",
+				input: proposeInput,
+				access: "all",
+				run: async (tend, input: InferActionInput<typeof proposeInput>, ctx: ActionProps) => {
+					if (ctx.caller.kind !== "agent" || ctx.checked?.reason !== LEAD_PROPOSES) throw new Error(ONLY_LEADS);
+					const proposal = await decisions.propose(input, ctx.caller.callsign);
+					await tend.sessions.send({ id: ctx.caller.sessionId, to: "user", body: `${proposal.proposedBy} proposes a decision for you to read: Safety › Decisions, ${proposal.id}. It counts only once you press Save.`, requestId: `${SAFETY_STATION}-${proposal.id}`, delivery: "queue", when: "now" }).catch((error: unknown) => {
+						seams.report(`Brian could not be told of decision ${proposal.id}: ${error instanceof Error ? error.message : String(error)}`);
+					});
+					await draw(tend, ctx);
+					return { id: proposal.id, waiting: "Brian reads it on the Safety page. It grants nothing until he presses Save." };
+				},
+			},
+			decisions: {
+				title: "Read the decisions in force",
+				description: "List the decisions Brian saved that are in force on this machine, each with its text, expiry and scope. Check here before asking him to repeat himself. A decision covers exactly what its text says.",
+				input: {},
+				access: "all",
+				readOnly: true,
+				run: async () => ({ decisions: await decisions.list() }),
 			},
 		},
 	});

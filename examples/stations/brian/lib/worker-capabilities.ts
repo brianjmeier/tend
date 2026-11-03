@@ -1,4 +1,5 @@
 import { BOARD_HELPERS } from "./board-helpers";
+import { READ_DECISIONS_ACTION } from "./decisions-guidance";
 import type { RosterEntry } from "./worker-roster";
 
 const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
@@ -16,7 +17,7 @@ const WORKERS_ACTIONS = [
 ] as const;
 
 const PUBLISHED_WORKERS_ACTIONS = ["delegate", "inspect", "logs", "wait", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
-const COLLABORATION_ACTIONS = ["actions.backlog.collaborate"] as const;
+const COLLABORATION_ACTIONS = ["actions.backlog.collaborate", READ_DECISIONS_ACTION] as const;
 
 export const PR_SESSION_ACTIONS = [
 	"find", "view", "diff", "checkLogs",

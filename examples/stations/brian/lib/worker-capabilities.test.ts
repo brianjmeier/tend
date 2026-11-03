@@ -141,3 +141,10 @@ test("every Worker may read leases, ask for a PR's lease, let it go and delegate
 		expect(actions).not.toContain("actions.prs.decideLease");
 	}
 });
+
+test("every Worker holds the read of the decisions in force, and never the proposal", () => {
+	const entry = { sessionId: "worker-1", origin: { kind: "user" } } as Parameters<typeof workerCapabilityProfile>[0];
+	const operations = workerCapabilityProfile(entry, "workers", "workers").flatMap((grant) => grant.operations);
+	expect(operations).toContain("actions.safety.decisions");
+	expect(operations).not.toContain("actions.safety.proposeDecision");
+});

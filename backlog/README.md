@@ -487,6 +487,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-332 — The Mac reconnects to a healthy machine by itself, a hung connect attempt is bounded, and Retry connection starts a new attempt](upkeep/issues/332-the-mac-reconnects-to-a-healthy-machine-by-itself.md) | bug | done |
 | [UPK-333 — A station reading another station's roster survives fields it doesn't know yet](upkeep/issues/333-a-station-reading-another-stations-roster-survives-fields-it-doesnt-know.md) | bug | done |
 | [UPK-334 — Archiving says what actually happened, archived Workers aren't shown as open work, and kept clones with unsaved work get one view](upkeep/issues/334-archiving-says-what-happened-and-kept-clones-get-one-view.md) | bug | done |
+| [UPK-335 — Decisions: Brian saves a dated fact once, and any Worker can read it and Safety can check against it until it expires](upkeep/issues/335-decisions-brian-saves-once-any-worker-reads-safety-checks.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

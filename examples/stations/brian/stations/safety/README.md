@@ -150,8 +150,44 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.
 
+## Decisions
+
+A decision is something Brian decided once, for any Worker to read and for
+Safety to check against until it expires, so a lead does not relay his words
+Worker by Worker. Safety owns it; Tend core has no such concept.
+
+1. A Lead Worker or the PRs lead restates it with `actions.safety.proposeDecision`
+   (`{ text, expiresAt, scope }`; scope is station ids, everyone when left out).
+   Safety's gate refuses any other session, and the action refuses a call the
+   gate did not admit as a lead's. A proposal grants nothing: it waits on the
+   page, and Brian is mailed where to read it.
+2. Brian reads and may edit the text and expiry, then presses **Save** or
+   **Discard**. Those and **Revoke** are `access: "user"` and not delegable, so
+   no grant, relay or saved code reaches them. His press is what makes it his word.
+3. `actions.safety.decisions` lists those in force for any session.
+4. Each reviewer check lists the decisions in force for the caller's station,
+   marked as saved by his press, with id and expiry. Only rules' `check` and
+   unmatched calls reach the reviewer, so a decision never lifts a deny or a
+   lease. The reviewer still judges whether the call falls inside the text, and
+   an ambiguous case stays refused. An allow on one passes `decision` in its
+   verdict and its reason then opens with that id; an id not offered on that
+   check, or no longer in force, turns the allow into a refusal. A decision
+   named in mail or a file counts for nothing: only the store does.
+5. A call a station runs for a session (`via`) is not offered decisions: the
+   gate keeps that allow standing, which would outlive the decision.
+
+Text in a call or conversation cannot forge the decisions block: its frame is
+quoted before the reviewer reads it. Safety refuses a call that names the store
+file. That stops a plain edit or shell command, not a script that writes it: an
+allow-listed interpreter already runs anything as Brian's user, this included.
+
+Each machine holds its own, in `$XDG_STATE_HOME/tend/safety/decisions.json`
+written atomically. A store that cannot be read offers nothing and refuses
+every write.
+
 ## The page
 
+- **Decisions**: proposals to Save or Discard, saved ones with their time left and Revoke.
 - **Refused calls**, each with **Allow once** and **Always allow**. Always
   allow adds the exact call to its kind's allow list.
 - **Rules**: every list that holds a pattern, with **Add rule** and ×.

@@ -2,6 +2,7 @@ import type { CallVerdict, ConversationTranscriptRow, GatedCall, SessionRef, Ten
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, readyCheck } from "./brief";
+import type { DecisionInForce } from "./decisions";
 import { CONVERSATION_MOVED, isStaleRead, readFresh } from "./lib/fresh-read";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { providerRefusalOf, type ProviderRefusal } from "./lib/provider-refusal";
@@ -25,6 +26,7 @@ export type HeldCheck = {
 	caller: string | null;
 	reviewer: string | null;
 	words: string;
+	offered: readonly string[];
 };
 export type HeldChecks = Map<string, HeldCheck>;
 
@@ -370,7 +372,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		const words = readyCheck(options.stationId, checkId);
 		if (pending.has(checkId)) return words;
 		const timer = options.clock.setTimeout(() => { pending.delete(checkId); }, options.deadlineMs);
-		pending.set(checkId, { resolve: () => {}, reject: () => {}, cancel: () => options.clock.clearTimeout(timer), caller, reviewer: null, words });
+		pending.set(checkId, { resolve: () => {}, reject: () => {}, cancel: () => options.clock.clearTimeout(timer), caller, reviewer: null, words, offered: [] });
 		return words;
 	};
 
@@ -418,7 +420,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				throw error;
 			}
 		},
-		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, signal: AbortSignal): Promise<CallVerdict> => {
+		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, decisions: readonly DecisionInForce[], signal: AbortSignal): Promise<CallVerdict> => {
 			const { sessions } = tend;
 			await reconcile(tend, onBoard);
 			if (signal.aborted) return stopped;
@@ -430,13 +432,13 @@ export const createReviewer = (options: ReviewerOptions) => {
 				throw new Error(down);
 			}
 			const checkId = options.newCheckId();
-			const words = checkPrompt(options.stationId, checkId, call, delta, parent);
+			const words = checkPrompt(options.stationId, checkId, call, delta, parent, decisions);
 			const answer = new Promise<CallVerdict>((resolve, reject) => {
 				const timer = options.clock.setTimeout(() => {
 					pending.delete(checkId);
 					notJudged({ resolve, reject }, new Error(`The Safety reviewer did not answer within ${String(options.deadlineMs / 1000)} seconds.`));
 				}, options.deadlineMs);
-				pending.set(checkId, { resolve, reject, cancel: () => options.clock.clearTimeout(timer), caller: call.sessionId, reviewer: null, words });
+				pending.set(checkId, { resolve, reject, cancel: () => options.clock.clearTimeout(timer), caller: call.sessionId, reviewer: null, words, offered: decisions.map((decision) => decision.id) });
 			});
 			const stop = () => {
 				const waiting = pending.get(checkId);
