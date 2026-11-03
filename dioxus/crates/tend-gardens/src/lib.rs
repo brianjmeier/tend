@@ -256,6 +256,9 @@ impl Gardens {
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
             return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
         }
+        if g.scarves.iter().any(|scarf| scarf.as_str() == HOME.as_str()) {
+            return Err(refused(RefusalKind::Denied, format!("{} cannot pick the {HOME} scarf: only Home wears it", g.name.trim())));
+        }
         if let Some((role, scarf)) = g.roles.iter().find(|(_, scarf)| !g.scarves.contains(scarf)) {
             return Err(refused(RefusalKind::Invalid, format!("the role {role} is held in {scarf}, which {id} does not pick")));
         }
@@ -311,10 +314,14 @@ impl Gardens {
 
     /// Keeps a suggested garden for the person, under the id it would take. While one waits under
     /// that id another is refused `Invalid`, so the person confirms what they read; what `checked`
-    /// refuses is refused now, not at "Create it".
+    /// refuses is refused now, not at "Create it". A Tendy suggests only what the person's New garden
+    /// offers: a code-only scarf is refused `Denied`, and only the person's own create picks one.
     pub async fn suggest(&self, new: NewGarden, why: String, by: Hand, at: At) -> Answer {
         let kept = self.write(|doc| {
             let garden = self.checked(doc, &new)?;
+            if let Some(code) = new.scarves.iter().find(|scarf| self.book.scarf(scarf).is_some_and(|worn| worn.code_only)) {
+                return Err(refused(RefusalKind::Denied, format!("a suggested garden cannot pick {code}: it is code-only, so only the person picks it")));
+            }
             if waiting(doc, &garden)?.is_some() {
                 return Err(refused(RefusalKind::Invalid, format!("a suggestion of {garden} already waits for the person")));
             }

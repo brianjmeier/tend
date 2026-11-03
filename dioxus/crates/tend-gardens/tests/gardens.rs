@@ -74,6 +74,7 @@ struct Bench {
 }
 
 const SCARVES: [&str; 6] = ["coder", "mender", "steward", "reviewers", "home", "workers"];
+const CODE_ONLY: &str = "counter";
 
 impl Bench {
     async fn new() -> Bench {
@@ -104,7 +105,8 @@ impl Bench {
             never_idle: Default::default(),
             repositories: std::sync::Arc::new(|_: &tend_wire::next::ScarfId, _: &tend_wire::next::GardenId| Ok(None)),
         }));
-        let book = Arc::new(Registry::new(Vec::new(), SCARVES.map(worn).to_vec()).unwrap());
+        let scarves = SCARVES.map(worn).into_iter().chain([Scarf { code_only: true, ..worn(CODE_ONLY) }]).collect();
+        let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let gardens =
             Gardens::open(writer.clone(), sessions.clone(), book.clone(), vec![scarf("steward")], vec![scarf("workers")], BTreeMap::new()).await.unwrap();
         Bench { fake, writer, sessions, book, gardens }
@@ -584,6 +586,27 @@ async fn a_second_suggestion_under_a_waiting_id_leaves_the_one_the_person_read()
     assert!(matches!(made, Answer::Done(_)), "{made:?}");
     assert_eq!(shown(&bench, &garden("docs")).goal, "what the person read");
     assert!(bench.gardens.suggestions().is_empty());
+}
+
+// traces: D20 keep "a Tendy may only suggest one"
+#[tokio::test]
+async fn no_garden_picks_homes_scarf_and_a_suggested_one_picks_no_code_only_scarf_though_the_person_may() {
+    let bench = Bench::new().await;
+    let suggest = async |name: &str, picks: &str| {
+        let by = Hand::Session(SessionId::parse("s-tendy").unwrap());
+        bench.gardens.suggest(new_garden(name, vec![scarf(picks)], BTreeMap::new()), "why".to_owned(), by, at("2026-11-02T06:10:00Z")).await
+    };
+
+    let homes = suggest("ops", "home").await;
+    let code = suggest("ops", CODE_ONLY).await;
+    let made_with_homes = bench.gardens.create(new_garden("ops", vec![scarf("home")], BTreeMap::new())).await;
+    let made_with_code = bench.gardens.create(new_garden("upkeep", vec![scarf(CODE_ONLY)], BTreeMap::new())).await;
+
+    for refused in [homes, code, made_with_homes] {
+        assert!(matches!(&refused, Answer::Refused(r) if r.kind == RefusalKind::Denied), "{refused:?}");
+    }
+    assert!(bench.gardens.suggestions().is_empty());
+    assert!(matches!(made_with_code, Answer::Done(_)), "{made_with_code:?}");
 }
 
 // traces: D20 keep "a Tendy may only suggest one"
