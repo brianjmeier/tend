@@ -37,18 +37,11 @@ const stationFiles = {
     "README.md", "tend.station.test.ts", "tend.station.ts", "tend.view.test.tsx",
     "tend.view.tsx", "test-dom.ts",
   ],
-  "pr-babysitters": [
-    "README.md", "command.ts", "display-name.ts", "github-data.ts", "github.test.ts",
-    "github.ts", "tend.station.test.ts", "tend.station.ts", "tend.view.test.tsx",
-    "tend.view.tsx", "test-dom.ts", "types.ts",
-  ],
 } as const
 
 export const stationSourceDerivations = [
   { path: "station-builder/ui/session-rows.tsx", source: "examples/ui/session-rows.tsx" },
   { path: "shells/ui/session-rows.tsx", source: "examples/ui/session-rows.tsx" },
-  { path: "pr-babysitters/ui/pull-request-stack.tsx", source: "examples/ui/pull-request-stack.tsx" },
-  { path: "pr-babysitters/ui/session-rows.tsx", source: "examples/ui/session-rows.tsx" },
 ] as const
 
 export const stationSourceRewrites = [
@@ -61,11 +54,6 @@ export const stationSourceRewrites = [
     path: "shells/tend.view.tsx",
     quotedSpecifier: '"@ui/session-rows"',
     replacement: '"./ui/session-rows"',
-  },
-  {
-    path: "pr-babysitters/tend.view.tsx",
-    quotedSpecifier: '"@ui/pull-request-stack"',
-    replacement: '"./ui/pull-request-stack"',
   },
 ] as const
 
@@ -138,7 +126,6 @@ export const buildStationSourceBundle = async (
     files,
     initialCopies: [
       { sourcePrefix: "station-builder", destination: { root: "stations", path: "station-builder" } },
-      { sourcePrefix: "pr-babysitters", destination: { root: "examples", path: "pr-babysitters" } },
       { sourcePrefix: "shells", destination: { root: "examples", path: "shells" } },
     ],
     configuration: {

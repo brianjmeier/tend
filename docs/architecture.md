@@ -984,7 +984,7 @@ station has no window of its own: its owner activates whatever synced. Edit only
 Break the build → last working version keeps running under
 `reload-failing`.
 
-**The five shipped UI/session flows.** These are template stations, not Tend
+**The three shipped UI/session flows.** These are template stations, not Tend
 features: each ships as full source the user owns and proves a
 different composition of loops, actions, views, sessions, and draws.
 
@@ -1003,29 +1003,12 @@ different composition of loops, actions, views, sessions, and draws.
   action, which point-reads the ticket (a stale identity refuses speakably)
   and reuses, revives, or spawns the ticket's session. The ticket link remains
   a normal browser link; an agent's tools never carry the action.
-- [PR Babysitters](../examples/stations/pr-babysitters/tend.station.ts) is
-  object-first supervision. Its loop draws the authored PRs with their stack
-  and CI facts, redraws the cards of sessions the user already started, and
-  archives a babysitter only after a complete GitHub read proves its PR is no
-  longer open — it never spawns or revives on its own. The user-only
-  **Babysit** action re-reads the chosen PR and spawns (or returns) its one
-  focused session.
-- [PR Reviewers](../examples/stations/pr-reviewers/tend.station.ts) is the
-  deliberate middle ground. The loop draws incoming review requests with
-  stack/CI state and prepares nothing — no checkout, no waiting session. The
-  user-only **Review** action point-reads the PR, prepares its private
-  checkout, and spawns the reviewing session, in that order. A merged PR's
-  session leaves through the one `sessions.archive` implementation: the
-  station's `sessionLifecycle.remove` hook deletes the managed checkout
-  before the archive commits, and a failed removal refuses the verb, leaving
-  the session visible and recoverable. Stack/CI presentation and the PR link
-  remain view code.
 
 **Disposable workflow visualization.** An installed-app demonstration used four
 ordinary stations named Intake, Inspect, Prove, and Done. An action spawned
 ordinary sibling sessions; arrival callbacks moved them forward; the same
 session ids and agent card draws survived each ownership move and made the
-workflow visible. This is architectural composition, not a sixth product flow:
+workflow visible. This is architectural composition, not another product flow:
 Tend stored no workflow graph, stage kind, or coordinator concept. The
 disposable station code supplied those meanings using sessions, moves,
 arrivals, and opaque draws. The demonstration predates the forward-endpoint

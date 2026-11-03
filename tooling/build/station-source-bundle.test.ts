@@ -51,7 +51,7 @@ test("the source bundle is deterministic and carries every file in the selected 
   const bundle = decode(first)
   expect(bundle.version).toBe(1)
   expect(bundle.files.map((file) => file.path)).toEqual(stationSourceInventory)
-  for (const directory of ["station-builder", "shells", "pr-babysitters"]) {
+  for (const directory of ["station-builder", "shells"]) {
     expect(bundle.files.filter((file) => file.path.startsWith(`${directory}/`) && !file.path.includes("/ui/")).map((file) => file.path.slice(directory.length + 1)))
       .toEqual(await filesIn(resolve(projectRoot, "examples/stations", directory)))
   }
@@ -109,7 +109,6 @@ test("Workers is the only native station written whole under native and the mani
     expect(JSON.parse(await readFile(join(directory, "native", "workers", "settings.json"), "utf8")))
       .toEqual({ machine: "local", repositories: [] })
     expect(existsSync(join(directory, "native", "shells"))).toBe(false)
-    expect(existsSync(join(directory, "native", "pr-babysitters"))).toBe(false)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -147,7 +146,6 @@ test("the generic copy plan activates only Builder and keeps the other examples 
   const bundle = decode(await buildStationSourceBundle(projectRoot))
   expect(bundle.initialCopies).toEqual([
     { sourcePrefix: "station-builder", destination: { root: "stations", path: "station-builder" } },
-    { sourcePrefix: "pr-babysitters", destination: { root: "examples", path: "pr-babysitters" } },
     { sourcePrefix: "shells", destination: { root: "examples", path: "shells" } },
   ])
   expect(bundle.configuration).toEqual({
@@ -259,22 +257,20 @@ test.each(["prepared", "initial-copy"] as const)(
       })
       expect(loaded.stationId).toBe("station-builder")
       expect(loaded.viewStatus).toBe("built")
-      for (const id of ["shells", "pr-babysitters"]) {
-        const example = await loads.load({ kind: "user" }, {
-          requestId: `example-${id}`, source: { machine: "local", directory: join(output, "examples", id) },
-          destinationName: id, operation: { kind: "create" },
-        })
-        expect(example.stationId).toBe(id)
-        expect(example.viewStatus).toBe("built")
-      }
+      const example = await loads.load({ kind: "user" }, {
+        requestId: "example-shells", source: { machine: "local", directory: join(output, "examples", "shells") },
+        destinationName: "shells", operation: { kind: "create" },
+      })
+      expect(example.stationId).toBe("shells")
+      expect(example.viewStatus).toBe("built")
       const templates = async () => await hosting.invokeAction("station-builder", "listTemplates", {}) as { id: string }[]
-      expect((await templates()).map(row => row.id).sort()).toEqual(["pr-babysitters", "shells"])
+      expect((await templates()).map(row => row.id)).toEqual(["shells"])
       await hosting.invokeAction("station-builder", "create", { id: "my-shell", template: "shells", title: "My shell" })
       expect(await readFile(join(output, "drafts/my-shell/tend.station.ts"), "utf8")).toContain("my-shell")
       expect(await readFile(receipt, "utf8")).toBe('{"status":"attempted"}')
       expect(await readFile(oldSource, "utf8")).toBe("user-owned bytes")
       await rm(join(output, "examples/shells"), { recursive: true })
-      expect((await templates()).map(row => row.id)).toEqual(["pr-babysitters"])
+      expect(await templates()).toEqual([])
       await rm(join(output, "examples"), { recursive: true })
       await expect(templates()).rejects.toThrow("cannot be read")
     } finally {

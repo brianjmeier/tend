@@ -125,7 +125,7 @@ conversation or the titled actions in ⌘K.
   for any particular operating system. Verify those claims against the daemon
   and release being used.
 - A template whose `defineStation` names its id another way (a constant,
-  as the shipped `pr-reviewers` does) is copied byte for byte; the answer's
+  for example) is copied byte for byte; the answer's
   `declaredId` is null, and `activate` refuses until the entry declares the
   draft's id. The readers look at the first `id:` and `title:` after the
   `defineStation(` call — a station that declares an action before its own

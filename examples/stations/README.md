@@ -10,18 +10,15 @@ any automatic behavior. Tend hosts that code and displays what it publishes.
 | Example | What it demonstrates | Setup and behavior to review |
 | --- | --- | --- |
 | [Shells](shells/README.md) | One action opens one plain login shell. A small place to learn the station entry and session spawn. | The entry selects local Zellij and launches `bash -l` through `/usr/bin/env`. Install those programs or edit the terminal/launch to your own choice. It has no polling loop or external account. |
-| [PR Babysitters](pr-babysitters/README.md) | A polling loop displays your open GitHub PRs; choosing Babysit starts a session. | Requires authenticated `gh`, `pi` and the selected terminal on the execution machine. Review `agentArgv` and `launchFor` in the entry, including your desired working directory and prompt. Polling reads GitHub and archives a babysitter after its PR closes; it does not start sessions. A selected agent can make external changes according to its tools and your instructions. |
 
-These are the initial examples to discuss with the Builder, not an automatic
-installation list. Shells needs no agent provider. PR Babysitters adds an external
-account and agent setup only if that is useful to you.
+Shells is the example to discuss with the Builder first; nothing installs it
+automatically. It needs no agent provider.
 
 ## Other source to adapt deliberately
 
 | Source | When it may be useful | What makes it a larger starting point |
 | --- | --- | --- |
 | [Planner](planner/README.md) | You want to view assigned Linear tickets and explicitly choose Plan. | Uses a `linear` executable supporting `api` with `--variables-json`, authenticated to your account, plus `pi` and the chosen terminal. Inspect `linear.ts` for the exact command contract; an arbitrary CLI with the same name may differ. The entry's loop reads tickets; Plan re-reads before spawning. |
-| [PR Reviewers](pr-reviewers/README.md) | You want incoming GitHub review requests and owned review checkouts. | Requires `gh`, Git, `pi` and the selected terminal. Review `workspaces.ts`: checkouts live under the selected state root, and lifecycle hooks remove/recreate them. Merged PRs trigger archive/cleanup. The declared station ID is a constant, so a Builder copy needs an explicit identity edit before activation. |
 | [Workers](workers/README.md) | You explicitly want automatic work on assigned Linear tickets. | This is active automation: its loop spawns or revives ticket sessions and archives sessions when tickets leave the active set. It also offers a user-only manual delegation action. Review that policy, account access, agent/provider configuration and costs before activation; it is not a passive list. |
 | [Files](files/README.md) | You are authoring a view that needs rooted file actions. | Configure `TEND_FILES_ROOT` or explicit roots and any completion tooling. It supplies actions, not a file-browser view. Its backend imports helpers outside this directory, so copying this directory alone is not a self-contained example; carry and adapt the helper source deliberately. |
 | [Delivery continuation](delivery-workflow/README.md) and [coordination](delivery-coordinator/README.md) | You have chosen to move a session between stations or delegate separate work. | These are authored helper libraries. Supply your own `tend.station.ts`, machine and private state directories as their READMEs describe; they are not ready-made entries in the Builder's template list. Their policies and retained state are optional example code, not Tend workflow entities. |

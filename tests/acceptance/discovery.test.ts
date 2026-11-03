@@ -1,6 +1,5 @@
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
 import {
@@ -21,6 +20,7 @@ import {
   statePath,
   TEST_TIMEOUT_MS,
   until,
+  type World,
 } from "./world"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
@@ -33,54 +33,29 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     title: "Add the thing",
     headRefName: FIXTURE_BRANCH,
     state: "OPEN" as const,
-    checks: "failing" as const,
   }
 
+  const checkoutReady = (world: World) => until("the checkout station to draw", () =>
+    region(world, "checkouts") === null ? undefined : true,
+  )
+
   describe("A1 — discovery draws objects and starts nothing", () => {
-    test("two loop turns over PR Reviewers and Planner create no session, clone or process", async () => {
+    test("two loop turns over Planner create no session, clone or process", async () => {
       const world = await openWorld()
-      await setPullRequests(world, [
-        openPullRequest,
-        { ...openPullRequest, number: 102, title: "Merged already", state: "MERGED" },
-      ])
       await setTickets(world, [
         { identifier: "TEN-2135", title: "Plan the thing", project: "Tend", url: "https://linear.app/tend/issue/TEN-2135" },
       ])
-      await installStation(world, "pr-reviewers")
       await installStation(world, "planner")
 
-      await until("the review requests to be drawn", () => {
-        const drawn = region(world, "pr-reviewers")
-        return drawn?.pullRequests?.length === 1 ? drawn : undefined
-      })
       await until("the tickets to be drawn", () => {
         const drawn = region(world, "planner")
         return drawn?.sections?.length === 1 ? drawn : undefined
       })
-      const serviceReads = (): { gh: number; linear: number } => {
-        const kinds = events(world).map((event) => event.kind)
-        return { gh: kinds.filter((kind) => kind === "gh").length, linear: kinds.filter((kind) => kind === "linear").length }
-      }
-      const firstTurn = serviceReads()
-      await reloadStation(world, "pr-reviewers")
+      const linearReads = (): number => events(world).filter((event) => event.kind === "linear").length
+      const firstTurn = linearReads()
       await reloadStation(world, "planner")
-      await until("both loops to take a second turn", () => {
-        const reads = serviceReads()
-        return reads.gh > firstTurn.gh && reads.linear > firstTurn.linear ? true : undefined
-      })
+      await until("the loop to take a second turn", () => linearReads() > firstTurn ? true : undefined)
 
-      expect(region(world, "pr-reviewers").pullRequests).toEqual([
-        {
-          number: 101,
-          title: "Add the thing",
-          url: "https://github.com/brianjmeier/michiadas/pull/101",
-          state: "OPEN",
-          headRefName: FIXTURE_BRANCH,
-          baseRefName: "main",
-          isCrossRepository: false,
-          checks: { state: "failing", failing: ["ci"] },
-        },
-      ])
       expect(region(world, "planner").sections).toEqual([{
         label: "Tend",
         items: [{
@@ -93,13 +68,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       }])
 
       expect(liveSessions(world)).toEqual([])
-      expect(exists(statePath(world, "pr-reviewers", "github.com", "brianjmeier", "michiadas"))).toBe(false)
       expect(exists(statePath(world, "planner", "workspaces"))).toBe(false)
       const kinds = events(world).map((event) => event.kind)
       expect(kinds).not.toContain("spawn")
       expect(kinds).not.toContain("git-transport")
-      expect(kinds.filter((kind) => kind === "gh").length).toBeGreaterThanOrEqual(2)
-      expect(kinds.filter((kind) => kind === "linear").length).toBeGreaterThanOrEqual(2)
+      expect(linearReads()).toBeGreaterThanOrEqual(2)
     }, TEST_TIMEOUT_MS)
   })
 
@@ -107,14 +80,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     test("review point-reads, clones, spawns in that order, and re-invoking reuses the session", async () => {
       const world = await openWorld()
       await setPullRequests(world, [openPullRequest])
-      await installStation(world, "pr-reviewers")
-      await until("the review requests to be drawn", () => {
-        const drawn = region(world, "pr-reviewers")
-        return drawn?.pullRequests?.length === 1 ? drawn : undefined
-      })
+      await installStation(world, "checkouts")
+      await checkoutReady(world)
       const before = events(world).length
 
-      const started = await expectOk(world, "actions.pr-reviewers.review", {
+      const started = await expectOk(world, "actions.checkouts.review", {
         number: 101,
       })
       expect(started.id).toEqual(expect.any(String))
@@ -131,16 +101,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const sessions = liveSessions(world)
       expect(sessions).toHaveLength(1)
       expect(sessions[0]!.displayName).toContain("#101")
-      const workspaceRoot = statePath(world, "pr-reviewers", "github.com", "brianjmeier", "michiadas")
-      const slots = readdirSync(workspaceRoot).filter(
-        (entry) => !entry.startsWith("."),
-      )
-      expect(slots).toHaveLength(1)
-      expect(
-        exists(join(workspaceRoot, slots[0]!, ".git")),
-      ).toBe(true)
+      expect(exists(statePath(world, "checkouts", "101", ".git"))).toBe(true)
 
-      const again = await expectOk(world, "actions.pr-reviewers.review", {
+      const again = await expectOk(world, "actions.checkouts.review", {
         number: 101,
       })
       expect(again).toEqual({ id: started.id })
@@ -157,12 +120,10 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await setPullRequests(world, [
         { ...openPullRequest, number: 103, title: "Already merged", state: "MERGED" },
       ])
-      await installStation(world, "pr-reviewers")
-      await until("the empty region to be drawn", () =>
-        region(world, "pr-reviewers") === null ? undefined : true,
-      )
+      await installStation(world, "checkouts")
+      await checkoutReady(world)
 
-      const refused = await rpc(world, "actions.pr-reviewers.review", {
+      const refused = await rpc(world, "actions.checkouts.review", {
         number: 103,
       })
       expect(refused.status).toBe(400)
@@ -170,30 +131,47 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         "Pull request #103 is no longer open.",
       )
       expect(liveSessions(world)).toEqual([])
-      expect(exists(statePath(world, "pr-reviewers", "github.com", "brianjmeier", "michiadas"))).toBe(false)
+      expect(exists(statePath(world, "checkouts"))).toBe(false)
       expect(events(world).map((event) => event.kind)).not.toContain("spawn")
+    }, TEST_TIMEOUT_MS)
+  })
+
+  describe("A4 — lifecycle hooks own the checkout", () => {
+    test("archive removes the real checkout and restore recreates it", async () => {
+      const world = await openWorld()
+      await setPullRequests(world, [openPullRequest])
+      await installStation(world, "checkouts")
+      await checkoutReady(world)
+      const { id } = await expectOk(world, "actions.checkouts.review", { number: 101 })
+      const gitDirectory = statePath(world, "checkouts", "101", ".git")
+      expect(exists(gitDirectory)).toBe(true)
+
+      await expectOk(world, "sessions.archive", { id })
+      expect(exists(gitDirectory)).toBe(false)
+
+      await expectOk(world, "sessions.restore", { id })
+      expect(exists(gitDirectory)).toBe(true)
     }, TEST_TIMEOUT_MS)
   })
 
   describe("the fixture stations are the shipped templates", () => {
     test("the installed source is byte-identical to the shipped template and only the machine is the suite's", async () => {
       const world = await openWorld()
-      await installStation(world, "pr-reviewers")
-      const installed = join(world.stationsRoot, "pr-reviewers")
+      await installStation(world, "planner")
+      const installed = join(world.stationsRoot, "planner")
 
       const entry = await Bun.file(join(installed, "tend.station.ts")).text()
       expect(entry).toContain('from "./source/tend.station"')
       expect(entry).toContain("fixtureCommands")
-      expect(entry).toContain("startReview(tend, ctx, input.number, workspaces(tend)")
+      expect(entry).toContain("planTicket(tend, ctx, input.identifier,")
 
       for (const relative of [
         "tend.station.ts",
         "command.ts",
-        "workspaces.ts",
-        "github.ts",
+        "linear.ts",
       ]) {
         expect(await Bun.file(join(installed, "source", relative)).text()).toBe(
-          await Bun.file(join(EXAMPLE_STATIONS, "pr-reviewers", relative)).text(),
+          await Bun.file(join(EXAMPLE_STATIONS, "planner", relative)).text(),
         )
       }
     }, TEST_TIMEOUT_MS)

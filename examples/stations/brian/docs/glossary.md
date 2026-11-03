@@ -20,8 +20,8 @@ renamed; the entry stays so the collision is on the record.
 A **small integer counting levels of delegation.** A Worker a station launches
 is depth 0. A Worker that one delegates is depth 1. `depthLimit` is a ceiling on
 the depth a Worker may reach — `prs` sets `1`, meaning "review lanes may cut
-specialists, and specialists may not cut their own." `pr-reviewers` omits it and
-keeps its documented "no subreviewer limit."
+specialists, and specialists may not cut their own." A station that omits it
+sets no limit.
 
 This is the only thing "depth" means in Tend now.
 

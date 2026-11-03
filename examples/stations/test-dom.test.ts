@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-const fixtures = ["workers", "pr-reviewers", "shells", "pr-babysitters"]
+const fixtures = ["workers", "shells"]
 const fixtureUrl = (name: string) => new URL(`./${name}/test-dom.ts`, import.meta.url).href
 const rendererUrl = new URL("../../packages/renderer/test-support/test-dom.ts", import.meta.url).href
 

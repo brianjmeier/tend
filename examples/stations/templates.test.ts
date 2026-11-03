@@ -20,8 +20,6 @@ const templates = [
   ["shells", "Shells"],
   ["workers", "Workers"],
   ["planner", "Planner"],
-  ["pr-babysitters", "PR Babysitters"],
-  ["pr-reviewers", "PR Reviewers"],
   ["station-builder", "Station builder"],
 ] as const
 
@@ -29,8 +27,6 @@ const withoutCommand: ReadonlySet<string> = new Set(["shells", "station-builder"
 
 const userOnlyActions: Readonly<Record<string, string>> = {
   planner: "plan",
-  "pr-babysitters": "babysit",
-  "pr-reviewers": "review",
 }
 
 const sharedUi = join(import.meta.dir, "../ui")
@@ -197,7 +193,6 @@ describe("the copied station templates", () => {
         }
         if (view !== null) {
           expect(view.length).toBeGreaterThan(0)
-          if (id === "pr-babysitters") expect(view).toContain(".gap-1")
         }
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)

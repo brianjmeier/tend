@@ -70,7 +70,7 @@ export default lifecycleStation({
   workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(root)}, repository: ${JSON.stringify(repository)}, gitExecutable: ${JSON.stringify(git)}, commands: createCommandRunner(tend, { timers: { setTimeout, clearTimeout }, spawn: Bun.spawn, signal: process.kill }) }),
 })
 `)
-    await cp(Bun.fileURLToPath(new URL("../../../../examples/stations/pr-reviewers/command.ts", import.meta.url)), join(directory, "command.ts"))
+    await cp(Bun.fileURLToPath(new URL("../../../../examples/stations/planner/command.ts", import.meta.url)), join(directory, "command.ts"))
     const writer = await openStateWriter({ now: () => Date.now(), scope: runtime.scope("writer"), stateDirectory })
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(stateDirectory, "grant-calls.json") })

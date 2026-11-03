@@ -1,6 +1,6 @@
 import { mkdir, rename, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
-import type { CommandRunner } from "../../../../examples/stations/pr-reviewers/command"
+import type { CommandRunner } from "../../../../examples/stations/planner/command"
 import type { Workspace } from "./store"
 
 export interface LifecycleWorkspaces {

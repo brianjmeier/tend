@@ -266,7 +266,7 @@ export const restartAgent = async (world: World, id: string): Promise<string> =>
 export const mailbox = async (world: World, id: string): Promise<any[]> =>
   (await expectOk(world, "sessions.messages", { id })).messages
 
-export type StationName = "workers" | "pr-reviewers" | "planner" | "shells" | "asker" | "answerer"
+export type StationName = "workers" | "checkouts" | "planner" | "shells" | "asker" | "answerer"
 export const installTerminal = async (world: World, directory: string): Promise<{ import: string; terminal: string }> => {
   await mkdir(join(directory, "fixtures"), { recursive: true })
   await Promise.all([
@@ -301,7 +301,7 @@ export default defineStation({ id: "shells", title: "Shells", machine: local({ t
     workers: {
       copy: () => Promise.all([
         ...lifecycleFiles(["station.ts", "store.ts", "workspaces.ts", "scenario-program.ts"]),
-        cp(join(EXAMPLE_STATIONS, "pr-reviewers/command.ts"), join(directory, "command.ts")),
+        cp(join(EXAMPLE_STATIONS, "planner/command.ts"), join(directory, "command.ts")),
       ]),
       body: `
 import { lifecycleStation } from "./station"
@@ -315,17 +315,18 @@ export default lifecycleStation({
   workspaces: tend => lifecycleWorkspaces({ stateHome: ${JSON.stringify(statePath(world))}, repository: ${JSON.stringify(world.repository)}, gitExecutable: ${JSON.stringify(world.dependencies.gitExecutable)}, commands: createCommandRunner(tend, { timers: { setTimeout, clearTimeout }, spawn: Bun.spawn, signal: process.kill }) }),
 })
 ` },
-    "pr-reviewers": { copy: installShipped, body: shipped + `
-import real, { observeReviewRequests, startReview, removeReviewCheckout, restoreReviewCheckout } from "./source/tend.station"
-import { incomingPullRequests, pullRequestByNumber } from "./source/github"
-import { createReviewWorkspaces } from "./source/workspaces"
-import { testClock } from "../../packages/protocol/src/test-clock"
-const workspaces = tend => createReviewWorkspaces({ runner: commands(tend), environment: { XDG_STATE_HOME: ${JSON.stringify(world.stateHome)} } })
-export default defineStation({ ...real, machine: local({ terminal: ${terminal} }),
-  loop: { ...real.loop, run: (tend, ctx) => observeReviewRequests(tend, ctx, () => incomingPullRequests(commands(tend)), number => pullRequestByNumber(number, commands(tend))) },
-  actions: { ...real.actions, review: { ...real.actions.review, run: (tend, input, ctx) => startReview(tend, ctx, input.number, workspaces(tend), number => pullRequestByNumber(number, commands(tend)), launch) } },
-  sessionLifecycle: { remove: (tend, event) => removeReviewCheckout(tend, event.session, workspaces(tend)), restore: (tend, session) => restoreReviewCheckout(tend, session, workspaces(tend)) },
-})
+    checkouts: {
+      copy: async () => {
+        await mkdir(join(directory, "source"), { recursive: true })
+        await Promise.all([
+          cp(join(EXAMPLE_STATIONS, "planner/command.ts"), join(directory, "source/command.ts")),
+          cp(join(HERE, "fixtures/services.ts"), join(directory, "fixtures/services.ts")),
+          cp(join(HERE, "fixtures/checkout-station.ts"), join(directory, "fixtures/checkout-station.ts")),
+        ])
+      },
+      body: shipped + `
+import { checkoutStation } from "./fixtures/checkout-station"
+export default checkoutStation({ terminal: ${terminal}, root: ${JSON.stringify(statePath(world, "checkouts"))}, commands, launch })
 ` },
     planner: { copy: installShipped, body: shipped + `
 import real, { refreshPlanner, planTicket } from "./source/tend.station"

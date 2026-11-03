@@ -17,9 +17,9 @@ examples' command-runner dependency. Clone, checkout, remote and status operatio
 execute real Git; service reads, successful clone completion and actual process
 spawn have separate event records.
 
-PR Reviewers and Planner install byte-identical shipped sources. Their wrapper
-uses public action/loop functions with explicit service, workspace and launch
-dependencies. Worker scenarios use the owned lifecycle station and a separately
+Planner installs byte-identical shipped source. Its wrapper uses public
+action/loop functions with explicit service and launch dependencies. Checkout
+scenarios use the owned station in `fixtures/checkout-station.ts`. Worker scenarios use the owned lifecycle station and a separately
 declared JSONL protocol program. Typed nested scenarios travel as an explicit
 action input and per-launch environment; goals contain only the work description.
 The conversation suite retains its dedicated protocol peer and its existing
@@ -44,7 +44,7 @@ The migrated world-backed cases and the separately integrated board-helper proof
 | `delegation.test.ts` | **5:** explicit role required; user admission yields an isolated root/card/clone; nested lanes preserve supervisor/root and multi-segment model/transcript; invalid model refuses before admission/spawn; shared lanes reuse one checkout and refused startup preserves shared evidence. |
 | `collaboration.test.ts` | **4:** agent/user inspect equality; mailbox authorization and bidirectional exchange with a real timed park; report/rest/supervisor dismissal retains mail and removes clone; coordinator synthesizes two visible shared lanes without a hidden child. |
 | `rest-notification.test.ts` | **3:** unreported background rest notifies once; report suppresses notice and revive resets its watermark; frontline rest never notifies. |
-| `discovery.test.ts` | **4:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
+| `discovery.test.ts` | **5:** two discovery turns draw without starting sessions/clones; point-read precedes real clone and spawn, repeat reuses; closed PR refuses without clone; archive removes the real checkout and restore recreates it; installed public sources remain byte-identical. Wrapper-source assertions now describe explicit dependency wiring. |
 | `conversation.gate.ts` (in the gate) | **12:** prompt/transcript/dialog/configure/info/abort/kill; restart/revive; station glance; socket streaming; conversation/terminal spawn union; archive/restore/revive; pi session import by copying a v3 JSONL over an archived conversation's file (resting read, revive, follow-up chained off the imported leaf — `docs/import-pi-session.md`); agent credential restrictions; the Provider menu's read decoded as the client decodes it, and a switch over `sessions.configure` (C1, C8); the whole surface once per shipped program. |
 | `board-authoring.test.ts` | **1:** the kit's board helpers, imported from `tend/kit` by a station's own code, act through authored actions and preserve editable geometry; the station's catalogue lists the spread `boardActions`. |
 | `spawn-from-shape.test.ts` | **1 (WB-01):** the shell's Delegate… prefill, driven through the lifecycle fixture's delegate action, spawns a session whose card stands on the shape in the spawn's own accept; the link survives a daemon restart; a link to a missing shape, board or session — or a taken shape — is refused speakably with nothing admitted or spawned and the drawing untouched. |

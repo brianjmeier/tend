@@ -13,8 +13,6 @@ import { STATION_CLOSURE } from "../../apps/daemon/src/sessions/session-mail"
 import { createManagedWorkScope } from "../../apps/daemon/src/stations/managed-work"
 import { createCommandRunner as workersRunner } from "./workers/command"
 import { createCommandRunner as plannerRunner } from "./planner/command"
-import { createCommandRunner as babysittersRunner } from "./pr-babysitters/command"
-import { createCommandRunner as reviewersRunner } from "./pr-reviewers/command"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -66,13 +64,11 @@ const loopWorld = async () => {
 }
 
 describe("the independently copied command runners", () => {
-  test("all four copies bound and reap a non-settling child", async () => {
+  test("both copies bound and reap a non-settling child", async () => {
     const world = await loopWorld()
     for (const createRunner of [
       workersRunner,
       plannerRunner,
-      babysittersRunner,
-      reviewersRunner,
     ]) {
       const runner = createRunner(world.handle, world.io, {
         timeoutMs: 20,
@@ -88,7 +84,7 @@ describe("the independently copied command runners", () => {
 
   test("the full-source copies stay identical", async () => {
     const sources = await Promise.all(
-      ["workers", "planner", "pr-babysitters", "pr-reviewers"].map((name) =>
+      ["workers", "planner"].map((name) =>
         readFile(join(import.meta.dir, name, "command.ts"), "utf8"),
       ),
     )
