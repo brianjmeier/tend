@@ -643,11 +643,10 @@
 [data-holder-words] [data-dot="you"] { color: var(--color-amber); font-weight: 500; }
 [data-holder-words] [data-dot="stall"] { color: var(--color-red); font-weight: 500; }
 /* The grid reaches its region's frame, as the design's flush region does. */
-[data-own="plan"] { min-width: 0; margin: -10px -12px; }
-[data-own="plan"] [data-view="grid"] { border-radius: 0 0 var(--radius-pane) var(--radius-pane); }
+[data-own="plan"] { min-width: 0; }
+[data-own="plan"] [data-view="grid"] { margin: -10px -12px; border-radius: 0 0 var(--radius-pane) var(--radius-pane); }
 [data-own="plan"] [role="grid"] { border: 0; border-radius: 0; }
 [data-own="plan"] > [data-view="card"] {
-  margin: 10px 12px;
   display: grid;
   gap: 6px;
   justify-items: start;
