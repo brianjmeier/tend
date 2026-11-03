@@ -76,8 +76,14 @@ struct Tendy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Kept {
     scarf: ScarfId,
+    /// A record from before Tendies named a garden was in Home, the only garden there was.
+    #[serde(default = "home")]
     garden: GardenId,
     stopped: Option<At>,
+}
+
+fn home() -> GardenId {
+    GardenId::from_static("home")
 }
 
 type Record = BTreeMap<TendyId, Kept>;
@@ -225,14 +231,14 @@ impl Tendies {
     /// Ends every Tendy in `garden` for good: its rules hear nothing more, and no later daemon or
     /// garden of that name brings it back.
     pub async fn end_garden(&self, garden: &GardenId) {
-        let gone: Vec<TendyId> = {
+        let any = {
             let mut tendies = self.lock();
-            let gone = tendies.iter().filter(|(_, tendy)| tendy.garden == *garden).map(|(id, _)| id.clone()).collect();
+            let any = tendies.iter().find(|(_, tendy)| tendy.garden == *garden).map(|(id, _)| id.clone());
             tendies.retain(|_, tendy| tendy.garden != *garden);
-            gone
+            any
         };
-        if let Some(any) = gone.first() {
-            self.keep(any, |record| record.retain(|_, kept| kept.garden != *garden)).await;
+        if let Some(any) = any {
+            self.keep(&any, |record| record.retain(|_, kept| kept.garden != *garden)).await;
         }
     }
 

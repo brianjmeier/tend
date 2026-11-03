@@ -121,16 +121,26 @@ fn refused(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
 }
 
+fn key_in(folder: &str, g: &GardenId) -> Result<Key, Refusal> {
+    Key::parse(&format!("{folder}/{g}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
+}
+
 fn key(g: &GardenId) -> Result<Key, Refusal> {
-    Key::parse(&format!("{FOLDER}/{g}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
+    key_in(FOLDER, g)
+}
+
+fn suggestion_key(g: &GardenId) -> Result<Key, Refusal> {
+    key_in(SUGGESTED, g)
+}
+
+/// The answer to a write that names what it wrote under `field`.
+fn answered(field: &str, written: Result<GardenId, Refusal>) -> Answer {
+    written.map_or_else(Answer::Refused, |id| Answer::Done(Done::new(field, id.as_str())))
 }
 
 /// The id a garden called `name` gets: its letters and digits in lowercase, each run of anything
-/// else one `-`. A name with no ASCII letter or digit, or a blank goal, makes no garden.
-fn id_of(name: &str, goal: &str) -> Result<GardenId, Refusal> {
-    if goal.trim().is_empty() {
-        return Err(refused(RefusalKind::Invalid, format!("say what {} is for: a garden has a goal", name.trim())));
-    }
+/// else one `-`. A name with no ASCII letter or digit makes no garden.
+fn id_of(name: &str) -> Result<GardenId, Refusal> {
     let lowered = name.to_ascii_lowercase();
     let words = lowered.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
     let slug: String = words.collect::<Vec<_>>().join("-").chars().take(64).collect();
@@ -138,38 +148,38 @@ fn id_of(name: &str, goal: &str) -> Result<GardenId, Refusal> {
         .map_err(|_| refused(RefusalKind::Invalid, format!("{name:?} makes no garden id: name it with a letter or digit")))
 }
 
-fn suggestion_key(g: &GardenId) -> Result<Key, Refusal> {
-    Key::parse(&format!("{SUGGESTED}/{g}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
-}
-
 fn every(doc: &Doc) -> impl Iterator<Item = (Key, Kept)> + '_ {
     doc.keys(FOLDER).filter_map(|key| Some((key.clone(), (*doc.get::<Kept>(key).ok()??).clone())))
 }
 
-/// `g` as the document keeps it, or nothing when it keeps none. A garden that does not read is
-/// refused, so that no caller takes it for free and writes over it.
-fn found(doc: &Doc, g: &GardenId) -> Result<Option<Kept>, Refusal> {
-    let read = doc.get::<Kept>(&key(g)?).map_err(|error| refused(RefusalKind::Unreachable, format!("the garden {g} does not read: {error}")))?;
+/// What `folder` keeps under `g`, or nothing when it keeps none. One that does not read is refused,
+/// so that no caller takes it for free and writes over it.
+fn found_in<T: Clone + serde::de::DeserializeOwned + Send + Sync + 'static>(doc: &Doc, folder: &str, g: &GardenId) -> Result<Option<T>, Refusal> {
+    let read = doc.get::<T>(&key_in(folder, g)?).map_err(|error| refused(RefusalKind::Unreachable, format!("{folder}/{g} does not read: {error}")))?;
     Ok(read.map(|kept| (*kept).clone()))
 }
 
+/// `Unknown` for the `g` that `folder` does not keep, naming the closest it does.
+fn none_in(doc: &Doc, folder: &str, g: &GardenId, why: String) -> Refusal {
+    let prefix = format!("{folder}/");
+    let closest = closest(g.as_str(), doc.keys(folder).filter_map(|key| key.as_str().strip_prefix(prefix.as_str())));
+    refused(RefusalKind::Unknown { closest }, why)
+}
+
+fn found(doc: &Doc, g: &GardenId) -> Result<Option<Kept>, Refusal> {
+    found_in(doc, FOLDER, g)
+}
+
 fn kept(doc: &Doc, g: &GardenId) -> Result<Kept, Refusal> {
-    found(doc, g)?.ok_or_else(|| {
-        let closest = closest(g.as_str(), doc.keys(FOLDER).filter_map(|key| key.as_str().strip_prefix("gardens/")));
-        refused(RefusalKind::Unknown { closest }, format!("no garden is called {g}"))
-    })
+    found(doc, g)?.ok_or_else(|| none_in(doc, FOLDER, g, format!("no garden is called {g}")))
 }
 
 fn waiting(doc: &Doc, g: &GardenId) -> Result<Option<GardenSuggestion>, Refusal> {
-    let read = doc.get::<GardenSuggestion>(&suggestion_key(g)?).map_err(|error| refused(RefusalKind::Unreachable, error.to_string()))?;
-    Ok(read.map(|suggestion| (*suggestion).clone()))
+    found_in(doc, SUGGESTED, g)
 }
 
 fn suggestion(doc: &Doc, g: &GardenId) -> Result<GardenSuggestion, Refusal> {
-    waiting(doc, g)?.ok_or_else(|| {
-        let closest = closest(g.as_str(), doc.keys(SUGGESTED).filter_map(|key| key.as_str().strip_prefix("garden-suggestions/")));
-        refused(RefusalKind::Unknown { closest }, format!("nothing suggests a garden {g}"))
-    })
+    waiting(doc, g)?.ok_or_else(|| none_in(doc, SUGGESTED, g, format!("nothing suggests a garden {g}")))
 }
 
 fn no_role(kept: &Kept, role: &RoleName) -> Refusal {
@@ -294,7 +304,10 @@ impl Gardens {
     /// garden's id takes or that gives no id, or a blank goal, is refused `Invalid`, a scarf the
     /// registry does not hold `Unknown`, and a role held in a scarf the garden does not pick `Invalid`.
     fn checked(&self, doc: &Doc, g: &NewGarden) -> Result<GardenId, Refusal> {
-        let id = id_of(&g.name, &g.goal)?;
+        let id = id_of(&g.name)?;
+        if g.goal.trim().is_empty() {
+            return Err(refused(RefusalKind::Invalid, format!("say what {} is for: a garden has a goal", g.name.trim())));
+        }
         if let Some(unknown) = g.scarves.iter().find(|scarf| self.book.scarf(scarf).is_none()) {
             return Err(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("no scarf is called {unknown}")));
         }
@@ -316,7 +329,7 @@ impl Gardens {
             put(doc, &made(id.clone(), g))?;
             Ok(id)
         });
-        written.await.map_or_else(Answer::Refused, |id| Answer::Done(Done::new("garden", id.as_str())))
+        answered("garden", written.await)
     }
 
     /// Says `g`'s end condition holds, naming why and who, and it waits for the person. Only a hand
@@ -335,9 +348,10 @@ impl Gardens {
                 return Err(refused(RefusalKind::Invalid, format!("{g} already waits for the person to confirm its end")));
             }
             garden.garden.end_met = Some(EndMet { why, by: by.who.clone(), at });
-            put(doc, &garden)
+            put(doc, &garden)?;
+            Ok(g.clone())
         });
-        said.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("endMet", g.as_str())))
+        answered("endMet", said.await)
     }
 
     /// The person's "Keep it open": `g` runs on, no longer shown as met.
@@ -345,9 +359,10 @@ impl Gardens {
         let kept_open = self.write(|doc| {
             let mut garden = kept(doc, g)?;
             garden.garden.end_met = None;
-            put(doc, &garden)
+            put(doc, &garden)?;
+            Ok(g.clone())
         });
-        kept_open.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("keptOpen", g.as_str())))
+        answered("keptOpen", kept_open.await)
     }
 
     /// Keeps a suggested garden for the person, under the id it would take. While one waits under
@@ -363,7 +378,7 @@ impl Gardens {
             doc.put(suggestion_key(&id)?, GardenSuggestion { garden, new, why, by, at }).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
             Ok(id)
         });
-        kept.await.map_or_else(Answer::Refused, |id| Answer::Done(Done::new("suggested", id.as_str())))
+        answered("suggested", kept.await)
     }
 
     /// The suggestions waiting for the person, oldest first.
@@ -384,7 +399,7 @@ impl Gardens {
             doc.remove(&suggestion_key(g)?);
             Ok(id)
         });
-        written.await.map_or_else(Answer::Refused, |id| Answer::Done(Done::new("garden", id.as_str())))
+        answered("garden", written.await)
     }
 
     /// The person's "Not now": the suggestion goes.
@@ -392,9 +407,9 @@ impl Gardens {
         let gone = self.write(|doc| {
             suggestion(doc, g)?;
             doc.remove(&suggestion_key(g)?);
-            Ok(())
+            Ok(g.clone())
         });
-        gone.await.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("dismissed", g.as_str())))
+        answered("dismissed", gone.await)
     }
 
     /// Deletes `g` and ends every session in it, each for `why`. Home and the Errands garden stand:

@@ -57,20 +57,19 @@ pub(crate) fn listed(roster: &Roster) -> Result<Value, String> {
     serde_json::to_value(listed).map_err(|error| format!("{ROSTER} answered what it cannot write: {error}"))
 }
 
-/// Where a far row carries the garden it belongs to, until the board groups it by that.
-pub(crate) const GARDEN_OF_ROW: &str = "garden";
+/// A linked machine's board row and the garden its session is in.
+pub(crate) type FarRow = (tend_wire::next::GardenId, Value);
 
 /// The rows `board`, a machine's board, draws for the sessions it `listed`, each naming `machine`:
 /// never a row it shows for a machine it links to in turn.
-fn rows_of(machine: &MachineId, board: &Value, listed: &[RosterEntry]) -> Vec<Value> {
+fn rows_of(machine: &MachineId, board: &Value, listed: &[RosterEntry]) -> Vec<FarRow> {
     let rows = board.as_array().into_iter().flatten().filter_map(|station| station.get("sessions")?.as_array()).flatten();
     let entry_of = |row: &Value| listed.iter().find(|entry| row.get("id").and_then(Value::as_str) == Some(entry.id.as_str()));
     rows.filter_map(|row| {
         let entry = entry_of(row)?;
         let mut row = row.clone();
         row["machine"] = Value::String(machine.to_string());
-        row[GARDEN_OF_ROW] = Value::String(entry.garden.to_string());
-        Some(row)
+        Some((entry.garden.clone(), row))
     })
     .collect()
 }
@@ -81,11 +80,11 @@ pub(crate) struct Joined {
     /// The sessions each linked machine hosted when last read.
     far: Mutex<BTreeMap<MachineId, Roster>>,
     /// The board rows each linked machine drew for those sessions when last read.
-    shown: Mutex<BTreeMap<MachineId, Vec<Value>>>,
+    shown: Mutex<BTreeMap<MachineId, Vec<FarRow>>>,
     /// The sessions a linked machine listed once and lists no longer: ended there.
     /// shortcut: kept until the daemon stops, until D11 answers `ended` for a linked machine's sessions.
     ended: Mutex<Roster>,
-    board: watch::Sender<Vec<Value>>,
+    board: watch::Sender<Vec<FarRow>>,
     joined: watch::Sender<Arc<Roster>>,
 }
 
@@ -157,12 +156,12 @@ impl Joined {
     }
 
     /// The board rows every linked machine drew for its sessions, each naming that machine.
-    pub(crate) fn board(&self) -> watch::Receiver<Vec<Value>> {
+    pub(crate) fn board(&self) -> watch::Receiver<Vec<FarRow>> {
         self.board.subscribe()
     }
 
     fn publish(&self) {
-        let rows: Vec<Value> = lock(&self.shown).values().flatten().cloned().collect();
+        let rows: Vec<FarRow> = lock(&self.shown).values().flatten().cloned().collect();
         self.board.send_if_modified(|shown| {
             let changed = *shown != rows;
             if changed {

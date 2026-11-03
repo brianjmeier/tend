@@ -451,7 +451,6 @@ struct Composed {
 }
 
 impl Composed {
-    /// Hands Home's automations switch on as now written; once it is on, what the runtime held goes.
     /// What a write to a setting `owner` declares in Home moves: routing and fences reread, machines
     /// relink, automations follow.
     fn home_changed(&self, owner: &str, written: bool) -> Result<(), Refusal> {
@@ -464,6 +463,7 @@ impl Composed {
         Ok(())
     }
 
+    /// Hands Home's automations switch on as now written; once it is on, what the runtime held goes.
     fn automate(&self) {
         let on = automations_on(&self.settings, &self.garden);
         self.automations.send_replace(on);
@@ -629,7 +629,7 @@ async fn sweep(records: Arc<tend_sessions::Sessions>, saved: Arc<Saved>, setting
 }
 
 /// Each linked machine's sessions, on the board here as their machines draw them.
-async fn show_far(mut far: watch::Receiver<Vec<Value>>, board: Arc<Sessions>) {
+async fn show_far(mut far: watch::Receiver<Vec<lookup::FarRow>>, board: Arc<Sessions>) {
     loop {
         board.show_far(far.borrow_and_update().clone());
         if far.changed().await.is_err() {
@@ -951,8 +951,8 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
         let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
         let ended = reads::done(gardens_of(&c)?.end(&input.garden, why).await)?;
-        c.settings.forget(&input.garden).await?;
         c.tendies.end_garden(&input.garden).await;
+        c.settings.forget(&input.garden).await?;
         Ok(ended)
     });
     served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.keep_open(&input.garden).await) });
@@ -1529,24 +1529,28 @@ impl ComposedVerbs {
         let Some(tendies) = self.tendies() else {
             return Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "the Tendies are not up yet".to_owned() });
         };
+        let flat = |answer: LogsGroupsAnswer| answer.hosts.into_iter().flat_map(|host| host.groups).collect();
         let mut read = vec![next::MachineRead::Read {
             machine: self.here.to_string(),
             tendies: tendies.list(),
-            groups: log_groups(&self.here, self.diagnostics.groups()).hosts.into_iter().flat_map(|host| host.groups).collect(),
+            groups: flat(log_groups(&self.here, self.diagnostics.groups())),
         }];
         let links = self.links.borrow().clone();
-        for (machine, link) in &links {
-            let name = machine.to_string();
-            let far = async {
-                let tendies = lookup::forward::<next::TendiesList>(link, &caller.who, &name, tend_wire::r#gen::types::NoInput {}).await?;
-                let answer = lookup::forward::<logs::Groups>(link, &caller.who, &name, tend_wire::r#gen::types::NoInput {}).await?;
-                Ok::<_, Refusal>((tendies, answer.hosts.into_iter().flat_map(|host| host.groups).collect()))
-            };
-            read.push(match far.await {
-                Ok((tendies, groups)) => next::MachineRead::Read { machine: name, tendies, groups },
-                Err(refusal) => next::MachineRead::Unread { machine: name, why: refusal.why },
-            });
-        }
+        read.extend(
+            futures::future::join_all(links.iter().map(|(machine, link)| async move {
+                let name = machine.to_string();
+                let no_input = tend_wire::r#gen::types::NoInput {};
+                let far = futures::future::try_join(
+                    lookup::forward::<next::TendiesList>(link, &caller.who, &name, no_input.clone()),
+                    lookup::forward::<logs::Groups>(link, &caller.who, &name, no_input),
+                );
+                match far.await {
+                    Ok((tendies, answer)) => next::MachineRead::Read { groups: flat(answer), machine: name, tendies },
+                    Err(refusal) => next::MachineRead::Unread { machine: name, why: refusal.why },
+                }
+            }))
+            .await,
+        );
         match serde_json::to_value(&read) {
             Ok(machines) => Answer::Done(Done::new("machines", machines)),
             Err(error) => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: error.to_string() }),

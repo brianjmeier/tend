@@ -110,7 +110,6 @@ pub fn parts(
         machine,
         programs,
         helper,
-        // The one garden is Home, so a hand-off to one of Home's standing roles resolves there.
         garden: tend_gardens::HOME,
         roles: BTreeMap::new(),
         repo,

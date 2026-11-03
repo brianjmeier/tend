@@ -75,10 +75,7 @@ impl Served for Forwarded {
                 TendiesList::NAME => {
                     serde_json::to_value(tendies.list()).map_err(|error| format!("{} answered what it cannot write: {error}", TendiesList::NAME))
                 }
-                logs::Groups::NAME => {
-                    let answer = crate::log_groups(&machine, logs.groups());
-                    serde_json::to_value(answer).map_err(|error| format!("{} answered what it cannot write: {error}", logs::Groups::NAME))
-                }
+                logs::Groups::NAME => run::<logs::Groups, _>(r.input, |_| async move { Ok(crate::log_groups(&machine, logs.groups())) }).await,
                 TendiesStart::NAME => run::<TendiesStart, _>(r.input, |input| async move { Ok(crate::reads::start_tendy(&tendies, input, &by).await) }).await,
                 wire::Spawn::NAME => run::<wire::Spawn, _>(r.input, |input| async move { s.spawn(input).await }).await,
                 SessionsSpawnOn::NAME => run::<SessionsSpawnOn, _>(r.input, |on| async move { s.spawn_in(on.garden, on.spawn).await }).await,

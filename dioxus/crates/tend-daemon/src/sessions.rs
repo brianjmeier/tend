@@ -108,7 +108,7 @@ pub(crate) struct Sessions {
     /// The sessions whose launch waits for memory, since when.
     waiting: Mutex<BTreeMap<SessionId, At>>,
     /// The rows each linked machine draws for its own sessions, shown beside the ones here.
-    far: Mutex<Vec<Value>>,
+    far: Mutex<Vec<crate::lookup::FarRow>>,
     board: watch::Sender<Snapshot>,
 }
 
@@ -587,7 +587,7 @@ impl Sessions {
     }
 
     /// Shows `rows`, the rows each linked machine draws for its own sessions, beside the ones here.
-    pub(crate) fn show_far(&self, rows: Vec<Value>) {
+    pub(crate) fn show_far(&self, rows: Vec<crate::lookup::FarRow>) {
         *lock(&self.far) = rows;
         self.publish();
     }
@@ -609,8 +609,7 @@ impl Sessions {
         };
         let live = lock(&self.live);
         let roster = self.records.watch().borrow().clone();
-        let garden_of =
-            |id: &SessionId| roster.entries.iter().find(|entry| entry.id == *id).map_or_else(|| self.garden.to_string(), |entry| entry.garden.to_string());
+        let garden_of = |id: &SessionId| roster.get(id).map_or_else(|| self.garden.to_string(), |entry| entry.garden.to_string());
         let mut gardens: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         for (id, live) in live.iter() {
             gardens.entry(garden_of(id)).or_default().push(row(id, &live.name, live.program.name(), Some(if live.working { "running" } else { "idle" })));
@@ -621,10 +620,8 @@ impl Sessions {
             gardens.entry(entry.garden.to_string()).or_default().push(row(&entry.id, &entry.callsign, view.route.program, None));
         }
         drop(live);
-        for far in lock(&self.far).iter() {
-            let mut far = far.clone();
-            let named = far.as_object_mut().and_then(|row| row.remove(crate::lookup::GARDEN_OF_ROW)).and_then(|garden| garden.as_str().map(str::to_owned));
-            gardens.entry(named.unwrap_or_else(|| self.garden.to_string())).or_default().push(far);
+        for (garden, far) in lock(&self.far).iter() {
+            gardens.entry(garden.to_string()).or_default().push(far.clone());
         }
         let home = gardens.remove(self.garden.as_str()).unwrap_or_default();
         let station = |id: &str, shown: &[Value]| json!({ "id": id, "title": id, "sessions": shown, "boards": {}, "draw": null, "frame": null });
