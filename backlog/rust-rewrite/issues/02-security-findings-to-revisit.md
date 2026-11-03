@@ -63,3 +63,6 @@ Hand-offs across machines reach home's `Verb::HandOff` with the sender's scarf a
 
 ## A plan row's PR can name any repository Tend works on (2026-11-03)
 `plan.rows` takes a row's PR from an agent, and its Auto merge press runs on that repository once the person presses it. The press names `owner/name#number` in full, and `pr.auto_merge` refuses a repository outside `github.repositories`, so it can't reach further than the person's own settings. It isn't held to the PRs placed in the row's own garden. Skipped: that needs the plan to read `pr.placed`, which a board read with no Tendy doesn't do today.
+
+## Codex on `on-request` (2026-11-03)
+Brian chose `approval_policy="on-request"` because 0.162.1 refuses `untrusted` and Codex isn't a priority for now. So the model decides when to ask, and sandboxed commands run unjudged. Skipped until Codex matters: declining an ask that leaves the sandbox (its `reason` field reads like part of the command), keeping `TEND_SESSION_TOKEN` out of sandboxed commands through `shell_environment_policy`, and journaling what `item/started` reports. Untested against a real escalation, since tests use only the Claude subscription.
