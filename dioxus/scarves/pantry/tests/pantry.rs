@@ -191,3 +191,21 @@ fn pantry_calls_only_the_pool_tools_never_an_agents_database() {
     let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
     assert_eq!(refusal.kind, RefusalKind::Denied);
 }
+
+#[test]
+fn pantry_says_how_the_pool_stands_amber_with_no_ask_while_a_database_waits_to_start() {
+    use tend_sdk::wire::{Tone, View};
+    let word = |pool: Value| match scarf_pantry::stands(&pool) {
+        View::Stack(stack) => match stack.items.into_iter().next() {
+            Some(View::Word(word)) => word,
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+
+    let calm = word(json!({ "databases": [{ "state": { "state": "running" } }], "leases": [{}], "strays": [], "freeKib": 100_000_000 }));
+    assert_eq!((calm.words.as_str(), calm.tone), ("1 running, 1 leased", Tone::Calm));
+
+    let waits = word(json!({ "databases": [{ "state": { "state": "queued" } }], "leases": [], "strays": [], "freeKib": 1_000_000 }));
+    assert_eq!((waits.words.as_str(), waits.tone), ("1 waiting to start, 1.0 GB free", Tone::Amber));
+}

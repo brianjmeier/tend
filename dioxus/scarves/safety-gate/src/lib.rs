@@ -540,6 +540,14 @@ impl Rule for GateRule {
         })
     }
 
+    fn says(&self) -> String {
+        match self.0 {
+            Which::Check => "Allows or refuses each call by rule, and sends what rules can't settle to a reviewer",
+            Which::Reviewers => "Each working session has one reviewer, for as long as it works",
+        }
+        .to_owned()
+    }
+
     fn wakes_on(&self) -> &[EventKind] {
         match self.0 {
             Which::Check => &[EventKind::Judge],

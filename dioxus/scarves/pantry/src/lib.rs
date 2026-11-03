@@ -5,12 +5,15 @@
 
 use std::sync::Arc;
 
-use serde_json::json;
-use tend_sdk::wire::TemplateId;
-use tend_sdk::{BoxFuture, Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, ScarfId, ToolId, WorkState};
+use serde_json::{Value, json};
+use tend_sdk::wire::{ActionId, Press, PressGlyph, Prose, RegionId, Row, Stack, TemplateId, Tone, View, Word};
+use tend_sdk::{Answer, BoxFuture, Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, ScarfId, ToolId, WorkState};
 
 const RECLAIM: ToolId = ToolId::from_static("pool.reclaim");
 const STATUS: ToolId = ToolId::from_static("pool.status");
+const CLEAR: ActionId = ActionId::from_static("clear");
+const STATE: RegionId = RegionId::from_static("state");
+const BUTTONS: RegionId = RegionId::from_static("buttons");
 
 #[derive(Clone, Copy)]
 enum Which {
@@ -21,10 +24,56 @@ enum Which {
 
 struct PantryRule(Which);
 
+fn fact(name: &str, value: String) -> View {
+    View::Row(Row { items: vec![View::Prose(Prose { markdown: name.to_owned() }), View::Prose(Prose { markdown: value })] })
+}
+
+/// How the pool stands, from `pool.status`: its word, amber while a database waits for the disk or
+/// the machine, and its facts.
+pub fn stands(pool: &Value) -> View {
+    let count = |of: &str| pool[of].as_array().map_or(0, Vec::len);
+    let of_state = |state: &str| pool["databases"].as_array().map_or(0, |dbs| dbs.iter().filter(|db| db["state"]["state"] == state).count());
+    let (databases, leases, running, waiting) = (count("databases"), count("leases"), of_state("running"), of_state("queued"));
+    let free = pool["freeKib"].as_u64().map(|kib| format!("{:.1} GB", kib as f64 * 1024.0 / 1e9));
+    let word = match waiting {
+        0 => Word { words: format!("{running} running, {leases} leased"), tone: Tone::Calm },
+        _ => Word { words: format!("{waiting} waiting to start, {} free", free.as_deref().unwrap_or("disk unknown")), tone: Tone::Amber },
+    };
+    let mut items = vec![View::Word(word), fact("Databases", format!("{databases} kept, {running} running")), fact("Leases", format!("{leases} live"))];
+    items.extend(free.map(|free| fact("Free disk", free)));
+    View::Stack(Stack { items })
+}
+
+/// Warns when a board could not be drawn: that is only that, the pass has run.
+fn noted(answer: Answer) {
+    if let Answer::Refused(refused) = answer {
+        tracing::warn!(why = %refused.why, "Pantry's board was not drawn");
+    }
+}
+
+/// Says how the pool stands.
+async fn draw_state(cx: &Cx) {
+    let stands = match cx.call(&STATUS, json!({})).await {
+        Answer::Done(done) => done.fields().get("pool").map(stands),
+        Answer::Refused(refused) => Some(View::Word(Word { words: refused.why, tone: Tone::Amber })),
+        Answer::Queued(_) => None,
+    };
+    if let Some(stands) = stands {
+        noted(cx.draw(STATE, stands).await);
+    }
+}
+
+/// Draws what the person can press, which then stands.
+async fn draw_buttons(cx: &Cx) {
+    let clear = Press { label: "Clear what nobody holds".to_owned(), action: CLEAR, input: json!({}), glyph: Some(PressGlyph::Trash) };
+    noted(cx.draw(BUTTONS, View::Stack(Stack { items: vec![View::Press(clear)] })).await);
+}
+
 /// Whether `event` is one this rule runs the pass on.
 fn wakes(which: Which, cx: &Cx, event: &Event) -> bool {
     match (which, event) {
-        (Which::KeepPool, Event::Tick { .. }) => true,
+        (Which::KeepPool, Event::Tick { .. } | Event::Started) => true,
+        (Which::KeepPool, Event::Pressed { action, .. }) => *action == CLEAR,
         (Which::ReleaseOnEnd, Event::SessionChanged { session, .. }) => cx.roster().get(session).is_none(),
         (Which::PauseOnRest, Event::SessionChanged { state, .. }) => matches!(state, WorkState::Idle | WorkState::Done { .. }),
         _ => false,
@@ -40,19 +89,35 @@ impl Rule for PantryRule {
         })
     }
 
+    fn says(&self) -> String {
+        match self.0 {
+            Which::KeepPool => "Keeps the pool on every tick: starts what waits, clears what nobody holds",
+            Which::ReleaseOnEnd => "A lease ends when its holder does",
+            Which::PauseOnRest => "A database whose every holder rests stops, keeping its data",
+        }
+        .to_owned()
+    }
+
     fn wakes_on(&self) -> &[EventKind] {
         match self.0 {
-            Which::KeepPool => &[EventKind::Tick],
+            Which::KeepPool => &[EventKind::Tick, EventKind::Started, EventKind::Pressed],
             Which::ReleaseOnEnd | Which::PauseOnRest => &[EventKind::SessionChanged],
         }
     }
 
     fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
         Box::pin(async move {
-            match wakes(self.0, cx, &event) {
-                true => cx.call(&RECLAIM, json!({})).await.into(),
-                false => Outcome::Settled,
+            if !wakes(self.0, cx, &event) {
+                return Outcome::Settled;
             }
+            let ran = cx.call(&RECLAIM, json!({})).await;
+            if matches!(self.0, Which::KeepPool) {
+                if matches!(event, Event::Started) {
+                    draw_buttons(cx).await;
+                }
+                draw_state(cx).await;
+            }
+            ran.into()
         })
     }
 }

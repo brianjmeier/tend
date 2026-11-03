@@ -11,7 +11,7 @@ use std::sync::Arc;
 use github::{Item, PullsQuery};
 use pr::PrRef;
 use serde_json::json;
-use tend_sdk::wire::{Control, TemplateId};
+use tend_sdk::wire::{Control, RegionId, TemplateId, Tone, View, Word};
 use tend_sdk::{
     Answer, BoxFuture, Cx, Event, EventKind, GardenId, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SettingDecl, SettingId, ToolId,
 };
@@ -65,6 +65,10 @@ impl Rule for Tick {
         RuleId::from_static("github.tick")
     }
 
+    fn says(&self) -> String {
+        "Each open PR of a repository you placed lands in its garden".to_owned()
+    }
+
     fn wakes_on(&self) -> &[EventKind] {
         &[EventKind::Tick]
     }
@@ -80,6 +84,13 @@ impl Rule for Tick {
                 if let Err(why) = place(cx, repo, garden).await {
                     unread.push(why);
                 }
+            }
+            let word = match places.len() {
+                1 => "watching 1 repository".to_owned(),
+                watching => format!("watching {watching} repositories"),
+            };
+            if let Answer::Refused(refused) = cx.draw(RegionId::from_static("state"), View::Word(Word { words: word, tone: Tone::Calm })).await {
+                tracing::warn!(why = %refused.why, "GitHub's board was not drawn");
             }
             if unread.is_empty() { Outcome::Settled } else { Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: unread.join("; ") }) }
         })

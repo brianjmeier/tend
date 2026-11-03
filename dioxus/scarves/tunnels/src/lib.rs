@@ -5,15 +5,16 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tend_sdk::wire::TemplateId;
+use tend_sdk::wire::{RegionId, TemplateId, Tone, View, Word};
 use tend_sdk::{Answer, BoxFuture, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SessionId, ToolId};
 
 const OPEN: ToolId = ToolId::from_static("tunnel");
 const CLOSE: ToolId = ToolId::from_static("closeTunnel");
 const LIST: ToolId = ToolId::from_static("tunnels.list");
 
-/// Closes every tunnel whose opener the roster no longer holds; the ports it could not close, why.
-async fn close_ended(cx: &Cx) -> Result<(), Refusal> {
+/// Closes every tunnel whose opener the roster no longer holds, answering how many stay open; the
+/// ports it could not close, why.
+async fn close_ended(cx: &Cx) -> Result<usize, Refusal> {
     let up = match cx.call(&LIST, json!({})).await {
         Answer::Done(done) => done.fields().get("tunnels").and_then(Value::as_array).cloned().unwrap_or_default(),
         Answer::Queued(waits) => return Err(Refusal { kind: RefusalKind::Unreachable, why: format!("the tunnels could not be listed: {}", waits.waits_for) }),
@@ -25,14 +26,24 @@ async fn close_ended(cx: &Cx) -> Result<(), Refusal> {
         by.is_some_and(|by| roster.get(&by).is_none())
     });
     let mut unclosed = Vec::new();
+    let ended: Vec<_> = ended.collect();
+    let open = up.len() - ended.len();
     for tunnel in ended {
         if let Answer::Refused(refused) = cx.call(&CLOSE, json!({ "port": tunnel["port"] })).await {
             unclosed.push(refused.why);
         }
     }
     match unclosed.is_empty() {
-        true => Ok(()),
+        true => Ok(open),
         false => Err(Refusal { kind: RefusalKind::Unreachable, why: unclosed.join("; ") }),
+    }
+}
+
+/// Says how many tunnels stand. A board that cannot be drawn is only that.
+async fn draw(cx: &Cx, open: usize) {
+    let word = Word { words: format!("{open} open"), tone: Tone::Calm };
+    if let Answer::Refused(refused) = cx.draw(RegionId::from_static("state"), View::Word(word)).await {
+        tracing::warn!(why = %refused.why, "the tunnels' board was not drawn");
     }
 }
 
@@ -41,6 +52,10 @@ struct CloseOnEnd;
 impl Rule for CloseOnEnd {
     fn id(&self) -> RuleId {
         RuleId::from_static("tunnels.close-on-end")
+    }
+
+    fn says(&self) -> String {
+        "A tunnel closes when the agent that opened it ends".to_owned()
     }
 
     /// A session that ends may leave the roster without a word, so every tick looks too.
@@ -55,7 +70,13 @@ impl Rule for CloseOnEnd {
             {
                 return Outcome::Settled;
             }
-            close_ended(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled)
+            match close_ended(cx).await {
+                Ok(open) => {
+                    draw(cx, open).await;
+                    Outcome::Settled
+                }
+                Err(refused) => Outcome::Failed(refused),
+            }
         })
     }
 }

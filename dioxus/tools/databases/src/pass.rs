@@ -120,7 +120,7 @@ pub(crate) async fn drop_lease(cx: &Cx, rec: &mut Record, lease: &Lease) {
 }
 
 /// The free disk under `root` in KiB, from POSIX `df`; `None` when it cannot be read.
-async fn free_disk(cx: &Cx, root: &Path) -> Option<u64> {
+pub(crate) async fn free_disk(cx: &Cx, root: &Path) -> Option<u64> {
     let out = printed(cx, "df", &["-P", "-k", &root.to_string_lossy()]).await?;
     out.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()
 }
