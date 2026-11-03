@@ -499,6 +499,40 @@ async fn stop_takes_back_the_persons_queued_words_and_keeps_mail_held() {
 }
 
 // traces: D5 keep "Putting a conversation to rest hands back every word it still held"
+// traces: D5 keep "Letting a resting conversation go keeps its Stop, its words and its notice; one running a turn stays"
+#[tokio::test]
+async fn letting_go_of_a_resting_conversation_keeps_its_stop_its_words_and_its_notice_and_starts_nothing() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.stop(Hand::Person).await;
+    turns.deliver(said("mail for you", mail_from(), When::Queue)).await;
+    b.notify("You wear another scarf now.").await;
+
+    assert!(turns.let_go().await, "a resting conversation stayed");
+
+    assert!(program.taken().is_empty(), "letting go started a turn");
+    assert!(matches!(turns.deliver(person("still there?")).await, Delivered::Refused(_)), "it answered after it let go");
+    let (next, program) = b.started(Interrupt::Accepted).await;
+    assert_eq!(next.deliver(said("more mail", mail_from(), When::Queue)).await, Delivered::Held(Wait::Stopped), "the person's Stop was let go of");
+    assert!(program.taken().is_empty(), "the next conversation started a turn by itself");
+    next.deliver(person("carry on")).await;
+    let taken = program.taken();
+    assert!(taken[0].1.starts_with("You wear another scarf now."), "the notice is not first: {taken:?}");
+}
+
+// traces: D5 keep "Letting a resting conversation go keeps its Stop, its words and its notice; one running a turn stays"
+#[tokio::test]
+async fn a_conversation_running_a_turn_is_not_let_go_of() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert!(!turns.let_go().await, "it cut a running turn off");
+
+    assert_eq!(turns.deliver(person("and then this")).await, Delivered::Queued, "it stopped answering");
+}
+
 #[tokio::test]
 async fn a_rest_hands_back_every_held_word_in_order_and_refuses_words_after_it() {
     let b = bench();

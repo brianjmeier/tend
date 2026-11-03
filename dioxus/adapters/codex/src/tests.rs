@@ -62,7 +62,7 @@ fn codex_runs_on_its_own_approval_asks_with_no_blocking_hook_and_a_plan_without_
     assert_eq!(launch::refused(&plan()), None);
 }
 
-// traces: P3 keep "Codex never lists its tools again, so a Codex session whose tool list changed is relaunched on its own conversation (Resume::Continue) when its turn ends, as a handover relaunches it; it never works a turn on a list it was not told about (spike 7)."
+// traces: P3 keep "Codex never lists its tools again, so a resting Codex session whose tool list changed is relaunched on its own conversation"
 #[test]
 fn codex_says_it_never_lists_its_tools_again_and_resumes_its_own_thread_when_relaunched() {
     assert!(!codex().can().tools_list_changed, "its caller relaunches it when its tools change");
@@ -258,6 +258,62 @@ async fn a_launch_opens_codexs_thread_with_tends_skills_and_guidance_and_names_i
     let events: Vec<ProgramEvent> = p.running.events().take(2).collect().await;
     assert!(matches!(&events[0], ProgramEvent::Launched(launched) if launched.hook == plan().hook), "the hook that answers Codex's asks is the plan's");
     assert_eq!(events[1], ProgramEvent::Resumable(ResumeToken("thread-1".to_owned())));
+}
+
+/// Answers a launch's opening, up to the request that opens its thread.
+async fn opening(sent: &mut Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>, says: &mut Box<dyn AsyncWrite + Send + Unpin>) {
+    answer(sent, says, json!({ "userAgent": "codex/0.162.1" })).await;
+    heard(sent).await;
+    answer(sent, says, json!({})).await;
+    answer(sent, says, json!({ "config": {} })).await;
+}
+
+/// Codex 0.162.1 answers this to a resume of a thread that never ran a turn, which it has not kept.
+#[tokio::test]
+async fn a_launch_resuming_a_thread_codex_never_kept_opens_a_new_one_since_no_turn_ran_on_it() {
+    let fake = World::fake();
+    fake.processes.script("codex", Script::Runs);
+    folders(&fake, &["/work"]).await;
+    let taken = fake.processes.piped();
+    let codex = crate::program(fake.world.clone(), "/homes".into());
+    let play = async {
+        let PipedProgram { group, sent, mut says } = taken.await;
+        let mut sent = BufReader::new(sent).lines();
+        opening(&mut sent, &mut says).await;
+        let resume = heard(&mut sent).await;
+        say(&mut says, json!({ "id": resume["id"], "error": { "code": -32600, "message": "no rollout found for thread id thread-7" } })).await;
+        let start = answer(&mut sent, &mut says, json!({ "thread": { "id": "thread-8" } })).await;
+        (group, sent, says, resume, start)
+    };
+    let resumed = LaunchPlan { resume: Some(Resume::Continue(ResumeToken("thread-7".to_owned()))), ..plan() };
+
+    let (running, (_group, _sent, _says, resume, start)) = futures::join!(codex.launch(resumed), play);
+
+    assert!(running.is_ok(), "a thread with nothing in it kept the session from launching");
+    assert_eq!(resume["method"], "thread/resume");
+    assert_eq!(start["method"], "thread/start");
+    assert_eq!(start["params"].get("threadId"), None);
+}
+
+#[tokio::test]
+async fn a_resume_codex_refuses_for_any_other_reason_stays_refused() {
+    let fake = World::fake();
+    fake.processes.script("codex", Script::Runs);
+    folders(&fake, &["/work"]).await;
+    let taken = fake.processes.piped();
+    let codex = crate::program(fake.world.clone(), "/homes".into());
+    let play = async {
+        let PipedProgram { group, sent, mut says } = taken.await;
+        let mut sent = BufReader::new(sent).lines();
+        opening(&mut sent, &mut says).await;
+        refuse(&mut sent, &mut says, "thread is locked").await;
+        (group, sent, says)
+    };
+    let resumed = LaunchPlan { resume: Some(Resume::Continue(ResumeToken("thread-7".to_owned()))), ..plan() };
+
+    let (running, _) = futures::join!(codex.launch(resumed), play);
+
+    assert!(matches!(running, Err(LaunchRefusal::Missing(why)) if why.contains("thread is locked")), "the refusal was lost");
 }
 
 // traces: P3 not "any write into the program's own setup (scripts/link-carried-setup.sh)"

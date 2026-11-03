@@ -10,11 +10,13 @@ use futures::StreamExt;
 use serde_json::{Value, json};
 use tend_client::{Client, McpPosted};
 use tend_daemon::{Daemon, compose, tracer};
-use tend_programs::{Capabilities, FakeProgram};
+use tend_programs::{Capabilities, FakeProgram, LaunchPlan, Resume, Step};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::sessions;
-use tend_wire::r#gen::types::{SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery};
+use tend_wire::r#gen::types::{
+    SessionsMoveInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsRestInput, SessionsReviveInput, SessionsReviveInputThen,
+};
 use tend_wire::next::{GardenId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn};
 use tend_world::{FakeWorld, Install, MachineId, Script, World};
 
@@ -26,10 +28,15 @@ struct Bed {
     person: Client,
 }
 
+/// A daemon on a program that hears when its tools change, as most do.
 async fn bed() -> Bed {
+    bed_on(true).await
+}
+
+async fn bed_on(tools_list_changed: bool) -> Bed {
     let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
     let fake = World::fake();
-    let can = Capabilities { blocking_hook: true, ..Capabilities::default() };
+    let can = Capabilities { blocking_hook: true, tools_list_changed, ..Capabilities::default() };
     let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, fake.world.clone()));
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
     let parts = tracer::parts(
@@ -67,10 +74,7 @@ impl Bed {
         settle().await;
         let launches = self.program.launches();
         assert_eq!(launches.len(), before + 1, "{scarf} did not launch");
-        let plan = &launches[before];
-        let socket = plan.mcp.args.iter().skip_while(|arg| *arg != "--socket").nth(1).unwrap();
-        let credential = plan.mcp.env.get("TEND_SESSION_TOKEN").unwrap();
-        (answer.id, Client::for_session(socket, credential).unwrap())
+        (answer.id, helper_of(&launches[before]))
     }
 
     async fn automations_on(&self) {
@@ -125,16 +129,8 @@ async fn the_notice_of_a_new_scarf_names_the_tools_it_lists_and_a_tool_of_the_ol
     let change = SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() };
     bed.person.call::<sessions::Move>(&change).await.unwrap();
     settle().await;
-    let prompt = SessionsPromptInput {
-        id,
-        message: "what can you do?".to_owned(),
-        attachments: None,
-        delivery: SessionsPromptInputDelivery::Queue,
-        recall: None,
-        request_id: None,
-        expected_input_revision: None,
-    };
-    bed.person.call::<sessions::Prompt>(&prompt).await.unwrap();
+    assert_eq!(bed.program.launches().len(), 1, "a program that lists its tools again was launched again");
+    bed.person.call::<sessions::Prompt>(&said(&id, "what can you do?")).await.unwrap();
     settle().await;
 
     let said = bed.program.deliveries().last().unwrap().text.clone();
@@ -215,4 +211,76 @@ async fn a_script_with_no_meta_is_refused_to_the_tool_that_started_it() {
     let answer = call(&me, "workflows.run", json!({ "source": "return 1;", "args": {} })).await;
 
     assert!(answer.get("refused").is_some(), "{answer}");
+}
+
+/// The client a session's helper holds on `plan`.
+fn helper_of(plan: &LaunchPlan) -> Client {
+    let socket = plan.mcp.args.iter().skip_while(|arg| *arg != "--socket").nth(1).unwrap();
+    Client::for_session(socket, plan.mcp.env.get("TEND_SESSION_TOKEN").unwrap()).unwrap()
+}
+
+fn said(id: &str, words: &str) -> SessionsPromptInput {
+    SessionsPromptInput {
+        id: id.to_owned(),
+        message: words.to_owned(),
+        attachments: None,
+        delivery: SessionsPromptInputDelivery::Queue,
+        recall: None,
+        request_id: None,
+        expected_input_revision: None,
+    }
+}
+
+// traces: P3 keep "a resting Codex session whose tool list changed is relaunched on its own conversation"
+#[tokio::test]
+async fn a_resting_agent_whose_program_lists_its_tools_only_at_launch_launches_again_on_its_conversation_spending_no_turn() {
+    let bed = bed_on(false).await;
+    let (id, _) = bed.agent("builder", "worker").await;
+    let words = bed.program.deliveries().len();
+
+    let change = SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() };
+    bed.person.call::<sessions::Move>(&change).await.unwrap();
+    settle().await;
+
+    let launches = bed.program.launches();
+    assert_eq!(launches.len(), 2, "it did not launch again");
+    assert!(matches!(launches[1].resume, Some(Resume::Continue(_))), "it left its conversation: {:?}", launches[1].resume);
+    assert_eq!(bed.program.deliveries().len(), words, "the launch spent a turn");
+
+    bed.person.call::<sessions::Prompt>(&said(&id, "what can you do?")).await.unwrap();
+    settle().await;
+    let told = bed.program.deliveries();
+    assert_eq!(told.len(), words + 1, "the notice took a turn of its own");
+    let last = &told.last().unwrap().text;
+    assert!(last.starts_with("The person changed your scarf: you wear the scout scarf now"), "{last}");
+    assert!(last.ends_with("what can you do?"), "{last}");
+    let (_, scout) = bed.agent("scout", "another").await;
+    assert_eq!(listed(&helper_of(&launches[1])).await, listed(&scout).await, "the new launch does not list the new scarf's tools");
+}
+
+// traces: P3 keep "a resting Codex session whose tool list changed is relaunched on its own conversation"
+#[tokio::test]
+async fn a_working_agent_whose_program_lists_its_tools_only_at_launch_keeps_its_turn_and_its_next_launch_lists_the_new_tools() {
+    let bed = bed_on(false).await;
+    let (id, _) = bed.agent("builder", "worker").await;
+    bed.program.play(vec![Step::Agent("helper".to_owned())]);
+    bed.person.call::<sessions::Prompt>(&said(&id, "go")).await.unwrap();
+    settle().await;
+    let words = bed.program.deliveries().len();
+
+    let change = SessionsMoveInput { id: id.clone(), station_id: "scout".to_owned() };
+    bed.person.call::<sessions::Move>(&change).await.unwrap();
+    settle().await;
+
+    assert_eq!(bed.program.launches().len(), 1, "launching again cut the turn off");
+    assert_eq!(bed.program.deliveries().len(), words, "the notice reached the running turn");
+
+    bed.person.call::<sessions::Rest>(&SessionsRestInput { id: id.clone() }).await.unwrap();
+    let revive = SessionsReviveInput { id, then: SessionsReviveInputThen::Continue, expected_input_revision: None, refresh: None };
+    bed.person.call::<sessions::Revive>(&revive).await.unwrap();
+    settle().await;
+    let launches = bed.program.launches();
+    assert_eq!(launches.len(), 2);
+    let (_, scout) = bed.agent("scout", "another").await;
+    assert_eq!(listed(&helper_of(&launches[1])).await, listed(&scout).await, "its next launch does not list the new scarf's tools");
 }

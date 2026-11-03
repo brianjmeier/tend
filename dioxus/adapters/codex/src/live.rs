@@ -297,8 +297,16 @@ impl Live {
             opened("take Tend's skills", live.request("skills/extraRoots/set", json!({ "extraRoots": [folder] })).await)?;
         }
         let config = opened("read its config", live.request("config/read", json!({ "cwd": opening.plan.cwd })).await)?;
-        let (method, params) = launch::thread(&opening.plan, config["config"]["developer_instructions"].as_str());
-        let thread = opened("open its thread", live.request(method, params).await)?;
+        let configured = config["config"]["developer_instructions"].as_str();
+        let (method, params) = launch::thread(&opening.plan, configured);
+        let thread = match live.request(method, params).await {
+            Err(why) if why.starts_with(launch::NEVER_KEPT) => {
+                let (method, params) = launch::thread(&LaunchPlan { resume: None, ..opening.plan.clone() }, configured);
+                live.request(method, params).await
+            }
+            answer => answer,
+        };
+        let thread = opened("open its thread", thread)?;
         live.thread =
             thread["thread"]["id"].as_str().ok_or_else(|| LaunchRefusal::Missing(format!("Codex opened a thread it did not name: {thread}")))?.to_owned();
         Ok(live)

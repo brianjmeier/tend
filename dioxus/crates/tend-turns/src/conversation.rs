@@ -293,6 +293,14 @@ impl Conversation {
                     let _ = answer.send(held);
                     return;
                 }
+                Next::Command(Some(Command::LetGo(answer))) if matches!(self.turn, Turn::Idle) && self.switch.is_none() => {
+                    self.keep().await;
+                    let _ = answer.send(true);
+                    return;
+                }
+                Next::Command(Some(Command::LetGo(answer))) => {
+                    let _ = answer.send(false);
+                }
                 Next::Command(Some(Command::Resume(answer))) => {
                     self.stopped = false;
                     self.dispatch().await;

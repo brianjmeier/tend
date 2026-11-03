@@ -171,6 +171,7 @@ enum Command {
     Notice(String, oneshot::Sender<()>),
     Stop(Hand, oneshot::Sender<Stopped>),
     Rest(Hand, oneshot::Sender<Vec<Delivery>>),
+    LetGo(oneshot::Sender<bool>),
     Resume(oneshot::Sender<()>),
     Switch(Route, oneshot::Sender<Result<(), Refusal>>),
 }
@@ -327,6 +328,13 @@ impl Turns {
     /// oldest first. Words sent after it are refused `Gone`, never lost.
     pub async fn rest(&self, by: Hand) -> Vec<Delivery> {
         self.ask(|answer| Command::Rest(by, answer), Vec::new()).await
+    }
+
+    /// Lets a conversation with no turn running go, with no stop, row or event, keeping its Stop, its
+    /// words and its notice for the next one; answers whether it did. Words sent after it are refused
+    /// `Gone`, never lost. One running a turn or landing a switch stays as it is.
+    pub async fn let_go(&self) -> bool {
+        self.ask(Command::LetGo, false).await
     }
 
     /// Continue: a stopped conversation takes its held words again.

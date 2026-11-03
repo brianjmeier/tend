@@ -383,11 +383,49 @@ impl Sessions {
     pub(crate) async fn move_to(&self, input: SessionsMoveInput) -> Result<Empty, Refusal> {
         let id = SessionId::parse(input.id.as_str()).map_err(|error| invalid(error.to_string()))?;
         let scarf = self.scarf(&input.station_id)?;
+        let before = self.records.get(&SessionRef::from(&id)).and_then(|view| self.wearable.get(&view.scarf).cloned());
         self.records.wear(&id, scarf.clone()).await.map_err(Refusal::from)?;
         self.publish();
-        let _launching = self.launching.lock().await;
-        self.conversations.notify(&id, self.scarf_notice(&scarf)).await?;
+        {
+            let _launching = self.launching.lock().await;
+            self.conversations.notify(&id, self.scarf_notice(&scarf)).await?;
+        }
+        if before.as_ref() == self.wearable.get(&scarf) {
+            return Ok(Empty {});
+        }
+        if let Err(refusal) = self.relist(&id).await {
+            tracing::warn!(session = %id, why = refusal.why, "the session did not launch again on its new tools; words wake it");
+        }
         Ok(Empty {})
+    }
+
+    /// A program that lists its tools only when it launches hears of new ones by launching again. A
+    /// resting one does so now, on its conversation, spending no turn. One running a turn keeps its
+    /// list until its next launch, since this would cut the turn off; what its old list names that
+    /// its scarf no longer picks is refused meanwhile.
+    async fn relist(&self, id: &SessionId) -> Result<(), Refusal> {
+        let live = lock(&self.live).get(id).map(|live| (live.turns.clone(), live.program.can().tools_list_changed));
+        let Some((turns, false)) = live else { return Ok(()) };
+        if !turns.let_go().await {
+            return Ok(());
+        }
+        self.rested_now(id);
+        self.relaunch_in_line(id.clone()).await
+    }
+
+    /// `id`'s program launches again from its record, waiting for memory behind the person's starts.
+    async fn relaunch_in_line(&self, id: SessionId) -> Result<(), Refusal> {
+        self.in_line(
+            move |this: Arc<Sessions>, in_line| async move { this.relaunched(&id, StartedBy::Automatic, in_line).await.map(drop).map_err(launch_refused) },
+        )
+        .await
+    }
+
+    /// `id`'s program has ended: its pages stay for its record's reader.
+    fn rested_now(&self, id: &SessionId) {
+        let pages = lock(&self.live).remove(id).map(|live| live.turns.pages());
+        lock(&self.rested).extend(pages.map(|pages| (id.clone(), pages)));
+        self.publish();
     }
 
     /// What `scarf` means to the session that now wears it.
@@ -411,9 +449,7 @@ impl Sessions {
             lock(&self.cut_off).insert(id.clone());
         }
         turns.rest(Hand::Person).await;
-        let pages = lock(&self.live).remove(&id).map(|live| live.turns.pages());
-        lock(&self.rested).extend(pages.map(|pages| (id, pages)));
-        self.publish();
+        self.rested_now(&id);
         Ok(Empty {})
     }
 
@@ -855,9 +891,7 @@ impl Relaunch for Sessions {
             if view.is_some_and(|view| self.tends_home(&view) && view.stopped_from == Some(tend_sessions::SessionState::Resting)) {
                 return Ok(());
             }
-            let rest =
-                move |this: Arc<Sessions>, in_line| async move { this.relaunched(&s, StartedBy::Automatic, in_line).await.map(drop).map_err(launch_refused) };
-            self.in_line(rest).await.map_err(|refusal| LaunchRefusal::Missing(refusal.why))
+            self.relaunch_in_line(s).await.map_err(|refusal| LaunchRefusal::Missing(refusal.why))
         })
     }
 }
@@ -1187,7 +1221,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_session_wears_its_stations_scarf_a_move_changes_what_it_calls_as_and_no_session_wears_a_scarf_not_compiled_in() {
-        let (sessions, program) = spawning().await;
+        let (sessions, program, _, _) = spawning_with(Capabilities { tools_list_changed: true, ..Capabilities::default() }).await;
         let id = spawned(&sessions, on("builder", None)).await;
 
         let worn = sessions.caller(&id).map(|caller| caller.scarf);

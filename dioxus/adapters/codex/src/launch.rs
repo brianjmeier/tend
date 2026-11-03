@@ -28,6 +28,10 @@ pub(crate) const HOME: HomeKind = HomeKind {
 /// today's gated Codex does (spike 7).
 const GATED: [&str; 4] = ["-c", "approval_policy=\"untrusted\"", "-c", "sandbox_mode=\"read-only\""];
 
+/// What Codex answers to a resume of a thread it never kept: one that ran no turn, so nothing is lost
+/// by opening a new one.
+pub(crate) const NEVER_KEPT: &str = "no rollout found";
+
 /// Why the plan cannot launch Codex, before anything is written or run.
 pub(crate) fn refused(plan: &LaunchPlan) -> Option<LaunchRefusal> {
     if plan.hook.is_none() {
