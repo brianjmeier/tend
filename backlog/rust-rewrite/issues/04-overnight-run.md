@@ -6,6 +6,8 @@ Brian: "you have all the decisions we locked on disk so you can go through all t
 by step and don't deviate". Decisions: `README.md` (The story, Gardens all the way down),
 `gardens-build-plan.md` "Rulings of 2026-11-02", `issues/03-drift-from-plan-20261102.md`.
 
+**Deadline: a report for Brian by 9am Buenos Aires time on 2026-11-03, whatever the outcome.** Write what landed, what didn't and why, the first failure, the "For Brian" list, and what to try. Agents may still be running then: say so.
+
 ## How to run it
 - One step at a time, in this order. One agent per step, brief = `issues/agent-rules.md` plus the step.
   At most three agents at once; steps that edit `tend-daemon` go one after another. On a 429, resume
