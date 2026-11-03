@@ -6933,6 +6933,7 @@ dependencies = [
  "tool-messages",
  "tool-overseer",
  "tool-safety-rules",
+ "tool-session",
  "tool-tunnels",
  "tool-verdicts",
  "tracing",
@@ -7863,6 +7864,16 @@ dependencies = [
 
 [[package]]
 name = "tool-safety-rules"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
+name = "tool-session"
 version = "0.0.0"
 dependencies = [
  "futures",

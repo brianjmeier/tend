@@ -37,6 +37,13 @@ pub fn scarf() -> Scarf {
         "board.page",
         "board.reply",
         "board.resolve",
+        "monitors.add",
+        "monitors.list",
+        "monitors.remove",
+        "peers.list",
+        "peers.transcript",
+        "board.read",
+        "files.give",
     ];
     Scarf {
         id: ScarfId::from_static("home"),

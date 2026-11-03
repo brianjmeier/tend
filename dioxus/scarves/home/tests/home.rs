@@ -104,7 +104,21 @@ fn one_home_tendy_oversees_every_garden_and_its_brief_names_no_lead_per_station(
         picks,
         [
             &OVERSEER_TOOLS[..],
-            &["messages.mail", "messages.ask", "messages.withdraw", "board.page", "board.reply", "board.resolve"],
+            &[
+                "messages.mail",
+                "messages.ask",
+                "messages.withdraw",
+                "board.page",
+                "board.reply",
+                "board.resolve",
+                "monitors.add",
+                "monitors.list",
+                "monitors.remove",
+                "peers.list",
+                "peers.transcript",
+                "board.read",
+                "files.give"
+            ],
             &scarf_home::PR_PRESSES[..]
         ]
         .concat()

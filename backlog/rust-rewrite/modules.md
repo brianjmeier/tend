@@ -462,6 +462,7 @@ flowchart LR
 | T14 | `overseer` | Tool | M | 1 | C5 |
 | T15 | `messages` | Tool | S | 2 | C5 |
 | T16 | `board` | Tool | S | 4 | C5 |
+| T17 | `session` | Tool | S | 4 | C5 |
 | S2 | `plan` | Scarf | S | 2 | C5, T6, T7 |
 | S3 | `github` | Scarf | M | 3 | C5, T2, T3 |
 | S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T5, T6 |
@@ -1961,6 +1962,7 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 - Must keep: A step's journal key is a content key: a hash of the previous step's key, its brief, its scarf, its model choice, its answer schema and the versions. An edited script replays exactly up to its first changed step and runs the rest live.
 - Must keep: A workflow run is edited, resumed or stopped only by its own session or the person, and always runs as its own session, never as whoever resumed it.
 - Must keep: A run stops when its session leaves the roster, its journal kept for a resume (6c1eb659f).
+- Must keep: A workflow started through a tool answers its run at once, runs apart from the call, and its end reaches the session by mail, which waits while automations are off (KI-11).
 - Test: A run that dies after two of four steps is resumed by re-running the script: the two journalled steps answer from the journal and start no Tendy, the other two start once each.
 - Test: `WorkflowView.nodes` is exactly the `agent()` calls `IsolateApi` reported, in order, each with its Tendy and state; a step deleted from the script is gone from the view and never spawns on a re-run (devbox report 15).
 - Test: Editing the third of five steps of a finished run and resuming it answers the first two from the journal, starts the third, fourth and fifth live, and starts no Tendy for the first two.
@@ -2316,6 +2318,24 @@ pub fn toolset() -> Toolset;   // toolset board; tools board.page { region, page
 ### Scarves
 
 A scarf is a pick of tools plus its rules. It depends on `tend-sdk` and any tool crate, never on another scarf.
+
+#### T17 `session` · tool · S · wave 4
+
+A session's own reach, which the agent scarves pick: monitors that wake it, a file given to the person or shown on its desk, a workflow it starts, and reads of the sessions beside it, whom its garden decides.
+
+```rust
+pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wake, body }, monitors.list {}, monitors.remove { monitor }, files.give { path }, files.reveal { file }, workflows.run { source, args }, peers.list {}, peers.transcript { session, page }, board.read { session }
+```
+
+- `tools/session` · depends on C5
+- Owner: integrator (overnight step 10) · reviewed by K6, K7
+- Used by: S8 `builder` (all), S9 `reviewer` (all but `workflows.run`), S20 `home` (also without `files.reveal`: it holds no desk), S10 `scout` (`peers.*` and `board.read`)
+- Adapters and fakes: `tend_sdk::testing::Garden`; `tend-daemon/tests/agent_tools.rs` over MCP on the real composition.
+- Ports: `C:1069-1149`, `C:453`, `C:1507`, `C:918`, `lib/worker-monitors.ts` · rows fix-monitors, port-peers, port-downloads, port-desk, fix-board-tools
+- Must keep: The Scout only reads its peers, and the Spec writer and the Safety reviewer pick none of these, as their cards keep them narrow.
+- Must keep: `monitors.add` adds a monitor as the calling session; `wake` is `me` or a session's id or callsign.
+- Must keep: `peers.list` answers the caller and the live sessions in its garden; a garden stands in for TS's refs, which this version does not have.
+- Must keep: each read and each give goes through `Cx::session` as the calling session, so the daemon's owners decide it.
 
 #### S2 `plan` · scarf · S · wave 2
 

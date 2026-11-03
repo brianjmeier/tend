@@ -78,7 +78,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 `live.rs` ports; rewrite the regions, the templates and Settings' presentation.
 
 ### 4. Agent tools and daily habits
-- [ ] Agent tools: monitors, `files.give`, reveal, `workflows.run`, peers, transcript reads, `board.read`.
+- [x] Agent tools: monitors, `files.give`, reveal, `workflows.run`, peers, transcript reads, `board.read`. Toolset `session` (T17). The daemon already did the work behind each; nothing let an agent reach it. Left: revealing a line or a board part, mail among peers, per-PR-head monitors (a check on any PR read does it, no shorthand), reading an archived peer.
 - [ ] PR work: Auto merge press, file gates, named gates, setter ownership.
 - [ ] Composer: attachments, slash commands, stash, history, @mentions, model at start.
 - [ ] Take over, CodeMirror, ask notices, retry policy connected, one ladder per scarf set.
