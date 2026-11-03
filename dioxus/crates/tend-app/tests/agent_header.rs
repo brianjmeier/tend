@@ -56,7 +56,7 @@ impl SessionVerbs for Daemon {
 }
 
 impl Actions for Daemon {
-    fn invoke<'a>(&'a self, action: &'a ActionId, input: &'a Value) -> Call<'a, ()> {
+    fn invoke<'a>(&'a self, _board: &'a tend_wire::next::Subject, action: &'a ActionId, input: &'a Value) -> Call<'a, ()> {
         Box::pin(async move {
             self.invoked.borrow_mut().push((action.clone(), input.clone()));
             self.refuse.clone().map_or(Ok(()), Err)
@@ -254,7 +254,7 @@ fn a_drawn_button_invokes_its_action_with_its_input_and_is_busy_until_the_daemon
     let mut seen = Vec::new();
 
     let press = pantry_button();
-    block_on(run(daemon.invoke(&press.action, &press.input), &mut |now| seen.push(now)));
+    block_on(run(daemon.invoke(&tend_wire::next::Subject::Home, &press.action, &press.input), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Ready]);
     assert_eq!(*daemon.invoked.borrow(), [("lease".parse().unwrap(), json!({ "pool": "main" }))]);
@@ -266,7 +266,7 @@ fn a_refused_button_shows_the_daemons_words() {
     let mut seen = Vec::new();
 
     let press = pantry_button();
-    block_on(run(daemon.invoke(&press.action, &press.input), &mut |now| seen.push(now)));
+    block_on(run(daemon.invoke(&tend_wire::next::Subject::Home, &press.action, &press.input), &mut |now| seen.push(now)));
 
     assert_eq!(seen, [Pressing::Busy, Pressing::Refused("the pool is empty".to_owned())]);
 }

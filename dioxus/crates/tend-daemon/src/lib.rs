@@ -123,6 +123,8 @@ pub struct Parts {
     pub judging: Option<ScarfId>,
     /// Home's standing roles, each held in its scarf.
     pub roles: BTreeMap<tend_sdk::RoleName, ScarfId>,
+    /// The code Tendies that stand in `garden` from the first boot on.
+    pub standing: Vec<ScarfId>,
     /// The person's other machines this daemon links to, each over its pipe: whose open asks it
     /// collects and answers.
     /// shortcut: fixed at compose, until D16 keeps the person's machines and links each as it is added.
@@ -743,6 +745,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         roster: roster.clone(),
         machine: parts.machine.clone(),
         every: Duration::from_mins(1),
+        standing: parts.standing,
+        home: parts.garden.clone(),
     }));
     code_tendies.get_or_init(|| Arc::downgrade(&code));
     let served = Arc::new(SessionTools { runtime, _asked: asked, book: book.clone(), roster, sessions: sessions.clone() });

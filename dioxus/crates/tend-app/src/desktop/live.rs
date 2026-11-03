@@ -24,6 +24,7 @@ use tend_wire::r#gen::types::{
     SignInStatus, StationsConfigureInput,
 };
 use tend_wire::r#gen::{accounts, logs, memory, sessions};
+use tend_wire::next::{self as next, ActionId, TendiesPress, TendiesStart, TendyPress, TendyStart};
 use tend_wire::next::{
     Answering, AskId, AsksAnswer, AsksList, AsksUndo, BoardOf, BoardsDrawn, BoardsPages, CodeHeld, CommentsReply, CommentsResolve, CommentsSend,
     CommentsThreads, Control, FileWrite, FilesWrite, GardensList, Letter, LinkState, MachinesLinks, NewComment, ReplyOn, ScarvesList, Sending, SessionHosting,
@@ -40,12 +41,14 @@ use crate::catalog::conversation::composer::{Call, Starts, Turns};
 use crate::catalog::desk::{DeskFiles, Entry};
 use crate::catalog::header::{SessionVerbs, Verb};
 use crate::catalog::logs::Logs;
+use crate::catalog::press::Actions;
 use crate::catalog::refusals::Refusals;
 use crate::catalog::setting::SettingWrites;
 use crate::catalog::settings::accounts::AccountWrites;
 use crate::catalog::settings::machines::{self, MachineView};
 use crate::catalog::settings::storage::StorageView;
 use crate::catalog::settings::{SectionView, SettingsReads};
+use crate::palette::TendyStarts;
 
 /// How often an open desk asks which file its agent revealed last, and what code it saved.
 pub const REVEALS_EVERY: Duration = Duration::from_secs(1);
@@ -179,6 +182,36 @@ impl Starts for Link {
 fn named(words: &str) -> String {
     let name: Vec<&str> = words.split_whitespace().take(4).collect();
     name.join(" ")
+}
+
+impl Actions for Link {
+    /// A code Tendy's press reaches its rules. An agent's board has no daemon verb for a press yet,
+    /// so it says so.
+    fn invoke<'a>(&'a self, board: &'a Subject, action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
+        Box::pin(async move {
+            let Subject::CodeTendy(tendy) = board else { return Err(format!("{action} is drawn where the daemon has no press to run it")) };
+            // shortcut: a Tendy's rule hears a press with no input, as `tendies.press` carries none; carry it once a rule draws a press that has one.
+            answered(self.call::<TendiesPress>(&TendyPress { tendy: tendy.clone(), action: action.clone() }).await?)
+        })
+    }
+}
+
+impl TendyStarts for Link {
+    fn start_tendy<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId) -> Call<'a, ()> {
+        Box::pin(async move {
+            let here = self.call::<memory::Machines>(&NoInput {}).await?.hosts.into_iter().find(|host| host.local);
+            let machine = here.ok_or("the daemon names no machine of its own")?.machine;
+            answered(self.call::<TendiesStart>(&TendyStart { scarf: scarf.clone(), garden: garden.clone(), machine }).await?)
+        })
+    }
+}
+
+/// What the daemon's answer means for a press: done or waiting is fine, a refusal is its words.
+fn answered(answer: next::Answer) -> Result<(), String> {
+    match answer {
+        next::Answer::Done(_) | next::Answer::Queued(_) => Ok(()),
+        next::Answer::Refused(refusal) => Err(refusal.why),
+    }
 }
 
 impl Answers for Link {

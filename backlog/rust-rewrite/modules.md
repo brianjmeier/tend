@@ -1137,6 +1137,7 @@ Comments on page elements: pins, threads, resolve, drafts, the outbox, the Smart
 - Adapters and fakes: Fixture `Data` from C8; fake `boards.saveFilter`.
 - Ports: `renderer/shell/palette-index.ts:122`, `questions-filter.ts:13`, `keys.ts:40`, `kit/filters.ts:35` · rows dec-palette, dec-questions, port-keys, fix-filters, fix-report-press
 - Must not migrate: KI-27: a filter per page; a daemon search feed
+- Must keep: A code-only scarf a garden picks offers its start until its Tendy runs there; the app's start and a press on a code Tendy's board reach `tendies.start` and `tendies.press`.
 
 #### A20 `settings-agents` · core · M · wave 3
 
@@ -1470,6 +1471,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting; an overrun names the step it was at (UPK-236).
 - Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run (a rule `Crashed`, a tool call `Refused` `Unreachable`) with the panic's message logged once; the daemon and every other run keep going.
 - Must keep: A settled verdict's `by` is the settling caller's hand, never a value the verdict carries.
+- Must keep: The judging scarf has one store, wherever a call it judges comes from and wherever its Tendy stands, so the reviewer a check starts is the one its Tendy retires.
 - Must keep: The scarf that answers judge events is named by R2; a table whose scarves waking on `Judge` are not exactly the one R2 names is refused when it is built, never resolved by iteration order.
 - Must keep: A push names only the branch its caller's worktree holds, as the repository port lists it (`Repo::worktrees`, from Tend's own record as P6 keeps it, never what the worktree has checked out since); any other ref (`refs/tend/*`, another session's branch, a tag) is refused `Denied`, naming the branch it may push, and never reaches the port. This is the one place a push's ref is judged: no tool (T13 among them) checks it.
 - Must keep: While Home's `automations.run` is off, a context that acts on Tend's own (a rule run woken by a tick, a session's change, a monitor, `Started`, or a Tendy's press, answer or mail; a code Tendy or Tend outside a run) starts, hands off, mails and pushes nothing, calls no tool that does more than read (`Tool::only_reads`), and its writes out through HTTP (any method but GET, and a GraphQL mutation) are held: each answers `Queued` on `Waits::Automations`, "Automations are off", and is kept, never dropped. Reads and draws still run, so the boards show what would happen. Before R2 hands over Home's choice, automations are off (Brian, 2026-11-02, the TS rail's `off · on`: the TS daemon reviews and fixes the same PRs).
@@ -1837,6 +1839,7 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 - Ports: `D/stations/station-health-watch.ts:98`, `renderer/shell/station-history-menu.tsx:29` · rows rebuild-hosting (health), dec-history
 - Must keep: A code Tendy that raised an ask still open waits on it after a restart or a handover (R2 tells it from D27).
 - Must keep: A code Tendy runs in the garden the person starts it in, one per scarf in a garden, with that garden's store and hand; ending the garden ends it for good.
+- Must keep: Home's standing Tendies (Pantry, Tunnels, GitHub, the Safety gate) start in Home at boot, in `revive`, unless the state document holds them, so the person's stop stands; what their rules do on their own stays behind `automations.run`.
 - Must keep: A run that waits holds up its own Tendy alone: each Tendy hears events one at a time and in order, every roster change among them, and a tick due while it still runs is skipped; the other Tendies go on.
 - Must keep: A Tendy's outage shows in its listing and core hands it on to nobody: a scarf that wants it reads `tendies.list` or `overseer.machines` and hands it on by its own rules.
 - Must not migrate: Restart forever with backoff

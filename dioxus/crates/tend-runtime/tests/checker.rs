@@ -62,6 +62,19 @@ fn a_table_whose_judge_rules_are_not_exactly_the_named_scarfs_is_refused_when_bu
     }
 }
 
+// traces: D3 keep "The judging scarf has one store"
+#[test]
+fn the_judging_scarf_keeps_one_store_in_every_garden_and_another_scarf_one_per_garden() {
+    let runtime = checker_over(vec![judges(reads())]);
+    let in_garden = |scarf: &str, garden: &str| runtime.cx(tend_sdk::Caller { who: Hand::Tend, scarf: id(scarf), garden: id(garden) });
+
+    in_garden("gateholder", "home").store().put("reviewer:s-1", serde_json::json!("s-2")).unwrap();
+    in_garden("worker", "home").store().put("mine", serde_json::json!(true)).unwrap();
+
+    assert_eq!(in_garden("gateholder", "errands").store().get("reviewer:s-1"), Some(serde_json::json!("s-2")));
+    assert_eq!(in_garden("worker", "errands").store().get("mine"), None);
+}
+
 // traces: D3 keep "The scarf that answers judge events is named by R2"
 // traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
 #[test]

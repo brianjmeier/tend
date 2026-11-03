@@ -190,6 +190,8 @@ mod root {
         use_context_provider(|| shared.clone() as Rc<dyn Answers>);
         use_context_provider(|| shared.clone() as Rc<dyn SessionVerbs>);
         use_context_provider(|| shared.clone() as Rc<dyn Starts>);
+        use_context_provider(|| shared.clone() as Rc<dyn crate::catalog::press::Actions>);
+        use_context_provider(|| shared.clone() as Rc<dyn crate::palette::TendyStarts>);
         use_context_provider(|| shared.clone() as Rc<dyn SettingsReads>);
         use_context_provider(|| shared.clone() as Rc<dyn AccountWrites>);
         use_context_provider(|| shared.clone() as Rc<dyn Outbox>);

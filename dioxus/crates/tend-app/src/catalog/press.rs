@@ -1,17 +1,19 @@
-//! A press a station or agent drew: it calls `actions.invoke` with its action and input, is busy
-//! until the daemon answers, and shows the refusal in the daemon's words (KI-3).
+//! A press a code Tendy or agent drew: it goes to the daemon for the board it sits on, with its
+//! action and input, is busy until the daemon answers, and shows the refusal in the daemon's words
+//! (KI-3).
 
 use std::rc::Rc;
 
 use dioxus::prelude::*;
 use serde_json::Value;
-use tend_wire::next::{ActionId, Press};
+use tend_view::BoardPath;
+use tend_wire::next::{ActionId, Press, Subject};
 
 use super::conversation::composer::Call;
 
-/// The daemon's `actions.invoke`.
+/// What a press drawn on `board` does at the daemon.
 pub trait Actions {
-    fn invoke<'a>(&'a self, action: &'a ActionId, input: &'a Value) -> Call<'a, ()>;
+    fn invoke<'a>(&'a self, board: &'a Subject, action: &'a ActionId, input: &'a Value) -> Call<'a, ()>;
 }
 
 /// Where a press stands.
@@ -37,6 +39,7 @@ pub fn ShowPress(entry: Press) -> Element {
     // shortcut: until C8 names `Rc<dyn Actions>` as a root context, a catalog without one draws the
     // press disabled.
     let actions = try_use_context::<Rc<dyn Actions>>();
+    let path = try_use_context::<Signal<BoardPath>>();
     let mut pressing = use_signal(Pressing::default);
     let busy = *pressing.read() == Pressing::Busy;
     let label = entry.label.clone();
@@ -49,7 +52,8 @@ pub fn ShowPress(entry: Press) -> Element {
                 onclick: move |_| {
                     if let Some(actions) = actions.clone() {
                         let press = entry.clone();
-                        spawn(async move { run(actions.invoke(&press.action, &press.input), &mut |now| pressing.set(now)).await });
+                        let board = path.and_then(|path| path.peek().subjects().last().cloned()).unwrap_or(Subject::Home);
+                        spawn(async move { run(actions.invoke(&board, &press.action, &press.input), &mut |now| pressing.set(now)).await });
                     }
                 },
                 "{label}"

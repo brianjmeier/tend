@@ -137,6 +137,8 @@ async fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -
         roster: roster.watch(),
         machine: mac(),
         every: Duration::from_secs(60),
+        standing: Vec::new(),
+        home: tend_sdk::GardenId::from_static("home"),
     });
     Bed { fake, admit, runtime, tendies }
 }

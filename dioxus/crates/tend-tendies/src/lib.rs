@@ -36,6 +36,9 @@ pub struct Parts {
     pub roster: watch::Receiver<Arc<Roster>>,
     pub machine: MachineId,
     pub every: Duration,
+    /// The scarves whose Tendies stand in `home` from a daemon's first boot on.
+    pub standing: Vec<ScarfId>,
+    pub home: GardenId,
 }
 
 /// How many rows of a Tendy's log a reader has already read.
@@ -136,14 +139,16 @@ pub struct Tendies {
     roster: watch::Receiver<Arc<Roster>>,
     machine: MachineId,
     every: Duration,
+    standing: Vec<ScarfId>,
+    home: GardenId,
     tendies: Mutex<BTreeMap<TendyId, Tendy>>,
     started: Notify,
 }
 
 impl Tendies {
     pub fn new(parts: Parts) -> Tendies {
-        let Parts { world, writer, runtime, book, roster, machine, every } = parts;
-        Tendies { w: world, writer, runtime, book, roster, machine, every, tendies: Mutex::default(), started: Notify::new() }
+        let Parts { world, writer, runtime, book, roster, machine, every, standing, home } = parts;
+        Tendies { w: world, writer, runtime, book, roster, machine, every, standing, home, tendies: Mutex::default(), started: Notify::new() }
     }
 
     fn lock(&self) -> MutexGuard<'_, BTreeMap<TendyId, Tendy>> {
@@ -239,7 +244,8 @@ impl Tendies {
 
     /// Brings back each Tendy the state document says ran here, as the same Tendy hearing
     /// `Started`, and lists each stopped one as stopped; one already here, or whose scarf is no
-    /// longer a code-only scarf compiled in, is left out. Answers how many run again.
+    /// longer a code-only scarf compiled in, is left out. Then each standing Tendy the document does
+    /// not hold starts in Home, so one the person stopped stays stopped. Answers how many run again.
     pub async fn revive(&self) -> usize {
         let record: Record = Key::parse(KEPT)
             .ok()
@@ -247,6 +253,8 @@ impl Tendies {
             .map(|record| (*record).clone())
             .unwrap_or_default();
         let (at, next_tick) = (self.w.clock.wall(), self.w.clock.now() + self.every);
+        let absent: Vec<ScarfId> =
+            self.standing.iter().filter(|scarf| !record.values().any(|kept| kept.scarf == **scarf && kept.garden == self.home)).cloned().collect();
         let again: Vec<TendyId> = {
             let mut tendies = self.lock();
             record
@@ -266,6 +274,11 @@ impl Tendies {
         };
         self.started.notify_one();
         join_all(again.iter().map(|t| self.deliver(t, Event::Started))).await;
+        for scarf in absent {
+            if let Err(refusal) = self.start(&scarf, &self.home, &self.machine).await {
+                tracing::warn!(%scarf, why = %refusal.why, "a standing Tendy did not start");
+            }
+        }
         again.len()
     }
 

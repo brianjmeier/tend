@@ -243,3 +243,19 @@ fn the_palette_searches_only_the_data_the_app_holds() {
 
     assert!(index(&data).search(&words("payments")).len() < before, "a garden the app no longer holds is not found: nothing else feeds the search");
 }
+
+// traces: A19 keep "A code-only scarf a garden picks offers its start until its Tendy runs there"
+#[test]
+fn a_code_only_scarf_a_garden_picks_offers_its_start_until_its_tendy_runs_there() {
+    let mut data = Data::fixture();
+    let (scarf, garden) = (data.scarves.iter().find(|scarf| scarf.code_only).unwrap().id.clone(), data.gardens[0].id.clone());
+    data.gardens[0].scarves.push(scarf.clone());
+    data.code_tendies[0].scarf = scarf.clone();
+    data.code_tendies[0].garden = garden.clone();
+    let starts =
+        |data: &Data| index(data).search(&Filter::default()).into_iter().filter(|entry| entry.does == Does::Start(scarf.clone(), garden.clone())).count();
+    assert_eq!(starts(&data), 0, "a running Tendy's scarf still offers a start");
+
+    data.code_tendies.clear();
+    assert_eq!(starts(&data), 1, "a code scarf with no Tendy here offers no start");
+}

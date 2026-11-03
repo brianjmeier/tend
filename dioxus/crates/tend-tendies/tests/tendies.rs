@@ -78,15 +78,15 @@ impl Bench {
     async fn new(scarves: Vec<Scarf>) -> Bench {
         let w = World::fake();
         let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
-        Bench::on(w, writer, scarves).await
+        Bench::on(w, writer, scarves, Vec::new()).await
     }
 
     /// The daemon after a handover: its own world, the same state writer.
     async fn next(&self, scarves: Vec<Scarf>) -> Bench {
-        Bench::on(World::fake(), self.writer.clone(), scarves).await
+        Bench::on(World::fake(), self.writer.clone(), scarves, Vec::new()).await
     }
 
-    async fn on(w: FakeWorld, writer: Arc<Writer>, scarves: Vec<Scarf>) -> Bench {
+    async fn on(w: FakeWorld, writer: Arc<Writer>, scarves: Vec<Scarf>, standing: Vec<ScarfId>) -> Bench {
         let roster = FakeRoster::new(Vec::new());
         let verbs = Arc::new(FakeVerbs::answering(Answer::Done(Done::new("done", true))));
         let ports = Ports {
@@ -100,7 +100,9 @@ impl Bench {
         let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports, writer.clone());
         runtime.automate(tokio::sync::watch::channel(true).1);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
-        let parts = Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), every: EVERY };
+        let home = tend_sdk::GardenId::from_static("home");
+        let parts =
+            Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), every: EVERY, standing, home };
         let tendies = Arc::new(Tendies::new(parts));
         let running = tendies.clone();
         let runner = tokio::spawn(async move { running.run().await });
@@ -190,6 +192,33 @@ async fn a_tendy_ticks_once_per_cadence_with_the_wall_time_and_never_before() {
     assert_eq!(ticks.len(), 2, "{ticks:?}");
     assert_eq!((ticks[0].0.clone(), at(0)), (Hand::Tendy(t), first));
     assert_eq!(at(1), bench.w.clock.wall());
+}
+
+// traces: D24 keep "Home's standing Tendies start at boot"
+#[tokio::test]
+async fn a_standing_tendy_starts_at_boot_once_and_one_the_person_stopped_stays_stopped() {
+    let w = World::fake();
+    let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
+    let heard = Heard::default();
+    let scarves = vec![code("pantry", vec![heard.rule("started", &[EventKind::Started], settles)]), code("tunnels", Vec::new())];
+    let standing = vec![ScarfId::parse("pantry").unwrap(), ScarfId::parse("tunnels").unwrap()];
+
+    let first = Bench::on(w, writer.clone(), scarves.clone(), standing.clone()).await;
+    first.tendies.revive().await;
+    let listed = first.tendies.list();
+    let pantry = listed.iter().find(|tendy| tendy.scarf.as_str() == "pantry").unwrap().id.clone();
+    let tunnels = listed.iter().find(|tendy| tendy.scarf.as_str() == "tunnels").unwrap().id.clone();
+    first.tendies.stop(&tunnels).await;
+
+    let second = Bench::on(World::fake(), writer, scarves, standing).await;
+    second.tendies.revive().await;
+    let again = second.tendies.list();
+
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    assert_eq!(heard.kinds(), [EventKind::Started, EventKind::Started], "the standing Tendy did not hear its start, once per daemon");
+    assert_eq!(again.len(), 2, "a second boot started more: {again:?}");
+    assert!(again.iter().any(|tendy| tendy.id == pantry && !matches!(tendy.state, TendyState::Stopped { .. })), "{again:?}");
+    assert!(again.iter().any(|tendy| tendy.id == tunnels && matches!(tendy.state, TendyState::Stopped { .. })), "the person's stop did not stand: {again:?}");
 }
 
 /// A rule that hears each event and then waits, as a read of a wedged link does, until `freed`.

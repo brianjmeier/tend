@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use tend_view::{Asker, BoardPath, Data, SessionId, Subject, View, resolve};
-use tend_wire::next::{Card, List, Press, Row, Stack};
+use tend_wire::next::{Card, GardenId, List, Press, Row, ScarfId, Stack, TendyState};
 
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::press::{Actions, Pressing, run};
@@ -41,12 +41,19 @@ impl Kind {
     }
 }
 
+/// The daemon's `tendies.start`, on the machine this app's daemon runs.
+pub trait TendyStarts {
+    fn start_tendy<'a>(&'a self, scarf: &'a ScarfId, garden: &'a GardenId) -> Call<'a, ()>;
+}
+
 /// What choosing a result does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Does {
     Open(Subject),
     /// Runs the press, as its button on the board does.
     Press(Press),
+    /// Starts a code Tendy wearing the scarf in the garden.
+    Start(ScarfId, GardenId),
     Run(Command),
     /// Files the words typed as a report.
     Report,
@@ -110,11 +117,24 @@ pub fn index(data: &Data) -> PaletteIndex {
         detail: String::new(),
         keys: match does {
             Does::Run(command) => keymap().iter().find(|binding| binding.command == *command).map(|binding| binding.chord),
-            Does::Open(_) | Does::Press(_) | Does::Report => None,
+            Does::Open(_) | Does::Press(_) | Does::Start(..) | Does::Report => None,
         },
         does: does.clone(),
     });
-    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(actions).chain(verbs).collect() }
+    let runs = |scarf: &ScarfId, garden: &GardenId| {
+        data.code_tendies.iter().any(|tendy| tendy.scarf == *scarf && tendy.garden == *garden && !matches!(tendy.state, TendyState::Stopped { .. }))
+    };
+    let starts = data.gardens.iter().flat_map(|garden| {
+        let code = data.scarves.iter().filter(|scarf| scarf.code_only && garden.scarves.contains(&scarf.id) && !runs(&scarf.id, &garden.id));
+        code.map(|scarf| Entry {
+            kind: Kind::Verb,
+            label: format!("Start {}", scarf.name),
+            detail: format!("Code Tendy in {}", garden.name),
+            does: Does::Start(scarf.id.clone(), garden.id.clone()),
+            keys: None,
+        })
+    });
+    PaletteIndex { entries: gardens.chain(agents).chain(tendies).chain(asks).chain(actions).chain(starts).chain(verbs).collect() }
 }
 
 /// Every press in `view`, in the order it draws them: a grid row's own press before its menu.
@@ -299,7 +319,9 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
     let saved = try_use_context::<Signal<SavedFilters>>();
     let ports = try_use_context::<PalettePorts>();
     let actions = try_use_context::<Rc<dyn Actions>>();
+    let tendy_starts = try_use_context::<Rc<dyn TendyStarts>>();
     let board = path.peek().subjects().last().cloned().unwrap_or(Subject::Home);
+    let pressed_on = board.clone();
     let mut filter = use_signal(|| saved.map(|saved| saved.peek().of(&board)).unwrap_or_default());
     let mut highlighted = use_signal(|| 0_usize);
     let mut refused = use_signal(|| None::<String>);
@@ -317,13 +339,23 @@ pub fn Palette(index: PaletteIndex, on_close: EventHandler<()>, on_command: Even
             }
             Does::Press(press) => {
                 let Some(actions) = actions.clone() else { return };
+                let on = pressed_on.clone();
                 spawn(async move {
-                    run(actions.invoke(&press.action, &press.input), &mut |now| match now {
+                    run(actions.invoke(&on, &press.action, &press.input), &mut |now| match now {
                         Pressing::Ready => on_close.call(()),
                         Pressing::Refused(why) => refused.set(Some(why)),
                         Pressing::Busy => refused.set(None),
                     })
                     .await;
+                });
+            }
+            Does::Start(scarf, garden) => {
+                let Some(starts) = tendy_starts.clone() else { return };
+                spawn(async move {
+                    match starts.start_tendy(&scarf, &garden).await {
+                        Ok(()) => on_close.call(()),
+                        Err(why) => refused.set(Some(why)),
+                    }
                 });
             }
             Does::Run(command) => {

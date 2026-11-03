@@ -112,6 +112,7 @@ pub fn parts(
         helper,
         garden: tend_gardens::HOME,
         roles: BTreeMap::new(),
+        standing: Vec::new(),
         repo,
         terminal,
         toolsets,
@@ -131,4 +132,10 @@ pub fn safety(parts: Parts) -> Parts {
     let judging = Some(gate.id.clone());
     scarves.push(gate);
     Parts { judging, scarves, ..parts }
+}
+
+/// The code Tendies that stand in Home: Pantry, Tunnels, GitHub and the Safety gate.
+pub fn home_tendies(parts: Parts) -> Parts {
+    let standing = ["pantry", "tunnels", "github", "safety-gate"].map(ScarfId::from_static).to_vec();
+    Parts { standing, ..parts }
 }

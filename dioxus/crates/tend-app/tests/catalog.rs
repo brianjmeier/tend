@@ -75,7 +75,7 @@ impl Answers for Refusing {
 }
 
 impl Actions for Refusing {
-    fn invoke<'a>(&'a self, _action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
+    fn invoke<'a>(&'a self, _board: &'a tend_wire::next::Subject, _action: &'a ActionId, _input: &'a Value) -> Call<'a, ()> {
         refused()
     }
 }

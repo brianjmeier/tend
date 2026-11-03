@@ -14,6 +14,7 @@ tend-runtime.workspace = true
 tend-sdk.workspace = true
 tend-state.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tend-registry.workspace = true

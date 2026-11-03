@@ -11,31 +11,34 @@ use futures::StreamExt;
 use serde_json::json;
 use tend_client::Client;
 use tend_daemon::{Daemon, compose, tracer};
-use tend_programs::{Capabilities, FakeProgram};
+use tend_programs::{Capabilities, FakeProgram, Step};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::types::NoInput;
 use tend_wire::next::{
-    Answer, CodeTendy, GardenId, GardensCreate, NewGarden, ScarfId, SettingChoice, SettingId, SettingsWrite, TendiesList, TendiesStart, TendyStart, TendyState,
+    Answer, CodeTendy, GardenId, GardensCreate, NewGarden, ScarfId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn, TendiesList,
+    TendiesStart, TendyStart, TendyState,
 };
-use tend_world::{FakeWorld, Install, MachineId, World};
+use tend_world::{FakeWorld, Install, MachineId, Script, World};
 
 struct Bed {
     _dir: tempfile::TempDir,
     _daemon: Daemon,
     fake: FakeWorld,
+    program: Arc<FakeProgram>,
     person: Client,
 }
 
 async fn bed() -> Bed {
     let dir = tempfile::Builder::new().prefix("tend-").tempdir().unwrap();
     let fake = World::fake();
-    let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
+    let can = Capabilities { blocking_hook: true, ..Capabilities::default() };
+    let program = Arc::new(FakeProgram::new("claude-code".parse().unwrap(), can, fake.world.clone()));
     let far: tend_daemon::TakeLanes = Box::new(|| Ok(futures::stream::empty().boxed()));
     let parts = tracer::parts(
         "test",
         MachineId::parse("home").unwrap(),
-        vec![Arc::new(program)],
+        vec![program.clone()],
         PathBuf::from("/helper"),
         Arc::new(FakeRepo::default()),
         Arc::new(FakeTerminal::default()),
@@ -47,7 +50,7 @@ async fn bed() -> Bed {
     let app = fake.world.files.read(&tend_daemon::app_credential(&install)).await.unwrap();
     let person = Client::for_app(install.socket.clone(), &String::from_utf8_lossy(&app)).unwrap();
     fake.env.set("HOME", "/home/person");
-    Bed { _dir: dir, _daemon: daemon, fake, person }
+    Bed { _dir: dir, _daemon: daemon, fake, program, person }
 }
 
 impl Bed {
@@ -143,4 +146,22 @@ async fn pantrys_pass_and_tunnels_close_wait_for_the_switch_and_neither_tendy_is
     let tendies = bed.tendies().await;
     assert!(tendies.iter().all(|tendy| matches!(tendy.state, TendyState::Working { .. })), "{tendies:?}");
     assert!(bed.fake.processes.ran().is_empty(), "a code Tendy ran a process while automations were off: {:?}", bed.fake.processes.ran());
+}
+
+// traces: S17 keep "A code Tendy's call the shared rules leave to judgment is allowed in code"
+#[tokio::test]
+async fn the_safety_gates_tendy_stays_well_while_automations_hold_the_reviewer_it_would_start() {
+    let bed = bed().await;
+    bed.rules(&[]).await;
+    bed.start("safety-gate", &tend_gardens::HOME).await;
+
+    let spawn = json!({ "stationId": "builder", "displayName": "one", "conversation": { "program": "claude-code", "prompt": "hello", "keepAlive": true } });
+    let spawn = SpawnOn { machine: "home".to_owned(), garden: tend_gardens::HOME, spawn: serde_json::from_value(spawn).unwrap() };
+    bed.fake.processes.script("/helper", Script::Runs);
+    bed.program.play(vec![Step::Run("make test".to_owned())]);
+    bed.person.call::<SessionsSpawnOn>(&spawn).await.unwrap();
+    bed.ticks().await;
+
+    let tendies = bed.tendies().await;
+    assert!(matches!(tendies.as_slice(), [one] if matches!(one.state, TendyState::Working { .. })), "a held reviewer put the gate in outage: {tendies:?}");
 }

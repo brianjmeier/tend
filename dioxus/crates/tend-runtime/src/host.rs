@@ -76,8 +76,13 @@ impl Inner {
         }
     }
 
+    /// A scarf's store in a garden. The judging scarf has one, wherever a call it judges comes from
+    /// and wherever its Tendy stands: its reviewers are the gate's, not a garden's.
     pub(crate) fn scarf_store(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<KeptStore> {
-        self.stores.of_scarf(garden, scarf)
+        match self.rules.judging() == Some(scarf) {
+            true => self.stores.of_judging(scarf),
+            false => self.stores.of_scarf(garden, scarf),
+        }
     }
 
     /// The context `caller` acts in over `store`, for `origin`; inside `run`, its verbs are that

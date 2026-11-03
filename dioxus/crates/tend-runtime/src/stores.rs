@@ -51,6 +51,10 @@ impl Stores {
         self.store(format!("{FOLDER}/scarf/{garden}/{scarf}"))
     }
 
+    pub(crate) fn of_judging(&self, scarf: &ScarfId) -> Arc<KeptStore> {
+        self.store(format!("{FOLDER}/judging/{scarf}"))
+    }
+
     pub(crate) fn of_toolset(&self, toolset: &ToolsetId) -> Arc<KeptStore> {
         self.store(format!("{FOLDER}/toolset/{toolset}"))
     }
