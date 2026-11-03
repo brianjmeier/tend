@@ -417,6 +417,8 @@ struct Composed {
     /// The state document's one writer, for what R2 serves straight from it.
     state: Arc<Writer>,
     phones: Gateway,
+    /// D23, which runs again once the sessions its monitors wake are back.
+    monitors: Arc<Monitors>,
     sessions: Arc<Sessions>,
     records: Arc<tend_sessions::Sessions>,
     settings: Arc<Settings>,
@@ -558,10 +560,15 @@ impl Phases for Booting {
     }
 
     fn release(&self) -> BoxFuture<'_, ()> {
-        if let Some(composed) = self.late.borrow().clone() {
-            lock(&self.tasks).push(tokio::spawn(composed.diagnostics.clone().watch()));
+        let composed = self.late.borrow().clone();
+        async move {
+            if let Some(composed) = composed {
+                lock(&self.tasks).push(tokio::spawn(composed.diagnostics.clone().watch()));
+                let monitors = composed.monitors.revive().await;
+                tracing::info!(monitors, "released");
+            }
         }
-        futures::future::ready(()).boxed()
+        .boxed()
     }
 }
 
@@ -687,14 +694,14 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let (tendies, answered) = mpsc::unbounded_channel();
     let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
     let tools = Arc::new(LateTools::default());
-    let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), automations.subscribe(), w.clone()));
+    let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), writer.clone(), automations.subscribe(), w.clone()));
     let code_tendies = Arc::new(OnceLock::new());
     let verbs = ComposedVerbs {
         sessions: sessions.clone(),
         mail: mail.clone(),
         diagnostics: diagnostics.clone(),
         asks: asks.clone(),
-        monitors,
+        monitors: monitors.clone(),
         boards: boards.clone(),
         comments: comments.clone(),
         gardens: gardens.clone(),
@@ -739,6 +746,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let composed = Composed {
         state: writer,
         phones,
+        monitors,
         sessions,
         records,
         settings,
@@ -1594,8 +1602,8 @@ impl ComposedVerbs {
     }
 
     /// Removes `monitor` for the caller, D23 refusing anyone but its owner or the person.
-    fn unmonitor(&self, caller: &Caller, monitor: &MonitorId) -> Answer {
-        match self.monitors.remove(&caller.who, monitor) {
+    async fn unmonitor(&self, caller: &Caller, monitor: &MonitorId) -> Answer {
+        match self.monitors.remove(&caller.who, monitor).await {
             Ok(()) => Answer::Done(Done::new("removed", monitor.as_str())),
             Err(refusal) => Answer::Refused(refusal),
         }
@@ -1612,7 +1620,7 @@ impl Verbs for ComposedVerbs {
                 futures::future::ready(self.settled(caller, &ask, self.asks.close(&ask, why, answered_elsewhere, &caller.who))).boxed()
             }
             Verb::Monitor(m) => self.monitor(caller, m).boxed(),
-            Verb::Unmonitor { monitor } => futures::future::ready(self.unmonitor(caller, &monitor)).boxed(),
+            Verb::Unmonitor { monitor } => async move { self.unmonitor(caller, &monitor).await }.boxed(),
             Verb::Start { scarf, brief, once } => self.sessions.start(caller, scarf, brief, once).boxed(),
             Verb::End { session, why } => async move { self.sessions.end(caller, &session, why).await }.boxed(),
             Verb::Draw { region, view } => self.draw(caller, region, Fill::View(view)).boxed(),
@@ -1943,7 +1951,8 @@ mod tests {
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
             let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), state.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
-            let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), watch::channel(true).1, w.clone()));
+            let monitors =
+                Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), state.clone(), watch::channel(true).1, w.clone()));
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();
             let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
             let boards = boards_on(&state, &records, &Arc::new(Templates::new(state.clone())), &book);

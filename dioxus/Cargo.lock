@@ -7150,6 +7150,7 @@ name = "tend-monitors"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "serde",
  "serde_json",
  "tend-link",
  "tend-mail",

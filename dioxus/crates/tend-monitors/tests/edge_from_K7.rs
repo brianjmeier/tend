@@ -120,7 +120,7 @@ impl Daemon {
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
         let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, writer(&world).await, world.clone()));
-        let monitors = Monitors::new(sessions, tools, mail, watch::channel(true).1, world.clone());
+        let monitors = Monitors::new(sessions, tools, mail, writer(&world).await, watch::channel(true).1, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
         Daemon { fake, program, roster, conversations, turns: Mutex::default(), monitors }
     }

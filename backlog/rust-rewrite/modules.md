@@ -1807,16 +1807,17 @@ pub struct Boards; impl Boards { pub fn fill(&self, s: &SessionId, region: &Regi
 Monitors for every Tendy: wake at a time, on a schedule, on a condition; first check gets `previous: None` and runs when added; commands go through admission.
 
 ```rust
-pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, m: MonitorSpec) -> Result<MonitorId, Refusal>; pub fn remove(&self, id: &MonitorId); pub fn list(&self, owner: &SessionId) -> Vec<(MonitorId, MonitorSpec)>; }   // `list` and `remove` serve C5's `Verbs::monitors` and `Verb::Unmonitor`
+pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, m: MonitorSpec) -> Result<MonitorId, Refusal>; pub async fn remove(&self, by: &Hand, id: &MonitorId) -> Result<(), Refusal>; pub fn list(&self, owner: &SessionId) -> Vec<(MonitorId, MonitorSpec)>; pub async fn revive(&self) -> usize; }   // `list` and `remove` serve C5's `Verbs::monitors` and `Verb::Unmonitor`
 ```
 
-- `crates/tend-monitors` · depends on D3, D11, D26
+- `crates/tend-monitors` · depends on D1, D3, D11, D26
 - Owner: K6 · reviewed by K7, K10
 - Adapters and fakes: Manual clock; fake runtime events; the real D26 for `Wake`.
 - Ports: `lib/worker-monitors.ts`, `lib/monitor-runtime.ts` · rows fix-monitors
 - Must keep: A check monitor's action may wake another Tendy: `then: Wake { to: SessionId, body }`; `to` is checked at add against whom the owner may mail, and delivered through D26 mail (1f9d4d522, UPK-197).
 - Must keep: While automations are off, a monitor's wake waits; it goes once they are on, and the periods it missed meanwhile are skipped, not woken one by one.
 - Must keep: A monitor is removed only by the session that owns it or by the person: `remove` takes the caller and refuses anyone else, naming the owner, so no session ends another's watch.
+- Must keep: Each monitor is kept with when it was added and its check's last answer, so a restart or a handover runs it again on the same schedule (R2's release calls `revive`, once the sessions it wakes are back); a moment that passed meanwhile fires then, a check whose answer changed meanwhile wakes, and one whose owner ended meanwhile stays ended.
 - Test: Every Tendy, whatever scarf it wears or garden node it stands in, can add, list and remove monitors (UPK-196).
 - Must not migrate: KI-E: an absent previous value; monitors only for Workers
 

@@ -11,9 +11,12 @@ use tend_daemon::{Daemon, app_credential, compose, tracer};
 use tend_link::{FakePipe, Link, Request};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
+use tend_state::{Change, Key, Writer};
 use tend_terminal::FakeTerminal;
+use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{
     GatewayConfigureInput, NoInput, SessionsAbortInput, SessionsPromptInput, SessionsPromptInputDelivery, SessionsSpawnInput, SessionsSpawnInputConversation,
+    StationsConfigureInput,
 };
 use tend_wire::r#gen::{gateway, memory, sessions};
 use tend_wire::next::{Hand, MemoryConfigure, MemoryFloor};
@@ -136,8 +139,7 @@ async fn phone_access_and_the_seal_phones_pinned_survive_a_handover() {
     assert_eq!(status.fingerprint.unwrap(), pinned, "a handover changed the seal, so every phone would pair again");
 }
 
-/// A session the person stopped, holding mail another machine forwarded to it. Answers its id.
-async fn stopped_holding_mail(bed: &Bed) -> String {
+async fn spawned(bed: &Bed) -> String {
     let person = bed.person().await;
     let conversation = SessionsSpawnInputConversation {
         prompt: None,
@@ -162,7 +164,13 @@ async fn stopped_holding_mail(bed: &Bed) -> String {
         parent: None,
         unlisted: None,
     };
-    let id = person.call::<sessions::Spawn>(&spawn).await.unwrap().id;
+    person.call::<sessions::Spawn>(&spawn).await.unwrap().id
+}
+
+/// A session the person stopped, holding mail another machine forwarded to it. Answers its id.
+async fn stopped_holding_mail(bed: &Bed) -> String {
+    let person = bed.person().await;
+    let id = spawned(bed).await;
     person.call::<sessions::Abort>(&SessionsAbortInput { id: id.clone() }).await.unwrap();
     let link = Link::start(MachineId::parse("mac").unwrap(), Arc::new(bed.pipe.clone()), bed.fake.world.clone());
     let mail = json!({ "to": id, "words": "Mail from home: the plan is ready", "key": "held-1" });
@@ -218,4 +226,67 @@ async fn mail_a_stopped_session_held_reaches_it_once_after_a_handover() {
     the_person_says_carry_on(&bed, id).await;
 
     said_first_then(&bed, "the plan is ready");
+}
+
+/// A monitor on the state document, as the daemon before kept it, and automations on.
+async fn kept_monitor(bed: &Bed, id: &str, when: serde_json::Value) {
+    let (writer, _) = Writer::open(&bed.install.state_dir(), &bed.fake.world).await.unwrap();
+    let added = tend_world::Clock::wall(&bed.fake.clock);
+    let kept = json!({ "owner": id, "spec": { "when": when, "then": { "wake": { "to": id, "body": "time to look" } } }, "added": added, "previous": null });
+    writer
+        .commit(|doc| {
+            doc.put(Key::parse("monitors/monitor-kept").unwrap(), kept).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap();
+}
+
+async fn automations_on(bed: &Bed) {
+    let on = StationsConfigureInput { name: "automations".to_owned(), values: std::collections::BTreeMap::from([("run".to_owned(), json!("on"))]) };
+    bed.person().await.call::<stations::Configure>(&on).await.unwrap();
+}
+
+async fn settle() {
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn woken(bed: &Bed) -> usize {
+    bed.program.deliveries().iter().filter(|delivery| delivery.text.contains("time to look")).count()
+}
+
+// traces: D23 keep "Each monitor is kept with when it was added and its check's last answer"
+#[tokio::test]
+async fn the_daemon_that_starts_runs_the_monitors_the_last_one_kept_once_its_sessions_are_back() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = spawned(&bed).await;
+    automations_on(&bed).await;
+    first.run(futures::future::ready(())).await.unwrap();
+    kept_monitor(&bed, &id, json!({ "at": tend_world::Clock::wall(&bed.fake.clock) })).await;
+
+    let _second = bed.daemon().await;
+    settle().await;
+
+    assert_eq!(woken(&bed), 1, "the moment that passed while no daemon ran did not fire");
+}
+
+// traces: D23 keep "Each monitor is kept with when it was added and its check's last answer"
+#[tokio::test]
+async fn a_newcomer_runs_a_monitor_on_and_the_daemon_it_took_over_from_runs_it_no_more() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    let id = spawned(&bed).await;
+    automations_on(&bed).await;
+    first.run(futures::future::ready(())).await.unwrap();
+    kept_monitor(&bed, &id, json!({ "every": 60_000 })).await;
+    let second = bed.daemon().await;
+
+    let _third = bed.hand_over(second).await;
+    bed.fake.clock.advance(std::time::Duration::from_mins(1));
+    settle().await;
+
+    assert_eq!(woken(&bed), 1, "the schedule did not run once across the handover");
 }

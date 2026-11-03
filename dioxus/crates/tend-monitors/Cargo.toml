@@ -8,6 +8,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
+tend-state.workspace = true
 futures.workspace = true
 tend-mail.workspace = true
 tend-sdk.workspace = true
@@ -15,7 +17,6 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-tend-state.workspace = true
 serde_json.workspace = true
 tend-link.workspace = true
 tend-programs.workspace = true

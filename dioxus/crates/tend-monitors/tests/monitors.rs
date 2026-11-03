@@ -75,6 +75,9 @@ struct Daemon {
     tools: Arc<FakeMcpTools>,
     automations: watch::Sender<bool>,
     monitors: Monitors,
+    state: Arc<tend_state::Writer>,
+    sessions: Arc<dyn SessionLookup>,
+    mail: Arc<Mail>,
 }
 
 impl Daemon {
@@ -87,9 +90,10 @@ impl Daemon {
         let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, writer(&world).await, world.clone()));
         let tools = Arc::new(FakeMcpTools::new(ToolListing::default()));
         let (automations, on) = watch::channel(true);
-        let monitors = Monitors::new(sessions, tools.clone(), mail, on, world.clone());
+        let state = writer(&world).await;
+        let monitors = Monitors::new(sessions.clone(), tools.clone(), mail.clone(), state.clone(), on, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
-        Daemon { fake, program, roster, conversations, turns: Mutex::default(), tools, automations, monitors }
+        Daemon { fake, program, roster, conversations, turns: Mutex::default(), tools, automations, monitors, state, sessions, mail }
     }
 
     /// A session wearing `scarf` in `garden`, its program running and resting.
@@ -124,6 +128,12 @@ impl Daemon {
         self.tools.answer(tool(s), Answer::Refused(Refusal { kind: RefusalKind::Denied, why: why.to_owned() }));
     }
 
+    /// The next daemon's monitors over the state this one kept, this one's gone, none run yet.
+    fn next_daemon(&mut self) {
+        let on = self.automations.subscribe();
+        self.monitors = Monitors::new(self.sessions.clone(), self.tools.clone(), self.mail.clone(), self.state.clone(), on, self.fake.world.clone());
+    }
+
     async fn pass(&self, by: Duration) {
         self.fake.clock.advance(by);
         settle().await;
@@ -155,7 +165,7 @@ async fn every_tendy_whatever_scarf_it_wears_or_garden_it_stands_in_adds_lists_a
         let monitor = d.monitors.add(tendy, spec.clone()).await.unwrap();
 
         assert_eq!(d.monitors.list(tendy), vec![(monitor.clone(), spec)], "{tendy} lists its own monitor");
-        d.monitors.remove(&Hand::Session(tendy.clone()), &monitor).unwrap();
+        d.monitors.remove(&Hand::Session(tendy.clone()), &monitor).await.unwrap();
         assert_eq!(d.monitors.list(tendy), Vec::new(), "{tendy}'s removed monitor is gone");
     }
 }
@@ -360,7 +370,7 @@ async fn a_removed_monitor_never_fires() {
     let owner = d.session("s-owner", "builder", "home").await;
     let monitor = d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
 
-    d.monitors.remove(&Hand::Session(owner.clone()), &monitor).unwrap();
+    d.monitors.remove(&Hand::Session(owner.clone()), &monitor).await.unwrap();
     d.pass(EVERY * 3).await;
 
     assert_eq!(d.handed("time to look"), 0);
@@ -416,16 +426,113 @@ async fn a_monitor_is_removed_only_by_its_owner_or_the_person_and_anyone_else_is
     let first = d.monitors.add(&owner, spec.clone()).await.unwrap();
     let second = d.monitors.add(&owner, spec).await.unwrap();
 
-    let by_other = d.monitors.remove(&Hand::Session(other), &first);
-    let by_tend = d.monitors.remove(&Hand::Tend, &first);
+    let by_other = d.monitors.remove(&Hand::Session(other), &first).await;
+    let by_tend = d.monitors.remove(&Hand::Tend, &first).await;
     let still = d.monitors.list(&owner).len();
-    let by_owner = d.monitors.remove(&Hand::Session(owner.clone()), &first);
-    let by_person = d.monitors.remove(&Hand::Person, &second);
+    let by_owner = d.monitors.remove(&Hand::Session(owner.clone()), &first).await;
+    let by_person = d.monitors.remove(&Hand::Person, &second).await;
 
     for refused in [&by_other, &by_tend] {
         assert!(matches!(refused, Err(refusal) if refusal.kind == RefusalKind::Denied && refusal.why.contains(owner.as_str())), "{refused:?}");
     }
     assert_eq!(still, 2, "a refused removal ended the monitor");
     assert_eq!((by_owner, by_person), (Ok(()), Ok(())));
+    assert_eq!(d.monitors.list(&owner), Vec::new());
+}
+
+// traces: D23 keep "Each monitor is kept with when it was added and its check's last answer"
+#[tokio::test]
+async fn a_schedule_runs_on_after_a_restart_on_the_moments_it_was_added_with() {
+    let mut d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    let every = MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") };
+    let monitor = d.monitors.add(&owner, every.clone()).await.unwrap();
+    d.pass(EVERY / 2).await;
+
+    d.next_daemon();
+    d.pass(EVERY / 4).await;
+    assert_eq!(d.handed("time to look"), 0, "no daemon ran it, so nothing is due until it is revived");
+    assert_eq!(d.monitors.revive().await, 1);
+
+    assert_eq!(d.monitors.list(&owner), vec![(monitor, every)]);
+    d.pass(EVERY / 4).await;
+    assert_eq!(d.handed("time to look"), 1, "it fired off the moments it was added with");
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("time to look"), 2);
+}
+
+// traces: D23 keep "Each monitor is kept with when it was added and its check's last answer"
+#[tokio::test]
+async fn a_check_compares_with_its_last_answer_across_a_restart() {
+    let mut d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.reads("tracker.head", json!("abc"));
+    d.monitors.add(&owner, check("tracker.head", &owner, "the item moved")).await.unwrap();
+
+    d.next_daemon();
+    d.monitors.revive().await;
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved"), 0, "the same answer is no news to the next daemon");
+
+    d.reads("tracker.head", json!("def"));
+    d.next_daemon();
+    d.monitors.revive().await;
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved"), 1, "an answer that changed while no daemon ran is news");
+
+    d.next_daemon();
+    d.monitors.revive().await;
+    d.pass(EVERY).await;
+    assert_eq!(d.handed("the item moved"), 1, "the answer it woke on was not kept");
+}
+
+// traces: D23 keep "Each monitor is kept with when it was added and its check's last answer"
+#[tokio::test]
+async fn a_moment_that_passed_while_no_daemon_ran_fires_once_at_the_revive() {
+    let mut d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    let at = d.fake.world.clock.wall().checked_add(EVERY).unwrap();
+    d.monitors.add(&owner, MonitorSpec { when: When::At(at), then: wake(&owner, "it is time") }).await.unwrap();
+
+    d.next_daemon();
+    d.pass(EVERY * 2).await;
+    d.monitors.revive().await;
+    settle().await;
+    assert_eq!(d.handed("it is time"), 1);
+
+    d.next_daemon();
+    assert_eq!(d.monitors.revive().await, 0, "a monitor that fired for good ran again");
+}
+
+// traces: D23 keep "Each monitor is kept with when it was added and its check's last answer"
+#[tokio::test]
+async fn a_monitor_removed_or_whose_owner_ended_stays_gone_after_a_restart() {
+    let mut d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    let keeper = d.session("s-keeper", "builder", "home").await;
+    let every = |to: &SessionId| MonitorSpec { when: When::Every(EVERY), then: wake(to, "time to look") };
+    let removed = d.monitors.add(&keeper, every(&keeper)).await.unwrap();
+    d.monitors.remove(&Hand::Person, &removed).await.unwrap();
+    d.monitors.add(&owner, every(&owner)).await.unwrap();
+
+    d.next_daemon();
+    d.roster.remove(&owner);
+    settle().await;
+
+    assert_eq!(d.monitors.revive().await, 0);
+    d.next_daemon();
+    let left = d.state.watch().borrow().keys("monitors").count();
+    assert_eq!(left, 0, "ended monitors stay in the document");
+}
+
+#[tokio::test]
+async fn a_monitor_the_state_document_refused_is_refused_to_its_author_and_runs_not() {
+    let d = Daemon::new().await;
+    let owner = d.session("s-owner", "builder", "home").await;
+    d.state.let_go();
+
+    let added = d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await;
+
+    assert_eq!(kind(&added), Some(&RefusalKind::Unreachable), "{added:?}");
     assert_eq!(d.monitors.list(&owner), Vec::new());
 }
