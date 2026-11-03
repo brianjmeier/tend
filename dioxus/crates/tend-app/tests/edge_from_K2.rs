@@ -157,17 +157,6 @@ fn the_roster_marks_only_the_agent_whose_program_runs_ungated() {
 }
 
 #[test]
-fn the_standup_counts_agree_with_roll_up_over_every_agent() {
-    let data = Data::fixture();
-    let states: Vec<WorkState> = data.agents.iter().map(|agent| agent.state.clone()).collect();
-    let attention = roll_up(&states);
-
-    let words = own(Own::Standup).words();
-
-    assert!(words.contains(&format!("{} working", attention.working)), "the bar's count and the stand-up agree: {words:?}");
-}
-
-#[test]
 fn a_code_tendy_row_says_the_same_state_line_its_own_board_does() {
     let data = Data::fixture();
     let page = own(Own::CodeTendies);

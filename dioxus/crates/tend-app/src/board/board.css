@@ -19,9 +19,13 @@
   background-size: 20px 20px;
 }
 
-[data-region] {
+[data-stack] {
   grid-column: var(--columns);
   grid-row: var(--rows);
+  min-width: 0;
+}
+
+[data-region] {
   min-width: 0;
   /* A margin, not a row gap: a template's empty rows take no space, their gaps would. */
   margin-bottom: 12px;
@@ -37,9 +41,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  [data-stack] {
+    display: contents;
+  }
+
   [data-region] {
-    grid-column: auto;
-    grid-row: auto;
+    order: var(--stacked);
   }
 }
 

@@ -113,7 +113,7 @@ fn every_name_in_the_fixture_data_points_at_something_it_holds() {
         Asker::Tendy(tendy) => tendies.contains(tendy),
     }));
     assert!(agents_waiting.chain(tendies_waiting).all(|waits| asks.contains(&waits)), "an agent or code Tendy waits on an ask of its own the data lacks");
-    assert!(data.drawn.iter().all(|drawn| sessions.contains(&drawn.session) && drawn_regions.contains(&drawn.region)));
+    assert!(data.drawn.iter().all(|drawn| sessions.contains(&drawn.session) && (drawn_regions.contains(&drawn.region) || drawn.region.as_str() == "standup")));
     assert!(data.pages.iter().all(|page| sessions.contains(&page.session)), "a page was drawn by a session the fixture lacks");
     assert!(data.home_tendy.as_ref().is_some_and(|tendy| sessions.contains(tendy)), "Home's chat region shows no agent the fixture holds");
     let on_an_html_element = |thread: &Thread| {

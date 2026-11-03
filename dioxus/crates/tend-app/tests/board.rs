@@ -6,7 +6,7 @@ use common::{El, render};
 use tend_app::board::{Board, PaneHead, Route};
 use tend_view::fixture::templates;
 use tend_view::{BoardPath, Filled, Shown, Subject, Template, View};
-use tend_wire::next::{Card, Conversation, Heading};
+use tend_wire::next::{Area, Card, Conversation, Heading};
 
 fn shipped(id: &str) -> Template {
     templates().into_iter().find(|template| template.id.as_str() == id).unwrap()
@@ -52,30 +52,59 @@ fn style(el: &El) -> &str {
     el.attr("style").unwrap_or_default()
 }
 
-#[test]
-fn each_region_lands_in_the_grid_area_its_template_gives_it() {
-    for template in [shipped("home"), shipped("agent"), test_only()] {
-        let page = board(filled(template.clone()));
+/// The stack holding the region `id`.
+fn stack_of<'a>(page: &'a El, id: &str) -> &'a El {
+    page.with("data-stack").into_iter().find(|stack| stack.children.iter().any(|child| child.attr("data-region") == Some(id))).unwrap()
+}
 
-        for region in &template.regions {
-            let el = regions(&page).into_iter().find(|el| el.attr("data-region") == Some(region.id.as_str())).unwrap();
-            let (columns, rows) = (region.area.columns, region.area.rows);
-            assert!(style(el).contains(&format!("--columns: {} / {}", columns.0, columns.1)), "{}: {}", region.id, style(el));
-            assert!(style(el).contains(&format!("--rows: {} / {}", rows.0, rows.1)), "{}: {}", region.id, style(el));
-        }
-    }
+/// Stack by stack, its columns and its regions.
+fn stacks(page: &El) -> Vec<(String, Vec<String>)> {
+    let columns = |stack: &El| style(stack).split(';').next().unwrap().trim_start_matches("--columns: ").to_owned();
+    let held = |stack: &El| stack.children.iter().filter_map(|child| child.attr("data-region").map(str::to_owned)).collect();
+    page.with("data-stack").into_iter().map(|stack| (columns(stack), held(stack))).collect()
+}
+
+fn stack(columns: &str, regions: &[&str]) -> (String, Vec<String>) {
+    (columns.to_owned(), regions.iter().map(|region| (*region).to_owned()).collect())
+}
+
+#[test]
+fn each_column_of_a_template_is_one_stack_so_a_tall_region_pushes_no_other_column() {
+    let home = board(filled(shipped("home")));
+
+    assert_eq!(
+        stacks(&home),
+        [
+            stack("1 / 4", &["standup", "code-tendies"]),
+            stack("4 / 10", &["gardens", "chat"]),
+            stack("10 / 13", &["asks"]),
+            stack("1 / 13", &["settings"]),
+            stack("1 / 13", &["health"]),
+        ]
+    );
+}
+
+#[test]
+fn a_region_across_two_columns_joins_them_rather_than_overlapping() {
+    let mut template = test_only();
+    template.regions[0].area = Area { columns: (1, 3), rows: (1, 2) };
+    template.regions[1].area = Area { columns: (3, 5), rows: (1, 3) };
+    template.regions[2].area = Area { columns: (1, 5), rows: (2, 3) };
+
+    let page = board(filled(template));
+
+    assert_eq!(stacks(&page).len(), 1, "{:?}", stacks(&page));
 }
 
 #[test]
 fn editing_a_template_moves_its_regions_with_no_code_change() {
-    let mut moved = shipped("agent");
-    let chat = moved.regions.iter_mut().find(|region| region.id.as_str() == "chat").unwrap();
-    chat.area.columns = (5, 13);
+    let mut moved = test_only();
+    let right = moved.regions.iter_mut().find(|region| region.id.as_str() == "right").unwrap();
+    right.area.columns = (4, 5);
 
     let page = board(filled(moved));
 
-    let el = regions(&page).into_iter().find(|el| el.attr("data-region") == Some("chat")).unwrap();
-    assert!(style(el).contains("--columns: 5 / 13"), "{}", style(el));
+    assert!(style(stack_of(&page, "wide")).contains("--columns: 1 / 5"), "{}", style(stack_of(&page, "wide")));
 }
 
 #[test]
@@ -92,7 +121,8 @@ fn the_grid_has_as_many_columns_as_its_template_spans() {
 fn regions_follow_their_stacked_order_so_a_narrow_board_reads_top_to_bottom_in_it() {
     let page = board(filled(test_only()));
 
-    assert_eq!(region_ids(&page), ["right", "left", "wide"]);
+    let order = |id: &str| style(regions(&page).into_iter().find(|el| el.attr("data-region") == Some(id)).unwrap()).to_owned();
+    assert_eq!([order("right"), order("left"), order("wide")], ["--stacked: 0", "--stacked: 1", "--stacked: 2"]);
 }
 
 #[test]
@@ -136,7 +166,7 @@ fn a_region_shows_its_view_through_the_catalog_with_no_header_naming_its_kind() 
             )
         })
         .collect();
-    assert_eq!(shown, [("", 1, Some("conversation")), ("", 1, Some("card")), ("", 1, Some("unknown"))]);
+    assert_eq!(shown, [("", 1, Some("card")), ("", 1, Some("conversation")), ("", 1, Some("unknown"))]);
 }
 
 #[test]
@@ -158,7 +188,7 @@ fn under_640px_the_same_dom_stacks_every_region_into_one_column() {
     let sheet = page.all().into_iter().find(|el| el.tag == "style").map(|el| el.text.clone()).unwrap();
     let narrow = sheet.split("@container (width < 640px)").nth(1).unwrap();
     assert!(narrow.contains("grid-template-columns: minmax(0, 1fr)"), "{narrow}");
-    assert!(narrow.contains("grid-column: auto") && narrow.contains("grid-row: auto"), "{narrow}");
+    assert!(narrow.contains("display: contents") && narrow.contains("order: var(--stacked)"), "{narrow}");
 }
 
 fn path(subjects: &[Subject]) -> BoardPath {

@@ -1,12 +1,14 @@
 //! The one renderer. Every board, Home's included, is a `Filled` drawn by `Board`: each region in
-//! the grid area its template gives it, and under 640 px the same DOM stacked in `stacked` order.
+//! the columns its template gives it, stacked with the regions above and below it as one column, so
+//! a tall region in one column never pushes another column's regions apart; and under 640 px the
+//! same DOM stacked in `stacked` order.
 //! A pane's head over it holds the path. The app's `Signal<Data>` and `Signal<BoardPath>` are root
 //! context: the breadcrumb names boards from the one and rises through the other.
 
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
-use tend_wire::next::{AskScope, Source, TemplateId};
+use tend_wire::next::{AskScope, Region as TemplateRegion, Source, TemplateId};
 
 use crate::catalog::comments::Commenting;
 use crate::catalog::{Show, ShowOwn};
@@ -16,34 +18,72 @@ const SHEETS: [&str; 5] =
     [include_str!("board.css"), include_str!("../catalog/catalog.css"), include_str!("../catalog/regions.css"), crate::face::SHEETS[0], crate::face::SHEETS[1]];
 const PANE_HEAD: &str = include_str!("pane_head.css");
 
-/// `board`'s regions that show something, in reading order when stacked; a region with nothing to
-/// show takes no space.
+/// One column of a board: the regions in `span`, top to bottom, on the board's row `band`.
+struct Stack<'a> {
+    band: usize,
+    span: (u8, u8),
+    regions: Vec<(&'a TemplateRegion, Shown)>,
+}
+
+/// `regions` in stacks. A row no region crosses starts a new band; inside a band, regions whose
+/// columns overlap share a stack, so what a template stacks in a column reads as that stack.
+fn stacks(mut regions: Vec<(&TemplateRegion, Shown)>) -> Vec<Stack<'_>> {
+    regions.sort_by_key(|(region, _)| (region.area.rows.0, region.area.columns.0));
+    let (mut stacks, mut band, mut band_ends): (Vec<Stack>, usize, u8) = (Vec::new(), 0, 0);
+    for (region, shown) in regions {
+        let (columns, rows) = (region.area.columns, region.area.rows);
+        if rows.0 >= band_ends {
+            band += 1;
+        }
+        band_ends = if rows.0 >= band_ends { rows.1 } else { band_ends.max(rows.1) };
+        let (mut crossed, kept): (Vec<_>, Vec<_>) =
+            stacks.into_iter().partition(|stack: &Stack| stack.band == band && stack.span.0 < columns.1 && columns.0 < stack.span.1);
+        stacks = kept;
+        let joined = crossed.iter().fold(columns, |joined, stack| (joined.0.min(stack.span.0), joined.1.max(stack.span.1)));
+        let mut held: Vec<_> = crossed.iter_mut().flat_map(|stack| stack.regions.drain(..)).collect();
+        held.push((region, shown));
+        held.sort_by_key(|(region, _)| region.area.rows.0);
+        stacks.push(Stack { band, span: joined, regions: held });
+    }
+    stacks.sort_by_key(|stack| (stack.band, stack.span.0));
+    stacks
+}
+
+/// `board`'s regions that show something, each in its stack; a region with nothing to show takes no
+/// space.
 #[component]
 pub fn Board(board: Filled) -> Element {
     use_context_provider(|| Signal::new(Commenting::default()));
-    let mut regions: Vec<_> = board
+    let regions: Vec<_> = board
         .template
         .regions
         .iter()
         .filter_map(|region| board.views.iter().find(|(id, _)| *id == region.id).map(|(_, shown)| (region, shown.clone())))
         .collect();
-    regions.sort_by_key(|(region, _)| region.stacked);
     let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
+    let drawn = stacks(regions);
     rsx! {
         div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
             style { {SHEETS.concat()} }
             div { "data-grid": "",
-                for (region, shown) in regions {
+                for stack in drawn {
                     div {
-                        key: "{region.id}",
-                        "data-region": "{region.id}",
-                        style: "--columns: {region.area.columns.0} / {region.area.columns.1}; --rows: {region.area.rows.0} / {region.area.rows.1}",
-                        if let Some(title) = title(&region.source, &board.template.id) {
-                            header { "data-region-head": "",
-                                h3 { "{title}" }
+                        key: "{stack.band}-{stack.span.0}",
+                        "data-stack": "",
+                        style: "--columns: {stack.span.0} / {stack.span.1}; --rows: {stack.band}",
+                        for (region, shown) in stack.regions {
+                            div {
+                                key: "{region.id}",
+                                "data-region": "{region.id}",
+                                style: "--stacked: {region.stacked}",
+                                if let Some(title) = title(&region.source, &board.template.id) {
+                                    header { "data-region-head": "",
+                                        h3 { "{title}" }
+                                    }
+                                }
+                                Region { id: region.id.clone(), shown }
                             }
                         }
-                        Region { id: region.id.clone(), shown }
                     }
                 }
             }

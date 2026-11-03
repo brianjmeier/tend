@@ -76,7 +76,7 @@ fn a_filled_board_keeps_its_template_and_fills_only_regions_it_has_something_for
     let filled = board(Subject::Home);
 
     assert_eq!(filled.template.id.as_str(), "home");
-    assert_eq!(filled_regions(&filled), ["asks", "gardens", "code-tendies", "chat", "settings", "health"]);
+    assert_eq!(filled_regions(&filled), ["standup", "asks", "gardens", "code-tendies", "chat", "settings", "health"]);
 }
 
 #[test]

@@ -158,7 +158,7 @@ impl Boards {
     /// The regions of `s`'s board its template leaves to it to fill.
     fn free(&self, s: &SessionId) -> Option<Vec<RegionId>> {
         let view = self.sessions.get(&SessionRef::from(s)).filter(|view| view.state != SessionState::Archived)?;
-        self.regions_of(&view.scarf, &[Source::Drawn])
+        self.regions_of(&view.scarf, &[Source::Drawn, Source::Standup])
     }
 
     /// The regions the template `scarf` opens on fills from `sources`.

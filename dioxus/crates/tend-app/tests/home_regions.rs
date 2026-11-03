@@ -125,14 +125,23 @@ fn standup(_: ()) -> Element {
 }
 
 #[test]
-fn the_standup_rolls_every_agent_up_and_says_when_nobody_works() {
+fn the_standup_is_signed_by_tendy_over_the_words_it_drew() {
     let page = render(standup, (), BoardPath::home());
-    assert_eq!(page.with("data-standup")[0].words(), "1 working · 1 stalled · 1 waiting on you");
 
-    let mut quiet = Data::fixture();
-    quiet.agents.clear();
-    let page = common::render_with(standup, (), quiet, BoardPath::home());
-    assert_eq!(page.with("data-standup")[0].words(), "Nobody is working");
+    assert_eq!(page.with("data-standup-by")[0].words(), "Drawn by Tendy at 09:00");
+    assert_eq!(page.tagged("li").len(), 2);
+    assert_eq!(page.tagged("h4")[0].words(), "Overnight");
+    assert_eq!(page.tagged("p").last().unwrap().words(), "One agent finished.");
+}
+
+#[test]
+fn before_tendy_has_drawn_the_standup_says_when_it_will() {
+    let mut waiting = Data::fixture();
+    waiting.drawn.clear();
+    let page = common::render_with(standup, (), waiting, BoardPath::home());
+
+    assert_eq!(page.with("data-standup")[0].words(), "Tendy draws this at 09:00.");
+    assert!(page.with("data-standup-by").is_empty());
 }
 
 fn group(kind: GroupKind, subject: &str, last: &str, count: u32) -> GroupRow {

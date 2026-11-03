@@ -82,7 +82,7 @@ impl Bench {
             rungs: vec![route()],
             rules: LadderRules { return_on_reset: true },
             on_refusal: None,
-            serves: vec![coder()],
+            serves: vec![coder(), ScarfId::from_static("home")],
         };
         let setup =
             Setup { credentials: vec![CredentialSetup { account: Account::of(&route()), resets: Vec::new() }], ladders: vec![ladder], fences: BTreeMap::new() };
@@ -112,7 +112,8 @@ impl Bench {
             template: TemplateId::from_static("agent"),
         };
         let pantry = Scarf { id: ScarfId::from_static("pantry"), code_only: true, template: TemplateId::from_static("code-tendy"), ..scarf.clone() };
-        let book = Arc::new(Registry::new(Vec::new(), vec![scarf, pantry]).unwrap());
+        let home = Scarf { id: ScarfId::from_static("home"), template: TemplateId::from_static("home"), ..scarf.clone() };
+        let book = Arc::new(Registry::new(Vec::new(), vec![scarf, pantry, home]).unwrap());
         let templates = Arc::new(Templates::new(writer.clone()));
         let boards = Boards::new(writer, sessions.clone(), templates, book, Arc::new(Drawing { blank }));
         drop(fake);
@@ -120,8 +121,12 @@ impl Bench {
     }
 
     async fn agent(&self) -> SessionId {
+        self.wearing(coder()).await
+    }
+
+    async fn wearing(&self, scarf: ScarfId) -> SessionId {
         let spec = SpawnSpec {
-            scarf: coder(),
+            scarf,
             garden: GardenId::parse("billing").unwrap(),
             by: Hand::Tend,
             program: None,
@@ -191,6 +196,18 @@ async fn a_region_the_template_does_not_leave_to_the_agent_is_refused_naming_the
     assert_eq!(refusal.kind, RefusalKind::Invalid);
     assert!(refusal.why.ends_with("it may fill card"), "{}", refusal.why);
     assert!(bench.boards.read(&Subject::Agent(s)).drawn.is_empty());
+}
+
+#[tokio::test]
+async fn the_home_tendy_fills_homes_standup_and_nothing_else_there() {
+    let bench = Bench::new().await;
+    let s = bench.wearing(ScarfId::from_static("home")).await;
+
+    assert!(matches!(bench.boards.fill(&s, &region("standup"), note("Two landed.")).await, Answer::Done(_)));
+    assert!(matches!(bench.boards.fill(&s, &region("asks"), note("hello")).await, Answer::Refused(_)));
+
+    let drawn = bench.boards.read(&Subject::Agent(s)).drawn;
+    assert_eq!(drawn.iter().map(|drawn| drawn.region.as_str()).collect::<Vec<_>>(), ["standup"]);
 }
 
 #[tokio::test]

@@ -114,7 +114,8 @@ fn every_agent_in_the_fixture_is_in_a_garden_it_holds() {
 fn every_draw_in_the_fixture_lands_in_a_drawn_region_of_an_agent_it_holds() {
     let data = Data::fixture();
     let sessions: HashSet<_> = data.agents.iter().map(|a| a.session.clone()).collect();
-    let drawn_regions: HashSet<_> = templates().into_iter().flat_map(|t| t.regions).filter(|r| r.source == Source::Drawn).map(|r| r.id).collect();
+    let drawn_regions: HashSet<_> =
+        templates().into_iter().flat_map(|t| t.regions).filter(|r| matches!(r.source, Source::Drawn | Source::Standup)).map(|r| r.id).collect();
     assert!(!data.drawn.is_empty());
     for drawn in &data.drawn {
         assert!(sessions.contains(&drawn.session));

@@ -36,11 +36,11 @@ fn by<'a>(page: &'a El, name: &str, value: &str) -> Vec<&'a El> {
 fn the_board_draws_a_region_for_each_filled_view_and_none_for_an_empty_one() {
     let board = filled(&Subject::Home);
     let page = render(Board, BoardProps { board: board.clone() }, BoardPath::home());
-    let drawn: Vec<&str> = page.with("data-region").iter().filter_map(|el| el.attr("data-region")).collect();
-    let mut expected: Vec<(u8, &str)> =
-        board.template.regions.iter().filter(|r| board.views.iter().any(|(id, _)| id == &r.id)).map(|r| (r.stacked, r.id.as_str())).collect();
-    expected.sort();
-    assert_eq!(drawn, expected.iter().map(|(_, id)| *id).collect::<Vec<_>>(), "filled regions in stacked order, empty ones absent");
+    let mut drawn: Vec<&str> = page.with("data-region").iter().filter_map(|el| el.attr("data-region")).collect();
+    drawn.sort_unstable();
+    let mut expected: Vec<&str> = board.template.regions.iter().filter(|r| board.views.iter().any(|(id, _)| id == &r.id)).map(|r| r.id.as_str()).collect();
+    expected.sort_unstable();
+    assert_eq!(drawn, expected, "filled regions drawn, empty ones absent");
     for region in page.with("data-region") {
         let held = !region.with("data-view").is_empty() || !region.with("data-own").is_empty();
         assert!(held, "{:?} holds its view or the app's own region", region.attr("data-region"));

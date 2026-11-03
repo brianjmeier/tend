@@ -108,6 +108,12 @@ impl Data {
         let picks = (*garden != HOME).then(|| self.gardens.iter().find(|shown| shown.id == *garden).map_or(&[][..], |shown| &shown.scarves[..]));
         self.scarves.iter().filter(move |scarf| !scarf.code_only && picks.is_none_or(|picks| picks.contains(&scarf.id)))
     }
+
+    /// What the Home Tendy drew as this morning's stand-up; none until it has.
+    pub fn standup(&self) -> Option<&View> {
+        let tendy = self.home_tendy.as_ref()?;
+        self.drawn.iter().find(|drawn| drawn.session == *tendy && drawn.region.as_str() == "standup").map(|drawn| &drawn.view)
+    }
 }
 
 /// A region a code Tendy drew on its own board.

@@ -164,6 +164,15 @@ fn an_agent_board_names_its_own_session_in_header_chat_and_desk() {
 }
 
 #[test]
+fn homes_standup_is_what_the_home_tendy_drew_and_no_other_session() {
+    let mut data = Data::fixture();
+    assert!(matches!(data.standup(), Some(View::Note(note)) if note.text.contains("Overnight")));
+
+    data.home_tendy = Some("s-bold-finch".parse().unwrap());
+    assert_eq!(data.standup(), None);
+}
+
+#[test]
 fn homes_chat_is_the_home_tendys_conversation() {
     let filled = board(Subject::Home);
     let tendy = Data::fixture().home_tendy.unwrap();

@@ -114,7 +114,13 @@ fn the_route_holds_the_toasts_pairing_raises() {
 #[test]
 fn a_phone_reads_the_regions_in_their_stacked_order() {
     let page = render(Board, tend_app::board::BoardProps { board: filled(phone_template(), &["wide", "side", "foot"]) }, BoardPath::home());
-    assert_eq!(regions(&page), ["foot", "wide", "side"]);
+    let mut order: Vec<(String, String)> = page
+        .with("data-region")
+        .iter()
+        .map(|region| (region.attr("style").unwrap_or_default().to_owned(), region.attr("data-region").unwrap_or_default().to_owned()))
+        .collect();
+    order.sort();
+    assert_eq!(order.iter().map(|(_, id)| id.as_str()).collect::<Vec<_>>(), ["foot", "wide", "side"]);
 }
 
 #[test]

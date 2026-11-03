@@ -5,7 +5,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 use std::time::Duration;
 
-use tend_wire::next::{AskOption, Asker, At, Card, Heading, Prose, Question, TendyState, Wait, Whole};
+use tend_wire::next::{AskOption, Asker, At, Card, Heading, Note, Prose, Question, TendyState, Wait, Whole};
 
 use crate::{Agent, Ask, CodeTendy, Data, Drawn, DrawnPage, Garden, Hand, Mark, PageBody, Point, Rect, Reply, ScarfInfo, Template, Thread, View, WorkState};
 
@@ -61,7 +61,7 @@ impl Data {
     /// Two gardens, one whose end is met; an agent in each work state, one of them on a program
     /// with no blocking hook; a code Tendy in each of its states; an agent's ask that blocks, one
     /// that carries on with an assumption and holds an option its caps clipped, and the ask the
-    /// code Tendy waiting on the person raised; one drawn card; an HTML page and a markdown page;
+    /// code Tendy waiting on the person raised; one drawn card; the Home Tendy's stand-up; an HTML page and a markdown page;
     /// and on the HTML page's element, an open thread with a reply and a resolved one, each marked.
     pub fn fixture() -> Data {
         Data {
@@ -175,16 +175,27 @@ impl Data {
                     answer_by: at("2026-01-05T18:00:00Z"),
                 },
             ],
-            drawn: vec![Drawn {
-                session: parsed("s-bold-finch"),
-                region: parsed("card"),
-                view: View::Card(Card {
-                    items: vec![
-                        View::Heading(Heading { text: "Refund webhook".to_owned(), level: 2 }),
-                        View::Prose(Prose { markdown: "**2** of 6 steps shipped".to_owned() }),
-                    ],
-                }),
-            }],
+            drawn: vec![
+                Drawn {
+                    session: parsed("s-bold-finch"),
+                    region: parsed("card"),
+                    view: View::Card(Card {
+                        items: vec![
+                            View::Heading(Heading { text: "Refund webhook".to_owned(), level: 2 }),
+                            View::Prose(Prose { markdown: "**2** of 6 steps shipped".to_owned() }),
+                        ],
+                    }),
+                },
+                Drawn {
+                    session: parsed("s-tendy"),
+                    region: parsed("standup"),
+                    view: View::Note(Note {
+                        by: "Tendy".to_owned(),
+                        at: at("2026-01-05T09:00:00Z"),
+                        text: "1. Ship the refund webhook.\n2. Answer when refunds go out.\n\n#### Overnight\n\nOne agent finished.".to_owned(),
+                    }),
+                },
+            ],
             pages: vec![
                 DrawnPage {
                     session: parsed("s-quiet-heron"),

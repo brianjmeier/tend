@@ -22,6 +22,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
+        (Source::Standup, _) => Some(Shown::Own(Own::Standup)),
         (Source::CodeTendies, _) => Some(Shown::Own(Own::CodeTendies)),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
