@@ -43,6 +43,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - [ ] 9. Screens, in `03` section 3's order, one at a time.
 - [ ] 9b. After `rules-and-codex` leaves `tend-daemon`: no Shell (Brian, 2026-11-03: "no"), so delete the terminal view, `tend-attach`, dxterm, `11-platform#terminal`, cards A17 and N4, `tend-terminal`, `tend-zellij` and `Holding::Pane`. Move the steer-a-stalled-turn choice from the app's `delivery_of` into `tend-turns`, so every caller's words reach a silent turn.
 - [ ] 9c. After 9b leaves `tend-daemon`, Brian's answers of 2026-11-03: Codex is gated with `approval_policy="on-request"` ("on request, is simplest and codex is not priority for now"); a working Codex relaunches when its turn ends ("yes, relaunch"), with no turn and no words; a fresh install gets a `databases.root` under its data folder ("yes"), so Pantry isn't amber. Reads outside an agent's folder stay allowed ("yes"): nothing to build.
+      Also: the starter's bash deny list misses `*.env.*`, so `cat .env.local` is allowed though `tend.read` refuses it. Close it with a test; share the secret patterns if that's simple.
 - [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
       "After the screen round: the model".
 - [ ] 11. Finish line: every TS fix on main since the audit is on this version; QA with computer use;
