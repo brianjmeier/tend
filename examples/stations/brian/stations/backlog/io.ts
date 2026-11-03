@@ -18,7 +18,7 @@ import { findOrCreateSession } from "./lib/find-or-create-session"
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session"
 import type { Mailbox } from "./lib/lanes/mailbox"
 import { isLeaseAnswered, mergeWatch } from "./lib/lanes/parking"
-import { prsPath, readPrs } from "./lib/published-prs"
+import { readBothPrs } from "./lib/published-prs"
 import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { managedDefaultBranch, type ManagedRepositories } from "./lib/managed-workspaces"
@@ -129,7 +129,7 @@ export const backlogIo = (world: IoWorld): StationIo => {
   const filedAs = filedAsTicketsOf(storedFiledAs.ok ? storedFiledAs.value : [], (held) => saveDurableFile(filedAsFile, held))
   const merges = mergeWatch()
   const hasMerged = async (pr: number): Promise<boolean> => {
-    const read = await readPrs(prsPath(world.environment, "prs"))
+    const read = await readBothPrs(world.environment)
     return read.kind === "published" && merges.hasLeft(read.published.prs.map((published) => published.number), pr)
   }
 

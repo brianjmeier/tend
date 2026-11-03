@@ -31,7 +31,7 @@ const ADR = "#3820 is an ADR: its Push is your own, from its desk."
 const agentFiling = (id: string, callsign: string): ReportFiling => ({
   by: "agent", at: "2026-10-09T11:59:00.000Z",
   session: { id, callsign, displayName: "#3820 fixer", stationId: "prs", stationVersion: "7621", program: "claude-code", model: "claude-opus-5-5" },
-  calls: [{ operation: "actions.prs.choose", input: { pr: 3820, option: 0 }, outcome: "unknown", answer: ADR, at: "2026-10-09T11:58:00.000Z" }],
+  calls: [{ operation: "actions.fixers.choose", input: { pr: 3820, option: 0 }, outcome: "unknown", answer: ADR, at: "2026-10-09T11:58:00.000Z" }],
   title: "Push refused on an ADR", tried: "Brian pressed Push on my question.", happened: `Tend refused: ${ADR}`, expected: "His Push approves the held commit.", evidence: [],
 })
 
@@ -314,7 +314,7 @@ test("new reports start no agent of their own: one keeper on Claude Code, on the
   const words = f.wordsTo(keeper.id)
   expect(words).toContain("you own Tend's backlog")
   expect(words).toContain("2 reports for the backlog")
-  expect(words).toContain(`actions.prs.choose {"pr":3820,"option":0} → unknown: ${ADR}`)
+  expect(words).toContain(`actions.fixers.choose {"pr":3820,"option":0} → unknown: ${ADR}`)
   expect(f.tierOf("R-1")).toBe("Keeper reading")
   expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ source: "agent", count: 1, session: keeper.id })
   await f.loop()

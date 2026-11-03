@@ -130,7 +130,7 @@ describe("the self-review brief", () => {
 		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
 		expect(brief).not.toMatch(/Brian/);
-		expect(brief).toContain("Do not call actions.prs.progress; a self-review keeps no comment. File the outcome with actions.prs.report.");
+		expect(brief).toContain("Do not call actions.fixers.progress; a self-review keeps no comment. File the outcome with actions.fixers.report.");
 	});
 
 	test("a later round names what the last round asked for, so its new reviewer checks each finding at the new head", () => {
@@ -149,13 +149,13 @@ test("self-review commits its work, then a Pi sub-Worker on the PRs ladder simpl
   const pr = pull({ number: 7, author: ME });
   const brief = selfReviewBrief(pr, DEV, null);
   expect(brief).not.toContain("claudeCode");
-  expect(brief.indexOf("commit it on this PR's branch")).toBeLessThan(brief.indexOf("actions.prs.delegate"));
-  expect(brief).toContain("`actions.prs.diff({ pr: <PR number>, nameOnly: true })`");
+  expect(brief.indexOf("commit it on this PR's branch")).toBeLessThan(brief.indexOf("actions.fixers.delegate"));
+  expect(brief).toContain("`actions.fixers.diff({ pr: <PR number>, nameOnly: true })`");
   expect(brief).not.toContain("gh pr diff");
   expect(brief).toContain("git diff --name-only origin/<PR head branch> HEAD");
   expect(brief).toContain('`program: "pi"`');
   expect(brief).not.toContain("claude-code");
-  expect(brief).toContain("the Claude Opus model `actions.prs.models` lists for `{program: \"pi\"}`");
+  expect(brief).toContain("the Claude Opus model `actions.fixers.models` lists for `{program: \"pi\"}`");
   expect(brief).toContain("`git fetch <your checkout path> <your head SHA>`");
   expect(brief).toContain("`simplify` skill");
   expect(brief).toContain("leanness-review");
@@ -173,7 +173,7 @@ describe("the brief spells the report action's exact shape", () => {
 	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM", head: null }]);
 
 	test("the follow-ups worker reads the approvals through the PRs station, not raw gh", () => {
-		expect(followups).toContain('`actions.prs.view({ pr: 3814, include: ["reviews", "threads"] })`');
+		expect(followups).toContain('`actions.fixers.view({ pr: 3814, include: ["reviews", "threads"] })`');
 		expect(followups).not.toContain("gh api graphql");
 	});
 
@@ -323,5 +323,5 @@ test("every PRs worker that touches GitHub, and the lead, is told in one sentenc
 	for (const brief of [fixBrief(pr, ME), guidedBrief(pr, "q", { label: "Do it", consequence: "c", press: "guided", guidance: "steps" }, "steps"), reviseBrief(pr, review)]) {
 		expect(brief).toContain(NEVER_REQUEST_REVIEWERS);
 	}
-	expect(leadSkill("prs").rules).toContain(LEAD_NEVER_REQUESTS_REVIEWERS);
+	expect(leadSkill("fixers").rules).toContain(LEAD_NEVER_REQUESTS_REVIEWERS);
 });

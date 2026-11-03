@@ -6,14 +6,14 @@ import { stationActionFacts, type ActionSection, type StationConfig } from "tend
 import type { LeadWatchConfig } from "./lib/lead"
 import { WRITE_ACTIONS } from "./lib/pr-station/writes"
 
-const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety", "upkeep"] as const
+const STATIONS = ["backlog", "fixers", "workers", "retrospective", "tunnels", "shells", "safety", "upkeep"] as const
 
 type Station = (typeof STATIONS)[number]
 type Reasons = Readonly<Record<string, string>>
 
 const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	backlog: {},
-	prs: {
+	fixers: {
 		wait: "the id of the wait lane's rows on the page; wait is a sub-Worker's rest read",
 	},
 	workers: {
@@ -34,7 +34,7 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	backlog: {
 		projectLead: "a project's lead hears Brian's words as his own turn; no agent speaks to it in his place (ruling 2026-10-16)",
 	},
-	prs: {
+	fixers: {
 		liftGate: "a gate holds a merge until its condition is met; only Brian may lift it early, never an agent waiting on it (R-159)",
 	},
 	workers: {
@@ -128,7 +128,7 @@ for (const station of STATIONS) describe(station, () => {
 })
 
 const CONFIRMED_ON_THE_PAGE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-	prs: { close: "confirmed" },
+	fixers: { close: "confirmed" },
 	workers: { delete: "confirmed" },
 }
 
@@ -171,13 +171,13 @@ test("Workers' archive takes a required list, each with a required Worker or fol
 type LeadOf = (station: string, watch: LeadWatchConfig) => { userGrant(sessionId: string): { operations: readonly string[] } }
 
 const NO_WATCH: LeadWatchConfig = { root: "/no-watches", facts: { subject: "thing", facts: {}, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" }
-const leadOf = async (station: "prs" | "workers"): Promise<LeadOf> => {
-	const module = await import(station === "prs" ? "./lib/pr-station/lead.ts" : "./stations/workers/lead.ts")
-	return (station === "prs" ? (name: string, watch: LeadWatchConfig) => module.prsLead(UNSPLIT, name, watch) : module.workersLead) as LeadOf
+const leadOf = async (station: "fixers" | "workers"): Promise<LeadOf> => {
+	const module = await import(station === "fixers" ? "./lib/pr-station/lead.ts" : "./stations/workers/lead.ts")
+	return (station === "fixers" ? (name: string, watch: LeadWatchConfig) => module.prsLead(UNSPLIT, name, watch) : module.workersLead) as LeadOf
 }
 
 const LEADS = {
-	prs: { ref: "prs-lead", exempt: {
+	fixers: { ref: "fixers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
 		models: "a PR worker's own model catalogue, not a press", wait: "a sub-Worker's rest read, not a press",
 		inspect: "a supervisor's read of its own tree, not a press", logs: "a supervisor's read of its own tree, not a press",
@@ -202,7 +202,7 @@ const LEADS = {
 	} as Reasons },
 } as const
 
-for (const station of ["prs", "workers"] as const) test(`${station}'s lead holds every press the page makes, each through the grant its access needs`, async () => {
+for (const station of ["fixers", "workers"] as const) test(`${station}'s lead holds every press the page makes, each through the grant its access needs`, async () => {
 	const config = await configOf(station)
 	const actions = config.actions ?? {}
 	const { ref, exempt } = LEADS[station]

@@ -9,10 +9,6 @@
       "DOM.Iterable",
       "DOM.AsyncIterable"
     ],
-    "rootDirs": [
-      "stations/brian/stations/workers/prs",
-      "stations/brian/stations/prs"
-    ],
     "paths": {
       "@ui/*": [
         "examples/ui/*"

@@ -32,7 +32,7 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 		const claim = commented(tend)[0]!;
 		expect(claim.body.split("\n")[0]).toBe(`<!-- tend:claim head=${headOf(7)} -->`);
 		expect(headerOf(claim.body)).toMatch(new RegExp(`^🌱 Tend is .+ in head ${headOf(7).slice(0, 7)} · 0 of 8 steps$`));
-		expect(goalOf(tend)).toContain("actions.prs.progress");
+		expect(goalOf(tend)).toContain("actions.reviewers.progress");
 		await tend.reports.progress("sess-1", { pr: 7, step: "Understand the change", done: true, outcome: "PDF chunks are registered with their page ranges" });
 		await tend.reports.progress("sess-1", { pr: 7, step: "Exercise the changed behavior", experiment: { kind: "fuzzing", line: "fed the parser random ranges: no crash" } });
 		await tend.tick();
@@ -201,7 +201,7 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 	});
 });
 
-describe("actions.prs.progress is the lane holder's alone", () => {
+describe("actions.fixers.progress is the lane holder's alone", () => {
 	test("a self-review round is answered quietly and posts nothing", async () => {
 		const tend = await standing({ prs: [{ number: 7, author: ME, ci: "green" }] });
 		await tend.press.review(7);

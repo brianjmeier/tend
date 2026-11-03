@@ -36,7 +36,7 @@ describe("prSearchCatalog", () => {
 		for (const row of allRows) {
 			const lowered = (row.keywords ?? []).map((keyword) => keyword.toLowerCase());
 			expect(lowered).not.toContain("pr");
-			expect(lowered).not.toContain("prs");
+			expect(lowered).not.toContain("fixers");
 			expect(lowered).not.toContain("pull requests");
 		}
 	});

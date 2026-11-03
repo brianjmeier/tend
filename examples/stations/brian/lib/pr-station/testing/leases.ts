@@ -4,7 +4,7 @@ import type { LeaseIo } from "../leases"
 export const memoryLeases = (): LeaseIo => {
   const files = new Map<string, string>()
   return leaseIoOf({
-    station: "prs",
+    station: "fixers",
     environment: { HOME: "/home/dev" },
     files: {
       read: async (path) => files.get(path) ?? null,

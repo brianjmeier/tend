@@ -264,7 +264,7 @@ const exercise = async (): Promise<void> => {
   console.log(JSON.stringify({ file: join(root, file), outcome, beforeRevision: before.revision, afterRevision: after.revision, stations: after.stations.map((entry: { id: string }) => entry.id) }, null, 2))
   if (refusal !== undefined) throw refusal
 }
-const diagnostics = { prs: "explain", backlog: "explain", day: "explainTonight", pantry: "explainLease", retrospective: "explainRequest" } as const
+const diagnostics = { fixers: "explain", backlog: "explain", day: "explainTonight", pantry: "explainLease", retrospective: "explainRequest" } as const
 const agentAction = async (operation: string): Promise<void> => {
   await owned()
   const sessionId = required("--session")
@@ -344,7 +344,7 @@ try {
     case "serve": await serve(); break
     case "status": await status(); break
     case "exercise": await exercise(); break
-    case "report": await agentAction("actions.prs.report"); break
+    case "report": await agentAction("actions.fixers.report"); break
     case "backlog-report": await agentAction("actions.backlog.report"); break
     case "database": await agentAction("actions.workers.database"); break
     case "monitor-add": await agentAction("actions.workers.addMonitor"); break

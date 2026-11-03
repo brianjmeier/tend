@@ -156,7 +156,7 @@ test("view says a list is partial and names the call that continues it", async (
 	const { reads, calls } = world(() => viewed({ comments: { totalCount: 130, pageInfo: { hasNextPage: true, endCursor: "k100" }, nodes: [{ databaseId: 1, id: "IC_1", author: { login: "ana" }, body: "hi", createdAt: "2026-10-22T09:00:00Z" }] } }));
 	const answer = await reads.view({ pr: 7, include: ["comments"] }) as { comments: Record<string, unknown> };
 	expect(answer.comments).toMatchObject({ shown: 1, total: 130, next: { repo: "acme/widgets", pr: 7, include: ["comments"], after: "k100" } });
-	expect(String(answer.comments.more)).toContain("actions.prs.view");
+	expect(String(answer.comments.more)).toContain("actions.fixers.view");
 	await reads.view(answer.comments.next as { pr: number; include: string[]; after: string });
 	expect(variable(calls[1]!.argv, "after")).toBe("k100");
 });
@@ -299,7 +299,7 @@ test("an unknown pull request says so and how to find the right one", async () =
 	const { reads } = world(() => ({ exitCode: 1, stdout: JSON.stringify({ errors: [{ message: "Could not resolve to a PullRequest with the number of 999." }] }), stderr: "gh: Could not resolve to a PullRequest with the number of 999." }));
 	const said = await refusal(reads.view({ pr: 999 }));
 	expect(said).toContain("#999");
-	expect(said).toContain("actions.prs.find");
+	expect(said).toContain("actions.fixers.find");
 });
 
 test("a bad include value lists the valid ones", async () => {

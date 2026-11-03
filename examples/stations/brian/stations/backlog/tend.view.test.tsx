@@ -255,8 +255,8 @@ describe("the Backlog page", () => {
 		expect(dispatched(happened)).toEqual([{ action: "start", input: { id: "THE-1" } }, { action: "open", input: { id: "THE-3" } }]);
 		expect(happened.filter((event) => event.kind !== "dispatched")).toEqual([
 			{ kind: "sessionOpened", id: "builder-2", how: "replace", options: { atShape: "tend-asks" } },
-			{ kind: "deskOpened", station: "prs", desk: "212", how: "beside" },
-			{ kind: "deskOpened", station: "prs", desk: "212", how: "beside" },
+			{ kind: "deskOpened", station: "fixers", desk: "212", how: "beside" },
+			{ kind: "deskOpened", station: "fixers", desk: "212", how: "beside" },
 		]);
 	});
 
@@ -725,7 +725,7 @@ describe("the ticket desk", () => {
 		expect(strip.querySelector("[data-crew='spec']")?.textContent).toBe("specResting · here");
 		expect(strip.querySelector("[data-crew='reviewer']")?.textContent).toBe("reviewer#212 · Pull requests");
 		fireEvent.click(strip.querySelector("[data-crew='reviewer']") as HTMLElement);
-		expect(happened.at(-1)).toEqual({ kind: "deskOpened", station: "prs", desk: "212", how: "beside" });
+		expect(happened.at(-1)).toEqual({ kind: "deskOpened", station: "fixers", desk: "212", how: "beside" });
 		expect(view.container.querySelector("[data-first-message]")).toBeNull();
 	});
 

@@ -510,7 +510,7 @@ describe("asking for a database", () => {
 	});
 
 	test("a Worker waiting in line wears its place on its card", async () => {
-		const s = await setup([{ sessionId: "worker-b", station: "prs", cwd: "/clones/b", repository: "monorepo" }]);
+		const s = await setup([{ sessionId: "worker-b", station: "fixers", cwd: "/clones/b", repository: "monorepo" }]);
 		for (const session of ["worker-a", "worker-b"]) {
 			await s.tend.requests.open({ id: leaseRequestId("shared", session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/supabase`, mode: "shared", needs: "full", holder: { station: "workers", sessionId: session } } });
 		}
@@ -518,7 +518,7 @@ describe("asking for a database", () => {
 	});
 
 	test("a Worker's card says what Pantry waits on — its schema, disk or memory — and Pantry's newest word replaces the last", async () => {
-		const s = await setup([{ sessionId: "worker-b", station: "prs", cwd: "/clones/b", repository: "monorepo" }]);
+		const s = await setup([{ sessionId: "worker-b", station: "fixers", cwd: "/clones/b", repository: "monorepo" }]);
 		for (const session of ["worker-a", "worker-b"]) {
 			await s.tend.requests.open({ id: leaseRequestId("shared", session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/supabase`, mode: "shared", needs: "full", holder: { station: "workers", sessionId: session } } });
 		}
@@ -761,7 +761,7 @@ describe("giving databases back", () => {
 	});
 
 	test("the loop renews every standing holder's leases once per ten minutes and forgets the answers", async () => {
-		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
+		const s = await setup([{ sessionId: "reviewer", station: "fixers", cwd: "/clones/r", repository: "monorepo" }]);
 		await s.tick();
 		await s.tick();
 		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: {} }]);
@@ -779,7 +779,7 @@ describe("a holder that exited", () => {
 	const renews = (s: Awaited<ReturnType<typeof setup>>) => s.kit.props("pantry").requests.filter((request) => request.kind === "renew").map((request) => request.input);
 
 	test("a Worker exited past the grace is named paused on the next renew, and named live the moment it comes back", async () => {
-		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
+		const s = await setup([{ sessionId: "reviewer", station: "fixers", cwd: "/clones/r", repository: "monorepo" }]);
 		s.onBoard([{ id: "worker-a", alive: true, displayName: "THE-6327 fix", conversation: { status: "exited" } }]);
 		s.runningElsewhere("reviewer");
 		await s.tick();
@@ -807,7 +807,7 @@ describe("a holder that exited", () => {
 	});
 
 	test("a holder Tend says is gone, though its roster entry stands, is no longer renewed, so Pantry releases its lease", async () => {
-		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
+		const s = await setup([{ sessionId: "reviewer", station: "fixers", cwd: "/clones/r", repository: "monorepo" }]);
 		s.onBoard([]);
 		s.runningElsewhere("reviewer");
 		s.goneFromTend("worker-a");
@@ -819,7 +819,7 @@ describe("a holder that exited", () => {
 	});
 
 	test("a holder off this board that Tend never says is gone is paused after the grace, never renewed as working, and paused since it left", async () => {
-		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
+		const s = await setup([{ sessionId: "reviewer", station: "fixers", cwd: "/clones/r", repository: "monorepo" }]);
 		s.onBoard([{ id: "reviewer", alive: true, displayName: "PR 3997 review", conversation: { status: "idle" } }]);
 		await s.tick();
 		await s.later(30 * 60_000);
@@ -1235,8 +1235,8 @@ describe("every loop pass", () => {
 
 	test("a holder that left gives its leases back and its clone goes back, then the record is forgotten", async () => {
 		const reviewer = await scratch();
-		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: reviewer, repository: "monorepo" }]);
-		await s.kit.handle("pantry").open({ id: "configure-l-9", to: "workers", kind: "configure", input: { lease: "l-9", mode: "shared", holder: { station: "prs", sessionId: "reviewer" }, connect: CONNECT } });
+		const s = await setup([{ sessionId: "reviewer", station: "fixers", cwd: reviewer, repository: "monorepo" }]);
+		await s.kit.handle("pantry").open({ id: "configure-l-9", to: "workers", kind: "configure", input: { lease: "l-9", mode: "shared", holder: { station: "fixers", sessionId: "reviewer" }, connect: CONNECT } });
 		await s.tick();
 		expect(await s.held("reviewer")).toMatchObject({ clone: reviewer, lease: "l-9", isLeased: true });
 		await s.tick();

@@ -69,10 +69,10 @@ const nowOf = (pr: unknown): Now => ({
 });
 
 const pendingSentence = (pr: number): string =>
-	`Your pending review on #${pr} holds this reply back: GitHub takes no single reply while you have a review in progress. Finish it with actions.prs.reviewPr({ pr: ${pr}, pending: "submit" }), or drop it with pending: "discard", then reply again.`;
+	`Your pending review on #${pr} holds this reply back: GitHub takes no single reply while you have a review in progress. Finish it with actions.fixers.reviewPr({ pr: ${pr}, pending: "submit" }), or drop it with pending: "discard", then reply again.`;
 
 const notOnPr = (pr: number, named: string): string =>
-	`#${pr} has ${named}. actions.prs.view({ pr: ${pr}, include: ["threads"] }) lists its threadIds and commentIds.`;
+	`#${pr} has ${named}. actions.fixers.view({ pr: ${pr}, include: ["threads"] }) lists its threadIds and commentIds.`;
 
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
 
@@ -122,7 +122,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 	};
 
 	const ownOnly = (facts: Facts, pr: number, what: string): void => {
-		if (facts.author !== facts.viewer) throw new Refused(`${what} changes only your own PRs: #${pr} is by ${facts.author}, and gh is signed in as ${facts.viewer}. Leave it to its author; actions.prs.comment says something on it.`);
+		if (facts.author !== facts.viewer) throw new Refused(`${what} changes only your own PRs: #${pr} is by ${facts.author}, and gh is signed in as ${facts.viewer}. Leave it to its author; actions.fixers.comment says something on it.`);
 	};
 
 	const settled = async (repo: Repository, pr: number) => (await factsOf(repo, pr)).now;
@@ -250,7 +250,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 
 	const refuseSelfVerdict = (facts: Facts, pr: number, verdict: Verdict): void => {
 		if (verdict === "comment" || facts.author !== facts.viewer) return;
-		throw new Refused(`GitHub does not let you ${verdict === "approve" ? "approve" : "request changes on"} your own pull request, and #${pr} is yours, so you cannot ${verdict === "approve" ? "approve your own pull request" : "request changes on it"}. Use verdict "comment", or ask someone with actions.prs.requestReview.`);
+		throw new Refused(`GitHub does not let you ${verdict === "approve" ? "approve" : "request changes on"} your own pull request, and #${pr} is yours, so you cannot ${verdict === "approve" ? "approve your own pull request" : "request changes on it"}. Use verdict "comment", or ask someone with actions.fixers.requestReview.`);
 	};
 
 	const reviewPr = async (input: ReviewInput) => {
@@ -341,7 +341,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "closePr");
 		await writing.call(["gh", "pr", "close", String(input.pr), "--repo", repo.full, ...(blank(input.comment) ? [] : ["--comment", input.comment!])], about(repo, input.pr));
-		return { repo: repo.full, pr: input.pr, done: `Closed #${input.pr} without merging${blank(input.comment) ? "" : ", with your comment"}; actions.prs.reopen opens it again.`, now: await settled(repo, input.pr) };
+		return { repo: repo.full, pr: input.pr, done: `Closed #${input.pr} without merging${blank(input.comment) ? "" : ", with your comment"}; actions.fixers.reopen opens it again.`, now: await settled(repo, input.pr) };
 	};
 
 	const reopen = async (input: Target) => {
@@ -386,7 +386,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const repo = repositoryOf(input.repo);
 		const facts = await factsOf(repo, input.pr);
 		const links = input.files.map((file) => `![${input.caption ?? file}](https://github.com/${repo.full}/blob/${facts.head}/${normalize(file)}?raw=true)`);
-		const next = to === "comment" ? `actions.prs.comment({ pr: ${input.pr}, body })` : `actions.prs.edit({ pr: ${input.pr}, body })`;
+		const next = to === "comment" ? `actions.fixers.comment({ pr: ${input.pr}, body })` : `actions.fixers.edit({ pr: ${input.pr}, body })`;
 		throw new Refused(`GitHub has no supported way to upload an image except its web page, so nothing was attached to #${input.pr}. Instead, commit ${input.files.join(", ")} to the branch ${facts.head} and push it, then put ${links.join(" ")} in the body you pass to ${next}.`);
 	};
 

@@ -31,7 +31,7 @@ const isBatchedAsk = (value: unknown): value is BatchedAsk =>
 	isRecord(value) && isShared(value) && isNumbers(value.prs) && typeof value.raisedAt === "number" && (value.chosen === null || isStrings(value.chosen));
 const isAsk = (value: unknown): value is ReviewerAsk => isRecord(value) && (value.chosenPrs === null || isNumbers(value.chosenPrs)) && isBatchedAsk(value);
 const fromBatched = (each: BatchedAsk): ReviewerAsk => ({ ...each, chosenPrs: each.answer === null ? null : readReviewerAnswer(each.answer, each.logins, each.prs, []).prs });
-type FirstAsk = Omit<ReviewerAsk, "prs" | "raisedAt" | "chosen" | "chosenPrs"> & { pr: number };
+type FirstAsk = Omit<ReviewerAsk, "fixers" | "raisedAt" | "chosen" | "chosenPrs"> & { pr: number };
 const isFirstAsk = (value: unknown): value is FirstAsk => isRecord(value) && isShared(value) && typeof value.pr === "number";
 const fromFirst = ({ pr, ...rest }: FirstAsk): ReviewerAsk => {
 	const read = rest.answer === null ? null : readReviewerAnswer(rest.answer, rest.logins, [pr], []);

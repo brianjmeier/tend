@@ -24,16 +24,16 @@ const commented = (body: string): ConversationTranscriptRow => ({
 const spoken = (text: string): ConversationTranscriptRow => ({ ...said("user", text), said: { letters: [{ from: { kind: "tend" }, mail: null, content: { kind: "words", body: text } }] } });
 
 const ORGANIZER = { sessionId: "sess-d6f9f3d6-248a", callsign: "sandy-bear", station: "organizer" };
-const LEAD = { sessionId: "sess-b05600b5-e434", callsign: "sage-yak", station: "prs" };
+const LEAD = { sessionId: "sess-b05600b5-e434", callsign: "sage-yak", station: "fixers" };
 const gatedAs = (session: { sessionId: string; callsign: string; station: string; parentId?: string }): GatedSession => session as GatedSession;
 
 const pressOf = (sessionId: string): GatedCall => ({
 	sessionId,
-	caller: { stationId: "prs", displayName: "PRs lead", refs: [] },
+	caller: { stationId: "fixers", displayName: "Fixers lead", refs: [] },
 	door: "tend",
 	kind: "tend",
-	tool: "actions.prs.autoMerge",
-	subject: 'actions.prs.autoMerge {"pr":4012}',
+	tool: "actions.fixers.autoMerge",
+	subject: 'actions.fixers.autoMerge {"pr":4012}',
 	input: { pr: 4012 },
 	cwd: "/clones/lead",
 	policy: "When the PRs lead calls this, it acts with Brian's own hand.",
@@ -197,8 +197,8 @@ describe("Brian's word given in another session", () => {
 		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
 		await organizerSpoke(made, [said("user", BRIAN)]);
 		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
-		await expect(made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "prs", claim: BRIAN }))
-			.rejects.toThrow("prs is not another session Safety judges. Name the session by its id or callsign, e.g. sess-d6f9f3d6-248a or sandy-bear.");
+		await expect(made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "fixers", claim: BRIAN }))
+			.rejects.toThrow("fixers is not another session Safety judges. Name the session by its id or callsign, e.g. sess-d6f9f3d6-248a or sandy-bear.");
 	});
 
 	test("a text naming two sessions is refused as ambiguous rather than guessed", async () => {
@@ -392,8 +392,8 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 		caller: { stationId: "workers", displayName: "gilded-egret", refs: [] },
 		door: "tend",
 		kind: "tend",
-		tool: "actions.prs.requestReview",
-		subject: 'actions.prs.requestReview {"pr":3580,"reviewers":["REDDITARUN"]}',
+		tool: "actions.fixers.requestReview",
+		subject: 'actions.fixers.requestReview {"pr":3580,"reviewers":["REDDITARUN"]}',
 		input: { pr: 3580, reviewers: ["REDDITARUN"] },
 		cwd: "/clones/gilded",
 		policy: null,
@@ -437,7 +437,7 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 	const TAWNY = { sessionId: "sess-3ef67d90-4d53", callsign: "tawny-stork", station: "workers" };
 	const ASKED = "Request review from REDDITARUN on #4060?";
 	const PEOPLE = JSON.stringify({ version: 1, people: [{ login: "REDDITARUN", name: "Tarun Reddi" }, { login: "alanpog", name: "Alan Pog" }] });
-	const reviewersOn4060 = (reviewers: readonly string[]): GatedCall => ({ ...requestOf(TAWNY.sessionId), caller: { stationId: "workers", displayName: "tawny-stork", refs: [] }, subject: `actions.prs.requestReview ${JSON.stringify({ pr: 4060, reviewers })}`, input: { pr: 4060, reviewers } });
+	const reviewersOn4060 = (reviewers: readonly string[]): GatedCall => ({ ...requestOf(TAWNY.sessionId), caller: { stationId: "workers", displayName: "tawny-stork", refs: [] }, subject: `actions.fixers.requestReview ${JSON.stringify({ pr: 4060, reviewers })}`, input: { pr: 4060, reviewers } });
 	const stale = () => Object.assign(new Error("The conversation timeline changed; refresh this view"), { code: "stale-content" });
 	const movingFor = (failures: number, rows: readonly ConversationTranscriptRow[]) => {
 		let reads = 0;

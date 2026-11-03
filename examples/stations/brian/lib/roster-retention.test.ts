@@ -133,7 +133,7 @@ test("an archived record that owes supervisor mail is still in the roster after 
 
 const bulkOf = (n: number) => ({
   goal: `Take THE-${n} end to end.`,
-  origin: { kind: "station", stationId: "prs", goal: `Fix PR #${n}.\n${"Reproduce it, push the fix. ".repeat(40)}` },
+  origin: { kind: "station", stationId: "fixers", goal: `Fix PR #${n}.\n${"Reproduce it, push the fix. ".repeat(40)}` },
   rested: { at: daysAgo(10), said: "w".repeat(600) },
   recipe: {
     workspace: { mode: "isolated", repository: "example-org/tend", branch: "work" },
@@ -189,7 +189,7 @@ test("an archived Worker younger than a week stays, keeping its slot, PR and ref
   expect(kept).toEqual(expect.objectContaining({ slot: "old-3", sessionId: "sess-3", archived: true, done: expect.objectContaining({ pr: 3 }), leaving: young.leaving }))
   expect(kept.rested).toBeUndefined()
   expect(kept.recipe as unknown).toEqual({ workspace: young.recipe.workspace, refs: young.recipe.refs })
-  expect(kept.origin).toEqual({ kind: "station", stationId: "prs", goal: "Fix PR #3." })
+  expect(kept.origin).toEqual({ kind: "station", stationId: "fixers", goal: "Fix PR #3." })
   expect(archiveOf(root)).toEqual([{ slot: "old-3", sessionId: "sess-3", fields: { rested: young.rested, recipe: young.recipe, origin: young.origin } }])
   await touch(roster)
   expect(archiveOf(root)).toHaveLength(1)

@@ -87,7 +87,7 @@ const resume = (entry: RosterEntry, options: HarnessOptions = {}) => {
 	return { outcome: managed()!, ...recorded };
 };
 
-const laneLaunch = { role: "background" as const, goal: "Review PR #12", origin: { kind: "station" as const, stationId: "prs", goal: "Review PR #12" }, workspace: { mode: "isolated" as const, repository: "tend", branch: "feature" } };
+const laneLaunch = { role: "background" as const, goal: "Review PR #12", origin: { kind: "station" as const, stationId: "fixers", goal: "Review PR #12" }, workspace: { mode: "isolated" as const, repository: "tend", branch: "feature" } };
 
 test("a lane launch that selects nothing spawns with no program, model or effort: the daemon's agent policy decides", async () => {
 	const { launches, tend, spawned, entries } = harness([], {});

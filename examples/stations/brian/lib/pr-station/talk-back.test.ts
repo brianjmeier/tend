@@ -34,7 +34,7 @@ const standing = async () => {
   const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
   const kit = conversationTestKit()
   const worker = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: { keepAlive: false } })
-  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: { keepAlive: false } })
+  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "fixers-lead", id: "lead" }], conversation: { keepAlive: false } })
   const world: World = { prs: [{ number: 1, author: ME, ci: "failing", remembered: { session: { id: worker.id, state: "running", role: "fix" } } }] }
   const remembered = await tendOf(world)
   const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
@@ -47,12 +47,12 @@ const standing = async () => {
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
   remembered.dispose()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await roster.mutate(() => ({
-    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, workspace: { mode: "foreign" }, createdAt: NOW }],
+    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "fixers", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, workspace: { mode: "foreign" }, createdAt: NOW }],
     result: undefined,
   }))
-  const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+  const requests = requestTestKit({ stations: ["fixers", "workers"], now: () => NOW })
   const mailbox: { id: string; revision: number; from: { kind: "agent"; sessionId: string }; body: string; createdAt: string }[] = []
   const delivered = (text: string) => ({ item: { role: "user", parts: [{ kind: "text", text }] } })
   const transcript = async ({ id }: { id: string }) => ({
@@ -65,15 +65,15 @@ const standing = async () => {
   const stampedBy = (sender: string) => {
     for (const sent of kit.get(worker.id).sends.slice(mailbox.length)) mailbox.push({ id: `m-${mailbox.length + 1}`, revision: mailbox.length + 1, from: { kind: "agent", sessionId: sender }, body: sent.body, createdAt: NOW })
   }
-  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
-  const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
+  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("fixers"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "fixers", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("fixers"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
   const open = () => createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
   const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
   return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, requests, statePath: settings.statePath }
 }
 
-test("a PR whose step ran out of tries is mailed to the PRs lead once, tagged station trouble, naming the PR and where to read", async () => {
+test("a PR whose step ran out of tries is mailed to the Fixers lead once, tagged station trouble, naming the PR and where to read", async () => {
   const s = await standing()
   const state = JSON.parse(await readFile(s.statePath, "utf8"))
   state.memories["1"].troubles = [{ kind: "start", lane: "fix", at: headOf(1), since: Date.parse(NOW), attempts: 5, retryable: true, why: "the workspace policy refuses this branch", wait: 1, routed: false }]
@@ -88,13 +88,13 @@ test("a PR whose step ran out of tries is mailed to the PRs lead once, tagged st
   expect(mailed[0]!.body).toContain('inspectPr {pr: 1, lane: "fix"}')
 })
 
-test("a PR worker the PRs lead mailed through a press answers the lead once, when it rests", async () => {
+test("a PR worker the Fixers lead mailed through a press answers the lead once, when it rests", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
   await station.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx(agentCaller(s.lead.id)))
   s.stampedBy(s.lead.id)
-  expect(s.kit.get(s.worker.id).sends).toEqual([{ body: "rebase onto main", delivery: "steer", when: "now", requestId: expect.stringMatching(/^prs-/), said: { kind: "agent", session: `called-${s.lead.id}` } }])
+  expect(s.kit.get(s.worker.id).sends).toEqual([{ body: "rebase onto main", delivery: "steer", when: "now", requestId: expect.stringMatching(/^fixers-/), said: { kind: "agent", session: `called-${s.lead.id}` } }])
   expect(s.kit.get(s.worker.id).prompts).toEqual([])
   await s.pass(station)
   expect(s.carried()).toEqual([])
@@ -105,7 +105,7 @@ test("a PR worker the PRs lead mailed through a press answers the lead once, whe
   expect(s.carried()[0]!.body).toContain(LAST_WORDS)
 })
 
-test("a Worker that rests after only Brian's own words, in his own voice, mails the PRs lead nothing", async () => {
+test("a Worker that rests after only Brian's own words, in his own voice, mails the Fixers lead nothing", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
@@ -116,7 +116,7 @@ test("a Worker that rests after only Brian's own words, in his own voice, mails 
   expect(s.carried()).toEqual([])
 })
 
-test("mail the PRs lead sent before a restart is still answered when the worker rests after it", async () => {
+test("mail the Fixers lead sent before a restart is still answered when the worker rests after it", async () => {
   const s = await standing()
   const before = s.open()
   await s.pass(before)
@@ -136,14 +136,14 @@ test("a PR babysitter whose roster record is gone gets it back on the next pass,
   const station = s.open()
   const babysitter = await s.kit.sessions.spawn({ displayName: "worker:w1 · Babysit PR #1", conversation: { keepAlive: false } })
   const clone = { namespace: "prs-workers", slot: "w1", cwd: "/clones/w1", repository: "a/b", branch: "brian/the-1" }
-  await s.tend.requests.open({ to: "prs", kind: "babysitting", input: { pr: 1, sessionId: babysitter.id, slot: "w1", checkout: clone.cwd, clones: [clone], source: "workers" } })
+  await s.tend.requests.open({ to: "fixers", kind: "babysitting", input: { pr: 1, sessionId: babysitter.id, slot: "w1", checkout: clone.cwd, clones: [clone], source: "workers" } })
   expect((await s.roster.entries()).some((entry) => entry.sessionId === babysitter.id)).toBe(false)
   await s.pass(station)
   const record = (await s.roster.entries()).find((entry) => entry.sessionId === babysitter.id)
   expect(record?.workspace).toEqual({ mode: "inherited", cwd: clone.cwd, repository: clone.repository, branch: clone.branch, clone: { namespace: clone.namespace, slot: clone.slot } })
   const held = s.ctx({ kind: "user" })
   const granted = await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === babysitter.id)!, held)
-  expect(granted.flatMap((grant) => grant.operations)).toContain("actions.prs.report")
+  expect(granted.flatMap((grant) => grant.operations)).toContain("actions.fixers.report")
 })
 
 test("a session Workers handed over to babysit a PR is granted the PRs worker actions on its first declaration, before any pass adopts it", async () => {
@@ -151,11 +151,11 @@ test("a session Workers handed over to babysit a PR is granted the PRs worker ac
   const station = s.open()
   const babysitter = await s.kit.sessions.spawn({ displayName: "worker:w2 · Babysit PR #1", conversation: { keepAlive: false } })
   const clone = { namespace: "workers", slot: "w2", cwd: "/clones/w2", repository: "a/b", branch: "brian/the-1" }
-  await s.requests.handle("workers").open({ to: "prs", kind: "babysit", input: { pr: 1, sessionId: babysitter.id, slot: "w2", checkout: clone.cwd, clones: [clone], source: "workers", summary: null, body: null } })
+  await s.requests.handle("workers").open({ to: "fixers", kind: "babysit", input: { pr: 1, sessionId: babysitter.id, slot: "w2", checkout: clone.cwd, clones: [clone], source: "workers", summary: null, body: null } })
   const held = s.ctx({ kind: "user" })
   const granted = (await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === babysitter.id)!, held)).flatMap((grant) => grant.operations)
-  expect(granted).toContain("actions.prs.report")
-  expect(granted).toContain("actions.prs.reply")
+  expect(granted).toContain("actions.fixers.report")
+  expect(granted).toContain("actions.fixers.reply")
   expect((await s.roster.entries()).find((entry) => entry.sessionId === babysitter.id)?.goal).toBe("Babysit PR #1")
 })
 
@@ -166,12 +166,12 @@ test("a live session the PRs roster never knew, holding no PR, is granted only t
   const stranger = await s.kit.sessions.spawn({ displayName: "A stranger", conversation: { keepAlive: false } })
   const held = s.ctx({ kind: "user" })
   const granted = await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === stranger.id)!, held)
-  expect(granted).toEqual([{ operations: ["actions.prs.report"], resources: ["@action"] }])
+  expect(granted).toEqual([{ operations: ["actions.fixers.report"], resources: ["@action"] }])
   await expect(Promise.resolve(station.actions!.report!.run(s.tend, { kind: "nothing", summary: "done" } as never, s.ctx(agentCaller(stranger.id))))).rejects.toThrow("this session holds no PR on this station")
   expect((await s.roster.entries()).some((entry) => entry.sessionId === stranger.id)).toBe(false)
 })
 
-test("the PRs lead's actions.prs.requestReview naming someone Brian did not is refused with the way to ask him; his own press, or his words Safety found in the session, go on to GitHub", async () => {
+test("the Fixers lead's actions.fixers.requestReview naming someone Brian did not is refused with the way to ask him; his own press, or his words Safety found in the session, go on to GitHub", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
@@ -182,23 +182,23 @@ test("the PRs lead's actions.prs.requestReview naming someone Brian did not is r
   expect(await refusalOf(agentCaller(s.lead.id), wordsVerdict("sage-yak", "all packs are to be reviewed by tarun"))).not.toContain("Brian chooses reviewers")
 })
 
-test("the PRs lead's catalogue lists actions.prs.releaseLease, and its release of a lease Brian gave to Pull Requests hands it to the oldest asker", async () => {
+test("the Fixers lead's catalogue lists actions.fixers.releaseLease, and its release of a lease Brian gave to Pull Requests hands it to the oldest asker", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
   const asker = await s.kit.sessions.spawn({ displayName: "tawny-stork", conversation: { keepAlive: false } })
   const granted = (await station.sessionCapabilities!.forSession(s.ctx({ kind: "user" }).sessions.find((session) => session.id === s.lead.id)!, s.ctx({ kind: "user" }))).flatMap((grant) => grant.operations)
-  expect(granted).toContain("actions.prs.releaseLease")
+  expect(granted).toContain("actions.fixers.releaseLease")
   const run = (action: string, input: Record<string, unknown>, caller: ActionProps["caller"]) => Promise.resolve(station.actions![action]!.run(s.tend, input as never, s.ctx(caller)))
-  await run("reassignLease", { pr: 1, to: "prs" }, { kind: "user" })
+  await run("reassignLease", { pr: 1, to: "fixers" }, { kind: "user" })
   await run("askLease", { pr: 1, why: "I fix the review thread on #1." }, agentCaller(asker.id))
   expect(await run("releaseLease", { pr: 1 }, agentCaller(s.lead.id))).toEqual({ pr: 1, holder: agentCaller(asker.id).callsign })
 })
 
-test("the PRs lead's lease and reviewer calls carry its Brian's-word policy, as reassignLease does", async () => {
+test("the Fixers lead's lease and reviewer calls carry its Brian's-word policy, as reassignLease does", async () => {
   const s = await standing()
   const station = s.open()
   for (const action of ["reassignLease", "releaseLease", "delegateLease", "leases", "requestReview"]) {
-    expect(station.actions![action]!.policy).toEqual({ callerRef: "prs-lead", words: leadPolicyOf(LEAD_NAME) })
+    expect(station.actions![action]!.policy).toEqual({ callerRef: "fixers-lead", words: leadPolicyOf(LEAD_NAME) })
   }
 })

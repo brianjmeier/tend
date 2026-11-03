@@ -1990,7 +1990,7 @@ const upkeepCase = (id: string, uplifter: string, title: string, phase: string, 
 const ADR_REFUSAL = "#3820 is an ADR: its Push is your own, from its desk."
 const upkeepR14 = upkeepCase("R-14", "sess-up-14", "Push on an ADR question refused although Brian pressed it", "ready", "agent", 2, "spec ready · from #3820 fixer in prs", "Reported by #3820 fixer (Claude Code) · joined by 1 other",
   upkeepSaid("Brian pressed Push on my question.", `Tend refused: "${ADR_REFUSAL}"`, "His Push approves the held commit and I push it."),
-  [{ k: "Action", v: "actions.prs.choose {\"pr\":3820,\"option\":0}" }, { k: "Answer", v: `unknown · ${ADR_REFUSAL}` }, { k: "Session", v: "lucky-otter · prs · brian_theoai_ai@dev-brian" }, { k: "Agent", v: "Claude Code · claude-opus-5-5" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621123774930893718" }])
+  [{ k: "Action", v: "actions.fixers.choose {\"pr\":3820,\"option\":0}" }, { k: "Answer", v: `unknown · ${ADR_REFUSAL}` }, { k: "Session", v: "lucky-otter · prs · brian_theoai_ai@dev-brian" }, { k: "Agent", v: "Claude Code · claude-opus-5-5" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621123774930893718" }])
 const upkeepDraw = {
   needs: 2,
   agents: {
@@ -2006,7 +2006,7 @@ const upkeepDraw = {
   watcher: {
     on: true, session: "sess-up-luna", lastPassAt: new Date(FIXTURE_NOW - 2 * 60_000).toISOString(), filtered: 41, sent: 3, filed: 1,
     groups: [
-      { key: "local\ngit", machine: "brian_theoai_ai@dev-brian", kind: "git", message: "[tend] actions.prs.pushPrepared failed: git push origin HEAD: fatal: not a git repository", count: 3, detail: [] },
+      { key: "local\ngit", machine: "brian_theoai_ai@dev-brian", kind: "git", message: "[tend] actions.fixers.pushPrepared failed: git push origin HEAD: fatal: not a git repository", count: 3, detail: [] },
       { key: "local\nrelay", machine: "local", kind: "error", message: "[tend] a source publication relay pass failed:", count: 91, detail: [] },
       { key: "local\nthrew", machine: "local", kind: "threw", message: "[tend] actions.workers.answer threw TypeError: Cannot read properties of undefined (reading 'head')", count: 1, detail: [] },
     ],
@@ -2017,7 +2017,7 @@ const upkeepDraw = {
         { kind: "conversation" }, [{ k: "Page", v: "Pull requests · #3851" }])] },
     { phase: "speccing", label: "Writing the spec", cases: [
       upkeepCase("R-15", "sess-up-15", "Tend ran git outside a repository when pushing a prepared commit", "speccing", "log watcher", 3, "uplifter writing the spec · from the log watcher", "Filed by the log watcher (Pi · openai-codex/gpt-6-luna)",
-        upkeepSaid("pushPrepared on #3820.", "git exited 128: not a git repository.", "A push from the fixer clone.", ["2026-10-09T11:40:02.118Z error [tend] actions.prs.pushPrepared failed: git push origin HEAD: fatal: not a git repository"]), [{ k: "Build", v: "0.0.1-alpha.89" }])] },
+        upkeepSaid("pushPrepared on #3820.", "git exited 128: not a git repository.", "A push from the fixer clone.", ["2026-10-09T11:40:02.118Z error [tend] actions.fixers.pushPrepared failed: git push origin HEAD: fatal: not a git repository"]), [{ k: "Build", v: "0.0.1-alpha.89" }])] },
     { phase: "building", label: "Building", cases: [
       upkeepCase("R-16", "sess-up-16", "Switching a devbox conversation to Claude Code says the machine is unreachable", "building", "you", 4, "uplifter building · from you", "Reported by you",
         { kind: "conversation" }, [{ k: "Page", v: "Workers · lucky-otter" }])] },

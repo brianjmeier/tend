@@ -35,7 +35,7 @@ const ready: DrawnCase = {
 	meta: "keeper asks you · from #3820 fixer in prs", byline: "Reported by #3820 fixer (Claude Code) · joined by 1 other", session: "sess-keeper",
 	question: "Should Push on an ADR be Brian's own, or may the lead press it?",
 	said: { kind: "report", tried: "Brian pressed Push on my question.", happened: "Tend refused it.", expected: "His Push approves the held commit.", evidence: [] },
-	facts: [{ k: "Action", v: "actions.prs.choose {\"pr\":3820,\"option\":0}" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621" }],
+	facts: [{ k: "Action", v: "actions.fixers.choose {\"pr\":3820,\"option\":0}" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621" }],
 	spec: { problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }, outcome: { kind: "open" },
 };
 const speccing: DrawnCase = { ...ready, id: "R-15", title: "Tend ran git outside a repository", phase: "building", source: "log watcher", count: 3, session: "sess-15", question: null,
@@ -205,7 +205,7 @@ describe("a builder's desk", () => {
 		const head = view.container.querySelector("[data-conversation=\"sess-15\"] [data-report-head=\"R-15\"]") as HTMLElement;
 		expect(head.textContent).toContain("R-15 · Building");
 		expect(head.textContent).toContain("pushPrepared on #3820");
-		expect(head.querySelector("[aria-label=\"Attached by Tend\"]")?.textContent).toContain("actions.prs.choose");
+		expect(head.querySelector("[aria-label=\"Attached by Tend\"]")?.textContent).toContain("actions.fixers.choose");
 		expect(head.querySelector("[data-spec]")?.textContent).toContain("Cause");
 		expect(pressIn(head, "Not a Tend problem")).toBeUndefined();
 		fireEvent.click(pressIn(head, "Upkeep"));

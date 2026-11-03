@@ -32,7 +32,7 @@ const DELETE = "actions.workers.delete";
 const SOURCE = 'const answer = await api.fetch("https://status.test/"); return await answer.json();';
 const REFUSALS: Readonly<Record<string, string>> = {
 	[DELETE]: 'The action "delete" asks for confirmation; a station acting for a session cannot give it.',
-	"actions.prs.merge": "The Tend session credential has no current grant for that procedure.",
+	"actions.fixers.merge": "The Tend session credential has no current grant for that procedure.",
 };
 
 type Call = { owner: string; operation: string; input: Record<string, unknown> };
@@ -312,7 +312,7 @@ test("a refused action pauses the monitor and mails its owner the reason", async
 test("adding refuses an action that asks for confirmation, one the owner may not call, a then that mixes the two kinds, and a policy without when or once", async () => {
 	const w = world();
 	await expect(w.add({ ...actOnce, then: { ...update, action: DELETE, input: '{"workerId":"s2"}' } })).rejects.toThrow(`${DELETE} would be refused: The action "delete" asks for confirmation; a station acting for a session cannot give it.`);
-	await expect(w.add({ ...actOnce, then: { ...update, action: "actions.prs.merge" } })).rejects.toThrow("actions.prs.merge would be refused: The Tend session credential has no current grant for that procedure.");
+	await expect(w.add({ ...actOnce, then: { ...update, action: "actions.fixers.merge" } })).rejects.toThrow("actions.fixers.merge would be refused: The Tend session credential has no current grant for that procedure.");
 	await expect(w.add({ ...actOnce, then: { kind: "mail", action: UPDATE } })).rejects.toThrow('then is { kind: "mail" }, { kind: "act", action, input } or { kind: "wake", to, body }');
 	await expect(w.add({ ...actOnce, then: { ...update, input: "[1]" } })).rejects.toThrow("then.input is not a JSON object");
 	await expect(w.add({ ...actOnce, when: "alert" })).rejects.toThrow('when is "change", "turns-alert", "every-alert" or "never"');
@@ -758,19 +758,19 @@ test("a PR watch's fact names its PRs and what they must reach in words, says wh
 const PREVIEW_SOURCE = 'const read = await api.run(["gh", "pr", "view", "3580", "--json", "comments"], { timeoutMs: 40000 }); return { status: read.stdout.includes("Preview live") ? "alert" : "ok", summary: read.stdout };';
 
 test("a check whose gh read goes through PRs fits its budget when PRs answers as the request arrives", async () => {
-	const kit = requestTestKit({ stations: ["workers", "prs"] });
+	const kit = requestTestKit({ stations: ["workers", "fixers"] });
 	const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 	const stop = new AbortController();
 	const answered: string[][] = [];
-	const prs = gitHubAnswererOf("prs", { workers: "workers", repository: "brian/tend", repositories: ["brian/tend"] }, { wait: turn, warn: () => {} });
-	const answering = prs.watch(kit.handle("prs"), { run: async (argv) => {
+	const prs = gitHubAnswererOf("fixers", { workers: "workers", repository: "brian/tend", repositories: ["brian/tend"] }, { wait: turn, warn: () => {} });
+	const answering = prs.watch(kit.handle("fixers"), { run: async (argv) => {
 		answered.push([...argv]);
 		return { exitCode: 0, stdout: "🚀 Preview live", stderr: "" };
 	} }, stop.signal);
 	let started = 0;
 	const w = world({ commandsOf: (clock) => {
 		started = clock.now();
-		return routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("gh ran locally"); } }, { now: () => clock.now(), wait: async (ms) => { await turn(); await clock.advance(ms); }, newId: () => "preview" });
+		return routedGitHubRunner(kit.handle("workers"), "fixers", { run: async () => { throw new Error("gh ran locally"); } }, { now: () => clock.now(), wait: async (ms) => { await turn(); await clock.advance(ms); }, newId: () => "preview" });
 	} });
 	const added = await w.actions.add(w.tend, { name: "preview-live", source: PREVIEW_SOURCE, timeoutSeconds: 60, when: "turns-alert", once: true, then: { kind: "mail" } }, { kind: "agent", sessionId: OWNER }, running);
 	stop.abort();

@@ -21,7 +21,7 @@ export const prsWords = (prs: PrsAsked): string => {
 export const reviewerQuestion = (reviewers: readonly string[], prs: PrsAsked): string => `Request review from ${reviewers.join(", ")} on ${prsWords(prs)}?`;
 export const askBrianForReviewers = (reviewers: readonly string[], prs: PrsAsked): string =>
 	`Brian chooses reviewers, and his words in your conversation don't name ${reviewers.join(", ")}. Pull Requests asked him: "${reviewerQuestion(reviewers, prs)}". Only his answer there or his own words typed in your conversation count; his answer to a question you asked him yourself does not. You'll get a message when he answers; then call requestReview again.`;
-export const brianChoseReviewers = (reviewers: readonly string[], prs: PrsAsked): string => `Brian said yes to ${reviewers.join(", ")} on ${prsWords(prs)}: call actions.prs.requestReview again.`;
+export const brianChoseReviewers = (reviewers: readonly string[], prs: PrsAsked): string => `Brian said yes to ${reviewers.join(", ")} on ${prsWords(prs)}: call actions.fixers.requestReview again.`;
 export const brianDeclinedReviewers = (reviewers: readonly string[], prs: PrsAsked, answer: string): string =>
 	`Brian answered “${answer}” to "${reviewerQuestion(reviewers, prs)}": do not request them.`;
 export const cannotAskForReviewers = (why: string): string =>
@@ -71,7 +71,7 @@ export const wordsSourceOf = (checked: string | null): Extract<ReviewerSource, {
 
 export const NO_REVIEWERS_LINE = "Do not request reviewers; Brian chooses them.";
 export const NEVER_REQUEST_REVIEWERS = "Never request reviewers on a PR, by any tool or command: the person names them.";
-export const LEAD_NEVER_REQUESTS_REVIEWERS = "Never request reviewers on your own, nor tell a worker to: Brian names them, by his answer to the ladder's question, his reviewer rule, or his own words to you naming them for that PR (then actions.prs.requestReview).";
+export const LEAD_NEVER_REQUESTS_REVIEWERS = "Never request reviewers on your own, nor tell a worker to: Brian names them, by his answer to the ladder's question, his reviewer rule, or his own words to you naming them for that PR (then actions.fixers.requestReview).";
 
 const loginKey = (login: string): string => login.trim().replace(/^@/, "").toLowerCase();
 

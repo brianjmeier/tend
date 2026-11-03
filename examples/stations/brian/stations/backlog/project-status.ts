@@ -49,7 +49,7 @@ const prOf = (leases: readonly Lease[]) => (pr: { readonly number: number; reado
   return { number: pr.number, word: pr.word, holder: holder === null ? null : holderName(holder), gates: lease?.gates.map((gate) => gate.name) ?? [] }
 }
 
-const WRITERS: Readonly<Record<string, string>> = { prs: "Pull Requests", brian: "Brian", unattributed: "someone outside Tend" }
+const WRITERS: Readonly<Record<string, string>> = { fixers: "Pull Requests", prs: "Pull Requests", brian: "Brian", unattributed: "someone outside Tend" }
 
 /** The newest writes the project's feed holds, newest first. */
 const movedOf = (feed: readonly FeedEntry[], peers: readonly DeskPeer[]): NeedsBrian[] =>

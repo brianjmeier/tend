@@ -1637,7 +1637,7 @@ test("a Worker Workers started on the ticket and a PR lane on it, wearing the ti
   const f = await fixture()
   const index = projectIndexOfTickets([{ id: "p1", name: "Deadlines" }], [["THE-1", { id: "p1", name: "Deadlines" }]])
   const worker = { ...workerOn("w-branch", "THE-1", "running"), refs: wornOnTicket([], "THE-1", index, "backlog") }
-  const lane = { ...workerOn("p-review", "THE-1", "running"), station: { id: "prs", name: "Pull Requests" }, refs: wornOnTicket([{ kind: "pr", id: "#7", url: "https://github.com/acme/repo/pull/7" }], "THE-1", index, "backlog") }
+  const lane = { ...workerOn("p-review", "THE-1", "running"), station: { id: "fixers", name: "Pull Requests" }, refs: wornOnTicket([{ kind: "pr", id: "#7", url: "https://github.com/acme/repo/pull/7" }], "THE-1", index, "backlog") }
   f.elsewhere.push(worker, lane)
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "sent", to: ["called-w-branch", "called-p-review"], for: [] })
   expect(f.mail.map((sent) => sent.id)).toEqual(["w-branch", "p-review"])
@@ -2090,8 +2090,8 @@ test("a project's desk reads the pull requests the PRs station published under t
   expect(await desk("p1")).toMatchObject({ kind: "known", prs: { kind: "unpublished" } })
   const published = (number: number, ticket: string | null, project: string | null) => ({ number, title: `PR ${number}`, url: `https://github.com/acme/repo/pull/${number}`, ticket, project, state: "needs" as const, word: "Needs you" })
   const readAt = "2026-09-15T09:58:00.000Z"
-  await publishPrs(prsPath({ XDG_STATE_HOME: f.state }, "prs"), { station: "prs", readAt, prs: [published(212, "THE-1", "p1"), published(213, "THE-80", "p0"), published(214, null, null), published(215, "THE-80", "p1")] })
-  expect(await desk("p1")).toMatchObject({ kind: "known", prs: { kind: "published", published: { station: "prs", readAt, prs: [published(212, "THE-1", "p1"), published(215, "THE-80", "p1")] } } })
+  await publishPrs(prsPath({ XDG_STATE_HOME: f.state }, "fixers"), { station: "fixers", readAt, prs: [published(212, "THE-1", "p1"), published(213, "THE-80", "p0"), published(214, null, null), published(215, "THE-80", "p1")] })
+  expect(await desk("p1")).toMatchObject({ kind: "known", prs: { kind: "published", published: { station: "fixers", readAt, prs: [published(212, "THE-1", "p1"), published(215, "THE-80", "p1")] } } })
   expect(await desk("p0")).toMatchObject({ kind: "known", prs: { kind: "published", published: { prs: [published(213, "THE-80", "p0")] } } })
 })
 

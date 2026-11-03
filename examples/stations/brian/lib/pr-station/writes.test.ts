@@ -6,7 +6,7 @@ import type { ManagedCommandResult } from "../managed-command";
 import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, WORDS_UNREADABLE, wordsVerdict, type ReviewerSource } from "../reviewer-requests";
 import { reviewerAsks, type Person, type ReviewerAsk } from "./reviewer-asks";
 import { prReads } from "./reads";
-import station from "../../stations/prs/tend.station";
+import station from "../../stations/fixers/tend.station";
 import { validateActionInput } from "../../../../../packages/tend/src/action-schema";
 import { prWrites, WRITE_ACTIONS, type HeadPush } from "./writes";
 
@@ -156,7 +156,7 @@ test("a reply blocked by your pending review says so and names review pending su
 	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : undefined), { pending: [55] });
 	const said = await refusal(writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "a" }] }));
 	expect(said).toContain("pending review");
-	expect(said).toContain('actions.prs.reviewPr({ pr: 7, pending: "submit" })');
+	expect(said).toContain('actions.fixers.reviewPr({ pr: 7, pending: "submit" })');
 	expect(said).toContain('pending: "discard"');
 	expect(writesTo(calls)).toEqual([]);
 });
@@ -270,7 +270,7 @@ test("every write is offered to every session and its description names every in
 	for (const name of WRITE_ACTIONS) {
 		const action = station.actions![name]!;
 		expect(action.access).toBe("all");
-		expect(action.description).toContain(`actions.prs.${name}(`);
+		expect(action.description).toContain(`actions.fixers.${name}(`);
 		for (const input of Object.keys(action.input ?? {})) expect(action.description).toContain(input);
 	}
 	expect(station.actions!.merge!.description).toContain("only when the person asked");
@@ -305,7 +305,7 @@ test("reply and resolve refuse a foreign thread id in the same words", async () 
 	const { writes } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : undefined));
 	const replied = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_elsewhere", body: "a" }] });
 	const resolved = await writes.resolve({ pr: 7, threads: ["PRRT_elsewhere"] });
-	expect(replied.results[0]).toEqual({ threadId: "PRRT_elsewhere", ok: false, why: '#7 has no review thread PRRT_elsewhere. actions.prs.view({ pr: 7, include: ["threads"] }) lists its threadIds and commentIds.' });
+	expect(replied.results[0]).toEqual({ threadId: "PRRT_elsewhere", ok: false, why: '#7 has no review thread PRRT_elsewhere. actions.fixers.view({ pr: 7, include: ["threads"] }) lists its threadIds and commentIds.' });
 	expect(resolved.results[0]).toEqual(replied.results[0] as typeof resolved.results[number]);
 });
 
@@ -412,7 +412,7 @@ test("after Brian answers Yes, each requesting session is told once and its retr
 		brian.answers.set("ask-1", said);
 		await brian.take();
 		await brian.take();
-		expect(brian.told).toEqual([{ to: "s-tawny", body: "Brian said yes to REDDITARUN, alanpog on #4060: call actions.prs.requestReview again.", requestId: "reviewer-ask:ask-1:s-tawny" }]);
+		expect(brian.told).toEqual([{ to: "s-tawny", body: "Brian said yes to REDDITARUN, alanpog on #4060: call actions.fixers.requestReview again.", requestId: "reviewer-ask:ask-1:s-tawny" }]);
 		const answer = await writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, null);
 		expect(answer.source).toBe(`Brian's answer “${said}”`);
 		expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN", "reviewers[]=alanpog"]]);
@@ -484,7 +484,7 @@ test("three refusals from one session for the same logins share one question nam
 	expect(brian.withdrawn).toEqual(brian.raised.slice(0, -1).map((each) => each.id));
 	brian.answers.set(brian.raised.at(-1)!.id, "Yes");
 	await brian.take();
-	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107, #4101 and #4106: call actions.prs.requestReview again."]);
+	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107, #4101 and #4106: call actions.fixers.requestReview again."]);
 	for (const pr of BATCH) expect((await writes.requestReview({ pr, reviewers: TARUN_AND_ALAN }, AGENT, null)).source).toBe("Brian's answer “Yes”");
 	expect(reviewerPosts(calls)).toHaveLength(3);
 });
@@ -517,7 +517,7 @@ test("“Yes, and Alan too” to a question for REDDITARUN counts for REDDITARUN
 	brian.answers.set("ask-1", said);
 	await brian.take();
 	expect(brian.asks.sourcesOf("acme/widgets", 4107)).toEqual([{ kind: "answer", answer: said, logins: ["REDDITARUN", "alanpog"] }]);
-	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107: call actions.prs.requestReview again."]);
+	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107: call actions.fixers.requestReview again."]);
 	expect((await writes.requestReview({ pr: 4107, reviewers: TARUN_AND_ALAN }, AGENT, null)).source).toBe(`Brian's answer “${said}”`);
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN", "reviewers[]=alanpog"]]);
 });
@@ -529,7 +529,7 @@ test("a name matching two people records nothing for it, and the requester is to
 	brian.answers.set("ask-1", "Yes, and Alan too");
 	await brian.take();
 	expect(brian.asks.sourcesOf("acme/widgets", 4107)).toEqual([{ kind: "answer", answer: "Yes, and Alan too", logins: ["REDDITARUN"] }]);
-	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN on #4107: call actions.prs.requestReview again. Brian said 'Alan': alanpog or alan-x?"]);
+	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN on #4107: call actions.fixers.requestReview again. Brian said 'Alan': alanpog or alan-x?"]);
 	expect(await refusal(writes.requestReview({ pr: 4107, reviewers: TARUN_AND_ALAN }, AGENT, null))).toBe(askBrianForReviewers(TARUN_AND_ALAN, 4107));
 });
 
@@ -650,7 +650,7 @@ test("a Yes naming one PR of a batched question lets only that PR's retry throug
 	for (const pr of BATCH) await refusal(writes.requestReview({ pr, reviewers: TARUN_AND_ALAN }, AGENT, null));
 	brian.answers.set(brian.raised.at(-1)!.id, "Yes for #4107");
 	await brian.take();
-	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107: call actions.prs.requestReview again."]);
+	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107: call actions.fixers.requestReview again."]);
 	expect((await writes.requestReview({ pr: 4107, reviewers: TARUN_AND_ALAN }, AGENT, null)).source).toBe("Brian's answer “Yes for #4107”");
 	expect(brian.asks.sourcesOf("acme/widgets", 4101)).toEqual([]);
 });

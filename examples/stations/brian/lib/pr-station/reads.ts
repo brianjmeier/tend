@@ -250,7 +250,7 @@ const listedOf = <T,>(connection: unknown, items: T[], section: ListSection, pr:
 	return {
 		items, shown: items.length, total,
 		next: more ? { repo, pr, include: [section], after: cursor } : null,
-		...(more ? { more: `${total - items.length} more not shown: call actions.prs.view with next as the input` } : {}),
+		...(more ? { more: `${total - items.length} more not shown: call actions.fixers.view with next as the input` } : {}),
 	};
 };
 
@@ -319,7 +319,7 @@ export const prReads = ({ runner, repository, managed, headChecks }: { runner: M
 		return {
 			repo: repo.full, items: shown, shown: shown.length, total: rows.length,
 			next: more ? { repo: repo.full, commit, state, limit: rows.length } : null,
-			...(more ? { more: `${rows.length - shown.length} more not shown: call actions.prs.find with next as the input` } : {}),
+			...(more ? { more: `${rows.length - shown.length} more not shown: call actions.fixers.find with next as the input` } : {}),
 		};
 	};
 
@@ -341,7 +341,7 @@ export const prReads = ({ runner, repository, managed, headChecks }: { runner: M
 		return {
 			repo: repo.full, items, shown: items.length, total,
 			next: more ? { ...input, repo: repo.full, after: cursor } : null,
-			...(more ? { more: `${total - items.length} more not shown here: call actions.prs.find with next as the input` } : {}),
+			...(more ? { more: `${total - items.length} more not shown here: call actions.fixers.find with next as the input` } : {}),
 		};
 	};
 
@@ -365,7 +365,7 @@ export const prReads = ({ runner, repository, managed, headChecks }: { runner: M
 			if (section === "body") {
 				const body = pagedText(text(field(pr, "body")) ?? "", input.page);
 				const more = body.page < body.pages;
-				answer.body = { ...body, next: more ? { repo: repo.full, pr: input.pr, include: ["body"], page: body.page + 1 } : null, ...(more ? { more: "The body goes on: call actions.prs.view with next as the input" } : {}) };
+				answer.body = { ...body, next: more ? { repo: repo.full, pr: input.pr, include: ["body"], page: body.page + 1 } : null, ...(more ? { more: "The body goes on: call actions.fixers.view with next as the input" } : {}) };
 				continue;
 			}
 			const connection = SECTION_FIELD[section](pr);
@@ -421,7 +421,7 @@ export const prReads = ({ runner, repository, managed, headChecks }: { runner: M
 			files: pages[page - 1]!.map(({ part, ...chunk }) => (part === null ? chunk : { ...chunk, part })),
 			remaining,
 			next: more ? { repo: repo.full, pr: input.pr, ...(input.files === undefined ? {} : { files: input.files }), page: page + 1 } : null,
-			...(more ? { more: `${remaining.length} files are on later pages: call actions.prs.diff with next as the input` } : {}),
+			...(more ? { more: `${remaining.length} files are on later pages: call actions.fixers.diff with next as the input` } : {}),
 		};
 	};
 
@@ -491,7 +491,7 @@ export const prReads = ({ runner, repository, managed, headChecks }: { runner: M
 			log: lines.slice(start, end).join("\n"), fromLine: start + 1, toLine: end, ofLines: lines.length,
 			page, pages,
 			next: more ? { repo: repo.full, pr: input.pr, check: check.name, ...(input.lines === undefined ? {} : { lines: input.lines }), page: page + 1 } : null,
-			...(more ? { more: `Earlier lines 1–${start} are on later pages: call actions.prs.checkLogs with next as the input` } : {}),
+			...(more ? { more: `Earlier lines 1–${start} are on later pages: call actions.fixers.checkLogs with next as the input` } : {}),
 			...(raw.cut === true ? { cut: `The log was too large to fetch whole, so only its end was read: line 1 here is not the log's first line, and the earlier part is missing.${check.url === null ? "" : ` The full log is at ${check.url}.`}` } : {}),
 		};
 	};

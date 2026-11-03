@@ -6,7 +6,7 @@ import { createRevising, decodeProgresses, LEAD_PASSES_AT_MOST, MOVE_PASSES_AT_M
 const input = { pr: 212, head: "a".repeat(40), branch: "brian/the-1", movingSession: null, brief: "the findings" }
 
 const world = () => {
-  const requests = requestTestKit({ stations: ["prs", "workers"] })
+  const requests = requestTestKit({ stations: ["fixers", "workers"] })
   let saved: Progresses = {}
   const persist: Persist = { read: async () => decodeProgresses(JSON.parse(JSON.stringify(saved))), write: async (all) => { saved = JSON.parse(JSON.stringify(all)) } }
   const mail: { to: string; body: string; id: string }[] = []
@@ -22,8 +22,8 @@ const world = () => {
     isComing: async () => coming,
   }
   const pass = () => ({ tend: { requests: requests.handle("workers") }, ctx: { id: "workers", ...requests.props("workers") } })
-  const open = (id: string, movingSession: string | null = null) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { ...input, movingSession } })
-  const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
+  const open = (id: string, movingSession: string | null = null) => requests.handle("fixers").open({ to: "workers", kind: "revise", id, input: { ...input, movingSession } })
+  const outcome = (id: string) => requests.props("fixers").asked.find((request) => request.id === id)!.outcome
   return { requests, persist, mail, reach, pass, open, outcome, setOwner: (id: string | null) => { owner = id }, setComing: (is: boolean) => { coming = is }, setStanding: (next: Standing) => { standing = next } }
 }
 
@@ -113,7 +113,7 @@ test("a departure PRs dropped frees the request at once: the Lead is mailed on t
   const revising = createRevising(w.persist)
   await revising.pass(w.pass(), w.reach)
   expect(w.mail).toEqual([])
-  await w.requests.handle("prs").open({ to: "workers", kind: "revise-unmoved", id: "unmoved-r1", input: { request: "r1" } })
+  await w.requests.handle("fixers").open({ to: "workers", kind: "revise-unmoved", id: "unmoved-r1", input: { request: "r1" } })
   await revising.pass(w.pass(), w.reach)
   expect(w.mail.map((mail) => mail.to)).toEqual(["lead"])
 })
@@ -134,7 +134,7 @@ test("an author stuck in its turn for more than the bound gets the Lead mailed o
 
 test("a malformed request is refused with its reason and the others go on", async () => {
   const w = world()
-  await w.requests.handle("prs").open({ to: "workers", kind: "revise", id: "bad", input: { pr: "nope" } })
+  await w.requests.handle("fixers").open({ to: "workers", kind: "revise", id: "bad", input: { pr: "nope" } })
   await w.open("r2")
   w.setOwner("worker")
   w.setStanding({ isRunning: false, isAsking: false, hasDone: true, reply: "fine" })

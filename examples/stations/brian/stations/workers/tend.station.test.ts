@@ -210,8 +210,8 @@ test("a monitor that acts runs its action as its Worker through tend.actions.inv
   expect(f.invoked).toEqual([])
   await requestPass(f, requestTestKit({ stations: ["workers"] }))
   expect(f.invoked).toEqual([{ as: f.isolated.id, operation: "actions.workers.message", input: { workerId: "shr", text: "Upstream is done." } }])
-  await expect(f.invoke("addMonitor", { name: "merge", source: 'return { status: "ok", summary: "Not yet" }', timeoutSeconds: 5, when: "turns-alert", once: true, then: { ...then, action: "actions.prs.merge" } }, caller))
-    .rejects.toThrow("actions.prs.merge would be refused: The Tend session credential has no current grant for that procedure.")
+  await expect(f.invoke("addMonitor", { name: "merge", source: 'return { status: "ok", summary: "Not yet" }', timeoutSeconds: 5, when: "turns-alert", once: true, then: { ...then, action: "actions.fixers.merge" } }, caller))
+    .rejects.toThrow("actions.fixers.merge would be refused: The Tend session credential has no current grant for that procedure.")
 })
 
 test("a monitor refuses an unspecified deadline or notification policy without persisting it", async () => {
@@ -552,7 +552,7 @@ test("a fixer that moved from PRs to Workers gets its database: its Workers reco
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
   const f = await fixture(profile)
-  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
+  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await prs.mutate(() => ({ entries: [f.entry("moved", f.shared.id, { mode: "isolated", cwd: f.checkout, repository: "monorepo", branch: "fix-3889" })], result: undefined }))
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   await asksPantry(f, requests, f.shared.id, f.checkout)
@@ -562,7 +562,7 @@ test("a Worker's database call still resolves a PRs fixer whose record carries a
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
   const f = await fixture(profile)
-  const root = defaultRosterRoot(environment, profile.state.namespace("prs"))
+  const root = defaultRosterRoot(environment, profile.state.namespace("fixers"))
   const prs = createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep: { now: f.stationIo.clock.now, warn: () => {} } })
   await prs.mutate(() => ({ entries: [f.entry("fixer", "sess-prs-fixer", { mode: "isolated", cwd: f.clone, repository: "tend", branch: "fix" })], result: undefined }))
   const file = join(root, "roster.json")
@@ -582,9 +582,9 @@ test("a Workers Worker still gets its database while the PRs roster is over its 
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
   const f = await fixture(profile)
-  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: f.stationIo.clock.now, warn: () => {} } })
+  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog: profile.repositories.catalog, upkeep: { now: f.stationIo.clock.now, warn: () => {} } })
   await prs.mutate(() => ({ entries: [f.entry("fixer", "sess-prs-fixer", { mode: "isolated", cwd: f.clone, repository: "tend", branch: "fix" })], result: undefined }))
-  const file = join(defaultRosterRoot(environment, profile.state.namespace("prs")), "roster.json")
+  const file = join(defaultRosterRoot(environment, profile.state.namespace("fixers")), "roster.json")
   const stored = JSON.parse(readFileSync(file, "utf8")) as { entries: { goal: string }[] }
   stored.entries[0]!.goal = "g".repeat(5 * 1_024 * 1_024)
   writeFileSync(file, JSON.stringify(stored), { mode: 0o600 })
@@ -662,7 +662,7 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
   const f = await fixture(profile)
   const clone = temp("tend-prs-database-")
-  const root = defaultRosterRoot(environment, profile.state.namespace("prs"))
+  const root = defaultRosterRoot(environment, profile.state.namespace("fixers"))
   const prs = createWorkerRoster({ root, catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await prs.mutate(() => ({ entries: [{
     slot: "review", sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: "review", goal: "Review it",
@@ -941,7 +941,7 @@ test("the Lead Worker organizes without a name in Brian's message: it renames a 
   await expect(f.invoke("rename", { workerId: "iso", name: "Nope" }, agentCaller(f.shared.id))).rejects.toThrow("Only the person renames")
 })
 
-const OTHERS = ["prs", "backlog", "retrospective", "upkeep"]
+const OTHERS = ["fixers", "backlog", "retrospective", "upkeep"]
 
 const listed = (station: string, action: string) => ({ station, stationTitle: station, action, operation: `actions.${station}.${action}`, description: "", access: "user", delegable: true, runsOn: "here" })
 
@@ -1016,7 +1016,7 @@ test("switchProgram all discovers the stations offering it, grants the Lead Work
   expect(reached.map((call) => call.operation)).toEqual(OTHERS.map((station) => `actions.${station}.switchProgram`))
   expect(reached.every((call) => call.as === lead.id)).toBe(true)
   expect(answer.stations.map((entry) => entry.station)).toEqual(["workers", ...OTHERS])
-  expect(answer.stations.find((entry) => entry.station === "prs")?.switched).toEqual(["actions.prs.switchProgram:1"])
+  expect(answer.stations.find((entry) => entry.station === "fixers")?.switched).toEqual(["actions.fixers.switchProgram:1"])
   expect(answer.stations.find((entry) => entry.station === "backlog")?.failed).toEqual([{ id: "backlog", message: "Backlog refuses." }])
   expect(answer.stations.find((entry) => entry.station === "upkeep")?.switched).toEqual(["actions.upkeep.switchProgram:1"])
 })
@@ -2317,10 +2317,10 @@ test("a Worker on a project that hands its PR to babysitting wears the PR after 
   const base = work()
   const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
   const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
-  Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "prs"] }).handle("workers") })
+  Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "fixers"] }).handle("workers") })
   await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
   expect(await f.invoke("to-prs", { pr: 212, summary: "Split the loop.", body: "## What\n\nThe loop." }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
-  expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }])
+  expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "fixers", desk: "212" } }])
 })
 
 test("a Worker handing its PR back must say what changed and give the full description: a missing or blank one is refused by name and nothing moves; both ride the handoff to PRs", async () => {
@@ -2328,9 +2328,9 @@ test("a Worker handing its PR back must say what changed and give the full descr
   const base = work()
   const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
   const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
-  const requests = requestTestKit({ stations: ["workers", "prs"] })
+  const requests = requestTestKit({ stations: ["workers", "fixers"] })
   Object.assign(f.tend, { requests: requests.handle("workers") })
-  const handoffs = () => requests.props("prs").requests.filter((request) => request.kind === "babysit")
+  const handoffs = () => requests.props("fixers").requests.filter((request) => request.kind === "babysit")
   await expect(f.invoke("to-prs", { pr: 212, body: "## What" }, agentCaller(f.isolated.id))).rejects.toThrow("`summary` is required")
   await expect(f.invoke("to-prs", { pr: 212, summary: "Split the loop.", body: "  " }, agentCaller(f.isolated.id))).rejects.toThrow("`body` is required")
   expect(handoffs()).toEqual([])
@@ -2345,10 +2345,10 @@ test("a person hands a Worker's PR over without a summary or body: the handoff c
   const base = work()
   const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
   const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
-  const requests = requestTestKit({ stations: ["workers", "prs"] })
+  const requests = requestTestKit({ stations: ["workers", "fixers"] })
   Object.assign(f.tend, { requests: requests.handle("workers") })
   await f.invoke("to-prs", { pr: 212, sessionId: f.isolated.id })
-  expect(requests.props("prs").requests.filter((request) => request.kind === "babysit").map((request) => request.input)).toEqual([expect.objectContaining({ pr: 212, summary: null, body: null })])
+  expect(requests.props("fixers").requests.filter((request) => request.kind === "babysit").map((request) => request.input)).toEqual([expect.objectContaining({ pr: 212, summary: null, body: null })])
 })
 
 test("a Worker that says done gives its database back without being asked", async () => {
@@ -2376,10 +2376,10 @@ const doneFixture = async (runner: ManagedCommandRunner) => {
   environment = { ...environment, PRS_REPOSITORY: "acme/repo" }
   const base = work()
   const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
-  Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "prs"] }).handle("workers") })
+  Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "fixers"] }).handle("workers") })
   return f
 }
-const prRef = (pr: number) => ({ kind: "pr", id: `#${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, target: { station: "prs", desk: String(pr) } })
+const prRef = (pr: number) => ({ kind: "pr", id: `#${pr}`, url: `https://github.com/acme/repo/pull/${pr}`, target: { station: "fixers", desk: String(pr) } })
 const logged = async (run: () => Promise<unknown>): Promise<string[]> => {
   const lines: string[] = []
   const original = console.error
@@ -2429,17 +2429,17 @@ test("a failing gh read, and a failing hand-off, are logged and done still succe
 })
 
 const revisionFrom = async (f: Awaited<ReturnType<typeof fixture>>) => {
-  const requests = requestTestKit({ stations: ["prs", "workers"] })
+  const requests = requestTestKit({ stations: ["fixers", "workers"] })
   Object.assign(f.tend, { requests: requests.handle("workers") })
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
-  const hand = (id: string) => requests.handle("prs").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), branch: "brian/the-1", movingSession: null, brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
-  const outcome = (id: string) => requests.props("prs").asked.find((request) => request.id === id)!.outcome
+  const hand = (id: string) => requests.handle("fixers").open({ to: "workers", kind: "revise", id, input: { pr: 212, head: "a".repeat(40), branch: "brian/the-1", movingSession: null, brief: "Self-review of PR #212 needs changes:\n- the parser needs its guard" } })
+  const outcome = (id: string) => requests.props("fixers").asked.find((request) => request.id === id)!.outcome
   const run = (times = 1) => (async () => { for (let pass = 0; pass < times; pass += 1) await f.station.loop!.run(f.tend, ctx() as never) })()
   return { hand, outcome, run }
 }
 
 const wearPr = (f: Awaited<ReturnType<typeof fixture>>, id: string) =>
-  f.kit.sessions.rename(id, { expectedIdentityRevision: f.kit.get(id).identityRevision, displayName: f.kit.get(id).displayName, refs: [...f.kit.get(id).refs ?? [], { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }] })
+  f.kit.sessions.rename(id, { expectedIdentityRevision: f.kit.get(id).identityRevision, displayName: f.kit.get(id).displayName, refs: [...f.kit.get(id).refs ?? [], { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "fixers", desk: "212" } }] })
 
 const toSession = (f: Awaited<ReturnType<typeof fixture>>, id: string) => [...new Map(f.mail.filter((mail) => mail.id === id).map((mail) => [mail.requestId, String(mail.body)])).values()]
 

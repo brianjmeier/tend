@@ -23,7 +23,7 @@ describe("a gate keeps its PR a draft with auto-merge off", () => {
 	});
 
 	test("the refusal names the gate, what it waits for, and how Brian lifts it", () => {
-		expect(gateRefusal(4058, ATTACK)).toBe("#4058 is gated by attack (until handoffs/the-6234/attack-*.md is filed): it stays a draft with auto-merge off, and it does not merge, until then. Brian can lift the gate with actions.prs.liftGate({ pr: 4058, name: \"attack\" }).");
+		expect(gateRefusal(4058, ATTACK)).toBe("#4058 is gated by attack (until handoffs/the-6234/attack-*.md is filed): it stays a draft with auto-merge off, and it does not merge, until then. Brian can lift the gate with actions.fixers.liftGate({ pr: 4058, name: \"attack\" }).");
 	});
 });
 
@@ -35,12 +35,12 @@ describe("setting and lifting gates", () => {
 	});
 
 	test("a met gate lifts and is fed as no new work; a gate replaced since it was met stays", () => {
-		const { book: after, fed } = liftedOf(book([ATTACK]), new Set([gateKey(4058, ATTACK)]), AT, "prs");
+		const { book: after, fed } = liftedOf(book([ATTACK]), new Set([gateKey(4058, ATTACK)]), AT, "fixers");
 		expect(after.leases[0]!.gates).toEqual([]);
-		expect(fed).toEqual([{ pr: 4058, at: AT, by: "prs", what: "gate attack lifted", fromHead: HEAD, toHead: HEAD, newWork: false }]);
-		expect(liftedOf(book([ATTACK]), new Set(), AT, "prs").fed).toEqual([]);
+		expect(fed).toEqual([{ pr: 4058, at: AT, by: "fixers", what: "gate attack lifted", fromHead: HEAD, toHead: HEAD, newWork: false }]);
+		expect(liftedOf(book([ATTACK]), new Set(), AT, "fixers").fed).toEqual([]);
 		const replaced: Gate = { ...ATTACK, until: { kind: "check", name: "e2e" }, at: "2026-10-23T11:10:00.000Z" };
-		expect(liftedOf(book([replaced]), new Set([gateKey(4058, ATTACK)]), AT, "prs").book.leases[0]!.gates).toEqual([replaced]);
+		expect(liftedOf(book([replaced]), new Set([gateKey(4058, ATTACK)]), AT, "fixers").book.leases[0]!.gates).toEqual([replaced]);
 	});
 
 	test("a file gate names a plain path under the Workers state directory", () => {

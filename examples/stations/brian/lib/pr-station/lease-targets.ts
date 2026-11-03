@@ -1,6 +1,6 @@
 import type { SessionPeerRef } from "tend";
 
-import { LEAD_REF } from "./lead-ref";
+import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import { PR_REF_KIND, TICKET_REF_KIND } from "../projects";
 
 export type LeaseCandidate = { id: string; name: string; title: string | null; refs: readonly SessionPeerRef[]; supervisor: string | null };
@@ -21,7 +21,7 @@ export const leaseTargetsOf = (candidates: readonly LeaseCandidate[], pr: Leased
 		...pr.asks.flatMap((ask) => target(byId.get(ask.id), `asks: ${ask.why}`)),
 		...workers.flatMap((worker) => target(worker, `works on #${pr.number}`)),
 		...workers.flatMap((worker) => (worker.supervisor === null ? [] : target(byId.get(worker.supervisor), "supervises it"))),
-		...lead.flatMap((each) => target(each, "PRs lead")),
+		...lead.flatMap((each) => target(each, LEAD_NAME)),
 	];
 	return ordered.filter((each, index) => each.id !== pr.holder && ordered.findIndex((other) => other.id === each.id) === index);
 };

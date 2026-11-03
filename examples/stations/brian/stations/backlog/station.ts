@@ -54,7 +54,7 @@ import type { Facets, Ticket, TicketSource, TicketStanding } from "./sources/con
 import type { Owing } from "./owed-specs"
 import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, glanceOnDesk, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer, type TicketsRead } from "./project-desk-model"
 import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tickets"
-import { prsPath, prsUnder, readPrs } from "./lib/published-prs"
+import { prsUnder, readBothPrs } from "./lib/published-prs"
 import { decodeLeaseBook, type FeedEntry, type Lease } from "./lib/pr-leases"
 import { feedPath, leaseBookPath } from "./lib/lease-paths"
 import { isLivePeer, leadLivesFile, leadsHeld, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife, type LeadSeen } from "./project-lead"
@@ -267,7 +267,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const projects = () => facets?.projects ?? []
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
-  const prsFile = prsPath(environment, "prs")
   const specsFile = join(dirname(settings.statePath), SPECS_FILE)
   const itemsHeld = (standing: Store, ctx: StationProps) =>
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)).map(standing.factsOf), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
@@ -391,7 +390,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     projectWithId,
     tickets: (project, which, how) => deskTicketsHeld.read(standing.io.tickets, project.id, which, how),
     peers: async (ref) => (await peersOn(tend, ref)).map(deskPeerOf),
-    prs: async (project) => prsUnder(await readPrs(prsFile), project.id),
+    prs: async (project) => prsUnder(await readBothPrs(environment), project.id),
     thread: (ref, before) => tend.sessions.mailAmong({ ref, before, limit: THREAD_PAGE }).then(({ messages, older }) => ({ messages, older }), (error: unknown) => {
       if (isRefOutOfReach(error)) return { messages: [], older: null }
       throw error
@@ -508,7 +507,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       const project = await projectWithId(id)
       if (lead === undefined || peers === null || project === null || !sessions.some((session) => session.id === lead)) continue
       const tickets = await deskTicketsHeld.read(standing.io.tickets, id, "open", "cached").then((read): TicketsRead => ({ kind: "read", tickets: [...read] }), (error: unknown): TicketsRead => ({ kind: "unread", why: messageOf(error) }))
-      const status = projectStatusOf({ project, tickets, peers: peers.map(deskPeerOf), prs: prsUnder(await readPrs(prsFile), id), questionsOn, leases: leases.filter((lease) => lease.project === id), feed: await feedOf(id) })
+      const status = projectStatusOf({ project, tickets, peers: peers.map(deskPeerOf), prs: prsUnder(await readBothPrs(environment), id), questionsOn, leases: leases.filter((lease) => lease.project === id), feed: await feedOf(id) })
       await statusPages.keep(tend, lead, project, statusPageOf(status))
     }
   }

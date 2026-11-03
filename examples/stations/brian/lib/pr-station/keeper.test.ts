@@ -152,11 +152,11 @@ describe("a workflow sub-Worker that will push", () => {
 	test("gets an unheld lease at once; asking for one the station holds wakes the lock keeper with its why", async () => {
 		const tend = await standing({ prs: [draft(3998, "brian/the-6099"), { number: 3997, author: ME, ci: "green", branch: "brian/the-6098" }] }, []);
 		await tend.tick();
-		expect(await holderOf(tend, 3997)).toEqual({ kind: "station", id: "prs" });
+		expect(await holderOf(tend, 3997)).toEqual({ kind: "station", id: "fixers" });
 		expect(await tend.press.askLease(3998, VOLE, "Pack 3 consolidates #3998 into #3997.")).toEqual({ pr: 3998, state: "granted" });
 		expect(await holderOf(tend, 3998)).toEqual(expect.objectContaining({ id: VOLE }));
 		expect(await tend.press.askLease(3997, VOLE, "Pack 3 consolidates #3998 into #3997.")).toEqual({ pr: 3997, state: "asked", holder: "the Pull Requests station" });
-		expect(await holderOf(tend, 3997)).toEqual({ kind: "station", id: "prs" });
+		expect(await holderOf(tend, 3997)).toEqual({ kind: "station", id: "fixers" });
 		expect(tend.leases.keeperWakes()).toEqual([{ project: "unfiled", body: expect.stringContaining("Pack 3 consolidates #3998 into #3997.") }]);
 	});
 });

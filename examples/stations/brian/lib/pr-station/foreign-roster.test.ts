@@ -50,9 +50,9 @@ test("a PRs pass completes on a Workers roster where one entry carries a field P
   }] })
   await writeFile(join(workersRoot, "roster.json"), roster, { mode: 0o600 })
 
-  const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
-  const tend = { sessions: { ...kit.sessions, transcript: async () => ({ items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
-  const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller: agentCaller(worker.id), agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal } as unknown as StationProps
+  const requests = requestTestKit({ stations: ["fixers", "workers"], now: () => NOW })
+  const tend = { sessions: { ...kit.sessions, transcript: async () => ({ items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {} }, requests: requests.handle("fixers"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const ctx = { id: "fixers", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("fixers"), fallback: null, caller: agentCaller(worker.id), agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal } as unknown as StationProps
   const station = createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
 
   await station.loop!.run(tend, ctx)

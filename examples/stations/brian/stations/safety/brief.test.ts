@@ -9,11 +9,11 @@ const tool = (name: string, input: unknown): ConversationTranscriptRow => ({ ite
 
 const CALL: GatedCall = {
 	sessionId: "lead-1",
-	caller: { stationId: "prs", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] },
+	caller: { stationId: "fixers", displayName: "Fixers lead", refs: [{ kind: "fixers-lead", id: "lead" }] },
 	door: "tend",
 	kind: "tend",
-	tool: "actions.prs.review",
-	subject: 'actions.prs.review {"pr":3846}',
+	tool: "actions.fixers.review",
+	subject: 'actions.fixers.review {"pr":3846}',
 	input: { pr: 3846, instruction: "against the ADR" },
 	cwd: "/clones/lead",
 	policy: "Only on a PR Brian asked about.",
@@ -43,9 +43,9 @@ describe("the reviewer's brief", () => {
 		const prompt = checkPrompt("safety", "chk-1", CALL, "[user] review 3846 please", null, []);
 		expect(prompt).toBe([
 			"Check chk-1",
-			"Session: PRs lead (station prs, refs prs-lead:lead)",
+			"Session: Fixers lead (station fixers, refs fixers-lead:lead)",
 			"Door: tend · kind tend · working directory /clones/lead",
-			'Call: actions.prs.review {"pr":3846}',
+			'Call: actions.fixers.review {"pr":3846}',
 			'Input: {"pr":3846,"instruction":"against the ADR"}',
 			"Station policy: Only on a PR Brian asked about.",
 			"",

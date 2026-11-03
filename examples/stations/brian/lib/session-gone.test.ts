@@ -5,7 +5,7 @@ import { drawUnlessGone, runningOrUnread, type SessionAwait } from "./session-go
 const stillHere: SessionAwait = async () => ({ kind: "timeout" }) as Awaited<ReturnType<SessionAwait>>
 
 test("a draw refused because the station was reloaded is skipped, not a refusal: the new activation draws the card", async () => {
-  const retired = () => Promise.reject(new Error('The station "prs" was reloaded; this handle belongs to a retired activation.'))
+  const retired = () => Promise.reject(new Error('The station "fixers" was reloaded; this handle belongs to a retired activation.'))
   expect(await drawUnlessGone(stillHere, "sess-a", retired)).toEqual({ kind: "skipped" })
 })
 

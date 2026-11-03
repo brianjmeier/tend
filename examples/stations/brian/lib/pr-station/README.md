@@ -290,7 +290,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       in the queue. It also owes auto merge Tend dropped: GitHub turns auto
       merge off when a PR is converted to draft or its base changes, so
       before the station drafts a PR (any `setDraft` to draft) or
-      `actions.prs.edit` drafts or retargets one while auto merge is on, the
+      `actions.fixers.edit` drafts or retargets one while auto merge is on, the
       PR's merge method is kept in `prs.json.dropped-auto-merge.json`. Once
       the PR is ready, on main and green, the lane turns auto merge back on
       with that method and lets the record go; a PR that never had auto merge
@@ -312,7 +312,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       never commits, pushes, comments or files tickets. Each approval is
       credited once in the work ledger, so a head move does not ask again; a
       later approval by someone else is its own assignment. Asking again
-      (`actions.prs.followups`, Retry on the row) reads every standing
+      (`actions.fixers.followups`, Retry on the row) reads every standing
       approval. A reader that gives up holds only its own lane: the PR's fix,
       verdict and self-review go on at that head.
     - The station sends Backlog one `file-and-spec` request per follow-up
@@ -359,8 +359,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     retry within a round wakes the same one); the route is the `selfReview`
     setting, the brief `selfReviewBrief` with the last round's findings. The reviewer commits its
     work and checks that its clone is clean, then delegates the
-    simplification to a background sub-Worker with `actions.prs.delegate`:
-    Pi on the Claude Opus model `actions.prs.models` lists, on the PRs
+    simplification to a background sub-Worker with `actions.fixers.delegate`:
+    Pi on the Claude Opus model `actions.fixers.models` lists, on the PRs
     ladder's key, in its own clone, which fetches the reviewer's local head.
     The sub-Worker runs the `simplify` skill over the PR's changed files (the remote PR files and the
     reviewer's local commits), then the `leanness-review`
@@ -447,7 +447,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   claim rules: a new head, or a claim of ours that a review or a close
   ended, posts a fresh claim (a claim's age is its comment's); a run whose
   claim stands at this head edits the comment kept for it. A self-review
-  keeps none. Workers report with `actions.prs.progress`; the station edits
+  keeps none. Workers report with `actions.fixers.progress`; the station edits
   at most once every 30 seconds per comment, the latest state winning (a
   pending edit goes out on the next pass), and flushes at once when the run
   ends — except a review's, which is not flushed: once its review posts on
@@ -577,7 +577,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   fixer when one is owed, or with an instruction for CI past its budget, and
   Fixing is on; ask the session holding its lease, once per holder and lease
   (remembered across its pushes, with a stable request id), when it lets go and how
-  (`actions.prs.releaseLease({ pr })`) — never the lead or Brian; the named
+  (`actions.fixers.releaseLease({ pr })`) — never the lead or Brian; the named
   rungs for a freed checkout (R-236) and a done stack rebase (R-231) pass
   over, since the station now settles those itself each tick; then, for a
   reason that may ask, a question on the PRs lead's board (waits false), once
@@ -949,7 +949,7 @@ The tick refuses any request of a kind it does not read.
 
 Four reads, `find`, `view`, `diff` and `checkLogs`, are offered to every Tend
 session (`access: "all"`), so an agent reads a pull request through
-`actions.prs.*` instead of pr-tools or raw `gh`. They live in `reads.ts` and
+`actions.fixers.*` instead of pr-tools or raw `gh`. They live in `reads.ts` and
 go through the station's own GitHub runner: the rate-limit budget, the retry
 of timeouts and 5xx answers, and the one-at-a-time command service. None needs
 a checkout or a working directory: `repo` is an optional `owner/name` among the
@@ -1024,7 +1024,7 @@ Every write goes through Safety as the caller's own tool call.
   when capitalized), less any after "not"; PRs he names narrow it to them,
   less any after "not". A No, or a refusal anywhere ("don't", "never", "not
   now", "later"), chooses none. The station messages each requesting session once ("Brian
-  said yes to X on #N: call actions.prs.requestReview again", or what he said
+  said yes to X on #N: call actions.fixers.requestReview again", or what he said
   instead, with any name that matched no one or several), and the retry goes
   through. Every answer, and every request the
   station makes itself, records whose choice it was ("Brian, in words to

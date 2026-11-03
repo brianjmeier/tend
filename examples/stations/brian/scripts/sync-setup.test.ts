@@ -7,7 +7,7 @@ import { syncSetup, type SyncExec, type SyncFs } from "./sync-setup";
 
 const TEND = "/tend";
 const SOURCE = `${TEND}/examples/stations/brian`;
-const STATION_TESTS = ["examples/stations/brian/stations/upkeep/landing.test.ts", "examples/stations/brian/stations/prs/squash.test.ts"];
+const STATION_TESTS = ["examples/stations/brian/stations/upkeep/landing.test.ts", "examples/stations/brian/stations/fixers/squash.test.ts"];
 const TREE = "/setup/tend";
 const STATIONS = `${TREE}/contexts`;
 const text = new TextEncoder();
@@ -229,7 +229,7 @@ test("the stations' tests run as the gate's examples shard: 30s per test, parall
 	expect(run!.cwd).toBe(`${TEND}/examples`);
 	expect(run!.command).toEqual(expect.arrayContaining([
 		"test", "--timeout=30000", "--parallel=8", "--isolate", `--timings=${TEND}/.cache/test-timings/examples.json`, "--update-timings",
-		"./stations/brian/stations/upkeep/landing.test.ts", "./stations/brian/stations/prs/squash.test.ts",
+		"./stations/brian/stations/upkeep/landing.test.ts", "./stations/brian/stations/fixers/squash.test.ts",
 	]));
 	expect(written.lines).toContain("The stations' tests passed in 0.0s.");
 });
@@ -240,7 +240,7 @@ test("a station test that fails and then passes its one rerun lets the sync thro
 	const { tests, commands } = stationTests(landingFails, passed);
 	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
 	expect(written.exitCode).toBe(0);
-	expect(commands.map(({ command }) => command.at(-1))).toEqual(["./stations/brian/stations/prs/squash.test.ts", "./stations/brian/stations/upkeep/landing.test.ts"]);
+	expect(commands.map(({ command }) => command.at(-1))).toEqual(["./stations/brian/stations/fixers/squash.test.ts", "./stations/brian/stations/upkeep/landing.test.ts"]);
 	expect(written.lines).toContain("[examples] flaky, failed and then passed on its one rerun: stations/brian/stations/upkeep/landing.test.ts > a Worker lands");
 	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v2\n");
 });

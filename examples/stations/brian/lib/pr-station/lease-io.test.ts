@@ -17,7 +17,7 @@ const PLANNER: RosterEntry = { slot: "humble-heron", role: "frontline", origin: 
 const judged = (life: WorkerLife) => {
 	let nowMs = 0;
 	const leases = leaseIoOf({
-		station: "prs",
+		station: "fixers",
 		environment: { HOME: "/home/dev" },
 		files: { read: async () => null, write: async () => {}, append: async () => {}, list: async () => [] },
 		workers: async () => [PLANNER],
@@ -62,7 +62,7 @@ describe("whose state decides a holder's lease", () => {
 	const leasesOver = (book: string, workers: readonly RosterEntry[], life: (sessionId: string) => WorkerLife) => {
 		const files = new Map<string, string>();
 		const leases = leaseIoOf({
-			station: "prs",
+			station: "fixers",
 			environment: { HOME: "/home/dev" },
 			files: { read: async (path) => files.get(path) ?? (path.endsWith("book.json") ? book : null), write: async (path, text) => { files.set(path, text); }, append: async () => {}, list: async () => [] },
 			workers: async () => workers,
@@ -181,7 +181,7 @@ describe("how far a holder's checkout is from the PR's head on GitHub", () => {
 
 describe("a lease file that is not JSON", () => {
 	const reading = (text: string) => leaseIoOf({
-		station: "prs",
+		station: "fixers",
 		environment: { HOME: "/home/dev" },
 		files: { read: async () => text, write: async () => {}, append: async () => {}, list: async () => [] },
 		workers: async () => [],
@@ -204,14 +204,14 @@ describe("a lease file that is not JSON", () => {
 describe("a lease feed or push log damaged by a cut-off write", () => {
 	const roots: string[] = [];
 	afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
-	const entry = (pr: number, what: string): FeedEntry => ({ pr, at: "2026-11-02T03:00:00.000Z", by: "prs", what, fromHead: "a".repeat(40), toHead: "b".repeat(40), newWork: false });
+	const entry = (pr: number, what: string): FeedEntry => ({ pr, at: "2026-11-02T03:00:00.000Z", by: "fixers", what, fromHead: "a".repeat(40), toHead: "b".repeat(40), newWork: false });
 	const onDisk = () => {
 		const root = mkdtempSync(join(tmpdir(), "lease-feed-"));
 		roots.push(root);
 		const environment = { XDG_STATE_HOME: root };
 		const warnings: string[] = [];
 		const leases = leaseIoOf({
-			station: "prs",
+			station: "fixers",
 			environment,
 			files: realLeaseFiles(writePrsFile),
 			workers: async () => [],
@@ -280,7 +280,7 @@ describe("the sessions a lease may be given to", () => {
 	const worker = (sessionId: string, slot: string, over: Partial<RosterEntry> = {}): RosterEntry => ({ slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: "work", sessionId, ...over });
 	const candidatesOver = async (workers: readonly RosterEntry[], own: readonly { id: string; callsign: string; displayName?: string; refs?: { kind: string; id: string }[]; parentId?: string }[]) => {
 		const leases = leaseIoOf({
-			station: "prs",
+			station: "fixers",
 			environment: { HOME: "/home/dev" },
 			files: { read: async () => null, write: async () => {}, append: async () => {}, list: async () => [] },
 			workers: async () => workers,

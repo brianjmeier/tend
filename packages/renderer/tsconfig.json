@@ -43,10 +43,6 @@
     "types": [
       "bun",
       "vite/client"
-    ],
-    "rootDirs": [
-      "../../examples/stations/brian/stations/workers/prs",
-      "../../examples/stations/brian/stations/prs"
     ]
   },
   "include": [

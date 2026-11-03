@@ -43,7 +43,7 @@ export const askOf = (book: LeaseBook, keepers: KeeperBook, pr: number, asker: S
 export const withAsk = (book: KeeperBook, ask: LeaseAsk): KeeperBook => ({ ...book, asks: [...book.asks, ask] });
 
 const WHY_LIMIT = 300;
-export const decideCall = (pr: number): string => `actions.prs.decideLease({ pr: ${pr}, verdict: "grant" | "deny", to, reason })`;
+export const decideCall = (pr: number): string => `actions.fixers.decideLease({ pr: ${pr}, verdict: "grant" | "deny", to, reason })`;
 export const contestWords = (lease: Lease, asks: readonly LeaseAsk[]): string =>
 	[
 		`You keep the PR leases on ${JSON.stringify(lease.project)}. Only one session pushes to a PR's branch: its lease holder. Code grants a free lease by itself; you are woken only when sessions want the same one.`,

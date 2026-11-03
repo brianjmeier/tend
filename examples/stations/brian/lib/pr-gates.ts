@@ -2,7 +2,7 @@ import { leaseOf, type FeedEntry, type Gate, type GateUntil, type LeaseBook } fr
 
 export const untilWords = (until: GateUntil): string => (until.kind === "file" ? `${until.pattern} is filed` : `its ${until.name} check passes`);
 export const gateWords = (gate: Gate): string => `${gate.name} (until ${untilWords(gate.until)})`;
-export const liftGateCall = (pr: number, name: string): string => `actions.prs.liftGate({ pr: ${pr}, name: ${JSON.stringify(name)} })`;
+export const liftGateCall = (pr: number, name: string): string => `actions.fixers.liftGate({ pr: ${pr}, name: ${JSON.stringify(name)} })`;
 export const gateRefusal = (pr: number, gate: Gate): string =>
 	`#${pr} is gated by ${gateWords(gate)}: it stays a draft with auto-merge off, and it does not merge, until then. Brian can lift the gate with ${liftGateCall(pr, gate.name)}.`;
 

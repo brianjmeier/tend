@@ -17,6 +17,7 @@ import { deterministicSlot } from "./managed-workspaces";
 import { createWorkerLifecycle, type LifecycleSession } from "./worker-lifecycle";
 import { createCleanupQueue, createWorkerRoster, type RosterEntry } from "./worker-roster";
 import { createWorkflowProfile } from "./workflow-profile";
+const SAME_NAMED_STATIONS = { backlog: "backlog", fixers: "fixers", reviewers: "reviewers", retrospective: "retrospective", upkeep: "upkeep" }
 
 const catalog = repositoriesOf(["example-org/tend"]);
 
@@ -666,7 +667,7 @@ describe("the naming controller", () => {
 			] }),
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 		const tend = { sessions, manage: (start: () => { result: Promise<unknown> }) => start().result } as unknown as WorkerTend
-		const delegation = createWorkerDelegation({ fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [], createSlot: fixture.io.newId,
+		const delegation = createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [], createSlot: fixture.io.newId,
 			roster: roster as never,
 			cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,

@@ -20,7 +20,7 @@ export const watchPrsInput = {
 		description: 'What firing does: { kind: "mail" } (the default) mails you; { kind: "act", action, input } runs that action as you for each PR met, with pr added to input; it names its PRs, never ["open"], and is checked for each when armed. One action per watch: arm a second watch for a second action.',
 		properties: {
 			kind: { type: "string", enum: ["mail", "act"] },
-			action: { type: "string", optional: true, description: 'For kind "act": an operation you may call, e.g. actions.prs.comment or actions.prs.auto-merge.' },
+			action: { type: "string", optional: true, description: 'For kind "act": an operation you may call, e.g. actions.fixers.comment or actions.fixers.auto-merge.' },
 			input: { type: "string", optional: true, description: 'For kind "act": the action\'s input as JSON object text, without pr.' },
 		},
 	},

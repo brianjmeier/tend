@@ -276,7 +276,7 @@ describe("a PR's lease decides who pushes to its branch", () => {
 		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN) });
 		const refused = await judge(callOf({ sessionId: "sess-mink", subject: "git push --force-with-lease origin brian/the-6234" }));
 		expect(refused).toEqual({ allow: false, reason: expect.stringContaining("windy-puffin holds #4058's lease") });
-		expect(refused.reason).toContain("actions.prs.askLease({ pr: 4058, why })");
+		expect(refused.reason).toContain("actions.fixers.askLease({ pr: 4058, why })");
 	});
 
 	test("a push that names no branch is refused while another holds a lease, wherever the checkout is", async () => {
@@ -308,8 +308,8 @@ describe("a PR's lease decides who pushes to its branch", () => {
 	});
 
 	test("a station's lease lets that station's sessions push; other branches and unheld leases push freely", async () => {
-		const { judge } = world({ [RULES]: GIT, [LEASES]: lease({ kind: "station", id: "prs" }) });
-		expect(await judge(callOf({ sessionId: "fixer-1", caller: { stationId: "prs", displayName: "fixer", refs: [] }, subject: "git push origin brian/the-6234" }))).toMatchObject({ allow: true });
+		const { judge } = world({ [RULES]: GIT, [LEASES]: lease({ kind: "station", id: "fixers" }) });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: { stationId: "fixers", displayName: "fixer", refs: [] }, subject: "git push origin brian/the-6234" }))).toMatchObject({ allow: true });
 		expect(await judge(callOf({ sessionId: "sess-mink", subject: "git push origin brian/the-6234" }))).toMatchObject({ allow: false });
 		expect(await judge(callOf({ sessionId: "sess-mink", subject: "git push origin brian/other" }))).toMatchObject({ allow: true });
 		const unheld = world({ [RULES]: GIT, [LEASES]: lease(null) });
@@ -343,8 +343,14 @@ describe("a PR's lease decides who pushes to its branch", () => {
 
 describe("Brian chooses reviewers, so a PRs session cannot request one by hand", () => {
 	const ALLOWING = JSON.stringify({ bash: { allow: ["gh *", "cd *"] }, tend: { mcp: { allow: ["mcp__*"] } } });
-	const fixer = { stationId: "prs", displayName: "fixer", refs: [] };
+	const fixer = { stationId: "fixers", displayName: "fixer", refs: [] };
 	const BRIAN_CHOOSES = "Brian chooses reviewers: request one through the ladder's question or his reviewer rule.";
+
+	test("a Reviewers worker's gh reviewer request is refused the same way", async () => {
+		const { judge } = world({ [RULES]: ALLOWING });
+		const reviewer = { stationId: "reviewers", displayName: "reviewer", refs: [] };
+		expect(await judge(callOf({ sessionId: "reviewer", kind: "shell", subject: "gh pr edit 12 --add-reviewer tarun", caller: reviewer }))).toMatchObject({ allow: false, reason: expect.stringContaining(BRIAN_CHOOSES) });
+	});
 
 	test("a PRs worker's gh reviewer request is refused in Brian's words, however it is written", async () => {
 		const { judge, spawned } = world({ [RULES]: ALLOWING });
@@ -406,8 +412,8 @@ describe("Workers actions the Lead Worker also holds", () => {
 
 describe("a lead's call", () => {
 	const leadCall = callOf({
-		sessionId: "lead-1", caller: { stationId: "prs", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] },
-		door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846, instruction: "against the ADR" },
+		sessionId: "lead-1", caller: { stationId: "fixers", displayName: "Fixers lead", refs: [{ kind: "fixers-lead", id: "lead" }] },
+		door: "tend", kind: "tend", tool: "actions.fixers.review", subject: 'actions.fixers.review {"pr":3846}', input: { pr: 3846, instruction: "against the ADR" },
 		policy: "When the PRs lead calls this, it acts with Brian's own hand.",
 	});
 
@@ -426,8 +432,8 @@ describe("a lead's call", () => {
 		expect(spawned).toHaveLength(1);
 		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: false, reason: "He did not name it." } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
 		expect(await pending).toEqual({ allow: false, reason: "He did not name it." });
-		const denying = world({ [RULES]: JSON.stringify({ tend: { tend: { deny: ["actions.prs.review*"] } } }) });
-		expect(await denying.judge(leadCall, [said("user", "review 3846")])).toEqual({ allow: false, reason: "Matched actions.prs.review*" });
+		const denying = world({ [RULES]: JSON.stringify({ tend: { tend: { deny: ["actions.fixers.review*"] } } }) });
+		expect(await denying.judge(leadCall, [said("user", "review 3846")])).toEqual({ allow: false, reason: "Matched actions.fixers.review*" });
 	});
 
 	test("on a PR he never named goes to the reviewer with the whole conversation and the station's policy", async () => {
@@ -521,7 +527,7 @@ describe("a lead's call", () => {
 });
 
 describe("a judge stops when told", () => {
-	const leadCall = callOf({ sessionId: "lead-1", door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
+	const leadCall = callOf({ sessionId: "lead-1", door: "tend", kind: "tend", tool: "actions.fixers.review", subject: 'actions.fixers.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
 	const STOPPED = { unjudged: true, reason: "Safety was stopped before it judged this call." } as const;
 	const within100ms = <A>(work: Promise<A>): Promise<A | "hung"> => Promise.race([work, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 100))]);
 
@@ -567,7 +573,7 @@ describe("a judge stops when told", () => {
 });
 
 describe("a reviewer for each gated session", () => {
-	const firstCall = callOf({ sessionId: "worker-1", door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
+	const firstCall = callOf({ sessionId: "worker-1", door: "tend", kind: "tend", tool: "actions.fixers.review", subject: 'actions.fixers.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
 
 	test("a session the gate judges has its reviewer before its first call, which goes to it with no new spawn", async () => {
 		const { station, tend, ctx, spawned, prompts, judge, answer } = world({ [RULES]: PI_FILE, [POLICY]: "Deny harm, not style." });

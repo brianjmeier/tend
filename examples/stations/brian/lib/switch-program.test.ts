@@ -27,7 +27,7 @@ const entry = (slot: string, sessionId: string) => ({ slot, sessionId, role: "fr
 
 test("a PRs Worker is switched by its station's action, and a lead session standing there never is", async () => {
 	const kit = conversationTestKit();
-	const { delegation, roster } = createProfileWorkers(profile(), { namespace: "prs", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false });
+	const { delegation, roster } = createProfileWorkers(profile(), { namespace: "fixers", environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false });
 	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false } });
 	const lead = await kit.sessions.spawn({ displayName: "Lead", refs: [{ kind: "leads", id: "lead" }], conversation: { keepAlive: false } });
 	await roster.mutate(() => ({ entries: [entry("slot-1", worker.id), entry("slot-2", lead.id)], result: undefined }));
@@ -54,25 +54,25 @@ test("only the stations that offer switchProgram are reached, never the caller's
 	const answers = await switchOnOtherStations(reaching({
 		listing: async () => [
 			{ station: "workers", action: "switchProgram", operation: "actions.workers.switchProgram", runsOn: "here" as const },
-			{ station: "prs", action: "switchProgram", operation: "actions.prs.switchProgram", runsOn: "here" as const },
+			{ station: "fixers", action: "switchProgram", operation: "actions.fixers.switchProgram", runsOn: "here" as const },
 			{ station: "tunnels", action: "open", operation: "actions.tunnels.open", runsOn: "here" as const },
 		],
 		invoke: async (operation) => { invoked.push(operation); return { switched: ["s-1"], pending: [], skipped: [], failed: [] }; },
 	}), "workers", ASK);
-	expect(invoked).toEqual(["actions.prs.switchProgram"]);
-	expect(answers).toEqual([{ station: "prs", switched: ["s-1"], pending: [], skipped: [], failed: [] }]);
+	expect(invoked).toEqual(["actions.fixers.switchProgram"]);
+	expect(answers).toEqual([{ station: "fixers", switched: ["s-1"], pending: [], skipped: [], failed: [] }]);
 });
 
 test("a station that refuses lands in failed while the rest go on", async () => {
 	const answers = await switchOnOtherStations(reaching({
-		listing: async () => ["prs", "backlog", "upkeep"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram`, runsOn: "here" as const })),
+		listing: async () => ["fixers", "backlog", "upkeep"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram`, runsOn: "here" as const })),
 		invoke: async (operation) => {
 			if (operation === "actions.backlog.switchProgram") throw new Error("Backlog refuses.");
 			return { switched: [operation], pending: [], skipped: [], failed: [] };
 		},
 	}), "workers", ASK);
 	expect(answers.map((answer) => [answer.station, answer.switched, answer.failed])).toEqual([
-		["prs", ["actions.prs.switchProgram"], []],
+		["fixers", ["actions.fixers.switchProgram"], []],
 		["backlog", [], [{ id: "backlog", message: "Backlog refuses." }]],
 		["upkeep", ["actions.upkeep.switchProgram"], []],
 	]);
@@ -80,7 +80,7 @@ test("a station that refuses lands in failed while the rest go on", async () => 
 
 test("when the grant cannot be held, every offering station answers failed with why", async () => {
 	const answers = await switchOnOtherStations(reaching({
-		listing: async () => ["prs", "backlog"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram`, runsOn: "here" as const })),
+		listing: async () => ["fixers", "backlog"].map((station) => ({ station, action: "switchProgram", operation: `actions.${station}.switchProgram`, runsOn: "here" as const })),
 		grant: async () => { throw new Error("No Lead Worker stands to reach this station: open it first."); },
 		invoke: async () => { throw new Error("never called"); },
 	}), "workers", ASK);
@@ -90,7 +90,7 @@ test("when the grant cannot be held, every offering station answers failed with 
 	]);
 });
 
-const busyWorld = async (leadRefs: { kind: string; id: string }[] | null = null, namespace: "prs" | "backlog" = "prs") => {
+const busyWorld = async (leadRefs: { kind: string; id: string }[] | null = null, namespace: "fixers" | "backlog" = "fixers") => {
 	const kit = conversationTestKit();
 	const { delegation, roster } = createProfileWorkers(profile(), { namespace, environment: { XDG_STATE_HOME: join(scratch, "state") }, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false });
 	const worker = await kit.sessions.spawn({ displayName: "worker:slot-1 · Review it", conversation: { keepAlive: false, prompt: "Review it" } });
@@ -183,7 +183,7 @@ test("a switch to the program the Worker is already on clears the pending one", 
 });
 
 test("a failed pending switch is mailed once to the Lead, steering, and is not kept for the next answer", async () => {
-	const { lead, program, world, call, pass } = await busyWorld([{ kind: "prs-lead", id: "lead" }]);
+	const { lead, program, world, call, pass } = await busyWorld([{ kind: "fixers-lead", id: "lead" }]);
 	await call();
 	world.failure = "The program is not installed.";
 	await pass();
@@ -193,7 +193,7 @@ test("a failed pending switch is mailed once to the Lead, steering, and is not k
 });
 
 test("when the Lead cannot be mailed the failure is kept, and mailed on a later pass once it can", async () => {
-	const { lead, program, world, call, pass } = await busyWorld([{ kind: "prs-lead", id: "lead" }]);
+	const { lead, program, world, call, pass } = await busyWorld([{ kind: "fixers-lead", id: "lead" }]);
 	await call();
 	world.failure = "The program is not installed.";
 	world.mailRefused = true;
@@ -259,11 +259,11 @@ test("a station another daemon hosts is not reached", async () => {
 	const invoked: string[] = [];
 	const answers = await switchOnOtherStations(reaching({
 		listing: async () => [
-			{ station: "prs", action: "switchProgram", operation: "actions.prs.switchProgram", runsOn: "here" as const },
+			{ station: "fixers", action: "switchProgram", operation: "actions.fixers.switchProgram", runsOn: "here" as const },
 			{ station: "far", action: "switchProgram", operation: "actions.far.switchProgram", runsOn: { host: "other-machine" } },
 		],
 		invoke: async (operation) => { invoked.push(operation); return { switched: [], pending: [], skipped: [], failed: [] }; },
 	}), "workers", ASK);
-	expect(invoked).toEqual(["actions.prs.switchProgram"]);
-	expect(answers.map((answer) => answer.station)).toEqual(["prs"]);
+	expect(invoked).toEqual(["actions.fixers.switchProgram"]);
+	expect(answers.map((answer) => answer.station)).toEqual(["fixers"]);
 });

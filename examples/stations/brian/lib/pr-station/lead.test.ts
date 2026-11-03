@@ -24,11 +24,11 @@ const standing = async (prs: WorldPull[]): Promise<Tend> => {
 };
 const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), [word]);
 
-describe("the PRs lead", () => {
+describe("the Fixers lead", () => {
 	test("keeps the ref it shipped with and wears no shared leads ref, and holds every PR press and the three reads, never a worker's report or babysit", () => {
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).refs()).toEqual([{ kind: "fixers-lead", id: "lead" }]);
 		expect([...UNSPLIT.lead.actions].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "delegateLease", "discard", "dismissFindings", "explain", "fix", "fixing", "followups", "inspectPr", "leases", "mergeRules", "mute", "overview", "post", "push", "reassignLease", "rebase", "refile", "refresh", "releaseLease", "requestReview", "resolveCodeRabbit", "review", "reviewing", "ruleMet", "send", "set-draft", "setReviewerRule", "setRulings", "settleEffect", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...UNSPLIT.lead.actions.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...UNSPLIT.lead.actions.map((action) => `actions.fixers.${action}`), "actions.backlog.collaborate"]));
 	});
 
 	test("holds releaseLease and delegateLease, so it hands on a lease Brian gave to Pull Requests as its skill says", () => {
@@ -37,34 +37,34 @@ describe("the PRs lead", () => {
 	});
 
 	test("is granted every action its skill names, in every section", () => {
-		expect(ungrantedActions(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS))).toEqual([]);
+		expect(ungrantedActions(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS))).toEqual([]);
 	});
 
 	test("holds watchPrs and the timers every lead holds, and its skill points CI and review-bot waits at watchPrs", () => {
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(["actions.prs.watchPrs", "actions.prs.wakeAt", "actions.prs.listMonitors", "actions.prs.removeMonitor"]));
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill).toContain("Use it, not `watch`, for CI and review-bot conditions.");
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(["actions.fixers.watchPrs", "actions.fixers.wakeAt", "actions.fixers.listMonitors", "actions.fixers.removeMonitor"]));
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain("Use it, not `watch`, for CI and review-bot conditions.");
 	});
 
 	test("holds resolveCodeRabbit, never the general comment", () => {
 		expect(UNSPLIT.lead.actions).toContain("resolveCodeRabbit");
 		expect(UNSPLIT.lead.actions).not.toContain("comment" as never);
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).not.toContain("actions.prs.comment");
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).not.toContain("actions.fixers.comment");
 	});
 
 	test("its skill shows a new-head watch that asks CodeRabbit to resolve, and says requestReview acts only on reviewers Brian chose", () => {
-		const skill = prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill;
-		expect(skill).toContain('{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.prs.resolveCodeRabbit", input: {}}}');
-		expect(skill).not.toContain("actions.prs.comment");
-		expect(skill).toContain("`actions.prs.requestReview` is a watch's act only when Brian chose those reviewers");
+		const skill = prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill;
+		expect(skill).toContain('{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.fixers.resolveCodeRabbit", input: {}}}');
+		expect(skill).not.toContain("actions.fixers.comment");
+		expect(skill).toContain("`actions.fixers.requestReview` is a watch's act only when Brian chose those reviewers");
 		expect(skill).toContain("one action per watch");
 	});
 
 	test("its skill names every read and press", () => {
-		for (const action of UNSPLIT.lead.actions) expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill).toContain(`actions.prs.${action}`);
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill).toContain("actions.backlog.collaborate");
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill).toContain(STATION_LEAD_ON_PROJECTS);
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill).not.toMatch(R16_DRIVES_WORK);
-		expect(prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill).toContain("use your program's own Slack plugin or MCP tool directly");
+		for (const action of UNSPLIT.lead.actions) expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain(`actions.fixers.${action}`);
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain("actions.backlog.collaborate");
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain(STATION_LEAD_ON_PROJECTS);
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).not.toMatch(R16_DRIVES_WORK);
+		expect(prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 
 	test("Brian names a PR by its number, matched whole", () => {
@@ -87,7 +87,7 @@ describe("the PRs lead", () => {
 	});
 
 	test("its skill reports a refused press as refused, with Brian's next step, never as work started", () => {
-		const skill = prsLead(UNSPLIT, "prs", WATCH, NO_MONITORS).skill;
+		const skill = prsLead(UNSPLIT, "fixers", WATCH, NO_MONITORS).skill;
 		expect(skill).toContain("A press is done only when its answer says so.");
 		expect(skill).toContain("Tell Brian a refused press was refused, with its reason and what he must do instead: on an ADR PR, push from that PR's desk.");
 		expect(skill).toContain("Never report work as started from the press alone.");

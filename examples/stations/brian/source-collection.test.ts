@@ -41,7 +41,7 @@ test("the setup's carry filter reaches the run: scripts, and none of the station
   expect(workers.files.some(file => file.path === "replacement/carried-replacement.ts")).toBe(true)
 }, BUNDLES_A_STATION_MS)
 
-for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "safety", "upkeep"]) {
+for (const name of ["workers", "fixers", "retrospective", "backlog", "shells", "safety", "upkeep"]) {
   test(`${name} carries the shared Pi adapter and model cache in its transfer`, async () => {
     const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", name))
     const encoded = snapshot.files.find((file) => file.path === "lib/shell-agent.ts")?.contents

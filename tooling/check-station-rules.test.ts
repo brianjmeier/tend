@@ -26,7 +26,7 @@ const check = async (root: string, ...flags: readonly string[]) => {
   return { exit, stdout: stdout.trim(), stderr: stderr.trim() }
 }
 
-const prs = "examples/stations/brian/stations/prs"
+const prs = "examples/stations/brian/stations/fixers"
 const engine = "examples/stations/brian/lib/pr-station"
 const plainView = `export const SITUATIONS = [] as const\n`
 

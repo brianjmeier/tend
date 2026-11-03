@@ -105,7 +105,7 @@ describe("the Safety page", () => {
 	});
 
 	test("a saved decision shows its time left and a Revoke press, and the page says this machine holds it", async () => {
-		const decision = { id: "dec-2", text: "One commit per PR.", expiresAt: "2026-11-04T12:00:00.000Z", scope: ["prs"], timeLeft: "24 hours left" };
+		const decision = { id: "dec-2", text: "One commit per PR.", expiresAt: "2026-11-04T12:00:00.000Z", scope: ["fixers"], timeLeft: "24 hours left" };
 		const { view, dispatched } = mount({ ...DRAW, decisions: { machine: "dev-brian", proposed: [], saved: [decision], unreadable: null } });
 		const plate = view.container.querySelector('[data-plate="decisions"]')!;
 		expect(plate.textContent).toContain("Held on dev-brian only");

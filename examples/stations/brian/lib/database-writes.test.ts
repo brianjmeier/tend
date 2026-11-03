@@ -14,7 +14,7 @@ afterEach(async () => {
 const bundledStores = async (): Promise<{ writer: DatabaseWritesStore; reader: DatabaseWritesStore }> => {
 	const directory = await mkdtemp(join(tmpdir(), "tend-database-writes-bundles-"));
 	directories.push(directory);
-	const builds = await Promise.all(["workers", "prs"].map((name) => Bun.build({
+	const builds = await Promise.all(["workers", "fixers"].map((name) => Bun.build({
 		entrypoints: [join(import.meta.dir, "database-writes.ts")],
 		outdir: join(directory, name),
 		target: "bun",

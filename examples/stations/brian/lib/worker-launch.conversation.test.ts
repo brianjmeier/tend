@@ -6,6 +6,7 @@ import { expect, test } from "bun:test";
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation";
 import { repositoriesOf } from "./managed-repositories";
 import type { WorkerAdmissionPolicy } from "./delegation-admission";
+const SAME_NAMED_STATIONS = { backlog: "backlog", fixers: "fixers", reviewers: "reviewers", retrospective: "retrospective", upkeep: "upkeep" }
 
 const policy = (repositories: string[]): WorkerAdmissionPolicy => {
 	const catalog = repositoriesOf(repositories);
@@ -44,7 +45,7 @@ const fixture = (repositories: string[]) => {
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` }; },
 		draw: async () => undefined,
 	} } as unknown as WorkerTend;
-	const controller = () => createWorkerDelegation({ fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [],
+	const controller = () => createWorkerDelegation({ actionStationIds: SAME_NAMED_STATIONS, fallbacks: NO_FALLBACKS, finishedPrs: "archive", checksRestedWork: false, releaseLeases: async () => {}, runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [],
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
 		workspacesFor: workspacesFor as never,

@@ -10,7 +10,7 @@ import { prFiltersFromKey, type PrFilters as FilterValue, type PrSearchRecord } 
 import { filterOfPrFilters, prsFilter } from "./pr-filter-adapter";
 import { usePageFilterStore } from "../filter-kit";
 import { LeadSlot } from "../lead-slot";
-import { LEAD_REF } from "./lead-ref";
+import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import { prSearchRecords, readAgeWord } from "./presentation";
 import { PrDesk } from "./desk";
 import { ReviewerRuleLine, useReviewerRuleOpening } from "./reviewer-rule-view";
@@ -100,7 +100,7 @@ export default function PrsView(props: PrsProps) {
 	const { draw, stage } = props;
 	const store = usePageFilterStore(stage);
 	const override = props.filters === undefined ? null : filterOfPrFilters(props.filters);
-	const filter = usePageFilter(store, "prs", { seed: EMPTY_STORED_FILTER, override });
+	const filter = usePageFilter(store, "fixers", { seed: EMPTY_STORED_FILTER, override });
 	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
 	const adapter = useMemo(() => prsFilter(records), [records]);
 	const current = filter.stored.current;
@@ -187,7 +187,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 			) : (
 				<div data-pr-grid="" className={cx("@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0", GRID)}>
 					<div className="col-span-full">
-						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label="PRs lead" />
+						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label={LEAD_NAME} />
 						<ReviewerRuleLine rule={draw.reviewerRule ?? null} controls={controls} />
 						{refresh.failure === undefined ? null : (
 							<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>

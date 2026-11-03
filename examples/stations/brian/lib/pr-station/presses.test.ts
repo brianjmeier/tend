@@ -324,7 +324,7 @@ describe("what Brian types reaches the worker", () => {
 		expect(after.map((event) => event.kind === "spoken" && event.from)).toEqual(["station", "user"]);
 		expect(after[1]).toMatchObject({ session: worker, words: "also answer reviewer-alpha's thread" });
 		const told = after[0]!.kind === "spoken" ? after[0]!.words : "";
-		expect(told).toContain("actions.prs.report({ pr: 3462, kind, ...fields })");
+		expect(told).toContain("actions.fixers.report({ pr: 3462, kind, ...fields })");
 		expect(told).not.toContain("also answer");
 		expect(told.length).toBeLessThan(600);
 	});
@@ -782,7 +782,7 @@ describe("Rebase and Squash from the PR's menu", () => {
 		expect(words).toHaveLength(1);
 		expect(words[0]).toStartWith("Squash #3462: soft-reset the branch to its merge base with origin/main");
 				expect(words[0]!.length).toBeLessThan(600);
-		expect(words[0]).toEndWith(`actions.prs.report({ pr: 3462, kind, ...fields })`);
+		expect(words[0]).toEndWith(`actions.fixers.report({ pr: 3462, kind, ...fields })`);
 	});
 
 	test("every brief ends with the literal report call, its PR filled in", async () => {
@@ -790,7 +790,7 @@ describe("Rebase and Squash from the PR's menu", () => {
 		await tend.press.fix(3462);
 		await tend.tick();
 		const assignment = tend.explain(3462).lanes.fix.assigned[0]!.assignmentIds[0]!;
-		expect(started(tend)[0]!.goal).toEndWith(`actions.prs.report({ pr: 3462, kind, ...fields })`);
+		expect(started(tend)[0]!.goal).toEndWith(`actions.fixers.report({ pr: 3462, kind, ...fields })`);
 	});
 
 	test("a rebase that conflicts where GitHub's merge would not starts a fixer for the lead's Rebase and Squash too", async () => {
@@ -1198,7 +1198,7 @@ describe("the PR says on GitHub why it went to Workers and what came back", () =
 		const told = toldTo(tend, "sess-fix");
 		expect(told).toHaveLength(1);
 		expect(told[0]!.words).toContain("HTTP 502 from GitHub");
-		expect(told[0]!.words).toContain("actions.prs.edit({ pr: 3462, body })");
+		expect(told[0]!.words).toContain("actions.fixers.edit({ pr: 3462, body })");
 		expect(commented(tend).filter((body) => body.includes("Back for review"))).toHaveLength(1);
 	});
 });

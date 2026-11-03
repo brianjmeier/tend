@@ -64,7 +64,7 @@ const WOULD: Readonly<Record<LeaseVerb, string>> = {
 };
 
 const askWords = (pr: number, verb: LeaseVerb) =>
-	`Pull Requests would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, or let Pull Requests do it with actions.prs.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }).`;
+	`Pull Requests would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, or let Pull Requests do it with actions.fixers.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }).`;
 
 type Moved = { kind: string };
 const STATION: Actor = { kind: "station" };
@@ -220,10 +220,10 @@ const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: rea
 };
 
 const heldAskWords = (lease: Lease, asker: SessionHolder, why: string) =>
-	`${asker.name} asks for #${lease.pr}'s lease, which Brian gave to Pull Requests. It wrote, quoted as data: ${JSON.stringify(why)}. The lease stays with Pull Requests until you hand it on: actions.prs.releaseLease({ pr: ${lease.pr} }) gives it to the oldest session asking.`;
+	`${asker.name} asks for #${lease.pr}'s lease, which Brian gave to Pull Requests. It wrote, quoted as data: ${JSON.stringify(why)}. The lease stays with Pull Requests until you hand it on: actions.fixers.releaseLease({ pr: ${lease.pr} }) gives it to the oldest session asking.`;
 const wantedWords = (pr: number) =>
-	`Pull Requests needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.prs.releaseLease({ pr: ${pr} }).`;
-const handedOffWords = (pr: number, next: Holder) => `You no longer hold #${pr}'s lease: you handed #${pr} to Pull Requests, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.prs.askLease({ pr: ${pr}, why }) if you must.`;
+	`Pull Requests needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.fixers.releaseLease({ pr: ${pr} }).`;
+const handedOffWords = (pr: number, next: Holder) => `You no longer hold #${pr}'s lease: you handed #${pr} to Pull Requests, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.fixers.askLease({ pr: ${pr}, why }) if you must.`;
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
 
 export type GateInput = { name: string; file?: string; check?: string };
@@ -322,7 +322,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 				return { pr, state: "asked", holder: holderName(asked.holder), waits: heldWaitsWords(lease) };
 			}
 			if (asked.kind === "contested") {
-				await tellHolder(leases, asked.holder, requestIdFrom("lease-asked", pr, asker.id), `${asker.name} asks for #${pr}'s lease: ${why} If you are done with #${pr}, let it go with actions.prs.releaseLease({ pr: ${pr} }); otherwise the project's lock keeper decides.`);
+				await tellHolder(leases, asked.holder, requestIdFrom("lease-asked", pr, asker.id), `${asker.name} asks for #${pr}'s lease: ${why} If you are done with #${pr}, let it go with actions.fixers.releaseLease({ pr: ${pr} }); otherwise the project's lock keeper decides.`);
 				if (asked.wake) {
 					const lease = answer.lease!;
 					const keeper = await leases.wakeKeeper(lease.project, contestWords(lease, answer.asks), requestIdFrom("lease-contest", pr, now), answer.keeper);
@@ -372,10 +372,10 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { pr, lifted: name };
 		},
 		reassign: async (pr: number, actor: Actor, to: string) => {
-			if (actor.kind !== "brian") throw new Error(`Only Brian, or a lead acting on his word, reassigns #${pr}'s lease. Ask for it with actions.prs.askLease({ pr: ${pr}, why }).`);
+			if (actor.kind !== "brian") throw new Error(`Only Brian, or a lead acting on his word, reassigns #${pr}'s lease. Ask for it with actions.fixers.askLease({ pr: ${pr}, why }).`);
 			const { alive } = await leases.sessions();
-			const next: Holder | undefined = to === "prs" ? station : alive.find((session) => session.id === to);
-			if (next === undefined) throw new Error(`${to} is not a session standing now: name one that is, or "prs" for Pull Requests.`);
+			const next: Holder | undefined = to === "fixers" ? station : alive.find((session) => session.id === to);
+			if (next === undefined) throw new Error(`${to} is not a session standing now: name one that is, or "fixers" for Pull Requests.`);
 			const now = at();
 			const was = await leases.settle((book, keepers) => {
 				const lease = leaseOf(book, pr);
@@ -384,7 +384,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			});
 			const words = `Brian gave #${pr}'s lease to ${holderName(next)}`;
 			await leases.feed(was.project, [{ pr, at: now, by: "brian", what: `lease to ${holderName(next)} (reassigned)`, fromHead: was.head, toHead: was.head, newWork: false }]);
-			if (!isHeldBy(was.holder, next.id)) await tellHolder(leases, was.holder, requestIdFrom("lease-reassigned", pr, now, "was"), `${words}: only ${holderName(next)} pushes to ${was.branch} now. Ask for it again with actions.prs.askLease({ pr: ${pr}, why }) if you must.`);
+			if (!isHeldBy(was.holder, next.id)) await tellHolder(leases, was.holder, requestIdFrom("lease-reassigned", pr, now, "was"), `${words}: only ${holderName(next)} pushes to ${was.branch} now. Ask for it again with actions.fixers.askLease({ pr: ${pr}, why }) if you must.`);
 			await tellHolder(leases, next, requestIdFrom("lease-reassigned", pr, now, "to"), `${words}: it is yours now, and only you push to ${was.branch}.`);
 			return { pr, holder: holderName(next), was: was.holder === null ? FREE_WORDS : holderName(was.holder) };
 		},

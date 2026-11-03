@@ -30,11 +30,12 @@ export const prSessionActions = (prsStationId: string): string[] => PR_SESSION_A
 
 const SUB_WORKER_ACTIONS = ["delegate", "models", "inspect", "logs", "wait", "cancel", "retry", "clearSettled"] as const;
 
-export type WorkerActionStationIds = { backlog: string; prs: string; retrospective: string; upkeep: string };
+export type WorkerActionStationIds = { backlog: string; fixers: string; reviewers: string; retrospective: string; upkeep: string };
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
 	backlog: ["update", "read", "search", "comment", "create", "split", "report", "explain"],
-	prs: ["fix", "report", "progress", "babysit", "to-workers", "explain"],
+	fixers: ["fix", "report", "progress", "babysit", "to-workers", "explain"],
+	reviewers: ["report", "progress", "explain"],
 	retrospective: ["report"],
 	upkeep: ["merge", "ask", "askReporter", "writeSpec", "notTend", "hold", "landed"],
 };
@@ -49,16 +50,16 @@ const originTaskStationId = (origin: RosterEntry["origin"], ownerStationId: stri
 	return ownerStationId;
 };
 
-export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string }, ownerStationId: string, workersStationId: string, actionStationIds: WorkerActionStationIds = { backlog: "backlog", prs: "prs", retrospective: "retrospective", upkeep: "upkeep" }, briefedBy?: string) => {
+export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string }, ownerStationId: string, workersStationId: string, actionStationIds: WorkerActionStationIds, briefedBy?: string) => {
 	const taskStationId = briefedBy ?? originTaskStationId(entry.origin, ownerStationId);
-	const keepsOwnSubWorkers = ownerStationId === actionStationIds.prs;
+	const keepsOwnSubWorkers = ownerStationId === actionStationIds.fixers || ownerStationId === actionStationIds.reviewers;
 	const publishesBoardHelpers = keepsOwnSubWorkers || ownerStationId === workersStationId;
 	const workersGrants = ownerStationId === workersStationId ? WORKERS_ACTIONS : PUBLISHED_WORKERS_ACTIONS;
 	const actions = [...new Set([
 		...workersGrants.map((action) => `actions.${workersStationId}.${action}`),
 		...COLLABORATION_ACTIONS,
 		`actions.${actionStationIds.backlog}.ticketNote`,
-		...prSessionActions(actionStationIds.prs),
+		...prSessionActions(actionStationIds.fixers),
 		...(publishesBoardHelpers ? BOARD_HELPERS.map((action) => `actions.${ownerStationId}.${action}`) : []),
 		...(keepsOwnSubWorkers ? SUB_WORKER_ACTIONS.map((action) => `actions.${ownerStationId}.${action}`) : []),
 		...taskActionsFor(taskStationId, actionStationIds),

@@ -158,7 +158,7 @@ const leasedTo = (lease: PullRequest["lease"]): PullRequest => {
 }
 
 test("a row held by the PRs station carries the station as its lease holder", () => {
-  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [], idleSince: null, targets: [] })
+  expect(render(leasedTo({ holder: { kind: "station", id: "fixers" }, asks: [], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [], idleSince: null, targets: [] })
 })
 
 test("a row held by a session carries the session's id and name", () => {
@@ -175,7 +175,7 @@ test("a row whose lease no one holds carries a free lease", () => {
 
 test("a row with an open ask carries the asker and its why", () => {
   const ask = { pr: 3997, by: { kind: "session" as const, id: "sess-2", name: "plucky-vole" }, why: "push Pack 3", at: NOW }
-  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [ask], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }], idleSince: null, targets: [] })
+  expect(render(leasedTo({ holder: { kind: "station", id: "fixers" }, asks: [ask], idleSince: null, rules: [], notice: null, chain: "none", sessions: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }], idleSince: null, targets: [] })
 })
 
 test("a row with no lease carries none", () => {
@@ -249,7 +249,7 @@ describe("Give lease to… targets", () => {
   const unrelated = Array.from({ length: 80 }, (_, index) => candidate(`sess-other-${index}`, `other-${index}`, [{ kind: "pr", id: `#${5000 + index}` }]))
   const sessions = [
     ...unrelated.slice(0, 40),
-    candidate("sess-lead", "sage-yak", [{ kind: "prs-lead", id: "prs" }]),
+    candidate("sess-lead", "sage-yak", [{ kind: "fixers-lead", id: "fixers" }]),
     candidate("sess-boss", "gilded-egret"),
     candidate("sess-worker", "tawny-stork", [{ kind: "ticket", id: "THE-6124" }], "sess-boss"),
     candidate("sess-asker", "plucky-vole", [{ kind: "pr", id: "#3997" }]),
@@ -259,13 +259,13 @@ describe("Give lease to… targets", () => {
   const leased = (holder: Holder, asks: { by: { kind: "session"; id: string; name: string }; why: string }[]) =>
     rowOf(leasedTo({ holder, asks: asks.map((ask) => ({ pr: 3997, at: NOW, ...ask })), idleSince: null, rules: [], notice: null, chain: "none", sessions }), DEV, switches, Date.parse(NOW), emptyLedger(), filing, null)
 
-  test("the asker, the PR's Worker, its supervisor and the PRs lead come first, each labelled, and no one else", () => {
-    const row = leased({ kind: "station", id: "prs" }, [{ by: { kind: "session", id: "sess-asker", name: "plucky-vole" }, why: "push Pack 3" }])
+  test("the asker, the PR's Worker, its supervisor and the Fixers lead come first, each labelled, and no one else", () => {
+    const row = leased({ kind: "station", id: "fixers" }, [{ by: { kind: "session", id: "sess-asker", name: "plucky-vole" }, why: "push Pack 3" }])
     expect(row.lease?.targets).toEqual([
       { id: "sess-asker", name: "plucky-vole", why: "asks: push Pack 3" },
       { id: "sess-worker", name: "tawny-stork", why: "works on #3997" },
       { id: "sess-boss", name: "gilded-egret", why: "supervises it" },
-      { id: "sess-lead", name: "sage-yak", why: "PRs lead" },
+      { id: "sess-lead", name: "sage-yak", why: "Fixers lead" },
     ])
   })
 

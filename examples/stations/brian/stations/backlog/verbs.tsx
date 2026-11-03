@@ -139,7 +139,7 @@ const handsOf = (stage: Stage, openExternal: OpenExternal): Hands => ({
 		const pr = prRefOf(row);
 		if (pr === null) return;
 		const desk = pr.id.replace(/^#/, "");
-		if (stage.openDesk !== undefined) stage.openDesk({ station: "prs", desk }, "beside");
+		if (stage.openDesk !== undefined) stage.openDesk({ station: pr.target?.station ?? "fixers", desk }, "beside");
 		else if (pr.url !== undefined) openOutside(openExternal, pr.url);
 	},
 	openOutside: (url) => openOutside(openExternal, url),

@@ -3,7 +3,7 @@ import { cleanupLane, fixLane, followupsLane, heldReplyLane, nudgeLane, rebaseLa
 import type { SwitchName } from "./memory"
 import { WRITE_ACTIONS } from "./writes"
 
-export type SideName = "fixers" | "reviewers" | "prs"
+export type SideName = "fixers" | "reviewers"
 
 // shortcut: a side's store carries the other side's dead branches, divide if TS outlives the Rust cutover.
 export type PrSide = {

@@ -270,7 +270,7 @@ export const registerBabysitter = (roster: WorkerRoster, item: Omit<Handoff, key
 
 const recordedCheckout = async (sessionId: string, source: string, catalog: ManagedRepositories, environment: Readonly<Record<string, string | undefined>>, upkeep: RosterUpkeep) => {
 	const own = createWorkerRoster({ root: defaultRosterRoot(environment, source), catalog, upkeep });
-	const prs = source === "prs" ? own : createForeignRoster({ root: defaultRosterRoot(environment, "prs"), catalog, warn: upkeep.warn });
+	const prs = source === "fixers" ? own : createForeignRoster({ root: defaultRosterRoot(environment, "fixers"), catalog, warn: upkeep.warn });
 	const entries = (await Promise.all([own, prs].map((roster) => roster.entries()))).flat();
 	const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
 	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");

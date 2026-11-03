@@ -4,6 +4,10 @@ How Brian's stations (`examples/stations/brian/`) decide. Read this before you
 change what a row says, which plate it sits on, what a press does, or when a
 lane starts work. Paths below are under `examples/stations/brian/`.
 
+"PRs" below is the engine in `lib/pr-station/`, which the two stations `fixers`
+(Brian's own pull requests) and `reviewers` (everyone else's) run as thin entries;
+`lib/pr-station/side.ts` says which PRs, lanes and actions each has.
+
 A decision has one shape: **facts → one total table → a row that carries its
 `why` → a view that renders the row.** Station code never chooses a branch with
 `if` over a fact the table could read, and a view never decides anything.
@@ -38,7 +42,7 @@ The engine applies that declaration and explain marks it `skipped: "press"`.
 Keep a press in a predicate when it means a new request or an explicit handover.
 
 Use obligation rows as the source of owed work. PRs' fix rows in
-`stations/prs/obligations.ts` select events and convert each to an id and reason.
+`lib/pr-station/obligations.ts` select events and convert each to an id and reason.
 Fix admission and the parent wait ask whether any row has events; they do not
 construct identities. Review admission asks whether a review is wanted.
 Review debt separately accounts for requests against the frozen assignment
@@ -62,9 +66,9 @@ reads. PRs uses depth 2 for its declared switch changes and presses.
    spelling the checker misses; add the row.
 2. **Every row says why.** A PRs `Row` carries `why` (`show`'s `passedOver`)
    and `whyNot` (the refusals a press would meet). `isRow` in
-   `stations/prs/presentation.ts` rejects a draw without `why`. The state dot
+   `lib/pr-station/presentation.ts` rejects a draw without `why`. The state dot
    and the desk card show each line as "not *Fix ready*: no fix held"
-   (`Why` in `stations/prs/line.tsx`).
+   (`Why` in `lib/pr-station/line.tsx`).
 3. **"Already done" comes from the source or this build's ledger.** Never from
    a field an older build left in memory. A file without the rules ledger is
    refused (`decodeState` in `lib/lanes/memory.ts`) rather than guessed at.
@@ -117,7 +121,7 @@ the findings by role; the station keeps the routing.
 
 ## Registries: plates and presses
 
-PRs keeps one registry each in `stations/prs/view-presentation.ts`:
+PRs keeps one registry each in `lib/pr-station/view-presentation.ts`:
 
 - `PLATE`: per plate `{ label, sidebar, folded, leadsPage, order }`; a plate with `leadsPage` stands first in its tier, ahead of every project cell (`lib/inbox.ts`). `Plate` is
   `keyof typeof PLATE`; `PLATES` (sorted by `order`) and `perPlate` derive
@@ -129,7 +133,7 @@ The registries live in `view-presentation.ts`, not `view.ts`, because the UI
 bundle imports that file and must not pull `view.ts`'s daemon code.
 
 **Recipe: a new plate and press.** Add one entry to `PLATE`, one to `PRESS`,
-and one row to `SITUATIONS` in `stations/prs/view.ts` at the place in the
+and one row to `SITUATIONS` in `lib/pr-station/view.ts` at the place in the
 order where it should win. Add a check only when no existing fact answers the
 question; put it beside the others in `view.ts` (`on(name, reason, holds)`)
 or `rules.ts`. That is the whole change: no `.tsx`, no new map keyed by plate
@@ -150,19 +154,19 @@ when you meet it again; the example is where it lives now.
 
 **1. A fact from another subject** (a PR's parent). Read it where the facts
 are built, not inside a row. Example: the PRs store links `pr.parent` when
-it builds the subjects (`stations/prs/store.ts`), and `isParentNotOwingFix`
-in `stations/prs/rules.ts` waits on it.
+it builds the subjects (`lib/pr-station/store.ts`), and `isParentNotOwingFix`
+in `lib/pr-station/rules.ts` waits on it.
 
 **2. "Already done" left by an older build.** Delete the fallback. What is
 done is the source (Backlog: the spec marker comment, `hasSpecOnTicket`; a
 ticket in Now) or the ledger this build wrote (`evaluateWork` in
-`stations/backlog/policy.ts`, `standingOf` in `stations/prs/policy.ts`). A
+`stations/backlog/policy.ts`, `standingOf` in `lib/pr-station/policy.ts`). A
 file from an older build is refused and renamed away by the person (the
 station READMEs say how), never migrated by guessing.
 
 **3. A value frozen at the moment work was assigned** (the review cutoff).
 Capture it as an extra id on the assignment and read it back from the ledger.
-Example: `assignmentOf` in `stations/prs/policy.ts` adds
+Example: `assignmentOf` in `lib/pr-station/policy.ts` adds
 `external-review-cutoff:<time>` the first time a review is assigned at a head;
 `cutoffOf` reads it and throws on a malformed one.
 
@@ -170,7 +174,7 @@ Example: `assignmentOf` in `stations/prs/policy.ts` adds
 `minted(prefix)` id; the lane runtime mints `prefix + assignmentId` when it
 captures the assignment (`mintedIds` via `lib/lanes/bridge.ts`). Never read
 `nextAssignment` in station code. Example: `manualReview` in
-`stations/prs/obligations.ts`; Backlog's manual restart in `evaluateWork`.
+`lib/pr-station/obligations.ts`; Backlog's manual restart in `evaluateWork`.
 
 **5. Extra ids only on the first assignment.** Decide it in the station's
 `assignmentOf`/`assignmentFor` from the ledger (is there any assignment at
@@ -182,7 +186,7 @@ case 3.
 `retain { phase }`, `complete { scope }`, `reopen { routes, nextLane }` or
 `redo` (the assignment's own route is reopened, so its obligation is owed
 again). Keep it a pure function of the outcome and the assignment. Examples:
-`makeStore` in `stations/prs/store.ts`; Backlog's `redo` for a failed
+`makeStore` in `lib/pr-station/store.ts`; Backlog's `redo` for a failed
 builder on a ticket that builds once specced (`stations/backlog/store.ts`).
 
 **7. An async check with compensation** (the ADR push verified against
@@ -202,7 +206,7 @@ match settles it; an absent write is freed with `core.retract` (or
 mismatch leaves the claim and puts a plain note on the row. Example: `verify`
 in `stations/backlog/store.ts` (`postSpec` re-derived from the claim's payload,
 `matchingSpecCommentOf` as the evidence); `verify` in
-`stations/prs/store.ts` (`postedReview` with `reviewOnGitHub`).
+`lib/pr-station/store.ts` (`postedReview` with `reviewOnGitHub`).
 
 **9. A row that must lose to a later fact** (a worker that is running but
 held by its own sub-Worker). Add a check to the earlier row and a row after
@@ -212,7 +216,7 @@ it; never patch the chosen row afterwards. Example: `Fixing`, `Reviewing` and
 
 **10. A headline built from a list** (what a pending press waits on). Compute
 the list from the same lane rules (`waits(lane.rules, pr, me)`) and join it in
-the row's `said`. Example: `pendingHeadline` in `stations/prs/view.ts`.
+the row's `said`. Example: `pendingHeadline` in `lib/pr-station/view.ts`.
 
 **11. A branch that hands its caller a value** (which database to reuse).
 Make the check a `guard` so the branch's `value(f)` receives the narrowed
@@ -228,7 +232,7 @@ one-hold shape of the same gate is `leaseAdmissionOf` in
 
 **13. A fact that outlives one read** (the review provider's wall). It must
 come from injected time, not a clock read in the rule. Today
-`stations/prs/store.ts` supplies `providerWallUntil` on the subject, and
+`lib/pr-station/store.ts` supplies `providerWallUntil` on the subject, and
 `isProviderUp` compares it with the lane's `readAt`. Keep a new fact like this
 in the facts the store builds from its injected IO.
 
@@ -236,7 +240,7 @@ in the facts the store builds from its injected IO.
 another's work, put the condition in `obligations(rows, unless, ...)` as a
 `Suspension` and pass the assignment ids it waits on. The row then reads
 "self-review waits: fix owed (assignment 7)", and a fixer reaped at the
-ceiling releases it. Example: `SELF_REVIEW_OWED` in `stations/prs/policy.ts`.
+ceiling releases it. Example: `SELF_REVIEW_OWED` in `lib/pr-station/policy.ts`.
 
 **One assignment per route and scope.** `begin` throws when an `assigned`
 assignment already stands at the same route, scope and current generation.
@@ -248,7 +252,7 @@ press's `reopen`); never work around the throw.
 | Guard | Run |
 |---|---|
 | No decision outside the engine | `bun run check-station-rules` |
-| Every state shows one row; a passed-over row names the check that failed it; a press is refused only by checks it can see; no silent stall | `stations/prs/properties.test.ts` over `stations/prs/testing/` |
+| Every state shows one row; a passed-over row names the check that failed it; a press is refused only by checks it can see; no silent stall | `lib/pr-station/properties.test.ts` over `lib/pr-station/testing/` |
 | One tick reads the ledger four times per PR (fix, review, verdict, follow-ups) | "one tick enumerates the ledger four times per PR" in `properties.test.ts` |
-| The self-review suspension and the thread-edit wake | `stations/prs/ticks.test.ts` |
+| The self-review suspension and the thread-edit wake | `lib/pr-station/ticks.test.ts` |
 | `begin`, `reopen`, `settle` | `lib/rules-engine/index.test.ts`, `stations/backlog/backlog.test.ts` |

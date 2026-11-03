@@ -137,11 +137,11 @@ const parseOrNull = (text: string): unknown => {
 };
 
 const GITHUB_REF_WRITES: readonly string[] = ["push_files", "create_or_update_file", "delete_file", "create_branch", "update_ref", "merge_pull_request", "update_pull_request_branch"];
-const PRS_STATION = "prs";
+const PR_STATIONS: readonly string[] = ["fixers", "reviewers"];
 const prsReviewerRequest = (call: GatedCall): boolean =>
-	call.caller.stationId === PRS_STATION && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
+	PR_STATIONS.includes(call.caller.stationId) && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
 
-const REQUEST_REVIEW = `actions.${PRS_STATION}.requestReview`;
+const REQUEST_REVIEW = "actions.fixers.requestReview";
 const NOT_NAMED_HERE = "Pull Requests takes it only on Brian's ladder answer or his reviewer rule.";
 type ReviewerAsk = { pr: number; reviewers: string[] };
 const reviewerAskOf = (call: GatedCall): ReviewerAsk | null => {

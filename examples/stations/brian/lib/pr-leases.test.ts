@@ -7,11 +7,11 @@ const HEAD = "a".repeat(40);
 const MOVED = "b".repeat(40);
 const AT = "2026-10-23T01:14:00.000Z";
 const LATER = "2026-10-23T01:20:00.000Z";
-const PRS = { kind: "station", id: "prs" } as const;
+const PRS = { kind: "station", id: "fixers" } as const;
 const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" } as const;
 
 const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "brian/the-6234", base: "main", head: HEAD, isDraft: true, project: "document-identity", ...over });
-const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
+const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "fixers", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
 	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null, ...over }],
@@ -140,7 +140,7 @@ describe("a lease follows its holder's lifecycle", () => {
 	test("a resting Worker holding a PR out of draft hands it to PRs, its last words in the feed", () => {
 		const { book, fed } = reconcileLeases(idleFacts(resting(), { prs: [pr({ isDraft: false })] }));
 		expect(holderOf(book)).toEqual(PRS);
-		expect(fed).toEqual([expect.objectContaining({ pr: 4058, by: "prs", what: expect.stringContaining("lease to Pull Requests: windy-puffin came to rest at 09:00") })]);
+		expect(fed).toEqual([expect.objectContaining({ pr: 4058, by: "fixers", what: expect.stringContaining("lease to Pull Requests: windy-puffin came to rest at 09:00") })]);
 		expect(fed[0]!.what).toContain("Opened #4058 for review.");
 	});
 
@@ -313,7 +313,7 @@ describe("a holder with unpushed work on the branch", () => {
 		expect(before.told).toEqual([]);
 		const asked = reconcileLeases(stopped(3, LEAD, { now: after(UNPUSHED_KEEP_MS), book: before.book }));
 		expect(holderOf(asked.book)).toEqual(PUFFIN);
-		expect(asked.told).toEqual([expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("Keep it, or let it go with actions.prs.releaseLease({ pr: 4058 })") })]);
+		expect(asked.told).toEqual([expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("Keep it, or let it go with actions.fixers.releaseLease({ pr: 4058 })") })]);
 		expect(asked.told[0]!.body).toContain("3 commits on brian/the-6234");
 		const later = reconcileLeases(stopped(3, LEAD, { now: after(UNPUSHED_KEEP_MS * 3), book: asked.book }));
 		expect(holderOf(later.book)).toEqual(PUFFIN);
@@ -355,20 +355,20 @@ describe("every write is recorded", () => {
 describe("the PRs station's own writes", () => {
 	const STATION = { kind: "station" } as const;
 	test("without the lease it asks the holder rather than writing", () => {
-		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs", STATION)).toEqual({ kind: "ask", holder: PUFFIN });
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "fixers", STATION)).toEqual({ kind: "ask", holder: PUFFIN });
 	});
 
 	test("with the lease, or the verb delegated, it writes; an unheld lease is taken first", () => {
-		expect(writeOf(held(PRS), 4058, "rebase", "prs", STATION)).toEqual({ kind: "write", tell: null });
-		expect(writeOf(held(PUFFIN, { delegated: ["rebase"] }), 4058, "rebase", "prs", STATION)).toEqual({ kind: "write", tell: { holder: PUFFIN, because: "delegated" } });
-		expect(writeOf(held(null), 4058, "rebase", "prs", STATION)).toEqual({ kind: "take" });
-		expect(writeOf(EMPTY_BOOK, 4058, "rebase", "prs", STATION)).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PRS), 4058, "rebase", "fixers", STATION)).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PUFFIN, { delegated: ["rebase"] }), 4058, "rebase", "fixers", STATION)).toEqual({ kind: "write", tell: { holder: PUFFIN, because: "delegated" } });
+		expect(writeOf(held(null), 4058, "rebase", "fixers", STATION)).toEqual({ kind: "take" });
+		expect(writeOf(EMPTY_BOOK, 4058, "rebase", "fixers", STATION)).toEqual({ kind: "write", tell: null });
 	});
 
 	test("a write the holder asks for runs as its own; one Brian presses runs and tells the holder; another session's is asked for", () => {
-		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs", { kind: "session", id: PUFFIN.id })).toEqual({ kind: "write", tell: null });
-		expect(writeOf(held(PUFFIN), 4058, "auto-merge", "prs", { kind: "brian" })).toEqual({ kind: "write", tell: { holder: PUFFIN, because: "pressed" } });
-		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs", { kind: "session", id: "sess-mink" })).toEqual({ kind: "ask", holder: PUFFIN });
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "fixers", { kind: "session", id: PUFFIN.id })).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PUFFIN), 4058, "auto-merge", "fixers", { kind: "brian" })).toEqual({ kind: "write", tell: { holder: PUFFIN, because: "pressed" } });
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "fixers", { kind: "session", id: "sess-mink" })).toEqual({ kind: "ask", holder: PUFFIN });
 	});
 });
 
@@ -377,12 +377,12 @@ describe("Safety refuses a push to someone else's leased branch", () => {
 		const refusal = leasePushRefusal(held(PUFFIN), { sessionId: "sess-mink", stationId: "workers" }, ["brian/the-6234"]);
 		expect(refusal).toContain("#4058");
 		expect(refusal).toContain("windy-puffin");
-		expect(refusal).toContain("actions.prs.askLease");
+		expect(refusal).toContain("actions.fixers.askLease");
 	});
 
 	test("the holder, a session of the holding station, and unleased branches push freely", () => {
 		expect(leasePushRefusal(held(PUFFIN), { sessionId: PUFFIN.id, stationId: "workers" }, ["brian/the-6234"])).toBeNull();
-		expect(leasePushRefusal(held(PRS), { sessionId: "sess-fixer", stationId: "prs" }, ["brian/the-6234"])).toBeNull();
+		expect(leasePushRefusal(held(PRS), { sessionId: "sess-fixer", stationId: "fixers" }, ["brian/the-6234"])).toBeNull();
 		expect(leasePushRefusal(held(PUFFIN), { sessionId: "sess-mink", stationId: "workers" }, ["brian/other"])).toBeNull();
 		expect(leasePushRefusal(held(null), { sessionId: "sess-mink", stationId: "workers" }, ["brian/the-6234"])).toBeNull();
 	});

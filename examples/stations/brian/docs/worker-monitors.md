@@ -187,7 +187,7 @@ owner holds at most five monitors of any kind.
   the pull requests as the station last read them (`ci-green-at-head`: the
   head's rollup is SUCCESS; `bot-approved-at-head`: the review bot's latest
   review is APPROVED on the head, `reviewBotVerdictAtHead` in
-  stations/prs/facts.ts) and mails once a pass listing every PR newly met at
+  lib/pr-station/facts.ts) and mails once a pass listing every PR newly met at
   its current head; `"open"` takes PRs opened after it was armed.
 
 The shared pass (lib/session-monitors.ts) runs in the Workers, Pull Requests

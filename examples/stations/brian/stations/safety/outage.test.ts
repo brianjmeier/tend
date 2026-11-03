@@ -33,14 +33,14 @@ describe("a model key that answers again after an outage", () => {
 		outage.turnedAway("worker-b");
 		outage.turnedAway("worker-a");
 		outage.refused("worker-b", BUDGET);
-		outage.turnedAway("prs-lead");
+		outage.turnedAway("fixers-lead");
 		await flush();
-		expect(mailed.map((mail) => [mail.id, mail.body])).toEqual([["worker-a", ALERT], ["worker-b", ALERT], ["prs-lead", ALERT]]);
+		expect(mailed.map((mail) => [mail.id, mail.body])).toEqual([["worker-a", ALERT], ["worker-b", ALERT], ["fixers-lead", ALERT]]);
 		mailed.length = 0;
 		at("2026-10-30T00:00:00.000Z");
 		outage.reviewed("worker-c");
 		await flush();
-		expect(mailed.map((mail) => [mail.id, mail.body])).toEqual([["worker-a", BACK], ["worker-b", BACK], ["prs-lead", BACK]]);
+		expect(mailed.map((mail) => [mail.id, mail.body])).toEqual([["worker-a", BACK], ["worker-b", BACK], ["fixers-lead", BACK]]);
 		expect(reports).toEqual([ALERT, BACK]);
 		expect(filed).toEqual([]);
 	});

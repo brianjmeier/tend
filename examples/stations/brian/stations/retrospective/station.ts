@@ -40,7 +40,7 @@ export type RetrospectiveSeams = {
   environment: Readonly<Record<string, string | undefined>>
 }
 
-const LEDGERS = ["prs", "backlog"] as const
+const LEDGERS = ["fixers", "reviewers", "backlog"] as const
 const runIdOf = (at: number): string => `run-${new Date(at).toISOString()}`
 
 const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> => Object.fromEntries(records.filter((record) => record.subject.url !== NO_URL).map((record) => [record.subject.id, record.subject.url]))

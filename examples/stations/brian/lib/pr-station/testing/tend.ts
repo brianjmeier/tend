@@ -459,8 +459,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     })),
     engine,
   })
-  const statePath = side.name === "prs" ? "/state/prs.json" : `/state/${side.name}/prs.json`
-  const fixersStatePath = side.name === "prs" ? statePath : "/state/fixers/prs.json"
+  const statePath = side === UNSPLIT ? "/state/prs.json" : `/state/${side.name}/prs.json`
+  const fixersStatePath = side === UNSPLIT ? statePath : "/state/fixers/prs.json"
   files.set(statePath, memoriesText)
 
   const isOnBoard = (id: string) => roster.has(id) && !lost.has(id) && !shelved.has(id)
@@ -524,7 +524,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const unpushedIn = new Map<string, number>()
   const gitCalls: { argv: readonly string[]; cwd: string }[] = []
   const leases = leaseIoOf({
-    station: "prs",
+    station: "fixers",
     environment: leaseEnvironment,
     files: {
       read: async (path) => files.get(path) ?? null,

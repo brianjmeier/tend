@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "../../../../../pack
 import { TendViewProvider, type CommandCenterItem, type CommandCenterMode, type PageFilterStore, type RegionStage, type StoredFilter, type TendViewRuntime } from "tend/kit";
 
 import PrsView from "./region";
-import { Desk } from "../../stations/prs/tend.view";
+import { Desk } from "../../stations/fixers/tend.view";
 import { drawOf } from "./testing/board";
 import { ME, NOW, type World } from "./testing/world";
 
@@ -22,7 +22,7 @@ const world: World = {
 };
 const draw = drawOf(world);
 const runtime = {
-	station: { id: "prs", title: "Pull requests", updatedRevision: 0, draw, view: null, sessions: [], frame: null },
+	station: { id: "fixers", title: "Pull requests", updatedRevision: 0, draw, view: null, sessions: [], frame: null },
 	titleId: "prs-title",
 	now: 0,
 } as unknown as TendViewRuntime;
@@ -75,7 +75,7 @@ describe("PRs filters on a Tend that has the filter library and the daemon's sto
 		pick(pick(probe.registered!(), "Author") as CommandCenterMode, "@reviewer-beta");
 		await waitFor(() => expect(shown(first)).toEqual([10]));
 		expect(first.bar.getByLabelText("Applied filters").textContent).toBe("Author · @reviewer-beta");
-		expect(pages.get("prs")?.current.clauses).toEqual([{ author: ["reviewer-beta"] }]);
+		expect(pages.get("fixers")?.current.clauses).toEqual([{ author: ["reviewer-beta"] }]);
 		first.unmount();
 		const again = page(stageOf({ registered: null, opened: [] }, store));
 		await waitFor(() => expect(shown(again)).toEqual([10]));
@@ -89,6 +89,6 @@ describe("PRs filters on a Tend that has the filter library and the daemon's sto
 			</TendViewProvider>,
 		);
 		await waitFor(() => expect(shown(view)).toEqual([10]));
-		await waitFor(() => expect(pages.get("prs")?.current.clauses).toEqual([{ author: ["reviewer-beta"], status: [], project: [], pr: [] }]));
+		await waitFor(() => expect(pages.get("fixers")?.current.clauses).toEqual([{ author: ["reviewer-beta"], status: [], project: [], pr: [] }]));
 	});
 });

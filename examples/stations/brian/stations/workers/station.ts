@@ -257,7 +257,7 @@ export const createWorkersStation = (
 	const stamp = (): string => new Date(now()).toISOString();
 	const sleep = io.wait;
 	const machine = guidedMachine(profile);
-	const prsId = profile.state.stationId("prs");
+	const prsId = profile.state.stationId("fixers");
 	const { delegation: workerController, roster, stateRoot: workersRoot, monitors: monitorStore, cloneNamespace, cloneFor, peers } = createProfileWorkers(profile, {
 		namespace: "workers",
 		environment,
@@ -269,9 +269,9 @@ export const createWorkersStation = (
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});
-	const prsSettings = prsSettingsOf("prs", environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
+	const prsSettings = prsSettingsOf("fixers", environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const workflowStore = workflowRecords({ root: stateRoot(environment, "workflows") });
-	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, "workers"));
+	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("fixers") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, "workers"));
 	const login = profile.identity.login;
 	const prsTarget = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
 	const handToPrs = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, words: HandbackWords) => {
@@ -355,7 +355,7 @@ export const createWorkersStation = (
 		},
 		write: (all) => saveDurableFile(reviseProgressPath, all),
 	});
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, prs: profile.state.stationId("prs"), authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowStore, roster, now: stamp, newId: profile.execution.newId,
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, prs: profile.state.stationId("fixers"), authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowStore, roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
 			return launchWorker(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId });
@@ -405,7 +405,9 @@ export const createWorkersStation = (
 		}
 	};
 
-	const prsRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "workers").warn });
+	const prsRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "workers").warn });
+	const reviewersId = profile.state.stationId("reviewers");
+	const reviewersRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("reviewers")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "workers").warn });
 	const holdersIn = (rosters: readonly (readonly [string, readonly RosterEntry[]])[]): DatabaseHolder[] => {
 		const holders = new Map<string, DatabaseHolder>();
 		for (const [station, entries] of rosters) {
@@ -421,7 +423,7 @@ export const createWorkersStation = (
 		}
 		return [...holders.values()];
 	};
-	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn([[id, await roster.entries()], [prsId, await prsRoster.entries()]]);
+	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn([[id, await roster.entries()], [prsId, await prsRoster.entries()], [reviewersId, await reviewersRoster.entries()]]);
 	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => {
 		const own = holdersIn([[id, await roster.entries()]]).find((candidate) => candidate.sessionId === sessionId);
 		const everywhere = await standingIn().catch((error: unknown) => {
@@ -456,7 +458,7 @@ export const createWorkersStation = (
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
 		finishedHolders: async () => {
-			const entries = [...(await roster.entries()), ...(await prsRoster.entries())];
+			const entries = [...(await roster.entries()), ...(await prsRoster.entries()), ...(await reviewersRoster.entries())];
 			return entries.flatMap((entry) => (entry.sessionId !== undefined && (entry.done !== undefined || entry.leaving !== undefined || entry.departed === true) ? [entry.sessionId] : []));
 		},
 		ownCheckout: async (tend, sessionId) => {
@@ -819,10 +821,10 @@ export const createWorkersStation = (
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
-					move: (id) => tend.sessions.move(id, profile.state.stationId("prs")),
+					move: (id) => tend.sessions.move(id, profile.state.stationId("fixers")),
 					revive: (id) => tend.sessions.revive(id, { then: "continue" }),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
-					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
+					legacy: legacyQueue(profile.state.stationId("fixers"), legacyRequestsRoot(environment)),
 				});
 				standingHandoffs = Object.fromEntries(handoffs);
 				await quietly(ogidoc.tick(tend));

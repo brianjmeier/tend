@@ -97,7 +97,7 @@ settings · presentation beside · region (the page) and desk over the draw, mar
   conversation; the region's own desk draws only until the first words have
   started one.
 - **station.ts** — the only file that knows Tend. `run` (a person's, titled
-  `Run retrospective`): reads both ledgers with `readLedger(["prs",
+  `Run retrospective`): reads both ledgers with `readLedger(["fixers", "reviewers",
   "backlog"], since)` (the tests write real ledgers under a private state
   root — the seams are the worker's workspace and the clock), cuts the
   window, builds the brief and asks

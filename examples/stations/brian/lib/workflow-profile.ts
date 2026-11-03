@@ -49,7 +49,7 @@ export type WorkflowProfile = Readonly<{
 	caveman: Caveman;
 	batches: BatchSettings;
 	state: {
-		stationId(name: "workers" | "prs" | "fixers" | "reviewers" | "shells" | "backlog" | "retrospective" | "pantry" | "upkeep"): string;
+		stationId(name: "workers" | "fixers" | "reviewers" | "shells" | "backlog" | "retrospective" | "pantry" | "upkeep"): string;
 		namespace(name: string): string;
 	};
 }>;

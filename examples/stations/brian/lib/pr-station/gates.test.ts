@@ -32,14 +32,14 @@ describe("#4058: an attack gate holds the merge until the attack report is filed
 			{ kind: "setDraft", pr: 4058, draft: true },
 			{ kind: "autoMerge", pr: 4058, on: false, method: null },
 		]);
-		expect(await fedWhat(tend)).toEqual(["prs draft (gate attack)", "prs auto-merge off (gate attack)"]);
+		expect(await fedWhat(tend)).toEqual(["fixers draft (gate attack)", "fixers auto-merge off (gate attack)"]);
 
 		await expect(tend.press.autoMerge(4058, true, AS_PUFFIN)).rejects.toThrow("#4058 is gated by attack (until handoffs/the-6234/attack-*.md is filed)");
 		await expect(tend.press.autoMerge(4058, true)).rejects.toThrow("gated by attack");
 
 		tend.leases.file("handoffs/the-6234/attack-preview-1.md");
 		await tend.tick();
-		expect(await fedWhat(tend)).toContain("prs gate attack lifted");
+		expect(await fedWhat(tend)).toContain("fixers gate attack lifted");
 		await tend.press.autoMerge(4058, true, AS_PUFFIN);
 		expect(writes(tend).slice(-1)).toEqual([{ kind: "autoMerge", pr: 4058, on: true, method: null }]);
 	});

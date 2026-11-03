@@ -7,7 +7,7 @@ it one way into the live setup (ai-sharing's `brian-setup/tend/contexts`).
 ## Start here
 
 - `stations/workers/`: delegation, managed checkouts, lifecycle, and boards.
-- `stations/prs/`: one shared pull-request store, reviews, fixing, and PR list/detail views.
+- `stations/fixers/` and `stations/reviewers/`: thin entries over `lib/pr-station/`, one pull-request engine (store, reviews, fixing, list and desk views). A `PrSide` says which PRs, lanes and actions each station has.
 - `stations/shells/`: shell sessions on the Work machine.
 - `stations/tunnels/`: local forwarding; a devbox Worker asks for a port through Workers' `requestTunnel`.
 - `stations/pantry/`: the databases Workers use; a Worker asks for one through Workers' `database`.
@@ -82,7 +82,7 @@ On the devbox:
   the machine's own sign-in (Brian's personal account), Pi on the `tend-base`
   key, Pi on `tend-backup`, all Claude Opus at medium. A refused turn moves to
   Kimi on `tend-base`.
-- `prs` serves PRs: Pi on the `tend-prs` key alone, inside PRs' fence.
+- `prs` serves Fixers and Reviewers: Pi on the `tend-prs` key alone, inside their fence.
 - `us-only` serves no station: `tend-base` then `tend-backup`, for a
   conversation the person pins to keep on US-hosted models.
 - `default` serves the rest (Pantry, Retrospective, Safety, Shells, Tunnels

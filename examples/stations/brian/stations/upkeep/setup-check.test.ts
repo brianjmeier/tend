@@ -55,11 +55,11 @@ const world = async () => {
   garbage.push(scratch)
   const tendSeed = await repository(scratch, "tend", {
     [`${BRIAN}/lib/lanes.ts`]: "lanes v1\n",
-    [`${BRIAN}/stations/prs/station.ts`]: "prs v1\n",
-    [`${BRIAN}/stations/prs/example-settings.ts`]: "export const machine = \"dev-example\"\n",
+    [`${BRIAN}/stations/fixers/station.ts`]: "prs v1\n",
+    [`${BRIAN}/stations/fixers/example-settings.ts`]: "export const machine = \"dev-example\"\n",
     [`${BRIAN}/stations/workers/station.ts`]: "workers v1\n",
-  }, (seed) => symlink("../../lib", join(seed, BRIAN, "stations/prs/lib")))
-  await put(tendSeed, { [`${BRIAN}/lib/lanes.ts`]: "lanes v2\n", [`${BRIAN}/stations/prs/station.ts`]: "prs v2\n" })
+  }, (seed) => symlink("../../lib", join(seed, BRIAN, "stations/fixers/lib")))
+  await put(tendSeed, { [`${BRIAN}/lib/lanes.ts`]: "lanes v2\n", [`${BRIAN}/stations/fixers/station.ts`]: "prs v2\n" })
   await sh(tendSeed, "git", "commit", "--quiet", "-am", "fix(prs): v2")
   await sh(tendSeed, "git", "push", "--quiet", join(scratch, "tend.git"), "main")
   const commit = await sh(tendSeed, "git", "rev-parse", "HEAD")
@@ -68,10 +68,10 @@ const world = async () => {
   await sh(tend, "git", "reset", "--quiet", "--hard", "HEAD~1")
   await repository(scratch, "ai-sharing", {
     [`${TREE}/lib/lanes.ts`]: "lanes v2\n",
-    [`${TREE}/contexts/prs/station.ts`]: "prs v2\n",
-    [`${TREE}/contexts/prs/lib/lanes.ts`]: "lanes v2\n",
-    [`${TREE}/contexts/prs/example-settings.ts`]: "export const machine = \"dev-brian\"\n",
-    [`${TREE}/contexts/prs/settings.json`]: "{}\n",
+    [`${TREE}/contexts/fixers/station.ts`]: "prs v2\n",
+    [`${TREE}/contexts/fixers/lib/lanes.ts`]: "lanes v2\n",
+    [`${TREE}/contexts/fixers/example-settings.ts`]: "export const machine = \"dev-brian\"\n",
+    [`${TREE}/contexts/fixers/settings.json`]: "{}\n",
     [`${TREE}/contexts/workers/station.ts`]: "workers v0\n",
     "brian-setup/opencode/spend.json": "{}\n",
   })
@@ -101,7 +101,7 @@ test("files outside the setup tree do not refuse landed", async () => {
 
 test("a committed but unpushed sync refuses landed as not pushed", async () => {
   const w = await world()
-  await put(w.live, { [`${TREE}/contexts/prs/notes.md`]: "x\n" })
+  await put(w.live, { [`${TREE}/contexts/fixers/notes.md`]: "x\n" })
   await sh(w.live, "git", "add", ".")
   await sh(w.live, "git", "commit", "--quiet", "-m", "sync")
   await expect(w.check()).rejects.toThrow("not pushed")
@@ -109,7 +109,7 @@ test("a committed but unpushed sync refuses landed as not pushed", async () => {
 
 test("a lib file whose bytes differ from the landed commit refuses landed and names it; the station's settings files are left alone", async () => {
   const w = await world()
-  await put(w.live, { [`${TREE}/lib/lanes.ts`]: "lanes v1\n", [`${TREE}/contexts/prs/settings.json`]: "{ \"x\": 1 }\n" })
+  await put(w.live, { [`${TREE}/lib/lanes.ts`]: "lanes v1\n", [`${TREE}/contexts/fixers/settings.json`]: "{ \"x\": 1 }\n" })
   await sh(w.live, "git", "commit", "--quiet", "-am", "stale")
   await sh(w.live, "git", "push", "--quiet", "origin", "main")
   await expect(w.check()).rejects.toThrow(/differ from tend [0-9a-f]+: lib\/lanes\.ts; /)
@@ -117,10 +117,10 @@ test("a lib file whose bytes differ from the landed commit refuses landed and na
 
 test("a station file missing from the setup tree refuses landed and names it", async () => {
   const w = await world()
-  await sh(w.live, "git", "rm", "--quiet", `${TREE}/contexts/prs/lib/lanes.ts`)
+  await sh(w.live, "git", "rm", "--quiet", `${TREE}/contexts/fixers/lib/lanes.ts`)
   await sh(w.live, "git", "commit", "--quiet", "-m", "lost")
   await sh(w.live, "git", "push", "--quiet", "origin", "main")
-  await expect(w.check()).rejects.toThrow("contexts/prs/lib/lanes.ts")
+  await expect(w.check()).rejects.toThrow("contexts/fixers/lib/lanes.ts")
 })
 
 test("a commit that is not a hex id is refused before git sees it", async () => {

@@ -83,7 +83,7 @@ export const withRules = (book: RuleBook, next: readonly MergeRule[], by: string
 };
 
 export const withProof = (book: RuleBook, proof: Proof): RuleBook => {
-	if (!book.rules.some((rule) => rule.kind === proof.kind)) throw new Error(`There is no ${proof.kind} rule to meet; set it with actions.prs.mergeRules first.`);
+	if (!book.rules.some((rule) => rule.kind === proof.kind)) throw new Error(`There is no ${proof.kind} rule to meet; set it with actions.fixers.mergeRules first.`);
 	return { ...book, proofs: [...book.proofs.filter((held) => held.kind !== proof.kind), proof], judgedAt: null };
 };
 

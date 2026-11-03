@@ -31,7 +31,7 @@ describe("the retrospective brief", () => {
   test("one record is one line: the day, the station and lane, the subject with its url, landed or held, the reason, the stamp — a ticket without a url reads without one", () => {
     const [, held, landed, , noUrl] = fixtureLedger(now)
     expect(ledgerLine(held!)).toBe("- 2026-09-09 · backlog · start · THE-4290 Fold the sidebar (https://linear.app/the/issue/THE-4290) · held · touches the auth middleware · at t-4290")
-    expect(ledgerLine(landed!)).toBe(`- 2026-09-10 · prs · fix · #5190 Bump the relay version (https://github.com/acme/repo/pull/5190) · landed · one-line version bump, tests green · at ${"a".repeat(40)}`)
+    expect(ledgerLine(landed!)).toBe(`- 2026-09-10 · fixers · fix · #5190 Bump the relay version (https://github.com/acme/repo/pull/5190) · landed · one-line version bump, tests green · at ${"a".repeat(40)}`)
     expect(ledgerLine(noUrl!)).toBe("- 2026-09-13 · backlog · spec · THE-4277 Emit Deadline events · landed · one screen, the ticket named the file · at t-4277")
   })
 

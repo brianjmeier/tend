@@ -53,7 +53,7 @@ describe("restacks", () => {
 	const moved = (number: number) => ({ pr: number, at: AT, by: "sess-puffin", what: "push", fromHead: "a".repeat(40), toHead: "c".repeat(40), newWork: true });
 	test("a move tells the session holding each PR directly above, lowest first; station holders and PRs elsewhere hear nothing", () => {
 		const prs = [pr(1, "one", "main"), pr(2, "two", "one"), pr(3, "three", "two"), pr(4, "four", "one"), pr(5, "five", "main")];
-		const leases = book(lease(1, PUFFIN, "one"), lease(2, MINK, "two"), lease(3, OTTER, "three"), lease(4, { kind: "station", id: "prs" }, "four"), lease(5, OTTER, "five"));
+		const leases = book(lease(1, PUFFIN, "one"), lease(2, MINK, "two"), lease(3, OTTER, "three"), lease(4, { kind: "station", id: "fixers" }, "four"), lease(5, OTTER, "five"));
 		expect(restacksOf(leases, prs, [moved(1)]).map((restack) => [restack.pr, restack.holder.id])).toEqual([[2, "sess-mink"]]);
 		expect(restacksOf(leases, prs, [moved(2), moved(1)]).map((restack) => restack.pr)).toEqual([2, 3]);
 		expect(restacksOf(leases, prs, [{ ...moved(1), toHead: "a".repeat(40) }])).toEqual([]);

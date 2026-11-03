@@ -91,7 +91,7 @@ export const createWorkerDelegation = ({
 	peerEntries(): Promise<readonly RosterEntry[]>;
 	ownerStationId?: string;
 	workersStationId?: string;
-	actionStationIds?: WorkerActionStationIds;
+	actionStationIds: WorkerActionStationIds;
 	createSlot: () => string;
 	runnerFor(tend: WorkerTend): ManagedCommandRunner;
 	now: () => string;
@@ -160,8 +160,7 @@ export const createWorkerDelegation = ({
 		for (const child of descendants) if (child.kind === "pending") await discardPending(tend, child.slot);
 		await retirement.leave(tend, ctx, new Map(descendants.filter(isLanded).map((child) => [child.slot, { reach: "worker", end: event.reason }])));
 	};
-	const prsStationId = actionStationIds?.prs ?? "prs";
-	const reportFloor = ownerStationId === prsStationId ? [{ resources: ["@action"], operations: [`actions.${prsStationId}.report`] }] : [];
+	const reportFloor = ownerStationId === actionStationIds.fixers || ownerStationId === actionStationIds.reviewers ? [{ resources: ["@action"], operations: [`actions.${ownerStationId}.report`] }] : [];
 	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName" | "alive">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[]; briefedBy?: string } = {}) => {
 		const entries = await roster.entries();
 		const slot = slotFromDisplayName(session.displayName);

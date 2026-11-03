@@ -359,7 +359,7 @@ function LeaseHolder({ lease, stage }: { readonly lease: RowLease; readonly stag
 	return <>held by idle <LeaseHolderName holder={lease.holder} stage={stage} /> since {clockOf(Date.parse(lease.idleSince))}</>;
 }
 
-const PRS_TARGET: LeaseSession = { id: "prs", name: "Pull Requests" };
+const PRS_TARGET: LeaseSession = { id: "fixers", name: "Pull Requests" };
 const OTHER_SESSIONS = "Other sessions…";
 
 function SessionSearch({ sessions, onPick, onCancel }: { readonly sessions: readonly OtherSession[]; readonly onPick: (session: OtherSession) => void; readonly onCancel: () => void }) {

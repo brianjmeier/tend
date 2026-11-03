@@ -141,21 +141,22 @@ export type HandoffSent = "sent" | "gone"
 
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
-const reportCallOf = (pr: PullRequest): string => `actions.prs.report({ pr: ${pr.gh.number}, kind, ...fields })`
-const assignmentBrief = (pr: PullRequest, brief: string): string => lines([
+const reportCallOf = (pr: PullRequest, station: string): string => `actions.${station}.report({ pr: ${pr.gh.number}, kind, ...fields })`
+const stationOfLane = (lane: LaneName): string => (lane === "review" ? "reviewers" : "fixers")
+const assignmentBrief = (pr: PullRequest, lane: LaneName, brief: string): string => lines([
   brief,
-  reportCallOf(pr),
+  reportCallOf(pr, stationOfLane(lane)),
 ])
 
 const rebriefOf = (pr: PullRequest, said: Said | null): string => lines([
   othersWords(said),
   `This is new work on #${pr.gh.number} at the same head ${short(pr.gh.head)}; the brief you have stands.`,
-  reportCallOf(pr),
+  reportCallOf(pr, "fixers"),
 ])
 
 const isKnownTo = (pr: PullRequest, session: Session) => Object.values(pr.memory.sessions).some((known) => known?.id === session.id)
 export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => {
-  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, lane, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
   if (outcome.kind === "started" && !isKnownTo(pr, outcome.session)) io.workerStarted(pr, lane, outcome.session)
   return outcome
 }

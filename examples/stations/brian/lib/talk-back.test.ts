@@ -131,7 +131,7 @@ test("a pass between the mail and the Worker's turn carries nothing old, and a q
 test("mail from the person or a station asks for no reply", async () => {
   const d = daemon([workerEntry("iso", "sess-worker")])
   d.mail("sess-worker", { kind: "user" }, "Keep going.")
-  d.mail("sess-worker", { kind: "station", stationId: "prs" }, "Your PR moved.")
+  d.mail("sess-worker", { kind: "station", stationId: "fixers" }, "Your PR moved.")
   d.session("sess-worker", "idle", 9)
   d.shows("sess-worker", 9, [{ role: "agent", text: "Done." }])
   await d.pass()

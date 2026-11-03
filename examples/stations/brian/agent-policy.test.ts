@@ -62,7 +62,7 @@ test("the devbox ladders: Workers and Backlog walk Claude Code on work then the 
   expect(rungsOf("us-only")).toEqual(["pi/tend-base", "pi/tend-backup"])
   expect(ladders!["us-only"]!.stations).toEqual([])
   expect(rungsOf("prs")).toEqual(["pi/tend-prs"])
-  expect(ladders!.prs!.stations).toEqual(["prs"])
+  expect(ladders!.prs!.stations).toEqual(["fixers", "reviewers"])
   for (const name of ["workers", "us-only", "prs"]) {
     for (const rung of ladders![name]!.rungs) expect(rung).toMatchObject({ model: { modelId: rung.program === "pi" ? "anthropic/us/claude-opus-5-5" : "claude-opus-5-5" }, effort: "medium" })
   }
@@ -128,8 +128,8 @@ test("the Mac keeps Pi on its own ChatGPT plan as a rung, and no ladder on eithe
     }
   }
   expect(stationLadderNamed(policyOf(MAC), "upkeep", UPKEEP_AGENTS)?.name).toBe("upkeep")
-  expect(stationLadderNamed(policyOf(MAC), "prs", PRS_AGENTS)).toBeUndefined()
-  expect(stationLadderNamed(policyOf(DEVBOX), "prs", PRS_AGENTS)?.name).toBe("prs")
+  expect(stationLadderNamed(policyOf(MAC), "fixers", PRS_AGENTS)).toBeUndefined()
+  expect(stationLadderNamed(policyOf(DEVBOX), "fixers", PRS_AGENTS)?.name).toBe("prs")
 })
 
 test("a Workers conversation whose tend-base key spends its budget moves to tend-backup, and returns to tend-base at 00:00 UTC", () => {

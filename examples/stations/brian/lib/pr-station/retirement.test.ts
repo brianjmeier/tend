@@ -33,7 +33,7 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
   const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
   const kit = conversationTestKit()
   const worker = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: { keepAlive: false } })
-  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: { keepAlive: false } })
+  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "fixers-lead", id: "lead" }], conversation: { keepAlive: false } })
   const world: World = { prs: open.isRemembered === false ? [] : [{ number: 1, author: ME, ci: "failing", remembered: { session: { id: worker.id, state: "running", role: "fix" } } }] }
   const remembered = await tendOf(world)
   const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
@@ -51,15 +51,15 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
   remembered.dispose()
-  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog: profile.repositories.catalog, upkeep: { now: () => 0, warn: () => {} } })
   await roster.mutate(() => ({
-    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, ...(open.clone === undefined ? { workspace: { mode: "foreign" as const } } : { workspace: { mode: "isolated" as const, cwd: open.clone, repository: "monorepo", branch: "brian/fix-1" }, done: { at: NOW, summary: "Reviewed", pr: 1, inputRevision: null } }), createdAt: NOW }],
+    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "fixers", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, ...(open.clone === undefined ? { workspace: { mode: "foreign" as const } } : { workspace: { mode: "isolated" as const, cwd: open.clone, repository: "monorepo", branch: "brian/fix-1" }, done: { at: NOW, summary: "Reviewed", pr: 1, inputRevision: null } }), createdAt: NOW }],
     result: undefined,
   }))
-  const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+  const requests = requestTestKit({ stations: ["fixers", "workers"], now: () => NOW })
   const lastActive = new Map<string, string>()
-  const tend = { sessions: { ...kit.sessions, transcript: async () => ({ revision: 0, items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
-  const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local", ...(lastActive.has(session.id) ? { lastActiveAt: lastActive.get(session.id)! } : {}) })), ...requests.props("prs"), fallback: null, signal: new AbortController().signal }) as unknown as StationProps
+  const tend = { sessions: { ...kit.sessions, transcript: async () => ({ revision: 0, items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {}, await: async () => ({ kind: "timeout" }), ask: async () => ({ id: "ask-1" }) }, grants: { mint: async () => {} }, requests: requests.handle("fixers"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const ctx = (): StationProps => ({ id: "fixers", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local", ...(lastActive.has(session.id) ? { lastActiveAt: lastActive.get(session.id)! } : {}) })), ...requests.props("fixers"), fallback: null, signal: new AbortController().signal }) as unknown as StationProps
   const station = createPrsStation(UNSPLIT, profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = () => station.loop!.run(tend, ctx())
   const ranAt = async (head: string, handled: boolean) => {
@@ -73,7 +73,7 @@ const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?:
   return { kit, worker, lead, pass, ranAt, onBoard, lastActive }
 }
 
-test("a resting PR worker untouched for three days leaves the board, its lane unfinished; the PRs lead, untouched as long, stays", async () => {
+test("a resting PR worker untouched for three days leaves the board, its lane unfinished; the Fixers lead, untouched as long, stays", async () => {
   const s = await standing({ isOpen: true })
   await s.ranAt(headOf(1), false)
   s.kit.rest(s.worker.id)

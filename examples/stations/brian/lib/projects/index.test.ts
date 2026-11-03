@@ -170,7 +170,7 @@ describe("wearingProject", () => {
 	});
 
 	test("a station lead never wears a project", () => {
-		const lead = [leadRefOf("prs-lead")];
+		const lead = [leadRefOf("fixers-lead")];
 		expect(wearingProject(lead, inbox)).toEqual(lead);
 		expect(wearingProject([...lead, ticket], inbox)).toEqual([...lead, ticket]);
 	});
@@ -212,7 +212,7 @@ describe("stampTickets", () => {
 	});
 
 	test("a ticket ref already pointing somewhere keeps its target, and the ref worn wins over what the station knows", async () => {
-		const elsewhere = { kind: "ticket", id: "THE-3", target: { station: "prs", desk: "THE-3" } };
+		const elsewhere = { kind: "ticket", id: "THE-3", target: { station: "fixers", desk: "THE-3" } };
 		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
 		expect(await stamp([{ id: "s1", identityRevision: 0, displayName: "Elsewhere", refs: [elsewhere] }], () => "THE-1")).toEqual([{ id: "s1", identity: { displayName: "Elsewhere", subtitle: null, refs: [elsewhere, inbox], expectedIdentityRevision: 0 } }]);
 	});
@@ -296,7 +296,7 @@ describe("stampTickets", () => {
 	test("the stamp is a function of the identity it lands on: a rename racing it keeps its refs, and the moved project is swapped all the same", async () => {
 		const { kit, sessions, refused } = racing();
 		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
-		const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
+		const pr = { kind: "pr", id: "#12", target: { station: "fixers", desk: "12" } };
 		const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticketRefOf("THE-1", "backlog"), inbox], conversation: { keepAlive: false, prompt: "go" } });
 		await Promise.all([renameSession(sessions, id, wearing(pr)), stampTickets(sessions, kit.props(), index, "backlog", BY_TICKET_REF)]);
 		expect(refused).toEqual([id]);
@@ -347,7 +347,7 @@ describe("stampTickets", () => {
 		for (const order of ["stamp first", "PR first"] as const) {
 			const { kit, sessions, refused } = racing();
 			const ticket = { kind: "ticket", id: "THE-1" };
-			const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
+			const pr = { kind: "pr", id: "#12", target: { station: "fixers", desk: "12" } };
 			const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticket], conversation: { keepAlive: false, prompt: "go" } });
 			const stamp = () => stampTickets(sessions, kit.props(), index, "backlog", BY_TICKET_REF);
 			const wearPr = () => renameSession(sessions, id, wearing(pr));

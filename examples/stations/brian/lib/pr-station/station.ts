@@ -121,8 +121,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
-	lead: "Open the PRs lead",
-	resetLead: "Start the PRs lead afresh",
+	lead: "Open the lead",
+	resetLead: "Start the lead afresh",
 	overview: "Read every pull request",
 	inspectPr: "Inspect one pull request",
 	find: "Find pull requests",
@@ -165,7 +165,7 @@ export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: {
 
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 const LOCK_KEEPER_REF = "prs-lock-keeper";
-const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
+const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resources: ["@action"] }];
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
@@ -776,7 +776,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			unwatch: lead.watches.actions.unwatch,
 			watchPrs: { ...watchPrs, run: (tend, input: InferActionInput<typeof watchPrs.input>, ctx: ActionProps) => within(activationOf(tend, ctx), () => watchPrs.run(tend, input, ctx)) },
 			lead: {
-				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
+				description: "Open the lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
 				input: {}, access: "user", delegable: true,
 				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					await storeOf();
@@ -784,7 +784,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			resetLead: {
-				description: "Start the PRs lead afresh: its conversation starts over with nothing said yet, keeping its board, clone and grants; with none standing, a new one opens in the lead's clone.",
+				description: "Start the lead afresh: its conversation starts over with nothing said yet, keeping its board, clone and grants; with none standing, a new one opens in the lead's clone.",
 				input: {}, access: "user", delegable: true,
 				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					await storeOf();
@@ -812,22 +812,22 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 				}),
 			},
 			find: {
-				description: `Find pull requests in a repository, read from GitHub; no checkout or working directory needed. One row each: number, title, state (OPEN, MERGED or CLOSED; merged is never shown as closed), draft, base, head, headSha, ci (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read), reviewDecision, unresolvedThreads and updatedAt. Inputs, all optional: repo, author ("me" for the signed-in gh user), state (default open), head, base, text, commit (the pull requests holding that commit), limit (default 30, at most 100). Every answer says shown and total; when it is partial, next holds the input that reads the rest: call find again with next as the whole input. Example: actions.prs.find({ author: "me", state: "all", limit: 10 }).`,
+				description: `Find pull requests in a repository, read from GitHub; no checkout or working directory needed. One row each: number, title, state (OPEN, MERGED or CLOSED; merged is never shown as closed), draft, base, head, headSha, ci (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read), reviewDecision, unresolvedThreads and updatedAt. Inputs, all optional: repo, author ("me" for the signed-in gh user), state (default open), head, base, text, commit (the pull requests holding that commit), limit (default 30, at most 100). Every answer says shown and total; when it is partial, next holds the input that reads the rest: call find again with next as the whole input. Example: actions.fixers.find({ author: "me", state: "all", limit: 10 }).`,
 				input: findInput, access: "all",
 				run: reading(reads.find),
 			},
 			view: {
-				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page). checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.prs.view({ pr: 123, include: ["checks", "reviews"] }).`,
+				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page). checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.fixers.view({ pr: 123, include: ["checks", "reviews"] }).`,
 				input: viewInput, access: "all",
 				run: reading(reads.view),
 			},
 			diff: {
-				description: `Read a pull request's diff from GitHub as one patch per file, in pages of about ${PAGE_BYTES} bytes. files narrows it to paths matching globs; nameOnly: true answers only the changed paths and their line counts. A file too large for one page is split across pages, each piece marked with its part. Each page names every file still to come under remaining and the input for the next page under next: call diff again with next to continue. No file is ever left out silently. Example: actions.prs.diff({ pr: 123, files: ["src/**"] }).`,
+				description: `Read a pull request's diff from GitHub as one patch per file, in pages of about ${PAGE_BYTES} bytes. files narrows it to paths matching globs; nameOnly: true answers only the changed paths and their line counts. A file too large for one page is split across pages, each piece marked with its part. Each page names every file still to come under remaining and the input for the next page under next: call diff again with next to continue. No file is ever left out silently. Example: actions.fixers.diff({ pr: 123, files: ["src/**"] }).`,
 				input: diffInput, access: "all",
 				run: reading(reads.diff),
 			},
 			checkLogs: {
-				description: `Read the log of one check on a pull request's head commit, from GitHub. Answers the failed step's name and the last ${LOG_LINES} lines up to the last error (lines changes the page size); page 2 is the lines before those, and next is the input for the earlier page. When the check is an external status, or GitHub keeps no log, log is null and why says so and where to read it instead. When the log is too large to fetch whole, only its end is read and cut says so, with the check's URL for the full log. check is the name view's checks list. Example: actions.prs.checkLogs({ pr: 123, check: "test" }). (actions.prs.logs is a different read: a sub-Worker's log.)`,
+				description: `Read the log of one check on a pull request's head commit, from GitHub. Answers the failed step's name and the last ${LOG_LINES} lines up to the last error (lines changes the page size); page 2 is the lines before those, and next is the input for the earlier page. When the check is an external status, or GitHub keeps no log, log is null and why says so and where to read it instead. When the log is too large to fetch whole, only its end is read and cut says so, with the check's URL for the full log. check is the name view's checks list. Example: actions.fixers.checkLogs({ pr: 123, check: "test" }). (actions.fixers.logs is a different read: a sub-Worker's log.)`,
 				input: logsInput, access: "all",
 				run: reading(reads.logs),
 			},
@@ -842,7 +842,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			},
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
 			progress: {
-				description: `Tell the PRs station where your review or fix stands; it keeps one comment on the pull request up to date for everyone watching, edited at most every 30 seconds. Call it when each step starts and when it ends: step names it (a review's steps, in order: ${REVIEW_STEPS.join(" · ")}; name a new one to add your own, placed after the step in after), detail is your own plain line on what you are checking, done: true with outcome ends it. For an experiment or check, add experiment { kind, line, symbol, counts }: your own label and sentence on what you tried and what happened. Findings, their count and the verdict stay in your report until the review is posted; a call marked finding: true is refused. Only the worker holding the PR's review or fix may call it; a self-review keeps no progress comment. Example: actions.prs.progress({ pr: 123, step: "Security boundaries", detail: "can another workspace read pdf_chunks through RLS?" }).`,
+				description: `Tell the PRs station where your review or fix stands; it keeps one comment on the pull request up to date for everyone watching, edited at most every 30 seconds. Call it when each step starts and when it ends: step names it (a review's steps, in order: ${REVIEW_STEPS.join(" · ")}; name a new one to add your own, placed after the step in after), detail is your own plain line on what you are checking, done: true with outcome ends it. For an experiment or check, add experiment { kind, line, symbol, counts }: your own label and sentence on what you tried and what happened. Findings, their count and the verdict stay in your report until the review is posted; a call marked finding: true is refused. Only the worker holding the PR's review or fix may call it; a self-review keeps no progress comment. Example: actions.fixers.progress({ pr: 123, step: "Security boundaries", detail: "can another workspace read pdf_chunks through RLS?" }).`,
 				input: progressInput,
 				run: (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof progressInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
 					const caller = callerOf(ctx.caller);

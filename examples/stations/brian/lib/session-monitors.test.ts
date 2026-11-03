@@ -38,7 +38,7 @@ const world = () => {
 	const checked: { as: string; operation: string; input: Record<string, unknown> }[] = [];
 	const check: MonitorActionCheck = async (as, operation, input) => {
 		checked.push({ as, operation, input });
-		return operation === "actions.prs.close" ? { ok: false, refusal: "close asks for confirmation" } : { ok: true };
+		return operation === "actions.fixers.close" ? { ok: false, refusal: "close asks for confirmation" } : { ok: true };
 	};
 	let heads: ArmingHeads = { lastRead: async () => [], live: async () => new Map() };
 	const open = () => {
@@ -133,18 +133,18 @@ test("a PR watch on every open PR takes PRs opened after it was armed, one mail 
 test("a PR watch that acts runs the action as its owner for each PR newly met", async () => {
 	const w = world();
 	const monitors = w.open();
-	await monitors.watchPrs({ sessionId: LEAD }, { name: "merge-12", prs: ["#12"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.auto-merge", input: { on: true } } });
+	await monitors.watchPrs({ sessionId: LEAD }, { name: "merge-12", prs: ["#12"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.fixers.auto-merge", input: { on: true } } });
 	await monitors.pass([LEAD], [pr(12, A, { reviewBotVerdictAtHead: null }), pr(13, B)]);
-	expect(w.calls).toEqual([{ as: LEAD, operation: "actions.prs.auto-merge", input: { on: true, pr: 12 } }]);
-	expect(w.mail[0]!.body).toContain("ran actions.prs.auto-merge");
+	expect(w.calls).toEqual([{ as: LEAD, operation: "actions.fixers.auto-merge", input: { on: true, pr: 12 } }]);
+	expect(w.mail[0]!.body).toContain("ran actions.fixers.auto-merge");
 });
 
 test("a new-head watch that asks CodeRabbit to resolve runs once for each head it has not fired for, before CI says anything", async () => {
 	const w = world();
 	const monitors = w.open();
-	await monitors.watchPrs({ sessionId: LEAD }, { name: "resolve-1", prs: ["1"], require: ["new-head"], then: { kind: "act", action: "actions.prs.resolveCodeRabbit", input: {} } });
+	await monitors.watchPrs({ sessionId: LEAD }, { name: "resolve-1", prs: ["1"], require: ["new-head"], then: { kind: "act", action: "actions.fixers.resolveCodeRabbit", input: {} } });
 	await monitors.pass([LEAD], [pr(1, A, { isCiGreen: false, reviewBotVerdictAtHead: null })]);
-	expect(w.calls).toEqual([{ as: LEAD, operation: "actions.prs.resolveCodeRabbit", input: { pr: 1 } }]);
+	expect(w.calls).toEqual([{ as: LEAD, operation: "actions.fixers.resolveCodeRabbit", input: { pr: 1 } }]);
 	await monitors.pass([LEAD], [pr(1, A, { isCiGreen: false, reviewBotVerdictAtHead: null })]);
 	expect(w.calls).toHaveLength(1);
 	await monitors.pass([LEAD], [pr(1, B, { isCiGreen: false, reviewBotVerdictAtHead: null })]);
@@ -181,13 +181,13 @@ test("every owner holds at most five monitors", async () => {
 test("a PR watch that acts is checked for every PR it names when it is armed, and never acts on every open PR", async () => {
 	const w = world();
 	const monitors = w.open();
-	await monitors.watchPrs({ sessionId: LEAD }, { name: "merge-both", prs: ["12", "13"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.auto-merge", input: { on: true } } });
+	await monitors.watchPrs({ sessionId: LEAD }, { name: "merge-both", prs: ["12", "13"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.fixers.auto-merge", input: { on: true } } });
 	expect(w.checked).toEqual([
-		{ as: LEAD, operation: "actions.prs.auto-merge", input: { on: true, pr: 12 } },
-		{ as: LEAD, operation: "actions.prs.auto-merge", input: { on: true, pr: 13 } },
+		{ as: LEAD, operation: "actions.fixers.auto-merge", input: { on: true, pr: 12 } },
+		{ as: LEAD, operation: "actions.fixers.auto-merge", input: { on: true, pr: 13 } },
 	]);
-	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "close-12", prs: ["12"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.close", input: {} } })).rejects.toThrow("close asks for confirmation");
-	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "merge-all", prs: ["open"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.auto-merge", input: { on: true } } })).rejects.toThrow("names its PRs");
+	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "close-12", prs: ["12"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.fixers.close", input: {} } })).rejects.toThrow("close asks for confirmation");
+	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "merge-all", prs: ["open"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.fixers.auto-merge", input: { on: true } } })).rejects.toThrow("names its PRs");
 	expect((await monitors.listFor({ sessionId: LEAD })).map((record) => record.name)).toEqual(["merge-both"]);
 });
 

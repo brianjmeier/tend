@@ -3,7 +3,7 @@ import { basename, join, resolve, sep } from "node:path"
 import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/src/stations/station-discovery"
 
 export const repo = resolve(import.meta.dir, "../../..")
-export const stations = ["prs", "backlog", "workers", "pantry", "retrospective"] as const
+export const stations = ["fixers", "backlog", "workers", "pantry", "retrospective"] as const
 const source = join(repo, "examples/stations/brian")
 const HERE = import.meta.dir
 const included = (path: string): boolean => {
@@ -15,7 +15,7 @@ const included = (path: string): boolean => {
 const entry = (station: typeof stations[number]): string => {
   const prelude = `import { labProfile, labIo, labEnvironment, labNewId } from "./station-ports"\nimport values from "tend/settings"\nconst profile = labProfile()\n`
   switch (station) {
-    case "prs": return `${prelude}import { createPrsStation } from "./lib/pr-station/station"\nimport { settingsOf } from "./lib/prs-settings"\nexport default createPrsStation(profile, settingsOf(labEnvironment, profile.identity.login, profile.repositories.catalog), { now: labIo.clock.now, environment: labEnvironment, sleep: labIo.wait, random: Math.random, newId: labNewId })\n`
+    case "fixers": return `${prelude}import { createPrsStation } from "./lib/pr-station/station"\nimport { FIXERS } from "./lib/pr-station/side"\nimport { settingsOf } from "./lib/prs-settings"\nexport default createPrsStation(FIXERS, profile, settingsOf("fixers", labEnvironment, profile.identity.login, profile.repositories.catalog), { now: labIo.clock.now, environment: labEnvironment, sleep: labIo.wait, random: Math.random, newId: labNewId })\n`
     case "backlog": return `${prelude}import { createBacklogStation } from "./station"\nimport { settingsOf } from "./settings"\nexport default createBacklogStation(profile, settingsOf(labEnvironment, profile.repositories.catalog), { now: labIo.clock.now, environment: labEnvironment })\n`
     case "workers": return `${prelude}import { createWorkersStation } from "./station"\nexport default createWorkersStation(profile, { clock: labIo.clock, wait: labIo.wait, processes: labIo.processes, newId: labNewId, fetch: labIo.fetch, environment: labEnvironment })\n`
     case "pantry": return `${prelude}import { defineStation } from "tend"\nimport { createPantryStation } from "./station"\nimport { pantrySettingsOf } from "./settings"\nconst pantry = createPantryStation(pantrySettingsOf(values), { now: labIo.clock.now, newId: labNewId, environment: labEnvironment, commands: profile.execution.commands })\nexport default defineStation({ ...pantry, carries: [], machine: profile.execution.machine(false) })\n`

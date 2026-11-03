@@ -60,7 +60,7 @@ export class ReportRefused extends Refusal {
 }
 
 export type RefusedAdmission = { kind: "unknown" } | { kind: "stale"; assignmentId: string; staleness: Staleness } | { kind: "refused"; why: string };
-const explainOf = (pr: number): string => `actions.prs.explain shows what #${pr} owes now`;
+const explainOf = (pr: number): string => `actions.fixers.explain shows what #${pr} owes now`;
 const staleWhy = (pr: number, staleness: Staleness): string => {
 	if (staleness.why === "settled") return `comes after an earlier report from this session already settled its assignment: it was recorded, even if the call that filed it timed out. Nothing more is owed; ${explainOf(pr)}`;
 	if (staleness.why === "replaced") return `is for an assignment this session no longer works: file only the work its latest brief asks for`;

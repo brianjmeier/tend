@@ -165,7 +165,7 @@ export const armChains = async (io: Io, open: readonly GitHubFacts[], isLanded: 
 	return { book: await leases.book(), armed };
 };
 
-const byOf = (actor: Actor): string => (actor.kind === "session" ? actor.id : actor.kind === "brian" ? "brian" : "prs");
+const byOf = (actor: Actor): string => (actor.kind === "session" ? actor.id : actor.kind === "brian" ? "brian" : "fixers");
 const ownLease = (book: LeaseBook, pr: number): Lease => {
 	const lease = leaseOf(book, pr);
 	if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests keeps merge rules only on your open pull requests.`);

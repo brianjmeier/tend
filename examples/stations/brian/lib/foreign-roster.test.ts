@@ -143,7 +143,7 @@ test("a station's peers read past a field that station doesn't know yet, and its
     mkdirSync(root, { recursive: true, mode: 0o700 })
     writeFileSync(join(root, "roster.json"), JSON.stringify({ version: 1, entries: [entryOf(fields)] }), { mode: 0o600 })
   }
-  seed("prs", { fieldFromTheFutureJ: 1 })
+  seed("fixers", { fieldFromTheFutureJ: 1 })
   seed("workers", { fieldFromTheFutureJ: 1 })
   const { peers, roster } = createProfileWorkers(profile, { namespace: "workers", environment, now: () => 0, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false })
   const [peer] = await peers()

@@ -47,13 +47,13 @@ ownedTest("lab copies the actual Brian station factories and view bytes without 
   for (const station of stations) {
     const source = join(repo, "examples/stations/brian/stations", station)
     const copied = join(root, "stations", station)
-    const stationFile = station === "prs" ? "lib/pr-station/station.ts" : "station.ts"
-    expect(await readFile(join(copied, stationFile), "utf8")).toBe(await readFile(station === "prs" ? join(repo, "examples/stations/brian", stationFile) : join(source, stationFile), "utf8"))
+    const stationFile = station === "fixers" ? "lib/pr-station/station.ts" : "station.ts"
+    expect(await readFile(join(copied, stationFile), "utf8")).toBe(await readFile(station === "fixers" ? join(repo, "examples/stations/brian", stationFile) : join(source, stationFile), "utf8"))
     expect(await readFile(join(copied, "tend.view.tsx"), "utf8")).toBe(await readFile(join(source, "tend.view.tsx"), "utf8"))
     expect((await stat(join(copied, "lib", "workflow-profile.ts"))).isFile()).toBe(true)
     expect((await lstat(join(copied, "lib"))).isSymbolicLink()).toBe(false)
     expect(await readFile(join(copied, "lib", "workflow-profile.ts"), "utf8")).toBe(await readFile(join(repo, "examples/stations/brian/lib/workflow-profile.ts"), "utf8"))
-    expect(await readFile(join(copied, "tend.station.ts"), "utf8")).toContain(`create${station === "prs" ? "Prs" : station[0]!.toUpperCase() + station.slice(1)}Station`)
+    expect(await readFile(join(copied, "tend.station.ts"), "utf8")).toContain(`create${station === "fixers" ? "Prs" : station[0]!.toUpperCase() + station.slice(1)}Station`)
   }
   expect(await readFile(join(root, "program/fake-pi"), "utf8")).toBe(await readFile(join(repo, "tests/acceptance/agents/fake-pi"), "utf8"))
   expect(await readFile(join(root, "program/fake-pi.ts"), "utf8")).toBe(await readFile(join(repo, "tests/acceptance/agents/fake-pi.ts"), "utf8"))
@@ -61,7 +61,7 @@ ownedTest("lab copies the actual Brian station factories and view bytes without 
     expect(await readFile(join(root, "program", target))).toEqual(await readFile(join(repo, "tests/acceptance", source)))
   }
   for (const file of ["lease-heartbeat.ts", "lease-grandchild.ts"]) expect(await readFile(join(root, "program", file))).toEqual(await readFile(join(repo, "tooling/verification/rules-engine-lab", file)))
-  const transferred = await collectStationTransferSnapshotInProcess(join(root, "stations/prs"))
+  const transferred = await collectStationTransferSnapshotInProcess(join(root, "stations/fixers"))
   expect(transferred.files.some((file) => file.path === "lib/rules-engine/index.ts")).toBe(true)
   expect(transferred.files.some((file) => file.path === "tend.view.tsx")).toBe(true)
   for (const station of ["pantry", "retrospective"] as const) {

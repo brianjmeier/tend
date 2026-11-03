@@ -280,7 +280,8 @@
           }
         },
         "stations": [
-          "prs"
+          "fixers",
+          "reviewers"
         ]
       },
       "default": {

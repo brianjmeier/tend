@@ -3,3 +3,9 @@
 One line each: where the plan was wrong or silent, what was chosen. Anything Brian should look at again is also in `build-report.md`.
 
 - Style ruling: "the PR sheet loses no class" cannot hold literally next to "an unimported lib module's class is absent". The PR sheet drops 34 tokens from 574321d85, none used: 14 appear only in test files, 9 only in `lib/ask-answer.tsx` (only Workers' view imports it), the rest are English words in daemon code (`visible`, `table`, `fixed`) or junk selectors. A script over every station's real import graph found 0 removed classes in any module the view reaches, against 7c30b905f.
+- A4: `[prs]` log prefixes in modules with no side at hand (merge-rules, leases, ladder, filings, reviewer-asks) stay; they name pull requests in the daemon log, not a station.
+- A4: the `prs` state file names (`prs.json`, `prs.reports.json`, `prs.rows.json`) stay inside each station's own root, as D9 keeps `PRS_*`; the migration then copies by name.
+- A4: `UNSPLIT` is named `fixers`, so the old suites read as one station and no `prs` station id stays in the union.
+- A4: Backlog's ticket row opens a PR on the Fixers desk unless the ref's `target` names another: those rows come from builders' PRs, all Brian's. The project status read carries each row's station.
+- A4: `ui-actions-agent-callable` keeps one entry, Fixers: the UI is one engine and Reviewers' presses are a subset, pinned by `side.test.ts`.
+- A3: Reviewers treats a published read older than 10 minutes (or twice the budget floor) as no read, so its lanes wait; the plan said they wait but set no age.

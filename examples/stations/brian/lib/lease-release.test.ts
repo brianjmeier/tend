@@ -12,7 +12,7 @@ const BUILDER: Holder = { kind: "session", id: "sess-builder", name: "bf6f1418" 
 
 test("a leaving session releases every lease it holds, and only those", async () => {
 	const released: number[] = [];
-	await releaseLeasesOf({ book: async () => bookOf({ 3605: BUILDER, 3606: { kind: "station", id: "prs" }, 3607: BUILDER, 3608: null }), release: async (_as, pr) => { released.push(pr); }, warn: () => {} })("sess-builder");
+	await releaseLeasesOf({ book: async () => bookOf({ 3605: BUILDER, 3606: { kind: "station", id: "fixers" }, 3607: BUILDER, 3608: null }), release: async (_as, pr) => { released.push(pr); }, warn: () => {} })("sess-builder");
 	expect(released).toEqual([3605, 3607]);
 });
 

@@ -18,7 +18,7 @@ type Configured = { station: string; lead: Lead; subject: Subject; word: string 
 
 const CONFIGURED: readonly Configured[] = [
   { station: "Workers", lead: workersLead("workers", watchOf("Worker", WORKER_FACTS), NO_MONITORS), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
-  { station: "Pull Requests", lead: prsLead(UNSPLIT, "prs", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
+  { station: "Pull Requests", lead: prsLead(UNSPLIT, "fixers", watchOf("pull request", PR_FACTS), NO_MONITORS), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
   { station: "Backlog", lead: backlogLead("backlog", watchOf("ticket", TICKET_FACTS), NO_MONITORS), subject: ticketSubject("THE-412"), word: "look at THE-412" },
 ]
 
@@ -71,7 +71,7 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
 describe("the leads ref lists only project leads", () => {
   const board = [
     { id: "workers-lead", refs: CONFIGURED[0]!.lead.refs() },
-    { id: "prs-lead", refs: CONFIGURED[1]!.lead.refs() },
+    { id: "fixers-lead", refs: CONFIGURED[1]!.lead.refs() },
     { id: "backlog-lead", refs: CONFIGURED[2]!.lead.refs() },
     { id: "project-lead", refs: projectLeadRefsOf({ id: "p1" }, "backlog") },
     { id: "other-project-lead", refs: projectLeadRefsOf({ id: "p2" }, "backlog") },

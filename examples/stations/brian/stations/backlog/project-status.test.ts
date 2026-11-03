@@ -17,7 +17,7 @@ const glance = (status: "running" | "waiting" | "idle", open = 0) => ({ status, 
 
 const PEERS: DeskPeer[] = [
   { id: "w-build", callsign: "brave-heron", displayName: "Deadline digest", refs: onTicket("THE-3"), station: { id: "workers", name: "Workers" }, archived: false, glance: glance("running", 2) },
-  { id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: [...onTicket("THE-3"), { kind: "pr", id: "#212" }], station: { id: "prs", name: "Pull Requests" }, archived: false, glance: glance("waiting") },
+  { id: "p-review", callsign: "quiet-otter", displayName: "Review #212", refs: [...onTicket("THE-3"), { kind: "pr", id: "#212" }], station: { id: "fixers", name: "Pull Requests" }, archived: false, glance: glance("waiting") },
   { id: "w-done", callsign: "old-wren", displayName: "Old", refs: onTicket("THE-1"), station: { id: "workers", name: "Workers" }, archived: true, glance: glance("idle") },
   { id: "lead-p1", callsign: "still-heron", displayName: "Lead · Deadlines", refs: [{ kind: "project", id: "p1" }, { kind: "project-lead", id: "p1" }], station: { id: "backlog", name: "Backlog" }, archived: false, glance: glance("idle") },
 ]
@@ -29,7 +29,7 @@ const INPUT: StatusInput = {
     { id: "THE-3", title: "Deadline digest", url: null, priority: "high", status: "inProgress", state: "In Progress", cycle: 42, sortOrder: 10 },
   ] },
   peers: PEERS,
-  prs: { kind: "published", published: { station: "prs", readAt: "2026-10-26T10:00:00.000Z", prs: [
+  prs: { kind: "published", published: { station: "fixers", readAt: "2026-10-26T10:00:00.000Z", prs: [
     { number: 212, title: "Ship the digest", url: "https://github.com/acme/repo/pull/212", ticket: "THE-3", project: "p1", state: "needs", word: "Needs you" },
     { number: 230, title: "Read faster", url: "https://github.com/acme/repo/pull/230", ticket: "THE-1", project: "p1", state: "resting", word: "Your drafts" },
   ] } },
@@ -37,7 +37,7 @@ const INPUT: StatusInput = {
   feed: [
     { pr: 212, at: "2026-10-26T09:05:00.000Z", by: "w-build", what: "push", fromHead: "a", toHead: "b", newWork: true },
     { pr: 212, at: "2026-10-26T09:40:00.000Z", by: "unattributed", what: "push", fromHead: "b", toHead: "c", newWork: true },
-    { pr: 230, at: "2026-10-26T09:20:00.000Z", by: "prs", what: "rebase", fromHead: "x", toHead: "y", newWork: false },
+    { pr: 230, at: "2026-10-26T09:20:00.000Z", by: "fixers", what: "rebase", fromHead: "x", toHead: "y", newWork: false },
   ],
   questionsOn: (ticket) => (ticket === "THE-1" ? [{ question: "Which payload shape stands?", session: "lead-p1" }] : []),
 }

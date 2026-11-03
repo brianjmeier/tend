@@ -163,7 +163,7 @@ const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) =>
     const lease = leaseOf(book, pr)
     if (lease === null) return { gates: [], lease: null }
     const rules = ruleLinesOf(lease.rules, lease.head)
-    const held: Gate[] = rules.some((rule) => !rule.met) ? [{ name: "merge rules", until: { kind: "check", name: "every merge rule" }, setBy: "prs", at: lease.headAt }] : []
+    const held: Gate[] = rules.some((rule) => !rule.met) ? [{ name: "merge rules", until: { kind: "check", name: "every merge rule" }, setBy: "fixers", at: lease.headAt }] : []
     return { gates: [...lease.gates, ...held], lease: { rules, notice: lease.rules.notice, holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null, chain: chain.has(pr) ? lease.rules.chain : "none", sessions: lives.candidates } }
   }
 }
@@ -358,8 +358,8 @@ const findingsComment = (id: string, findings: readonly string[]) => {
 }
 const backComment = (id: string, summary: string) => [noteMarker("handback", id), `Back for review: ${summary}`].join("\n")
 const HANDBACK_WORDS: Readonly<Record<HandbackWrite, { what: string; next: (n: number) => string }>> = {
-  summary: { what: "post your summary", next: (n) => `Post it yourself with \`actions.prs.comment({ pr: ${n}, body })\`, the body starting "Back for review: ".` },
-  body: { what: "set the PR description", next: (n) => `Set it yourself with \`actions.prs.edit({ pr: ${n}, body })\`, the body the whole new description.` },
+  summary: { what: "post your summary", next: (n) => `Post it yourself with \`actions.fixers.comment({ pr: ${n}, body })\`, the body starting "Back for review: ".` },
+  body: { what: "set the PR description", next: (n) => `Set it yourself with \`actions.fixers.edit({ pr: ${n}, body })\`, the body the whole new description.` },
 }
 const departurePath = (statePath: string) => `${statePath}.to-workers.json`
 const departureText = (departures: Map<number, Departure>) => JSON.stringify({ version: 1, departures: Object.fromEntries(departures) })

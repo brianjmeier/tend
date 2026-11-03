@@ -28,7 +28,7 @@ This is the only thing "depth" means in Tend now.
 ### PR detail — the second tier of facts about one pull request
 
 `PrDetail`, `createPrDetailReader()`, `readDetail`
-(`stations/prs/internal/pr-detail.ts` — was `PrDepth` / `lib/prs/pr-depth.ts` until 2026-08-18)
+(`lib/pr-station/internal/pr-detail.ts` — was `PrDepth` / `lib/prs/pr-depth.ts` until 2026-08-18)
 
 **Not a number and nothing to do with delegation.** It is the per-pull-request
 facts the market feed does not carry: per-check CI and the names of failing

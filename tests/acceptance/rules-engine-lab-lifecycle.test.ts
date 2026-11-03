@@ -117,7 +117,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       const [code, output, error] = await Promise.all([started.exited, new Response(started.stdout).text(), new Response(started.stderr).text()])
       if (code !== 0) throw new Error(`${output}\n${error}`)
       const preflight = JSON.parse(await readFile(join(root, "factory-preflight.json"), "utf8")) as { expectedTerminal: string; stations: { station: string; terminal: string }[]; node: { terminal: string } }
-      expect(preflight.stations.map((entry) => entry.station)).toEqual(["prs", "backlog", "workers", "pantry", "retrospective"])
+      expect(preflight.stations.map((entry) => entry.station)).toEqual(["fixers", "backlog", "workers", "pantry", "retrospective"])
       expect(preflight.stations.every((entry) => entry.terminal === preflight.expectedTerminal) && preflight.node.terminal === preflight.expectedTerminal).toBe(true)
       supervisor = (JSON.parse(await readFile(join(root, "supervisor.pid.json"), "utf8")) as { pid: number }).pid
       const restarted = Bun.spawn([bun, "run", cli, "restart", "--root", root], { cwd: repo,

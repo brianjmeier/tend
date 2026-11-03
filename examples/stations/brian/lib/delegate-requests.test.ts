@@ -121,11 +121,11 @@ describe("a builder asked of Workers", () => {
 
 	test("a request that does not read as a delegation is refused by Workers, never launched; another station's requests are not the Backlog's to read", async () => {
 		const kit = requestTestKit();
-		await kit.handle("prs").open({ to: "workers", kind: "delegate", input: { role: "background", goal: "no" }, id: "odd-1" });
+		await kit.handle("fixers").open({ to: "workers", kind: "delegate", input: { role: "background", goal: "no" }, id: "odd-1" });
 		let launches = 0;
 		await launchRequested(pass(kit, "workers"), async () => { launches += 1; return { slot: "never" }; });
 		expect(launches).toBe(0);
-		expect(kit.props("prs").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
+		expect(kit.props("fixers").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
 		expect(delegations("workers", () => "2026-10-02T12:00:00.000Z").standing(pass(kit, "backlog"), [])).toEqual([]);
 	});
 	test("a request the person refuses while its Worker launches keeps the person's refusal; the pass goes on to the next, and one refused before its turn is never launched", async () => {

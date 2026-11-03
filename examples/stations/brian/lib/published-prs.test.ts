@@ -10,15 +10,15 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 const pathOf = () => {
 	const root = mkdtempSync(join(tmpdir(), "published-prs-"));
 	roots.push(root);
-	return prsPath({ XDG_STATE_HOME: root }, "prs");
+	return prsPath({ XDG_STATE_HOME: root }, "fixers");
 };
 
 const PR: PublishedPr = { number: 212, title: "Emit deadline events", url: "https://github.com/acme/repo/pull/212", ticket: "THE-1", project: "p1", state: "needs", word: "Needs you" };
-const PUBLISHED: PublishedPrs = { station: "prs", readAt: "2026-10-16T09:00:00.000Z", prs: [PR, { ...PR, number: 213, ticket: null, project: null, state: "working", word: "Working" }] };
+const PUBLISHED: PublishedPrs = { station: "fixers", readAt: "2026-10-16T09:00:00.000Z", prs: [PR, { ...PR, number: 213, ticket: null, project: null, state: "working", word: "Working" }] };
 
 test("the PRs station's open pull requests survive publishing, each with its ticket, project, state dot and word, beside the station and when it read GitHub", async () => {
 	const path = pathOf();
-	expect(path).toEndWith("/tend/prs/prs.rows.json");
+	expect(path).toEndWith("/tend/fixers/prs.rows.json");
 	await publishPrs(path, PUBLISHED);
 	expect(await readPrs(path)).toEqual({ kind: "published", published: PUBLISHED });
 });
@@ -27,7 +27,7 @@ test("nothing published, or a file that does not read as pull requests read at a
 	const path = pathOf();
 	expect(await readPrs(path)).toEqual({ kind: "unpublished" });
 	await publishPrs(path, PUBLISHED);
-	for (const torn of [{ ...PUBLISHED, prs: [{ ...PR, state: "sparkling" }] }, { station: "prs", prs: [PR] }, { ...PUBLISHED, readAt: "yesterday" }, { ...PUBLISHED, prs: [{ ...PR, project: 7 }] }]) {
+	for (const torn of [{ ...PUBLISHED, prs: [{ ...PR, state: "sparkling" }] }, { station: "fixers", prs: [PR] }, { ...PUBLISHED, readAt: "yesterday" }, { ...PUBLISHED, prs: [{ ...PR, project: 7 }] }]) {
 		writeFileSync(path, JSON.stringify(torn));
 		expect(await readPrs(path)).toEqual({ kind: "unpublished" });
 	}

@@ -20,7 +20,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - **PR leases** — Pull Requests keeps one holder per open PR in
      `~/.local/state/tend/leases/book.json` (`lib/pr-leases.ts`). Safety
      refuses any other session's push to a leased PR's branch, naming the
-     holder and `actions.prs.askLease`. While anyone else holds a lease, a
+     holder and `actions.fixers.askLease`. While anyone else holds a lease, a
      push that does not name its branch plainly is refused: a bare `git push`,
      `HEAD` or `@` (the shell's directory may not be the session's), quotes or
      variables in the refspec, `--all`/`--mirror`/`--branches`, a `*`
@@ -34,7 +34,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to
      `requested_reviewers` or a `requestReviews` mutation, and a GitHub tool
      that requests reviewers (`lib/reviewer-requests.ts`). Agents use
-     `actions.prs.requestReview` instead: before it runs, Safety asks the
+     `actions.fixers.requestReview` instead: before it runs, Safety asks the
      calling session's own reviewer, the way `askBrianSaid` asks another's,
      whether Brian named those reviewers for that PR or a set holding it in
      that session's conversation, and checks the quote is his own words

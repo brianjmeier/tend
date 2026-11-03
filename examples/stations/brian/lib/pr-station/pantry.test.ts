@@ -59,9 +59,9 @@ const sh = async (cwd: string, ...argv: string[]) => {
 const cardWorld = async () => {
 	const clock = testClock({ startsAt: 0 });
 	const kit = conversationTestKit();
-	const requests = requestTestKit({ stations: ["workers", "pantry", "prs"], now: () => new Date(clock.now()).toISOString() });
+	const requests = requestTestKit({ stations: ["workers", "pantry", "fixers"], now: () => new Date(clock.now()).toISOString() });
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
-	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false, now: clock.now });
+	const { delegation, roster } = createProfileWorkers(profile, { namespace: "fixers", environment, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false, now: clock.now });
 	const checkout = join(scratch, "checkout");
 	await mkdir(checkout);
 	await writeFile(join(checkout, ".env"), "OTHER=1\n");
@@ -75,7 +75,7 @@ const cardWorld = async () => {
 	const tend: PrsTend = {
 		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable, isolate: { run: unavailable }, ...{ files: { give: unavailable } },
 		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations, actions: { invoke: unavailable, check: unavailable },
-		requests: requests.handle("prs"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable }, updates: { status: unavailable, install: unavailable, switch: unavailable } as Tend["updates"], permissions: { checks: unavailable, allowOnce: unavailable, judgeCommand: unavailable }, reports: { file: unavailable, list: unavailable }, code: { save: unavailable, list: unavailable, get: unavailable, remove: unavailable, run: unavailable, held: unavailable, heldList: unavailable }, logs: { groups: unavailable }, memory: { machines: unavailable, ask: unavailable, withdraw: unavailable, ...{ ahead: unavailable, settle: unavailable } },
+		requests: requests.handle("fixers"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable }, updates: { status: unavailable, install: unavailable, switch: unavailable } as Tend["updates"], permissions: { checks: unavailable, allowOnce: unavailable, judgeCommand: unavailable }, reports: { file: unavailable, list: unavailable }, code: { save: unavailable, list: unavailable, get: unavailable, remove: unavailable, run: unavailable, held: unavailable, heldList: unavailable }, logs: { groups: unavailable }, memory: { machines: unavailable, ask: unavailable, withdraw: unavailable, ...{ ahead: unavailable, settle: unavailable } },
 		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, delete: unavailable } },
 		sessions: { ...kit.sessions, withdrawMail: unavailable, ...{ compact: unavailable },
 			spawn: async (input) => {
@@ -88,12 +88,12 @@ const cardWorld = async () => {
 			messages: async () => ({ messages: [], nextRevision: 0 }), await: async () => ({ kind: "timeout" }),
 		},
 	};
-	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null, signal: new AbortController().signal });
+	const ctx = (): StationProps => ({ id: "fixers", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("fixers"), fallback: null, signal: new AbortController().signal });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: () => {}, now: () => 0 }), () => ({ tend, ctx: ctx() }), { station: "prs", headChecks: async () => ({ kind: "not-asked" as const }),
-		now: clock.now, pause: () => new Promise(() => {}), githubLine: profile.execution.githubLine, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true,
+	const owner = () => tendIoOf(settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: () => {}, now: () => 0 }), () => ({ tend, ctx: ctx() }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }),
+		now: clock.now, pause: () => new Promise(() => {}), githubLine: profile.execution.githubLine, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true,
 	});
-	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
+	const holder = { sessionId: id, station: "fixers", cwd: checkout, repository: "monorepo" };
 	let minted = 0;
 	const newId = () => String(++minted);
 	const controller = () => createDatabases({ adapters: DATABASE_ADAPTERS, agentShell: null, commandsOf: () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }) }), waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], finishedHolders: async () => [], ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, report: () => {} });
@@ -104,7 +104,7 @@ test("cloneFor prepares at the given branch and at the repository's default with
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
 	const prepared: unknown[] = [];
 	const workspaces = { prepare: async (input: unknown) => { prepared.push(input); return { checkout: "/clones/prepared" }; } };
-	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false, now: Date.now, workspacesFor: () => workspaces as never });
+	const { cloneFor } = createProfileWorkers(profile, { namespace: "fixers", environment, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false, now: Date.now, workspacesFor: () => workspaces as never });
 	expect(await cloneFor({} as never, "slot-1", "monorepo", "feat/x")).toBe("/clones/prepared");
 	await cloneFor({} as never, "slot-1", "monorepo");
 	expect(prepared).toEqual([
@@ -157,7 +157,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	});
 	const slot = "22222222-2222-4222-8222-222222222222";
 	const { checkout } = await workspaces.prepare({ slot, repository: "repo", warmSpare: false });
-	const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog, upkeep: { now: () => 0, warn: () => {} } });
+	const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("fixers")), catalog, upkeep: { now: () => 0, warn: () => {} } });
 	await roster.mutate(() => ({
 		entries: [{ slot, sessionId: "reviewer", role: "background", origin: { kind: "user" }, supervisor: null, root: slot, goal: "Review it", workspace: { mode: "isolated", cwd: checkout, repository: "repo", branch: "main" }, createdAt: new Date(clock.now()).toISOString() }],
 		result: undefined,
@@ -175,7 +175,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 
 	const runs: Promise<unknown>[] = [];
 	const passing = new Proxy({ manage: (start: () => { result: Promise<unknown> }) => { const { result } = start(); runs.push(result); return result } }, { get: (target, key) => key in target ? target[key as keyof typeof target] : new Proxy({}, { get: () => async () => ({}) }) });
-	await createProfileWorkers(profile, { namespace: "prs", environment, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false, now: clock.now, workspacesFor: () => workspaces }).delegation.reconcile(passing as never, { sessions: [] });
+	await createProfileWorkers(profile, { namespace: "fixers", environment, idleClones: "leave", finishedPrs: "archive", checksRestedWork: false, now: clock.now, workspacesFor: () => workspaces }).delegation.reconcile(passing as never, { sessions: [] });
 	await Promise.all(runs);
 	expect(await stat(checkout).then(() => "kept", () => "reclaimed")).toBe("reclaimed");
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });

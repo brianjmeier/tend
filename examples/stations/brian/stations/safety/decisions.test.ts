@@ -35,7 +35,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 
 const proposeCall = (over: Partial<GatedCall>): GatedCall => callOf({ door: "tend", kind: "tend", tool: "actions.safety.proposeDecision", subject: "actions.safety.proposeDecision {}", ...over });
 const WORKERS_LEAD = { stationId: "workers", displayName: "sandy-bear", refs: [{ kind: WORKERS_LEAD_REF, id: "lead" }] };
-const PRS_LEAD = { stationId: "prs", displayName: "PRs lead", refs: [{ kind: PRS_LEAD_REF, id: "lead" }] };
+const PRS_LEAD = { stationId: "fixers", displayName: "Fixers lead", refs: [{ kind: PRS_LEAD_REF, id: "lead" }] };
 
 const world = (files: Record<string, string> = {}) => {
 	const disk = new Map(Object.entries({ [RULES]: JSON.stringify({ bash: { check: ["git push*"] } }), ...files }));
@@ -246,11 +246,11 @@ describe("a saved decision reaches the reviewer", () => {
 
 	test("one scoped to prs is not offered for a workers session, and is for a prs session", async () => {
 		const { saved, judge, lastPrompt } = world();
-		await saved({ scope: ["prs"] });
+		await saved({ scope: ["fixers"] });
 		void judge(callOf({}));
 		await settle();
 		expect(lastPrompt()).not.toContain(PUSH_OVERNIGHT);
-		void judge(callOf({ sessionId: "prs-1", caller: { stationId: "prs", displayName: "fixer", refs: [] } }));
+		void judge(callOf({ sessionId: "prs-1", caller: { stationId: "fixers", displayName: "fixer", refs: [] } }));
 		await settle();
 		expect(lastPrompt()).toContain(PUSH_OVERNIGHT);
 	});
@@ -326,10 +326,10 @@ describe("the store", () => {
 	test("the page lists proposals in full and saved decisions with their time left, and says this machine holds them", async () => {
 		const { saved, propose, drawn } = world();
 		const id = await saved();
-		const other = await propose({ text: "One commit per PR.", scope: ["prs"] });
+		const other = await propose({ text: "One commit per PR.", scope: ["fixers"] });
 		const { decisions } = drawn.at(-1)!;
 		expect(decisions.machine).toBe("local");
-		expect(decisions.proposed).toEqual([{ id: other.id, text: "One commit per PR.", expiresAt: IN_A_DAY, scope: ["prs"], proposedBy: "called-lead-1" }]);
+		expect(decisions.proposed).toEqual([{ id: other.id, text: "One commit per PR.", expiresAt: IN_A_DAY, scope: ["fixers"], proposedBy: "called-lead-1" }]);
 		expect(decisions.saved).toEqual([{ id, text: PUSH_OVERNIGHT, expiresAt: IN_A_DAY, scope: "everyone", timeLeft: "24 hours left" }]);
 	});
 });

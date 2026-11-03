@@ -214,7 +214,7 @@ describe("a report the station refuses", () => {
 	test("a stale or unknown-assignment report goes back to its worker alone; only a malformed one marks the pull request", () => {
 		expect(admissionRefusal(3580, { kind: "stale", assignmentId: "588", staleness: { why: "closed" } })).toMatchObject({ marksPr: false });
 		expect(admissionRefusal(3580, { kind: "refused", why: "needs `land`" })).toEqual({ why: "needs `land`", marksPr: true });
-		expect(admissionRefusal(3580, { kind: "unknown" })).toEqual({ why: "comes from a session with no current assignment on #3580; actions.prs.explain shows what #3580 owes now", marksPr: false });
+		expect(admissionRefusal(3580, { kind: "unknown" })).toEqual({ why: "comes from a session with no current assignment on #3580; actions.fixers.explain shows what #3580 owes now", marksPr: false });
 		expect(admissionRefusal(3580, { kind: "unknown" }).why).not.toMatch(/\bID\b|assignmentId/);
 	});
 
@@ -229,6 +229,6 @@ describe("a report the station refuses", () => {
 		expect(why).not.toMatch(/assignmentId|\bID\b/);
 		expect(why).toContain(says);
 		expect(why).not.toContain("stale");
-		if (staleness.why !== "replaced") expect(why).toContain("actions.prs.explain shows what #3580 owes now");
+		if (staleness.why !== "replaced") expect(why).toContain("actions.fixers.explain shows what #3580 owes now");
 	});
 });

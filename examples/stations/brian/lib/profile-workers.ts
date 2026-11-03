@@ -105,7 +105,7 @@ export const createProfileWorkers = (
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
 	const upkeep = rosterUpkeepOf(options.now, namespace);
 	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog, upkeep });
-	const sibling = namespace === "prs" ? "workers" : "prs";
+	const sibling = namespace === "fixers" || namespace === "reviewers" ? "workers" : "fixers";
 	const siblingRosterRoots = [...new Set([defaultRosterRoot(environment, sibling), defaultRosterRoot(environment, profile.state.namespace(sibling))])].filter((root) => root !== rosterRoot);
 	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot, warn: upkeep.warn });
 	const runnerFor = options.runnerFor ?? profile.execution.commands;
@@ -167,7 +167,8 @@ export const createProfileWorkers = (
 			workersStationId: profile.state.stationId("workers"),
 			actionStationIds: {
 				backlog: profile.state.stationId("backlog"),
-				prs: profile.state.stationId("prs"),
+				fixers: profile.state.stationId("fixers"),
+				reviewers: profile.state.stationId("reviewers"),
 				retrospective: profile.state.stationId("retrospective"),
 				upkeep: profile.state.stationId("upkeep"),
 			},
@@ -175,7 +176,7 @@ export const createProfileWorkers = (
 			cleanup,
 			releaseLeases: (tend, sessionId) => releaseLeasesOf({
 				book: fileLeaseBook(environment),
-				release: (as, pr) => tend.actions.invoke({ as, operation: releaseLeaseOperation(profile.state.stationId("prs")), input: { pr } }),
+				release: (as, pr) => tend.actions.invoke({ as, operation: releaseLeaseOperation(profile.state.stationId("fixers")), input: { pr } }),
 				warn: (line) => console.warn(`[${namespace}] ${line}`),
 			})(sessionId),
 			workspacesFor: (tend, workerNamespace) =>

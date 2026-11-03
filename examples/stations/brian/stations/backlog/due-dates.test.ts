@@ -167,7 +167,7 @@ describe("Backlog asks Brian about a due date its open work cannot make", () => 
 describe("the board Backlog's due-date asks read", () => {
   const ask = (id: string, stationId: string, answer: unknown = null) => ({ id, raisedBy: { kind: "station", stationId }, questions: [{ question: `Q ${id}` }], answer })
   const sessions = [
-    { id: "lead-1", asks: [ask("a1", "backlog"), ask("a2", "prs"), ask("a3", "backlog", { values: ["Cut scope"] })] },
+    { id: "lead-1", asks: [ask("a1", "backlog"), ask("a2", "fixers"), ask("a3", "backlog", { values: ["Cut scope"] })] },
     { id: "lead-2" },
   ]
 

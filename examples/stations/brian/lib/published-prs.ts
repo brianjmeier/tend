@@ -45,6 +45,7 @@ export const decodePrs = (value: unknown): PublishedPrs => {
 	return { station: value.station, readAt: value.readAt, prs: value.prs.map(boundedPr) };
 };
 
+const PR_STATIONS = ["fixers", "reviewers"] as const;
 export const prsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), PRS_FILE);
 
 export const publishPrs = (path: string, published: PublishedPrs): Promise<void> =>
@@ -54,6 +55,14 @@ export const publishPrs = (path: string, published: PublishedPrs): Promise<void>
 export const readPrs = async (path: string): Promise<PrsRead> => {
 	const loaded = await loadDurableFile<PrsRead>(path, { decode: (value) => ({ kind: "published", published: decodePrs(value) }), missing: () => UNPUBLISHED });
 	return loaded.ok ? loaded.value : UNPUBLISHED;
+};
+
+/** Both PR stations' rows together: each row keeps the station that published it, for the desk it opens. */
+export const readBothPrs = async (environment: Readonly<Record<string, string | undefined>>): Promise<PrsRead> => {
+	const reads = await Promise.all(PR_STATIONS.map((station) => readPrs(prsPath(environment, station))));
+	const published = reads.flatMap((read) => (read.kind === "published" ? [read.published] : []));
+	if (published.length === 0) return UNPUBLISHED;
+	return { kind: "published", published: { station: published[0]!.station, readAt: published.map((each) => each.readAt).sort()[0]!, prs: published.flatMap((each) => each.prs.map((pr) => ({ ...pr, station: each.station }))) } };
 };
 
 export const prsUnder = (read: PrsRead, project: string): PrsRead =>

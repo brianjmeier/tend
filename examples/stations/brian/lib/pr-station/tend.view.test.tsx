@@ -10,7 +10,7 @@ import { manualClock } from "../../../../../packages/kit/test-support/manual-tim
 import { renderOnClock } from "../../../../../packages/kit/test-support/render-on-clock";
 
 import PrsView, { screenOf } from "./region";
-import { Desk } from "../../stations/prs/tend.view";
+import { Desk } from "../../stations/fixers/tend.view";
 import { drawOf, pullsOf } from "./testing/board";
 import { tendOf } from "./testing/tend";
 import { explainPr } from "./policy";
@@ -37,7 +37,7 @@ const lane: Session = {
 } as unknown as Session;
 
 const runtime: TendViewRuntime = {
-	station: { id: "prs", title: "Pull requests", updatedRevision: 0, draw: null, view: null, sessions: [lane], frame: null } as unknown as TendViewRuntime["station"],
+	station: { id: "fixers", title: "Pull requests", updatedRevision: 0, draw: null, view: null, sessions: [lane], frame: null } as unknown as TendViewRuntime["station"],
 	titleId: "prs-title",
 	now: 0,
 };
@@ -255,10 +255,10 @@ describe("the Pull requests page", () => {
 		slot.remove();
 	});
 
-	test("the PRs lead has its own slot atop the page: Start when none stands, Open beside once one does, and Reset asks before it starts afresh", async () => {
+	test("the Fixers lead has its own slot atop the page: Start when none stands, Open beside once one does, and Reset asks before it starts afresh", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const opened: Array<[string, string]> = [];
-		const leadSession = { ...lane, id: "sess-lead", callsign: "called-lead", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] } as Session;
+		const leadSession = { ...lane, id: "sess-lead", callsign: "called-lead", displayName: "Fixers lead", refs: [{ kind: "fixers-lead", id: "lead" }] } as Session;
 		const pageWith = (sessions: Session[]) => render(
 			<TendViewProvider runtime={prsRuntime}>
 				<PrsView draw={draw} sessions={sessions as unknown as Parameters<typeof PrsView>[0]["sessions"]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return { sessionId: action === "resetLead" ? "sess-fresh" : "sess-lead" }; }} stage={{ ...stage, openSession: (id, how) => opened.push([id, how]) }} />
@@ -273,7 +273,7 @@ describe("the Pull requests page", () => {
 		cleanup();
 		const standing = pageWith([leadSession]);
 		const slot = slotOf(standing);
-		expect(slot.getByText("PRs lead")).toBeDefined();
+		expect(slot.getByText("Fixers lead")).toBeDefined();
 		fireEvent.click(slot.getByRole("button", { name: "Reset" }));
 		expect(calls.map((call) => call.action)).toEqual(["lead"]);
 		fireEvent.click(standing.getByRole("button", { name: "Start afresh" }));
@@ -1599,7 +1599,7 @@ describe("a session's desk on the PRs page", () => {
 	}
 
 	test("opens on the session's board beside its conversation — the lead's too, so the wider picture it draws stands in view", () => {
-		const lead = { ...lane, id: "sess-lead", callsign: "called-lead", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] } as Session;
+		const lead = { ...lane, id: "sess-lead", callsign: "called-lead", displayName: "Fixers lead", refs: [{ kind: "fixers-lead", id: "lead" }] } as Session;
 		const drawn = desk3260();
 		const view = render(
 			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn, sessions: [lead] } as unknown as TendViewRuntime["station"] }}>
@@ -1698,7 +1698,7 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		openMenu(free.getByRole("button", { name: "Give lease to…" }));
 		fireEvent.click(free.getByRole("menuitem", { name: "Pull Requests" }));
 		fireEvent.click(within(free.getByRole("alertdialog", { name: "Give #3260's lease to Pull Requests?" })).getByRole("button", { name: "Give lease" }));
-		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "prs" } }]));
+		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "fixers" } }]));
 	});
 
 	describe("Give lease to… offers the PR's own sessions first, and keeps the rest behind a search", () => {
@@ -1716,13 +1716,13 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 			{ id: "sess-2", name: "plucky-vole", why: "asks: push Pack 3" },
 			{ id: "sess-stork", name: "tawny-stork", why: "works on #3260" },
 			{ id: "sess-egret", name: "gilded-egret", why: "supervises it" },
-			{ id: "sess-yak", name: "sage-yak", why: "PRs lead" },
+			{ id: "sess-yak", name: "sage-yak", why: "Fixers lead" },
 		];
 
 		test("the asker, the PR's Worker, its supervisor, the lead and Pull Requests come first, labelled, then Other sessions…, and nothing reads as a raw id", () => {
 			const view = deskWith({ ...offered(TARGETS), rows: offered(TARGETS).rows.map((row) => ({ ...row, lease: { ...row.lease!, holder: null } })) }, async () => ({}));
 			const items = menuOf(view);
-			expect(items).toEqual(["plucky-vole — asks: push Pack 3", "tawny-stork — works on #3260", "gilded-egret — supervises it", "sage-yak — PRs lead", "Pull Requests", "Other sessions…"]);
+			expect(items).toEqual(["plucky-vole — asks: push Pack 3", "tawny-stork — works on #3260", "gilded-egret — supervises it", "sage-yak — Fixers lead", "Pull Requests", "Other sessions…"]);
 			expect(items.filter((item) => SESSION_ID.test(item))).toEqual([]);
 		});
 

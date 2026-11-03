@@ -324,13 +324,13 @@ describe("a PR a worker failed repeatedly on at its head", () => {
 	test("offers the press only where the lane would let it through: not asked, the row says so and rests in Later with no press; asked, Review stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world({ number: 3546, ci: "green", remembered: { hasGivenUpAtHead: true }, ...over }), 3546);
 		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "not asked" });
-		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · telling the PRs lead", tone: "bad" });
+		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · telling the Fixers lead", tone: "bad" });
 	});
 
 	test("on his own: owing nothing, the row says so and rests in Later with no press; red CI, Fix stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world(mine(3547, { remembered: { hasGivenUpAtHead: true }, ...over })), 3547);
 		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed 4 times at this head · nothing owed" });
-		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · telling the PRs lead" });
+		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · telling the Fixers lead" });
 	});
 
 	test("on his own and ready to land, the give-up is moot: Merge stands first, comments after its head or not", () => {

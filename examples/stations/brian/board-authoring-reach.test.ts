@@ -5,7 +5,7 @@ import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/sr
 
 const BUNDLES_A_STATION_MS = 30_000;
 
-test.each(["workers", "prs"])("%s ships no board-authoring source of its own; boardActions comes from tend/kit", async (station) => {
+test.each(["workers", "fixers"])("%s ships no board-authoring source of its own; boardActions comes from tend/kit", async (station) => {
 	const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", station));
 	const paths = snapshot.files.map((file) => file.path);
 	expect(paths.some((path) => path.endsWith("station.ts"))).toBe(true);
