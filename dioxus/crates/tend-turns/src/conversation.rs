@@ -31,6 +31,8 @@ struct Live {
     /// How many stops came before the words that started it; a later stop interrupts it.
     stops: u64,
     started: bool,
+    /// `Started` went out: at delivery for words it was given, else when its program says so.
+    told: bool,
     output: bool,
     aborted: bool,
     /// The person's words that started it, until it says something.
@@ -303,7 +305,8 @@ impl Conversation {
         match self.running.deliver(tend_programs::Delivery::prompt(text)).await {
             Ok(()) => {
                 let unanswered = (d.from == Hand::Person).then(|| d.words.clone());
-                self.turn = Turn::Running(Live { stops: self.stops, started: false, output: false, aborted: false, unanswered });
+                self.turn = Turn::Running(Live { stops: self.stops, started: false, told: true, output: false, aborted: false, unanswered });
+                self.hub.send(&self.id, TurnEvent::Started);
                 self.listen();
                 self.said(&d).await;
                 Delivered::Started
@@ -440,7 +443,7 @@ impl Conversation {
     async fn started(&mut self) {
         let stops = self.stops;
         if let Turn::Idle = self.turn {
-            self.turn = Turn::Running(Live { stops, started: false, output: false, aborted: false, unanswered: None });
+            self.turn = Turn::Running(Live { stops, started: false, told: false, output: false, aborted: false, unanswered: None });
         }
         let Turn::Running(live) = &mut self.turn else { return };
         if live.started {
@@ -449,7 +452,9 @@ impl Conversation {
         live.started = true;
         let late = self.stopped || live.stops < stops;
         live.aborted = live.aborted || late;
-        self.hub.send(&self.id, TurnEvent::Started);
+        if !std::mem::replace(&mut live.told, true) {
+            self.hub.send(&self.id, TurnEvent::Started);
+        }
         if late {
             self.interrupt().await;
         }

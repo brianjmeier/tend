@@ -5,12 +5,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
-use tend_view::SessionId;
+use tend_view::{Data, SessionId};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
 use tend_wire::next::Conversation;
 
 use self::composer::{Call, ComposerPorts};
-use self::rows::{RowView, Rows, rows_of};
+use self::rows::{RowView, Rows, rows_of, speaker};
 use super::terminal::{TakenOver, Terminal};
 
 /// How often the app reads the daemon again: an open conversation's rows and the boards' data.
@@ -23,16 +23,9 @@ pub trait Transcripts {
     fn recent<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<ConversationTranscriptRow>>;
 }
 
-/// A session's conversation, its rows read every [`READ_EVERY`] where the root gives
-/// `Rc<dyn Transcripts>`, with the composer that speaks into it, or its terminal while the person
-/// has taken it over.
-#[component]
-pub fn ShowConversation(entry: Conversation) -> Element {
-    let alone = use_signal(TakenOver::default);
-    let mut taken_over = try_use_context::<Signal<TakenOver>>().unwrap_or(alone);
-    let session = entry.session;
-    let taken = taken_over.read().holds(&session);
-    let toggled = session.clone();
+/// `session`'s rows, read every [`READ_EVERY`] where the root gives `Rc<dyn Transcripts>`, and why
+/// the last read failed.
+pub fn use_rows(session: &SessionId) -> (Signal<Vec<RowView>>, Signal<Option<String>>) {
     let transcripts = try_use_context::<Rc<dyn Transcripts>>();
     let ports = try_use_context::<ComposerPorts>();
     let mut rows = use_signal(Vec::<RowView>::new);
@@ -61,17 +54,32 @@ pub fn ShowConversation(entry: Conversation) -> Element {
             }
         }
     });
+    (rows, unread)
+}
+
+/// A session's conversation with the composer that speaks into it, or its terminal while the person
+/// has taken it over.
+#[component]
+pub fn ShowConversation(entry: Conversation) -> Element {
+    let alone = use_signal(TakenOver::default);
+    let mut taken_over = try_use_context::<Signal<TakenOver>>().unwrap_or(alone);
+    let session = entry.session;
+    let taken = taken_over.read().holds(&session);
+    let toggled = session.clone();
+    let (rows, unread) = use_rows(&session);
+    let data = use_context::<Signal<Data>>();
+    let to = format!("Message {}", speaker(&session, &data.read()));
     rsx! {
         div { "data-view": "conversation",
             button { r#type: "button", onclick: move |_| taken_over.write().toggle(&toggled), if taken { "Back to chat" } else { "Take over" } }
             if taken {
                 Terminal { key: "{session}", session }
             } else {
-                Rows { session: session.clone(), rows: rows() }
+                div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows(), face: None } }
                 if let Some(why) = unread() {
                     p { role: "alert", "data-unread": "", "{why}" }
                 }
-                composer::Composer { session }
+                composer::Composer { session, to }
             }
         }
     }

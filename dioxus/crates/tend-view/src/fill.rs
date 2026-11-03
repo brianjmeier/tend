@@ -6,7 +6,7 @@ use std::time::Duration;
 use tend_wire::next::{AskScope, Asker, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, TendyState};
 
 use crate::state::span;
-use crate::{At, CodeTendy, Data, Filled, Garden, Own, SessionId, Shown, Subject, Template, View};
+use crate::{At, CodeTendy, Data, Filled, Garden, Own, Shown, Subject, Template, View};
 
 /// The board `subject` opens: `template`, with what each region `data` fills shows at `now`, the
 /// wall time its asks' `answer_by` and its outages' `since` are read against.
@@ -33,6 +33,10 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
         (Source::Logs, _) => Some(Shown::Own(Own::Logs)),
+        (Source::Chat, Subject::Home) => {
+            let tendy = data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy))?;
+            Some(Shown::Own(Own::HomeTendy(tendy.clone())))
+        }
         _ => view(subject, region, data, now).map(Shown::View),
     }
 }
@@ -45,7 +49,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
     match &region.source {
         Source::SettingsBand => Some(opens("Settings", Subject::Settings)),
         Source::Roster => roster(garden(subject, data)?, data),
-        Source::Chat => Some(View::Conversation(Conversation { session: chat(subject, agent, data)?.clone() })),
+        Source::Chat => Some(View::Conversation(Conversation { session: agent?.clone() })),
         Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
         Source::Drawn | Source::Buttons if matches!(subject, Subject::CodeTendy(_)) => {
             let Subject::CodeTendy(tendy) = subject else { return None };
@@ -70,15 +74,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         | Source::Health
         | Source::Refusals
         | Source::Logs => None,
-    }
-}
-
-/// Whose conversation a chat region shows: the agent's own on its board, the Home Tendy's on Home
-/// once the data holds that agent.
-fn chat<'a>(subject: &Subject, agent: Option<&'a SessionId>, data: &'a Data) -> Option<&'a SessionId> {
-    match subject {
-        Subject::Home => data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy)),
-        Subject::Agent(_) | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => agent,
     }
 }
 

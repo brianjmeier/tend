@@ -53,6 +53,8 @@ pub enum Own {
     Refusals,
     /// The log groups of this machine and those it links to.
     Logs,
+    /// Home's chat: the Home Tendy's conversation, under its face.
+    HomeTendy(SessionId),
 }
 
 /// A state as a face shows it. `fill` resolves each state once; no component picks its own dot,

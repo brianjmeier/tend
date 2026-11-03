@@ -167,7 +167,7 @@ fn homes_standup_is_what_the_home_tendy_drew_and_no_other_session() {
 fn homes_chat_is_the_home_tendys_conversation() {
     let filled = board(Subject::Home);
     let tendy = Data::fixture().home_tendy.unwrap();
-    assert!(matches!(region(&filled, "chat"), Some(View::Conversation(c)) if c.session == tendy));
+    assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "chat" && *shown == tend_view::Shown::Own(tend_view::Own::HomeTendy(tendy.clone()))));
 }
 
 #[test]

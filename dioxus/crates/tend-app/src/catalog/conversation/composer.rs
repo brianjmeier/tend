@@ -16,6 +16,8 @@ use tend_view::{BoardPath, Data, ScarfInfo, Subject};
 use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
+use crate::catalog::garden_card::Glyph;
+
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
 
@@ -267,9 +269,13 @@ fn running(data: &Data, session: &SessionId) -> bool {
     data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
 }
 
-/// The composer for one session. Key it by session where one place shows several in turn.
+const SEND: &str = "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939";
+const STOP: &str = "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+
+/// The composer for one session, naming who it sends to in `to`. Key it by session where one place
+/// shows several in turn.
 #[component]
-pub fn Composer(session: SessionId) -> Element {
+pub fn Composer(session: SessionId, to: String) -> Element {
     let ports = use_context::<ComposerPorts>();
     let data = use_context::<Signal<Data>>();
     let mut state = use_signal(Composing::default);
@@ -309,12 +315,18 @@ pub fn Composer(session: SessionId) -> Element {
     let is_running = running(&data.read(), &session);
     let composing = state.read().clone();
     let on_input = move |event: FormEvent| edit(event.value(), &mut changer(), &keep);
-    let on_send = {
+    let send_it = use_callback({
         let (ports, session) = (ports.clone(), session.clone());
-        move |_| {
+        move |()| {
             let (ports, session) = (ports.clone(), session.clone());
             let words = state.peek().text.clone();
             spawn(async move { send(&ports, &session, words, &mut changer(), &keep).await });
+        }
+    });
+    let on_key = move |event: KeyboardEvent| {
+        if event.key() == Key::Enter && !event.modifiers().shift() {
+            event.prevent_default();
+            send_it(());
         }
     };
     let on_steer = {
@@ -332,11 +344,17 @@ pub fn Composer(session: SessionId) -> Element {
 
     rsx! {
         div { "data-composer": "",
-            textarea { "aria-label": "Message", value: composing.text, oninput: on_input }
-            button { onclick: on_send, "Send" }
-            if is_running {
-                button { onclick: on_steer, "Steer now" }
-                button { onclick: on_stop, "Stop" }
+            textarea { "aria-label": "Message", placeholder: if is_running { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
+            div { "data-composer-foot": "",
+                if is_running {
+                    span { "data-st": "ok", "data-pulse": "", "working" }
+                }
+                span { "data-grow": "" }
+                if is_running {
+                    button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
+                    button { r#type: "button", "data-btn": "sm-quiet", onclick: on_stop, Glyph { d: STOP } "Stop" }
+                }
+                button { r#type: "button", "data-btn": "sm", "data-send": "", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
             }
             if let Some(status) = composing.status(is_running) {
                 p { role: "status", {status} }

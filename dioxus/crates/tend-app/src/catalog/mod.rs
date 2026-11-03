@@ -21,6 +21,7 @@ pub mod grid;
 pub mod header;
 mod heading;
 pub mod health;
+pub mod home_tendy;
 mod list;
 pub mod logs;
 pub mod new_garden;
@@ -97,5 +98,6 @@ pub fn ShowOwn(own: Own) -> Element {
         Own::Health => rsx! { health::ShowHealth {} },
         Own::Refusals => rsx! { refusals::ShowRefusals {} },
         Own::Logs => rsx! { logs::ShowLogs {} },
+        Own::HomeTendy(session) => rsx! { home_tendy::ShowHomeTendy { session } },
     }
 }

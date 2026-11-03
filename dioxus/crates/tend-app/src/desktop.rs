@@ -104,7 +104,7 @@ mod root {
     return true;
     "#;
 
-    const SEND: &str = r#"document.querySelector('[data-composer] button').click(); return true;"#;
+    const SEND: &str = r#"document.querySelector('[data-composer] [data-send]').click(); return true;"#;
 
     #[component]
     pub fn App() -> Element {

@@ -248,7 +248,23 @@ async fn a_prompt_starts_a_turn_whose_events_come_back_as_rows() {
     settle().await;
 
     assert_eq!(shown_all(&turns), ["User: what is on the board?", "Agent: Looking at it.", "board Done", "command Done"]);
-    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, named(), TurnEvent::Started, TurnEvent::Ended]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, named(), TurnEvent::Ended]);
+}
+
+/// A program that echoes words late must not read as idle while it works: Stop is offered from the
+/// moment the words are delivered.
+#[tokio::test]
+async fn words_delivered_tell_started_at_once_and_the_programs_own_start_tells_it_no_second_time() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+
+    turns.deliver(person("go")).await;
+    settle().await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started]);
+
+    program.send([ProgramEvent::TurnStarted]).await;
+    settle().await;
+    assert_eq!(drained(&mut b.events), []);
 }
 
 // traces: D5 test "A conversation's pages still read once its task has ended"
@@ -789,7 +805,7 @@ async fn a_turn_whose_background_agent_still_runs_stays_open_and_takes_new_words
     turns.deliver(person("look into this")).await;
     settle().await;
 
-    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, named(), TurnEvent::Started], "the turn stays open past the program's turn end");
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, named()], "the turn stays open past the program's turn end");
     assert_eq!(turns.deliver(person("also check the tests")).await, Delivered::Steered);
     program.report("scout");
     settle().await;

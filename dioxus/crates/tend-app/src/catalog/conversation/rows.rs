@@ -3,7 +3,8 @@
 //! switches and refusal cards. Markdown goes through the catalog's prose; no row renders HTML.
 
 use dioxus::prelude::*;
-use tend_view::{Data, SessionId, View};
+use jiff::tz::TimeZone;
+use tend_view::{At, Data, SessionId, View};
 use tend_wire::r#gen::types::{
     ConversationItemRole, ConversationPart, ConversationPartNoteNote, ConversationPartToolState, ConversationTranscriptRow, Letter, LetterContent,
     LetterSender, MailStamp, Presser,
@@ -40,7 +41,7 @@ pub enum ToolState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowView {
     Person { words: String },
-    Agent { markdown: String },
+    Agent { markdown: String, at: Option<At> },
     Thinking { text: String },
     Tool { name: String, state: ToolState, output: Option<String> },
     Subagent { task: String, state: ToolState },
@@ -59,7 +60,8 @@ pub fn rows_of(row: &ConversationTranscriptRow) -> Vec<RowView> {
         return said.letters.iter().map(letter).collect();
     }
     let role = &row.item.role;
-    row.item.parts.iter().filter_map(|part| part_row(role, part)).collect()
+    let at = row.item.at.as_deref().and_then(|at| at.parse().ok());
+    row.item.parts.iter().filter_map(|part| part_row(role, at, part)).collect()
 }
 
 fn letter(letter: &Letter) -> RowView {
@@ -101,12 +103,12 @@ fn sender(from: &LetterSender) -> Sender {
     }
 }
 
-fn part_row(role: &ConversationItemRole, part: &ConversationPart) -> Option<RowView> {
+fn part_row(role: &ConversationItemRole, at: Option<At>, part: &ConversationPart) -> Option<RowView> {
     Some(match part {
         ConversationPart::Text { text } if text.trim().is_empty() => return None,
         ConversationPart::Text { text } => match role {
             ConversationItemRole::User => RowView::Person { words: text.clone() },
-            ConversationItemRole::Agent | ConversationItemRole::Tool | ConversationItemRole::Note => RowView::Agent { markdown: text.clone() },
+            ConversationItemRole::Agent | ConversationItemRole::Tool | ConversationItemRole::Note => RowView::Agent { markdown: text.clone(), at },
         },
         ConversationPart::Thinking { text } => RowView::Thinking { text: text.clone() },
         ConversationPart::Tool { name, state, input, output, .. } => {
@@ -145,6 +147,14 @@ fn state_word(state: ToolState) -> &'static str {
     }
 }
 
+/// Who a conversation's agent turns are signed by: Tendy on the Home Tendy's, else its callsign.
+pub fn speaker(session: &SessionId, data: &Data) -> String {
+    if data.home_tendy.as_ref() == Some(session) {
+        return "Tendy".to_owned();
+    }
+    data.agents.iter().find(|agent| agent.session == *session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone())
+}
+
 fn who(sender: &Sender, data: &Data) -> String {
     match sender {
         Sender::Person => "you".to_owned(),
@@ -161,24 +171,48 @@ fn prose(markdown: &str) -> View {
     View::Prose(Prose { markdown: markdown.to_owned() })
 }
 
-/// One session's rows, in order.
+/// One session's rows, in order. `face` stands beside its first agent turn.
 #[component]
-pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
+pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> Element {
     let data = use_context::<Signal<Data>>();
     let data = data.read();
+    let zone = use_context::<TimeZone>();
+    let signed = speaker(&session, &data);
+    let first_turn = rows.iter().position(|row| matches!(row, RowView::Agent { .. }));
     rsx! {
         ol { "data-rows": "{session}",
             for (at, row) in rows.into_iter().enumerate() {
                 li { key: "{at}",
                     match row {
                         RowView::Person { words } => rsx! { p { "data-turn": "person", "{words}" } },
-                        RowView::Agent { markdown } => rsx! { div { "data-turn": "agent", Show { view: prose(&markdown) } } },
+                        RowView::Agent { markdown, at: said } => {
+                            let byline = said.map_or_else(|| signed.clone(), |said| format!("{signed} · {}", said.to_zoned(zone.clone()).strftime("%H:%M")));
+                            let beside = face.clone().filter(|_| first_turn == Some(at));
+                            rsx! {
+                                div { "data-turn-row": "",
+                                    {beside}
+                                    div { "data-turn": "agent",
+                                        small { "{byline}" }
+                                        Show { view: prose(&markdown) }
+                                    }
+                                }
+                            }
+                        }
                         RowView::Thinking { text } => rsx! {
                             details { "data-thinking": "", summary { "Thinking" } p { "{text}" } }
                         },
                         RowView::Tool { name, state, output } => rsx! {
                             details { "data-tool": state_word(state), open: state != ToolState::Done,
-                                summary { "{name} · {state_word(state)}" }
+                                summary {
+                                    span { "data-tool-mark": "", aria_label: state_word(state),
+                                        match state {
+                                            ToolState::Running => "",
+                                            ToolState::Done => "✓",
+                                            ToolState::Failed => "✕",
+                                        }
+                                    }
+                                    "{name}"
+                                }
                                 if let Some(output) = output { pre { "{output}" } }
                             }
                         },

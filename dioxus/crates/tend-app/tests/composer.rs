@@ -433,7 +433,7 @@ fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_steer_and_sto
     }
     let shown = |session: &str| {
         let app = App::new();
-        let mut dom = VirtualDom::new_with_props(Composer, ComposerProps { session: SessionId::parse(session).unwrap() });
+        let mut dom = VirtualDom::new_with_props(Composer, ComposerProps { session: SessionId::parse(session).unwrap(), to: "Message them".to_owned() });
         let data = dom.in_scope(ScopeId::ROOT, || Signal::new(tend_view::Data::fixture()));
         dom.provide_root_context(data);
         dom.provide_root_context(app.ports.clone());
@@ -446,7 +446,7 @@ fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_steer_and_sto
     let working = tend_view::Data::fixture().agents.into_iter().find(|agent| matches!(agent.state, tend_wire::next::WorkState::Working { .. })).unwrap();
     let idle = tend_view::Data::fixture().agents.into_iter().find(|agent| agent.state == tend_wire::next::WorkState::Idle).unwrap();
 
-    assert_eq!(shown(working.session.as_str()), vec!["Send", "Steer now", "Stop"]);
+    assert_eq!(shown(working.session.as_str()), vec!["working", "Steer now", "Stop", "Send"]);
     assert_eq!(shown(idle.session.as_str()), vec!["Send"]);
 }
 

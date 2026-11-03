@@ -24,7 +24,7 @@ fn said(letters: Value) -> ConversationTranscriptRow {
 }
 
 fn shown(rows: Vec<RowView>) -> El {
-    render(Rows, RowsProps { session: "s-bold-finch".parse().unwrap(), rows }, BoardPath::home())
+    render(Rows, RowsProps { session: "s-bold-finch".parse().unwrap(), rows, face: None }, BoardPath::home())
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn the_wires_transcript_answer_reads_as_the_persons_words_thinking_prose_a_tool_
         [
             RowView::Person { words: "hello wire".to_owned() },
             RowView::Thinking { text: "hmm".to_owned() },
-            RowView::Agent { markdown: "You said: hello wire".to_owned() },
+            RowView::Agent { markdown: "You said: hello wire".to_owned(), at: None },
             RowView::Tool { name: "bash".to_owned(), state: ToolState::Done, output: Some("a\nb".to_owned()) },
             RowView::Compaction { summary: "compacted".to_owned() },
             RowView::Note { text: "an image".to_owned() },
@@ -49,7 +49,7 @@ fn the_wires_transcript_answer_reads_as_the_persons_words_thinking_prose_a_tool_
 
 #[test]
 fn the_agents_words_render_as_markdown_through_the_catalogs_prose_and_the_persons_as_plain_text() {
-    let page = shown(vec![RowView::Person { words: "**not bold**".to_owned() }, RowView::Agent { markdown: "**bold**".to_owned() }]);
+    let page = shown(vec![RowView::Person { words: "**not bold**".to_owned() }, RowView::Agent { markdown: "**bold**".to_owned(), at: None }]);
 
     assert_eq!(page.with("data-turn")[0].words(), "**not bold**");
     assert_eq!(page.with("data-view")[0].attr("data-view"), Some("prose"));
@@ -63,7 +63,7 @@ fn a_tool_call_folds_to_its_name_and_state_and_stays_open_while_it_runs_or_after
     let page = shown(vec![tool(ToolState::Running), tool(ToolState::Done), tool(ToolState::Failed)]);
 
     let tools = page.with("data-tool");
-    assert_eq!(tools.iter().map(|el| el.tagged("summary")[0].words()).collect::<Vec<_>>(), ["bash · running", "bash · done", "bash · failed"]);
+    assert_eq!(tools.iter().map(|el| el.tagged("summary")[0].words()).collect::<Vec<_>>(), ["bash", "bash ✓", "bash ✕"]);
     assert_eq!(tools.iter().map(|el| el.attr("open").unwrap()).collect::<Vec<_>>(), ["true", "false", "true"]);
 }
 
@@ -162,4 +162,14 @@ fn restarts_stops_switches_and_refusals_each_read_as_their_own_row() {
 #[test]
 fn empty_text_parts_draw_no_row() {
     assert!(rows_of(&item("agent", json!([{ "kind": "text", "text": "  " }]))).is_empty());
+}
+
+#[test]
+fn an_agents_turn_is_signed_with_its_callsign_and_time_and_the_persons_has_no_byline() {
+    let row = wire(json!({ "item": { "role": "agent", "at": "2026-01-05T10:41:00Z", "parts": [{ "kind": "text", "text": "Done." }] } }));
+
+    let page = shown([rows_of(&row), vec![RowView::Person { words: "Thanks".to_owned() }]].concat());
+
+    assert_eq!(page.tagged("small")[0].words(), "bold-finch · 10:41");
+    assert_eq!(page.tagged("small").len(), 1);
 }
