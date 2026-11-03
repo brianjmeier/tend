@@ -1791,6 +1791,7 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Must keep: Home holds the standing roles R2 names at open, each in its scarf, its holder kept across a restart while its scarf stays the same; a role R2 no longer names is dropped.
 - Must keep: A session and a code Tendy start in the garden the person names, one that picks their scarf, and go when it ends; the board groups sessions by garden.
 - Must keep: A garden picks its own scarves and inherits none: outside Home, starting a Tendy, changing its scarf and holding a role each take only a scarf its garden picks, and a refusal names what it picks.
+- Must keep: A hand-off to a garden on another machine goes through Home and is held like mail while Home is away.
 - Must keep: A garden lives on one machine, chosen when it is made: that machine keeps its record and checks what it picks, Home shows it from its last read, and what it starts runs there.
 - Must keep: Only the person starts a garden: `gardens.create` and `gardens.end` answer the person's app alone, no session's credential reaches them, and a Tendy may only suggest one.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)

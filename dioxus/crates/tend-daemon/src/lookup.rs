@@ -19,7 +19,9 @@ use tend_sdk::{Hand, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{Key, Writer};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{logs, sessions as wire};
-use tend_wire::next::{self as next, Garden, GardenId, LinkState, MachineFault, MachineReason, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
+use tend_wire::next::{
+    self as next, Answer, Garden, GardenId, LinkState, MachineFault, MachineReason, Refusal, RefusalKind, RoleName, ScarfId, SessionId, WorkState,
+};
 use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
 
@@ -30,6 +32,19 @@ use crate::sessions::lock;
 /// transcript, prompt and recall read the joined roster, until D11's `host_of` and listing know
 /// the linked machines and every reader gets them.
 pub(crate) const ROSTER: &str = "sessions.roster";
+
+/// The procedure a machine runs for a hand-off to a role in a garden that lives on it.
+pub(crate) const HAND_OFF: &str = "gardens.handOff";
+
+/// A hand-off crossing machines.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct HandedOff {
+    pub(crate) garden: GardenId,
+    pub(crate) to: RoleName,
+    pub(crate) title: String,
+    pub(crate) brief: String,
+}
 
 /// How long a machine whose sessions could not be read waits before it is read again.
 pub(crate) const READ_AGAIN: Duration = Duration::from_secs(5);
@@ -174,10 +189,20 @@ impl Joined {
     }
 
     /// The machine `g` lives on and the link to it, when it lives on a linked machine.
-    pub(crate) fn garden_host(&self, g: &GardenId) -> Option<(MachineId, Arc<Link>)> {
-        let machine = lock(&self.gardens).iter().find(|(_, gardens)| gardens.iter().any(|garden| garden.id == *g)).map(|(machine, _)| machine.clone())?;
-        let link = self.links.borrow().get(&machine).cloned()?;
-        Some((machine, link))
+    ///
+    /// # Errors
+    /// `Invalid`, naming them, when more than one linked machine lists `g`.
+    pub(crate) fn garden_host(&self, g: &GardenId) -> Result<Option<(MachineId, Arc<Link>)>, Refusal> {
+        let claims: Vec<MachineId> =
+            lock(&self.gardens).iter().filter(|(_, gardens)| gardens.iter().any(|garden| garden.id == *g)).map(|(machine, _)| machine.clone()).collect();
+        let [machine] = claims.as_slice() else {
+            if claims.is_empty() {
+                return Ok(None);
+            }
+            let machines = claims.iter().map(MachineId::as_str).collect::<Vec<_>>().join(" and ");
+            return Err(Refusal { kind: RefusalKind::Invalid, why: format!("{g} is listed by each of {machines}") });
+        };
+        Ok(self.links.borrow().get(machine).cloned().map(|link| (machine.clone(), link)))
     }
 
     /// Reads the gardens that live on `machine`, keeping them; a machine that cannot answer keeps those
@@ -418,6 +443,17 @@ pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, R
         Some(link) => forward::<P>(&link, by, &format!("{id}'s machine"), input).await,
         None if joined.ended_there(&SessionRef::new(id)) => Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") }),
         None => here(input).await,
+    }
+}
+
+/// `handed` on the machine it names by `link`, asked by `by`.
+pub(crate) async fn hand_off_there(link: &Link, by: &Hand, handed: &HandedOff) -> Answer {
+    let input = serde_json::to_value(handed).unwrap_or_default();
+    match link.request(by, Request { procedure: HAND_OFF.to_owned(), input }).await {
+        Ok(answer) => serde_json::from_value(answer).unwrap_or_else(|error| {
+            Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: format!("{HAND_OFF} answered in words this one cannot read: {error}") })
+        }),
+        Err(fault) => Answer::Refused(Refusal { why: fault.to_string(), kind: RefusalKind::Machine(fault) }),
     }
 }
 

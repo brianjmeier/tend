@@ -396,6 +396,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         tendies: composed.tendies.clone(),
         gardens: composed.gardens.clone(),
         settings: composed.settings.clone(),
+        verbs: composed.verbs.clone(),
         logs: composed.diagnostics.clone(),
         machine: composed.here.clone(),
     };
@@ -440,6 +441,7 @@ struct Composed {
     mail: Arc<Mail>,
     /// The roster D26 reads: the sessions here and those each linked machine hosts.
     joined: Arc<lookup::Joined>,
+    verbs: Arc<ComposedVerbs>,
     asks: Arc<Asks>,
     links: Links,
     diagnostics: Diagnostics,
@@ -722,7 +724,8 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let tools = Arc::new(LateTools::default());
     let monitors = Arc::new(Monitors::new(records.clone(), tools.clone(), mail.clone(), writer.clone(), automations.subscribe(), w.clone()));
     let code_tendies = Arc::new(OnceLock::new());
-    let verbs = ComposedVerbs {
+    let verbs = Arc::new(ComposedVerbs {
+        joined: joined.clone(),
         sessions: sessions.clone(),
         mail: mail.clone(),
         diagnostics: diagnostics.clone(),
@@ -736,9 +739,11 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         here: parts.machine.clone(),
         links: links.clone(),
         w: w.clone(),
-    };
+    });
+    let as_port: Arc<dyn tend_sdk::Verbs> = verbs.clone();
+    mail.hands_off_through(&as_port);
     let ports =
-        Ports { admit: Arc::new(admit), judge: gate.clone(), sessions: records.clone(), repo: parts.repo, verbs: Arc::new(verbs), words: sessions.clone() };
+        Ports { admit: Arc::new(admit), judge: gate.clone(), sessions: records.clone(), repo: parts.repo, verbs: verbs.clone(), words: sessions.clone() };
     let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports, writer.clone());
     let asked = runtime.checker();
     checker.0.get_or_init(|| Arc::downgrade(&asked));
@@ -781,6 +786,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         desk,
         mail,
         joined,
+        verbs,
         asks,
         links,
         diagnostics,
@@ -928,7 +934,7 @@ fn server(app: &str, served: &Served) -> Server {
         configured
     });
     served.handle::<next::SettingsWrite, _, _>(&mut server, |c, input| async move {
-        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
             return lookup::forward::<next::SettingsWrite>(&link, &Hand::Person, machine.as_str(), input).await;
         }
         let in_home = input.garden == tend_gardens::HOME;
@@ -941,7 +947,7 @@ fn server(app: &str, served: &Served) -> Server {
         written
     });
     served.handle::<next::GardensSettings, _, _>(&mut server, |c, input| async move {
-        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
             return lookup::forward::<next::GardensSettings>(&link, &Hand::Person, machine.as_str(), input).await;
         }
         gardens_of(&c)?.picks(&input.garden)?;
@@ -1007,7 +1013,8 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::TemplatesList, _, _>(&mut server, |c, _| async move { Ok(c.templates.list()) });
     served.handle::<next::GardensList, _, _>(&mut server, |c, _| async move {
         let here = gardens_of(&c)?.list().into_iter().map(|garden| next::Garden { machine: c.here.to_string(), ..garden });
-        Ok(here.chain(c.joined.far_gardens()).collect())
+        let far = c.joined.far_gardens().into_iter().filter(|garden| gardens_of(&c).is_ok_and(|kept| kept.picks(&garden.id).is_err()));
+        Ok(here.chain(far).collect())
     });
     served.handle::<next::GardensCreateOn, _, _>(&mut server, |c, input| async move {
         if input.machine == c.here.as_str() {
@@ -1023,7 +1030,7 @@ fn server(app: &str, served: &Served) -> Server {
     });
     served.handle::<next::GardensCreate, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.create(input).await) });
     served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
-        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
             let ended = lookup::forward::<next::GardensEnd>(&link, &Hand::Person, machine.as_str(), input).await?;
             c.joined.read_gardens(&machine, &link).await;
             return Ok(ended);
@@ -1031,7 +1038,7 @@ fn server(app: &str, served: &Served) -> Server {
         end_garden(gardens_of(&c)?, &c.tendies, &c.boards, &c.settings, input).await
     });
     served.handle::<next::GardensKeepOpen, _, _>(&mut server, |c, input| async move {
-        if let Some((machine, link)) = c.joined.garden_host(&input.garden) {
+        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
             let kept = lookup::forward::<next::GardensKeepOpen>(&link, &Hand::Person, machine.as_str(), input).await?;
             c.joined.read_gardens(&machine, &link).await;
             return Ok(kept);
@@ -1049,7 +1056,7 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::HomeTendyOf, _, _>(&mut server, |c, _| async move { Ok(c.sessions.home_tendy()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
         lives_on(&c, &input.garden, &input.machine)?;
-        if input.machine == c.here.as_str() || c.joined.garden_host(&input.garden).is_none() {
+        if input.machine == c.here.as_str() || far_garden(&c, &input.garden)?.is_none() {
             gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
         }
         Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input, Hand::Person).await)
@@ -1151,13 +1158,22 @@ pub(crate) async fn end_garden(gardens: &Gardens, tendies: &Tendies, boards: &Bo
     Ok(ended)
 }
 
+/// The machine `g` lives on and the link to it, when it lives on a linked machine. A garden kept here
+/// is handled here, whatever a linked machine lists.
+fn far_garden(c: &Composed, g: &next::GardenId) -> Result<Option<(MachineId, Arc<tend_link::Link>)>, Refusal> {
+    if gardens_of(c)?.picks(g).is_ok() {
+        return Ok(None);
+    }
+    c.joined.garden_host(g)
+}
+
 /// Refuses a start on `machine` in a garden that lives on another: everything in a garden runs where it
 /// lives. Home and the Errands garden stand on every machine.
 fn lives_on(c: &Composed, g: &next::GardenId, machine: &str) -> Result<(), Refusal> {
     if *g == next::HOME || *g == next::ERRANDS {
         return Ok(());
     }
-    let lives = match c.joined.garden_host(g) {
+    let lives = match far_garden(c, g)? {
         Some((host, _)) => host,
         None if gardens_of(c)?.picks(g).is_ok() => c.here.clone(),
         None => return Ok(()),
@@ -1223,7 +1239,7 @@ async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusa
         gardens_of(c)?.holds(&on.garden, &scarf)?;
         return c.sessions.spawn_in(on.garden, on.spawn).await;
     }
-    if c.joined.garden_host(&on.garden).is_none() {
+    if far_garden(c, &on.garden)?.is_none() {
         gardens_of(c)?.holds(&on.garden, &scarf)?;
     }
     let links = c.links.borrow().clone();
@@ -1522,6 +1538,8 @@ impl McpTools for SessionTools {
 /// monitors added, listed and removed to D23, its draws to D21, and hand-offs to the holder D20
 /// resolves.
 struct ComposedVerbs {
+    /// The linked machines' gardens, where a hand-off to one goes.
+    joined: Arc<lookup::Joined>,
     sessions: Arc<Sessions>,
     mail: Arc<Mail>,
     diagnostics: Diagnostics,
@@ -1628,6 +1646,21 @@ impl ComposedVerbs {
             Ok(gardens) => gardens,
             Err(refusal) => return Answer::Refused(refusal.clone()),
         };
+        if gardens.picks(&garden).is_err() {
+            let host = match self.joined.garden_host(&garden) {
+                Ok(host) => host,
+                Err(refusal) => return Answer::Refused(refusal),
+            };
+            if let Some((_, link)) = host {
+                let handed = lookup::HandedOff { garden, to, title: work.title, brief: work.brief.text };
+                return lookup::hand_off_there(&link, &caller.who, &handed).await;
+            }
+            if let Hand::Session(sender) = &caller.who
+                && let Some(answer) = self.mail.hand_up_work(sender, garden.clone(), to.clone(), work.clone()).await
+            {
+                return answer;
+            }
+        }
         let resolved = match gardens.resolve(&garden, &to, &work.brief).await {
             Ok(resolved) => resolved,
             Err(refusal) => return Answer::Refused(refusal),
@@ -2087,6 +2120,7 @@ mod tests {
             let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);
             let comments = Arc::new(Comments::new(state.clone(), boards.clone(), mail.clone(), w.ids.clone()));
             let verbs = ComposedVerbs {
+                joined: Arc::new(lookup::Joined::new(w.clone(), state.clone(), records.clone(), watch::channel(BTreeMap::new()).1)),
                 sessions: sessions.clone(),
                 mail,
                 diagnostics,

@@ -10,10 +10,11 @@
 //! a session it does not host waits in that machine's outbox until home collects it. The outbox and
 //! who collects it are kept over the state writer, so a daemon that restarts or hands over still has
 //! them. Home delivers a collected letter only from a sender the forwarding machine hosts, signed
-//! from its own record of that sender, and tells the sender when it cannot.
+//! from its own record of that sender, and tells the sender when it cannot. A hand-off to a garden
+//! that lives on another machine travels the same way, as a letter to its role.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use futures::stream::{BoxStream, FuturesUnordered};
@@ -22,8 +23,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_link::{Link, Links, Request};
 use tend_programs::{BoxFuture, Hand, SessionId, TurnEvent, TurnEvents};
-use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, Waits, closest};
-use tend_sdk::{Roster, RosterEntry, SessionLookup, SessionRef, WorkState};
+use tend_sdk::wire::{Answer, Condition, Done, GardenId, MachineReason, Refusal, RefusalKind, RoleName, Waits, closest};
+use tend_sdk::{Brief, Caller, Roster, RosterEntry, SessionLookup, SessionRef, Verb, Verbs, Work, WorkState};
 use tend_state::{Key, Writer};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tend_world::{MachineId, World};
@@ -90,11 +91,19 @@ struct Forwarded {
     key: String,
 }
 
+/// Who a letter is for: a session, or the holder of a role in a garden on another machine.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Addressed {
+    Session(SessionId),
+    Role { garden: GardenId, role: RoleName, title: String },
+}
+
 /// Mail a session here sent to a session this machine does not host, waiting for home to collect it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Letter {
-    to: SessionId,
+    to: Addressed,
     from: SessionId,
     body: String,
     key: String,
@@ -129,6 +138,8 @@ pub struct Mail {
     notes: mpsc::UnboundedSender<Note>,
     /// The state document's one writer, which keeps the outbox.
     writer: Arc<Writer>,
+    /// The verbs a hand-off another machine handed up runs through, once R2 has composed them.
+    verbs: OnceLock<Weak<dyn Verbs>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -202,7 +213,32 @@ impl Mail {
         let (notes, heard) = mpsc::unbounded_channel();
         let watcher = Watcher { conversations: conversations.clone(), w: w.clone(), owed: BTreeMap::new(), parked: BTreeMap::new(), holds: 0 };
         tokio::spawn(watcher.run(heard, conversations.subscribe(), sessions.watch()));
-        Mail { sessions, conversations, links, w, arriving: Mutex::default(), notes, writer }
+        Mail { sessions, conversations, links, w, arriving: Mutex::default(), notes, writer, verbs: OnceLock::new() }
+    }
+
+    /// The verbs a hand-off another machine handed up runs through.
+    pub fn hands_off_through(&self, verbs: &Arc<dyn Verbs>) {
+        let _ = self.verbs.set(Arc::downgrade(verbs));
+    }
+
+    /// Keeps `work`, which `sender` here handed to `role` in a garden no machine this one knows keeps,
+    /// for home to collect. None when home has never collected here: then nothing can carry it.
+    pub async fn hand_up_work(&self, sender: &SessionId, garden: GardenId, role: RoleName, work: Work) -> Option<Answer> {
+        let key = self.w.ids.mint().to_string();
+        let waits_for = format!("{role} in {garden}");
+        let to = Addressed::Role { garden, role, title: work.title };
+        let handed = self
+            .in_outbox(|outbox| {
+                let home = outbox.home.clone()?;
+                outbox.letters.push(Letter { to, from: sender.clone(), body: work.brief.text, key });
+                Some(home)
+            })
+            .await;
+        match handed {
+            Ok(Some(home)) => Some(Answer::Queued(Condition { waits_for: format!("{home} to collect it for {waits_for}"), on: Waits::Delivery })),
+            Ok(None) => None,
+            Err(refusal) => Some(Answer::Refused(refusal)),
+        }
     }
 
     /// The session `to` names, by id or callsign: `Gone` once it has ended, otherwise `Unknown`
@@ -285,7 +321,7 @@ impl Mail {
         let handed = self
             .in_outbox(|outbox| {
                 let home = outbox.home.clone()?;
-                outbox.letters.push(Letter { to: to.clone(), from: sender.clone(), body, key });
+                outbox.letters.push(Letter { to: Addressed::Session(to.clone()), from: sender.clone(), body, key });
                 Some(home)
             })
             .await;
@@ -348,15 +384,31 @@ impl Mail {
             return;
         };
         let by = Hand::Machine(machine.to_string());
-        let words = format!("Mail from {} ({from}):\n\n{body}", sender.callsign);
-        let answer = match self.sessions.find(&SessionRef::from(&to)) {
-            None => Answer::Refused(self.missing(&to)),
-            Some(entry) => {
-                let link = self.links.borrow().get(&entry.host).cloned();
-                match link {
-                    Some(link) => forward(&link, &by, &entry.id, words, key).await,
-                    None => self.once(by, entry, words, key).await,
-                }
+        let (answer, to) = match to {
+            Addressed::Session(to) => {
+                let words = format!("Mail from {} ({from}):\n\n{body}", sender.callsign);
+                let answer = match self.sessions.find(&SessionRef::from(&to)) {
+                    None => Answer::Refused(self.missing(&to)),
+                    Some(entry) => {
+                        let link = self.links.borrow().get(&entry.host).cloned();
+                        match link {
+                            Some(link) => forward(&link, &by, &entry.id, words, key).await,
+                            None => self.once(by, entry, words, key).await,
+                        }
+                    }
+                };
+                (answer, to.to_string())
+            }
+            // shortcut: a hand-off keeps no receipt: a home that restarts between handing it on and its next collection hands it on again, and the holder hears it twice.
+            Addressed::Role { garden, role, title } => {
+                let named = format!("{role} in {garden}");
+                let caller = Caller { who: by, scarf: sender.scarf.clone(), garden: sender.garden.clone() };
+                let work = Work { title, brief: Brief::new(body), report: None };
+                let answer = match self.verbs.get().and_then(Weak::upgrade) {
+                    Some(verbs) => verbs.act(&caller, Verb::HandOff { garden, to: role, work }).await,
+                    None => refused(RefusalKind::Unreachable, "this machine cannot hand work on yet".to_owned()),
+                };
+                (answer, named)
             }
         };
         if let Answer::Refused(refusal) = answer {

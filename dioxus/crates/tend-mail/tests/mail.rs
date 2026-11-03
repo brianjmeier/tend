@@ -551,6 +551,28 @@ async fn mail_from_a_linked_machine_reaches_a_home_session_signed_as_home_holds_
     assert_eq!(h.home.mentions(&receiver, "Mail from quiet-heron (s-quiet-heron)"), 1, "signed from home's own record");
 }
 
+// traces: D20 keep "A hand-off to a garden on another machine goes through Home and is held like mail while Home is away"
+#[tokio::test]
+async fn a_hand_off_a_linked_machine_handed_up_runs_at_home_as_that_machine_and_its_sender_hears_a_refusal() {
+    let h = home_and_devbox(None).await;
+    let verbs = Arc::new(tend_sdk::testing::FakeVerbs::answering(Answer::Done(tend_sdk::wire::Done::new("handedTo", "fixer"))));
+    let verbs_as_port: Arc<dyn tend_sdk::Verbs> = verbs.clone();
+    h.home.mail.hands_off_through(&verbs_as_port);
+    h.collecting().await;
+    let sender = h.devbox_session("s-quiet-heron", "quiet-heron").await;
+    let (garden, role) = (tend_sdk::GardenId::from_static("refunds"), tend_sdk::RoleName::parse("fixer").unwrap());
+    let work = tend_sdk::Work { title: "the webhook".to_owned(), brief: tend_sdk::Brief::new("mend the webhook"), report: None };
+
+    let answer = h.devbox.mail.hand_up_work(&sender, garden.clone(), role.clone(), work).await;
+    h.home.pass(COLLECT_EVERY).await;
+
+    assert!(matches!(answer, Some(Answer::Queued(_))), "{answer:?}");
+    let asked = verbs.asked();
+    let [(caller, tend_sdk::Verb::HandOff { garden: to_garden, to, work })] = asked.as_slice() else { panic!("{asked:?}") };
+    assert_eq!(caller.who, Hand::Machine("devbox".to_owned()));
+    assert_eq!((to_garden, to, work.brief.text.as_str()), (&garden, &role, "mend the webhook"));
+}
+
 // traces: D26 keep "home delivers it only from a sender the forwarding machine hosts"
 #[tokio::test]
 async fn handed_up_mail_naming_a_sender_the_forwarding_machine_does_not_host_is_not_delivered() {

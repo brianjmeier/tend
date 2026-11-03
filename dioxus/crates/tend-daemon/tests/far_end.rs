@@ -350,6 +350,40 @@ async fn a_garden_made_on_the_devbox_lives_there_home_shows_it_and_what_it_start
     assert!(moved.is_ok(), "{moved:?}");
 }
 
+// traces: D20 keep "A hand-off to a garden on another machine goes through Home and is held like mail while Home is away"
+#[tokio::test]
+async fn a_hand_off_another_machine_sends_starts_the_holder_of_the_role_in_the_garden_that_lives_here() {
+    let h = home().await;
+    let builder = ScarfId::from_static("builder");
+    let new = NewGarden { roles: BTreeMap::from([(tend_wire::next::RoleName::parse("fixer").unwrap(), builder)]), ..refunds() };
+    h.person.call::<tend_wire::next::GardensCreateOn>(&tend_wire::next::NewGardenOn { machine: "devbox".to_owned(), new }).await.unwrap();
+    let hand_off = json!({ "garden": "refunds", "to": "fixer", "title": "the webhook", "brief": "mend the webhook" });
+
+    let first = h.reached.link.request(&Hand::Tend, ask("gardens.handOff", hand_off.clone())).await.unwrap();
+    let second = h.reached.link.request(&Hand::Tend, ask("gardens.handOff", hand_off)).await.unwrap();
+
+    assert_eq!(first["done"]["how"], "started", "{first}");
+    assert_eq!(second["done"]["how"], "reached", "{second}");
+    assert_eq!(first["done"]["reached"], second["done"]["reached"]);
+}
+
+// traces: D20 keep "A garden lives on one machine, chosen when it is made"
+#[tokio::test]
+async fn a_garden_kept_here_is_handled_here_whatever_a_linked_machine_lists() {
+    let h = home().await;
+    h.person.call::<tend_wire::next::GardensCreate>(&refunds()).await.unwrap();
+    h.person.call::<tend_wire::next::GardensCreateOn>(&tend_wire::next::NewGardenOn { machine: "devbox".to_owned(), new: refunds() }).await.unwrap();
+    let refunds_id = GardenId::from_static("refunds");
+
+    let listed = h.person.call::<tend_wire::next::GardensList>(&NoInput {}).await.unwrap();
+    h.person.call::<tend_wire::next::GardensEnd>(&tend_wire::next::GardenEnding { garden: refunds_id.clone(), why: "done".to_owned() }).await.unwrap();
+    let there = h.reached.link.request(&Hand::Tend, ask("gardens.list", json!({}))).await.unwrap();
+
+    let shown: Vec<&str> = listed.iter().filter(|garden| garden.id == refunds_id).map(|garden| garden.machine.as_str()).collect();
+    assert_eq!(shown, ["home"], "{listed:?}");
+    assert!(there.as_array().unwrap().iter().any(|kept| kept["id"] == "refunds"), "ending Home's garden reached the devbox's: {there}");
+}
+
 // traces: D20 keep "A garden lives on one machine, chosen when it is made"
 #[tokio::test]
 async fn ending_a_garden_on_the_devbox_from_home_ends_it_there_and_home_stops_showing_it() {

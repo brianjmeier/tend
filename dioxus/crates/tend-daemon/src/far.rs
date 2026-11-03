@@ -19,7 +19,7 @@ use tend_gardens::Gardens;
 use tend_link::{BoxFuture, Frame, Request, Revision, Served};
 use tend_mail::{COLLECT, DELIVER, Mail};
 use tend_models::Models;
-use tend_sdk::{SessionLookup, SessionRef};
+use tend_sdk::{Brief, Caller, SessionLookup, SessionRef, Verb, Verbs, Work};
 use tend_serve::Snapshot;
 use tend_settings::Settings;
 use tend_tendies::Tendies;
@@ -32,7 +32,7 @@ use tend_wire::next::{
 };
 use tokio::sync::watch;
 
-use crate::lookup::{ROSTER, listed};
+use crate::lookup::{HAND_OFF, HandedOff, ROSTER, listed};
 use crate::sessions::Sessions;
 
 pub(crate) struct Forwarded {
@@ -55,6 +55,8 @@ pub(crate) struct Forwarded {
     pub(crate) gardens: Result<Arc<Gardens>, Refusal>,
     /// D31, what each garden here chose.
     pub(crate) settings: Arc<Settings>,
+    /// The verbs a hand-off another machine sends here runs through.
+    pub(crate) verbs: Arc<dyn Verbs>,
     /// D30's log groups here, which another machine's scarf reads.
     pub(crate) logs: tend_diagnostics::Diagnostics,
     /// This machine, as those groups name it.
@@ -68,7 +70,7 @@ impl Served for Forwarded {
         let (s, mail, asks, tendies) = (self.sessions.clone(), self.mail.clone(), self.asks.clone(), self.tendies.clone());
         let (logs, machine) = (self.logs.clone(), self.machine.clone());
         let (here, desk, models, boards) = (self.here.clone(), self.desk.clone(), self.models.clone(), self.boards.clone());
-        let (gardens, settings) = (self.gardens.clone(), self.settings.clone());
+        let (gardens, settings, verbs) = (self.gardens.clone(), self.settings.clone(), self.verbs.clone());
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
@@ -98,6 +100,14 @@ impl Served for Forwarded {
                         s.spawn_in(on.garden, on.spawn).await
                     })
                     .await
+                }
+                HAND_OFF => {
+                    let HandedOff { garden, to, title, brief } =
+                        serde_json::from_value(r.input).map_err(|error| format!("{HAND_OFF} takes another input: {error}"))?;
+                    let caller = Caller { who: by, scarf: ScarfId::from_static("home"), garden: garden.clone() };
+                    let work = Work { title, brief: Brief::new(brief), report: None };
+                    serde_json::to_value(verbs.act(&caller, Verb::HandOff { garden, to, work }).await)
+                        .map_err(|error| format!("{HAND_OFF} answered what it cannot write: {error}"))
                 }
                 GardensList::NAME => run::<GardensList, _>(r.input, |_| async move { Ok(gardens?.list()) }).await,
                 GardensCreate::NAME => run::<GardensCreate, _>(r.input, |new| async move { crate::reads::done(gardens?.create(new).await) }).await,
