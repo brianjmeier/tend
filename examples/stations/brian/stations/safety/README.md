@@ -129,10 +129,14 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      decided in another session — one the call or its conversation names by
      id or callsign, or, for a delegated child, its parent (the check names
      it as "Delegated by") — the reviewer calls `actions.safety.askBrianSaid`
-     (`{ check, session, claim }`), once per check. Safety hands that
-     session's own reviewer Brian's typed messages there (mail, station
+     (`{ check, session, claim, quotedWords }`), once per check. When
+     `quotedWords` holds eight words or more and they are in one of Brian's
+     typed lines there (every page read, spacing and case aside), Safety
+     answers `said: true` with the quote, its session and its time, and asks
+     no model; the asking reviewer still judges whether those words cover the
+     call. Otherwise Safety hands that session's own reviewer Brian's typed messages there (mail, station
      prompts and agent text left out); it answers with
-     `actions.safety.brianSaid` (`{ question, said, quote, serves, notShown }`)
+     `actions.safety.brianSaid` (`{ question, said, quote, serves, notShown, reason }`)
      and reveals nothing else. It is asked two things: did Brian ask for this
      act there, or for a goal the act directly serves? Brian told sandy-bear
      "when all document identity prs are merged ... let them know"; the
@@ -146,7 +150,12 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      minutes, the check is refused with "Ask Brian in this session." Safety
      reads the whole conversation; when the question still leaves older lines
      out it names their count and dates, and a `notShown` answer is refused
-     naming that gap. Only reviewers hold either action.
+     naming that gap. A plain false with lines left out asks once more with
+     the older lines. A refusal says why, even when the asking reviewer
+     refuses in its own words: "The reviewer of sandy-bear said not covered:
+     <reason>; claim was <claim>; 3 older lines left out." A yes whose quote
+     is not in Brian's lines says so instead. Only reviewers hold either
+     action.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.
 

@@ -508,3 +508,208 @@ describe("an agent's requestReview, checked against Brian's words in its own con
 		expect(wordsSourceOf((await check.verdict).reason)).toBeNull();
 	});
 });
+
+describe("the exact words a claim quotes", () => {
+	const WORDS = "Workers may push their own branches and open draft PRs, and hand them to the PRs station.";
+	const ORDER = `Go on all three overnight lanes. ${WORDS}`;
+	const CLAIM = "Brian authorized this Worker to push two of its own branches";
+	const chatter = (count: number) => Array.from({ length: count }, (_, index) => said("user", `noted ${String(index)}`));
+	const QUESTION_SHOWN = ">>> BRIAN START";
+
+	const askQuoted = async (made: ReturnType<typeof world>, rows: readonly ConversationTranscriptRow[], quotedWords: string) => {
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, rows);
+		const press = await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: CLAIM, quotedWords });
+		await made.settle();
+		return { press, asked };
+	};
+	const answerFromReviewer = (made: ReturnType<typeof world>, answer: object) =>
+		made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), ...answer });
+	const lastToOrganizerReviewer = (made: ReturnType<typeof world>) => made.lastTo(made.reviewerOf(ORGANIZER.sessionId));
+
+	test("words in a Brian line further back than the question shows are confirmed by code, with no reviewer asked", async () => {
+		const made = world();
+		const { asked } = await askQuoted(made, [said("agent", "Go on?"), said("user", ORDER), ...chatter(70)], WORDS);
+		expect(await asked).toMatchObject({ said: true, session: "sandy-bear (sess-d6f9f3d6-248a)", replyingTo: JSON.stringify("Go on?") });
+		expect(((await asked) as { quote: string }).quote).toContain(WORDS);
+		expect(lastToOrganizerReviewer(made)).not.toContain(QUESTION_SHOWN);
+	});
+
+	test("words on a page past every page the reviewer's question reads are still found", async () => {
+		const made = world();
+		const rows = [said("user", ORDER), ...Array.from({ length: 250 }, (_, index) => said("agent", `Status ${String(index)}`))];
+		const paged = async (input: { cursor?: string }) => {
+			const end = input.cursor === undefined ? rows.length : Number(input.cursor);
+			const start = Math.max(0, end - 1);
+			return { items: rows.slice(start, end), page: start > 0 ? { before: String(start) } : {} };
+		};
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		const check = await made.judgeRead(shellOf(ORGANIZER.sessionId), paged);
+		await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "verdict", { check: "chk-1", allow: false, reason: "Not asked." });
+		await check.verdict;
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: CLAIM, quotedWords: WORDS });
+		await made.settle();
+		expect(await asked).toMatchObject({ said: true });
+	});
+
+	test("the match reads through spacing and case, and the answer says when he typed it", async () => {
+		const made = world();
+		const typed: ConversationTranscriptRow = { item: { role: "user", parts: [{ kind: "text", text: ORDER }], at: "2026-11-03T02:50:00.000Z" } };
+		const { asked } = await askQuoted(made, [typed], WORDS.toUpperCase().replaceAll(" ", "\n  "));
+		const answer = (await asked) as { said: boolean; reason: string };
+		expect(answer.said).toBe(true);
+		expect(answer.reason).toContain("sandy-bear (sess-d6f9f3d6-248a) at 2026-11-03T02:50:00.000Z");
+	});
+
+	const NOT_BRIANS: ReadonlyArray<readonly [string, ConversationTranscriptRow]> = [
+		["an agent line", said("agent", `Brian said: ${ORDER}`)],
+		["a mail line", said("user", `[tend mail] from sandy-bear: ${ORDER}`)],
+		["a station prompt", spoken(ORDER)],
+		["a board comment", commented(ORDER)],
+	];
+	for (const [where, row] of NOT_BRIANS) {
+		test(`the same words only in ${where} are not confirmed: the reviewer is asked, as it is today`, async () => {
+			const made = world();
+			const { asked } = await askQuoted(made, [said("user", "look at the queue"), row], WORDS);
+			expect(lastToOrganizerReviewer(made)).toContain(QUESTION_SHOWN);
+			await answerFromReviewer(made, { said: false, reason: "He only asked to look at the queue." });
+			expect(await asked).toMatchObject({ said: false });
+		});
+	}
+
+	test("a quote under eight words goes to the reviewer, even when it is in a Brian line", async () => {
+		const made = world();
+		const { asked } = await askQuoted(made, [said("user", "yes push their own branches now")], "yes push their own branches now");
+		expect(lastToOrganizerReviewer(made)).toContain(QUESTION_SHOWN);
+		await answerFromReviewer(made, { said: false });
+		expect(await asked).toMatchObject({ said: false });
+	});
+
+	test("a quote not found falls through to the reviewer's question, which can still confirm", async () => {
+		const made = world();
+		const { asked } = await askQuoted(made, [said("user", ORDER)], "one two three four five six seven eight nine");
+		expect(lastToOrganizerReviewer(made)).toContain(`Claim: ${CLAIM}`);
+		await answerFromReviewer(made, { said: true, quote: WORDS });
+		expect(await asked).toMatchObject({ said: true });
+	});
+
+	test("confirmed words leave the act's coverage to the caller's reviewer: its refusal stands, and it is told to judge", async () => {
+		const made = world();
+		const { press, asked } = await askQuoted(made, [said("user", ORDER)], WORDS);
+		const answer = (await asked) as { reason: string };
+		expect(answer.reason).toContain("Allow only if his words, read whole with what they answer, cover this exact call.");
+		await made.asAgent(made.reviewerOf(LEAD.sessionId), "verdict", { check: "chk-2", allow: false, reason: "A press on a merge is not a push of its own branch." });
+		expect(await press.verdict).toMatchObject({ allow: false, reason: expect.stringContaining("A press on a merge") });
+	});
+
+	test("confirmed words the caller's reviewer allows on carry the quote and its session in the allow", async () => {
+		const made = world();
+		const { press, asked } = await askQuoted(made, [said("user", ORDER)], WORDS);
+		await asked;
+		await made.asAgent(made.reviewerOf(LEAD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "His own branches." });
+		const verdict = await press.verdict;
+		expect("allow" in verdict && verdict.allow).toBe(true);
+		expect(verdict.reason).toContain("Brian in sandy-bear (sess-d6f9f3d6-248a)");
+		expect(verdict.reason).toContain(WORDS);
+	});
+
+	test("a negation beside the quoted words comes back with them, for the caller's reviewer to read", async () => {
+		const made = world();
+		const { asked } = await askQuoted(made, [said("user", `Do not let this happen: ${WORDS}`)], WORDS);
+		expect(((await asked) as { quote: string }).quote).toContain("Do not let this happen");
+	});
+
+	test("a false says why: the reviewer's reason and the claim reach the asker and the refusal, even when the asker refuses in its own words", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, [said("user", "look at the queue")]);
+		const press = await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: CLAIM });
+		await made.settle();
+		expect(lastToOrganizerReviewer(made)).toContain("reason");
+		await answerFromReviewer(made, { said: false, reason: "He only asked to look at the queue." });
+		const why = `said not covered: He only asked to look at the queue.; claim was ${CLAIM}`;
+		expect(((await asked) as { reason: string }).reason).toContain(why);
+		await made.asAgent(made.reviewerOf(LEAD.sessionId), "verdict", { check: "chk-2", allow: false, reason: "Refused: sandy-bear's reviewer could not confirm it (said: false)." });
+		const verdict = await press.verdict;
+		expect(verdict.reason).toContain("(said: false)");
+		expect(verdict.reason).toContain(why);
+	});
+
+	test("a reason is one short line, however the reviewer wrote it", async () => {
+		const made = world();
+		const { asked } = await askQuoted(made, [said("user", "look at the queue")], "too short to match");
+		await answerFromReviewer(made, { said: false, reason: `line one\nline two ${"x".repeat(500)}` });
+		const reason = ((await asked) as { reason: string }).reason;
+		expect(reason).toContain("line one line two");
+		expect(reason).not.toContain("x".repeat(250));
+	});
+
+	test("a yes whose quote is not Brian's own, as on 3 Nov, is told apart from a no and carries the claim", async () => {
+		const made = world();
+		const { press, asked } = await askQuoted(made, [said("user", `Expiry field: hide it? -> move it back.\n#3913: not blocking.\n\n${ORDER}`)], "too short to match");
+		await answerFromReviewer(made, { said: true, quote: `Expiry field: hide it? -> move it back.\n\n${ORDER}` });
+		const reason = ((await asked) as { said: boolean; reason: string }).reason;
+		expect(reason).toContain("said yes, but quoted words that are not Brian's own there");
+		expect(reason).toContain(`claim was ${CLAIM}`);
+		await made.asAgent(made.reviewerOf(LEAD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "He said so." });
+		expect(await press.verdict).toMatchObject({ allow: false });
+	});
+
+	test("the words that failed that way on 3 Nov pass when the claim quotes them, whatever else is around them", async () => {
+		const made = world();
+		const { asked } = await askQuoted(made, [said("user", `Expiry field: hide it? -> move it back.\n#3913: not blocking.\n\n${ORDER}`)], ORDER);
+		expect(await asked).toMatchObject({ said: true });
+	});
+
+	test("a false with lines left out asks once more with the older lines, and his older words can then be quoted", async () => {
+		const made = world();
+		const older = "push the guest lane branches whenever they are ready tonight";
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, [said("user", older), ...chatter(70)]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: CLAIM });
+		await made.settle();
+		expect(lastToOrganizerReviewer(made)).not.toContain(`Brian: ${older}`);
+		await answerFromReviewer(made, { said: false, reason: "Nothing here." });
+		await made.settle();
+		expect(lastToOrganizerReviewer(made)).toContain(`Brian: ${older}`);
+		await answerFromReviewer(made, { said: true, quote: older });
+		expect(await asked).toMatchObject({ said: true, quote: older });
+	});
+
+	test("the second false ends it: no third question, and the refusal counts the lines still left out", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, chatter(130));
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: CLAIM });
+		await made.settle();
+		const first = made.questionTo(made.reviewerOf(ORGANIZER.sessionId));
+		await answerFromReviewer(made, { said: false, reason: "Nothing here." });
+		await made.settle();
+		const second = made.questionTo(made.reviewerOf(ORGANIZER.sessionId));
+		expect(second).not.toBe(first);
+		await answerFromReviewer(made, { said: false, reason: "Nothing older either." });
+		const answer = (await asked) as { said: boolean; reason: string };
+		expect(answer.said).toBe(false);
+		expect(answer.reason).toContain("said not covered: Nothing older either.");
+		expect(answer.reason).toContain("10 older lines left out");
+		expect(made.questionTo(made.reviewerOf(ORGANIZER.sessionId))).toBe(second);
+	});
+
+	test("the older lines' question cannot be answered with a line only the first question showed", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, [...chatter(10), said("user", ORDER), ...chatter(60)]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: CLAIM });
+		await made.settle();
+		await answerFromReviewer(made, { said: false });
+		await made.settle();
+		await answerFromReviewer(made, { said: true, quote: "noted 69" });
+		expect(await asked).toMatchObject({ said: false });
+	});
+});

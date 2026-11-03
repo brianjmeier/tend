@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ConversationTranscriptRow, GatedCall } from "tend";
 
-import { brianLinesOf, checkPrompt, deltaOf, personWordsOf, prNamed, questionPrompt, reviewerPreamble, standingWords } from "./brief";
+import { brianLinesOf, checkPrompt, deltaOf, olderQuestionPrompt, personWordsOf, prNamed, questionPrompt, reviewerPreamble, standingWords } from "./brief";
 
 const row = (role: "user" | "agent" | "tool" | "note", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const tool = (name: string, input: unknown): ConversationTranscriptRow => ({ item: { role: "agent", parts: [{ kind: "tool", callId: "c1", name, input, state: "done" }] } });
@@ -145,5 +145,25 @@ describe("the question to another session's reviewer", () => {
 		const rows = Array.from({ length: 70 }, (_, index) => row("user", `noted ${String(index)}`));
 		const question = questionPrompt("safety", "q-1", TRIGGER, brianLinesOf(rows));
 		expect(question).toContain("10 older messages of Brian's are left out above. If the claim could rest on them, answer notShown: true instead of said: false.");
+	});
+});
+
+describe("a claim's exact words and a reviewer's reason", () => {
+	test("the asking reviewer is told to pass Brian's exact words when its conversation quotes them", () => {
+		const preamble = reviewerPreamble("safety", "Deny destruction.");
+		expect(preamble).toContain("quotedWords");
+		expect(preamble).toContain("copied exactly");
+	});
+
+	test("the question asks for a short reason that quotes nothing", () => {
+		const question = questionPrompt("safety", "q-1", "a claim", brianLinesOf([row("user", "look at the queue")]));
+		expect(question).toContain("Add reason: why, in a few words, quoting nothing from this conversation.");
+	});
+
+	test("the older lines' question says what it is and still asks the same thing", () => {
+		const question = olderQuestionPrompt("safety", "q-2", "a claim", brianLinesOf([row("user", "older words")]));
+		expect(question).toContain("Question q-2");
+		expect(question).toContain("Brian: older words");
+		expect(question).toContain("You answered false on his newer messages. These are older ones that question left out: answer on these.");
 	});
 });

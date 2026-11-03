@@ -2,6 +2,8 @@ import { DECISIONS_LINE } from "./lib/decisions-guidance";
 import { USAGE_LIMIT_LINE } from "./lib/usage-limit-guidance";
 import { OFF_HOURS_SLACK_LINE } from "./lib/working-hours";
 
+export const BRIAN_WORDS_IN_A_BRIEF = "When a brief passes on words Brian typed to you, mark them as Brian's own words and name yourself by callsign and session id, so Safety can check them where he typed them.";
+
 export const collaborationGuidance = `---
 name: worker-collaboration
 description: Use when delegating or supervising Workers, reporting to a supervisor, or splitting work into visible stages.
@@ -35,6 +37,10 @@ to a PR after it opens; Workers already know. Write "open it as a draft and
 call done".
 
 ${DECISIONS_LINE}
+
+${BRIAN_WORDS_IN_A_BRIEF}
+
+When your work rests on Brian's words that a lead relayed to you, quote Brian's words exactly, in quotation marks, and name the session he typed them in, just before the call that rests on them. Eight words or more are checked against his own lines word for word; a shorter reply such as "yes" goes to that session's reviewer.
 
 ${USAGE_LIMIT_LINE}
 

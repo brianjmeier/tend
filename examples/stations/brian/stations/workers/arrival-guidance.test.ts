@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { arrivalBrief } from "./arrival-guidance";
 import { collaborationGuidance } from "./collaboration-guidance";
+import { leadSkill } from "./lead";
 import { prGuidance } from "./pr-guidance";
 
 describe("what a fixer moved in from Pull Requests hears", () => {
@@ -37,5 +38,22 @@ describe("what a fixer moved in from Pull Requests hears", () => {
 
 	test("a Worker that briefs other Workers never restates PR handling", () => {
 		expect(collaborationGuidance.replace(/\s+/g, " ")).toContain("don't restate what happens to a PR after it opens; Workers already know. Write \"open it as a draft and call done\".");
+	});
+});
+
+describe("Brian's words passed down to a Worker", () => {
+	test("a Worker resting on a relay quotes his words exactly and names the session", () => {
+		const said = collaborationGuidance.replace(/\s+/g, " ");
+		expect(said).toContain("quote Brian's words exactly, in quotation marks, and name the session he typed them in");
+		expect(said).toContain("Eight words or more");
+	});
+
+	test("a lead's brief marks his words as his and names itself", () => {
+		const said = collaborationGuidance.replace(/\s+/g, " ");
+		expect(said).toContain("mark them as Brian's own words and name yourself by callsign and session id");
+	});
+
+	test("the Lead Worker hears the same rule", () => {
+		expect(leadSkill("workers").rules.join(" ")).toContain("mark them as Brian's own words and name yourself by callsign and session id");
 	});
 });

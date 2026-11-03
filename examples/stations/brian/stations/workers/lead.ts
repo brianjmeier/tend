@@ -6,6 +6,7 @@ import type { WorkerSession } from "./lib/worker-tend";
 import { LEAD_DECISIONS_LINE, PROPOSE_DECISION_ACTION, READ_DECISIONS_ACTION } from "./lib/decisions-guidance";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
+import { BRIAN_WORDS_IN_A_BRIEF } from "./collaboration-guidance";
 
 export const LEAD_NAME = "Lead Worker";
 export { LEAD_REF } from "./lead-ref";
@@ -106,6 +107,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
 		LEAD_DECISIONS_LINE,
+		BRIAN_WORDS_IN_A_BRIEF,
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm with `sessions_ask`.",
 		`Move Workers to another program when the person asks ("move all running workers to Claude Code"): \`actions.${station}.switchProgram\` \`{program, model, scope, ids}\` with \`scope: "all"\` (every Worker on every station, \`ids: []\`) or \`scope: "named"\` and session ids on this station, and \`model: ""\` for the program's own model; a busy Worker switches when its turn ends and comes back under pending; it answers what switched, is pending, was skipped, or failed.`,
 		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorkers\`, \`actions.${station}.newFolders\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. Use the plural folder actions when changing more than one row or folder. These need no name in his message, but still wait for him to ask; say what you moved.`,

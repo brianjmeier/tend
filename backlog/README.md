@@ -489,6 +489,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-334 — Archiving says what actually happened, archived Workers aren't shown as open work, and kept clones with unsaved work get one view](upkeep/issues/334-archiving-says-what-happened-and-kept-clones-get-one-view.md) | bug | done |
 | [UPK-335 — Decisions: Brian saves a dated fact once, and any Worker can read it and Safety can check against it until it expires](upkeep/issues/335-decisions-brian-saves-once-any-worker-reads-safety-checks.md) | bug | done |
 | [UPK-336 — A fixer stops after 3 rounds in a row that only answer review bots, and batches the rest for a person](upkeep/issues/336-a-fixer-stops-after-3-bot-only-rounds-and-batches-the-rest.md) | bug | done |
+| [UPK-337 — Words Brian typed in a lead's chat are confirmed by matching them, and a "not said" answer says why](upkeep/issues/337-words-brian-typed-in-a-leads-chat-are-confirmed-by-matching-them.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

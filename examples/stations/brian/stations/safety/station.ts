@@ -106,6 +106,7 @@ const askInput = {
 	check: { type: "string", description: "The check that rests on Brian's word elsewhere." },
 	session: { type: "string", description: "The session where Brian spoke, by its id or callsign as the check names it, or the session that delegated this one: e.g. sess-d6f9f3d6-248a, sandy-bear or sandy-bear (sess-d6f9f3d6-248a)." },
 	claim: { type: "string", description: "What Brian is said to have decided there, in a sentence." },
+	quotedWords: { type: "string", optional: true, description: "Brian's exact words the conversation relies on, eight words or more, copied exactly. Safety checks them against his own lines in that session." },
 } as const;
 const answerInput = {
 	question: { type: "string", description: "The id the question named." },
@@ -113,6 +114,7 @@ const answerInput = {
 	quote: { type: "string", optional: true, description: "Brian's exact words that say it, copied from the question. Nothing else from the conversation." },
 	serves: { type: "string", optional: true, description: "When the act serves Brian's goal rather than repeating it: that goal, in a few words." },
 	notShown: { type: "boolean", optional: true, description: "true when the claim could rest on Brian's older messages the question left out." },
+	reason: { type: "string", optional: true, description: "Why, in a few words, quoting nothing from the conversation. A false carries it to the refusal." },
 } as const;
 
 const personOnly = (ctx: ActionProps): void => {
