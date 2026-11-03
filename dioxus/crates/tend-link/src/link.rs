@@ -293,16 +293,21 @@ impl Link {
                     tries += 1;
                     continue;
                 };
-                tries = 0;
                 let mut lines = Lines::default();
                 while let Some(bytes) = incoming.next().await {
                     for message in lines.push(&bytes) {
                         if let FromFar::Frame { revision, body } = message && revision > at {
                             at = revision;
+                            tries = 0;
                             yield Frame { revision, body };
                         }
                     }
                 }
+                // A far end that took the lane and let go with nothing said is a dial that failed.
+                if tries > 0 {
+                    self.w.timers.sleep_until(self.w.clock.now() + redial_after(tries - 1)).await;
+                }
+                tries += 1;
             }
         }
         .boxed()

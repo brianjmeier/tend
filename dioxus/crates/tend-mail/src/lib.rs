@@ -278,7 +278,7 @@ impl Mail {
     /// session here sends it and home has collected here; otherwise refused as no such session.
     async fn hand_up(&self, from: &Hand, to: &SessionId, body: String) -> Answer {
         let Hand::Session(sender) = from else { return Answer::Refused(self.missing(to)) };
-        if self.sessions.ended(&SessionRef::from(to)) {
+        if self.sessions.ended(&SessionRef::from(to)) || self.sessions.ambiguous(&SessionRef::from(to)).is_some() {
             return Answer::Refused(self.missing(to));
         }
         let key = self.w.ids.mint().to_string();
@@ -380,6 +380,9 @@ impl Mail {
     /// An address the roster does not list: ended when the sessions' owner says so, else unknown,
     /// with the live sessions closest to it.
     fn missing(&self, to: &SessionId) -> Refusal {
+        if let Some(why) = self.sessions.ambiguous(&SessionRef::from(to)) {
+            return Refusal { kind: RefusalKind::Invalid, why };
+        }
         if self.sessions.ended(&SessionRef::from(to)) {
             return gone(to, GoneReason::Ended);
         }

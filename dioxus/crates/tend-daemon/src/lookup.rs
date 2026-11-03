@@ -6,16 +6,17 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use futures::StreamExt;
-use futures::stream::select_all;
+use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tend_link::{Link, Links, Request, Revision};
 use tend_sdk::{Hand, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_wire::Procedure;
 use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
-use tend_world::MachineId;
+use tend_world::{MachineId, World};
 use tokio::sync::watch;
 
 use crate::sessions::lock;
@@ -25,6 +26,9 @@ use crate::sessions::lock;
 /// transcript, prompt and recall read the joined roster, until D11's `host_of` and listing know
 /// the linked machines and every reader gets them.
 pub(crate) const ROSTER: &str = "sessions.roster";
+
+/// How long a machine whose sessions could not be read waits before it is read again.
+pub(crate) const READ_AGAIN: Duration = Duration::from_secs(5);
 
 /// A session as its host lists it for another machine, which names the host itself.
 #[derive(Serialize, Deserialize)]
@@ -75,6 +79,7 @@ fn rows_of(machine: &MachineId, board: &Value, listed: &[RosterEntry]) -> Vec<Fa
 }
 
 pub(crate) struct Joined {
+    w: World,
     here: Arc<tend_sessions::Sessions>,
     links: Links,
     /// The sessions each linked machine hosted when last read.
@@ -89,9 +94,9 @@ pub(crate) struct Joined {
 }
 
 impl Joined {
-    pub(crate) fn new(here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
+    pub(crate) fn new(w: World, here: Arc<tend_sessions::Sessions>, links: Links) -> Joined {
         let joined = watch::Sender::new(here.watch().borrow().clone());
-        Joined { here, links, far: Mutex::default(), shown: Mutex::default(), ended: Mutex::default(), board: watch::Sender::new(Vec::new()), joined }
+        Joined { w, here, links, far: Mutex::default(), shown: Mutex::default(), ended: Mutex::default(), board: watch::Sender::new(Vec::new()), joined }
     }
 
     /// Keeps the joined roster for as long as the daemon runs: on each change here, and on each move
@@ -114,27 +119,48 @@ impl Joined {
             lock(&self.far).retain(|machine, _| now.contains_key(machine));
             lock(&self.shown).retain(|machine, _| now.contains_key(machine));
             self.publish();
-            let mut moved = select_all(now.iter().map(|(machine, link)| link.stream(Revision(0)).map(move |frame| (machine, link, frame.body))));
-            loop {
+            let followed = join_all(now.iter().map(|(machine, link)| self.follow_one(machine, link)));
+            tokio::select! {
+                _ = followed => return,
+                changed = links.changed() => if changed.is_err() {
+                    return;
+                },
+            }
+        }
+    }
+
+    /// Reads `machine`'s sessions on each move of its board; a read that failed is tried again every
+    /// `READ_AGAIN` until it answers or the board moves again.
+    async fn follow_one(&self, machine: &MachineId, link: &Link) {
+        let mut frames = link.stream(Revision(0));
+        while let Some(frame) = frames.next().await {
+            let mut body = frame.body;
+            while !self.read(machine, link, &body).await {
                 tokio::select! {
-                    changed = links.changed() => match changed {
-                        Ok(()) => break,
-                        Err(_) => return,
+                    frame = frames.next() => match frame {
+                        Some(frame) => body = frame.body,
+                        None => return,
                     },
-                    Some((machine, link, body)) = moved.next() => self.read(machine, link, &body).await,
+                    () = self.w.timers.sleep_until(self.w.clock.now() + READ_AGAIN) => {}
                 }
             }
         }
     }
 
-    /// Reads `machine`'s sessions; a machine that cannot answer keeps those it listed last, so mail
-    /// to them is refused naming the machine, never as no such session.
-    async fn read(&self, machine: &MachineId, link: &Link, board: &Value) {
+    /// Reads `machine`'s sessions, saying whether it answered; a machine that cannot answer keeps those
+    /// it listed last, so mail to them is refused naming the machine, never as no such session.
+    async fn read(&self, machine: &MachineId, link: &Link, board: &Value) -> bool {
         let read = link.request(&Hand::Tend, Request { procedure: ROSTER.to_owned(), input: Value::Null }).await;
         let listed = match read.map(serde_json::from_value::<Vec<Listed>>) {
             Ok(Ok(listed)) => listed,
-            Ok(Err(error)) => return tracing::warn!(%machine, %error, "a machine listed its sessions in words this one cannot read"),
-            Err(fault) => return tracing::warn!(%machine, %fault, "a machine's sessions could not be read"),
+            Ok(Err(error)) => {
+                tracing::warn!(%machine, %error, "a machine listed its sessions in words this one cannot read");
+                return false;
+            }
+            Err(fault) => {
+                tracing::warn!(%machine, %fault, "a machine's sessions could not be read");
+                return false;
+            }
         };
         let entries: Vec<RosterEntry> = listed
             .into_iter()
@@ -153,6 +179,7 @@ impl Joined {
         let before = lock(&self.far).insert(machine.clone(), Roster { entries: entries.clone() }).map(|roster| roster.entries).unwrap_or_default();
         lock(&self.ended).entries.extend(before.into_iter().filter(|was| !entries.iter().any(|is| is.id == was.id)));
         self.publish();
+        true
     }
 
     /// The board rows every linked machine drew for its sessions, each naming that machine.
@@ -183,10 +210,7 @@ impl Joined {
     /// The link to the machine that hosts `id`, when a linked machine does and this one does not.
     fn host(&self, id: &str) -> Option<Arc<Link>> {
         let r = SessionRef::new(id);
-        if self.here.find(&r).is_some() {
-            return None;
-        }
-        let host = self.far(&r)?.host;
+        let host = self.find(&r)?.host;
         self.links.borrow().get(&host).cloned()
     }
 
@@ -196,7 +220,16 @@ impl Joined {
     }
 
     fn far(&self, r: &SessionRef) -> Option<RosterEntry> {
-        lock(&self.far).values().find_map(|roster| roster.find(r).cloned())
+        let far = lock(&self.far);
+        let mut claims = far.values().filter_map(|roster| roster.find(r));
+        let first = claims.next().cloned();
+        if claims.next().is_some() || (first.is_some() && self.here.find(r).is_some()) { None } else { first }
+    }
+
+    /// Every machine that claims `r`, this one first.
+    fn claimants(&self, r: &SessionRef) -> Vec<MachineId> {
+        let far: Vec<MachineId> = lock(&self.far).iter().filter(|(_, roster)| roster.find(r).is_some()).map(|(machine, _)| machine.clone()).collect();
+        self.here.find(r).map(|entry| entry.host).into_iter().chain(far).collect()
     }
 }
 
@@ -204,7 +237,18 @@ impl Joined {
 /// joined roster has it.
 impl SessionLookup for Joined {
     fn find(&self, r: &SessionRef) -> Option<RosterEntry> {
-        self.here.find(r).or_else(|| self.far(r))
+        match self.ambiguous(r) {
+            Some(_) => None,
+            None => self.here.find(r).or_else(|| self.far(r)),
+        }
+    }
+
+    fn ambiguous(&self, r: &SessionRef) -> Option<String> {
+        let claimants = self.claimants(r);
+        (claimants.len() > 1).then(|| {
+            let machines = claimants.iter().map(MachineId::as_str).collect::<Vec<_>>().join(" and ");
+            format!("{} names a session on each of {machines}: say which by its id", r.as_str())
+        })
     }
 
     fn watch(&self) -> watch::Receiver<Arc<Roster>> {
@@ -228,6 +272,9 @@ pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, R
     input: P::Input,
     here: impl FnOnce(P::Input) -> F,
 ) -> Result<P::Output, Refusal> {
+    if let Some(why) = joined.ambiguous(&SessionRef::new(id)) {
+        return Err(Refusal { kind: RefusalKind::Invalid, why });
+    }
     match joined.host(id) {
         Some(link) => forward::<P>(&link, by, &format!("{id}'s machine"), input).await,
         None if joined.ended_there(&SessionRef::new(id)) => Err(Refusal { kind: RefusalKind::Gone, why: format!("{id} has ended") }),

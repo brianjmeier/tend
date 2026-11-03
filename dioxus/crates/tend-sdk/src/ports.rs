@@ -124,6 +124,12 @@ pub trait SessionLookup: Send + Sync {
     fn get(&self, id: &SessionId) -> Option<RosterEntry> {
         self.watch().borrow().get(id).cloned()
     }
+
+    /// Why `r` names no one session when more than one machine claims it, in words that name them.
+    /// `find` answers none for such a name.
+    fn ambiguous(&self, _r: &SessionRef) -> Option<String> {
+        None
+    }
 }
 
 /// What a session was told by those it works for: the brief it was started with, none when the

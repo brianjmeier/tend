@@ -431,6 +431,36 @@ async fn a_stream_resumes_from_its_last_revision_after_the_connection_drops() {
 }
 
 #[tokio::test]
+async fn a_stream_whose_far_end_ends_with_nothing_said_waits_longer_before_each_dial() {
+    let w = FakeWorld::new();
+    let pipe = FakePipe::default();
+    let mut far = pipe.serve(&devbox());
+    tokio::spawn(async move { while far.next().await.is_some() {} });
+    let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
+    let opens = || pipe.opened(&devbox()).iter().filter(|lane| **lane == Lane::Streams).count();
+    let settle = async || {
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+    };
+    let mut frames = link.stream(Revision(0));
+    let next = frames.next();
+    tokio::pin!(next);
+
+    let mut counts = Vec::new();
+    for _ in 0..4 {
+        tokio::select! {
+            frame = &mut next => panic!("{frame:?}"),
+            () = settle() => {}
+        }
+        counts.push(opens());
+        w.clock.advance(Duration::from_secs(1));
+    }
+
+    assert_eq!(counts, [2, 3, 3, 4], "it dials again at once, then after 1 second, then after 2");
+}
+
+#[tokio::test]
 async fn the_far_end_lets_go_of_a_stream_its_reader_drops() {
     let b = Bench::up().await;
     b.remote.show(1);

@@ -712,7 +712,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let cuts = Arc::new(cuts::CutsCode { turns: sessions.turn_events(), saved: OnceLock::new() });
     let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), cuts.clone(), w.clone()));
     let admit = Admission::new(roster.clone(), book.clone());
-    let joined = Arc::new(lookup::Joined::new(records.clone(), links.clone()));
+    let joined = Arc::new(lookup::Joined::new(w.clone(), records.clone(), links.clone()));
     let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), writer.clone(), w.clone()));
     let comments = Arc::new(Comments::new(writer.clone(), boards.clone(), mail.clone(), w.ids.clone()));
     let (tendies, answered) = mpsc::unbounded_channel();
@@ -2119,6 +2119,101 @@ mod tests {
         }
         assert!(matches!(r2.verbs.act(&in_reviewers, start("reviewer")).await, Answer::Done(_)));
         assert!(matches!(r2.verbs.act(&at_home, start("builder")).await, Answer::Done(_)));
+    }
+
+    /// A far end whose board moves once, listing sessions called `names`, after `failing` reads refused.
+    #[derive(Default)]
+    struct Lister {
+        names: Vec<String>,
+        failing: Mutex<u32>,
+    }
+
+    impl tend_link::Served for Lister {
+        fn call(&self, _by: Hand, r: tend_link::Request) -> tend_link::BoxFuture<'static, Result<serde_json::Value, String>> {
+            assert_eq!(r.procedure, lookup::ROSTER);
+            let mut failing = self.failing.lock().unwrap();
+            if *failing > 0 {
+                *failing -= 1;
+                return futures::future::ready(Err("not now".to_owned())).boxed();
+            }
+            let at = self.names.iter().enumerate();
+            let listed = at.map(|(n, name)| {
+                serde_json::json!({ "id": format!("s-far-{n}"), "callsign": name, "scarf": "builder", "garden": "home", "worktree": null, "state": WorkState::Idle, "parent": null })
+            });
+            futures::future::ready(Ok(serde_json::Value::Array(listed.collect()))).boxed()
+        }
+
+        fn frames(&self, _from: tend_link::Revision) -> BoxStream<'static, tend_link::Frame> {
+            let moved = tend_link::Frame { revision: tend_link::Revision(1), body: serde_json::json!([]) };
+            futures::stream::once(futures::future::ready(moved)).chain(futures::stream::pending()).boxed()
+        }
+    }
+
+    async fn settled() {
+        for _ in 0..500 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// `Joined` over `r2`'s sessions, following a link to each of `far`.
+    async fn joined(r2: &Composed, far: Vec<(&str, Lister)>) -> Arc<lookup::Joined> {
+        let pipe = tend_link::FakePipe::default();
+        let mut links = BTreeMap::new();
+        for (name, lister) in far {
+            let machine = MachineId::parse(name).unwrap();
+            tokio::spawn(tend_link::serve(pipe.serve(&machine), MachineId::parse("home").unwrap(), Arc::new(lister)));
+            links.insert(machine.clone(), Arc::new(tend_link::Link::start(machine, Arc::new(pipe.clone()), r2.fake.world.clone())));
+        }
+        let (kept, links) = watch::channel(links);
+        std::mem::forget(kept);
+        let joined = Arc::new(lookup::Joined::new(r2.fake.world.clone(), r2.records.clone(), links));
+        let following = joined.clone();
+        tokio::spawn(async move { following.follow().await });
+        settled().await;
+        joined
+    }
+
+    // traces: D16 keep "A name two machines claim is refused naming both"
+    #[tokio::test]
+    async fn a_name_two_far_machines_claim_is_refused_naming_both_and_a_name_one_claims_is_found() {
+        let r2 = Composed::new().await;
+        let names = |names: &[&str]| Lister { names: names.iter().map(|name| (*name).to_owned()).collect(), ..Lister::default() };
+        let joined = joined(&r2, vec![("devbox", names(&["far-only", "twice"])), ("lab", names(&["twice"]))]).await;
+        let twice = SessionRef::new("twice");
+
+        assert_eq!(joined.find(&SessionRef::new("far-only")).map(|entry| entry.host.to_string()).as_deref(), Some("devbox"));
+        assert!(joined.find(&twice).is_none(), "find took the first of two claims");
+        assert_eq!(joined.ambiguous(&twice).as_deref(), Some("twice names a session on each of devbox and lab: say which by its id"));
+    }
+
+    // traces: D16 keep "A name two machines claim is refused naming both"
+    #[tokio::test]
+    async fn a_far_machine_claiming_a_name_used_here_refuses_the_verb_rather_than_taking_the_local_match() {
+        let r2 = Composed::new().await;
+        let id = r2.spawn("here").await;
+        let callsign = r2.records.find(&SessionRef::from(&id)).unwrap().callsign;
+        let joined = joined(&r2, vec![("devbox", Lister { names: vec![callsign.clone()], ..Lister::default() })]).await;
+        let input = tend_wire::r#gen::types::SessionsTranscriptInput { id: callsign.clone(), read: None, cursor: None, content_id: None, offset: None };
+
+        let refused = lookup::on_host::<wire::Transcript, _>(&joined, &Hand::Person, &callsign, input, |_| async { panic!("it ran here") }).await;
+
+        assert!(joined.find(&SessionRef::new(callsign.as_str())).is_none(), "find took the local match");
+        assert_eq!(joined.find(&SessionRef::from(&id)).map(|entry| entry.id), Some(id), "its id still names it");
+        let refusal = refused.err().unwrap();
+        assert!(refusal.why.contains("on each of"), "{}", refusal.why);
+    }
+
+    #[tokio::test]
+    async fn a_board_frame_whose_roster_read_failed_is_read_again_without_a_new_frame() {
+        let r2 = Composed::new().await;
+        let joined = joined(&r2, vec![("devbox", Lister { names: vec!["late".to_owned()], failing: Mutex::new(1) })]).await;
+        let before = joined.find(&SessionRef::new("late"));
+
+        r2.fake.clock.advance(lookup::READ_AGAIN);
+        settled().await;
+
+        assert!(before.is_none());
+        assert!(joined.find(&SessionRef::new("late")).is_some(), "the failed read was not tried again");
     }
 
     #[tokio::test]
