@@ -1839,16 +1839,17 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 Mail between Tendies, on one machine or across machines (home mail): the address parsed at the edge, readiness as one enum, idempotency keys, long text as an attachment, delivery through `Turns`; mail for a Tendy hosted elsewhere goes over that machine's link in C7's `Links`. Who a Tendy is, where it lives and whether it has ended come from C5's `SessionLookup`, so it starts in wave 2 without D11: an address no live session holds is refused `Gone` when `ended` answers true, a session that ended before this daemon started among them, else `Unknown` with the closest live ids (KI-A). A tool's or a rule's `Cx::mail` reaches it as C5's `Verb::Mail`, which R2 hands to `send` with the caller's hand. `address` reads an address as `send` would, by id or callsign, so a module that mails (D31) checks it first and refuses with the same words.
 
 ```rust
-pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, w: World) -> Self; pub fn address(&self, to: &SessionId) -> Result<SessionId, Refusal>; pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer;
-                 pub fn collect(&self, by: Hand, input: Value) -> Answer; pub async fn courier(&self); }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
+pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, writer: Arc<Writer>, w: World) -> Self; pub fn address(&self, to: &SessionId) -> Result<SessionId, Refusal>; pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer;
+                 pub async fn collect(&self, by: Hand, input: Value) -> Answer; pub async fn courier(&self); }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
 ```
 
-- `crates/tend-mail` · depends on D5, D10
+- `crates/tend-mail` · depends on D1, D5, D10
 - Owner: K6 · reviewed by K7, K8, K9, K11
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; two daemons' links over `FakePipe` for home mail; `FakeLookup` from C5.
 - Ports: `D/sessions/session-mail.ts`, `mail-delivery.ts`, `D/conversations/message-delivery.ts`, `D/stations/station-requests.ts:101`, `D/machines/home-mail.ts` · rows fix-mail, port-ssh (home mail)
 - Must keep: Delivered mail lives in the receiving session's conversation, never inline in a session record or the state document, so no ended session's mail rides along in a commit (R-359).
 - Must keep: Mail for a session the far machine does not host is handed up: links run from home only, so it waits in that machine's outbox, answered queued, never as a session that does not exist, until home's courier collects it (`mail.collect`); home delivers it only from a sender the forwarding machine hosts, signed from home's own record of that sender, each letter once, and tells the sender when it cannot be delivered (74e1aef0c, b8858539b, ed931476c, e922ace08).
+- Must keep: The outbox and who collects it survive a restart and a handover; a letter the state document refused is refused to its sender, never answered queued.
 - Test: `mail_both_ways_between_machines` (C9 scenario, groups 2, 6; D26, D10, D16, R2): a session on Home mails a session on the devbox, which Home's roster lists from the devbox's own, and the devbox session mails back; each mail arrives once in its receiver's conversation, the one handed up signed from Home's own record of its sender, though Home collects again.
 - Must not migrate: KI-2: per-state cases in a retry loop; KI-A: mail to a role or the person (they are a hand-off and an ask); KI-9
 

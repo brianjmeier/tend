@@ -23,6 +23,13 @@ use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{Answer, Done, GardenId, Refusal, RefusalKind, ScarfId, WorkState};
 use tokio::sync::watch;
 
+/// A state writer of its own for each daemon that shares this world and keeps nothing across one.
+async fn writer(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(tend_state::Writer::open(std::path::Path::new(&dir), w).await.unwrap().0)
+}
+
 const EVERY: Duration = Duration::from_secs(60);
 
 fn id(text: &str) -> SessionId {
@@ -101,18 +108,18 @@ impl McpTools for EndsTheCallerMidCheck {
 }
 
 impl Daemon {
-    fn new() -> Daemon {
-        Daemon::with_tools(|_| Arc::new(FakeMcpTools::new(ToolListing::default())))
+    async fn new() -> Daemon {
+        Daemon::with_tools(|_| Arc::new(FakeMcpTools::new(ToolListing::default()))).await
     }
 
-    fn with_tools(tools: impl FnOnce(FakeRoster) -> Arc<dyn McpTools>) -> Daemon {
+    async fn with_tools(tools: impl FnOnce(FakeRoster) -> Arc<dyn McpTools>) -> Daemon {
         let fake = FakeWorld::new();
         let world = fake.world.clone();
         let roster = FakeRoster::new(Vec::new());
         let tools = tools(roster.clone());
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
-        let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
+        let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, writer(&world).await, world.clone()));
         let monitors = Monitors::new(sessions, tools, mail, watch::channel(true).1, world.clone());
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world);
         Daemon { fake, program, roster, conversations, turns: Mutex::default(), monitors }
@@ -155,7 +162,7 @@ fn kind<T: std::fmt::Debug>(added: &Result<T, Refusal>) -> Option<&RefusalKind> 
 
 #[tokio::test]
 async fn a_session_d11_ends_takes_its_monitors_with_it_and_they_never_fire_again() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.spawn("s-owner", None).await;
     let woken = d.spawn("s-woken", None).await;
     d.monitors.add(&owner, every(&woken, "owner-tick")).await.unwrap();
@@ -171,7 +178,7 @@ async fn a_session_d11_ends_takes_its_monitors_with_it_and_they_never_fire_again
 
 #[tokio::test]
 async fn roster_changes_that_keep_the_owner_listed_leave_its_monitors_running() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.spawn("s-owner", None).await;
     let other = d.spawn("s-other", None).await;
     d.monitors.add(&owner, every(&owner, "still-here")).await.unwrap();
@@ -189,7 +196,7 @@ async fn roster_changes_that_keep_the_owner_listed_leave_its_monitors_running() 
 
 #[tokio::test]
 async fn a_session_d11_has_already_ended_is_refused_gone_when_it_adds_a_monitor_and_holds_none() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.spawn("s-owner", None).await;
     d.end(&owner).await;
 
@@ -203,7 +210,7 @@ async fn a_session_d11_has_already_ended_is_refused_gone_when_it_adds_a_monitor_
 
 #[tokio::test]
 async fn a_wake_for_a_session_d11_has_ended_is_refused_gone_and_one_it_never_held_unknown_naming_the_closest() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.spawn("s-owner", None).await;
     let woken = d.spawn("s-woken", None).await;
     d.end(&woken).await;
@@ -221,7 +228,7 @@ async fn a_wake_for_a_session_d11_has_ended_is_refused_gone_and_one_it_never_hel
 
 #[tokio::test]
 async fn a_wake_whose_session_d11_ends_after_the_add_ends_the_monitor() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.spawn("s-owner", None).await;
     let woken = d.spawn("s-woken", None).await;
     d.monitors.add(&owner, every(&woken, "for-woken")).await.unwrap();
@@ -236,7 +243,7 @@ async fn a_wake_whose_session_d11_ends_after_the_add_ends_the_monitor() {
 
 #[tokio::test]
 async fn a_delegated_child_adds_a_monitor_that_wakes_the_session_that_started_it() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let parent = d.spawn("s-parent", None).await;
     let child = d.spawn("s-child", Some(&parent)).await;
 
@@ -250,7 +257,7 @@ async fn a_delegated_child_adds_a_monitor_that_wakes_the_session_that_started_it
 
 #[tokio::test]
 async fn a_session_d11_ends_while_its_first_check_is_still_running_is_refused_gone_and_holds_no_monitor() {
-    let d = Daemon::with_tools(|roster| Arc::new(EndsTheCallerMidCheck(roster)));
+    let d = Daemon::with_tools(|roster| Arc::new(EndsTheCallerMidCheck(roster))).await;
     let owner = d.spawn("s-owner", None).await;
     let woken = d.spawn("s-woken", None).await;
     let spec = MonitorSpec {

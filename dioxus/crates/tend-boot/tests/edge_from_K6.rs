@@ -154,6 +154,7 @@ impl Phases for NewDaemon {
 
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival> {
         async move {
+            let kept = writer.clone();
             let tendies = support::tendies(&self.world, writer.clone(), Vec::new());
             let sessions = Arc::new(Sessions::new(Parts {
                 world: self.world.clone(),
@@ -169,7 +170,7 @@ impl Phases for NewDaemon {
             let following = sessions.clone();
             let follower = tokio::spawn(async move { following.follow().await });
             let (links, linked) = tokio::sync::watch::channel(BTreeMap::new());
-            let mail = Arc::new(Mail::new(sessions.clone(), self.conversations.clone(), linked, self.world.clone()));
+            let mail = Arc::new(Mail::new(sessions.clone(), self.conversations.clone(), linked, kept, self.world.clone()));
             *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _links: links, follower });
             settle().await;
             Revival { sessions, conversations: self.conversations.clone(), relaunch: self.relauncher.clone(), tendies }

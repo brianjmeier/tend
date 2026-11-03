@@ -24,6 +24,13 @@ use tend_wire::next::{Answer, GardenId, MachineReason, Refusal, RefusalKind, Sca
 use tend_world::{FakeWorld, Files, MachineId, Script};
 use tokio::sync::watch;
 
+/// A state writer of its own for each daemon that shares this world and keeps nothing across one.
+async fn writer(w: &tend_world::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(tend_state::Writer::open(std::path::Path::new(&dir), w).await.unwrap().0)
+}
+
 const ROOT: &str = "/data/conversations";
 const HOOK: &str = "/bundle/tend-helper";
 const LAUNCH: &str = "/tend/conversations/session";
@@ -78,20 +85,20 @@ struct Daemon {
 }
 
 impl Daemon {
-    fn new(name: &str, roster: FakeRoster, links: Links) -> Daemon {
+    async fn new(name: &str, roster: FakeRoster, links: Links) -> Daemon {
         let fake = FakeWorld::new();
         let world = fake.world.clone();
         let conversations = Conversations::new(world.clone(), ROOT, Arc::new(NoSwitch));
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
-        let mail = Arc::new(Mail::new(sessions, conversations.clone(), links, world.clone()));
+        let mail = Arc::new(Mail::new(sessions, conversations.clone(), links, writer(&world).await, world.clone()));
         let name_of = ProgramName::parse("claude-code").unwrap();
         let program = FakeProgram::new(name_of.clone(), Capabilities::default(), world.clone());
         let gated = FakeProgram::new(name_of, Capabilities { blocking_hook: true, ..Capabilities::default() }, world);
         Daemon { name: machine(name), fake, program, gated, roster, conversations, turns: Mutex::default(), mail }
     }
 
-    fn alone(name: &str) -> Daemon {
-        Daemon::new(name, FakeRoster::new(Vec::new()), watch::channel(BTreeMap::new()).1)
+    async fn alone(name: &str) -> Daemon {
+        Daemon::new(name, FakeRoster::new(Vec::new()), watch::channel(BTreeMap::new()).1).await
     }
 
     fn entry(&self, s: &str, callsign: &str, host: &MachineId) -> RosterEntry {
@@ -188,7 +195,7 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
 // traces: D26 keep "Delivered mail lives in the receiving session's conversation, never inline in a session record or the state document"
 #[tokio::test]
 async fn delivered_mail_lives_in_the_receivers_conversation_and_nowhere_else() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
 
@@ -199,14 +206,15 @@ async fn delivered_mail_lives_in_the_receivers_conversation_and_nowhere_else() {
     assert_eq!(d.handed("the refund webhook is ready for you"), 1);
     let folder = Path::new(ROOT).join(receiver.as_str());
     // The launch folder holds what the program reads at launch, never mail.
-    let files: Vec<PathBuf> = d.files().await.into_iter().filter(|file| !file.starts_with(LAUNCH)).collect();
+    // The state folder's lock holds no words; no part of the document is written for delivered mail.
+    let files: Vec<PathBuf> = d.files().await.into_iter().filter(|file| !file.starts_with(LAUNCH) && !file.to_string_lossy().starts_with("/state-")).collect();
     assert!(!files.is_empty());
     assert!(files.iter().all(|file| file.starts_with(&folder)), "only the receiver's conversation holds the mail: {files:?}");
 }
 
 #[tokio::test]
 async fn mail_names_its_sender_to_the_receiver() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
 
@@ -219,7 +227,7 @@ async fn mail_names_its_sender_to_the_receiver() {
 // traces: D26 not "KI-2: per-state cases in a retry loop"
 #[tokio::test]
 async fn mail_to_a_stopped_session_waits_quietly_and_its_sender_hears_once_when_the_hold_sticks() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
     d.turns(&receiver).stop(Hand::Person).await;
@@ -244,7 +252,7 @@ async fn mail_to_a_stopped_session_waits_quietly_and_its_sender_hears_once_when_
 
 #[tokio::test]
 async fn a_hold_that_clears_before_it_sticks_tells_the_sender_nothing() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
     d.turns(&receiver).stop(Hand::Person).await;
@@ -261,7 +269,7 @@ async fn a_hold_that_clears_before_it_sticks_tells_the_sender_nothing() {
 
 #[tokio::test]
 async fn mail_to_a_session_the_daemon_stopped_says_it_waits_for_the_revive() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     d.roster.put(RosterEntry { state: WorkState::StoppedByDaemon, ..d.entry("s-quiet-heron", "quiet-heron", &d.name) });
 
@@ -273,7 +281,7 @@ async fn mail_to_a_session_the_daemon_stopped_says_it_waits_for_the_revive() {
 
 #[tokio::test]
 async fn held_mail_whose_receiver_ends_tells_its_sender_once_that_it_was_not_delivered() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
     d.turns(&receiver).stop(Hand::Person).await;
@@ -290,7 +298,7 @@ async fn held_mail_whose_receiver_ends_tells_its_sender_once_that_it_was_not_del
 
 #[tokio::test]
 async fn a_stop_of_the_turn_mail_started_holds_it_and_the_sender_hears_once() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.gated_session("s-quiet-heron", "quiet-heron").await;
     d.gated.play(vec![Step::Say("reading the mail".to_owned()), Step::Run("make test".to_owned())]);
@@ -308,7 +316,7 @@ async fn a_stop_of_the_turn_mail_started_holds_it_and_the_sender_hears_once() {
 
 #[tokio::test]
 async fn mail_whose_turn_ends_tells_the_sender_nothing() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
     d.program.play(vec![Step::Say("done".to_owned())]);
@@ -322,7 +330,7 @@ async fn mail_whose_turn_ends_tells_the_sender_nothing() {
 
 #[tokio::test]
 async fn mail_to_a_session_whose_program_ended_is_refused_as_gone() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
     d.program.play(vec![Step::Exit(Some(0))]);
@@ -336,7 +344,7 @@ async fn mail_to_a_session_whose_program_ended_is_refused_as_gone() {
 // traces: D26 not "KI-A: mail to a role or the person"
 #[tokio::test]
 async fn mail_to_an_id_no_live_session_holds_is_refused_the_same_way_every_time() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let removed = d.session("s-old-crow", "old-crow").await;
     d.roster.remove(&removed);
@@ -359,10 +367,10 @@ async fn mail_to_an_id_no_live_session_holds_is_refused_the_same_way_every_time(
 #[tokio::test]
 async fn mail_to_a_session_that_ended_before_this_daemon_started_is_refused_as_gone_by_id_or_callsign() {
     let roster = FakeRoster::new(Vec::new());
-    let before = Daemon::new("home", roster.clone(), watch::channel(BTreeMap::new()).1);
+    let before = Daemon::new("home", roster.clone(), watch::channel(BTreeMap::new()).1).await;
     roster.put(before.entry("s-old-crow", "old-crow", &before.name));
     roster.remove(&id("s-old-crow"));
-    let d = Daemon::new("home", roster, watch::channel(BTreeMap::new()).1);
+    let d = Daemon::new("home", roster, watch::channel(BTreeMap::new()).1).await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
 
     let by_id = d.send(&sender, &id("s-old-crow"), "the plan is ready").await;
@@ -375,7 +383,7 @@ async fn mail_to_a_session_that_ended_before_this_daemon_started_is_refused_as_g
 
 #[tokio::test]
 async fn an_address_reads_as_its_sessions_id_by_id_or_callsign_gone_once_it_ended_else_unknown_with_the_closest_ids() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let heron = d.session("s-quiet-heron", "quiet-heron").await;
     let ended = d.session("s-old-crow", "old-crow").await;
     d.roster.remove(&ended);
@@ -393,7 +401,7 @@ async fn an_address_reads_as_its_sessions_id_by_id_or_callsign_gone_once_it_ende
 
 #[tokio::test]
 async fn mail_reaches_a_session_named_by_its_callsign() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
 
@@ -405,7 +413,7 @@ async fn mail_reaches_a_session_named_by_its_callsign() {
 
 #[tokio::test]
 async fn the_persons_words_are_never_mail() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
 
     let answer = d.mail.send(Hand::Person, receiver.clone(), Message::new("the plan is ready")).await;
@@ -417,7 +425,7 @@ async fn the_persons_words_are_never_mail() {
 // traces: D26 not "KI-9"
 #[tokio::test]
 async fn a_megabyte_of_mail_travels_as_an_attachment_with_a_preview() {
-    let d = Daemon::alone("home");
+    let d = Daemon::alone("home").await;
     let sender = d.session("s-bold-finch", "bold-finch").await;
     let receiver = d.session("s-quiet-heron", "quiet-heron").await;
     let long = format!("mail-ledger {}", "x".repeat(1 << 20));
@@ -445,7 +453,7 @@ impl Served for Far {
         async move {
             match r.procedure.as_str() {
                 DELIVER => Ok(serde_json::to_value(mail.deliver(by, r.input).await).unwrap()),
-                COLLECT => Ok(serde_json::to_value(mail.collect(by, r.input)).unwrap()),
+                COLLECT => Ok(serde_json::to_value(mail.collect(by, r.input).await).unwrap()),
                 other => Err(format!("no procedure {other}")),
             }
         }
@@ -466,13 +474,13 @@ struct Home {
 
 async fn home_and_devbox(refuse: Option<LinkFault>) -> Home {
     let pipe = FakePipe::default();
-    let devbox = Daemon::alone("devbox");
+    let devbox = Daemon::alone("devbox").await;
     if let Some(fault) = refuse {
         pipe.refuse(&devbox.name, fault);
     }
     tokio::spawn(serve(pipe.serve(&devbox.name), machine("home"), Arc::new(Far(devbox.mail.clone()))));
     let (links, read) = watch::channel(BTreeMap::new());
-    let home = Daemon::new("home", FakeRoster::new(Vec::new()), read);
+    let home = Daemon::new("home", FakeRoster::new(Vec::new()), read).await;
     let link = Link::start(devbox.name.clone(), Arc::new(pipe.clone()), home.fake.world.clone());
     links.send_modify(|links| drop(links.insert(devbox.name.clone(), Arc::new(link))));
     settle().await;
@@ -572,7 +580,7 @@ async fn handed_up_mail_home_cannot_deliver_comes_back_to_its_sender() {
 
 #[tokio::test]
 async fn the_far_end_delivers_each_key_once() {
-    let devbox = Daemon::alone("devbox");
+    let devbox = Daemon::alone("devbox").await;
     let receiver = devbox.session("s-quiet-heron", "quiet-heron").await;
     let input = json!({ "to": receiver.as_str(), "words": "Mail from bold-finch (s-bold-finch) on home:\n\nthe plan is ready", "key": "id-7" });
 
@@ -588,9 +596,63 @@ async fn the_far_end_delivers_each_key_once() {
 
 #[tokio::test]
 async fn the_far_end_refuses_input_that_is_not_mail() {
-    let devbox = Daemon::alone("devbox");
+    let devbox = Daemon::alone("devbox").await;
 
     let answer = devbox.mail.deliver(Hand::Machine("home".to_owned()), json!({ "to": 7 })).await;
 
     assert_eq!(kind(&answer), Some(&RefusalKind::Invalid), "{answer:?}");
+}
+
+// traces: D26 keep "The outbox and who collects it survive a restart and a handover"
+#[tokio::test]
+async fn letters_waiting_for_home_and_who_collects_them_survive_the_daemon_that_kept_them() {
+    let fake = FakeWorld::new();
+    let world = fake.world.clone();
+    let state = std::path::Path::new("/state");
+    let mail_on = |writer: Arc<tend_state::Writer>| {
+        let roster = FakeRoster::new(Vec::new());
+        Mail::new(
+            Arc::new(FakeLookup::new(roster)),
+            Conversations::new(world.clone(), ROOT, Arc::new(NoSwitch)),
+            watch::channel(BTreeMap::new()).1,
+            writer,
+            world.clone(),
+        )
+    };
+    let home = Hand::Machine("home".to_owned());
+    let old_writer = Arc::new(tend_state::Writer::open(state, &world).await.unwrap().0);
+    let old = mail_on(old_writer.clone());
+    old.collect(home.clone(), json!({ "done": [] })).await;
+
+    let handed = old.send(Hand::Session(id("s-quiet-heron")), id("bold-finch"), Message::new("the plan is ready")).await;
+    assert!(matches!(handed, Answer::Queued(_)), "{handed:?}");
+    old_writer.let_go();
+    drop(old);
+
+    let next_writer = Arc::new(tend_state::Writer::open(state, &world).await.unwrap().0);
+    let next = mail_on(next_writer);
+    let again = next.send(Hand::Session(id("s-quiet-heron")), id("calm-owl"), Message::new("and so is this")).await;
+    assert!(matches!(again, Answer::Queued(_)), "the next daemon forgot who collects here: {again:?}");
+    let Answer::Done(collected) = next.collect(home.clone(), json!({ "done": [] })).await else { panic!("no collection") };
+    let letters = collected.fields()["letters"].as_array().unwrap().clone();
+    assert_eq!(letters.len(), 2, "the next daemon lost a letter: {letters:?}");
+
+    let done: Vec<&str> = letters.iter().map(|letter| letter["key"].as_str().unwrap()).collect();
+    let Answer::Done(after) = next.collect(home, json!({ "done": done })).await else { panic!("no collection") };
+    assert_eq!(after.fields()["letters"], json!([]), "a letter home delivered stayed");
+}
+
+#[tokio::test]
+async fn a_letter_the_state_document_refused_is_refused_to_its_sender_not_answered_queued() {
+    let fake = FakeWorld::new();
+    let world = fake.world.clone();
+    let kept = writer(&world).await;
+    let conversations = Conversations::new(world.clone(), ROOT, Arc::new(NoSwitch));
+    let mail = Mail::new(Arc::new(FakeLookup::new(FakeRoster::new(Vec::new()))), conversations, watch::channel(BTreeMap::new()).1, kept.clone(), world);
+    mail.collect(Hand::Machine("home".to_owned()), json!({ "done": [] })).await;
+    kept.let_go();
+
+    let answer = mail.send(Hand::Session(id("s-quiet-heron")), id("bold-finch"), Message::new("lost otherwise")).await;
+
+    assert_eq!(kind(&answer), Some(&RefusalKind::Unreachable), "{answer:?}");
 }

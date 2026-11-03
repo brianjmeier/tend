@@ -65,7 +65,7 @@ impl Served for Forwarded {
         async move {
             match r.procedure.as_str() {
                 DELIVER => serde_json::to_value(mail.deliver(by, r.input).await).map_err(|error| format!("{DELIVER} answered what it cannot write: {error}")),
-                COLLECT => serde_json::to_value(mail.collect(by, r.input)).map_err(|error| format!("{COLLECT} answered what it cannot write: {error}")),
+                COLLECT => serde_json::to_value(mail.collect(by, r.input).await).map_err(|error| format!("{COLLECT} answered what it cannot write: {error}")),
                 ROSTER => listed(&here.watch().borrow()),
                 OPEN => serde_json::to_value(asks.here()).map_err(|error| format!("{OPEN} answered what it cannot write: {error}")),
                 AsksUndo::NAME => {

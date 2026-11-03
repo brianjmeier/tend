@@ -681,7 +681,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     let gate = Arc::new(Gate::new(checker.clone(), roster.clone(), cuts.clone(), w.clone()));
     let admit = Admission::new(roster.clone(), book.clone());
     let joined = Arc::new(lookup::Joined::new(records.clone(), links.clone()));
-    let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), w.clone()));
+    let mail = Arc::new(Mail::new(joined.clone(), conversations.clone(), links.clone(), writer.clone(), w.clone()));
     let comments = Arc::new(Comments::new(writer.clone(), boards.clone(), mail.clone(), w.ids.clone()));
     let (tendies, answered) = mpsc::unbounded_channel();
     let asks = Arc::new(Asks::new(records.clone(), conversations.clone(), links.clone(), tendies, w.clone()));
@@ -1947,7 +1947,7 @@ mod tests {
             let machines = Arc::new(Machines::new(w.clone(), install.clone(), watch::channel(BTreeMap::new()).0));
             let sessions = Sessions::new(w.clone(), &install, &parts, conversations.clone(), records.clone(), empty_board(), machines.clone());
             let links: tend_link::Links = watch::channel(BTreeMap::new()).1;
-            let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), w.clone()));
+            let mail = Arc::new(Mail::new(records.clone(), conversations.clone(), links.clone(), state.clone(), w.clone()));
             let asks = Arc::new(Asks::new(records.clone(), conversations, links, mpsc::unbounded_channel().0, w.clone()));
             let monitors = Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), watch::channel(true).1, w.clone()));
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();

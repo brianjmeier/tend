@@ -22,6 +22,13 @@ use tend_sdk::{Answer, Hand, MachineId, RefusalKind, RosterEntry, SessionId, Wor
 use tend_turns::{Conversations, Cursor, Launcher, Turns};
 use tend_world::{FakeWorld, Script};
 
+/// A state writer of its own for each daemon that shares this world and keeps nothing across one.
+async fn writer(w: &tend_world::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(tend_state::Writer::open(std::path::Path::new(&dir), w).await.unwrap().0)
+}
+
 const HELPER: &str = "/opt/tend/helper";
 const ROOT: &str = "/conversations";
 
@@ -75,10 +82,10 @@ struct Daemon {
     _links: tokio::sync::watch::Sender<BTreeMap<MachineId, Arc<tend_link::Link>>>,
 }
 
-fn daemon(fw: &FakeWorld, roster: &FakeRoster) -> Daemon {
+async fn daemon(fw: &FakeWorld, roster: &FakeRoster) -> Daemon {
     let conversations = Conversations::new(fw.world.clone(), ROOT, Arc::new(NoSwitch));
     let (links, linked): (_, Links) = tokio::sync::watch::channel(BTreeMap::new());
-    let mail = Mail::new(Arc::new(FakeLookup::new(roster.clone())), conversations.clone(), linked, fw.world.clone());
+    let mail = Mail::new(Arc::new(FakeLookup::new(roster.clone())), conversations.clone(), linked, writer(&fw.world).await, fw.world.clone());
     Daemon { conversations, mail, _links: links }
 }
 
@@ -117,7 +124,7 @@ async fn settled(done: impl Fn() -> bool) -> bool {
 async fn mail_to_a_session_the_daemon_stopped_and_has_not_revived_waits_and_reaches_it_once_revived() {
     let fw = world();
     let roster = FakeRoster::new(vec![entry("s-1", WorkState::Idle), entry("s-2", WorkState::StoppedByDaemon)]);
-    let d = daemon(&fw, &roster);
+    let d = daemon(&fw, &roster).await;
 
     let answer = d.mail.send(Hand::Session(id("s-1")), id("s-2"), Message::new("after the swap")).await;
     assert!(matches!(answer, Answer::Queued(_)), "mail to a session waiting on its revive waits quietly (KI-2), got {answer:?}");
@@ -133,7 +140,7 @@ async fn mail_to_a_session_the_daemon_stopped_and_has_not_revived_waits_and_reac
 async fn mail_delivered_before_a_handover_is_in_the_conversation_the_new_daemon_loads() {
     let fw = world();
     let roster = FakeRoster::new(vec![entry("s-1", WorkState::Idle), entry("s-2", WorkState::Idle)]);
-    let old = daemon(&fw, &roster);
+    let old = daemon(&fw, &roster).await;
     let (program, turns) = revive(&fw, &old, "s-2").await;
 
     let answer = old.mail.send(Hand::Session(id("s-1")), id("s-2"), Message::new("kept in the rows")).await;
@@ -141,7 +148,7 @@ async fn mail_delivered_before_a_handover_is_in_the_conversation_the_new_daemon_
     let in_rows = |turns: &Turns| turns.page(Cursor::Recent).rows.iter().any(|row| format!("{row:?}").contains("kept in the rows"));
     assert!(settled(|| carried(&program, "kept in the rows") == 1 && in_rows(&turns)).await);
 
-    let new = daemon(&fw, &roster);
+    let new = daemon(&fw, &roster).await;
     let (_program, revived) = revive(&fw, &new, "s-2").await;
 
     assert!(in_rows(&revived), "the new daemon reads the mail from the receiving session's own conversation");
@@ -152,7 +159,7 @@ async fn mail_to_a_session_that_ended_before_this_daemon_started_is_refused_gone
     let fw = world();
     let roster = FakeRoster::new(vec![entry("s-1", WorkState::Idle), entry("s-9", WorkState::Idle)]);
     roster.remove(&id("s-9"));
-    let new = daemon(&fw, &roster);
+    let new = daemon(&fw, &roster).await;
 
     let answer = new.mail.send(Hand::Session(id("s-1")), id("s-9"), Message::new("too late")).await;
 
@@ -164,14 +171,14 @@ async fn home_mail_the_old_daemon_delivered_is_not_delivered_again_when_its_key_
     let fw = world();
     let roster = FakeRoster::new(vec![entry("s-1", WorkState::Idle), entry("s-2", WorkState::Idle)]);
     let words = json!({ "to": "s-2", "words": "once across the swap", "key": "k-1" });
-    let old = daemon(&fw, &roster);
+    let old = daemon(&fw, &roster).await;
     let (before, _old_turns) = revive(&fw, &old, "s-2").await;
 
     let first = old.mail.deliver(Hand::Machine("laptop".to_owned()), words.clone()).await;
     assert!(!matches!(first, Answer::Refused(_)), "the far end delivers home mail to a session it hosts, got {first:?}");
     assert!(settled(|| carried(&before, "once across the swap") == 1).await);
 
-    let new = daemon(&fw, &roster);
+    let new = daemon(&fw, &roster).await;
     let (after, _new_turns) = revive(&fw, &new, "s-2").await;
     let again = new.mail.deliver(Hand::Machine("laptop".to_owned()), words).await;
 

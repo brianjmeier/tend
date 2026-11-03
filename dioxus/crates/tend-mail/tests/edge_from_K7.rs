@@ -22,6 +22,13 @@ use tend_wire::next::{Answer, GardenId, RefusalKind, ScarfId, WorkState};
 use tend_world::{FakeWorld, Files, MachineId};
 use tokio::sync::watch;
 
+/// A state writer of its own for each daemon that shares this world and keeps nothing across one.
+async fn writer(w: &tend_world::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(tend_state::Writer::open(std::path::Path::new(&dir), w).await.unwrap().0)
+}
+
 const ROOT: &str = "/conversations";
 
 struct NoSwitch;
@@ -62,15 +69,15 @@ struct Home {
 }
 
 impl Home {
-    fn new(entries: Vec<RosterEntry>) -> Home {
-        Home::over(FakeRoster::new(entries))
+    async fn new(entries: Vec<RosterEntry>) -> Home {
+        Home::over(FakeRoster::new(entries)).await
     }
 
-    fn over(roster: FakeRoster) -> Home {
+    async fn over(roster: FakeRoster) -> Home {
         let fw = FakeWorld::new();
         let conversations = Conversations::new(fw.world.clone(), ROOT, Arc::new(NoSwitch));
         let (links, read): (_, Links) = watch::channel(BTreeMap::new());
-        let mail = Mail::new(Arc::new(FakeLookup::new(roster.clone())), conversations.clone(), read, fw.world.clone());
+        let mail = Mail::new(Arc::new(FakeLookup::new(roster.clone())), conversations.clone(), read, writer(&fw.world).await, fw.world.clone());
         Home { fw, roster, conversations, mail, programs: BTreeMap::new(), turns: BTreeMap::new(), _links: links }
     }
 
@@ -142,7 +149,7 @@ fn delivered(answer: &Answer) -> bool {
 
 #[tokio::test]
 async fn mail_addressed_to_a_callsign_reaches_the_session_that_wears_it() {
-    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]).await;
     home.converse("s-1").await;
     home.converse("s-2").await;
 
@@ -155,7 +162,7 @@ async fn mail_addressed_to_a_callsign_reaches_the_session_that_wears_it() {
 
 #[tokio::test]
 async fn a_session_spawned_after_mail_started_is_reached_the_moment_the_roster_lists_it() {
-    let mut home = Home::new(vec![entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![entry("s-2", "brisk-heron")]).await;
     home.converse("s-2").await;
 
     home.roster.put(entry("s-7", "calm-finch"));
@@ -171,7 +178,7 @@ async fn a_session_spawned_after_mail_started_is_reached_the_moment_the_roster_l
 
 #[tokio::test]
 async fn a_session_that_ends_while_mail_runs_is_refused_gone_by_its_id_and_by_its_callsign() {
-    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]).await;
     home.converse("s-1").await;
     home.converse("s-2").await;
     assert!(delivered(&home.send("s-2", "s-1", "before it ends").await));
@@ -187,7 +194,7 @@ async fn a_session_that_ends_while_mail_runs_is_refused_gone_by_its_id_and_by_it
 async fn a_session_that_ended_before_mail_started_is_gone_while_a_name_never_held_is_unknown() {
     let roster = FakeRoster::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
     roster.remove(&id("s-1"));
-    let mut home = Home::over(roster);
+    let mut home = Home::over(roster).await;
     home.converse("s-2").await;
 
     assert_eq!(refused(&home.send("s-2", "amber-otter", "hello").await), &RefusalKind::Gone);
@@ -202,7 +209,8 @@ async fn a_truncated_id_is_unknown_naming_the_closest_live_ids_the_same_way_ever
         entry("s-xyz3", "calm-finch"),
         entry("s-qrs4", "dusky-wren"),
         entry("s-tuv5", "eager-lark"),
-    ]);
+    ])
+    .await;
     home.converse("s-xyz3").await;
 
     let answers: Vec<Answer> = futures::future::join_all((0..50).map(|_| home.send("s-xyz3", "s-ab", "hello"))).await;
@@ -217,7 +225,7 @@ async fn a_truncated_id_is_unknown_naming_the_closest_live_ids_the_same_way_ever
 
 #[tokio::test]
 async fn mail_names_its_sender_by_the_callsign_the_roster_gives_it_when_the_mail_is_sent() {
-    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]).await;
     home.converse("s-1").await;
     home.converse("s-2").await;
 
@@ -232,7 +240,7 @@ async fn mail_names_its_sender_by_the_callsign_the_roster_gives_it_when_the_mail
 
 #[tokio::test]
 async fn delivered_mail_is_written_only_inside_the_conversations_never_beside_them() {
-    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]).await;
     home.converse("s-1").await;
     home.converse("s-2").await;
     let before = home.files().await;
@@ -252,7 +260,7 @@ async fn delivered_mail_is_written_only_inside_the_conversations_never_beside_th
 
 #[tokio::test]
 async fn a_sender_whose_held_mail_went_with_a_session_that_ended_is_never_told_it_still_waits() {
-    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![entry("s-1", "amber-otter"), entry("s-2", "brisk-heron")]).await;
     home.converse("s-1").await;
     home.converse("s-2").await;
     home.turns[&id("s-1")].stop(Hand::Person).await;
@@ -270,7 +278,7 @@ async fn a_sender_whose_held_mail_went_with_a_session_that_ended_is_never_told_i
 
 #[tokio::test]
 async fn mail_waiting_on_a_revive_that_brings_back_no_conversation_here_is_never_lost_without_a_word_to_its_sender() {
-    let mut home = Home::new(vec![RosterEntry { state: WorkState::StoppedByDaemon, ..entry("s-1", "amber-otter") }, entry("s-2", "brisk-heron")]);
+    let mut home = Home::new(vec![RosterEntry { state: WorkState::StoppedByDaemon, ..entry("s-1", "amber-otter") }, entry("s-2", "brisk-heron")]).await;
     home.converse("s-2").await;
     let waiting = home.send("s-2", "s-1", "the plan is ready").await;
     assert!(matches!(waiting, Answer::Queued(_)), "{waiting:?}");

@@ -302,6 +302,7 @@ impl Phases for Newcomer {
 
     fn compose(&self, writer: Arc<Writer>) -> BoxFuture<'_, Revival> {
         async move {
+            let kept = writer.clone();
             let conversations = Conversations::new(self.w.clone(), ROOT, Arc::new(NoSwitch));
             let tendies = support::tendies(&self.w, writer.clone(), code_scarves());
             *self.tendies.lock().unwrap() = Some(tendies.clone());
@@ -309,7 +310,7 @@ impl Phases for Newcomer {
             let following = sessions.clone();
             tokio::spawn(async move { following.follow().await });
             let (links, linked): (_, Links) = watch::channel(BTreeMap::new());
-            let mail = Mail::new(sessions.clone(), conversations.clone(), linked, self.w.clone());
+            let mail = Mail::new(sessions.clone(), conversations.clone(), linked, kept, self.w.clone());
             let relaunch = Arc::new(Relauncher { programs: self.programs.clone(), conversations: conversations.clone(), kept: Mutex::default() });
             *self.composing.lock().unwrap() = Some(Composed { sessions: sessions.clone(), mail, _relaunch: relaunch.clone(), _links: links });
             Revival { sessions, conversations, relaunch, tendies }

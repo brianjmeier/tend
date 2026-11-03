@@ -20,6 +20,13 @@ use tend_turns::{Conversations, Launcher, Turns};
 use tend_wire::next::{Answer, Done, GardenId, Hand, Refusal, RefusalKind, ScarfId, WorkState};
 use tokio::sync::watch;
 
+/// A state writer of its own for each daemon that shares this world and keeps nothing across one.
+async fn writer(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(tend_state::Writer::open(std::path::Path::new(&dir), w).await.unwrap().0)
+}
+
 const EVERY: Duration = Duration::from_secs(60);
 
 fn id(text: &str) -> SessionId {
@@ -71,13 +78,13 @@ struct Daemon {
 }
 
 impl Daemon {
-    fn new() -> Daemon {
+    async fn new() -> Daemon {
         let fake = FakeWorld::new();
         let world = fake.world.clone();
         let roster = FakeRoster::new(Vec::new());
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let sessions: Arc<dyn SessionLookup> = Arc::new(FakeLookup::new(roster.clone()));
-        let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
+        let mail = Arc::new(Mail::new(sessions.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, writer(&world).await, world.clone()));
         let tools = Arc::new(FakeMcpTools::new(ToolListing::default()));
         let (automations, on) = watch::channel(true);
         let monitors = Monitors::new(sessions, tools.clone(), mail, on, world.clone());
@@ -139,7 +146,7 @@ fn kind(refusal: &Result<impl std::fmt::Debug, Refusal>) -> Option<&RefusalKind>
 // traces: D23 not "monitors only for Workers"
 #[tokio::test]
 async fn every_tendy_whatever_scarf_it_wears_or_garden_it_stands_in_adds_lists_and_removes_its_monitors() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let tendies =
         [d.session("s-builder", "builder", "home").await, d.session("s-reader", "reader", "refunds").await, d.session("s-pantry", "pantry", "upkeep").await];
 
@@ -155,7 +162,7 @@ async fn every_tendy_whatever_scarf_it_wears_or_garden_it_stands_in_adds_lists_a
 
 #[tokio::test]
 async fn a_tendy_lists_only_its_own_monitors() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let one = d.session("s-one", "builder", "home").await;
     let other = d.session("s-other", "builder", "home").await;
 
@@ -167,7 +174,7 @@ async fn a_tendy_lists_only_its_own_monitors() {
 // traces: D23 keep "A check monitor's action may wake another Tendy"
 #[tokio::test]
 async fn a_check_monitor_wakes_another_tendy_through_mail_when_its_answer_changes() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let other = d.session("s-other", "reader", "home").await;
     d.reads("tracker.head", json!("abc"));
@@ -193,7 +200,7 @@ async fn a_check_monitor_wakes_another_tendy_through_mail_when_its_answer_change
 // traces: D23 keep "`to` is checked at add against whom the owner may mail"
 #[tokio::test]
 async fn a_wake_for_a_session_the_owner_cannot_mail_is_refused_when_the_monitor_is_added() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let ended = d.session("s-ended", "builder", "home").await;
     d.roster.remove(&ended);
@@ -211,7 +218,7 @@ async fn a_wake_for_a_session_the_owner_cannot_mail_is_refused_when_the_monitor_
 // traces: D23 not "KI-E: an absent previous value"
 #[tokio::test]
 async fn the_first_check_runs_when_the_monitor_is_added_with_no_answer_before_it_and_wakes_no_one() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     d.reads("tracker.head", json!("abc"));
 
@@ -223,7 +230,7 @@ async fn the_first_check_runs_when_the_monitor_is_added_with_no_answer_before_it
 
 #[tokio::test]
 async fn a_check_refused_when_it_is_added_refuses_the_monitor_to_its_author_with_the_reason() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     d.refuses("tracker.head", "tracker.head is not a tool this session may call");
 
@@ -237,7 +244,7 @@ async fn a_check_refused_when_it_is_added_refuses_the_monitor_to_its_author_with
 
 #[tokio::test]
 async fn checks_run_as_their_owner() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     d.reads("tracker.head", json!("abc"));
 
@@ -251,7 +258,7 @@ async fn checks_run_as_their_owner() {
 
 #[tokio::test]
 async fn a_check_refused_later_tells_its_owner_once_until_it_answers_again() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let other = d.session("s-other", "builder", "home").await;
     d.reads("tracker.head", json!("abc"));
@@ -273,7 +280,7 @@ async fn a_check_refused_later_tells_its_owner_once_until_it_answers_again() {
 
 #[tokio::test]
 async fn a_monitor_at_a_moment_wakes_once_then_is_gone() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let at = d.fake.clock.wall().checked_add(Duration::from_secs(3600)).unwrap();
 
@@ -291,7 +298,7 @@ async fn a_monitor_at_a_moment_wakes_once_then_is_gone() {
 // traces: D23 keep "While automations are off, a monitor's wake waits"
 #[tokio::test]
 async fn a_wake_while_automations_are_off_waits_and_goes_once_when_they_are_on() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     d.automations.send_replace(false);
     let owner = d.session("s-owner", "builder", "home").await;
     let at = d.fake.clock.wall().checked_add(Duration::from_secs(60)).unwrap();
@@ -307,7 +314,7 @@ async fn a_wake_while_automations_are_off_waits_and_goes_once_when_they_are_on()
 
 #[tokio::test]
 async fn a_schedule_held_while_automations_are_off_wakes_once_when_they_are_on_then_each_period() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     d.automations.send_replace(false);
     let owner = d.session("s-owner", "builder", "home").await;
 
@@ -326,7 +333,7 @@ async fn a_schedule_held_while_automations_are_off_wakes_once_when_they_are_on_t
 
 #[tokio::test]
 async fn a_monitor_on_a_schedule_wakes_each_period() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
 
     d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
@@ -339,7 +346,7 @@ async fn a_monitor_on_a_schedule_wakes_each_period() {
 
 #[tokio::test]
 async fn a_schedule_of_no_time_is_refused() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
 
     let added = d.monitors.add(&owner, MonitorSpec { when: When::Every(Duration::ZERO), then: wake(&owner, "now") }).await;
@@ -349,7 +356,7 @@ async fn a_schedule_of_no_time_is_refused() {
 
 #[tokio::test]
 async fn a_removed_monitor_never_fires() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let monitor = d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await.unwrap();
 
@@ -361,7 +368,7 @@ async fn a_removed_monitor_never_fires() {
 
 #[tokio::test]
 async fn a_monitor_whose_owner_ends_ends_with_it() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let other = d.session("s-other", "builder", "home").await;
     d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&other, "time to look") }).await.unwrap();
@@ -376,7 +383,7 @@ async fn a_monitor_whose_owner_ends_ends_with_it() {
 
 #[tokio::test]
 async fn a_monitor_from_a_session_the_roster_does_not_list_is_refused() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
 
     let added = d.monitors.add(&id("s-nobody"), MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "time to look") }).await;
@@ -386,7 +393,7 @@ async fn a_monitor_from_a_session_the_roster_does_not_list_is_refused() {
 
 #[tokio::test]
 async fn a_wake_whose_tendy_has_since_ended_tells_the_owner_and_ends_the_monitor() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let other = d.session("s-other", "builder", "home").await;
     d.monitors.add(&owner, MonitorSpec { when: When::Every(EVERY), then: wake(&other, "time to look") }).await.unwrap();
@@ -402,7 +409,7 @@ async fn a_wake_whose_tendy_has_since_ended_tells_the_owner_and_ends_the_monitor
 // traces: D23 keep "A monitor is removed only by the session that owns it or by the person"
 #[tokio::test]
 async fn a_monitor_is_removed_only_by_its_owner_or_the_person_and_anyone_else_is_told_whose_it_is() {
-    let d = Daemon::new();
+    let d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
     let other = d.session("s-other", "builder", "home").await;
     let spec = MonitorSpec { when: When::Every(EVERY), then: wake(&owner, "look again") };

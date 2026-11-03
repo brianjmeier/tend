@@ -7,9 +7,10 @@
 //! until the roster has it back, then goes after its revive.
 //!
 //! Links run one way, from home to the machines it reaches, so mail a far machine's session sends to
-//! a session it does not host waits in that machine's outbox until home collects it. Home delivers a
-//! collected letter only from a sender the forwarding machine hosts, signed from its own record of
-//! that sender, and tells the sender when it cannot.
+//! a session it does not host waits in that machine's outbox until home collects it. The outbox and
+//! who collects it are kept over the state writer, so a daemon that restarts or hands over still has
+//! them. Home delivers a collected letter only from a sender the forwarding machine hosts, signed
+//! from its own record of that sender, and tells the sender when it cannot.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,6 +24,7 @@ use tend_link::{Link, Links, Request};
 use tend_programs::{BoxFuture, Hand, SessionId, TurnEvent, TurnEvents};
 use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, Waits, closest};
 use tend_sdk::{Roster, RosterEntry, SessionLookup, SessionRef, WorkState};
+use tend_state::{Change, Key, Writer};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tend_world::{MachineId, World};
 use tokio::sync::{mpsc, watch};
@@ -98,6 +100,17 @@ struct Letter {
     key: String,
 }
 
+/// The part of the state document that keeps the letters waiting here.
+const OUTBOX: &str = "mail/outbox";
+
+/// The letters waiting here for home, and the machine that last collected here: home, once it has.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Outbox {
+    home: Option<String>,
+    letters: Vec<Letter>,
+}
+
 /// What home's courier asks for: the letters it delivered since it last collected.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -114,11 +127,8 @@ pub struct Mail {
     /// receiver's conversation, which the next daemon reads too.
     arriving: Mutex<BTreeSet<String>>,
     notes: mpsc::UnboundedSender<Note>,
-    /// shortcut: the outbox lives in memory, so a restart drops the letters home had not collected;
-    /// keep it on disk when a far daemon restarts with mail waiting.
-    outbox: Mutex<Vec<Letter>>,
-    /// The machine that last collected here: home, once it has.
-    home: Mutex<Option<MachineId>>,
+    /// The state document's one writer, which keeps the outbox.
+    writer: Arc<Writer>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -187,12 +197,12 @@ fn letters_of(answer: Answer) -> Result<Vec<Letter>, String> {
 
 impl Mail {
     /// `conversations` is this machine's, which mail for its sessions goes into; `links` reach the
-    /// machines whose sessions it forwards to.
-    pub fn new(sessions: Arc<dyn SessionLookup>, conversations: Conversations, links: Links, w: World) -> Mail {
+    /// machines whose sessions it forwards to; `writer` keeps what waits for home.
+    pub fn new(sessions: Arc<dyn SessionLookup>, conversations: Conversations, links: Links, writer: Arc<Writer>, w: World) -> Mail {
         let (notes, heard) = mpsc::unbounded_channel();
         let watcher = Watcher { conversations: conversations.clone(), w: w.clone(), owed: BTreeMap::new(), parked: BTreeMap::new(), holds: 0 };
         tokio::spawn(watcher.run(heard, conversations.subscribe(), sessions.watch()));
-        Mail { sessions, conversations, links, w, arriving: Mutex::default(), notes, outbox: Mutex::default(), home: Mutex::default() }
+        Mail { sessions, conversations, links, w, arriving: Mutex::default(), notes, writer }
     }
 
     /// The session `to` names, by id or callsign: `Gone` once it has ended, otherwise `Unknown`
@@ -206,7 +216,7 @@ impl Mail {
 
     /// Mails `to`, by id or callsign, wherever it is hosted.
     pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer {
-        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return self.hand_up(&from, &to, m.body) };
+        let Some(entry) = self.sessions.find(&SessionRef::from(&to)) else { return self.hand_up(&from, &to, m.body).await };
         let words = format!("Mail from {}:\n\n{}", self.name_of(&from), m.body);
         let link = self.links.borrow().get(&entry.host).cloned();
         match link {
@@ -250,32 +260,69 @@ impl Mail {
         answer
     }
 
-    /// Mail for a session no machine this one knows hosts: into the outbox for home, when a session
-    /// here sends it and home has collected here; otherwise refused as no such session.
-    fn hand_up(&self, from: &Hand, to: &SessionId, body: String) -> Answer {
-        let home = lock(&self.home).clone();
-        match (from, home) {
-            (Hand::Session(sender), Some(home)) if !self.sessions.ended(&SessionRef::from(to)) => {
-                let key = self.w.ids.mint().to_string();
-                lock(&self.outbox).push(Letter { to: to.clone(), from: sender.clone(), body, key });
-                Answer::Queued(Condition { waits_for: format!("{home} to collect it for {to}"), on: Waits::Delivery })
-            }
-            _ => Answer::Refused(self.missing(to)),
+    /// Changes the outbox and keeps it in one commit; `made` is what the change answers.
+    async fn in_outbox<T>(&self, change: impl FnOnce(&mut Outbox) -> T) -> Result<T, Refusal> {
+        let unkept = |why: String| Refusal { kind: RefusalKind::Unreachable, why: format!("this machine could not keep its outbox: {why}") };
+        let key = Key::parse(OUTBOX).map_err(|error| unkept(error.to_string()))?;
+        let mut made = None;
+        self.writer
+            .commit(|doc| {
+                let mut outbox = doc.get::<Outbox>(&key).ok().flatten().map(|kept| (*kept).clone()).unwrap_or_default();
+                let answer = change(&mut outbox);
+                match doc.put(key, outbox) {
+                    Ok(()) => {
+                        made = Some(answer);
+                        Change::Write
+                    }
+                    Err(_) => Change::Discard,
+                }
+            })
+            .await
+            .map_err(|fault| unkept(fault.to_string()))?;
+        made.ok_or_else(|| unkept("it did not write".to_owned()))
+    }
+
+    /// Mail for a session no machine this one knows hosts: kept in the outbox for home, when a
+    /// session here sends it and home has collected here; otherwise refused as no such session.
+    async fn hand_up(&self, from: &Hand, to: &SessionId, body: String) -> Answer {
+        let Hand::Session(sender) = from else { return Answer::Refused(self.missing(to)) };
+        if self.sessions.ended(&SessionRef::from(to)) {
+            return Answer::Refused(self.missing(to));
+        }
+        let key = self.w.ids.mint().to_string();
+        let handed = self
+            .in_outbox(|outbox| {
+                let home = outbox.home.clone()?;
+                outbox.letters.push(Letter { to: to.clone(), from: sender.clone(), body, key });
+                Some(home)
+            })
+            .await;
+        match handed {
+            Ok(Some(home)) => Answer::Queued(Condition { waits_for: format!("{home} to collect it for {to}"), on: Waits::Delivery }),
+            Ok(None) => Answer::Refused(self.missing(to)),
+            Err(refusal) => Answer::Refused(refusal),
         }
     }
 
     /// The letters waiting here for home, as `by`, the machine that collects them, once those its
     /// last collection delivered are dropped.
-    pub fn collect(&self, by: Hand, input: Value) -> Answer {
+    pub async fn collect(&self, by: Hand, input: Value) -> Answer {
         let Some(home) = machine_of(&by) else { return refused(RefusalKind::Denied, "only a machine collects mail".to_owned()) };
         let Collect { done } = match serde_json::from_value(input) {
             Ok(collect) => collect,
             Err(error) => return refused(RefusalKind::Invalid, format!("that is not a collection: {error}")),
         };
-        *lock(&self.home) = Some(home);
-        let mut outbox = lock(&self.outbox);
-        outbox.retain(|letter| !done.contains(&letter.key));
-        Answer::Done(Done::new("letters", serde_json::to_value(&*outbox).unwrap_or_default()))
+        let waiting = self
+            .in_outbox(|outbox| {
+                outbox.home = Some(home.to_string());
+                outbox.letters.retain(|letter| !done.contains(&letter.key));
+                outbox.letters.clone()
+            })
+            .await;
+        match waiting {
+            Ok(letters) => Answer::Done(Done::new("letters", serde_json::to_value(letters).unwrap_or_default())),
+            Err(refusal) => Answer::Refused(refusal),
+        }
     }
 
     /// Home's courier: collects from each machine it reaches every `COLLECT_EVERY` and delivers what

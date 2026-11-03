@@ -145,7 +145,7 @@ impl Bench {
         let boards = Arc::new(Boards::new(writer.clone(), sessions.clone(), templates, book, Arc::new(NoRender)));
         let conversations = Conversations::new(world.clone(), "/data/conversations", Arc::new(NoSwitch));
         let lookup: Arc<dyn SessionLookup> = sessions.clone();
-        let mail = Arc::new(Mail::new(lookup.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, world.clone()));
+        let mail = Arc::new(Mail::new(lookup.clone(), conversations.clone(), watch::channel(BTreeMap::new()).1, writer.clone(), world.clone()));
         let program = FakeProgram::new(ProgramName::parse("claude-code").unwrap(), Capabilities::default(), world.clone());
         let comments = Comments::new(writer.clone(), boards.clone(), mail, world.ids.clone());
         Bench { writer, sessions, boards, conversations, program, turns: Mutex::default(), comments }

@@ -14,6 +14,7 @@ serde_json.workspace = true
 tend-link.workspace = true
 tend-programs.workspace = true
 tend-sdk.workspace = true
+tend-state.workspace = true
 tend-turns.workspace = true
 tend-world.workspace = true
 tokio.workspace = true
