@@ -5,10 +5,9 @@
     "regions": [
       { "id": "standup", "source": "standup", "area": { "columns": [1, 4], "rows": [1, 2] }, "stacked": 0 },
       { "id": "asks", "source": { "asks": "everyone" }, "area": { "columns": [10, 13], "rows": [1, 4] }, "stacked": 1 },
-      { "id": "gardens", "source": "gardens", "area": { "columns": [4, 10], "rows": [1, 3] }, "stacked": 2 },
+      { "id": "gardens", "source": "gardens", "area": { "columns": [4, 10], "rows": [1, 4] }, "stacked": 2 },
       { "id": "code-tendies", "source": "codeTendies", "area": { "columns": [1, 4], "rows": [2, 4] }, "stacked": 3 },
-      { "id": "chat", "source": "chat", "area": { "columns": [4, 10], "rows": [3, 4] }, "stacked": 4 },
-      { "id": "settings", "source": "settingsBand", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 5 }
+      { "id": "settings", "source": "settingsBand", "area": { "columns": [1, 13], "rows": [4, 5] }, "stacked": 4 }
     ]
   },
   {

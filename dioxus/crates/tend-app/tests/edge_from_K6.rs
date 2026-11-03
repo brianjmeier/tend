@@ -75,7 +75,7 @@ fn words(n: usize, body: &str, from: Option<LetterSender>) -> ConversationTransc
 
 fn shown(rows: &[ConversationTranscriptRow]) -> common::El {
     let rows = rows.iter().flat_map(rows_of).collect();
-    common::render(Rows, RowsProps { session: id("s-bold-finch"), rows, face: None }, BoardPath::home())
+    common::render(Rows, RowsProps { session: id("s-bold-finch"), rows }, BoardPath::home())
 }
 
 fn alerts(page: &common::El) -> usize {

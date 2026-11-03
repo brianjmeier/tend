@@ -24,7 +24,7 @@ fn said(letters: Value) -> ConversationTranscriptRow {
 }
 
 fn shown(rows: Vec<RowView>) -> El {
-    render(Rows, RowsProps { session: "s-bold-finch".parse().unwrap(), rows, face: None }, BoardPath::home())
+    render(Rows, RowsProps { session: "s-bold-finch".parse().unwrap(), rows }, BoardPath::home())
 }
 
 #[test]

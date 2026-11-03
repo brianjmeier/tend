@@ -8,7 +8,7 @@
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, Own, RegionId, Shown, Subject};
-use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Source, TemplateId};
+use tend_wire::next::{AskScope, Region as TemplateRegion, SettingsSection, Source};
 
 use crate::catalog::comments::Commenting;
 use crate::catalog::garden_card::Tile;
@@ -86,7 +86,7 @@ pub fn Board(board: Filled) -> Element {
                                 key: "{region.id}",
                                 "data-region": "{region.id}",
                                 style: "--stacked: {region.stacked}",
-                                if let Some(title) = title(&region.source, &board.template.id) {
+                                if let Some(title) = title(&region.source) {
                                     header { "data-region-head": "",
                                         h3 { "{title}" }
                                         if let Some(n) = count(&region.source, &shown, &data.read()) {
@@ -132,7 +132,7 @@ pub(crate) fn garden_slot(subject: &Subject) -> Option<u8> {
 }
 
 /// What a region's head calls it; a drawn region, a desk or a Settings section heads itself.
-fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
+fn title(source: &Source) -> Option<&'static str> {
     match source {
         Source::Goal => Some("Goal"),
         Source::Standup => Some("Stand-up"),
@@ -140,7 +140,6 @@ fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
         Source::CodeTendies => Some("Code Tendies"),
         Source::Asks(AskScope::Everyone) => Some("Asks"),
         Source::Asks(AskScope::ThisAgent) => Some("Asks you"),
-        Source::Chat if template.as_str() == "home" => Some("Tendy"),
         Source::Chat => Some("Chat"),
         Source::SettingsBand => None,
         Source::PlanGrid => Some("Plan"),

@@ -23,6 +23,7 @@ use super::drafting::{
     Browsing, Mention, Slash, Walk, byte_of_caret, caret_of_byte, complete_mention, history_step, mention_query_of, mention_rows, slash_rows, stash_restore,
     stash_toggle,
 };
+use crate::catalog::floating_tendy::EscDismisses;
 use crate::catalog::garden_card::Glyph;
 use crate::catalog::header::{SessionVerbs, Verb};
 
@@ -442,6 +443,7 @@ fn menu_of(data: &Data, session: &SessionId, draft: &str, caret: usize) -> Vec<M
 pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     let ports = use_context::<ComposerPorts>();
     let data = use_context::<Signal<Data>>();
+    let esc_stops = try_use_context::<EscDismisses>().is_none();
     let mut state = use_signal(Composing::default);
     let changer = move || {
         move |change: Change| {
@@ -687,7 +689,10 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                     Key::ArrowUp => picked.set(at.checked_sub(1).unwrap_or(rows.len() - 1)),
                     Key::ArrowDown => picked.set((at + 1) % rows.len()),
                     Key::Enter | Key::Tab => choose(rows[at].pick.clone()),
-                    Key::Escape => dismissed.set(Some(draft.clone())),
+                    Key::Escape => {
+                        event.stop_propagation();
+                        dismissed.set(Some(draft.clone()));
+                    }
                     _ => return,
                 }
                 event.prevent_default();
@@ -704,7 +709,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                     edit(words, &mut changer(), &keep);
                     keep_stash(kept);
                 }
-                Key::Escape if is_running => stop_it(()),
+                Key::Escape if is_running && esc_stops => stop_it(()),
                 _ => {}
             }
         }
@@ -851,7 +856,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                    span { "data-grow": "" }
                    if is_running {
                        button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Send it now, without waiting for this turn to end", onclick: on_steer, "Steer now" }
-                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Stop this turn", "data-tip-keys": "Esc", onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
+                       button { r#type: "button", "data-btn": "sm-quiet", "data-tip": "Stop this turn", "data-tip-keys": esc_stops.then_some("Esc"), onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
                    }
                    button { r#type: "button", "data-btn": "sm", "data-send": "", "data-tip-keys": "↵", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
                }

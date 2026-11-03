@@ -261,7 +261,7 @@ fn mail(from: &str, body: &str) -> ConversationTranscriptRow {
 
 fn rows(transcript: &[ConversationTranscriptRow]) -> El {
     let rows = transcript.iter().flat_map(rows_of).collect();
-    render(Rows, RowsProps { session: session("s-tendy"), rows, face: None }, BoardPath::home())
+    render(Rows, RowsProps { session: session("s-tendy"), rows }, BoardPath::home())
 }
 
 #[test]

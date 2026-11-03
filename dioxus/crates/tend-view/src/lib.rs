@@ -68,8 +68,6 @@ pub enum Own {
     Logs,
     /// Home's foot: one line of health and the way into Settings.
     Foot,
-    /// Home's chat: the Home Tendy's conversation, under its face.
-    HomeTendy(SessionId),
 }
 
 /// A state as a face shows it. `fill` resolves each state once; no component picks its own dot,
@@ -107,8 +105,8 @@ pub struct Data {
     pub suggestions: Vec<GardenSuggestion>,
     pub scarves: Vec<ScarfInfo>,
     pub agents: Vec<Agent>,
-    /// The Home Tendy, one of `agents`, whose conversation Home's chat region shows; none while Home
-    /// has no Tendy.
+    /// The Home Tendy, one of `agents`, floating on any board with no Tendy of its own; none while
+    /// Home has no Tendy.
     pub home_tendy: Option<SessionId>,
     pub code_tendies: Vec<CodeTendy>,
     pub asks: Vec<Ask>,
@@ -190,6 +188,14 @@ impl Data {
             Subject::Agent(id) => self.agents.iter().any(|agent| agent.session == *id),
             Subject::CodeTendy(id) => self.code_tendies.iter().any(|tendy| tendy.id == *id),
         }
+    }
+
+    /// The Tendy that floats over `subject`'s board. An agent's board is that Tendy's garden, chatting
+    /// in its own region, so none floats there. No garden holds a Tendy of its own yet, so the rest
+    /// show Home's.
+    pub fn floating_tendy(&self, subject: &Subject) -> Option<&SessionId> {
+        let tendy = self.home_tendy.as_ref().filter(|tendy| self.agents.iter().any(|agent| agent.session == **tendy));
+        tendy.filter(|_| !matches!(subject, Subject::Agent(_)))
     }
 
     /// The gardens Home's Gardens region lists: every one but Home itself.

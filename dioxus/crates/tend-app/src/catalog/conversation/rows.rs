@@ -221,14 +221,13 @@ fn prose(markdown: &str) -> View {
     View::Prose(Prose { markdown: markdown.to_owned() })
 }
 
-/// One session's rows, in order. `face` stands beside its first agent turn.
+/// One session's rows, in order.
 #[component]
-pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> Element {
+pub fn Rows(session: SessionId, rows: Vec<RowView>) -> Element {
     let data = use_context::<Signal<Data>>();
     let data = data.read();
     let zone = use_context::<TimeZone>();
     let signed = speaker(&session, &data);
-    let first_turn = rows.iter().position(|row| matches!(row, RowView::Agent { .. }));
     let clock = move |at: At| at.to_zoned(zone.clone()).strftime("%H:%M").to_string();
     rsx! {
         ol { "data-rows": "{session}",
@@ -245,10 +244,8 @@ pub fn Rows(session: SessionId, rows: Vec<RowView>, face: Option<Element>) -> El
                         },
                         RowView::Agent { markdown, at: said } => {
                             let byline = said.map_or_else(|| signed.clone(), |said| format!("{signed} · {}", clock(said)));
-                            let beside = face.clone().filter(|_| first_turn == Some(at));
                             rsx! {
                                 div { "data-turn-row": "",
-                                    {beside}
                                     div { "data-turn": "agent",
                                         small { "{byline}" }
                                         Show { view: prose(&markdown) }

@@ -66,21 +66,31 @@ fn a_filled_board_keeps_its_template_and_fills_only_regions_it_has_something_for
     let filled = board(Subject::Home);
 
     assert_eq!(filled.template.id.as_str(), "home");
-    assert_eq!(filled_regions(&filled), ["standup", "asks", "gardens", "code-tendies", "chat", "settings"]);
+    assert_eq!(filled_regions(&filled), ["standup", "asks", "gardens", "code-tendies", "settings"]);
 }
 
 #[test]
-fn homes_chat_region_shows_the_home_tendys_conversation() {
-    let filled = board(Subject::Home);
-
-    assert_eq!(own(&filled, "chat"), Some(Own::HomeTendy("s-tendy".parse().unwrap())));
+fn home_has_no_chat_region() {
+    assert_eq!(own(&board(Subject::Home), "chat"), None);
 }
 
 #[test]
-fn home_without_a_tendy_the_data_holds_leaves_its_chat_region_empty() {
+fn homes_tendy_floats_on_every_board_but_an_agents() {
+    let data = Data::fixture();
+    let tendy = data.home_tendy.as_ref();
+    let garden = Subject::Garden(data.gardens[0].id.clone());
+
+    assert_eq!(data.floating_tendy(&Subject::Home), tendy);
+    assert_eq!(data.floating_tendy(&garden), tendy);
+    assert_eq!(data.floating_tendy(&Subject::Settings), tendy);
+    assert_eq!(data.floating_tendy(&Subject::Agent(data.agents[0].session.clone())), None);
+}
+
+#[test]
+fn no_tendy_floats_while_the_data_holds_none() {
     let home = |home_tendy: Option<&str>| {
         let data = Data { home_tendy: home_tendy.map(|session| session.parse().unwrap()), ..Data::fixture() };
-        own(&fill(&Subject::Home, &templates()[0], &data), "chat")
+        data.floating_tendy(&Subject::Home).cloned()
     };
 
     assert_eq!(home(None), None);

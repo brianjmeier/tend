@@ -55,10 +55,6 @@ fn shown(subject: &Subject, region: &Region, data: &Data) -> Option<Shown> {
         (Source::Desk, Subject::Agent(session)) => {
             data.agents.iter().any(|agent| agent.session == *session && agent.worktree).then(|| Shown::View(View::Desk(Desk { session: session.clone() })))
         }
-        (Source::Chat, Subject::Home) => {
-            let tendy = data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy))?;
-            Some(Shown::Own(Own::HomeTendy(tendy.clone())))
-        }
         _ => view(subject, region, data).map(Shown::View),
     }
 }

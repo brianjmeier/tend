@@ -9,7 +9,6 @@ use tend_app::catalog::code_tendies::{CodeTendies, CodeTendiesProps, ShowCodeTen
 use tend_app::catalog::garden_card::{GardenCard, GardenCardProps, GardenCardView, ShowGardens, ShowRoster, ShowRosterProps};
 use tend_app::catalog::health::{GroupKind, GroupRow, Health, HealthLog, HealthLogProps, HealthProps, HealthView, LinkRow};
 use tend_app::catalog::home_foot::{Foot, FootPart, FootProps, parts_of};
-use tend_app::catalog::home_tendy::{ShowHomeTendy, ShowHomeTendyProps};
 use tend_app::catalog::standup::ShowStandup;
 use tend_app::options::Options;
 use tend_view::{At, BoardPath, Data, Dot};
@@ -282,17 +281,6 @@ fn the_app_takes_no_diagnose_command_its_health_region_shows_what_diagnose_print
     let refused = Options::parse(vec!["diagnose".to_owned()], Some("/tmp/tend.sock".to_owned()));
 
     assert_eq!(refused, Err("unknown argument diagnose".to_owned()));
-}
-
-#[test]
-fn homes_tendy_region_is_the_blue_face_and_a_composer_that_invites() {
-    let ports = |dom: &VirtualDom| dom.provide_root_context(tend_app::fixture::ports(&tend_world::ManualClock::starting_at(at("2026-01-05T09:00:00Z"))));
-    let page = common::render_in(ShowHomeTendy, ShowHomeTendyProps { session: Data::fixture().home_tendy.unwrap() }, Data::fixture(), BoardPath::home(), ports);
-
-    assert_eq!(page.with("data-face")[0].attr("data-edition"), Some("blue"));
-    assert_eq!(page.tagged("textarea")[0].attr("placeholder"), Some("Talk to Tendy"));
-    let presses: Vec<_> = page.tagged("button").iter().map(|press| press.words()).collect();
-    assert_eq!(presses, ["Send"]);
 }
 
 fn foot_said(foot: &tend_wire::next::HealthFoot) -> Vec<FootPart> {

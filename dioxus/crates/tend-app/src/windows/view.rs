@@ -10,6 +10,7 @@ use super::bar::BarFacts;
 use super::{Edge, Layout, Opening, Piece, Split, Tab, Target, WindowId};
 use crate::board::{Route, garden_slot, name};
 use crate::catalog::conversation::composer::CROSS;
+use crate::catalog::floating_tendy::FloatingTendy;
 use crate::catalog::garden_card::Tile;
 use crate::palette::{Command, Palette, command_of, index, keys_of};
 
@@ -329,6 +330,7 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
 
     let subject = own.read().open_board();
     let board = fill(&subject, templates.for_subject(&subject), &data.read());
+    let tendy = layout.read().window(window).and_then(|held| held.tabs.get(tab)).and_then(|held| held.floating_at(&at, &data.read()).cloned());
     let (focus_at, drag_at, drop_at, close_at) = (at.clone(), at.clone(), at.clone(), at.clone());
     rsx! {
         div {
@@ -363,6 +365,9 @@ fn Pane(window: WindowId, tab: usize, at: Vec<usize>, path: BoardPath, focused: 
                 ondragend: move |_| dragging.set(None),
             }
             Route { board }
+            if let Some(tendy) = tendy {
+                FloatingTendy { key: "{tendy}", session: tendy }
+            }
             if !at.is_empty() {
                 button {
                     r#type: "button",

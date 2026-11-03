@@ -10,7 +10,7 @@ use std::io;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tend_view::{BoardPath, Subject};
+use tend_view::{BoardPath, Data, SessionId, Subject};
 use tend_world::{Files, Install};
 
 pub use self::bar::{Facts, GATE, facts};
@@ -170,6 +170,19 @@ impl Tab {
     /// What each of its panes has open, in reading order.
     pub fn open_boards(&self) -> Vec<&Subject> {
         self.split.open_boards()
+    }
+
+    /// The Tendy floating in the pane at `at`: the Tendy of what that pane shows, unless it is chatting
+    /// on an agent's board in this tab, and only in the last pane that would show it.
+    pub fn floating_at<'d>(&self, at: &[usize], data: &'d Data) -> Option<&'d SessionId> {
+        let floating = |pane: &[usize]| match self.split.at(pane) {
+            Some(Split::Pane(path)) => data.floating_tendy(&path.open_board()),
+            _ => None,
+        };
+        let tendy = floating(at)?;
+        let chatting = self.open_boards().iter().any(|board| matches!(board, Subject::Agent(session) if session == tendy));
+        let last = self.split.panes().into_iter().rfind(|pane| floating(pane) == Some(tendy));
+        (!chatting && last.as_deref() == Some(at)).then_some(tendy)
     }
 
     /// The focused pane's path.

@@ -83,7 +83,7 @@ pub fn ShowConversation(entry: Conversation) -> Element {
     let unread = unread().filter(|_| ended.is_none());
     rsx! {
         div { "data-view": "conversation",
-            div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows(), face: None } }
+            div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows() } }
             if let Some(why) = unread {
                 p { role: "alert", "data-unread": "", "{why}" }
             }

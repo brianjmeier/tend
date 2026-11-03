@@ -72,7 +72,7 @@ fn stack(columns: &str, regions: &[&str]) -> (String, Vec<String>) {
 fn each_column_of_a_template_is_one_stack_so_a_tall_region_pushes_no_other_column() {
     let home = board(filled(shipped("home")));
 
-    assert_eq!(stacks(&home), [stack("1 / 4", &["standup", "code-tendies"]), stack("4 / 10", &["gardens", "chat"]), stack("10 / 13", &["asks"]),]);
+    assert_eq!(stacks(&home), [stack("1 / 4", &["standup", "code-tendies"]), stack("4 / 10", &["gardens"]), stack("10 / 13", &["asks"]),]);
     assert_eq!(home.with("data-foot").iter().map(|foot| foot.attr("data-region").unwrap()).collect::<Vec<_>>(), ["settings"]);
 }
 

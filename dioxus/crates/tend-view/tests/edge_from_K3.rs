@@ -139,13 +139,6 @@ fn homes_standup_is_what_the_home_tendy_drew_and_no_other_session() {
 }
 
 #[test]
-fn homes_chat_is_the_home_tendys_conversation() {
-    let filled = board(Subject::Home);
-    let tendy = Data::fixture().home_tendy.unwrap();
-    assert!(filled.views.iter().any(|(id, shown)| id.as_str() == "chat" && *shown == tend_view::Shown::Own(tend_view::Own::HomeTendy(tendy.clone()))));
-}
-
-#[test]
 fn resolve_gives_each_state_its_dot_and_pose() {
     let working = resolve(&WorkState::Working { verb: "building".to_owned() });
     assert_eq!((working.dot, working.pose), (Dot::None, Pose::Working));
