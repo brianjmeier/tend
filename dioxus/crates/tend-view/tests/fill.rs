@@ -221,3 +221,20 @@ fn text_from_the_data_is_escaped_before_it_becomes_prose() {
     let View::Card(Card { items: card }) = &items[0] else { panic!("not a card") };
     assert_eq!(card[1], prose(r"1\. Refunds \<script\>alert\(1\)\<\/script\> \& \*\[more\]\(javascript\:x\)\*"));
 }
+
+// traces: D21 keep "A code Tendy draws on its own board"
+#[test]
+fn a_code_tendys_buttons_show_what_it_drew_on_its_own_board_alone() {
+    let mut data = Data::fixture();
+    let (mine, other) = (data.code_tendies[0].id.clone(), data.code_tendies[1].id.clone());
+    let press = View::Press(tend_wire::next::Press { label: "Reclaim".to_owned(), action: "reclaim".parse().unwrap(), input: serde_json::Value::Null });
+    data.tendy_drawn.push(tend_view::TendyDrawn { tendy: mine.clone(), region: "buttons".parse().unwrap(), view: press.clone() });
+    let shipped = Templates::new(templates()).unwrap();
+    let shown = |tendy: tend_view::TendyId| {
+        let subject = Subject::CodeTendy(tendy);
+        fill(&subject, shipped.for_subject(&subject), &data, now()).views
+    };
+
+    assert!(shown(mine).iter().any(|(_, view)| *view == Shown::View(press.clone())));
+    assert!(!shown(other).iter().any(|(_, view)| *view == Shown::View(press.clone())));
+}

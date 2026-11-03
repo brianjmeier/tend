@@ -1,14 +1,16 @@
 //! Boards as agents fill them: a session fills a region its board's template leaves to it with a
 //! view or a page, whole (there are no shape ops), and the fill is held in the session's record
 //! (D11), so ending the session frees it. A board reads back as its fills and its pages' text, and
-//! as an image through the page renderer, never an empty one. Who is looking at a board, and the one
+//! as an image through the page renderer, never an empty one. A code Tendy holds no record, so what
+//! it draws on its own board is kept in the state document until its garden ends it. Who is looking at a board, and the one
 //! filter each board keeps, are here too.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::future::BoxFuture;
 use serde::Serialize;
-use tend_sdk::{ScarfBook, SessionRef};
+use tend_sdk::{ScarfBook, ScarfId, SessionRef, TendyId};
 use tend_sessions::{Holding, Refused, SessionState, Sessions};
 use tend_state::{Change, Doc, Key};
 use tend_templates::Templates;
@@ -20,6 +22,14 @@ pub use tend_wire::next::{Fill, Filter};
 pub type BoardRef = Subject;
 
 const FILTERS: &str = "filters";
+const TENDY_FILLS: &str = "tendy-fills";
+
+/// What a code Tendy drew, region by region.
+pub type TendyFills = BTreeMap<RegionId, View>;
+
+fn tendy_key(t: &TendyId) -> Option<Key> {
+    Key::parse(&format!("{TENDY_FILLS}/{t}")).ok()
+}
 
 /// A board as it is filled now.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -170,6 +180,49 @@ impl Boards {
             return refused(kind, format!("{s} could not hold {region}: {why:?}"));
         }
         Answer::Done(Done::new("filled", region.as_str()).with("board", s.as_str()))
+    }
+
+    /// Fills `region` of code Tendy `t`'s own board with `view`, in place of what filled it: a region
+    /// its template leaves to be drawn, or its buttons. Any other is refused naming the ones it may fill.
+    pub async fn fill_tendy(&self, t: &TendyId, scarf: &ScarfId, region: &RegionId, view: View) -> Answer {
+        let template = self.book.scarf(scarf).map(|worn| worn.template.clone());
+        let regions = self.templates.list().into_iter().find(|known| Some(&known.id) == template.as_ref()).map(|known| known.regions).unwrap_or_default();
+        let free: Vec<RegionId> =
+            regions.into_iter().filter(|region| matches!(region.source, Source::Drawn | Source::Buttons)).map(|region| region.id).collect();
+        if !free.contains(region) {
+            let names: Vec<&str> = free.iter().map(RegionId::as_str).collect();
+            return refused(RefusalKind::Invalid, format!("{t}'s board leaves {region} to its template; it may fill {}", names.join(", ")));
+        }
+        if matches!(view, View::Page(_)) {
+            return refused(RefusalKind::Invalid, "a page is filled with its body, never as a view naming it");
+        }
+        let Some(key) = tendy_key(t) else { return refused(RefusalKind::Invalid, format!("{t} names no place to keep what it draws")) };
+        let mut fills = self.tendy_fills(t);
+        fills.insert(region.clone(), view);
+        match self.keep(key, &fills).await {
+            Ok(()) => Answer::Done(Done::new("filled", region.as_str()).with("board", t.as_str())),
+            Err(why) => refused(RefusalKind::Unreachable, format!("{t} could not keep {region}: {why}")),
+        }
+    }
+
+    /// What code Tendy `t` drew on its own board.
+    pub fn tendy_fills(&self, t: &TendyId) -> TendyFills {
+        tendy_key(t).and_then(|key| self.doc().get::<TendyFills>(&key).ok().flatten()).map(|fills| (*fills).clone()).unwrap_or_default()
+    }
+
+    /// Lets go of what code Tendy `t` drew, once it has ended for good.
+    pub async fn forget_tendy(&self, t: &TendyId) {
+        let Some(key) = tendy_key(t) else { return };
+        let committed = self
+            .writer
+            .commit(|doc| {
+                doc.remove(&key);
+                Change::Write
+            })
+            .await;
+        if let Err(fault) = committed {
+            tracing::warn!(tendy = %t, %fault, "what an ended code Tendy drew could not be let go");
+        }
     }
 
     /// What fills `b` now: on an agent's board, each region its session holds.

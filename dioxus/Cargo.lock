@@ -6762,6 +6762,7 @@ dependencies = [
  "tend-worktrees",
  "tend-world",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

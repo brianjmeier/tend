@@ -110,7 +110,8 @@ impl Bench {
             secrets: Vec::new(),
             template: TemplateId::from_static("agent"),
         };
-        let book = Arc::new(Registry::new(Vec::new(), vec![scarf]).unwrap());
+        let pantry = Scarf { id: ScarfId::from_static("pantry"), code_only: true, template: TemplateId::from_static("code-tendy"), ..scarf.clone() };
+        let book = Arc::new(Registry::new(Vec::new(), vec![scarf, pantry]).unwrap());
         let templates = Arc::new(Templates::new(writer.clone()));
         let boards = Boards::new(writer, sessions.clone(), templates, book, Arc::new(Drawing { blank }));
         drop(fake);
@@ -140,6 +141,26 @@ fn kind(answer: &Answer) -> RefusalKind {
         Answer::Refused(refusal) => refusal.kind.clone(),
         other => panic!("not refused: {other:?}"),
     }
+}
+
+// traces: D21 keep "A code Tendy draws on its own board"
+#[tokio::test]
+async fn a_code_tendy_fills_its_buttons_whole_keeps_them_and_lets_them_go_and_its_template_keeps_the_rest() {
+    let bench = Bench::new().await;
+    let t = tend_sdk::TendyId::from_static("t-pantry");
+    let pantry = ScarfId::from_static("pantry");
+    let drawn = |text: &str| View::Prose(Prose { markdown: text.to_owned() });
+
+    let first = bench.boards.fill_tendy(&t, &pantry, &region("buttons"), drawn("first")).await;
+    let second = bench.boards.fill_tendy(&t, &pantry, &region("buttons"), drawn("second")).await;
+    let kept = bench.boards.fill_tendy(&t, &pantry, &region("state"), drawn("mine")).await;
+    let filled = bench.boards.tendy_fills(&t);
+    bench.boards.forget_tendy(&t).await;
+
+    assert!(matches!((&first, &second), (Answer::Done(_), Answer::Done(_))), "{first:?} {second:?}");
+    assert_eq!(kind(&kept), RefusalKind::Invalid, "a region its template keeps was filled: {kept:?}");
+    assert_eq!(filled.into_iter().collect::<Vec<_>>(), [(region("buttons"), drawn("second"))]);
+    assert!(bench.boards.tendy_fills(&t).is_empty(), "an ended Tendy's fills stayed");
 }
 
 // traces: D21 not "shape ops and the arrow router"

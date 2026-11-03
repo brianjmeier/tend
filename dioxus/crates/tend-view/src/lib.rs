@@ -94,6 +94,8 @@ pub struct Data {
     pub code_tendies: Vec<CodeTendy>,
     pub asks: Vec<Ask>,
     pub drawn: Vec<Drawn>,
+    /// What each code Tendy drew on its own board.
+    pub tendy_drawn: Vec<TendyDrawn>,
     /// Each page a session drew, whose body a page entry naming it shows.
     pub pages: Vec<DrawnPage>,
     /// The comment threads on the pages' elements, resolved ones among them.
@@ -106,6 +108,14 @@ impl Data {
         let picks = (*garden != HOME).then(|| self.gardens.iter().find(|shown| shown.id == *garden).map_or(&[][..], |shown| &shown.scarves[..]));
         self.scarves.iter().filter(move |scarf| !scarf.code_only && picks.is_none_or(|picks| picks.contains(&scarf.id)))
     }
+}
+
+/// A region a code Tendy drew on its own board.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TendyDrawn {
+    pub tendy: TendyId,
+    pub region: RegionId,
+    pub view: View,
 }
 
 /// An agent's session as boards show it: its callsign, its scarf, its garden, what it is doing, and

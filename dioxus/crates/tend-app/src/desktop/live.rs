@@ -11,7 +11,7 @@ use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 use serde_json::Value;
 use tend_client::{Client, ClientError};
-use tend_view::{Agent, At, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, ThreadId, WorkState};
+use tend_view::{Agent, At, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
@@ -487,13 +487,22 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
         },
     );
     let ((gardens, scarves, code_tendies, asks), read) = futures::future::join(lists, futures::future::join_all(each)).await;
+    let drew = code_tendies
+        .iter()
+        .flatten()
+        .map(|tendy| async move { (tendy.id.clone(), link.call::<BoardsDrawn>(&BoardOf { board: Subject::CodeTendy(tendy.id.clone()) }).await) });
+    let tendy_drawn: Vec<TendyDrawn> = futures::future::join_all(drew)
+        .await
+        .into_iter()
+        .flat_map(|(tendy, shown)| shown.unwrap_or_default().into_iter().map(move |(region, view)| TendyDrawn { tendy: tendy.clone(), region, view }))
+        .collect();
     let mut problems = Vec::new();
     let (gardens, scarves) = (part(gardens, &mut problems), part(scarves, &mut problems));
     let (code_tendies, asks) = (part(code_tendies, &mut problems), part(asks, &mut problems));
     let (agents, (drawn, (pages, threads))): (Vec<_>, (Vec<_>, (Vec<_>, Vec<_>))) = read.into_iter().unzip();
     let (agents, drawn) = (agents.into_iter().flatten().collect(), drawn.into_iter().flatten().collect());
     let (pages, threads) = (pages.into_iter().flatten().collect(), threads.into_iter().flatten().collect());
-    let data = Data { gardens, scarves, agents, code_tendies, asks, drawn, pages, threads, ..Data::default() };
+    let data = Data { gardens, scarves, agents, code_tendies, asks, drawn, tendy_drawn, pages, threads, ..Data::default() };
     (data, problems)
 }
 

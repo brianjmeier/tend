@@ -1805,6 +1805,7 @@ pub struct Boards; impl Boards { pub fn fill(&self, s: &SessionId, region: &Regi
 - Adapters and fakes: Fixture templates; fake page renderer; D11 on temp dirs.
 - Ports: `C:853,918`, `D/boards/page-captures.ts`, `page-text.ts`, `page-source.ts`, `board-image.ts:14`, `D/sessions/board-presence.ts:166`, `session-boards.ts`, `D/state/page-filters.ts:56` · rows fix-board-tools, fix-pages, port-board-image, port-presence, fix-filters
 - Must not migrate: KI-25: a page that renders empty; shape ops and the arrow router; KI-27: a filter per page
+- Must keep: A code Tendy draws on its own board: its buttons and any region its template leaves to be drawn, each whole; it holds no record, so what it drew is kept in the state document until its garden ends it. It draws views, never a page.
 
 #### D23 `monitors` · core · M · wave 3
 

@@ -229,17 +229,18 @@ impl Tendies {
     }
 
     /// Ends every Tendy in `garden` for good: its rules hear nothing more, and no later daemon or
-    /// garden of that name brings it back.
-    pub async fn end_garden(&self, garden: &GardenId) {
-        let any = {
+    /// garden of that name brings it back. Answers which ended.
+    pub async fn end_garden(&self, garden: &GardenId) -> Vec<TendyId> {
+        let ended: Vec<TendyId> = {
             let mut tendies = self.lock();
-            let any = tendies.iter().find(|(_, tendy)| tendy.garden == *garden).map(|(id, _)| id.clone());
+            let ended = tendies.iter().filter(|(_, tendy)| tendy.garden == *garden).map(|(id, _)| id.clone()).collect();
             tendies.retain(|_, tendy| tendy.garden != *garden);
-            any
+            ended
         };
-        if let Some(any) = any {
-            self.keep(&any, |record| record.retain(|_, kept| kept.garden != *garden)).await;
+        if let Some(any) = ended.first() {
+            self.keep(any, |record| record.retain(|_, kept| kept.garden != *garden)).await;
         }
+        ended
     }
 
     /// Brings back each Tendy the state document says ran here, as the same Tendy hearing

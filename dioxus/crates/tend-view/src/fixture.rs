@@ -65,6 +65,7 @@ impl Data {
     /// and on the HTML page's element, an open thread with a reply and a resolved one, each marked.
     pub fn fixture() -> Data {
         Data {
+            tendy_drawn: Vec::new(),
             gardens: vec![
                 Garden {
                     id: parsed("payments"),

@@ -982,7 +982,9 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::GardensEnd, _, _>(&mut server, |c, input| async move {
         let why = tend_sessions::EndReason::Cancelled { by: Hand::Person, why: input.why };
         let ended = reads::done(gardens_of(&c)?.end(&input.garden, why).await)?;
-        c.tendies.end_garden(&input.garden).await;
+        for tendy in c.tendies.end_garden(&input.garden).await {
+            c.boards.forget_tendy(&tendy).await;
+        }
         c.settings.forget(&input.garden).await?;
         Ok(ended)
     });
@@ -1490,9 +1492,12 @@ impl ComposedVerbs {
     async fn draw(&self, caller: &Caller, region: RegionId, fill: Fill) -> Answer {
         match &caller.who {
             Hand::Session(s) => self.boards.fill(s, &region, fill).await,
-            Hand::Tendy(_) => Answer::Refused(unwired("a code Tendy's board waits on D24")),
+            Hand::Tendy(t) => match fill {
+                Fill::View(view) => self.boards.fill_tendy(t, &caller.scarf, &region, view).await,
+                Fill::Page { .. } => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: "a code Tendy draws views, never a page".to_owned() }),
+            },
             Hand::Person | Hand::Tend | Hand::Machine(_) => {
-                Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "only a session draws on its own board".to_owned() })
+                Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "only a session or a code Tendy draws on its own board".to_owned() })
             }
         }
     }
@@ -2119,6 +2124,25 @@ mod tests {
         assert_eq!(how, "started", "{first:?}");
         assert!(r2.sessions.caller(&holder).is_some(), "the holder D20 started was not launched");
         assert_eq!(handed(&second), (holder.to_string(), "reached".to_owned()), "the second hand-off did not reach the holder");
+    }
+
+    // traces: D21 keep "A code Tendy draws on its own board"
+    #[tokio::test]
+    async fn a_code_tendys_draw_fills_its_own_board_through_the_verb_and_its_page_is_refused() {
+        let r2 = Composed::new().await;
+        let t = tend_sdk::TendyId::parse("t-pantry").unwrap();
+        let caller = Caller { who: Hand::Tendy(t.clone()), scarf: ScarfId::from_static("pantry"), garden: r2.parts.garden.clone() };
+        let press =
+            next::View::Press(tend_wire::next::Press { label: "Reclaim".to_owned(), action: "reclaim".parse().unwrap(), input: serde_json::Value::Null });
+
+        let drawn = r2.verbs.act(&caller, Verb::Draw { region: RegionId::parse("buttons").unwrap(), view: press.clone() }).await;
+        let body = tend_wire::next::PageBody::Markdown("words".to_owned());
+        let page = r2.verbs.act(&caller, Verb::Page { region: RegionId::parse("buttons").unwrap(), page: "p".parse().unwrap(), body }).await;
+
+        assert!(matches!(drawn, Answer::Done(_)), "{drawn:?}");
+        assert_eq!(refused_as(&page), Some(&RefusalKind::Invalid), "{page:?}");
+        let shown = reads::drawn(&r2.verbs.boards, &next::Subject::CodeTendy(t));
+        assert_eq!(shown.into_iter().collect::<Vec<_>>(), [(RegionId::parse("buttons").unwrap(), press)]);
     }
 
     #[tokio::test]
