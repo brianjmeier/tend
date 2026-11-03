@@ -12,7 +12,8 @@ use tend_view::SessionId;
 use tend_wire::r#gen::types::{SavedCode, SavedCodeKind};
 use tend_wire::next::Desk as DeskEntry;
 
-use super::conversation::composer::Call;
+use super::conversation::composer::{CROSS, Call};
+use super::garden_card::Glyph;
 
 /// One name in a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -271,6 +272,7 @@ pub fn Desk(session: SessionId) -> Element {
             }
             if let Some((path, text)) = shown.file.clone() {
                 Editor {
+                    key: "{path}",
                     path,
                     text: shown.draft.clone().unwrap_or(text),
                     state: shown.draft(),
@@ -289,10 +291,29 @@ pub fn Desk(session: SessionId) -> Element {
     }
 }
 
-/// The open file: its draft state, the text the person edits, and Save (also ⌘S) and Discard while
-/// it holds a draft.
-/// shortcut: a plain text area, not CodeMirror's highlighting and changed-line gutter, until the
-/// app carries an editor component.
+const TICK: &str = "M20 6 9 17l-5-5";
+
+/// CodeMirror, built from `editor/editor.js`.
+const CODEMIRROR: &str = include_str!("editor.bundle.js");
+
+/// Puts CodeMirror over the open file's textarea, and takes the text and whether it is saved.
+const MOUNT: &str = r#"
+const path = await dioxus.recv();
+let box = null;
+for (let tries = 0; !box && tries < 200; tries += 1) {
+  box = [...document.querySelectorAll('[data-open-file] textarea')].find(area => area.closest('[data-open-file]').dataset.openFile === path);
+  if (!box) await new Promise(next => setTimeout(next, 16));
+}
+if (!box) return;
+const editor = window.TendEditor.mount(box, path);
+while (true) {
+  const { text, saved } = await dioxus.recv();
+  editor.sync(text, saved);
+}
+"#;
+
+/// The open file: its draft state, the text the person edits in CodeMirror over the textarea this
+/// keeps as the source of truth, and Save (also ⌘S) and Discard while it holds a draft.
 #[component]
 fn Editor(
     path: String,
@@ -313,10 +334,27 @@ fn Editor(
         }
     };
     let keyed = save.clone();
+    let codemirror = use_hook(|| {
+        let script = document::eval(&format!("if (!window.TendEditor) {{ {CODEMIRROR} }}\n{MOUNT}"));
+        // A desk outside a webview keeps its textarea.
+        let _ = script.send(path.clone());
+        script
+    });
+    let current = text.clone();
+    use_effect(use_reactive!(|(current, state)| {
+        let _ = codemirror.send(serde_json::json!({ "text": current, "saved": state == Draft::Saved }));
+    }));
     rsx! {
         section { "data-open-file": "{path}", aria_label: "{path}",
-            h2 { "{path}" }
-            span { "data-draft": "{state.word()}", "{state.word()}" }
+            header { "data-open-file-head": "",
+                h2 { "{path}" }
+                span { "data-draft": "{state.word()}", "{state.word()}" }
+                span { "data-grow": "" }
+                if drafted {
+                    button { r#type: "button", "data-btn": "ghost", disabled: busy, onclick: move |_| on_discard(()), Glyph { d: CROSS } "Discard" }
+                    button { r#type: "button", "data-btn": "sm", "data-save": "", disabled: busy, onclick: move |_| save(), Glyph { d: TICK } "Save" }
+                }
+            }
             textarea {
                 aria_label: "{path}",
                 spellcheck: false,
@@ -328,10 +366,6 @@ fn Editor(
                         keyed();
                     }
                 },
-            }
-            if drafted {
-                button { r#type: "button", disabled: busy, onclick: move |_| on_discard(()), "Discard" }
-                button { r#type: "button", "data-save": "", disabled: busy, onclick: move |_| save(), "Save" }
             }
         }
     }

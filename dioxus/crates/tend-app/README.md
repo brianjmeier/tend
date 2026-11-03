@@ -16,3 +16,11 @@ mise exec -- cargo test -p tend-app
 mise exec -- cargo check -p tend-app --features web --target wasm32-unknown-unknown
 mise exec -- cargo test -p tend-app --features desktop --test sheet_window   # a real window; needs a screen
 ```
+
+## The desk's editor
+
+`editor/editor.js` is CodeMirror over the desk's textarea. `src/catalog/editor.bundle.js` is it built and committed, so the plain build needs no JS tools. After changing it, from a folder whose `node_modules` holds the `@codemirror` packages the TS kit uses:
+
+```sh
+bun build editor.js --minify --format=iife --target=browser --outfile=editor.bundle.js
+```
