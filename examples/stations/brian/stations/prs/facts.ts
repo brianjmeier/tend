@@ -1,6 +1,7 @@
 
 import { UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { checkStateOf, latestByName, type CheckRead } from "./lib/github"
+import { ciGapOf, type CiGap, type Dispatched } from "./head-checks"
 
 export type Head = string
 
@@ -64,6 +65,7 @@ export type GitHubFacts = {
   reviewBotNudge: ReviewBotNudge
   isReviewBotRunning: boolean
   isCiDoneAndGreen: boolean
+  ciGap: CiGap
   passedChecks: string[]
   reviewClaim: Claim | null
   isRereviewAsked: boolean
@@ -243,21 +245,27 @@ const isGreen = (check: CheckRead) => check.state === "passing" || check.state =
 const isReviewBotCheck = (check: CheckRead) => check.name === REVIEW_BOT_CHECK
 const NO_ROLLUP = { isCiFailing: false, isCiGreen: false, isCiDoneAndGreen: true, isReviewBotRunning: false, passedChecks: [] }
 // shortcut: past one page of checks, or on a check this station cannot read, CI falls back to GitHub's rollup, which a superseded failed run still holds at FAILURE; page the checks if a PR outgrows 100.
-const ciFactsOf = (rollup: Rollup | null) => {
-  if (rollup === null) return NO_ROLLUP
-  const read = rollup.checks.nodes.map(checkStateOf)
-  const isReviewBotRunning = latestByName(read.filter(isRead).filter(isReviewBotCheck)).some((check) => check.state === "pending")
-  const passedChecks = latestByName(read.filter(isRead)).filter((check) => check.state === "passing").map((check) => check.name)
-  if (rollup.checks.pageInfo.hasNextPage || !read.every(isRead)) {
-    return { isCiFailing: rollup.state === "FAILURE" || rollup.state === "ERROR", isCiGreen: rollup.state === "SUCCESS", isCiDoneAndGreen: rollup.state === "SUCCESS", isReviewBotRunning, passedChecks }
+const ciFactsOf = (rollup: Rollup | null, dispatched: Dispatched) => {
+  const read = rollup?.checks.nodes.map(checkStateOf) ?? []
+  const runs = dispatched.kind === "read" ? dispatched.nodes.map(checkStateOf).filter(isRead) : []
+  const latest = latestByName([...read.filter(isRead), ...runs])
+  const ciGap = ciGapOf(dispatched, latest)
+  const isKnown = dispatched.kind !== "unknown"
+  if (rollup === null && runs.length === 0) return { ...NO_ROLLUP, isCiDoneAndGreen: isKnown, ciGap }
+  const isReviewBotRunning = latest.filter(isReviewBotCheck).some((check) => check.state === "pending")
+  const passedChecks = latest.filter((check) => check.state === "passing").map((check) => check.name)
+  if (rollup !== null && (rollup.checks.pageInfo.hasNextPage || !read.every(isRead))) {
+    const latestRuns = latestByName(runs)
+    const isGreenSoFar = isKnown && rollup.state === "SUCCESS" && latestRuns.every(isGreen)
+    return { isCiFailing: rollup.state === "FAILURE" || rollup.state === "ERROR" || latestRuns.some((check) => check.state === "failing"), isCiGreen: isGreenSoFar, isCiDoneAndGreen: isGreenSoFar, isReviewBotRunning, passedChecks, ciGap }
   }
-  const latest = latestByName(read)
   return {
     isCiFailing: latest.some((check) => check.state === "failing"),
-    isCiGreen: latest.every(isGreen),
-    isCiDoneAndGreen: latest.filter((check) => !isReviewBotCheck(check)).every(isGreen),
+    isCiGreen: isKnown && latest.every(isGreen),
+    isCiDoneAndGreen: isKnown && latest.filter((check) => !isReviewBotCheck(check)).every(isGreen),
     isReviewBotRunning,
     passedChecks,
+    ciGap,
   }
 }
 type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; id: string; createdAt: string; reason: string | null }
@@ -269,7 +277,7 @@ export const standaloneCommentsOf = (node: PullNode, who: Who) => {
   return node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login, byBot: isBot(comment.author), body: comment.body }))
 }
 
-export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
+export const factsOf = (node: PullNode, who: Who, dispatched: Dispatched): GitHubFacts => {
   if (node.comments.pageInfo.hasPreviousPage) throw new Error(`PR #${node.number} has an incomplete comments identity window`)
   if (node.reviewRequestEvents.pageInfo.hasPreviousPage || node.reviewRequests.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review request identity window`)
   if (node.latestReviews.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review identity window`)
@@ -323,7 +331,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     isAdr: node.labels.nodes.some((label) => label.name === "adr"),
     promoteFrom: null, promoteOccurrence: null,
     hasConflicts: node.mergeable === "CONFLICTING",
-    ...ciFactsOf(commit?.statusCheckRollup ?? null),
+    ...ciFactsOf(commit?.statusCheckRollup ?? null, dispatched),
     hasChangesRequested: changeRequestsAtHead.length > 0,
     changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
     changeRequestsAtHead: changeRequestsAtHead.map(reviewAtHeadOf),
@@ -490,7 +498,7 @@ export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number)
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
 export const NO_REVIEW_BOT_NUDGE: ReviewBotNudge = { failures: 0, sinceLastFailureMs: null, isRateLimited: false, isResolved: false }
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, passedChecks: [], reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, ciGap: "none", passedChecks: [], reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

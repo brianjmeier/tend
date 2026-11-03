@@ -36,7 +36,7 @@ export const isStallAskOpen = (pr: PullRequest) => pr.climb.ladder.asked !== nul
 
 const isParkedByYou = (pr: PullRequest, now: number) => pr.climb.ladder.parkedUntil !== null && pr.climb.ladder.parkedUntil > now
 const parentWords = (pr: PullRequest) => `lands after #${String(pr.parent?.gh.number ?? 0)}`
-const isCiRunning = (pr: PullRequest) => !pr.gh.isCiGreen && !pr.gh.isCiFailing
+const isCiRunning = (pr: PullRequest) => !pr.gh.isCiGreen && !pr.gh.isCiFailing && pr.gh.ciGap !== "unknown"
 const isBotBehind = (pr: PullRequest) => pr.gh.reviewBotReviewedAt !== pr.gh.head && !pr.gh.reviewBotNudge.isResolved
 /** The ladder asked reviewers by Brian's rule at this head: GitHub may not show the request until its next read. */
 export const hasRequestedByRule = (pr: PullRequest) => pr.climb.ladder.head === pr.gh.head && pr.climb.ladder.tried.some((entry) => entry.rung === "request-review-by-rule")

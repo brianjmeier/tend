@@ -33,6 +33,7 @@ import { findOrCreateSession } from "./lib/find-or-create-session";
 import { parseModelRoute } from "./lib/model-route";
 import { VERDICTS } from "./lib/pr-keeper";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
+import { headChecksOf } from "./head-checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { reviewerPeoplePath } from "./lib/lease-paths";
@@ -172,9 +173,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: (line) => console.warn(`[prs] ${line}`), now });
 	const { within, current } = activationScopeOf<Activation>("PRs");
+	const headChecks = headChecksOf({ now, run: (argv) => runChecked(githubRunnerOf(current()), argv, { source: "prs.checks" }) });
 	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
 		(pr) => runChecked(githubRunnerOf(current()), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
+		(head, base) => headChecks(repository, head, base),
 	);
 
 	const workersRoster = createForeignRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog, warn: rosterUpkeepOf(now, "prs").warn });
@@ -210,7 +213,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { headChecks, now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -316,6 +319,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		runner: { run: (argv: readonly string[], options?: Parameters<ReturnType<typeof githubRunnerOf>["run"]>[1]) => githubRunnerOf(current()).run(argv, options) },
 		repository,
 		managed: Object.entries(profile.repositories.catalog).filter(([, entry]) => GITHUB_ORIGIN.test(entry.origin)).map(([name]) => githubNameOf(name, profile.repositories.catalog)),
+		headChecks,
 	};
 	const reads = prReads(github);
 	const githubAnswerer = gitHubAnswererOf(stationId, {
@@ -800,12 +804,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				}),
 			},
 			find: {
-				description: `Find pull requests in a repository, read from GitHub; no checkout or working directory needed. One row each: number, title, state (OPEN, MERGED or CLOSED; merged is never shown as closed), draft, base, head, headSha, ci (passing, failing, pending or none, from the head commit's checks), reviewDecision, unresolvedThreads and updatedAt. Inputs, all optional: repo, author ("me" for the signed-in gh user), state (default open), head, base, text, commit (the pull requests holding that commit), limit (default 30, at most 100). Every answer says shown and total; when it is partial, next holds the input that reads the rest: call find again with next as the whole input. Example: actions.prs.find({ author: "me", state: "all", limit: 10 }).`,
+				description: `Find pull requests in a repository, read from GitHub; no checkout or working directory needed. One row each: number, title, state (OPEN, MERGED or CLOSED; merged is never shown as closed), draft, base, head, headSha, ci (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read), reviewDecision, unresolvedThreads and updatedAt. Inputs, all optional: repo, author ("me" for the signed-in gh user), state (default open), head, base, text, commit (the pull requests holding that commit), limit (default 30, at most 100). Every answer says shown and total; when it is partial, next holds the input that reads the rest: call find again with next as the whole input. Example: actions.prs.find({ author: "me", state: "all", limit: 10 }).`,
 				input: findInput, access: "all",
 				run: reading(reads.find),
 			},
 			view: {
-				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page). checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending or none; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.prs.view({ pr: 123, include: ["checks", "reviews"] }).`,
+				description: `Read one pull request from GitHub: its state, branches and head, plus the parts you include. include is any of ${VIEW_SECTIONS.join(", ")}; default body, checks, threads. body is the full description, paged by ${PAGE_BYTES} bytes (page). checks lists every check on the head commit, failing first, each with its state, conclusion, url and commit, and a summary (passing, failing, pending, none, "required-ci: not run at this head" on a stacked PR whose hand-dispatched CI has not run, which is not green, or "checks unknown" when they could not be read; skipped checks never make it failing). threads lists every review thread, resolved and outdated ones too, each with its threadId, path:line and every comment's commentId, author and full body. comments are the general comments; reviews are every review with its state, PENDING included; timeline is merged, closed, reopened, review and draft events with times; files are the changed paths with line counts. Each list says shown and total; when partial, its next is the input that reads the rest: call view again with it. Example: actions.prs.view({ pr: 123, include: ["checks", "reviews"] }).`,
 				input: viewInput, access: "all",
 				run: reading(reads.view),
 			},

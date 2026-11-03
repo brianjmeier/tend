@@ -39,7 +39,7 @@ test("PR check reads reflect the fictional source rollup and its named checks", 
       await writeFile(path, JSON.stringify(source));
       const result = await runner.run(["gh", "pr", "view", "101", "--repo", "fixture-org/fixture-repo", "--json", "headRefOid,statusCheckRollup"]);
       if (result.exitCode !== 0) throw new Error(result.stderr);
-      answers.push(checksOf(result.stdout));
+      answers.push(checksOf(result.stdout, { kind: "not-asked" }));
     }
     console.log(JSON.stringify(answers));
   `;
@@ -55,9 +55,9 @@ test("PR check reads reflect the fictional source rollup and its named checks", 
   const source = JSON.parse(await readFile(join(root, "external/github.json"), "utf8")) as { pulls: Record<string, { headRefOid: string }> };
   const head = source.pulls["101"]!.headRefOid;
   expect(checks).toEqual([
-    { head, passed: 1, failing: [], pending: 0, skipped: 0 },
-    { head, passed: 0, failing: ["Fixture CI rollup"], pending: 0, skipped: 0 },
-    { head, passed: 0, failing: [], pending: 1, skipped: 0 },
-    { head, passed: 1, failing: ["unit"], pending: 0, skipped: 0 },
+    { head, passed: 1, failing: [], pending: 0, skipped: 0, gap: "none" },
+    { head, passed: 0, failing: ["Fixture CI rollup"], pending: 0, skipped: 0, gap: "none" },
+    { head, passed: 0, failing: [], pending: 1, skipped: 0, gap: "none" },
+    { head, passed: 1, failing: ["unit"], pending: 0, skipped: 0, gap: "none" },
   ]);
 });

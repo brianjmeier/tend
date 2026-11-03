@@ -1,3 +1,4 @@
+import type { Dispatched } from "../head-checks";
 import type { WorkingHoursConfig } from "../lib/working-hours";
 
 import type { HeldFor } from "../lib/landing-judgment";
@@ -21,6 +22,7 @@ export type Pull = {
 	head?: string;
 	branch?: string;
 	base?: string;
+	dispatched?: Dispatched;
 	baseHead?: string;
 	isDraft?: boolean;
 	isAdr?: boolean;

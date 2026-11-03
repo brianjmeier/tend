@@ -1,4 +1,5 @@
 import { checkStateOf, latestByName, stateOf, type CheckRead, type CheckState, type CheckSummary } from "./lib/github";
+import { atMostAtOnce, CI_GAP_WORDS, ciGapOf, NOT_ASKED, withDispatched, type CiGap, type Dispatched, type HeadChecks } from "./head-checks";
 import { isRecord } from "./lib/decode";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { count, field, githubCalls, graphqlArgv, list, NOT_FOUND, Refused, text, type Repository } from "./github-calls";
@@ -17,7 +18,7 @@ type ListSection = Exclude<ViewSection, "body">;
 
 export const FIND_STATES = ["open", "merged", "closed", "all"] as const;
 export type FindState = (typeof FIND_STATES)[number];
-export type Ci = "passing" | "failing" | "pending" | "none";
+export type Ci = "passing" | "failing" | "pending" | "none" | (typeof CI_GAP_WORDS)[Exclude<CiGap, "none">];
 
 export type FindInput = { repo?: string; author?: string; state?: string; head?: string; base?: string; text?: string; commit?: string; limit?: number; after?: string };
 export type ViewInput = { repo?: string; pr: number; include?: readonly string[]; after?: string; page?: number };
@@ -90,9 +91,15 @@ const SEVERITY: Readonly<Record<CheckState, number>> = { failing: 0, pending: 1,
 
 const CI_OF: Readonly<Record<CheckSummary["state"], Ci>> = { failing: "failing", running: "pending", passing: "passing" };
 
-const ciOf = (checks: readonly CheckRead[]): Ci => {
+const verdictOf = (checks: readonly CheckRead[]): Ci => {
 	if (checks.length === 0) return "none";
 	return CI_OF[stateOf(latestByName(checks).map((check) => check.state))];
+};
+
+const ciOf = (nodes: readonly unknown[], dispatched: Dispatched): Ci => {
+	const checks = knownStates(withDispatched(nodes, dispatched));
+	const gap = ciGapOf(dispatched, latestByName(checks));
+	return gap === "none" ? verdictOf(checks) : CI_GAP_WORDS[gap];
 };
 
 const headCommitOf = (pr: unknown): unknown => list(field(pr, "commits", "nodes")).map((node) => field(node, "commit")).find((commit) => text(field(commit, "oid")) === text(field(pr, "headRefOid")));
@@ -112,7 +119,9 @@ const unresolvedOf = (pr: unknown): number | string => {
 
 export type FindRow = { number: number; title: string; state: string; draft: boolean; base: string; head: string; headSha: string; ci: Ci; reviewDecision: string; unresolvedThreads: number | string; updatedAt: string };
 
-const rowOf = (pr: unknown): FindRow => ({
+const HEAD_READS_AT_ONCE = 4;
+
+const rowOf = (pr: unknown, dispatched: Dispatched): FindRow => ({
 	number: count(field(pr, "number")),
 	title: text(field(pr, "title")) ?? "",
 	state: text(field(pr, "state")) ?? "UNKNOWN",
@@ -120,7 +129,7 @@ const rowOf = (pr: unknown): FindRow => ({
 	base: text(field(pr, "baseRefName")) ?? "",
 	head: text(field(pr, "headRefName")) ?? "",
 	headSha: text(field(pr, "headRefOid")) ?? "",
-	ci: ciOf(knownStates(list(field(checkNodesOf(pr), "nodes")))),
+	ci: ciOf(list(field(checkNodesOf(pr), "nodes")), dispatched),
 	reviewDecision: plainWord(text(field(pr, "reviewDecision"))) ?? "none yet",
 	unresolvedThreads: unresolvedOf(pr),
 	updatedAt: text(field(pr, "updatedAt")) ?? "",
@@ -262,7 +271,7 @@ const lastIndexWhere = <T,>(items: readonly T[], matches: (item: T) => boolean):
 	return -1;
 };
 
-export const prReads = ({ runner, repository, managed }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[] }) => {
+export const prReads = ({ runner, repository, managed, headChecks }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; headChecks: HeadChecks }) => {
 	const { repositories, repositoryOf, plainly, run, call, json, guarded } = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 
 	const viewQuery = (sections: readonly ViewSection[]) => {
@@ -280,14 +289,22 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		return read;
 	};
 
-	const checksOf = (pr: unknown) => {
+	const dispatchedOf = (repo: Repository, pr: unknown): Promise<Dispatched> =>
+		headChecks(repo.full, text(field(pr, "headRefOid")) ?? "", text(field(pr, "baseRefName")) ?? "main");
+
+	const rowsOf = (repo: Repository, prs: readonly unknown[]): Promise<FindRow[]> =>
+		atMostAtOnce(prs, HEAD_READS_AT_ONCE, async (pr) => rowOf(pr, await dispatchedOf(repo, pr)));
+
+	const checksOf = async (repo: Repository, pr: unknown, after: string | undefined) => {
 		const commit = text(field(pr, "headRefOid")) ?? "";
 		const nodes = list(field(checkNodesOf(pr), "nodes"));
-		const rows = nodes.flatMap((node) => {
+		const dispatched = await dispatchedOf(repo, pr);
+		const listed = withDispatched(nodes, after === undefined ? dispatched : NOT_ASKED);
+		const rows = listed.flatMap((node) => {
 			const check = checkOf(node, commit);
 			return check === null ? [] : [check];
 		});
-		return { summary: ciOf(knownStates(nodes)), rows: sortedBy(rows, (row) => SEVERITY[row.state]) };
+		return { summary: ciOf(nodes, dispatched), rows: sortedBy(rows, (row) => SEVERITY[row.state]) };
 	};
 
 	const findByCommit = async (repo: Repository, commit: string, state: FindState, limit: number) => {
@@ -296,7 +313,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		if (numbers.length === 0) return { repo: repo.full, items: [], shown: 0, total: 0, next: null };
 		const query = `query PrRows($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((number) => `pr${number}: pullRequest(number: ${number}) { ...Row }`).join(" ")} } }\n${ROW}`;
 		const read = field(await json(graphqlArgv(query, { owner: repo.owner, name: repo.name }, {}), `the pull requests holding commit ${commit}`), "data", "repository");
-		const rows = numbers.map((number) => rowOf(field(read, `pr${number}`))).filter((row) => STATE_MATCHES[state](row.state));
+		const rows = (await rowsOf(repo, numbers.map((number) => field(read, `pr${number}`)))).filter((row) => STATE_MATCHES[state](row.state));
 		const shown = rows.slice(0, limit);
 		const more = shown.length < rows.length;
 		return {
@@ -317,7 +334,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		const query = `query PrFind($q: String!, $first: Int!, $after: String) { search(query: $q, type: ISSUE, first: $first, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ...Row } } }\n${ROW}`;
 		const search = field(await json(graphqlArgv(query, { q: terms.join(" "), after: input.after }, { first: limit }), `the pull requests in ${repo.full}`), "data", "search");
 		const nodes = list(field(search, "nodes")).filter(isRecord);
-		const items = nodes.filter((node) => text(field(node, "repository", "nameWithOwner")) === repo.full).map(rowOf);
+		const items = await rowsOf(repo, nodes.filter((node) => text(field(node, "repository", "nameWithOwner")) === repo.full));
 		const total = Math.max(count(field(search, "issueCount")) - (nodes.length - items.length), items.length);
 		const cursor = text(field(search, "pageInfo", "endCursor"));
 		const more = field(search, "pageInfo", "hasNextPage") === true && cursor !== null;
@@ -353,7 +370,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 			}
 			const connection = SECTION_FIELD[section](pr);
 			if (section === "checks") {
-				const { summary, rows } = checksOf(pr);
+				const { summary, rows } = await checksOf(repo, pr, input.after);
 				answer.checks = { summary, ...listedOf(connection, rows.map(({ jobId: _jobId, ...row }) => row), "checks", input.pr, repo.full) };
 				continue;
 			}
@@ -414,7 +431,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		let after: string | undefined;
 		for (;;) {
 			const read = await readPr(repo, pr, ["checks"], after);
-			const { rows } = checksOf(read);
+			const { rows } = await checksOf(repo, read, after);
 			seen.push(...rows.map((row) => row.name));
 			found.push(...rows.filter((row) => row.name === name));
 			const connection = checkNodesOf(read);

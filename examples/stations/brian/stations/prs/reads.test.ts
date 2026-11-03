@@ -26,7 +26,7 @@ const world = (answer: (argv: readonly string[]) => Answer, sized: (argv: readon
 		},
 	};
 	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
-	return { calls, reads: prReads({ runner, repository: "acme/widgets", managed: ["acme/widgets", "acme/gears"] }) };
+	return { calls, reads: prReads({ runner, repository: "acme/widgets", managed: ["acme/widgets", "acme/gears"], headChecks: async () => ({ kind: "not-asked" }) }) };
 };
 
 const HEAD = "a".repeat(40);

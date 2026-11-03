@@ -493,6 +493,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-338 — A station's page on a lead creates its board when missing, and a failure logs once instead of on every pass](upkeep/issues/338-a-stations-page-on-a-lead-creates-its-board-and-a-failure-logs-once.md) | bug | done |
 | [UPK-339 — Answering a question whose Worker is gone keeps the answer for the next Worker instead of failing](upkeep/issues/339-answering-a-question-whose-worker-is-gone-keeps-the-answer.md) | bug | done |
 | [UPK-340 — Merge rules stay inside Tend: no status or banner on GitHub, and a PR with an unmet rule stays a draft until every rule holds](upkeep/issues/340-merge-rules-stay-inside-tend.md) | bug | done |
+| [UPK-341 — Hand-dispatched CI counts on stacked PRs: a failed required-ci no longer reads as green in the view or on the board](upkeep/issues/341-a-failed-required-ci-no-longer-reads-green-on-stacked-prs.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

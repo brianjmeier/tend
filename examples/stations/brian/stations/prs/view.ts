@@ -1,3 +1,4 @@
+import { CI_GAP_WORDS, type CiGap } from "./head-checks"
 import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
@@ -135,6 +136,8 @@ const rereviewWaitReason = (gh: GitHubFacts) => {
 }
 const CI: readonly GateRule[] = [
   gate("bad", (gh) => gh.isCiFailing, () => "✕ failing"),
+  gate("warn", (gh) => gh.ciGap === "unknown", () => CI_GAP_WORDS.unknown),
+  gate("warn", (gh) => gh.ciGap === "not-run", () => CI_GAP_WORDS["not-run"]),
   gate("ok", (gh) => gh.isCiGreen, () => "✓ green"),
   gate("warn", always, () => "running"),
 ]
@@ -571,7 +574,7 @@ export const decisionOf = (row: Undecided): Decision | null => {
   return row.held === null ? null : heldDecision(row, row.held)
 }
 
-export type Checks = { head: string; passed: number; failing: string[]; pending: number; skipped: number }
+export type Checks = { head: string; passed: number; failing: string[]; pending: number; skipped: number; gap: CiGap }
 export type ChecksReading =
   | { kind: "live"; checks: Checks; at: number }
   | { kind: "unavailable"; why: string; at: number; lastGoodAt: number | null }

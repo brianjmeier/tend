@@ -30,6 +30,7 @@ import { memoryBoard } from "./memory-board"
 import type { TicketRequestOutcome } from "../filings"
 import type { RevisionRequest } from "../lib/revise-requests"
 import { prMonitor, tickStation } from "../checks"
+import { NOT_ASKED } from "../head-checks"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { Ref } from "../lib/lanes/memory"
@@ -663,6 +664,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           throw new Error(reason)
         }
       },
+      headChecks: async (head) => world.prs.find((candidate) => (candidate.head ?? headOf(candidate.number)) === head)?.dispatched ?? NOT_ASKED,
       compare: async (_base, head) => {
         if (compareRefusal !== null) throw new Error(compareRefusal)
         return head === REBASED_HEAD ? "diverged" : "ahead"
@@ -941,7 +943,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const monitor = prMonitor(boards.board, async (number) => {
     checksReads += 1
     return checksAnswerOf(pull(number))
-  })
+  }, async (head) => world.prs.find((candidate) => (candidate.head ?? headOf(candidate.number)) === head)?.dispatched ?? NOT_ASKED)
   const stationTick = async () => {
     const reading = await tickStation(store, monitor, nowMs)
     monitorFailures.push(...await reading.monitor)

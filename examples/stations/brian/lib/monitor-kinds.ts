@@ -1,7 +1,8 @@
+import type { CiGap } from "./github";
 import type { MonitorPrs, MonitorRecord, PrMonitor, PrRequirement, TimerMonitor } from "./worker-monitors";
 
 /** A pull request as the PRs station last read it: its head and what holds there. */
-export type PrHead = { number: number; head: string; isCiGreen: boolean; reviewBotVerdictAtHead: string | null };
+export type PrHead = { number: number; head: string; isCiGreen: boolean; ciGap: CiGap; reviewBotVerdictAtHead: string | null };
 
 export type FiredTimer = { record: TimerMonitor; body: string; next: TimerMonitor | null };
 
@@ -34,7 +35,7 @@ export const dueTimers = (records: readonly MonitorRecord[], now: number): Fired
 
 const HOLDS: Readonly<Record<PrRequirement, (pr: PrHead, watched: MonitorPrs) => boolean>> = {
 	"new-head": (pr, watched) => watched.armedHeads[String(pr.number)] !== pr.head,
-	"ci-green-at-head": (pr) => pr.isCiGreen,
+	"ci-green-at-head": (pr) => pr.isCiGreen && pr.ciGap === "none",
 	"bot-approved-at-head": (pr) => pr.reviewBotVerdictAtHead === "APPROVED",
 };
 

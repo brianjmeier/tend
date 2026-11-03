@@ -40,7 +40,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   rate limited, or told to resolve), whether every check but CodeRabbit's own
   is done and green, whether CodeRabbit's check is running, and any agent's
   standing review claim
-  (below). A point read confirms a watched stack parent merged before its
+  (below). CI on a commit's rollup leaves out `workflow_dispatch` runs, which is
+  how CI runs on a non-main base, so `head-checks.ts` adds the head's REST check
+  runs for a stacked PR and every reader (facts, the monitor's reading, `view`,
+  `find`) folds the same list, latest per name. `required-ci` failed or pending
+  means CI is failing or pending; absent reads "required-ci: not run at this
+  head" to people and agents, and as today to the lanes, so a stack still waiting
+  for its hand dispatch does not stall self-review; a failed REST read says
+  "checks unknown" and is not green. A head is read again while a run is
+  unfinished or `required-ci` is absent or failed, and never once it passed. A point read confirms a watched stack parent merged before its
   child is promoted. If the label page is incomplete, ADR approval rules apply
   conservatively so an unseen `adr` label cannot permit an ordinary push.
   GitHub's filtered reviews query takes a bot account's `login[bot]`, while

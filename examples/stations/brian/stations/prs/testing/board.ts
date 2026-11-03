@@ -114,6 +114,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
     reviewBotNudge: NO_REVIEW_BOT_NUDGE,
     isReviewBotRunning: pull.reviewBotCheck === "pending",
+    ciGap: "none",
     isCiDoneAndGreen: pull.ci === undefined || pull.ci === "green" || pull.ci === "unknown",
     passedChecks: { green: ["build", "test"], failing: ["build"], running: ["build"], unknown: [] }[pull.ci ?? "green"],
     reviewClaim: claimOf(pull, dev, now),
@@ -216,9 +217,9 @@ const checksReadingOf = (pull: WorldPull, at: number): ChecksReading => {
   const ci = pull.ci ?? "green"
   const head = pull.head ?? headOf(pull.number)
   if (ci === "unknown") return { kind: "unread" }
-  if (ci === "failing") return { kind: "live", at, checks: { head, passed: 1, failing: pull.failingChecks ?? ["test"], pending: 0, skipped: 0 } }
-  if (ci === "running") return { kind: "live", at, checks: { head, passed: 1, failing: [], pending: 1, skipped: 0 } }
-  return { kind: "live", at, checks: { head, passed: 2, failing: [], pending: 0, skipped: 0 } }
+  if (ci === "failing") return { kind: "live", at, checks: { head, passed: 1, failing: pull.failingChecks ?? ["test"], pending: 0, skipped: 0, gap: "none" } }
+  if (ci === "running") return { kind: "live", at, checks: { head, passed: 1, failing: [], pending: 1, skipped: 0, gap: "none" } }
+  return { kind: "live", at, checks: { head, passed: 2, failing: [], pending: 0, skipped: 0, gap: "none" } }
 }
 
 export const drawOf = (world: World) => ({

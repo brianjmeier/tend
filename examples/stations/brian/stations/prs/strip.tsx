@@ -5,6 +5,7 @@ import { short } from "./facts";
 import { HELD_FOR } from "./lib/landing-judgment";
 import { clockOf } from "./lib/text";
 import { GATE_LABEL, isOnlyWaiting } from "./view-presentation";
+import { CI_GAP_WORDS } from "./head-checks";
 import type { Checks, ChecksReading, Decision, Gate, PrReading, Row, Tone } from "./view";
 
 export const TONE_DOT: Readonly<Record<Tone, string>> = {
@@ -19,6 +20,7 @@ type Said = { word: string; tone: Tone };
 const verdictOf = (checks: Checks): Said => {
 	if (checks.failing.length > 0) return { word: "red", tone: "bad" };
 	if (checks.pending > 0) return { word: "running", tone: "warn" };
+	if (checks.gap !== "none") return { word: CI_GAP_WORDS[checks.gap], tone: "warn" };
 	if (checks.passed > 0) return { word: "green", tone: "ok" };
 	return { word: "no checks", tone: "none" };
 };

@@ -1,3 +1,4 @@
+import type { Dispatched } from "./head-checks"
 import type { CheapModel } from "./lib/cheap-model"
 import type { GitHubLine } from "./lib/github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
@@ -60,6 +61,7 @@ export type Io = LaneIo<Report> & {
   }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
+    headChecks: (head: string, base: string) => Promise<Dispatched>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
     /** How `head` relates to `base` in history, as GitHub's compare of `base...head` says. */
     compare: (base: Head, head: Head) => Promise<"ahead" | "behind" | "diverged" | "identical">

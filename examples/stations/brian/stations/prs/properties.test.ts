@@ -26,7 +26,7 @@ const NOT_FIXED_AT_HEAD_BEFORE_D52E9E09 = rule<PullRequest>("isNotFixedAtHead", 
   pr.memory.pressed || pr.gh.dequeued !== null || !isHandledAtHead(pr) || (pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")))
 const withRule = (replacement: Lane["rules"][number]): Lane[] =>
   lanes.map((lane) => lane.name === "fix" ? { ...lane, rules: [...lane.rules, replacement] } : lane)
-const factsReadingBaseRefOid = (node: PullNode, who: Who): GitHubFacts => ({ ...factsOf(node, who), baseHead: node.baseRefOid })
+const factsReadingBaseRefOid = (node: PullNode, who: Who): GitHubFacts => ({ ...factsOf(node, who, { kind: "not-asked" }), baseHead: node.baseRefOid })
 
 const FIX_FACTS_GATE_SELF_REVIEW = wait<PullRequest>("hasNoFixOwed", "fix owed", (pr, me) => pr.gh.isDraft || !doesOweFix.holds(pr, me))
 const SELF_REVIEW_GATED_ON_FIX_FACTS: Code = { ...TODAY, lanes: lanes.map((lane) => lane.name === "self-review" ? { ...lane, rules: [...lane.rules, FIX_FACTS_GATE_SELF_REVIEW] } : lane) }

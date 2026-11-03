@@ -23,6 +23,7 @@ import { messageOf } from "./lib/errors";
 import { isRecord } from "./lib/decode";
 import { causeOf } from "./lib/text";
 import { pullAlias } from "./facts";
+import type { HeadChecks } from "./head-checks";
 import { drawUnlessGone } from "./lib/session-gone";
 import type { CheapModel } from "./lib/cheap-model";
 import { pushPrepared } from "./push";
@@ -92,6 +93,7 @@ export const writePrsFile = async (path: string, text: string): Promise<void> =>
 };
 
 export type PrsWorld = {
+	readonly headChecks: HeadChecks;
 	readonly now: () => number;
 	readonly pause: (ms: number, signal: AbortSignal) => Promise<void>;
 	readonly githubLine: (since: number) => GitHubLine | null;
@@ -315,6 +317,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		github: {
 			graphql,
+			headChecks: (head, base) => world.headChecks(repository, head, base),
 			head: async (number) => {
 				const result = JSON.parse(await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
 				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);

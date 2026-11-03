@@ -25,7 +25,7 @@ describe("the monitor's reading in the draw", () => {
 		await tend.tick();
 
 		expect(tend.readings()[7]).toEqual({
-			checks: { kind: "live", at: tend.now(), checks: { head: headOf(7), passed: 2, failing: [], pending: 0, skipped: 0 } },
+			checks: { kind: "live", at: tend.now(), checks: { head: headOf(7), passed: 2, failing: [], pending: 0, skipped: 0, gap: "none" } },
 			base: "main",
 			hasConflicts: false,
 			queue: { kind: "none" },
@@ -40,7 +40,7 @@ describe("the monitor's reading in the draw", () => {
 		tend.github(7, { ci: "failing", failingChecks: ["unit"] });
 		await tend.tick();
 
-		expect(tend.readings()[7]!.checks).toEqual({ kind: "live", at: tend.now(), checks: { head: headOf(7), passed: 1, failing: ["unit"], pending: 0, skipped: 0 } });
+		expect(tend.readings()[7]!.checks).toEqual({ kind: "live", at: tend.now(), checks: { head: headOf(7), passed: 1, failing: ["unit"], pending: 0, skipped: 0, gap: "none" } });
 	});
 
 	test("settled checks are not read again on every tick", async () => {

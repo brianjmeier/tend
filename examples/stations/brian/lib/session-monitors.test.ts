@@ -53,7 +53,7 @@ const world = () => {
 };
 
 const pr = (number: number, head: string, over: Partial<PrHead> = {}): PrHead =>
-	({ number, head, isCiGreen: true, reviewBotVerdictAtHead: "APPROVED", ...over });
+	({ number, head, isCiGreen: true, ciGap: "none", reviewBotVerdictAtHead: "APPROVED", ...over });
 
 test("a timer at T sends nothing before T, one mail at T, none after, and survives the store being reopened", async () => {
 	const w = world();

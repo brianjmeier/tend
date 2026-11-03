@@ -1,3 +1,4 @@
+import { NOT_ASKED } from "../head-checks"
 import { NO_BOT_ROUNDS, NO_CLIMB } from "../memory"
 import type { factsOf as FactsOf, mergedFactsOf as MergedFactsOf, GitHubFacts, PullNode } from "../facts"
 import type { asSeenBy as AsSeenBy } from "../lib/lanes/lane"
@@ -222,7 +223,7 @@ const IO_UNUSED = {} as Parameters<typeof Settle>[3]
 
 const wordOf = async (code: Code, lane: LaneName, at: { head: string; base: string }, report: Parameters<typeof Settle>[1]): Promise<Memory> => {
   const started = code.remember(emptyOf(code), { kind: "started", session: RUNNING, stamp: at.head, relayed: null }, lane)
-  const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const })
+  const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const }, NOT_ASKED)
   const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, report, { lane, session: RUNNING, execution: { kind: "identity" } }, IO_UNUSED)
   return code.remember(started, outcome, lane)
 }
@@ -307,7 +308,7 @@ const fixLedgerOfMine = (code: Code, state: Mine): Ledger => {
     hasThreadAwaitingAuthor: state.threadsRelativeToFixWord === "before",
     isDequeued: state.dequeuedRelativeToFixWord === "before",
   }
-  const gh = code.factsOf(nodeOf(previous), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const })
+  const gh = code.factsOf(nodeOf(previous), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const }, NOT_ASKED)
   if (state.shape === "promoting") { gh.promoteFrom = 2; gh.promoteOccurrence = `2@${HEAD}` }
   const ids = obligationsOf({ gh, memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS }, "fix", ME, emptyLedger()).owed.map((obligation) => obligation.id)
   if (ids.length === 0) return emptyLedger()
@@ -330,7 +331,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   const subjectOf = subjectsOf(code)
   const ledgerOf = memo((state: Mine) => ledgers(ledgerOfMine(code, state)), (state) => [state.selfReview, state.lastFixWord, state.shape === "promoting", state.conflictRelativeToFixWord === "before", state.ciRelativeToFixWord === "red-before", state.changeRequestRelativeToFixWord === "before", state.threadsRelativeToFixWord === "before", state.dequeuedRelativeToFixWord === "before"].join())
   const ghOf = memo((state: Mine) => {
-    const read = code.factsOf(nodeOf(sideOfMine(state)), who)
+    const read = code.factsOf(nodeOf(sideOfMine(state)), who, NOT_ASKED)
     if (state.shape === "merged") return facts(code.mergedFactsOf(read, read.number))
     return facts(state.shape === "promoting" ? { ...read, promoteFrom: 2, promoteOccurrence: `2@${HEAD}` } : read)
   }, (state) => [state.shape, state.baseSinceFixWord, state.conflictRelativeToFixWord !== "none", state.ciRelativeToFixWord, state.changeRequestRelativeToFixWord !== "none", state.threadsRelativeToFixWord !== "none", state.dequeuedRelativeToFixWord !== "none"].join())
@@ -341,7 +342,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   }, (state) => [state.selfReview, state.lastFixWord, state.hold, state.press].join())
   const parentOf = memo((state: Mine): PullRequest | null => {
     if (state.parent === "none") return null
-    return { gh: code.factsOf(nodeOf({ ...QUIET, hasConflicts: state.parent === "owes-fix" }), who), memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS, readAt: READ_AT }
+    return { gh: code.factsOf(nodeOf({ ...QUIET, hasConflicts: state.parent === "owes-fix" }), who, NOT_ASKED), memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS, readAt: READ_AT }
   }, (state) => state.parent)
   return {
     space: MINE_SPACE,
@@ -377,7 +378,7 @@ export const theirsModel = async (code: Code): Promise<Model<Theirs, Seen>> => {
   const subjectOf = subjectsOf(code)
   const ledgerOf = memo((state: Theirs) => ledgers(ledgerOfTheirs(state)), (state) => state.lastReviewWord)
   const ghOf = memo((state: Theirs) => {
-    const read = code.factsOf(nodeOf(sideOfTheirs(state)), who)
+    const read = code.factsOf(nodeOf(sideOfTheirs(state)), who, NOT_ASKED)
     return facts(state.shape === "merged" ? code.mergedFactsOf(read, read.number) : read)
   }, (state) => [state.shape, state.ci, state.asked, state.lastReviewWord, state.claim, state.adr].join())
   const memoryOf = memo((state: Theirs) => {

@@ -2,30 +2,36 @@
 import type { Tend } from "tend"
 
 import { messageOf } from "./lib/errors"
-import { checksFrom } from "./lib/github"
+import { checkStateOf, checksFrom, latestByName } from "./lib/github"
 import { clip, oneLine } from "./lib/text"
 import type { GitHubFacts } from "./facts"
+import { atMostAtOnce, ciGapOf, withDispatched, WHILE_ABSENT_MS, WHILE_RUNNING_MS, type Dispatched } from "./head-checks"
 import { CHECKS_SHAPE, PR_BOARD, sessionsOf, type PullRequest } from "./memory"
 import type { Store } from "./store"
 import type { Checks, ChecksReading, PrReading } from "./view"
 
 export type { Checks } from "./view"
 
-const MINUTE_MS = 60_000
-const WHILE_RUNNING_MS = MINUTE_MS
-const WHILE_ABSENT_MS = 2 * MINUTE_MS
 const UNTIL_THE_STAMP_MOVES = Number.POSITIVE_INFINITY
 const READS_AT_ONCE = 4
 const REASON_CHARS = 160
 
 export const CHECKS_FIELDS = "headRefOid,statusCheckRollup"
 
-export const checksOf = (answer: string): Checks => {
+export const headOfAnswer = (answer: string): string => {
+	const parsed = JSON.parse(answer) as { headRefOid?: unknown }
+	if (typeof parsed.headRefOid !== "string" || parsed.headRefOid === "") throw new Error("GitHub answered no head for the pull request.")
+	return parsed.headRefOid
+}
+
+export const checksOf = (answer: string, dispatched: Dispatched): Checks => {
 	const parsed = JSON.parse(answer) as { headRefOid?: unknown; statusCheckRollup?: unknown }
 	if (typeof parsed.headRefOid !== "string" || parsed.headRefOid === "") throw new Error("GitHub answered no head for the pull request.")
-	const summary = checksFrom(parsed.statusCheckRollup ?? [])
-	if (summary === undefined) throw new Error("GitHub answered checks this station cannot read.")
-	return { head: parsed.headRefOid, passed: summary.passed, failing: summary.failing, pending: summary.pending, skipped: summary.skipped }
+	const rollup = Array.isArray(parsed.statusCheckRollup) ? withDispatched(parsed.statusCheckRollup, dispatched) : parsed.statusCheckRollup ?? []
+	const summary = checksFrom(rollup)
+	if (summary === undefined || !Array.isArray(rollup)) throw new Error("GitHub answered checks this station cannot read.")
+	const latest = latestByName(rollup.flatMap((node) => checkStateOf(node) ?? []))
+	return { head: parsed.headRefOid, passed: summary.passed, failing: summary.failing, pending: summary.pending, skipped: summary.skipped, gap: ciGapOf(dispatched, latest) }
 }
 
 const UNREAD: ChecksReading = { kind: "unread" }
@@ -34,6 +40,7 @@ export const prReadingOf = (gh: GitHubFacts, checks: ChecksReading): PrReading =
 
 const everyMs = (reading: ChecksReading): number => {
 	if (reading.kind !== "live" || reading.checks.pending > 0) return WHILE_RUNNING_MS
+	if (reading.checks.gap !== "none") return WHILE_ABSENT_MS
 	if (reading.checks.passed + reading.checks.failing.length + reading.checks.skipped === 0) return WHILE_ABSENT_MS
 	return UNTIL_THE_STAMP_MOVES
 }
@@ -46,25 +53,12 @@ const stampOf = (gh: GitHubFacts): string => {
 const conversationsOf = (pr: PullRequest): string[] =>
 	[...new Set(sessionsOf(pr.memory).filter(([, session]) => session.offBoard !== true).map(([, session]) => session.id))]
 
-const atMostAtOnce = async <T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> => {
-	const results: R[] = []
-	const queue = items.map((item, index) => ({ item, index }))
-	const lane = async (): Promise<void> => {
-		const next = queue.shift()
-		if (next === undefined) return
-		results[next.index] = await work(next.item)
-		await lane()
-	}
-	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
-	return results
-}
-
 export type MonitorBoard = Pick<Tend["board"], "patch" | "read">
 export type MonitorFailure = { session: string; why: string }
 
 type Held = { stamp: string; dueAt: number; reading: ChecksReading; lastGoodAt: number | null }
 
-export const prMonitor = (board: MonitorBoard, readChecks: (pr: number) => Promise<string>) => {
+export const prMonitor = (board: MonitorBoard, readChecks: (pr: number) => Promise<string>, dispatchedOf: (head: string, base: string) => Promise<Dispatched>) => {
 	const held = new Map<number, Held>()
 	const swept = new Set<string>()
 	let running: Promise<MonitorFailure[]> | null = null
@@ -76,7 +70,8 @@ export const prMonitor = (board: MonitorBoard, readChecks: (pr: number) => Promi
 		if (standing !== undefined && standing.stamp === stamp && now < standing.dueAt) return
 		const lastGoodAt = standing === undefined ? null : standing.lastGoodAt
 		try {
-			const checks = checksOf(await readChecks(number))
+			const answer = await readChecks(number)
+			const checks = checksOf(answer, await dispatchedOf(headOfAnswer(answer), pr.gh.baseRef))
 			const reading: ChecksReading = { kind: "live", checks, at: now }
 			held.set(number, { stamp, dueAt: now + everyMs(reading), reading, lastGoodAt: now })
 		} catch (error) {

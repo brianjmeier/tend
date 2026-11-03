@@ -40,6 +40,8 @@ const STATUS_CONTEXT_STATE_OF: Readonly<Record<string, CheckState>> = {
 	SUCCESS: "passing",
 };
 
+export type CiGap = "none" | "not-run" | "unknown";
+
 export type CheckRead = { name: string; state: CheckState; at: number };
 
 const STILL_RUNNING_AT = Number.MAX_SAFE_INTEGER;

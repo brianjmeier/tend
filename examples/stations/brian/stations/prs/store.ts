@@ -1,3 +1,4 @@
+import { atMostAtOnce, NOT_ASKED } from "./head-checks"
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
@@ -71,6 +72,7 @@ type Detail = { key: string; at: number; node: PullNode }
 type DetailRead = { kind: "read"; node: PullNode } | { kind: "closed" } | { kind: "unread" }
 const CLOSED: DetailRead = { kind: "closed" }
 const UNREAD: DetailRead = { kind: "unread" }
+const HEAD_CHECKS_AT_ONCE = 4
 const changeKeyOf = (pull: ListedPull): string => JSON.stringify([pull.updatedAt, pull.headRefOid, pull.baseRefOid, pull.mergeable, pull.mergeQueueEntry?.position ?? null, pull.autoMergeRequest?.enabledAt ?? null, pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null])
 const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof|invalid character .* (looking for|after|in string)|something went wrong while executing your query|timed out after \d+ms|timed out \d+ times/i
 const GITHUB_SILENT = /\btimed out \d+ times\b/
@@ -247,7 +249,7 @@ const readLastRead = (text: string | null, warn: (line: string) => void): GitHub
     if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
     if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
-    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false, offHoursDismissals: fact.offHoursDismissals ?? [] }, (comment) => comment.triage))
+    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false, ciGap: fact.ciGap ?? "none", offHoursDismissals: fact.offHoursDismissals ?? [] }, (comment) => comment.triage))
   } catch (error) {
     warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
     return []
@@ -947,9 +949,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     for (const number of details.keys()) if (!open.has(number)) details.delete(number)
     const complete = [...read.values()]
     const triageOf = await watch.step("the comment triage", () => triaged(complete, who))
+    const dispatchedOf = new Map(await watch.step("the GitHub check runs of stacked heads (rest check-runs)", () => atMostAtOnce(complete, HEAD_CHECKS_AT_ONCE, async (node) => [node.number, await io.github.headChecks(node.headRefOid, node.baseRefName)] as const)))
     const facts = listed.flatMap((pull) => {
       const node = read.get(pull.number)
-      if (node !== undefined) return [withTriage(factsOf(node, who), (comment) => triageOf(comment.id))]
+      if (node !== undefined) return [withTriage(factsOf(node, who, dispatchedOf.get(node.number) ?? NOT_ASKED), (comment) => triageOf(comment.id))]
       const before = kept.get(pull.number)
       return before === undefined ? [] : [before]
     })

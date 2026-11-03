@@ -12,7 +12,7 @@ export const ONLY_THE_LEAD = "Only this station's lead holds monitors here; a Wo
 export const watchPrsInput = {
 	name: wakeAtInput.name,
 	prs: { type: "array", items: { type: "string" }, description: 'The pull requests to watch by number ("3958"), or ["open"] for every open pull request, including ones opened later.' },
-	require: { type: "array", items: { type: "string", enum: [...PR_REQUIREMENTS] }, description: "What must hold at a PR's current head: new-head (a head other than the one GitHub shows as the watch is armed, so it fires on the next push and on every push after), ci-green-at-head (CI is green on it), bot-approved-at-head (the review bot's latest review approves it). Listed together, all must hold. A watch never fires for a head GitHub had already replaced when it was armed." },
+	require: { type: "array", items: { type: "string", enum: [...PR_REQUIREMENTS] }, description: "What must hold at a PR's current head: new-head (a head other than the one GitHub shows as the watch is armed, so it fires on the next push and on every push after), ci-green-at-head (CI is green on it; a stacked PR whose required check has not run is not green), bot-approved-at-head (the review bot's latest review approves it). Listed together, all must hold. A watch never fires for a head GitHub had already replaced when it was armed." },
 	description: { type: "string", optional: true, description: "What to do when it fires; the mail repeats it." },
 	then: {
 		type: "object",

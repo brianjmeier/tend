@@ -1,3 +1,4 @@
+import { CI_GAP_WORDS, REQUIRED_CHECK } from "./head-checks";
 import { LEAD_DECISIONS_LINE, PROPOSE_DECISION_ACTION, READ_DECISIONS_ACTION } from "./lib/decisions-guidance";
 import type { Skills } from "tend";
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
@@ -47,6 +48,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 	monitors: [
 		`To wait until pull requests are ready at their current head — a new push, CI green there, the review bot approved that head — arm \`actions.${station}.watchPrs\` with \`{name, prs, require, then?}\`: \`prs\` is PR numbers ("3958") or \`["open"]\` for every open PR, including ones opened later, which fires only for heads pushed or opened after you arm it; \`require\` lists \`new-head\`, \`ci-green-at-head\` and/or \`bot-approved-at-head\`, all of which must hold. \`new-head\` holds for any head other than the one GitHub shows as you arm it, so it fires on the next push and on each push after. Arming reads each named PR's head from GitHub, so a watch armed right after a push never fires for the head before it; when that read fails, the answer's \`warning\` says so and the watch waits for the next push. It mails you once per head, one mail a pass naming every PR newly met, and keeps watching new pushes until you remove it; \`then: {kind: "act", action, input}\` instead runs that action as you for each PR met, with \`pr\` added to its input; such a watch names its PRs (never \`["open"]\`) and is refused when armed if the action would be refused on any of them. It runs one action per watch: arm a second watch for a second action. "On every push, ask CodeRabbit to resolve its threads" is \`{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.${station}.resolveCodeRabbit", input: {}}}\`: you hold \`actions.${station}.resolveCodeRabbit\` for exactly this. It posts only "@coderabbitai resolve", once per head. \`actions.${station}.requestReview\` is a watch's act only when Brian chose those reviewers; it refuses any other. Use it, not \`watch\`, for CI and review-bot conditions.`,
+		`A stacked PR's CI runs only when dispatched by hand, so \`view\`, \`find\` and \`overview\` say "${CI_GAP_WORDS["not-run"]}" or "${CI_GAP_WORDS.unknown}" when they cannot call it passing. Neither is green: say so in your reports, and dispatch CI before a preview round. \`ci-green-at-head\` waits for ${REQUIRED_CHECK} to pass on such a PR.`,
 	],
 	rules: [
 		STATION_LEAD_ON_PROJECTS,
@@ -93,7 +95,7 @@ export const overviewOf = (rows: readonly Row[], memoryOf: (pr: number) => Memor
 	rows.map((row) => ({
 		number: row.number, title: row.title, author: row.author, url: row.url, ticket: row.ticket, project: row.project,
 		isMine: row.isMine, isDraft: row.isDraft, isMuted: row.isMuted, isLanding: row.isLanding, waitingHours: row.waitingHours, stackedOn: row.stackedOn,
-		attention: attentionOf(row), plate: row.plate, headline: row.headline, press: row.press, next: row.next, waits: row.waits,
+		attention: attentionOf(row), plate: row.plate, headline: row.headline, ci: row.gates.find((gate) => gate.id === "ci")?.facts.join(" · ") ?? "", press: row.press, next: row.next, waits: row.waits,
 		landing: row.landing, held: row.held, question: row.question, reviewOnDesk: row.reviewOnDesk, actionError: row.actionError,
 		workers: sessionsOf(memoryOf(row.number) ?? { sessions: {} } as Memory).map(([lane, session]) => ({ lane, sessionId: session.id, running: session.running })),
 	}));

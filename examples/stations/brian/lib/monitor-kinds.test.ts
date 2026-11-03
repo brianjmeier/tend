@@ -7,7 +7,7 @@ const A = "a".repeat(40);
 const B = "b".repeat(40);
 const C = "c".repeat(40);
 
-const green = (number: number, head: string): PrHead => ({ number, head, isCiGreen: true, reviewBotVerdictAtHead: "APPROVED" });
+const green = (number: number, head: string): PrHead => ({ number, head, isCiGreen: true, ciGap: "none", reviewBotVerdictAtHead: "APPROVED" });
 
 const watch = (prs: number[] | "open", require: PrRequirement[], arming: ReturnType<typeof headsAtArming>): PrMonitor => ({
 	id: "monitor-1",
