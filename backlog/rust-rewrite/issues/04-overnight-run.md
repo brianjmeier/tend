@@ -30,7 +30,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - [x] 1. Durable state (`03` Foundation): landed c17943d29.
 - [x] 2. Sprites land: Brian approved column 4 of the playback.
       Slot 6 indigo, Home blue with its own tokens, indigo scarf lifted to `#655bda`, dark mark `#907ffb`.
-- [ ] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
+- [x] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
       Home Tendy starts (`03` Foundation). A wedged link must not stall the other code Tendies.
 - [x] 4. Phone flake fixed: `tend-phone` `answers_the_phone_dropped_free_their_flights_for_the_next_requests`.
 - [x] 5. Per-garden picks really narrow. Brian: "A Reviewers garden cannot have all the same tools as
