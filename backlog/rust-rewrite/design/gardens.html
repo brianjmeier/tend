@@ -326,6 +326,10 @@ a.askmini{color:inherit;text-decoration:none}
 .phone .opt{padding:10px 12px;min-height:44px}
 .phone .opt .t{font-size:14px}
 .phone .press{min-height:36px;font-size:14px;border-radius:8px;padding:6px 14px}
+.phone .home-rows{gap:0}
+.phone .home-rows>.between{min-height:44px}
+.gname{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.gt{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--gc);flex:none}
 @media (prefers-reduced-motion:reduce){.tendy{transition:none}.st.work::before{animation:none}}
 </style>
 
@@ -547,19 +551,19 @@ a.askmini{color:inherit;text-decoration:none}
           </div>
           <div class="reg">
             <header><h3>Gardens</h3><span class="n">5</span></header>
-            <div class="rb">
-              <div class="between"><b>Phone pairing</b><span class="st you">2 asks</span></div>
-              <div class="between"><b>Billing rewrite</b><span class="st ok work">on track</span></div>
-              <div class="between"><b>Upkeep</b><span class="st stall">1 stalled</span></div>
-              <div class="between"><b>Reviews</b><span class="st ok work">2 in review</span></div>
-              <div class="between"><b>Docs site</b><span class="st done">end met</span></div>
+            <div class="rb home-rows">
+              <div class="between"><span class="gname"><i class="gt" style="--gc:var(--st6)"></i><b>Phone pairing</b></span><span class="st you">2 asks</span></div>
+              <div class="between"><span class="gname"><i class="gt" style="--gc:var(--st5)"></i><b>Billing rewrite</b></span><span class="st ok work">on track</span></div>
+              <div class="between"><span class="gname"><i class="gt" style="--gc:var(--st1)"></i><b>Upkeep</b></span><span class="st stall">1 stalled</span></div>
+              <div class="between"><span class="gname"><i class="gt" style="--gc:var(--st2)"></i><b>Reviews</b></span><span class="st ok work">2 in review</span></div>
+              <div class="between"><span class="gname"><i class="gt" style="--gc:var(--st4)"></i><b>Docs site</b></span><span class="st done">end met</span></div>
               <div class="row" style="flex-wrap:wrap"><span class="press sm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Confirm and close</span><span class="press sm ghost"><svg class="i" aria-hidden="true"><use href="#i-restart"/></svg>Keep it open</span></div>
               <span class="press sm quiet" style="justify-self:start"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New garden</span>
             </div>
           </div>
           <div class="reg">
             <header><h3>Code Tendies</h3></header>
-            <div class="rb"><div class="between"><b>Pantry</b><span class="st you">disk 94%</span></div><div class="between"><b>Tunnels</b><span class="st ok">2 open</span></div><div class="between"><b>GitHub</b><span class="st ok">in sync</span></div><div class="between"><b>Safety gate</b><span class="st ok">on</span></div></div>
+            <div class="rb home-rows"><div class="between"><b>Pantry</b><span class="st you">disk 94%</span></div><div class="between"><b>Tunnels</b><span class="st ok">2 open</span></div><div class="between"><b>GitHub</b><span class="st ok">in sync</span></div><div class="between"><b>Safety gate</b><span class="st ok">on</span></div></div>
           </div>
           <button type="button" class="foot-band" data-tip="Open Settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span><b>Main</b> 71% · <b>Devbox</b> connected</span></button>
         </div>

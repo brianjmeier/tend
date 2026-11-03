@@ -192,6 +192,17 @@ fn a_phones_rules_name_the_pane_they_answer() {
     }
 }
 
+/// Contract pin: Home's rows are 44 tall under a touch and keep the board's 29 under a pointer.
+#[test]
+fn homes_rows_stand_44_under_a_touch_and_29_under_a_pointer() {
+    let sheet = include_str!("../src/board/phone.css");
+    let (narrow, touch) = sheet.split_once("@media (pointer: coarse)").unwrap();
+    for (rules, height) in [(narrow, "min-height: 29px"), (touch, "min-height: 44px")] {
+        let rows = rules.split("[data-tendy-row] > button {").nth(1).unwrap();
+        assert!(rows.split('}').next().unwrap().contains(height), "{rows}");
+    }
+}
+
 fn path(subjects: &[Subject]) -> BoardPath {
     let mut path = BoardPath::home();
     subjects.iter().cloned().for_each(|subject| path.open(subject));

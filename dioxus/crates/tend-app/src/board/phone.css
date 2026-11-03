@@ -531,7 +531,7 @@
   }
 }
 
-/* A touch: a press is 36 in a 44 target, an option and a menu's row 44, a name in a line 44 tall. */
+/* A touch: a press is 36 in a 44 target; an option, a menu's row and Home's rows 44; a name in a line 44 tall. */
 @media (pointer: coarse) {
   [data-btn] {
     min-height: 36px;
@@ -543,6 +543,11 @@
   }
 
   [data-menu-row] {
+    min-height: 44px;
+  }
+
+  [data-garden-card] > header,
+  [data-tendy-row] > button {
     min-height: 44px;
   }
 
