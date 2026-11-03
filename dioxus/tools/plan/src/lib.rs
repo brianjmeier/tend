@@ -201,11 +201,14 @@ pub fn forget(cx: &Cx) -> Result<(), Refusal> {
 pub fn view(cx: &Cx) -> Result<GardenPlan, Refusal> {
     let route: String = cx.setting(&route_id())?;
     let steps: Vec<String> = cx.setting(&steps_id())?;
-    Ok(drawn(&ledger::read(cx, &route), &route, &steps, &cx.setting(&columns_id())?))
+    Ok(drawn(cx, &ledger::read(cx, &route), &route, &steps, &cx.setting(&columns_id())?))
 }
 
 /// `board` as a garden shows it.
-pub fn drawn(board: &Board, route: &str, steps: &[String], columns: &BTreeMap<String, Column>) -> GardenPlan {
+///
+/// A step whose scarf only code wears, as Land's Lander, is one its code Tendy claims, so it draws no
+/// Start to press.
+pub fn drawn(cx: &Cx, board: &Board, route: &str, steps: &[String], columns: &BTreeMap<String, Column>) -> GardenPlan {
     let rows = board.every_row();
     let corner = "Ticket".to_owned();
     if rows.is_empty() {
@@ -235,7 +238,7 @@ pub fn drawn(board: &Board, route: &str, steps: &[String], columns: &BTreeMap<St
         row.menu = kept.pr.iter().flat_map(auto_merge).collect();
         if let Some(at) = next_free(&row.cells)
             && let Some(step) = steps.get(at)
-            && let Some(column) = columns.get(step).filter(|column| !column.auto)
+            && let Some(column) = columns.get(step).filter(|column| !column.auto && !cx.is_code_only(&column.scarf))
             && ledger::is_ticket(&kept.ticket)
         {
             row.cells[at] = start_press(route, &kept.ticket, step, &column.scarf);

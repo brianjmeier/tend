@@ -7,7 +7,7 @@ use plan::{CellRef, Row, Settle, board, claim, drawn, settle, told};
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::{ActionId, Chip, Grid, NoteKind, Press};
-use tend_sdk::{Cx, GardensCall, Hand, ScarfId, View, WorkState};
+use tend_sdk::{Cx, GardensCall, Hand, Scarf, ScarfId, View, WorkState};
 
 const PICKS: [&str; 6] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows"];
 const ROUTE: &str = "plan";
@@ -38,7 +38,7 @@ fn row(ticket: &str, title: &str) -> Row {
 
 fn view(cx: &Cx) -> View {
     let steps: Vec<String> = cx.setting(&plan::steps_id()).unwrap();
-    drawn(&block_on(board(cx, ROUTE)).unwrap(), ROUTE, &steps, &cx.setting(&plan::columns_id()).unwrap()).view
+    drawn(cx, &block_on(board(cx, ROUTE)).unwrap(), ROUTE, &steps, &cx.setting(&plan::columns_id()).unwrap()).view
 }
 
 fn grid(cx: &Cx) -> Grid {
@@ -175,4 +175,15 @@ fn a_cell_refused_to_someone_goes_on_the_gardens_notes_and_the_persons_draft_onl
 
     let draft = plan::toolset().tools.into_iter().find(|tool| tool.id().as_str() == "plan.draft").unwrap();
     assert!(matches!(block_on(draft.call(&other, json!({}))), tend_sdk::Answer::Refused(_)));
+}
+
+#[test]
+fn a_step_whose_scarf_only_code_wears_draws_no_start_since_no_agent_could_take_it() {
+    let lander = Scarf { code_only: true, ..fixture::scarf("lander", &PICKS, Vec::new()) };
+    let garden = Garden::new(vec![plan::toolset()], vec![fixture::scarf("plan", &PICKS, Vec::new()), lander]);
+    garden.choose(plan::steps_id(), json!(["land"]));
+    garden.choose(plan::columns_id(), json!({ "land": { "auto": false, "scarf": "lander" } }));
+    let cx = wearing(&garden);
+    block_on(told(&cx, ROUTE, vec![row("BIL-1", "One")])).unwrap();
+    assert!(matches!(grid(&cx).rows[0].cells[0], View::Chip(Chip { state: WorkState::Idle })), "{:?}", grid(&cx).rows[0].cells[0]);
 }
