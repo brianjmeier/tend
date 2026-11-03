@@ -60,7 +60,7 @@ Tick each off here with its commit.
 ### 3. Screens, smallest first, a real-window screenshot for each
 - [x] Top bar: ⌘K box, dotted counts, clock; quiet tabs; New agent out. One bar; a pane's head keeps only the path; New agent on Errands' Goal; tab marks and "A + B". Left: the tilted drag ghost, a garden's tile on a tab (no colour on the wire).
 - [x] Faces and colours: D2 slots, real scarf per session. Agent scarves cycle slots 1-6 in catalogue order, code-only grey, Home blue; an agent wears what `sessions.hosting` names.
-- [ ] Code Tendies region: faces, one line each.
+- [x] Code Tendies region: one line each. The board (`14-code-tendy.html`) says "no face" and wins over this line's old "faces". Regions now wear the board's titled head. Left: Pantry's amber with no ask needs a state the wire doesn't have (`TendyState` has amber only for `WaitingOnYou`).
 - [ ] Code Tendy board: state, facts, Buttons, Log, Scarf.
 - [ ] Home foot: health line, replacing the Home health region.
 - [ ] Stand-up.

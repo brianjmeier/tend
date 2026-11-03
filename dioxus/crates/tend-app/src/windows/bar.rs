@@ -13,7 +13,7 @@ use tend_world::{Clock, Timers};
 use super::{Layout, Opening, WindowId};
 
 /// The Safety gate's scarf: while the Tendy wearing it is stopped, every tool is refused.
-const GATE: &str = "safety-gate";
+pub const GATE: &str = "safety-gate";
 
 /// What the bar says of the whole of Tend.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -15,7 +15,6 @@ use tend_wire::r#gen::types::{FloorSource, MemoryFacts};
 use tend_wire::next::{At, LinkState, MemoryFloor};
 use tend_world::Clock;
 
-use crate::catalog::code_tendies::span;
 use crate::catalog::conversation::composer::Call;
 use crate::catalog::press::{Pressing, run};
 use crate::catalog::setting::SettingWrites;
@@ -200,4 +199,9 @@ fn Machine(machine: MachineView, line: String) -> Element {
             }
         }
     }
+}
+
+fn span(time: Duration) -> String {
+    let minutes = time.as_secs() / 60;
+    if minutes < 60 { format!("{minutes} min") } else { format!("{} h", minutes / 60) }
 }

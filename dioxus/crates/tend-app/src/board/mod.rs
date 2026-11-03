@@ -6,6 +6,7 @@
 use dioxus::prelude::*;
 use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, RegionId, Shown, Subject};
+use tend_wire::next::{AskScope, Source, TemplateId};
 
 use crate::catalog::comments::Commenting;
 use crate::catalog::{Show, ShowOwn};
@@ -37,11 +38,39 @@ pub fn Board(board: Filled) -> Element {
                         key: "{region.id}",
                         "data-region": "{region.id}",
                         style: "--columns: {region.area.columns.0} / {region.area.columns.1}; --rows: {region.area.rows.0} / {region.area.rows.1}",
+                        if let Some(title) = title(&region.source, &board.template.id) {
+                            header { "data-region-head": "",
+                                h3 { "{title}" }
+                            }
+                        }
                         Region { id: region.id.clone(), shown }
                     }
                 }
             }
         }
+    }
+}
+
+/// What a region's head calls it; a drawn region, a desk or a Settings section heads itself.
+fn title(source: &Source, template: &TemplateId) -> Option<&'static str> {
+    match source {
+        Source::Goal => Some("Goal"),
+        Source::Standup => Some("Stand-up"),
+        Source::Gardens => Some("Gardens"),
+        Source::CodeTendies => Some("Code Tendies"),
+        Source::Asks(AskScope::Everyone) => Some("Asks"),
+        Source::Asks(AskScope::ThisAgent) => Some("Asks you"),
+        Source::Chat if template.as_str() == "home" => Some("Tendy"),
+        Source::Chat => Some("Chat"),
+        Source::SettingsBand => Some("Settings"),
+        Source::PlanGrid => Some("Plan"),
+        Source::Roster => Some("Scarves"),
+        Source::Notes => Some("Notes"),
+        Source::Header | Source::State => Some("State"),
+        Source::Log => Some("Log"),
+        Source::Buttons => Some("Buttons"),
+        Source::Health => Some("Health"),
+        Source::Drawn | Source::Desk | Source::Section(_) | Source::Refusals | Source::Logs => None,
     }
 }
 

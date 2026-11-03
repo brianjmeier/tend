@@ -97,13 +97,10 @@ fn home_gardens_region_opens_every_garden() {
 }
 
 #[test]
-fn home_code_tendies_region_opens_every_code_tendy() {
+fn home_code_tendies_region_is_the_apps_own_row_per_code_tendy() {
     let filled = board(Subject::Home);
-    let tendies = region(&filled, "code-tendies").expect("Home's code Tendies region is filled");
-    let opened = opened(tendies);
-    for tendy in Data::fixture().code_tendies {
-        assert!(opened.contains(&Subject::CodeTendy(tendy.id.clone())), "no press opens {:?}", tendy.id);
-    }
+    let shown = filled.views.iter().find(|(id, _)| id.as_str() == "code-tendies").map(|(_, shown)| shown);
+    assert_eq!(shown, Some(&Shown::Own(Own::CodeTendies)));
 }
 
 #[test]

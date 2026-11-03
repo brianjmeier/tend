@@ -97,24 +97,26 @@ fn code_tendies(_: ()) -> Element {
 }
 
 #[test]
-fn code_tendies_each_name_their_state_in_one_line_read_against_now_with_a_dot_when_needed() {
+fn code_tendies_each_name_their_state_in_one_line_with_no_face_and_a_tone_when_needed() {
     let page = render(code_tendies, (), BoardPath::home());
 
     let lines: Vec<_> = page.with("data-state-line").iter().map(|el| el.words()).collect();
-    assert_eq!(lines, ["3 databases", "devbox unreachable for 20 min", "restarting for 2 min", "stopped for 1 h", "waiting on you"]);
-    let dots: Vec<_> =
-        page.with("data-tendy-row").iter().map(|row| row.with("data-state-dot").first().and_then(|dot| dot.attr("data-state-dot")).unwrap_or("none")).collect();
-    assert_eq!(dots, ["none", "stall", "none", "stall", "you"]);
+    assert_eq!(lines, ["· 3 databases", "· devbox unreachable", "· restarting", "· stopped, all tools refused", "· waiting on you"]);
+    let tones: Vec<_> = page.with("data-state-line").iter().map(|el| el.attr("data-tone").unwrap()).collect();
+    assert_eq!(tones, ["none", "stall", "none", "stall", "you"]);
+    assert!(page.with("data-face").is_empty(), "a code row wears no face");
+    let presses = page.with("data-tendy-row").iter().filter(|row| row.tagged("button")[0].attr("onclick").is_some()).count();
+    assert_eq!(presses, Data::fixture().code_tendies.len(), "every row opens its Tendy's board");
 }
 
 #[test]
 fn a_code_tendy_row_opens_its_board_by_its_name() {
     let data = Data::fixture();
-    let row = TendyRow::of(&data.code_tendies[0], at("2026-01-05T09:00:00Z"));
+    let row = TendyRow::of(&data.code_tendies[0]);
 
     assert_eq!(row.dot, Dot::None);
     let page = render(CodeTendies, CodeTendiesProps { rows: vec![row] }, BoardPath::home());
-    assert_eq!(page.tagged("button")[0].words(), "Pantry");
+    assert_eq!(page.tagged("button")[0].words(), "Pantry · 3 databases");
     assert!(page.tagged("button")[0].attr("onclick").is_some());
 }
 

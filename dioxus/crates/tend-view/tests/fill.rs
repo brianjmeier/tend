@@ -126,13 +126,11 @@ fn each_garden_card_opens_its_garden_and_shows_its_goal_and_its_roster() {
 }
 
 #[test]
-fn homes_code_tendies_card_has_a_row_per_code_tendy_with_its_state_read_against_now() {
+fn homes_code_tendies_region_is_the_apps_own() {
     let filled = board(Subject::Home);
 
-    let Some(View::Stack(Stack { items: rows })) = region(&filled, "code-tendies") else { panic!("no code Tendies") };
-    let tunnels = Subject::CodeTendy("tunnels".parse().unwrap());
-    assert_eq!(rows.len(), 5);
-    assert_eq!(rows[1], row(vec![opens("Tunnels", tunnels), prose("devbox unreachable for 20 min")]));
+    let shown = filled.views.iter().find(|(id, _)| id.as_str() == "code-tendies").map(|(_, shown)| shown);
+    assert_eq!(shown, Some(&Shown::Own(Own::CodeTendies)));
 }
 
 #[test]

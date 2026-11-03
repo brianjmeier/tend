@@ -22,6 +22,7 @@ fn shown(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<Sho
         (Source::Header, Subject::Agent(session)) => Some(Shown::Own(Own::Header(session.clone()))),
         (Source::Goal, _) => Some(Shown::Own(Own::Goal(garden(subject, data)?.id.clone()))),
         (Source::Section(section), _) => Some(Shown::Own(Own::Section(*section))),
+        (Source::CodeTendies, _) => Some(Shown::Own(Own::CodeTendies)),
         (Source::Health, _) => Some(Shown::Own(Own::Health)),
         (Source::Refusals, _) => Some(Shown::Own(Own::Refusals)),
         (Source::Logs, _) => Some(Shown::Own(Own::Logs)),
@@ -36,7 +37,6 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
     };
     match &region.source {
         Source::Gardens => stack(data.gardens.iter().map(|garden| garden_card(garden, data)).collect()),
-        Source::CodeTendies => stack(data.code_tendies.iter().map(|tendy| tendy_row(tendy, now)).collect()),
         Source::Asks(AskScope::Everyone) => stack(data.asks.iter().map(entry).collect()),
         Source::Asks(AskScope::ThisAgent) => {
             let session = agent?;
@@ -52,6 +52,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         }
         Source::State => Some(state(tendy(subject, data)?, now)),
         Source::Goal
+        | Source::CodeTendies
         | Source::Header
         | Source::Standup
         | Source::PlanGrid
@@ -84,10 +85,6 @@ fn entry(ask: &Ask) -> View {
 
 fn opens(label: &str, subject: Subject) -> View {
     View::Opens(Opens { label: label.to_owned(), subject })
-}
-
-fn tendy_row(tendy: &CodeTendy, now: At) -> View {
-    View::Row(Row { items: vec![opens(&tendy.name, Subject::CodeTendy(tendy.id.clone())), state(tendy, now)] })
 }
 
 fn garden<'a>(subject: &Subject, data: &'a Data) -> Option<&'a Garden> {

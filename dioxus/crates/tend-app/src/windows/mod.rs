@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tend_view::{BoardPath, Subject};
 use tend_world::{Files, Install};
 
-pub use self::bar::{Facts, facts};
+pub use self::bar::{Facts, GATE, facts};
 pub use self::view::{Mark, Seen, Window, WindowProps, mark_of};
 
 /// A window, by an id that stays its own while others open and close.

@@ -128,7 +128,13 @@ fn a_region_shows_its_view_through_the_catalog_with_no_header_naming_its_kind() 
 
     let shown: Vec<(&str, usize, Option<&str>)> = regions(&page)
         .into_iter()
-        .map(|region| (region.text.trim(), region.children.len(), region.children.first().and_then(|child| child.attr("data-view"))))
+        .map(|region| {
+            (
+                region.text.trim(),
+                region.children.iter().filter(|child| child.attr("data-region-head").is_none()).count(),
+                region.children.last().and_then(|child| child.attr("data-view")),
+            )
+        })
         .collect();
     assert_eq!(shown, [("", 1, Some("conversation")), ("", 1, Some("card")), ("", 1, Some("unknown"))]);
 }

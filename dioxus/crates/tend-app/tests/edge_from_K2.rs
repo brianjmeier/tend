@@ -180,7 +180,8 @@ fn a_code_tendy_row_says_the_same_state_line_its_own_board_does() {
         let line = board.views.iter().find(|(id, _)| *id == state.id).map(|(_, shown)| shown.clone()).unwrap();
         let Shown::View(line) = line else { panic!("fill draws the state line as a view") };
         let line = show(line).words();
-        assert!(words.contains(&format!("{} {line}", tendy.name)), "{}: {line:?} in {words:?}", tendy.name);
+        let without_how_long = line.split(" for ").next().unwrap();
+        assert!(words.contains(&format!("{} · {without_how_long}", tendy.name)), "{}: {line:?} in {words:?}", tendy.name);
     }
 }
 
