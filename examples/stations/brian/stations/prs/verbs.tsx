@@ -37,6 +37,7 @@ export const leadItemsOf = (row: Row, lead: Verb | null, controls: Controls, onO
 export const hoverVerbsOf = (row: Row): Verb[] => [
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [VERB.fix(row.number)] : []),
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [VERB.review(row.number)] : []),
+	...(row.botPause === null ? [] : [VERB.dismissFindings(row.number)]),
 	...(row.isMuted || row.isWorking ? [] : [VERB.mute(row)]),
 	...(row.isMuted && row.press !== "unmute" ? [VERB.unmute(row.number)] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [VERB.stop(row.number)] : []),

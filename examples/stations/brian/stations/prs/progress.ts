@@ -6,7 +6,7 @@ import { isWaitingForMemory } from "./lib/lanes/memory"
 import { isHeldAt, isReleasedAt, type HolderAsk, type LaneName, type PullRequest } from "./memory"
 import { givenUpReadingOf, givenUpWorkOf, isBusy, isMuted, REVIEW_BOT_RETRY_MS, REVIEW_BOT_TRIES } from "./rules"
 import { holderName } from "./lib/pr-leases"
-import { findingsAtHeadOf, owesFix, STUCK_CI_BRIEF } from "./obligations"
+import { findingsAtHeadOf, isFixerPaused, owesFix, STUCK_CI_BRIEF } from "./obligations"
 import type { WorkingHours } from "./lib/working-hours"
 
 export type ProgressKind = "moving" | "waiting" | "asking" | "landing" | "parked" | "stalled"
@@ -67,6 +67,7 @@ const PROGRESS = progress.table<Omit<Progress, "since">>([
   progress.branch("Worker asks you", [on("hasQuestion", "no worker question open", (pr) => pr.memory.question !== null)], () => ({ ...UNASKED, kind: "asking", reason: "its worker asks you" })),
   progress.branch("Fix waits for your Push", [on("isFixHeld", "no fix held", (pr) => isHeldAt(pr.memory, pr.gh.head, "fix"))], () => ({ ...UNASKED, kind: "asking", reason: "a fix waits for your Push" })),
   progress.branch("Asked you why it stalled", [on("isLadderAskOpen", "no stall question open", isStallAskOpen)], () => ({ ...UNASKED, kind: "asking", reason: "asked you" })),
+  progress.branch("Fixer paused", [progress.check("isFixerPaused", "the fixer is not paused", (f) => isFixerPaused(f.pr, f.me))], () => ({ ...UNASKED, kind: "asking", reason: "the fixer paused on bot findings" })),
   progress.branch("Station writing", [progress.check("isStationWriting", "no station write retrying", (f) => f.stationWrite !== "")], (f) => ({ ...UNASKED, kind: "moving", reason: f.stationWrite })),
   progress.branch("A worker is on it", [on("isBusy", "no worker running", (pr) => isBusy(pr.memory))], () => ({ ...UNASKED, kind: "moving", reason: "a worker is on it" })),
   progress.branch("Pushing", [on("isPushing", "no fix released to push", (pr) => pr.memory.sessions.fix !== undefined && isReleasedAt(pr.memory, pr.gh.head, "fix"))], () => ({ ...UNASKED, kind: "moving", reason: "pushing" })),

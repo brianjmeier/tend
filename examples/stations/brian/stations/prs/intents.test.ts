@@ -8,6 +8,8 @@ import { hoverVerbsOf } from "./verbs";
 
 const row = (overrides: Partial<Row> = {}): Row => ({
 	number: 42,
+	botPause: null,
+	rulings: [],
 	title: "Keep work visible",
 	url: "https://github.com/acme/repo/pull/42",
 	author: "reviewer-alpha",

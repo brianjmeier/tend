@@ -13,7 +13,9 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	holdApprovalsFrom?: readonly string[]
 	workingHours: WorkingHoursConfig
 	/** Working hours a requested human review may wait before its PR counts as stalled. */
-	reviewWindowHours: number };
+	reviewWindowHours: number
+	/** Bot-only fix rounds a PR may run in a row before its fixer waits for a person. */
+	botRoundLimit: number };
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");
 
@@ -35,6 +37,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },
 		workingHours: BRIAN_WORKING_HOURS,
 		reviewWindowHours: Number(environment.PRS_REVIEW_WINDOW_HOURS ?? 24),
+		botRoundLimit: Number(environment.PRS_BOT_ROUND_LIMIT ?? 3),
 		holdApprovalsFrom: (environment.PRS_HOLD_APPROVALS_FROM ?? "").split(",").map((login) => login.trim()).filter((login) => login !== ""),
 	};
 };

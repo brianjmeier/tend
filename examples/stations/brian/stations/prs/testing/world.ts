@@ -80,6 +80,10 @@ export type Thread = {
 	in?: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
 	severity?: "P1" | "P2" | "P3";
 	lastBy?: string;
+	lastByBot?: boolean;
+	path?: string;
+	line?: number;
+	words?: string;
 	isResolved?: boolean;
 };
 

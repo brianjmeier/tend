@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 
 import { emptyLedger } from "./lib/rules-engine"
 import { lanes } from "./lanes"
-import { EMPTY_MEMORY, NO_CLIMB, type PullRequest } from "./memory"
+import { EMPTY_MEMORY, NO_BOT_ROUNDS, NO_CLIMB, type PullRequest } from "./memory"
 import { explainPr } from "./policy"
 import { fixBrief } from "./briefs"
 import { factsOf } from "./testing/board"
@@ -22,7 +22,7 @@ const standing = async (world: World) => {
 }
 const fixers = (tend: Tend) => tend.happened.filter((event) => event.kind === "started" && event.goal.startsWith("Fix PR"))
 const draft = (over: Partial<WorldPull> = {}): WorldPull => ({ number: n, author: ME, isDraft: true, ci: "green", reviewBot: "reviewedHead", ...over })
-const subject = (pull: WorldPull, over: Partial<PullRequest> = {}): PullRequest => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, ...over })
+const subject = (pull: WorldPull, over: Partial<PullRequest> = {}): PullRequest => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS, ...over })
 const fixDecisionOf = (pr: PullRequest) => explainPr(pr, DEV, emptyLedger(), lanes, { fixing: "on", reviewing: "off" }).lanes.fix.decision
 
 test("a conflicting draft with Auto-fix on starts a fixer whose brief is a rebase-only pass that leaves review, CI and draft alone", async () => {

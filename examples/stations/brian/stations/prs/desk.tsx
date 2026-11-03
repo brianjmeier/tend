@@ -13,6 +13,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./chips";
 import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
+import type { BotFinding } from "./obligations";
 import type { Decision, Gate, LeaseSession, OtherSession, PrsDraw, Row, RowLease } from "./view";
 import type { PrExplanation } from "./store";
 import { clockOf } from "./lib/text";
@@ -99,6 +100,15 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 				<LandingBar size="lg" steps={gates.map((gate) => gate.tone)} />
 				{press}
 			</span>
+		</div>
+	);
+}
+
+function BotFindings({ row, findings, controls }: { readonly row: Row; readonly findings: readonly BotFinding[]; readonly controls: Controls }) {
+	return (
+		<div className="mt-3 text-note text-muted">
+			<ul>{findings.map((finding) => <li key={finding.id}>@{finding.by}{finding.where === null ? "" : ` · ${finding.where}`} · {finding.firstLine}</li>)}</ul>
+			<div className="mt-2"><VerbPress verb={VERB.dismissFindings(row.number)} pr={row.number} controls={controls} /></div>
 		</div>
 	);
 }
@@ -496,6 +506,8 @@ function PlainSide({ row, rows, sessions, leaseSessions, repository, controls, s
 			<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
 			{row.commentsNeedingNoWork.map((line) => <div key={line} className="mt-3 text-note text-muted">{line}</div>)}
 			{row.followupsForSpec.map((line) => <div key={line} className="mt-3 text-note text-muted">{line}</div>)}
+			{row.botPause === null ? null : <BotFindings row={row} findings={row.botPause.findings} controls={controls} />}
+			{row.rulings.length === 0 ? null : <div className="mt-3 text-note text-muted">Rulings: {row.rulings.join(" · ")}</div>}
 			{row.isMine ? <DraftSwitch row={row} controls={controls} /> : null}
 			<Work row={row} onExplain={onExplain} explanation={explanation} busy={explaining} error={explainError} />
 			<DraftCard row={row} controls={controls} />

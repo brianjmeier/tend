@@ -10,11 +10,12 @@ const mergeMethodOf = (method: string): MergeMethod | null => MERGE_METHODS.find
 
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
-export type Thread = { id: string; lastId: string; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
+export type Thread = { id: string; lastId: string; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string; lastByBot: boolean; where: string; firstLine: string }
 export type ReviewAsk = { id: string; createdAt: number; kind: "comment" | "requested" }
 export type ChangeRequest = { id: string; by: string }
-export type StandaloneReviewComment = { id: string; by: string; triage: CommentTriage }
-export type CommentedReview = { id: string; by: string }
+export type ReviewAtHead = { id: string; by: string; byBot: boolean; firstLine: string }
+export type StandaloneReviewComment = { id: string; by: string; byBot: boolean; firstLine: string; triage: CommentTriage }
+export type CommentedReview = ReviewAtHead
 /** An outside reviewer's standing approval, with what it said. */
 export type Approval = { id: string; by: string; body: string; head: Head | null }
 export type SeenReview = { state: ReviewState; head: Head | null; by: string; byBot: boolean; body: string }
@@ -35,7 +36,7 @@ export type GitHubFacts = {
   threads: Thread[]
   hasChangesRequested: boolean
   changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
-  changeRequestsAtHead: ChangeRequest[]
+  changeRequestsAtHead: ReviewAtHead[]
   standaloneReviewCommentsAtHead: StandaloneReviewComment[]
   commentedReviewsAtHead: CommentedReview[]
   approvals: Approval[]
@@ -129,8 +130,8 @@ const PULL_FIELDS = `
   comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } body createdAt } }
   reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
     id isResolved
-    opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
-    latest:  comments(last: 1)  { nodes { id author { login } } }
+    opening: comments(first: 1) { nodes { author { __typename login } body path line pullRequestReview { state } } }
+    latest:  comments(last: 1)  { nodes { id author { __typename login } } }
   } }`
 
 export const pullAlias = (number: number): string => `pr${number}`
@@ -192,8 +193,8 @@ export const NESTED_QUERY = `
           pageInfo { hasNextPage endCursor }
           nodes {
             id isResolved
-            opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
-            latest: comments(last: 1) { nodes { id author { login } } }
+            opening: comments(first: 1) { nodes { author { __typename login } body path line pullRequestReview { state } } }
+            latest: comments(last: 1) { nodes { id author { __typename login } } }
           }
         }
         labels(first: 20, after: $labelsAfter) @include(if: $withLabels) {
@@ -230,8 +231,8 @@ const INSIDERS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"
 type ThreadNode = {
   id: string
   isResolved: boolean
-  opening: { nodes: { author: { __typename: string; login: string }; body: string; pullRequestReview: { state: ReviewState } | null }[] }
-  latest: { nodes: { id: string; author: { login: string } }[] }
+  opening: { nodes: { author: { __typename: string; login: string }; body: string; path: string; line: number | null; pullRequestReview: { state: ReviewState } | null }[] }
+  latest: { nodes: { id: string; author: { __typename: string; login: string } }[] }
 }
 type ReviewRequestEvent = { id: string; createdAt: string; actor: { login: string } | null; requestedReviewer: { login?: string } | null }
 type RollupState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
@@ -265,7 +266,7 @@ type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "Remo
 export const standaloneCommentsOf = (node: PullNode, who: Who) => {
   const commit = node.commits.nodes[0]?.commit
   const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
-  return node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login, body: comment.body }))
+  return node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login, byBot: isBot(comment.author), body: comment.body }))
 }
 
 export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
@@ -296,7 +297,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const commentedReviewsAtHead = node.reviewHistory.nodes.filter((review, index) =>
     owesCommentedReview(seenReviewOf(review), node.headRefOid, node.author.login, who.me) && !hasLaterVerdictAtHead(node.reviewHistory.nodes.slice(index + 1), review))
   const botLatest = node.reviewHistory.nodes.filter((review) => review.author?.login === reviewBotLoginOf(who.reviewBot)).at(-1)
-  const approvals = opinions.filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && review.author.__typename !== "Bot" && INSIDERS.has(review.authorAssociation))
+  const approvals = opinions.filter((review) => review.state === "APPROVED" && review.author !== null && review.author.login !== node.author.login && !isBot(review.author) && INSIDERS.has(review.authorAssociation))
   if ([...changeRequestsAtHead, ...commentedReviewsAtHead, ...approvals].some((review) => !review.id)) throw new Error(`PR #${node.number} has a missing review identity`)
   const queue = queueOf(node, commit?.committedDate)
   const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))
@@ -309,7 +310,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     ...node.comments.nodes.filter(isRelevantRereviewComment(node.author.login, who.me)).map((comment) => ({ id: comment.id, createdAt: Date.parse(comment.createdAt), kind: "comment" as const })),
     ...node.reviewRequestEvents.nodes.filter((event) => event.actor?.login === node.author.login && event.requestedReviewer?.login === who.me).map((event) => ({ id: event.id, createdAt: Date.parse(event.createdAt), kind: "requested" as const })),
   ]
-  const standaloneReviewCommentsAtHead = standaloneCommentsOf(node, who).map((comment) => ({ id: comment.id, by: comment.by, triage: UNTRIAGED }))
+  const standaloneReviewCommentsAtHead = standaloneCommentsOf(node, who).map((comment) => ({ id: comment.id, by: comment.by, byBot: comment.byBot, firstLine: firstLineOf(comment.body), triage: UNTRIAGED }))
   if (reviewAsks.some((ask) => !ask.id || !Number.isFinite(ask.createdAt))) throw new Error(`PR #${node.number} has a missing review ask identity`)
   if (standaloneReviewCommentsAtHead.some((comment) => !comment.id || !comment.by)) throw new Error(`PR #${node.number} has a missing standalone comment identity`)
   if (submittedAt != null && !Number.isFinite(Date.parse(submittedAt))) throw new Error(`PR #${node.number} has an invalid review submission time`)
@@ -325,9 +326,9 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     ...ciFactsOf(commit?.statusCheckRollup ?? null),
     hasChangesRequested: changeRequestsAtHead.length > 0,
     changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
-    changeRequestsAtHead: changeRequestsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
+    changeRequestsAtHead: changeRequestsAtHead.map(reviewAtHeadOf),
     standaloneReviewCommentsAtHead,
-    commentedReviewsAtHead: commentedReviewsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
+    commentedReviewsAtHead: commentedReviewsAtHead.map(reviewAtHeadOf),
     approvals: approvals.map((review) => ({ id: review.id, by: review.author?.login ?? "", body: review.body, head: review.commit?.oid ?? null })),
     changesRequestedAtOlderHeadBy,
     reviewAsks,
@@ -395,7 +396,8 @@ const isRelevantRereviewComment = (author: string, me: string) => {
 }
 const HTML_COMMENTS = /<!--[\s\S]*?-->/g
 const isAgentNote = (body: string) => MARKER.test(body) || body.replace(HTML_COMMENTS, "").trim() === ""
-const isBot = (author: Comment["author"]) => author.__typename === "Bot" || author.login.endsWith("[bot]")
+/** A GitHub bot account: GraphQL names it without the `[bot]` REST adds, so it is known by its type or by that suffix. */
+export const isBot = (author: { __typename?: string; login: string } | null) => author !== null && (author.__typename === "Bot" || author.login.endsWith("[bot]"))
 export const isReviewFeedbackComment = (reviewBot: string) => (comment: Pick<Comment, "author" | "body">) =>
   (!isBot(comment.author) || comment.author.login === reviewBotLoginOf(reviewBot)) && !isAgentNote(comment.body)
 const isStandaloneReviewCommentAtHead = (author: string, who: Pick<Who, "me" | "reviewBot">, committedAt: number) => {
@@ -413,24 +415,35 @@ const isRereviewAskedSinceHeld = (comments: Comment[], author: string, me: strin
   return lastHeld !== undefined && comments.some(isRereviewAskOf(author, me, lastHeld.createdAt))
 }
 
+const MARKUP = /<!--[\s\S]*?-->|<[^>]+>|\*\*|!?\[|\]\([^)]*\)/g
+const FIRST_LINE_LENGTH = 140
+/** A body's first line of words, with GitHub's markup taken off. */
+const firstLineOf = (body: string): string => (body.replace(MARKUP, "").split("\n").map((line) => line.trim().replace(/\s+/g, " ")).find((line) => line !== "") ?? "").slice(0, FIRST_LINE_LENGTH)
+const whereOf = (comment: { path: string; line: number | null }): string => (comment.line === null ? comment.path : `${comment.path}:${comment.line}`)
+const reviewAtHeadOf = (review: HistoryReview): ReviewAtHead => ({ id: review.id, by: review.author?.login ?? "", byBot: isBot(review.author), firstLine: firstLineOf(review.body) })
+
 const threadOf = (node: ThreadNode): Thread => {
   const opening = node.opening.nodes[0]
+  const latest = node.latest.nodes[0]
   return {
     id: node.id,
-    lastId: node.latest.nodes[0]?.id ?? "",
+    lastId: latest?.id ?? "",
     isResolved: node.isResolved,
     openedBy: opening?.author.login ?? "",
-    openedByBot: opening?.author.__typename === "Bot",
+    openedByBot: opening !== undefined && isBot(opening.author),
     openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
     severity: severityOf(opening?.body ?? ""),
-    lastBy: node.latest.nodes[0]?.author.login ?? "",
+    lastBy: latest?.author.login ?? "",
+    lastByBot: latest !== undefined && isBot(latest.author),
+    where: opening === undefined ? "" : whereOf(opening),
+    firstLine: firstLineOf(opening?.body ?? ""),
   }
 }
 
 const OPINIONS: ReadonlySet<ReviewState> = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"])
 const latestOpinionsOf = (reviews: readonly HistoryReview[]): HistoryReview[] =>
   [...new Map(reviews.filter((review) => OPINIONS.has(review.state)).map((review) => [review.author?.login ?? review.id, review])).values()]
-const seenReviewOf = (review: HistoryReview): SeenReview => ({ state: review.state, head: review.commit?.oid ?? null, by: review.author?.login ?? "", byBot: review.author?.__typename === "Bot", body: review.body })
+const seenReviewOf = (review: HistoryReview): SeenReview => ({ state: review.state, head: review.commit?.oid ?? null, by: review.author?.login ?? "", byBot: isBot(review.author), body: review.body })
 const BLOCKING_BADGE = /\bP[12](?: Badge|-)/
 export const owesCommentedReview = (review: SeenReview, head: Head, author: string, me: string): boolean =>
   review.state === "COMMENTED" && review.head === head && review.body.trim() !== "" && review.by !== me && review.by !== author && (!review.byBot || BLOCKING_BADGE.test(review.body))

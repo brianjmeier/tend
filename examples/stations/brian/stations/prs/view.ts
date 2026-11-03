@@ -26,7 +26,7 @@ import { isClimbable, isStallAskOpen, progressOf, stationWriteOf, type Progress 
 import { stalledWords, stepOf } from "./ladder"
 import type { ReviewerRule } from "./reviewer-rule"
 import { findingsOpenWord } from "./lib/revision-loop"
-import { findingsAtHeadOf } from "./obligations"
+import { botFindingsOf, findingsAtHeadOf, isFixerPaused, type BotFinding } from "./obligations"
 import { leaseTargetsOf, type LeaseTarget } from "./lease-targets"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
@@ -44,6 +44,10 @@ export type Verb = { readonly id: string; readonly label: string; readonly icon:
 
 export type Choice = { id: string; label: string; consequence: string; act: { verb: Verb; doing: string } | null }
 export type Decision = { eyebrow: string; question: string; reasons: string[]; stale: string | null; choices: Choice[]; conversation: string | null; section: HeldSection }
+
+export type BotPause = { rounds: number; findings: readonly BotFinding[] }
+export const botPauseWords = (pause: BotPause) => `Fixer paused after ${pause.rounds} bot-only rounds: ${pause.findings.length === 1 ? "1 bot finding waits" : `${pause.findings.length} bot findings wait`} for you`
+const botPauseOf = (pr: PullRequest, me: string): BotPause | null => (isAuthor(pr, me) && isFixerPaused(pr, me) ? { rounds: pr.botRounds.count, findings: botFindingsOf(pr, me) } : null)
 
 export type WorkEvidence = { owed: string[]; inProgress: string[]; handled: string[]; suspended: string | null }
 const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
@@ -74,6 +78,8 @@ export type Row = {
   stackedOn: number | null
   alsoAsked: string[]
   commentsNeedingNoWork: string[]
+  botPause: BotPause | null
+  rulings: readonly string[]
   followupsForSpec: string[]
   plate: Plate; plateLabel: string; isWorking: boolean; isLanded: boolean; state: LifeState; laterGroup: LaterGroup | null
   headline: string
@@ -376,6 +382,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Parked", [on("isFixParked", "no fix parked", isFixParked), cannotLand], "yours", "fix", "resting", says(parkedHeadline, "none", null)),
+  row("Fixer paused", [on("isFixerPaused", "the fixer is not paused on bot findings", (pr, me) => botPauseOf(pr, me) !== null)], "needsYou", "fixThese", "needs", says((pr, me) => { const pause = botPauseOf(pr, me); return pause === null ? "" : botPauseWords(pause) }, "warn", null)),
   row("Station trouble", [on("hasStationTrouble", "no station trouble", hasStationTrouble), waitsOnNothingOfYours], "stuck", null, "broken", says(troubleHeadline, "warn", null)),
   rowFrom("Self-review findings with Workers", [hasFindingsWithWorkers], "queued", null, "queued", saysFrom(findingsHeadline, "ok", null)),
   row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(stuckHeadline(gaveUpReason, workerTroubleOf(false)), "bad", null)),
@@ -623,6 +630,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
     followupsForSpec: bare.filings.filter((each) => isFollowupOfFollowup(each) && each.state !== "refused").map((each) => `“${each.request.title}” waits for Brian's spec: this PR was itself built from a follow-up, so its follow-ups are not built at once`),
     commentsNeedingNoWork: gh.standaloneReviewCommentsAtHead.flatMap((comment) => comment.triage.needsWork ? [] : [`comment from @${comment.by} needs no work: ${comment.triage.why}`]),
+    botPause: botPauseOf(pr, me),
+    rulings: pr.botRounds.rulings,
     ...placed(plate, state), laterGroup, press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],

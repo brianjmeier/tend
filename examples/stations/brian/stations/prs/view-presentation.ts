@@ -57,6 +57,7 @@ const press = <V extends Verb | null>(label: string, icon: IconName, verb: (look
 
 export const PRESS = {
   fix: press("Fix", "bolt", (look, pr): Verb => ({ ...look, id: "fix", action: "fix", input: { pr } })),
+  fixThese: press("Fix these", "bolt", (look, pr): Verb => ({ ...look, id: "fix-these", action: "fix", input: { pr } })),
   review: press("Review", "eye", (look, pr): Verb => ({ ...look, id: "review", action: "review", input: { pr } })),
   answer: press("Answer", "send", () => null),
   post: press("Post", "send", (look, pr): Verb => ({ ...look, id: "post", action: "post", input: { pr } })),
@@ -89,6 +90,7 @@ export const VERB = {
   squash: (row: Pick<Row, "number" | "base">): Verb => ({ id: "squash", label: "Squash to one commit", title: `Squash the branch to one commit with the PR's title and body, rebase it onto ${row.base} and force-push it.`, icon: "git", action: "squash", input: { pr: row.number } }),
   close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
   settle: (pr: number, lane: string, outcome: "never-ran" | "ran"): Verb => ({ id: `settle-${lane}-${outcome}`, label: `Settle ${lane}: ${outcome === "ran" ? "it ran" : "it never ran"}`, title: outcome === "ran" ? `Tend lost track of this PR's last ${lane} write: accept that it happened, so it does not run again.` : `Tend lost track of this PR's last ${lane} write: record that it never happened, so the lane may start again.`, icon: outcome === "ran" ? "check" : "refresh", action: "settleEffect", input: { pr, lane, outcome, reason: "Brian settled it from the PRs page." } }),
+  dismissFindings: (pr: number): Verb => ({ id: "dismiss-findings", label: "Dismiss", title: "Record that the bots' findings at this head get no change. Nothing is posted to GitHub.", icon: "x", action: "dismissFindings", input: { pr } }),
   giveLease: (pr: number, to: string): Verb => ({ id: "give-lease", label: "Give lease", icon: "users", action: "reassignLease", input: { pr, to } }),
   grantLease: (pr: number, to: string): Verb => ({ id: "grant-lease", label: `Grant to ${to}`, icon: "check", action: "decideLease", input: { pr, verdict: "grant", to, reason: "Brian granted it from the PRs page." } }),
   denyLease: (pr: number, to: string): Verb => ({ id: "deny-lease", label: "Deny", icon: "x", action: "decideLease", input: { pr, verdict: "deny", to, reason: "Brian denied it from the PRs page." } }),

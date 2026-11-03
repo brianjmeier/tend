@@ -164,8 +164,8 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
       nodes: (pull.threads ?? []).map((thread, index) => ({
         id: thread.id ?? `${pull.number}-thread-${index}`,
         isResolved: thread.isResolved ?? false,
-        opening: { nodes: [{ author: { __typename: thread.isBot ? "Bot" : "User", login: loginOf(thread.by, dev) }, body: thread.severity === undefined ? "a finding" : `${thread.severity} Badge a finding`, pullRequestReview: { state: thread.in ?? "COMMENTED" } }] },
-        latest: { nodes: [{ id: thread.lastId ?? `${pull.number}-thread-${index}-comment`, author: { login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
+        opening: { nodes: [{ author: { __typename: thread.isBot ? "Bot" : "User", login: loginOf(thread.by, dev) }, path: thread.path ?? "src/a.ts", line: thread.line ?? 1, body: thread.severity === undefined ? thread.words ?? "a finding" : `${thread.severity} Badge ${thread.words ?? "a finding"}`, pullRequestReview: { state: thread.in ?? "COMMENTED" } }] },
+        latest: { nodes: [{ id: thread.lastId ?? `${pull.number}-thread-${index}-comment`, author: { __typename: (thread.lastByBot ?? (thread.isBot === true && (thread.lastBy === undefined || thread.lastBy === thread.by))) ? "Bot" : "User", login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
       })),
     },
   }
@@ -547,7 +547,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     pause,
     githubLine: () => null,
     leases,
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     cheap: options.cheap ?? NO_CHEAP_MODEL,
     backlog: async () => world.backlog ?? NO_ITEMS,

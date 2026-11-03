@@ -1,4 +1,4 @@
-import { NO_CLIMB } from "../memory"
+import { NO_BOT_ROUNDS, NO_CLIMB } from "../memory"
 import { UNTRIAGED } from "../comment-triage"
 
 import { isReviewFeedbackComment, NO_REVIEW_BOT_NUDGE, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
@@ -21,6 +21,9 @@ export const BASE_HEAD = "c".repeat(40)
 const threadOf = (thread: Thread, dev: string, number: number, index: number): Fact => ({
   id: thread.id ?? `${number}-thread-${index}`,
   lastId: thread.lastId ?? `${number}-thread-${index}-comment`,
+  lastByBot: thread.lastByBot ?? (thread.isBot === true && (thread.lastBy === undefined || thread.lastBy === thread.by)),
+  where: thread.line === undefined ? thread.path ?? "src/a.ts" : `${thread.path ?? "src/a.ts"}:${thread.line}`,
+  firstLine: thread.words ?? "a finding",
   isResolved: thread.isResolved ?? false,
   openedBy: loginOf(thread.by, dev),
   openedByBot: thread.isBot ?? false,
@@ -54,7 +57,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   const standaloneReviewCommentsAtHead = (pull.comments ?? [])
     .filter((comment) => loginOf(comment.by ?? "reviewer-alpha", dev) !== dev && loginOf(comment.by ?? "reviewer-alpha", dev) !== author && comment.at > committedAt)
     .filter((comment) => isReviewFeedbackComment(world.reviewBot ?? "coderabbitai")({ author: { __typename: comment.isBot === true ? "Bot" : "User", login: loginOf(comment.by ?? "reviewer-alpha", dev) }, body: comment.words ?? "Please check this before merging." }))
-    .map((comment) => ({ id: comment.id, by: loginOf(comment.by ?? "reviewer-alpha", dev), triage: UNTRIAGED }))
+    .map((comment) => ({ id: comment.id, by: loginOf(comment.by ?? "reviewer-alpha", dev), byBot: comment.isBot === true, firstLine: comment.words ?? "", triage: UNTRIAGED }))
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,
@@ -78,11 +81,11 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     threads,
     hasChangesRequested: (pull.changesRequestedBy ?? []).length > 0 || (pull.changeRequestsAtHead ?? []).length > 0 || pull.reviewBot === "changesRequested",
     changesRequestedAtHeadBy: [...changesRequestedAtHeadBy, ...(pull.changeRequestsAtHead ?? []).map((review) => loginOf(review.by, dev))],
-    changeRequestsAtHead: [...(pull.changesRequestedBy ?? []).map((login, index) => ({ id: `${pull.number}-change-${head}-${index}`, by: loginOf(login, dev) })), ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, by: loginOf(review.by, dev) })), ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, by: world.reviewBot ?? "coderabbitai" }] : [])],
+    changeRequestsAtHead: [...(pull.changesRequestedBy ?? []).map((login, index) => ({ id: `${pull.number}-change-${head}-${index}`, by: loginOf(login, dev), byBot: false, firstLine: "" })), ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, by: loginOf(review.by, dev), byBot: false, firstLine: "" })), ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, by: world.reviewBot ?? "coderabbitai", byBot: true, firstLine: "" }] : [])],
     standaloneReviewCommentsAtHead,
     commentedReviewsAtHead: (pull.recordedReviews ?? [])
       .filter((review) => owesCommentedReview({ state: review.state, head: review.head, by: loginOf(review.by, dev), byBot: review.isBot === true, body: review.body }, head, author, dev))
-      .map((review) => ({ id: review.id, by: loginOf(review.by, dev) })),
+      .map((review) => ({ id: review.id, by: loginOf(review.by, dev), byBot: review.isBot === true, firstLine: review.body })),
     approvals: [...new Map((pull.recordedReviews ?? []).filter((review) => review.state !== "COMMENTED").map((review) => [loginOf(review.by, dev), review])).values()]
       .filter((review) => review.state === "APPROVED" && review.isBot !== true && review.isOutsider !== true && loginOf(review.by, dev) !== author)
       .map((review) => ({ id: review.id, by: loginOf(review.by, dev), body: review.body, head: review.head })),
@@ -175,7 +178,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
 
 export const pullsOf = (world: World): PullRequest[] => {
   const memories = new Map(world.prs.map((pull) => [pull.number, memoryOf(pull, world)]))
-  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map(), new Map(), new Map(), () => ({ gates: [], lease: null }), () => NO_CLIMB)
+  return withParents(world.prs.map((pull) => factsOf(pull, world)), memories, 0, new Map(), new Map(), new Map(), new Map(), () => ({ gates: [], lease: null }), () => NO_CLIMB, () => NO_BOT_ROUNDS)
 }
 
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)

@@ -24,13 +24,14 @@ import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, 
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
-import { isAuthor, isClaimedByUs } from "./rules"
-import { openSelfReviewOf } from "./obligations"
+import { isAuthor, isBusy, isClaimedByUs } from "./rules"
+import { botFindingsOf, isFixerPaused, openSelfReviewOf } from "./obligations"
+import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { climb, readAnswer, type LadderIo } from "./ladder"
 import { sourceWords, withoutReviewerAsk, type ReviewerSource } from "./lib/reviewer-requests"
@@ -38,7 +39,7 @@ import { readReviewerAsks, reviewerAsks, reviewerAsksPath, reviewerAsksText, typ
 import { readReviewerRule, reviewerRulePath, reviewerRuleText, reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { reviewWaitedHoursOf } from "./progress"
 import { callOf, isFixProgress, ProgressRefused, runCommentsOf, type Ending, type ProgressInput, type RunLane } from "./run-comment"
-import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
+import { botPauseWords, explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
@@ -162,10 +163,10 @@ const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) =>
   }
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb): PullRequest[] => {
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb, botRoundsOf: (gh: GitHubFacts) => BotRounds): PullRequest[] => {
   const prs: PullRequest[] = facts.map((gh) => {
     const memory = memories.get(gh.number) ?? EMPTY_MEMORY
-    return { gh, memory, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), ...leasedOf(gh.number), climb: climbOf(gh) }
+    return { gh, memory, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), ...leasedOf(gh.number), climb: climbOf(gh), botRounds: botRoundsOf(gh) }
   })
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
@@ -539,6 +540,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const askedOf = (saved: readonly ReviewerAsk[]) => reviewerAsks(saved, (next) => io.file.write(reviewerAsksPath(io.settings.statePath), reviewerAsksText(next)), (line) => console.warn(line), () => io.now())
   let asked = askedOf([])
   const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
+  let keptBotRounds = new Map<number, KeptBotRounds>()
+  const botRoundsOf = (gh: GitHubFacts): BotRounds => botRoundsFrom(core.read().engine, policyRouteOf(gh.number, "fix"), gh.head, keptBotRounds.get(gh.number) ?? NO_KEPT_BOT_ROUNDS, given.settings.botRoundLimit)
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
   let scope: WorkflowScope = NO_SCOPE_BLOCKS
@@ -597,6 +600,35 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     })
     approvalTail = task.catch(() => {})
     return task
+  }
+  const changeBotRounds = (n: number, edit: (kept: KeptBotRounds) => KeptBotRounds): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(keptBotRounds)
+      next.set(n, edit(next.get(n) ?? NO_KEPT_BOT_ROUNDS))
+      for (const key of next.keys()) if (core.subjectOf(key) === undefined) next.delete(key)
+      await io.file.write(botRoundsPath(io.settings.statePath), botRoundsText(next))
+      keptBotRounds = next
+      core.amend(n, (pr) => ({ ...pr, botRounds: botRoundsOf(pr.gh) }))
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const startBotRoundsOver = (n: number): Promise<void> => {
+    const pr = core.subjectOf(n)
+    if (pr === undefined || pr.botRounds.count === 0) return Promise.resolve()
+    return changeBotRounds(n, (kept) => ({ ...kept, resetFrom: fixRoundsOn(core.read().engine, policyRouteOf(n, "fix")) }))
+  }
+  const refreshBotRounds = () => { for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, botRounds: botRoundsOf(pr.gh) })) }
+  const tellLeadOfPausedFixers = async (): Promise<void> => {
+    for (const pr of openPrs()) {
+      if (pr.gh.author !== io.settings.me || !isFixerPaused(pr, io.settings.me) || isBusy(pr.memory) || keptBotRounds.get(pr.gh.number)?.told === pr.gh.head) continue
+      const n = pr.gh.number
+      const words = botPauseWords({ rounds: pr.botRounds.count, findings: botFindingsOf(pr, io.settings.me) })
+      try {
+        await io.lead.mail(`#${n}: ${words}. Its row lists them; Brian chooses Fix these or Dismiss.`, `${STATION_TROUBLE_TAG}-fixer-paused-${n}-${pr.gh.head}`)
+        await changeBotRounds(n, (kept) => ({ ...kept, told: pr.gh.head }))
+      } catch (error) { io.warn(`could not tell the lead that #${n}'s fixer paused: ${messageOf(error)}`) }
+    }
   }
   const changeDropped = (edit: (next: Map<number, DroppedAutoMerge>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
@@ -1032,10 +1064,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readLeased,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)) }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)), botRounds: botRoundsOf(mergedFactsOf(before?.gh, number)) }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -1358,6 +1390,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await phase("settling revisions", settleRevisions)
     await phase("readying answered PRs", readyAnswered)
     await phase("syncing filings", syncFilings)
+    refreshBotRounds()
+    await phase("telling the lead of paused fixers", tellLeadOfPausedFixers)
     await phase("letting go of restored workers", letGoRestored)
     await phase("handing back settled work", handBackSettled)
     await phase("handing off handed work", handOffHanded)
@@ -1874,11 +1908,12 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
-      if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return freshFixer(pr)
+      const overIfBrian = authority === "user" ? startBotRoundsOver(n) : Promise.resolve()
+      if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return overIfBrian.then(() => freshFixer(pr))
       const asks = authority === "user" && words !== null
       const said = saidOf(words, speaker)
       if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
-      return pressAnswer(n, core.actions.press(n, "fix", said, { asks }))
+      return overIfBrian.then(() => pressAnswer(n, core.actions.press(n, "fix", said, { asks })))
     },
     verdict:   (n: number) => core.actions.press(n, "verdict"),
     followups: (n: number) => core.actions.press(n, "followups"),
@@ -1891,8 +1926,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     send:      async (n: number, words: string, speaker: Speaker) => {
       const pr = core.subjectOf(n)
       const said: Said = { ...speaker, text: words }
-      try { return await (pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said)) }
-      catch (error) { throw new Error(`Words for #${n} did not reach its worker: ${messageOf(error)}`) }
+      try {
+        await startBotRoundsOver(n)
+        return await (pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said))
+      } catch (error) { throw new Error(`Words for #${n} did not reach its worker: ${messageOf(error)}`) }
     },
     answer:    (n: number, text: string, speaker: Speaker) => core.actions.answer(n, { ...speaker, text }),
     mute:      (n: number) => {
@@ -1901,6 +1938,20 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       return core.actions.mute(n, mine ? "*" : pr?.gh.head ?? "")
     },
     unmute:    core.actions.unmute,
+    dismissFindings: async (n: number) => {
+      const pr = ownOpen(n, "dismiss", "Only your pull requests' bot findings are dismissed here.")
+      const findings = botFindingsOf(pr, io.settings.me)
+      if (findings.length === 0) throw new Error(`No bot findings wait on #${n} at this head.`)
+      await changeBotRounds(n, (kept) => ({ ...kept, dismissed: { head: pr.gh.head, ids: [...(kept.dismissed?.head === pr.gh.head ? kept.dismissed.ids : []), ...findings.map((finding) => finding.id)] } }))
+      core.quicken()
+      return { pr: n, dismissed: findings.length }
+    },
+    setRulings: async (n: number, rulings: readonly string[]) => {
+      ownOpen(n, "rule on", "Only your pull requests take standing rulings here.")
+      const kept = rulings.map((ruling) => ruling.trim()).filter((ruling) => ruling !== "")
+      await changeBotRounds(n, (standing) => ({ ...standing, rulings: kept }))
+      return { pr: n, rulings: kept }
+    },
     discard:   core.actions.discard,
     stop:      core.actions.stop,
     push:      async (n: number, caller: "user" | "agent") => {
@@ -2063,6 +2114,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     handoffs = readHandoffs(await io.file.read(handoffPath(io.settings.statePath)))
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
+    keptBotRounds = readBotRounds(await io.file.read(botRoundsPath(io.settings.statePath)))
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
     asked = askedOf(readReviewerAsks(await io.file.read(reviewerAsksPath(io.settings.statePath))))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))

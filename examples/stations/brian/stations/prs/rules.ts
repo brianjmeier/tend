@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS, isStacked } from "./facts"
-import { hasOutsideApproval, isAskedToFix, isDraftConflicting, isRebaseRefused, owesFix, owesRevision } from "./obligations"
+import { hasOutsideApproval, isAskedToFix, isDraftConflicting, isFixerPaused, isRebaseRefused, owesFix, owesRevision } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -79,6 +79,7 @@ export const hasNoFixInFlight    = wait("hasNoFixInFlight",    "a fix is on it",
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          owesFix)
+export const isBelowBotRoundLimit = rule("isBelowBotRoundLimit", "the fixer paused at its limit of bot-only rounds", (pr, me) => !isFixerPaused(pr, me))
 export const doesOweRevision     = rule("doesOweRevision",     "nothing owed",          owesRevision)
 export const isNotAdr            = skipOnPress(rule("isNotAdr", "ADR gated", isAdrCleared))
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          isCiGreenForReview)

@@ -95,6 +95,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	"to-workers": "Send the fixer to Workers",
 	mute: "Mute a pull request",
 	unmute: "Unmute a pull request",
+	dismissFindings: "Dismiss a pull request's bot findings at its head",
+	setRulings: "Set a pull request's standing rulings",
 	push: "Push a held fix",
 	post: "Post the drafted review",
 	discard: "Discard the review on the desk",
@@ -290,6 +292,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		to: { type: "string", description: "The session's name, for grant or transfer." },
 		reason: { type: "string", description: "Why, in a sentence everyone involved reads." },
 	} as const;
+	const rulingsInput = { ...prInput, rulings: { type: "array", items: "string", description: "The whole list of rulings, each one short sentence." } } as const;
 	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Pull Requests may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
 	const reviewerRuleInput = {
 		logins: { type: "array", items: "string", description: "The GitHub logins to request as reviewers, such as [\"tarun\"]." },
@@ -600,6 +603,16 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Ask Backlog again to file the tickets this pull request of mine asked for and Backlog refused: the flaky test that ejected it from the merge queue, or the follow-ups its approvals asked for.",
 				input: prInput, access: "all",
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.refile(input.pr)),
+			},
+			dismissFindings: {
+				description: "Record that the review bots' findings at this pull request's head get no change: they stop waiting, no fix round starts, and nothing is posted to GitHub. A new finding, or a new head, waits again.",
+				input: prInput, access: "user", delegable: true,
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.dismissFindings(input.pr)),
+			},
+			setRulings: {
+				description: "Replace this pull request's standing rulings, only on Brian's word or a lane's stated ruling. Its row shows them and its fixer's brief lists them: a bot finding one covers gets a reply citing it, and no code. An empty list clears them.",
+				input: rulingsInput, access: "user", delegable: true,
+				run: handed(asCalled, (standing, input: InferActionInput<typeof rulingsInput>) => standing.actions.setRulings(input.pr, input.rulings)),
 			},
 			unmute: {
 				description: "Unmute this pull request.",

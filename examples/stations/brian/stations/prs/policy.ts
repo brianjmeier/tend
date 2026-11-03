@@ -2,7 +2,8 @@ import { differingLeaves, evaluateObligations, generationOf, minted, onRoute, ob
 import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
-import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations, reviseObligations } from "./obligations"
+import { BOT_ONLY_ROUND } from "./bot-rounds"
+import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, owesOnlyBots, REAL, reviewObligations, reviseObligations } from "./obligations"
 import { isFixable, isFixSwitchedOn, reviewBotAskStampOf } from "./rules"
 import { flakeFilingOf } from "./filings"
 import { APPROVED, roundsIn } from "./lib/revision-loop"
@@ -142,6 +143,7 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
   const ids = evaluation.outstanding.map((entry) => entry.id)
   if (lane === "review" && !onRoute(ledger, evaluation.route).assignments.some((assignment) => assignment.scope === evaluation.scope))
     ids.push(`${EXTERNAL_CUTOFF}${pr.gh.myLastReviewSubmittedAt ?? "none"}`)
+  if (lane === "fix" && !pr.memory.pressed && pr.memory.instruction === null && owesOnlyBots(pr, me)) ids.push(BOT_ONLY_ROUND)
   if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`, `${SELF_REVIEW_ROUND_AT}${selfReviewRoundsOf({ pr, me, ledger }) + 1}`)
   return { route: evaluation.route, scope: evaluation.scope, ids }
 }

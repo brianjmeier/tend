@@ -135,6 +135,8 @@ const draftRebaseBrief = (pr: PullRequest) => lines([
   saidBy(pr.memory.instruction),
 ])
 
+const rulingLines = (pr: PullRequest): string[] => (pr.botRounds.rulings.length === 0 ? [] : ["Standing rulings on this PR. A bot finding one of these covers gets a reply citing it, and no code.", ...pr.botRounds.rulings.map((ruling) => `- ${ruling}`)])
+
 export const fixBrief = (pr: PullRequest, me: string) => {
   if (isRebaseOnlyDraft(pr)) return draftRebaseBrief(pr)
   const isFeedbackFollowup = hasOutsideApproval(pr)
@@ -145,6 +147,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
     REBASE_RULE,
+    ...rulingLines(pr),
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
     pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
     pr.gh.dequeued !== null && ejectedLine(pr.gh.dequeued),

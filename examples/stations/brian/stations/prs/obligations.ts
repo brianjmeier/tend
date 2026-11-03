@@ -1,5 +1,5 @@
 import { minted, obligations, type Obligation, type ObligationRow } from "./lib/rules-engine"
-import { isReadyToLand, threadsAwaitingAuthor, type Approval, type GitHubFacts } from "./facts"
+import { isReadyToLand, threadsAwaitingAuthor, type Approval, type GitHubFacts, type Thread } from "./facts"
 import type { LaneName, PullRequest, Review } from "./memory"
 
 type Facts = { pr: PullRequest; me: string }
@@ -46,21 +46,36 @@ const promotionOf = (gh: GitHubFacts) => {
   return gh.promoteOccurrence
 }
 
-const fixRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation): Readonly<ObligationRow<Facts>> & { readonly events: (f: Facts) => readonly E[] } => ({
-  name, events, when: () => true, owed: (f) => events(f).map(obligation),
-})
+export type BotFinding = { id: string; by: string; where: string | null; firstLine: string }
+type Said = Pick<BotFinding, "by" | "where" | "firstLine">
+type FromBot<E> = (event: E) => Said | null
+const NOT_A_BOT = () => null
+const fromBot = <E extends { by: string; byBot: boolean; firstLine: string }>(event: E): Said | null => (event.byBot ? { by: event.by, where: null, firstLine: event.firstLine } : null)
+const threadFromBot = (thread: Thread): Said | null => (thread.openedByBot && thread.lastByBot ? { by: thread.openedBy, where: thread.where, firstLine: thread.firstLine } : null)
 
-const feedbackRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation) =>
-  fixRow(name, (f) => (hasOutsideApproval(f.pr) || isReadyToLand(f.pr.gh) ? [] : events(f)), obligation)
+const fixRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation, saidBy: FromBot<E> = NOT_A_BOT): Readonly<ObligationRow<Facts>> & { readonly events: (f: Facts) => readonly E[]; readonly findings: (f: Facts) => readonly BotFinding[]; readonly ids: (f: Facts) => readonly Obligation["id"][] } => {
+  const standing = (f: Facts) => events(f).filter((event) => saidBy(event) === null || !f.pr.botRounds.dismissed.includes(String(obligation(event).id)))
+  return {
+    name, events: standing, when: () => true, owed: (f) => standing(f).map(obligation),
+    ids: (f) => standing(f).map((event) => obligation(event).id),
+    findings: (f) => standing(f).flatMap((event) => {
+      const said = saidBy(event)
+      return said === null ? [] : [{ id: String(obligation(event).id), ...said }]
+    }),
+  }
+}
+
+const feedbackRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation, saidBy?: FromBot<E>) =>
+  fixRow(name, (f) => (hasOutsideApproval(f.pr) || isReadyToLand(f.pr.gh) ? [] : events(f)), obligation, saidBy)
 
 const FIX_ROWS = [
   fixRow("promotion", (f) => f.pr.gh.promoteFrom === null ? [] : [f.pr.gh], (gh) => ({ id: `promotion:${promotionOf(gh)}`, reason: "stack rebase" })),
   fixRow("conflict", (f) => f.pr.gh.hasConflicts ? [f.pr.gh] : [], (gh) => ({ id: `conflict:${gh.baseHead}`, reason: "conflict with base" })),
   fixRow("ci", (f) => f.pr.gh.isCiFailing ? [f.pr.gh] : [], (gh) => ({ id: `ci:${gh.head}`, reason: "failing CI" })),
-  fixRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
-  feedbackRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" })),
-  feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead.filter((comment) => comment.triage.needsWork), (comment) => ({ id: `comment:${comment.id}`, reason: comment.triage.why === null ? "standalone PR comment may be a review" : `comment from @${comment.by} needs work: ${comment.triage.why}` })),
-  feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
+  fixRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" }), fromBot),
+  feedbackRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" }), fromBot),
+  feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead.filter((comment) => comment.triage.needsWork), (comment) => ({ id: `comment:${comment.id}`, reason: comment.triage.why === null ? "standalone PR comment may be a review" : `comment from @${comment.by} needs work: ${comment.triage.why}` }), fromBot),
+  feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" }), threadFromBot),
   fixRow("rebase-refused", (f) => isRebaseRefused(f.pr) ? [f.pr.gh] : [], (gh) => ({ id: `rebase-refused:${gh.head}`, reason: "GitHub could not rebase it" })),
   fixRow("asked", (f) => isAskedToFix(f.pr) ? [f.pr.memory] : [], () => ({ id: minted("manual-fix:"), reason: "you asked for a fix" })),
 ] as const satisfies readonly ObligationRow<Facts>[]
@@ -81,6 +96,17 @@ const REVIEW_ROWS = [
 export const STUCK_CI_BRIEF = "CI has run past its budget at this head without finishing. Find what holds it (a hung, queued or missing check) and get it green."
 export const owesFix = (pr: PullRequest, me: string) => FIX_ROWS.some(row => row.events({ pr, me }).length > 0)
 export const owesRevision = (pr: PullRequest, me: string) => REVISE_ROWS.some(row => row.events({ pr, me }).length > 0)
+const isUncredited = (pr: PullRequest) => (id: Obligation["id"]) => typeof id !== "string" || !pr.botRounds.credited.includes(id)
+/** The review bots' findings a fixer still owes at this head. */
+export const botFindingsOf = (pr: PullRequest, me: string): readonly BotFinding[] => FIX_ROWS.flatMap((row) => row.findings({ pr, me })).filter((finding) => isUncredited(pr)(finding.id))
+const owedIdsOf = (pr: PullRequest, me: string) => FIX_ROWS.flatMap((row) => row.ids({ pr, me })).filter(isUncredited(pr))
+/** All a fixer owes here is review bots' findings: no person, check, conflict or press asks for it. */
+export const owesOnlyBots = (pr: PullRequest, me: string) => {
+  const owed = owedIdsOf(pr, me)
+  return owed.length > 0 && owed.length === botFindingsOf(pr, me).length
+}
+/** The fixer has run its limit of bot-only rounds in a row and only bots ask for another. */
+export const isFixerPaused = (pr: PullRequest, me: string) => pr.botRounds.count >= pr.botRounds.limit && !isRebaseOnlyDraft(pr) && owesOnlyBots(pr, me)
 export const reviseObligations = obligations(REVISE_ROWS, [], () => [])
 const REBASE_ONLY_ROWS = FIX_ROWS.filter((row) => row.name === "conflict")
 const allFixObligations = obligations(FIX_ROWS, [], () => [])

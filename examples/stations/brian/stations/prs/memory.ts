@@ -70,7 +70,11 @@ export type Climb = { ladder: Ladder; reviewWaitedHours: number; reviewWindowHou
 export const REVIEW_WINDOW_HOURS = 24
 export const NO_CLIMB: Climb = { ladder: NO_LADDER, reviewWaitedHours: 0, reviewWindowHours: REVIEW_WINDOW_HOURS, reviewersByRule: [] }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; lease: PrLease | null; gates: readonly Gate[]; climb: Climb; readAt?: number }
+/** A PR's run of bot-only fix rounds, read from its ledger: how many, the limit, the findings credited or dismissed at this head, and its standing rulings. */
+export type BotRounds = { count: number; limit: number; credited: readonly string[]; dismissed: readonly string[]; rulings: readonly string[] }
+export const NO_BOT_ROUNDS: BotRounds = { count: 0, limit: 3, credited: [], dismissed: [], rulings: [] }
+
+export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; lease: PrLease | null; gates: readonly Gate[]; climb: Climb; botRounds: BotRounds; readAt?: number }
 
 import type { Gate, HeldElsewhere, Holder } from "./lib/pr-leases"
 import type { LeaseAsk } from "./lib/pr-keeper"
