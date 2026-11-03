@@ -266,7 +266,7 @@ fn the_app_takes_no_diagnose_command_its_health_region_shows_what_diagnose_print
 }
 
 #[test]
-fn homes_tendy_region_is_the_blue_face_and_a_composer_that_invites_with_nothing_to_take_over() {
+fn homes_tendy_region_is_the_blue_face_and_a_composer_that_invites() {
     let ports = |dom: &VirtualDom| dom.provide_root_context(tend_app::fixture::ports(&tend_world::ManualClock::starting_at(at("2026-01-05T09:00:00Z"))));
     let page = common::render_in(ShowHomeTendy, ShowHomeTendyProps { session: Data::fixture().home_tendy.unwrap() }, Data::fixture(), BoardPath::home(), ports);
 

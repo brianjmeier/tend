@@ -72,7 +72,7 @@ pub fn Show(view: View) -> Element {
         View::Progress(entry) => rsx! { progress::ShowProgress { entry } },
         View::Board(entry) => rsx! { board::ShowBoard { entry } },
         View::Conversation(entry) => rsx! { conversation::ShowConversation { entry } },
-        View::Terminal(entry) => rsx! { terminal::ShowTerminal { entry } },
+        View::Terminal(entry) => rsx! { div { "data-view": "terminal", terminal::Terminal { session: entry.session } } },
         View::Desk(entry) => rsx! { desk::ShowDesk { entry } },
         View::Setting(entry) => rsx! { setting::ShowSetting { entry } },
         View::Press(entry) => rsx! { press::ShowPress { entry } },

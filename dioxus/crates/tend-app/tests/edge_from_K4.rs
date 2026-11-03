@@ -482,19 +482,19 @@ mod desktop_shell {
     }
 }
 
-/// K4's edge into A17 `take-over`: the N4 adapter (R1's) fills A17's `Attaches` port from
+/// K4's edge into A17 `terminal`: the N4 adapter (R1's) fills A17's `Attaches` port from
 /// `tend_attach::attach`. What N4's side needs from the port, from A17's card and K3's ledger alone:
 /// input reaches the adapter in the order made, leaving the terminal ends the input (the adapter's
-/// `detach`) while the screen still runs, the daemon closing the screen ends the take over, and a
+/// `detach`) while the screen still runs, the daemon closing the screen ends the attachment, and a
 /// fault reaches the person in N4's words as they are.
-mod take_over {
+mod terminal {
     use std::cell::RefCell;
 
     use futures::channel::{mpsc, oneshot};
     use futures::executor::block_on;
     use futures::{FutureExt, StreamExt};
     use tend_app::catalog::conversation::composer::Call;
-    use tend_app::catalog::terminal::{Attached, Attaches, Input, Keys, Taking, take_over};
+    use tend_app::catalog::terminal::{Attached, Attaches, Attachment, Input, Keys, attach_and_show};
     use tend_view::SessionId;
 
     fn session() -> SessionId {
@@ -527,7 +527,7 @@ mod take_over {
         (adapter, Daemon { screen, input })
     }
 
-    /// Where a take over stood, without the `Keys` an attached one carries.
+    /// Where an attachment stood, without the `Keys` an attached one carries.
     #[derive(Debug, PartialEq)]
     enum Stood {
         Attaching,
@@ -536,33 +536,33 @@ mod take_over {
         Refused(String),
     }
 
-    /// Runs a take over beside `daemon`, which gets the only `Keys` the person holds once attached.
+    /// Runs a terminal beside `daemon`, which gets the only `Keys` the person holds once attached.
     fn run(adapter: &Adapter, daemon: impl AsyncFnOnce(Keys)) -> (Vec<Stood>, Vec<Vec<u8>>) {
         let (hand, keys) = oneshot::channel();
         let mut stood = Vec::new();
         let mut shown = Vec::new();
         let session = session();
-        let taking = async {
+        let attachment = async {
             let mut hand = Some(hand);
             let mut set = |now| {
                 stood.push(match now {
-                    Taking::Attaching => Stood::Attaching,
-                    Taking::Attached(keys) => {
+                    Attachment::Attaching => Stood::Attaching,
+                    Attachment::Attached(keys) => {
                         hand.take().unwrap().send(keys).unwrap();
                         Stood::Attached
                     }
-                    Taking::Ended => Stood::Ended,
-                    Taking::Refused(why) => Stood::Refused(why),
+                    Attachment::Ended => Stood::Ended,
+                    Attachment::Refused(why) => Stood::Refused(why),
                 });
             };
-            take_over(adapter, &session, &mut set, async |bytes| shown.push(bytes)).await;
+            attach_and_show(adapter, &session, &mut set, async |bytes| shown.push(bytes)).await;
         };
         let side = async move {
             if let Ok(keys) = keys.await {
                 daemon(keys).await;
             }
         };
-        block_on(futures::future::join(taking, side));
+        block_on(futures::future::join(attachment, side));
         (stood, shown)
     }
 
@@ -598,7 +598,7 @@ mod take_over {
     }
 
     #[test]
-    fn what_the_daemon_prints_is_shown_in_order_and_its_close_ends_the_take_over() {
+    fn what_the_daemon_prints_is_shown_in_order_and_its_close_ends_the_attachment() {
         let (adapter, Daemon { screen, input }) = attached();
         let (stood, shown) = run(&adapter, async |_keys| {
             screen.unbounded_send(b"$ ".to_vec()).unwrap();

@@ -1,9 +1,8 @@
-//! Take over: a session's terminal (`sessions.attach`), drawn in the chat region in place of its
-//! conversation. What the session prints shows in a dxterm view; the person's keys and the view's
+//! A session's terminal (`sessions.attach`), where a board draws the `Terminal` view. What the
+//! session prints shows in a dxterm view; the person's keys and the view's
 //! size go back in the order they were made. Leaving the terminal lets the attachment go, and the
 //! program keeps running for its session.
 
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -12,30 +11,10 @@ use futures::StreamExt;
 use futures::channel::mpsc::UnboundedSender;
 use futures::stream::LocalBoxStream;
 use tend_view::{Data, SessionId};
-use tend_wire::next::Terminal as TerminalEntry;
 
 use super::conversation::composer::Call;
 
-/// The sessions the person has taken over: each one's board shows its terminal in place of its
-/// chat. The root provides it as a `Signal<TakenOver>`, so the header's Take over and the chat's
-/// share it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TakenOver(BTreeSet<SessionId>);
-
-impl TakenOver {
-    pub fn holds(&self, session: &SessionId) -> bool {
-        self.0.contains(session)
-    }
-
-    /// Takes `session` over, or gives it back when it is taken.
-    pub fn toggle(&mut self, session: &SessionId) {
-        if !self.0.remove(session) {
-            self.0.insert(session.clone());
-        }
-    }
-}
-
-/// What the app sends a taken-over session.
+/// What the app sends an attached session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     Keys(Vec<u8>),
@@ -65,9 +44,9 @@ impl Keys {
     }
 }
 
-/// Where a take over stands.
+/// Where an attachment stands.
 #[derive(Debug, Clone)]
-pub enum Taking {
+pub enum Attachment {
     Attaching,
     Attached(Keys),
     /// The daemon ended the attachment: the session's program left, or the daemon stopped it.
@@ -76,24 +55,24 @@ pub enum Taking {
 }
 
 /// Attaches to `session`, `show`ing each chunk it prints in order until the daemon ends it.
-pub async fn take_over(attaches: &dyn Attaches, session: &SessionId, set: &mut dyn FnMut(Taking), mut show: impl AsyncFnMut(Vec<u8>)) {
+pub async fn attach_and_show(attaches: &dyn Attaches, session: &SessionId, set: &mut dyn FnMut(Attachment), mut show: impl AsyncFnMut(Vec<u8>)) {
     match attaches.attach(session).await {
-        Err(why) => set(Taking::Refused(why)),
+        Err(why) => set(Attachment::Refused(why)),
         Ok(Attached { mut screen, input }) => {
-            set(Taking::Attached(Keys(input)));
+            set(Attachment::Attached(Keys(input)));
             while let Some(bytes) = screen.next().await {
                 show(bytes).await;
             }
-            set(Taking::Ended);
+            set(Attachment::Ended);
         }
     }
 }
 
 /// Hands each state on to `set`, first sending an attached session the view's last measured `size`:
-/// dxterm measures once on mount, usually while the take over is still attaching.
-pub fn sending_size(size: impl Fn() -> Option<(u16, u16)>, mut set: impl FnMut(Taking)) -> impl FnMut(Taking) {
+/// dxterm measures once on mount, usually while it is still attaching.
+pub fn sending_size(size: impl Fn() -> Option<(u16, u16)>, mut set: impl FnMut(Attachment)) -> impl FnMut(Attachment) {
     move |now| {
-        if let (Taking::Attached(keys), Some((cols, rows))) = (&now, size()) {
+        if let (Attachment::Attached(keys), Some((cols, rows))) = (&now, size()) {
             keys.send(Input::Resize { cols, rows });
         }
         set(now);
@@ -108,29 +87,29 @@ pub fn Terminal(session: SessionId) -> Element {
     };
     let data = use_context::<Signal<Data>>();
     let writer = use_terminal_writer();
-    let mut taking = use_signal(|| Taking::Attaching);
+    let mut attachment = use_signal(|| Attachment::Attaching);
     let mut size = use_signal(|| None);
     use_future({
         let session = session.clone();
         move || {
             let (attaches, session) = (attaches.clone(), session.clone());
-            let mut set = sending_size(move || *size.peek(), move |now| taking.set(now));
-            async move { take_over(attaches.as_ref(), &session, &mut set, async |bytes| writer.write(bytes).await).await }
+            let mut set = sending_size(move || *size.peek(), move |now| attachment.set(now));
+            async move { attach_and_show(attaches.as_ref(), &session, &mut set, async |bytes| writer.write(bytes).await).await }
         }
     });
     let send = move |input: Input| {
-        if let Taking::Attached(keys) = &*taking.peek() {
+        if let Attachment::Attached(keys) = &*attachment.peek() {
             keys.send(input);
         }
     };
     let callsign = data.read().agents.iter().find(|agent| agent.session == session).map_or_else(|| session.to_string(), |agent| agent.callsign.clone());
-    let line = match &*taking.read() {
-        Taking::Attaching => Some("Opening the terminal…".to_owned()),
-        Taking::Attached(_) => None,
-        Taking::Ended => Some(format!("{callsign}'s terminal closed. The last output stays above.")),
-        Taking::Refused(why) => Some(why.clone()),
+    let line = match &*attachment.read() {
+        Attachment::Attaching => Some("Opening the terminal…".to_owned()),
+        Attachment::Attached(_) => None,
+        Attachment::Ended => Some(format!("{callsign}'s terminal closed. The last output stays above.")),
+        Attachment::Refused(why) => Some(why.clone()),
     };
-    let refused = matches!(*taking.read(), Taking::Refused(_));
+    let refused = matches!(*attachment.read(), Attachment::Refused(_));
     rsx! {
         div { "data-terminal": "{session}",
             if let Some(line) = line {
@@ -146,15 +125,6 @@ pub fn Terminal(session: SessionId) -> Element {
                 on_link: move |_| {},
                 on_selection: move |_| {},
             }
-        }
-    }
-}
-
-#[component]
-pub fn ShowTerminal(entry: TerminalEntry) -> Element {
-    rsx! {
-        div { "data-view": "terminal",
-            Terminal { session: entry.session }
         }
     }
 }

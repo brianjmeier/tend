@@ -155,7 +155,7 @@ impl Uploads for Link {
         })
     }
 
-    fn say<'a>(&'a self, session: &'a SessionId, words: &'a str, files: &'a [UploadedFile]) -> Call<'a, ()> {
+    fn say<'a>(&'a self, session: &'a SessionId, words: &'a str, files: &'a [UploadedFile], delivery: SessionsPromptInputDelivery) -> Call<'a, ()> {
         Box::pin(async move {
             let attachments = files
                 .iter()
@@ -168,7 +168,7 @@ impl Uploads for Link {
                     size_bytes: file.size_bytes.clone(),
                 })
                 .collect();
-            let input = SessionsPromptInput { attachments: Some(attachments), ..prompt(session, words, SessionsPromptInputDelivery::Queue) };
+            let input = SessionsPromptInput { attachments: Some(attachments), ..prompt(session, words, delivery) };
             self.call::<sessions::Prompt>(&input).await.map(drop)
         })
     }
@@ -379,7 +379,6 @@ impl SessionVerbs for Link {
                 Verb::ChangeScarf(scarf) => self.call::<sessions::Move>(&SessionsMoveInput { id, station_id: scarf.to_string() }).await.map(drop),
                 Verb::Pin(ladder) => self.call::<sessions::Pin>(&SessionsPinInput { id, ladder: ladder.clone() }).await.map(drop),
                 Verb::Unpin => self.call::<sessions::Unpin>(&SessionsAbortInput { id }).await.map(drop),
-                Verb::TakeOver => Err("Take over opens the session's terminal on its board.".to_owned()),
             }
         })
     }

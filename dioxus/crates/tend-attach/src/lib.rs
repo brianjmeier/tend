@@ -1,4 +1,4 @@
-//! Take over, the app's side: attaches to a session's terminal through the daemon's socket. The
+//! The app's side of a session's terminal: attaches to it through the daemon's socket. The
 //! request is an HTTP/1.1 upgrade to `tend-attach` carrying the app's credential; once the daemon
 //! answers `101`, everything it sends is the screen, and the app sends frames, each written whole in
 //! one write: `[kind u8][length u32 BE][payload]`, kind 0 keys, 1 a resize (`cols`, `rows` as u16

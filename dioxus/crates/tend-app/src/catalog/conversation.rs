@@ -13,7 +13,6 @@ use tend_wire::next::Conversation;
 
 use self::composer::{Call, ComposerPorts};
 use self::rows::{RowView, Rows, rows_of, speaker};
-use super::terminal::{TakenOver, Terminal};
 
 /// How often the app reads the daemon again: an open conversation's rows and the boards' data.
 /// shortcut: read on a timer and on no event, until the daemon streams what changed.
@@ -68,14 +67,11 @@ pub fn said_in(rows: &[RowView]) -> Vec<String> {
     rows.iter().filter_map(person).collect()
 }
 
-/// A session's conversation with the composer that speaks into it, or its terminal while the person
-/// has taken it over. Once the agent is done or gone its chat is read-only, and says who it went to.
+/// A session's conversation with the composer that speaks into it. Once the agent is done or gone
+/// its chat is read-only, and says who it went to.
 #[component]
 pub fn ShowConversation(entry: Conversation) -> Element {
-    let alone = use_signal(TakenOver::default);
-    let taken_over = try_use_context::<Signal<TakenOver>>().unwrap_or(alone);
     let session = entry.session;
-    let taken = taken_over.read().holds(&session);
     let (rows, unread) = use_rows(&session);
     let data = use_context::<Signal<Data>>();
     let to = format!("Message {}", speaker(&session, &data.read()));
@@ -87,22 +83,18 @@ pub fn ShowConversation(entry: Conversation) -> Element {
     let unread = unread().filter(|_| ended.is_none());
     rsx! {
         div { "data-view": "conversation",
-            if taken {
-                Terminal { key: "{session}", session }
-            } else {
-                div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows(), face: None } }
-                if let Some(why) = unread {
-                    p { role: "alert", "data-unread": "", "{why}" }
-                }
-                match ended {
-                    Some(ended) => rsx! {
-                        div { "data-ended": "",
-                            span { "data-st": "done", "{ended}" }
-                            p { "This chat is now read-only." }
-                        }
-                    },
-                    None => rsx! { composer::Composer { session, to, said: said_in(&rows()) } },
-                }
+            div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows(), face: None } }
+            if let Some(why) = unread {
+                p { role: "alert", "data-unread": "", "{why}" }
+            }
+            match ended {
+                Some(ended) => rsx! {
+                    div { "data-ended": "",
+                        span { "data-st": "done", "{ended}" }
+                        p { "This chat is now read-only." }
+                    }
+                },
+                None => rsx! { composer::Composer { session, to, said: said_in(&rows()) } },
             }
         }
     }

@@ -1,5 +1,5 @@
 //! Home's Tendy region: the Home Tendy's conversation under the largest face in the product, in
-//! Home's blue scarf. The composer is the invitation; there is nothing to take over here.
+//! Home's blue scarf. The composer is the invitation.
 
 use dioxus::prelude::*;
 use tend_view::{Data, SessionId, resolve};

@@ -1,8 +1,8 @@
 //! An agent board's State region: its face, callsign, scarf, the word it stands at and what it works
-//! on, Take over on the row, and every other verb in its menu: its life, Rename, the scarf it wears,
-//! its pin and End. Every press answers in the daemon's words. The face, callsign and state come
-//! from the app's data; its life, name, pin and scarf from `sessions.hosting`, read again every
-//! [`READ_EVERY`]. Take over swaps the board's chat for the session's terminal, through `TakenOver`.
+//! on, Revive on the row once it rests, and every other verb in its menu: its life, Rename, the
+//! scarf it wears, its pin and End. Every press answers in the daemon's words. The face, callsign and
+//! state come from the app's data; its life, name, pin and scarf from `sessions.hosting`, read again
+//! every [`READ_EVERY`].
 
 use std::rc::Rc;
 
@@ -17,7 +17,6 @@ use super::code_tendy::{PAUSE, RESTART};
 use super::conversation::READ_EVERY;
 use super::conversation::composer::{Call, ComposerPorts};
 use super::garden_card::Glyph;
-use super::terminal::TakenOver;
 
 /// Whether the agent's program runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,7 +117,6 @@ impl HeaderView {
 /// What a press asks of the daemon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verb {
-    TakeOver,
     Rest,
     Restart,
     /// Its program starts again on its conversation, told nothing.
@@ -142,15 +140,9 @@ pub trait SessionVerbs {
     fn hosting<'a>(&'a self, session: &'a SessionId) -> Call<'a, SessionHosting>;
 }
 
-/// What stands on the State row, in order: Take over while it runs and is not done, Restart now
-/// beside it once it has stalled, Revive once it rests. The rest of its life is in its menu.
-pub fn row_presses(life: Life, state: &WorkState) -> Vec<Verb> {
-    match (life, state) {
-        (_, WorkState::Done { .. }) => Vec::new(),
-        (Life::Resting, _) => vec![Verb::Revive],
-        (Life::Running, WorkState::Stalled { .. }) => vec![Verb::TakeOver, Verb::Restart],
-        (Life::Running, _) => vec![Verb::TakeOver],
-    }
+/// Revive stands on the State row once it rests and is not done. The rest of its life is in its menu.
+pub fn revive_on_row(life: Life, state: &WorkState) -> bool {
+    life == Life::Resting && !matches!(state, WorkState::Done { .. })
 }
 
 /// What a menu row does.
@@ -183,16 +175,12 @@ pub struct MenuRow {
 /// its pin where it has ladders, and End.
 pub fn menu_rows(hosting: &Hosting, state: &WorkState) -> Vec<MenuRow> {
     let row = |group, words: &str, glyph, chosen, does| MenuRow { group, words: words.to_owned(), glyph, chosen, does };
-    let on_row = row_presses(hosting.life, state);
     let life: &[(Verb, &str, &str)] = match hosting.life {
         Life::Running => &[(Verb::Rest, "Rest", PAUSE), (Verb::Restart, "Restart now", RESTART)],
+        Life::Resting if revive_on_row(hosting.life, state) => &[],
         Life::Resting => &[(Verb::Revive, "Revive", RESTART)],
     };
-    let mut rows: Vec<MenuRow> = life
-        .iter()
-        .filter(|(verb, ..)| !on_row.contains(verb))
-        .map(|(verb, words, glyph)| row(Group::Verbs, words, Some(*glyph), false, Does::Press(verb.clone())))
-        .collect();
+    let mut rows: Vec<MenuRow> = life.iter().map(|(verb, words, glyph)| row(Group::Verbs, words, Some(*glyph), false, Does::Press(verb.clone()))).collect();
     rows.push(row(Group::Verbs, "Rename", Some(PEN), false, Does::Rename));
     if hosting.wearable.len() > 1 {
         rows.extend(hosting.wearable.iter().map(|wearable| {
@@ -216,7 +204,6 @@ pub async fn press(verbs: &dyn SessionVerbs, session: &SessionId, verb: &Verb) -
     verbs.press(session, verb).await.err()
 }
 
-pub(super) const HAND: &str = "M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15";
 const PEN: &str = "M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z";
 const TRASH: &str = "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2";
 const CHECK: &str = "M20 6 9 17l-5-5";
@@ -237,7 +224,6 @@ pub fn Header(h: HeaderView) -> Element {
     // shortcut: until C8 names `Rc<dyn SessionVerbs>` as a root context, a header without one draws
     // its presses disabled.
     let verbs = try_use_context::<Rc<dyn SessionVerbs>>();
-    let taken = try_use_context::<Signal<TakenOver>>();
     let open = try_use_context::<Signal<BoardPath>>();
     let mut refused = use_signal(|| None::<String>);
     let mut renaming = use_signal(|| false);
@@ -247,12 +233,7 @@ pub fn Header(h: HeaderView) -> Element {
     let revision = hosting.as_ref().map_or(0, |hosting| hosting.revision);
     let off = verbs.is_none();
     let face = View::Face(Face { session: session.clone() });
-    let is_taken = taken.is_some_and(|taken| taken.read().holds(&session));
     let run = use_callback(move |verb: Verb| {
-        if let (Verb::TakeOver, Some(mut taken)) = (&verb, taken) {
-            taken.write().toggle(&session);
-            return;
-        }
         if let Some(verbs) = verbs.clone() {
             let (session, garden) = (session.clone(), garden.clone());
             spawn(async move {
@@ -265,8 +246,7 @@ pub fn Header(h: HeaderView) -> Element {
             });
         }
     });
-    let stalled = matches!(state, WorkState::Stalled { .. });
-    let row = hosting.as_ref().map_or_else(Vec::new, |hosting| row_presses(hosting.life, &state));
+    let revive = hosting.as_ref().is_some_and(|hosting| revive_on_row(hosting.life, &state));
     let menu = hosting.as_ref().map_or_else(Vec::new, |hosting| menu_rows(hosting, &state));
     let about = facts.join(" · ");
     rsx! {
@@ -290,21 +270,10 @@ pub fn Header(h: HeaderView) -> Element {
                 }
             }
             div { "data-agent-presses": "",
-                for verb in row {
-                    {
-                        let (words, glyph) = match &verb {
-                            Verb::TakeOver if is_taken => ("Back to chat", HAND),
-                            Verb::TakeOver => ("Take over", HAND),
-                            Verb::Restart => ("Restart now", RESTART),
-                            _ => ("Revive", RESTART),
-                        };
-                        let filled = stalled && verb == Verb::TakeOver;
-                        rsx! {
-                            button { key: "{words}", r#type: "button", "data-btn": if filled { "" } else { "quiet" }, disabled: off, onclick: move |_| run(verb.clone()),
-                                Glyph { d: glyph }
-                                "{words}"
-                            }
-                        }
+                if revive {
+                    button { r#type: "button", "data-btn": "quiet", disabled: off, onclick: move |_| run(Verb::Revive),
+                        Glyph { d: RESTART }
+                        "Revive"
                     }
                 }
                 if !menu.is_empty() {

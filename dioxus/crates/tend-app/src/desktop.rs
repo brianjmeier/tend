@@ -60,7 +60,6 @@ mod root {
     use crate::catalog::setting::SettingWrites;
     use crate::catalog::settings::SettingsReads;
     use crate::catalog::settings::accounts::AccountWrites;
-    use crate::catalog::terminal::TakenOver;
     use crate::options::Options;
     use crate::windows::{Layout, Opening, Window};
 
@@ -229,7 +228,6 @@ mod root {
         use_context_provider(|| shared as Rc<dyn SettingWrites>);
         let desk = Desk { link: link.clone(), clock: world.clock.clone(), timers: world.timers.clone() };
         use_context_provider(|| Rc::new(desk) as Rc<dyn DeskFiles>);
-        use_context_provider(|| Signal::new(TakenOver::default()));
     }
 
     /// Holds the daemon for the app's life: N1 brings one of this build up and A6's `connect` checks

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use tend_view::SessionId;
-use tend_wire::r#gen::types::UploadedFile;
+use tend_wire::r#gen::types::{SessionsPromptInputDelivery, UploadedFile};
 
 use super::composer::Call;
 
@@ -49,7 +49,7 @@ pub trait Uploads {
     fn complete<'a>(&'a self, token: &'a str) -> Call<'a, UploadedFile>;
     fn discard<'a>(&'a self, file: &'a UploadedFile) -> Call<'a, ()>;
     /// The person's turn, carrying `files`.
-    fn say<'a>(&'a self, session: &'a SessionId, words: &'a str, files: &'a [UploadedFile]) -> Call<'a, ()>;
+    fn say<'a>(&'a self, session: &'a SessionId, words: &'a str, files: &'a [UploadedFile], delivery: SessionsPromptInputDelivery) -> Call<'a, ()>;
 }
 
 /// Sends the file, piece by piece; answers it as the daemon holds it, or why not.

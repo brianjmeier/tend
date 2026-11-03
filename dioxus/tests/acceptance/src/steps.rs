@@ -134,11 +134,20 @@ fn spawn_input(station: &str, name: &str, prompt: Option<String>) -> types::Sess
 
 /// The person's own words, queued behind a running turn.
 pub async fn prompt(person: &Client, s: &SessionId, words: &str) {
+    say(person, s, words, types::SessionsPromptInputDelivery::Queue).await;
+}
+
+/// The person's words, into the turn that runs.
+pub async fn steer(person: &Client, s: &SessionId, words: &str) {
+    say(person, s, words, types::SessionsPromptInputDelivery::Steer).await;
+}
+
+async fn say(person: &Client, s: &SessionId, words: &str, delivery: types::SessionsPromptInputDelivery) {
     let input = types::SessionsPromptInput {
         id: s.to_string(),
         message: words.to_owned(),
         attachments: None,
-        delivery: types::SessionsPromptInputDelivery::Queue,
+        delivery,
         recall: None,
         request_id: None,
         expected_input_revision: None,

@@ -15,7 +15,7 @@ use tend_app::catalog::code_tendy::{TendyLog, TendyLogProps};
 use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::header::{
     Does, Download, Group, Header, HeaderProps, HeaderView, Hosting, Life, SessionVerbs, ShowHeader, ShowHeaderProps, Verb, Wearable, menu_rows, press,
-    row_presses,
+    revive_on_row,
 };
 use tend_app::catalog::press::{Actions, Pressing, ShowPress, ShowPressProps, run};
 
@@ -144,26 +144,21 @@ fn a_code_tendy_boards_log_region_shows_its_log() {
 }
 
 #[test]
-fn take_over_stands_on_the_row_restart_joins_it_once_stalled_and_a_resting_agent_offers_revive() {
+fn only_a_resting_agent_has_a_press_on_the_row_and_a_stalled_one_is_no_different_from_a_working_one() {
     let done = WorkState::Done { handed_to: None };
-    assert_eq!(row_presses(Life::Running, &working()), [Verb::TakeOver]);
-    assert_eq!(row_presses(Life::Running, &stalled()), [Verb::TakeOver, Verb::Restart]);
-    assert_eq!(row_presses(Life::Resting, &WorkState::Idle), [Verb::Revive]);
-    assert!(row_presses(Life::Running, &done).is_empty());
+    assert!(!revive_on_row(Life::Running, &working()));
+    assert!(!revive_on_row(Life::Running, &stalled()));
+    assert!(revive_on_row(Life::Resting, &WorkState::Idle));
+    assert!(!revive_on_row(Life::Running, &done));
 }
 
 #[test]
-fn stalled_take_over_fills_and_at_any_other_state_it_stays_quiet() {
-    let word_of = |state| {
-        connected(header(hosted(Life::Running, None, &[]), state))
-            .tagged("button")
-            .iter()
-            .find(|button| button.words() == "Take over")
-            .and_then(|button| button.attr("data-btn").map(str::to_owned))
-    };
+fn a_stalled_agents_state_is_its_red_word_and_no_press_fills() {
+    let page = connected(header(hosted(Life::Running, None, &[]), stalled()));
 
-    assert_eq!(word_of(working()).as_deref(), Some("quiet"));
-    assert_eq!(word_of(stalled()).as_deref(), Some(""));
+    assert_eq!(page.with("data-state-word")[0].attr("data-st"), Some("stall"));
+    let filled: Vec<String> = page.tagged("button").iter().filter(|button| button.attr("data-btn") == Some("")).map(|button| button.words()).collect();
+    assert!(filled.is_empty(), "{filled:?}");
 }
 
 #[test]
@@ -172,7 +167,7 @@ fn what_is_not_on_the_row_sits_in_the_menu_with_no_word_move() {
     let running = hosted(Life::Running, None, &[]);
 
     assert_eq!(words(&running, &working()), ["Rest", "Restart now", "Rename", "Builder", "Checker", "End"]);
-    assert_eq!(words(&running, &stalled()), ["Rest", "Rename", "Builder", "Checker", "End"], "Restart now stands on the row");
+    assert_eq!(words(&running, &stalled()), words(&running, &working()), "a stall changes nothing in its menu");
     assert_eq!(words(&hosted(Life::Resting, None, &[]), &WorkState::Idle), ["Rename", "Builder", "Checker", "End"], "Revive stands on the row");
     assert_eq!(words(&hosted(Life::Resting, None, &[]), &WorkState::Done { handed_to: None }), ["Revive", "Rename", "Builder", "Checker", "End"]);
 

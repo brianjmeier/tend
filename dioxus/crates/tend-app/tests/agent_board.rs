@@ -8,7 +8,6 @@ use std::rc::Rc;
 use common::{El, render_in};
 use tend_app::board::{Board, BoardProps};
 use tend_app::catalog::conversation::composer::{Call, ComposerPorts, Turns, draft_store};
-use tend_app::catalog::terminal::TakenOver;
 use tend_app::catalog::{Show, ShowProps};
 use tend_view::{BoardPath, Data, SessionId, Subject, Templates, View, WorkState, fill};
 use tend_wire::next::{Conversation, RegionId};
@@ -56,8 +55,6 @@ fn chat(data: Data) -> El {
     let view = View::Conversation(Conversation { session: wren() });
     render_in(Show, ShowProps { view }, data, BoardPath::home(), |dom| {
         dom.provide_root_context(ports.clone());
-        let taken = dom.in_scope(dioxus::prelude::ScopeId::ROOT, || dioxus::prelude::Signal::new(TakenOver::default()));
-        dom.provide_root_context(taken);
     })
 }
 
@@ -89,14 +86,13 @@ fn a_working_agents_composer_is_live_with_stop_and_steer() {
 }
 
 #[test]
-fn a_stalled_agents_composer_says_the_word_offers_take_over_and_turns_send_off() {
+fn a_stalled_agents_composer_stays_live_and_leaves_its_word_to_state() {
     let page = chat(with_state(WorkState::Stalled { silent_for: std::time::Duration::from_secs(18 * 60) }));
 
-    assert_eq!(page.with("data-st")[0].words(), "silent 18 min");
-    assert_eq!(page.with("data-composer")[0].attr("data-stalled"), Some("true"));
+    assert!(page.with("data-st").is_empty(), "the red word stands in State alone");
     let words: Vec<String> = page.tagged("button").iter().map(|button| button.words()).collect();
-    assert_eq!(words, ["Take over", "Send"]);
-    assert_eq!(page.with("data-send")[0].attr("disabled"), Some("true"));
+    assert_eq!(words, ["Steer now", "Stop", "Send"]);
+    assert_ne!(page.with("data-send")[0].attr("disabled"), Some("true"));
 }
 
 #[test]

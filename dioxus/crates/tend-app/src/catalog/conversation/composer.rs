@@ -14,7 +14,8 @@ use base64::Engine;
 use dioxus::html::{FileData, HasFileData};
 use dioxus::prelude::*;
 use futures::{Stream, StreamExt};
-use tend_view::{BoardPath, Data, ScarfInfo, Subject, resolve};
+use tend_view::{BoardPath, Data, ScarfInfo, Subject};
+use tend_wire::r#gen::types::SessionsPromptInputDelivery;
 use tend_wire::next::{GardenId, ScarfId, SessionId, WorkState};
 use tend_world::{Bytes, Clock, Files, Timers};
 
@@ -24,9 +25,7 @@ use super::drafting::{
     stash_toggle,
 };
 use crate::catalog::garden_card::Glyph;
-use crate::catalog::header::HAND;
 use crate::catalog::header::{SessionVerbs, Verb};
-use crate::catalog::terminal::TakenOver;
 
 /// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
@@ -314,9 +313,14 @@ pub async fn stop(ports: &ComposerPorts, session: &SessionId, apply: Apply<'_>) 
     }
 }
 
-/// Why the composer's Send is off: `session` has stalled, in the word its board says it in.
-fn stalled(data: &Data, session: &SessionId) -> Option<String> {
-    data.agents.iter().find(|agent| &agent.session == session && matches!(agent.state, WorkState::Stalled { .. })).map(|agent| resolve(&agent.state).word)
+fn stalled(data: &Data, session: &SessionId) -> bool {
+    data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Stalled { .. }))
+}
+
+/// How the person's words go: into a stalled turn, which may never end to take what waits behind it.
+/// shortcut: the app picks on the state it last read, until tend-turns steers a stalled turn itself.
+pub fn delivery_of(data: &Data, session: &SessionId) -> SessionsPromptInputDelivery {
+    if stalled(data, session) { SessionsPromptInputDelivery::Steer } else { SessionsPromptInputDelivery::Queue }
 }
 
 fn running(data: &Data, session: &SessionId) -> bool {
@@ -541,7 +545,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
         let (ports, session, uploads) = (ports.clone(), session.clone(), uploads.clone());
         move |()| {
             while let Some(ready) = files.with_mut(Attachments::next_ready) {
-                say(&ports, &session, uploads.clone(), ready, changer(), keep);
+                say(&ports, &session, uploads.clone(), ready, delivery_of(&data.peek(), &session), changer(), keep);
             }
         }
     });
@@ -619,9 +623,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     });
 
     let is_running = running(&data.read(), &session);
-    let silent = stalled(&data.read(), &session);
-    let is_home_tendy = data.read().home_tendy.as_ref() == Some(&session);
-    let taken_over = try_use_context::<Signal<TakenOver>>().filter(|_| !is_home_tendy);
+    let working = is_running && !stalled(&data.read(), &session);
     let composing = state.read().clone();
     let rows = match dismissed.read().as_ref() == Some(&composing.text) {
         true => Vec::new(),
@@ -662,16 +664,13 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     let send_it = use_callback({
         let (ports, session, uploads) = (ports.clone(), session.clone(), uploads.clone());
         move |()| {
-            if stalled(&data.peek(), &session).is_some() {
-                return;
-            }
             let words = state.peek().text.clone();
             if words.trim().is_empty() && files.peek().draft.is_empty() && files.peek().waiting.is_empty() {
                 return;
             }
             let answer = files.with_mut(|held| held.send(words.clone()));
             match answer {
-                Some(ready) => say(&ports, &session, uploads.clone(), ready, changer(), keep),
+                Some(ready) => say(&ports, &session, uploads.clone(), ready, delivery_of(&data.peek(), &session), changer(), keep),
                 None => keep(changer()(Change::Sent(words))),
             }
         }
@@ -725,7 +724,6 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
             spawn(async move { steer(&ports, &session, words, &mut changer(), &keep).await });
         }
     };
-    let held = session.clone();
     let shown_pick = (*picked.read()).min(rows.len().saturating_sub(1));
     let start_retry = use_callback(move |key: u64| {
         if let Some(file) = files.with_mut(|held| held.retry(key)) {
@@ -745,7 +743,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
     });
 
     rsx! {
-           div { "data-composer": "", "data-stalled": silent.is_some(), "data-composer-of": "{session}",
+           div { "data-composer": "", "data-composer-of": "{session}",
                ondragover: move |event: DragEvent| event.prevent_default(),
                ondrop: move |event: DragEvent| {
                    event.prevent_default();
@@ -838,7 +836,7 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                        }
                    }
                }
-               textarea { "aria-label": "Message", "data-menu": if menu_open { "open" }, placeholder: if is_running && silent.is_none() { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
+               textarea { "aria-label": "Message", "data-menu": if menu_open { "open" }, placeholder: if working { "Add to the queue…" } else { "{to}" }, value: composing.text, oninput: on_input, onkeydown: on_key }
                div { "data-composer-foot": "",
                    if uploads.is_some() {
                        label { "data-clip": "", aria_label: "Attach a file", title: "Attach a file",
@@ -852,28 +850,17 @@ pub fn Composer(session: SessionId, to: String, said: Vec<String>) -> Element {
                            Glyph { d: CLIP }
                        }
                    }
-                   match &silent {
-                       Some(word) => rsx! { span { "data-st": "stall", "{word}" } },
-                       None if is_running => rsx! { span { "data-st": "work", "working" } },
-                       None => match data.read().agents.iter().find(|agent| agent.session == session).and_then(|agent| agent.runs.clone()).filter(|_| attaches) {
-                           Some(runs) => rsx! { span { "data-composer-chip": "", "{runs}" } },
-                           None => rsx! {},
-                       },
+                   if working {
+                       span { "data-st": "work", "working" }
+                   } else if !is_running && let Some(runs) = data.read().agents.iter().find(|agent| agent.session == session).and_then(|agent| agent.runs.clone()).filter(|_| attaches) {
+                       span { "data-composer-chip": "", "{runs}" }
                    }
                    span { "data-grow": "" }
-                   match (&silent, taken_over) {
-                       (Some(_), Some(mut taken_over)) => {
-                           let held = held.clone();
-                           rsx! { button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| taken_over.write().toggle(&held), Glyph { d: HAND } "Take over" } }
-                       }
-                       (Some(_), None) => rsx! {},
-                       (None, _) if is_running => rsx! {
-                           button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
-                           button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
-                       },
-                       (None, _) => rsx! {},
+                   if is_running {
+                       button { r#type: "button", "data-btn": "sm-quiet", onclick: on_steer, "Steer now" }
+                       button { r#type: "button", "data-btn": "sm-quiet", onclick: move |_| stop_it(()), Glyph { d: STOP } "Stop" }
                    }
-                   button { r#type: "button", "data-btn": "sm", "data-send": "", disabled: silent.is_some(), onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
+                   button { r#type: "button", "data-btn": "sm", "data-send": "", onclick: move |_| send_it(()), Glyph { d: SEND } "Send" }
                }
                if let Some(status) = composing.status(is_running) {
                    p { role: "status", {status} }
@@ -937,6 +924,7 @@ fn say(
     session: &SessionId,
     uploads: Option<Rc<dyn Uploads>>,
     ready: Ready,
+    delivery: SessionsPromptInputDelivery,
     mut apply: impl FnMut(Change) -> String + 'static,
     keep: impl Fn(String) + Copy + 'static,
 ) {
@@ -944,7 +932,8 @@ fn say(
     spawn(async move {
         let Ready { words, files } = ready;
         match uploads.filter(|_| !files.is_empty()) {
-            Some(uploads) => delivered(uploads.say(&session, &words, &files).await, &words, &mut apply, &keep),
+            Some(uploads) => delivered(uploads.say(&session, &words, &files, delivery).await, &words, &mut apply, &keep),
+            None if delivery == SessionsPromptInputDelivery::Steer => steer(&ports, &session, words, &mut apply, &keep).await,
             None => send(&ports, &session, words, &mut apply, &keep).await,
         }
     });
