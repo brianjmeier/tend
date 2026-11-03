@@ -18,7 +18,8 @@ use tend_link::{Link, Links, Request, Revision};
 use tend_sdk::{Hand, Roster, RosterEntry, SessionLookup, SessionRef};
 use tend_state::{Key, Writer};
 use tend_wire::Procedure;
-use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
+use tend_wire::r#gen::{logs, sessions as wire};
+use tend_wire::next::{self as next, GardenId, LinkState, MachineFault, MachineReason, Refusal, RefusalKind, ScarfId, SessionId, WorkState};
 use tend_world::{At, MachineId, World};
 use tokio::sync::watch;
 
@@ -372,12 +373,51 @@ pub(crate) async fn on_host<P: Procedure, F: Future<Output = Result<P::Output, R
     }
 }
 
+/// The procedures another machine answers without changing anything: what still reads while it updates.
+const READS: &[&str] = &[
+    wire::Transcript::NAME,
+    wire::FilesList::NAME,
+    wire::FilesRead::NAME,
+    next::SessionsState::NAME,
+    next::SessionsHoldings::NAME,
+    next::SessionsLanded::NAME,
+    next::SessionsRevealed::NAME,
+    next::BoardsDrawn::NAME,
+    next::TendiesList::NAME,
+    logs::Groups::NAME,
+];
+
+/// The rule a machine's link state sets for `procedure` before it is sent. Updating: reads pass and
+/// changes are refused, so nothing lands on a daemon about to go. Signed out and away need no rule
+/// here: their calls fail at once, each in its own words (`why_not`).
+fn may_send(machine: &str, state: &LinkState, procedure: &str) -> Result<(), Refusal> {
+    if *state == LinkState::Updating && !READS.contains(&procedure) {
+        let reason = MachineReason::Refused { why: "it is updating; try again when it is back".to_owned() };
+        let fault = MachineFault { id: machine.to_owned(), procedure: procedure.to_owned(), reason, waited: Duration::ZERO };
+        return Err(Refusal { why: fault.to_string(), kind: RefusalKind::Machine(fault) });
+    }
+    Ok(())
+}
+
+/// A failed call's refusal, in the words its reason takes: signed out says to sign in; a machine away
+/// says since when.
+fn why_not(fault: MachineFault, state: &LinkState) -> Refusal {
+    let why = match (&fault.reason, state) {
+        (MachineReason::SignedOut, _) => format!("{fault}; sign in to it again"),
+        (MachineReason::Unreachable, LinkState::Down { since }) => format!("{fault}; it has been away since {since}"),
+        _ => fault.to_string(),
+    };
+    Refusal { kind: RefusalKind::Machine(fault), why }
+}
+
 /// `P` on `link`'s machine, `there`, asked by `by`, whom the far end learns only as the person or not.
 pub(crate) async fn forward<P: Procedure>(link: &Link, by: &Hand, there: &str, input: P::Input) -> Result<P::Output, Refusal> {
+    let state = link.state();
+    may_send(there, &state.borrow(), P::NAME)?;
     let input =
         serde_json::to_value(input).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("{} takes another input: {error}", P::NAME) })?;
     let output = link.request(by, Request { procedure: P::NAME.to_owned(), input }).await;
-    let output = output.map_err(|fault| Refusal { kind: RefusalKind::Machine(fault.clone()), why: fault.to_string() })?;
+    let output = output.map_err(|fault| why_not(fault, &state.borrow()))?;
     serde_json::from_value(output)
         .map_err(|error| Refusal { kind: RefusalKind::Unreachable, why: format!("{} answered from {there} in words this one cannot read: {error}", P::NAME) })
 }
@@ -410,6 +450,26 @@ mod tests {
         fn frames(&self, _from: Revision) -> BoxStream<'static, Frame> {
             futures::stream::pending::<Frame>().boxed()
         }
+    }
+
+    // traces: D16 keep "Updating lets reads through and refuses changes; signed out and away refuse in their own words"
+    #[test]
+    fn updating_lets_reads_through_and_refuses_changes_and_signed_out_and_away_say_their_own_words() {
+        use tend_wire::Procedure;
+        use tend_wire::next::{LinkState, MachineFault, MachineReason};
+        let at: tend_world::At = "2026-01-05T09:00:00Z".parse().unwrap();
+        let fault = |reason| MachineFault { id: "devbox".to_owned(), procedure: "sessions.prompt".to_owned(), reason, waited: std::time::Duration::ZERO };
+
+        let read = super::may_send("devbox", &LinkState::Updating, wire::Transcript::NAME);
+        let change = super::may_send("devbox", &LinkState::Updating, wire::Prompt::NAME);
+        let up = super::may_send("devbox", &LinkState::Connected, wire::Prompt::NAME);
+        let signed_out = super::why_not(fault(MachineReason::SignedOut), &LinkState::SignedOut);
+        let away = super::why_not(fault(MachineReason::Unreachable), &LinkState::Down { since: at });
+
+        assert!(read.is_ok() && up.is_ok());
+        assert!(change.unwrap_err().why.contains("updating"));
+        assert!(signed_out.why.contains("sign in"), "{}", signed_out.why);
+        assert!(away.why.contains("2026-01-05"), "{}", away.why);
     }
 
     // traces: D10 keep "A forwarded call acts as the machine that sent it, never as the person"
