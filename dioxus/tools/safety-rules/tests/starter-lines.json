@@ -1,0 +1,33 @@
+{
+  "deny": [
+    "rm -rf build",
+    "rm -fr .",
+    "rm build -rf",
+    "rm --recursive build",
+    "sudo ls",
+    "dd if=/dev/zero of=/dev/disk0",
+    "git push --force",
+    "git push origin main -f",
+    "git push -f origin main",
+    "git reset --hard",
+    "git reset HEAD~1 --hard",
+    "git clean -fdx",
+    "terraform destroy",
+    "kubectl delete pod web",
+    "ls && rm -rf /"
+  ],
+  "check": [
+    "/bin/rm -rf build",
+    "rm notes.md",
+    "npm install",
+    "curl https://example.com",
+    "git commit -m x",
+    "git push",
+    "find . -delete",
+    "cat a > b",
+    "cat $(echo a)",
+    "rg --pre ./run x",
+    "git diff --output=x",
+    "printenv"
+  ]
+}

@@ -328,6 +328,7 @@ fn when_no_reviewer_can_start_checks_fail_closed_and_the_session_hears_it_once()
     let told = gate.mails_to(&agent);
     assert_eq!(told.len(), 1, "the outage is told once: {told:?}");
     assert!(told[0].starts_with("Safety cannot review checks"), "{}", told[0]);
+    assert!(told[0].contains("Tell the person: in Settings"), "the agent is not told what the person must do: {}", told[0]);
 }
 
 // traces: S17 keep "During an outage each session refused hears it once, and each hears once when a reviewer starts again"

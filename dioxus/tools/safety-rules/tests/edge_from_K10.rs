@@ -316,13 +316,15 @@ fn classify_call_never_allows_where_the_repository_file_is_there_but_cannot_be_r
     assert!(judged_never_allows(&judged), "{judged:?}");
 }
 
+// traces: T11 keep "A shared rules file that is gone refuses every call, naming where it was"
 #[test]
-fn classify_call_never_allows_where_the_shared_rules_file_is_missing() {
+fn a_shared_rules_file_that_is_gone_refuses_the_call_naming_where_it_was_so_deleting_it_loosens_nothing() {
     let garden = garden();
     garden.choose(parse("safety.rulesFile"), json!("/rules/permissions.json"));
     let cx = garden.wear_as(&parse("safety-gate"), Hand::Tend).unwrap();
 
-    let judged = classify_call(&cx, &command("ls")).now_or_never().expect("classify answers without waiting");
+    let refused = classify_call(&cx, &command("ls")).now_or_never().expect("classify answers without waiting").expect_err("a missing file judged a call");
 
-    assert!(judged_never_allows(&judged), "{judged:?}");
+    assert_eq!(refused.kind, RefusalKind::Invalid);
+    assert!(refused.why.contains("/rules/permissions.json"), "{}", refused.why);
 }

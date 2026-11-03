@@ -29,6 +29,8 @@ const SLACK_SCHEDULES: [&str; 3] = ["slack_schedule_message", "schedule_message"
 const OVERRIDE_HINT: &str = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
 const BRIAN_CHOOSES: &str = "Brian chooses reviewers: ask him to name them, and request them with pr.request_review once he has.";
 const OUTAGE: &str = "outage";
+/// What the person does when no reviewer can start, since only they can.
+const NO_REVIEWER: &str = "Tell the person: in Settings, make `models.agents` name a program this machine has and is signed in to.";
 const CODE_TENDY: &str = "A code Tendy is Tend running its rules: the shared rules do not deny this call, and no model is asked.";
 /// Programs that run text they are handed, so the line that names them is not read plainly.
 const RUNS_TEXT: [&str; 14] = ["eval", "exec", "source", ".", "bash", "sh", "zsh", "dash", "ksh", "fish", "env", "command", "xargs", "sudo"];
@@ -423,11 +425,13 @@ async fn start_reviewer(cx: &Cx, session: &SessionId) -> Result<Option<SessionId
                     told.push(json!(session.as_str()));
                 }
                 kept(cx, OUTAGE, Some(outage))?;
-                let body =
-                    format!("Safety cannot review checks: {} Until a reviewer starts, your calls left to judgment are refused as unavailable.", refused.why);
+                let body = format!(
+                    "Safety cannot review checks: {} Until a reviewer starts, your calls left to judgment are refused as unavailable; what the rules allow still runs. {NO_REVIEWER}",
+                    refused.why
+                );
                 let _ = cx.mail(session.clone(), body).await;
             }
-            return Err(refusal(RefusalKind::Unreachable, format!("no Safety reviewer could start: {}", refused.why)));
+            return Err(refusal(RefusalKind::Unreachable, format!("no Safety reviewer could start: {} {NO_REVIEWER}", refused.why)));
         }
     };
     let reviewer = started.ok_or_else(starting)?;

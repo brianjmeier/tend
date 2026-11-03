@@ -20,9 +20,13 @@ use tend_sdk::wire::{CheckId, Control, Done};
 use tend_sdk::world::Bytes;
 use tend_sdk::{Answer, BoxFuture, CallKind, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
-const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
+pub const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
 const UNVOUCHED: &str = "Substitution or redirection: a pattern cannot vouch for it.";
+/// The rules a fresh install starts on, written once by the daemon that composes it.
+pub const STARTER: &str = include_str!("starter-rules.json");
+/// Where a fresh install keeps them, under its data folder; the starter refuses an agent's edit of it.
+pub const STARTER_AT: &str = "safety/rules.json";
 const UNREAD: &str = "The call names what it acts on in a way the rules cannot read.";
 /// Where a repository keeps its own rules, under the call's working directory.
 const OWN_RULES: &str = ".pi/permissions.json";
@@ -257,7 +261,7 @@ async fn read(cx: &Cx, path: &Path) -> Result<Option<Bytes>, String> {
 ///
 /// # Errors
 ///
-/// `Invalid` when the shared rules file is not set or cannot be read whole, when the daemon's
+/// `Invalid` when the shared rules file is not set, is gone or cannot be read whole, when the daemon's
 /// environment has no `HOME` (as TS's Safety will not start without one), or a repository's file
 /// cannot be read.
 pub async fn classify_call(cx: &Cx, call: &GatedCall) -> Result<Classified, Refusal> {
@@ -267,10 +271,10 @@ pub async fn classify_call(cx: &Cx, call: &GatedCall) -> Result<Classified, Refu
         .map(PathBuf::from)
         .ok_or_else(|| invalid(format!("set {RULES_FILE} in Home's settings: the shared rules file")))?;
     let home = cx.world().env.var("HOME").filter(|home| !home.is_empty()).ok_or_else(|| invalid("Safety needs HOME to expand ~/ in its rules.".to_owned()))?;
-    let file = match read(cx, &path).await.map_err(invalid)? {
-        Some(bytes) => serde_json::from_slice(&bytes).map_err(|error| invalid(format!("{} is not JSON: {error}", path.display())))?,
-        None => json!({}),
+    let Some(bytes) = read(cx, &path).await.map_err(invalid)? else {
+        return Err(invalid(format!("{} is gone, so Safety judges nothing: put it back or choose another as {RULES_FILE} in Home's settings", path.display())));
     };
+    let file = serde_json::from_slice(&bytes).map_err(|error| invalid(format!("{} is not JSON: {error}", path.display())))?;
     let rules = Rules::decode(&file).map_err(|why| invalid(format!("{}: {why}", path.display())))?;
     let Gated::Command { cwd, .. } = &call.gated else { return Ok(classify(call, &rules, None, &home)) };
     let own = read(cx, &cwd.join(OWN_RULES)).await.map_err(invalid)?;
@@ -328,7 +332,7 @@ pub fn toolset() -> Toolset {
         tools: vec![Arc::new(ClassifyTool)],
         settings: vec![SettingDecl {
             id: RULES_FILE,
-            label: "The shared rules file Safety judges by (Pi's permissions.json)".to_owned(),
+            label: "The shared rules file Safety judges by".to_owned(),
             default: Value::Null,
             control: Control::Text,
         }],
