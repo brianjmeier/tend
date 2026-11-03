@@ -48,8 +48,8 @@ Tick each off here with its commit.
   6. From the app: `Tendies` and `Actions` on the desktop's link; a press on a code Tendy's board reaches `tendies.press`; the app's start reaches `tendies.start`.
   7. A code Tendy draws: D21 holds its fills, the `Hand::Tendy` arm goes, the app reads them.
   8. The Home Tendy: a resting session wearing `home` in Home, kept across restarts, no turn until the person's words reach it; R1 fills `home_tendy`. One real turn on Haiku in a throwaway folder.
-- [ ] Core leaks gone; the leak list also names keeper, station, pantry, coderabbit. CodeRabbit nudge not hard-coded.
-- [ ] Direct `Cx::verdict` limited to a scarf that picks the verdict tool (`tend-runtime/src/host.rs:332`).
+- [x] Core leaks gone; the leak list also names keeper, station, pantry, coderabbit. CodeRabbit nudge not hard-coded (`github.bot_nudge`). `station` stays only in crates that speak today's wire, each kept with why in `xtask/leaks.toml`, until the wire stops being generated from the TS catalogue.
+- [x] Direct `Cx::verdict` limited to a scarf that picks the verdict tool.
 
 ### 2. Stylesheet
 - [x] Compile and load `tend-app/tailwind.css`, set `data-appearance`, load fonts (96d2c4837).
@@ -115,10 +115,11 @@ Open, from the second debate:
 - [ ] Home's notes can't reach a garden: a note only writes to the caller's own board and a code Tendy's draw is refused. Notes become state.
 - [ ] Home can't read the plan: its scarf has no plan or board read tool.
 - [ ] Spend at Home: trouble reaches Home as mail, the pattern behind 76% of spend, and one conversation over many gardens may bottleneck. Measure it in Rust.
-- [ ] One garden, one machine (ruled below). Port from TS: rows and the last snapshot surviving a restart; away marks with last seen on rows; refusing ambiguous ids (`find` takes the local match, then the first far one); answering a far ask; hand-offs across machines (`Garden` needs its machine); separate rules for updating, signed out and away. Hold mail to an away Mac durably, unlike TS.
+- [x] One garden, one machine (ruled below). Port from TS: rows and the last snapshot surviving a restart; away marks with last seen on rows; refusing ambiguous ids (`find` takes the local match, then the first far one); answering a far ask; hand-offs across machines (`Garden` needs its machine); separate rules for updating, signed out and away. Hold mail to an away Mac durably, unlike TS.
   Slices (run sheet step 6; each lands alone, gates green; fake-world tests, two local daemons where a real far end is needed):
   1. Ambiguous ids refused: `Joined::find` answers a callsign or id only when one machine claims it; two claims are refused naming both machines (`find` took the local match, then the first far one).
   2. A far ask answered: the app's `asks.answer` forwards to the machine that raised it, as `sessions.answerAsk` does.
+  Landed in order; slice 6 was already true (`tend-mail` `letters_waiting_for_home_and_who_collects_them_survive_the_daemon_that_kept_them`). Left for the screens: drawing the away mark (slice 4) and a machine in the New garden dialog, which the design does not show.
   3. Rows and the last snapshot survive a restart: what each machine last listed and drew is kept on the state document, read at boot, and a machine gone from the links lets its rows go.
   4. Away marks: each far row names when its machine was last heard; `Agent` carries the machine and the mark. The screen draws it in step 9 (Agent board, Gardens region).
   5. Separate rules: updating lets reads through and refuses changes; signed out refuses saying sign in; away refuses saying since when. One owner of the rule, read by every forward.
