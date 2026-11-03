@@ -42,13 +42,13 @@ fn each_phase_is_a_column_of_its_tendies_faces_in_order() {
 }
 
 #[test]
-fn a_node_wears_its_scarfs_ring_and_its_live_state() {
+fn a_node_wears_its_scarfs_edition_and_its_live_state() {
     let page = shown(refunds());
 
     let finch = page.with("data-node").into_iter().find(|node| node.attr("data-node") == Some("s-bold-finch")).unwrap();
     let face = &finch.with("data-face")[0];
     assert_eq!(face.attr("aria-label"), Some("bold-finch, Builder, building"));
-    assert_eq!(face.attr("style"), Some("--scarf: var(--color-station-1-mark)"));
+    assert_eq!(face.attr("data-edition"), Some("sage"));
     let heron = page.with("data-node").into_iter().find(|node| node.attr("data-node") == Some("s-quiet-heron")).unwrap();
     assert_eq!(heron.with("data-state-dot")[0].attr("data-state-dot"), Some("stall"));
 }

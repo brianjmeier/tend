@@ -908,16 +908,16 @@ The one renderer: grid areas from each region, a container query that stacks und
 
 #### A5 `face` · core · M · wave 1
 
-Sprite atlas, generated keyframes, reduced motion, scarf ring in its slot colour, the state dot, the accessible name.
+Sprite atlases, one edition per scarf served by the sheet's route, generated keyframes, reduced motion, the state dot, the accessible name.
 
 ```rust
-#[component] pub fn Face(callsign: String, scarf_slot: u8, resolved: Resolved) -> Element;
+#[component] pub fn Face(callsign: String, scarf: String, edition: Edition, resolved: Resolved) -> Element;
 ```
 
 - `tend-app/src/face/, assets/` · depends on C8 · old app slice 3
 - Owner: K2 · reviewed by K3
 - Adapters and fakes: Keyframe test against `manifest.json`; contrast pairs added to the kit's test first.
-- Ports: `pack-sprites.py`, kit `token-contrast.ts` · rows (design D2, D3)
+- Ports: kit `token-contrast.ts` · built by `build-editions.py` · rows (design D2, D3)
 
 #### A6 `desktop-shell` · core · M · wave 2
 

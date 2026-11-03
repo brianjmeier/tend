@@ -1,9 +1,8 @@
-# Tendy animation sprite set · 24 frames per pose
+# Tendy animation sprite set · 30 frames a second
 
-The sprite bundle is in `bundle/`, kept out of the app until Tendy ships: canonical purple
-plus four approved context scarves, each with Quiet, Attentive, Working and
-Presenting. Each now has 24 timed frames, expanded from eight, for 480 logical
-frames across the five contexts. These are artwork and portable presentation metadata; application
+The sprite bundle is in `bundle/`, kept out of the app until Tendy ships: one base recoloured
+into seven scarves, each with Quiet, Attentive, Working and Presenting. Each has
+29 to 39 timed frames, for 994 logical frames across seven colours. These are artwork and portable presentation metadata; application
 integration remains part of [TD-PRESENCE](../projects/companion-presence/spec.md).
 
 Quiet uses the original compact idle and blink. The additional seated foot
@@ -18,26 +17,30 @@ from its root. The server exposes only the preview and production PNG/JSON
 assets on loopback. The page offers context/pose filters, light/dark/checker
 surfaces, per-pose scrubbing, pause/replay and reduced-motion static frames.
 
-ImageGen owns the source artwork and color editions. Each 24-frame source sheet
-uses a six-column/four-row layout; the 8×12 runtime atlases contain three rows
-per pose. Packing uses exact registered RGBA rectangle copies. A single shared
-density calibration corrected an undersized six-frame Presenting source batch;
-no body-part or independent-frame warp was used. Source art is retained under
-`assets/v2/`, with the earlier eight-frame art kept as history. The registration
-receipt is [source-frames.json](source-frames.json). No individual sprite is
-recolored or repainted during packing. The chronological ordering and repair
-receipt is [registration-receipt-v2.json](registration-receipt-v2.json).
+ImageGen drew the source art under `assets/v2/`; `assets/base/tendy-source.png`
+is that art registered, and it holds still only as well as separate drawings can.
 
-From the repository root, `python3 -B backlog/tendy-companion/animation-sprites/pack-sprites.py`
-rebuilds the five atlases with ImageMagick and updates their manifest hashes.
-Then regenerate `preview.py` and `proof-animations.py`. The read-only
-`verify-assets.py` uses Pillow to verify dimensions, hashes, all 480 logical
-frame bounds, complete source pixel copies for every context, loop aliases
-and preserved cycle totals. Use `--output pixel-checks.json` to save its receipt.
-No dependency installation is needed in the authoring
-environment used for this export.
+```
+python3 -B smooth-base.py --source assets/base/tendy-source.png --output assets/base/tendy-base.png
+python3 -B build-editions.py
+python3 -B verify-assets.py --output pixel-checks.json
+python3 -B measure-motion.py assets/base/tendy-base.png --budget
+PLAYWRIGHT_CORE=<path> python3 -B measure-displayed.py --out <dir> --budget
+```
 
-The final proof encoder checks exact millisecond timing, 24 decoded frames per
+`measure-displayed.py` plays the app's own route in WebKit and Chromium at Retina scale and reads the screen: one drawing in every cell must not change, every moving frame must stay up the same number of refreshes, and planted feet must hold.
+
+`smooth-base.py` redraws each pose as one master drawing warped by a motion field
+that is smoothed over time, with the feet planted. The Presenting arm is one drawing
+rotated about the shoulder, and the Quiet blink is laid over the eyes.
+`build-editions.py` writes every atlas and the manifest, reading each colour from
+`dioxus/crates/tend-app/tailwind.css`. `verify-assets.py` fails if a token and an
+atlas disagree, if anything but the scarf differs from the base, or if a pose goes
+over its motion budget in `measure-motion.py`. Regenerate `preview.py` and
+`proof-animations.py` afterwards. No dependency installation is needed beyond
+Pillow and NumPy.
+
+The final proof encoder checks exact millisecond timing, the manifest's decoded frames per
 pose and WebP loop flags. Intentional initial/final pauses use durations rather
 than duplicating intermediate source art. All context editions use the same
 timing and frame order.

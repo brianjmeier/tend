@@ -1,17 +1,22 @@
-"""Read-only atlas/source checks; optional JSON receipt, never image edits."""
+"""Read-only atlas, colour and motion checks; optional JSON receipt, never image edits."""
 from pathlib import Path
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
 PUBLIC = REPO / "backlog/tendy-companion/animation-sprites/bundle"
 POSES = ("quiet", "attentive", "working", "presenting")
-VARIANTS = ("canonical", "sage", "lavender", "ochre", "rose")
-TOTALS_MS = {"quiet": 2940, "attentive": 3060, "working": 1900, "presenting": 2240}
+VARIANTS = ("canonical", "sage", "lavender", "ochre", "rose", "teal", "blue")
+SCARF_TOLERANCE = 1.0
+SCARF_REACH = 6
+REFRESH_MS = 1000 / 60
+STEP_REFRESHES = 2
 
 
 def require(condition, *detail):
@@ -46,7 +51,7 @@ def validate_manifest(manifest, expected_frames=None):
     require(grid.get("columns") == 8 and isinstance(grid.get("rows"), int) and grid["rows"] > 0, "eight columns and positive row count required")
     require(grid.get("frameWidth") == 240 and grid.get("frameHeight") == 256, "logical viewport must be 240×256")
     require(tuple(manifest["poses"]) == POSES, "expected four named poses")
-    require(set(manifest["variants"]) == set(VARIANTS), "expected five scarf contexts")
+    require(set(manifest["variants"]) == set(VARIANTS), "expected seven scarf colours")
     occupied = set()
     for name, pose in manifest["poses"].items():
         count = pose["frames"]
@@ -55,8 +60,8 @@ def validate_manifest(manifest, expected_frames=None):
             require(count == expected_frames, name, f"expected {expected_frames} frames, received {count}")
         times = pose["durationsMs"]
         require(len(times) == count and all(isinstance(t, (int, float)) and math.isfinite(t) and t > 0 for t in times), name, "one positive duration per frame required")
-        if expected_frames == 24:
-            require(sum(times) == TOTALS_MS[name], name, "expanded sequence must preserve declared original total duration")
+        require(abs(sum(times) / REFRESH_MS - round(sum(times) / REFRESH_MS)) < 0.05, name, "cycle must be a whole number of screen refreshes")
+        require(all(abs(t - STEP_REFRESHES * REFRESH_MS) <= 1 for t in times[1:-1]), name, "every moving frame must last two screen refreshes")
         require(pose["playback"] == ("once" if name == "presenting" else "loop"), name, "wrong playback contract")
         require(pose["staticFrame"] == (count - 1 if name == "presenting" else 0), name, "wrong static frame")
         start = pose["row"]
@@ -65,43 +70,50 @@ def validate_manifest(manifest, expected_frames=None):
             require(row < grid["rows"] and row not in occupied, name, "overlapping or out-of-range pose row")
             occupied.add(row)
     require(len(occupied) == grid["rows"], "every atlas row must belong to a pose")
-    if expected_frames == 24:
-        require(grid["rows"] == 12 and [manifest["poses"][name]["row"] for name in POSES] == [0, 3, 6, 9], "24-frame layout must use 12 rows at 0/3/6/9")
     return sum(pose["frames"] for pose in manifest["poses"].values())
 
 
-def exact_copies(records, image, variant, cache, require_complete, manifest):
-    seen = set()
-    for frame in records:
-        pose_name = frame.get("pose", "quiet")
-        identity = (pose_name, frame["frame"])
-        require(pose_name in POSES and 0 <= frame["frame"] < manifest["poses"][pose_name]["frames"] and identity not in seen, variant, identity, "invalid source-copy identity")
-        seen.add(identity)
-        path = local_file(REPO, frame["source"])
-        if path not in cache:
-            cache[path] = Image.open(path)
-            require(cache[path].mode == "RGBA", str(path), "source must be RGBA")
-        source = cache[path]
-        s = rectangle(frame["sourceRect"], source.size, (variant, identity, "source"), integer=True)
-        d = rectangle(frame["destination"], image.size, (variant, identity, "destination"), integer=True)
-        require(s[2:] == d[2:], variant, identity, "source/destination sizes differ; per-frame scaling is forbidden")
-        before = source.crop((int(s[0]), int(s[1]), int(s[0] + s[2]), int(s[1] + s[3])))
-        after = image.crop((int(d[0]), int(d[1]), int(d[0] + d[2]), int(d[1] + d[3])))
-        require(before.tobytes() == after.tobytes(), variant, identity, "RGBA source pixels changed")
-    if require_complete:
-        expected = {(pose, frame) for pose in POSES for frame in range(manifest["poses"][pose]["frames"])}
-        require(seen == expected, variant, "complete exact source-copy coverage required")
-    return len(seen)
+def sibling(filename):
+    spec = importlib.util.spec_from_file_location(filename.replace("-", "_").removesuffix(".py"), ROOT / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def verify(expected_frames=24):
+def colour_holds(editions, name, variant, atlas, base, tokens, bands):
+    """The manifest's colour is the token's, the atlas wears it, and only the scarf differs from the base."""
+    edition = next(entry for entry in editions.EDITIONS if entry["key"] == name)
+    require(variant["scarfToken"] == edition["token"], name, "scarf token differs from the build's")
+    expected = editions.colour_of(edition, tokens)
+    require(variant["scarfColor"] == expected, name, f"manifest colour {variant['scarfColor']} drifted from {expected}; rerun build-editions.py")
+    require((atlas[..., 3] == base[..., 3]).all(), name, "alpha differs from the base")
+    measured = {}
+    base_lab = editions.to_lab(base.astype(float))
+    scarf = editions.solid_scarf(base, base_lab)
+    lab = editions.to_lab(atlas.astype(float))
+    target = editions.to_lab(editions.rgb_of(expected)[None])[0]
+    for pose, (top, bottom) in bands.items():
+        distance = float(np.linalg.norm(np.median(lab[top:bottom][scarf[top:bottom]], axis=0) - target))
+        require(distance <= SCARF_TOLERANCE, name, pose, f"scarf is {distance:.2f} from {expected}")
+        measured[pose] = round(distance, 3)
+    reach = np.array(Image.fromarray((scarf * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(SCARF_REACH * 2 + 1))) > 0
+    away = (base[..., 3] > 200) & ~reach
+    changed = int((atlas[..., :3][away] != base[..., :3][away]).any(-1).sum())
+    require(changed == 0, name, f"{changed} opaque pixels more than {SCARF_REACH}px from the scarf changed")
+    return measured
+
+
+def verify(expected_frames=None):
     manifest = json.loads((PUBLIC / "manifest.json").read_text())
-    sources = json.loads((ROOT / "source-frames.json").read_text())
+    editions = sibling("build-editions.py")
+    motion = sibling("measure-motion.py")
+    tokens = editions.token_values(editions.TOKENS.read_text())
+    base = np.array(Image.open(editions.BASE).convert("RGBA"))
     per_variant = validate_manifest(manifest, expected_frames)
     result = {"status": "passed", "expectedFramesPerPose": expected_frames, "logicalFrames": 0,
-              "logicalFramesPerContext": per_variant, "variants": [], "sourceCopies": {},
-              "sourceCopyCoverage": "complete" if expected_frames == 24 else "baseline declared records only"}
-    cache = {}
+              "logicalFramesPerContext": per_variant, "variants": [], "scarfDistance": {}, "motion": motion.measure(base.astype(float))}
+    over = motion.over_budget(result["motion"])
+    require(not over, "motion over budget", over)
     for name in VARIANTS:
         variant = manifest["variants"][name]
         path = local_file(PUBLIC, variant["file"])
@@ -142,23 +154,21 @@ def verify(expected_frames=24):
                 require(logical[0] >= 0 and logical[1] >= 0 and logical[2] <= 240 and logical[3] <= 256, label, "density/registration clips foreground", logical)
                 record["frames"].append({"pose": pose_name, "frame": frame["frame"], "bboxAlpha128": list(bounds), "logicalBboxAlpha128": list(logical)})
                 result["logicalFrames"] += 1
-        copy_records = sources["frames"] if name == "canonical" else sources.get("variantFrames", {}).get(name, [])
-        result["sourceCopies"][name] = exact_copies(copy_records, image, name, cache, expected_frames == 24 or name == "canonical", manifest)
+        result["scarfDistance"][name] = colour_holds(editions, name, variant, np.array(image), base, tokens, editions.pose_bands(manifest))
         result["variants"].append(record)
     require(result["logicalFrames"] == per_variant * len(VARIANTS), "logical frame total mismatch")
-    result["canonicalSourceCopies"] = result["sourceCopies"]["canonical"]
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expected-frames", type=int, default=24, help="Final gate defaults to 24; use 8 only for the earlier baseline.")
+    parser.add_argument("--expected-frames", type=int, help="Require this many frames in every pose.")
     parser.add_argument("--output", type=Path, help="Optional receipt path; no output file is written by default.")
     args = parser.parse_args()
     result = verify(args.expected_frames)
     if args.output:
         args.output.write_text(json.dumps(result, indent=2) + "\n")
-    print(f'PASS: five RGBA atlases, {result["logicalFrames"]} bounded logical frames; exact source copies {result["sourceCopies"]}.')
+    print(f'PASS: seven RGBA atlases from one base, {result["logicalFrames"]} bounded logical frames, colours on their tokens, motion within budget.')
 
 
 if __name__ == "__main__":

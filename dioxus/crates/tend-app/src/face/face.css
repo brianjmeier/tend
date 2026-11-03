@@ -5,15 +5,13 @@
   flex: none;
   width: var(--face);
   height: var(--face);
-  border: 2px solid var(--scarf);
-  border-radius: 50%;
 }
 
 [data-face] > [data-sprite] {
   position: absolute;
   inset: 0 calc(var(--face) / 32);
   background-repeat: no-repeat;
-  background-size: 800% 1200%;
+  background-size: 800% 1900%;
 }
 
 [data-state-dot] {

@@ -1,3 +1,9 @@
+# Sprite verification
+
+`verify-assets.py` is the gate; `pixel-checks.json` is its receipt, with each
+scarf's distance from its token and each pose's motion numbers. The sections below
+are the 2026-10-08 checks on the separately drawn set, before the one-base rebuild.
+
 # Expanded sprite export verification
 
 Date: 2026-10-08. Status: passed for assets and the offline preview.
@@ -5,14 +11,14 @@ Scope: artwork, manifest, lossless animation proofs and the actual HTTP preview.
 No installed Tend app, native host, live daemon, conversation, workflow or
 notification was exercised. The host OS motion preference was not changed.
 
-All four poses contain 24 frames in each of five scarf contexts: 96 logical
+All four poses hold 29 to 39 frames in each of seven scarf colours: 994 logical
 frames per context, 480 total. All five RGBA atlases are 1920×3072 with density
 1, eight columns and twelve rows. Poses start at rows 0/3/6/9; the logical
 viewport remains 240×256. All four poses have newly authored intermediate
 frames. Quiet retains the original compact body and paired planted feet.
 Separate foot articulation remains deferred; experimental rigs are excluded.
 
-`verify-assets.py` passes its default 24-frame gate. Declared hashes and native
+`verify-assets.py` passes, including its even-timing gate. Declared hashes and native
 dimensions match; all 480 frame rectangles have foreground margins of at least
 five native pixels and fit the registered logical viewport. All 480 source
 copies preserve exact RGBA bytes: 96 canonical and 96 for each color context.
@@ -27,10 +33,10 @@ across 22 intermediate frames with integer timings and unchanged cycle totals.
 
 | Pose | Decoded frames | Cycle | Playback | Static frame |
 | --- | ---: | ---: | --- | ---: |
-| Quiet | 24 | 2940ms | Loop, flag 0 | 0 |
-| Attentive | 24 | 3060ms | Loop, flag 0 | 0 |
-| Working | 24 | 1900ms | Loop, flag 0 | 0 |
-| Presenting | 24 | 2240ms | Once, flag 1; holds 23 | 23 |
+| Quiet | 29 | 2950ms | Loop, flag 0 | 0 |
+| Attentive | 39 | 3050ms | Loop, flag 0 | 0 |
+| Working | 39 | 1900ms | Loop, flag 0 | 0 |
+| Presenting | 35 | 2250ms | Once, flag 1; holds 34 | 34 |
 
 [Animation proofs](evidence/animation-proofs.json) record file hashes and the
 full decoded duration arrays. The three loops' final logical frame aliases the

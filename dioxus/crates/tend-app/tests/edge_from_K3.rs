@@ -97,18 +97,20 @@ fn a_face_for_a_session_the_data_lacks_still_draws() {
 
 fn face(slot: u8, dot: Dot) -> El {
     let resolved = Resolved { dot, pose: Pose::Quiet, word: "idle".to_owned() };
-    render(Face, FaceProps { callsign: "bold-finch".to_owned(), scarf: "Builder".to_owned(), scarf_slot: slot, resolved }, BoardPath::home())
+    render(
+        Face,
+        FaceProps { callsign: "bold-finch".to_owned(), scarf: "Builder".to_owned(), edition: tend_app::face::Edition::of_slot(slot), resolved },
+        BoardPath::home(),
+    )
 }
 
 #[test]
-fn a_face_wears_its_slot_ring_and_a_dot_only_when_there_is_one() {
+fn a_face_wears_its_slots_edition_and_a_dot_only_when_there_is_one() {
     let plain = face(2, Dot::None);
     assert!(plain.with("data-state-dot").is_empty());
-    let styles: String = plain.all().iter().filter_map(|el| el.attr("style")).collect();
-    assert!(styles.contains("--color-station-2-mark"), "{styles}");
+    assert_eq!(plain.with("data-face")[0].attr("data-edition"), Some("lavender"));
     assert_eq!(face(2, Dot::You).with("data-state-dot")[0].attr("data-state-dot"), Some("you"));
-    let grey: String = face(0, Dot::None).all().iter().filter_map(|el| el.attr("style")).collect();
-    assert!(!grey.contains("--color-station-"), "slot 0 wears no station colour: {grey}");
+    assert_eq!(face(0, Dot::None).with("data-face")[0].attr("data-edition"), Some("grey"));
 }
 
 #[test]

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT.parents[2] / "backlog/tendy-companion/animation-sprites/bundle"
 
 
-def build(output_directory, expected_frames=24):
+def build(output_directory, expected_frames=None):
     spec = importlib.util.spec_from_file_location("tendy_asset_verifier", ROOT / "verify-assets.py")
     verifier = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(verifier)
@@ -54,13 +54,13 @@ def build(output_directory, expected_frames=24):
                                       "lastFrame": pose["frames"] - 1, "staticFrame": pose["staticFrame"],
                                       "sha256": verifier.digest(destination.read_bytes())})
     (output_directory / "animation-proofs.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    print(f"Encoded and checked four canonical proofs with {expected_frames} frames each.")
+    print(f"Encoded and checked four canonical proofs from the manifest.")
     return receipt
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expected-frames", type=int, default=24)
+    parser.add_argument("--expected-frames", type=int)
     parser.add_argument("--output-directory", type=Path, default=ROOT / "evidence")
     args = parser.parse_args()
     build(args.output_directory, args.expected_frames)

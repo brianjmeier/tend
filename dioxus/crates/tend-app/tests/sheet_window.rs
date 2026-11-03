@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tend_app::desktop::overran;
 use tend_app::desktop::shell::desktop_config;
 use tend_app::desktop::standing::shows;
-use tend_app::face::Face;
+use tend_app::face::{Edition, Face};
 use tend_app::fixture::ports;
 use tend_app::windows::{Layout, Window, WindowId};
 use tend_view::fixture::templates;
@@ -137,7 +137,7 @@ fn Page() -> Element {
     rsx! {
         Window { id: WindowId(0) }
         div { "data-probe": "", style: "position: fixed; bottom: 0; opacity: 0",
-            Face { callsign: "probe", scarf: "probe", scarf_slot: 1, resolved: Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() } }
+            Face { callsign: "probe", scarf: "probe", edition: Edition::Sage, resolved: Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() } }
         }
     }
 }

@@ -8,7 +8,7 @@
   const inspection = document.getElementById("inspection");
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const poseNames = ["quiet", "attentive", "working", "presenting"];
-  const variantNames = ["canonical", "sage", "lavender", "ochre", "rose"];
+  const variantNames = ["canonical", "sage", "lavender", "ochre", "rose", "teal", "blue"];
   const sizes = [16, 24, 32, 96];
   const cards = [];
   const assetRoot = new URL("../../../backlog/tendy-companion/animation-sprites/bundle/", document.baseURI);
@@ -293,7 +293,7 @@
       section.dataset.variant = variant;
       const header = element("div", "context-heading");
       const native = physicalAtlas(manifest, variant);
-      header.append(element("h2", "", variant === "canonical" ? "Canonical purple" : variant[0].toUpperCase() + variant.slice(1)),
+      header.append(element("h2", "", variant === "canonical" ? "Indigo" : variant[0].toUpperCase() + variant.slice(1)),
         element("small", "", manifest.variants[variant] ? manifest.variants[variant].file + " · physical " + native.width + "×" + native.height + " · pixel ratio " + native.pixelRatio.toFixed(6) : "Asset not declared yet"));
       const grid = element("div", "pose-grid");
       if (loaded.has(variant)) {
@@ -338,7 +338,7 @@
     inspection.append(element("h2", "", "Inspectability"), list);
     controls.hidden = contract.hidden = inspection.hidden = false;
     status.textContent = state.pending.length ? "Generation in progress. Available atlases are provisional inspection material. Missing: " + state.pending.join(", ") + "." :
-      "All five production atlases loaded. Twenty pose/context specimens and all declared timed contact frames are available; final art validation is a separate packaging gate.";
+      "All seven production atlases loaded. Twenty-eight pose/context specimens and all declared timed contact frames are available; final art validation is a separate packaging gate.";
     state.ready = state.pending.length === 0; document.body.dataset.status = state.ready ? "ready" : "generating";
     document.body.dataset.loadedVariants = String(loaded.size);
     applyControls(); animationFrame = requestAnimationFrame(tick);

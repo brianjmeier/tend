@@ -43,6 +43,9 @@ export const CONTRAST_PAIRS: readonly PairRule[] = [
     { label: `Station ${slot} chip text`, foreground: `station_${slot}_text`, background: `station_${slot}_wash`, minimum: 4.5 },
     { label: `Station ${slot} mark on paper`, foreground: `station_${slot}_mark`, background: "paper", minimum: 3 },
   ]),
+  { label: "Slot 6 scarf on paper", foreground: "station_6_scarf", background: "paper", minimum: 3 },
+  { label: "Home chip text", foreground: "home_text", background: "home_wash", minimum: 4.5 },
+  { label: "Home mark on paper", foreground: "home_mark", background: "paper", minimum: 3 },
 ]
 
 const parse = (value: string): { readonly rgb: Rgb; readonly alpha: number } => {

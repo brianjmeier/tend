@@ -46,9 +46,13 @@ export const S2_LIGHT = {
   station_5_mark: "#238b8b",
   station_5_wash: "#e5f4f3",
   station_5_text: "#1d6767",
-  station_6_mark: "#4280b2",
-  station_6_wash: "#e8f1fb",
-  station_6_text: "#3b5e81",
+  station_6_mark: "#4943af",
+  station_6_wash: "#edeaff",
+  station_6_text: "#4c50a8",
+  station_6_scarf: "#655bda",
+  home_mark: "#4280b2",
+  home_wash: "#e8f1fb",
+  home_text: "#3b5e81",
 } as const
 
 export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
@@ -98,9 +102,13 @@ export const S2_DARK: Readonly<Record<keyof typeof S2_LIGHT, string>> = {
   station_5_mark: "#5ecbcb",
   station_5_wash: "#193131",
   station_5_text: "#a3d8d7",
-  station_6_mark: "#7fbef3",
-  station_6_wash: "#212e3b",
-  station_6_text: "#b2d0ef",
+  station_6_mark: "#907ffb",
+  station_6_wash: "#242847",
+  station_6_text: "#c3c8ff",
+  station_6_scarf: "#655bda",
+  home_mark: "#7fbef3",
+  home_wash: "#212e3b",
+  home_text: "#b2d0ef",
 }
 
 export type S2ColourName = keyof typeof S2_LIGHT
@@ -156,6 +164,10 @@ export const tokenNameOf: Readonly<Record<S2ColourName, string>> = {
   station_6_mark: "--color-station-6-mark",
   station_6_wash: "--color-station-6-wash",
   station_6_text: "--color-station-6-text",
+  station_6_scarf: "--color-station-6-scarf",
+  home_mark: "--color-home-mark",
+  home_wash: "--color-home-wash",
+  home_text: "--color-home-text",
 }
 
 export const S2_FONTS = {

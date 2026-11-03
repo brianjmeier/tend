@@ -62,6 +62,11 @@ fn the_sheet_carries_light_and_dark_ink_and_both_fonts_as_data() {
 }
 
 #[test]
-fn the_sheet_carries_the_sprite_as_data() {
-    assert!(SHEET.contains("[data-sprite]{background-image:url(data:image/png;base64,"), "a face's sprite has to load wherever the binary runs");
+fn the_sheet_points_each_edition_at_the_route_the_atlases_are_served_from() {
+    for edition in ["sage", "lavender", "ochre", "rose", "teal", "indigo", "blue"] {
+        let url = format!("tend-sheet://atlas/tendy-{edition}.png");
+        assert!(SHEET.contains(&url), "{url}");
+        assert!(tend_app::face::atlas(&format!("/tendy-{edition}.png")).is_some(), "{edition}");
+    }
+    assert!(!SHEET.contains("url(data:image/png"), "seven atlases would grow the sheet by megabytes");
 }

@@ -60,8 +60,7 @@ fn a_garden_whose_end_is_met_says_so_and_a_quiet_garden_shows_no_dot_or_count() 
 fn a_garden_card_draws_no_colour_of_its_own_only_its_faces_wear_scarves() {
     let page = card(payments(&Data::fixture()));
 
-    let styled: Vec<_> = page.all().into_iter().filter(|el| el.attr("style").is_some_and(|style| style.contains("--scarf"))).collect();
-    assert!(styled.iter().all(|el| el.attr("data-face").is_some()));
+    assert!(page.all().iter().all(|el| el.attr("data-edition").is_none() || el.attr("data-face").is_some()));
     assert!(page.with("data-garden-card")[0].attr("style").is_none());
 }
 

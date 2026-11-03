@@ -144,12 +144,15 @@ beside both.
 | 3 | triangle | `#9d712d` | `#ddae6c` |
 | 4 | diamond | `#ac606d` | `#ef9ca9` |
 | 5 | hexagon | `#238b8b` | `#5ecbcb` |
-| 6 | ring | `#4280b2` | `#7fbef3` |
+| 6 | ring | `#4943af` | `#907ffb` |
 
-Marks are at least 3.9:1 on light paper and 8.2:1 on dark. Chips keep the
+Marks are at least 4.06:1 on light paper and 4.91:1 on dark. Slot 6's sprite
+scarf is its own token, `#655bda`, 5.13:1 on light paper and 3.02:1 on dark: its
+mark would be 2.01:1 on dark. Home has a colour no slot gets: mark `#4280b2` /
+`#7fbef3`, wash `#e8f1fb` / `#212e3b`, text `#3b5e81` / `#b2d0ef`. Chips keep the
 softer wash and text pairs of the role map (slots 1–4 sage, lavender, ochre,
-rose; 5–6 teal `#e5f4f3`/`#1d6767` and slate `#e8f1fb`/`#3b5e81` light,
-`#193131`/`#a3d8d7` and `#212e3b`/`#b2d0ef` dark), all above 4.5:1.
+rose; 5–6 teal `#e5f4f3`/`#1d6767` and indigo `#edeaff`/`#4c50a8` light,
+`#193131`/`#a3d8d7` and `#242847`/`#c3c8ff` dark), all above 4.5:1.
 
 Assignment: the least-used slot at install, ties to the earliest, stored in
 daemon station state (never the locked source) and repickable by the person

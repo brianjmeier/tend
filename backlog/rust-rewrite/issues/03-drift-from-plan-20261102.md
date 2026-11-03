@@ -93,7 +93,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Gardens may show their gardens, by template; roster and shown gardens become one source.
 - [ ] `goal` optional on `Garden` (`tend-wire/src/next/garden.rs:14`).
 - [ ] Home's Tendy can read the plan and boards; its notes reach a garden (`overseer.note` writes only the caller's own).
-- [ ] Home has a colour no scarf or garden gets.
+- [x] Home has a colour no scarf or garden gets.
 - [ ] Knitting: propose a scarf, tool or layout; Brian locks it in. Garden-only scarves wait for this.
 
 Ruled by Brian 2026-11-02:
@@ -110,4 +110,4 @@ Open, from the second debate:
 - [ ] Garden cards show only agents' faces, so a garden's code Tendies don't appear.
 - [ ] `port-rebuild.md` cites "design Q2" for dropping leads; the page has no Q2. `coverage-check.md:151` is what is left. Correct the citation.
 
-Sprites, ruled by Brian 2026-11-02: Home is blue; slot 6 is indigo. Landing waits for his look at the motion.
+Sprites, ruled by Brian 2026-11-02 and landed: Home is blue; slot 6 is indigo; faces wear their scarf's edition, no rings. Left: the daemon's scarf slots are catalogue places (`tend-daemon/src/reads.rs`), so place 0 and places past 6 wear grey; and a phone has no atlas route yet.

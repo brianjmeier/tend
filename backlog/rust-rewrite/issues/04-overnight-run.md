@@ -28,7 +28,7 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 
 ## Steps
 - [ ] 1. Durable state (running: `03` Foundation).
-- [ ] 2. Sprites land (running: branch `brian/tendy-one-base`): Brian approved column 4 of the playback.
+- [x] 2. Sprites land: Brian approved column 4 of the playback.
       Slot 6 indigo, Home blue with its own tokens, indigo scarf lifted to `#655bda`, dark mark `#907ffb`.
 - [ ] 3. Upkeep tested under the real Safety gate; code Tendies start at boot and from the app; the
       Home Tendy starts (`03` Foundation). A wedged link must not stall the other code Tendies.

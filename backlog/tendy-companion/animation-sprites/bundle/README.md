@@ -1,18 +1,20 @@
 # Tendy animation assets
 
-Five transparent PNG atlases share four original pose families: Quiet,
-Attentive, Working and Presenting. Each pose has 24 timed logical frames.
+Seven transparent PNG atlases share one base and four pose families: Quiet,
+Attentive, Working and Presenting. Each pose has 29 to 39 timed logical frames: moving frames last two screen refreshes, 30 a second.
 The manifest owns source rectangles, timing, static frames and playback mode.
 
-Canonical uses the inherited purple scarf. The station variants are Today sage,
-Workers lavender, Pull Requests ochre and Backlog rose. Color is an association,
-not a role, owner, grant, status or coverage indicator.
+Every atlas is the base with its scarf recoloured, so only the scarf differs.
+Six wear the app's `--color-station-1-mark` to `-6-mark` tokens: sage, lavender,
+ochre, rose, teal and blue. `tendy-canonical.png` wears indigo, #655bda, which
+has no token. Color is an association, not a role, owner, grant, status or
+coverage indicator.
 
 Quiet is the original compact seated idle with a short blink. Attentive leans
 toward the composer; Working holds a blank neutral card; Presenting raises one
 arm toward a notice. Quiet, Attentive and Working loop. Presenting plays once,
 then holds frame 23. Reduced motion uses frames 0, 0, 0 and 23 respectively.
-Cycle durations remain 2940, 3060, 1900 and 2240ms. Rest and final holds retain
+Cycles are 2950, 3050, 1900 and 2250ms, each a whole number of screen refreshes. Rest and final holds retain
 their original durations; the extra poses fill the movement between them.
 
 Resolve each atlas filename relative to the manifest URL, including on mobile
@@ -23,7 +25,7 @@ logical viewport pixels. Do not normalize individual frames separately.
 
 The 16, 24 and 32px markers refer to render viewport height; transparent padding
 remains inside that viewport. The launcher has an independent 44px hit target.
-All five atlases are 1920×3072, with three rows per pose. The manifest's
+All seven atlases are 1920×3072, with three rows per pose. The manifest's
 rectangles are authoritative, including loop seam aliases.
 
 These are presentation assets. No app component, daemon state, notification

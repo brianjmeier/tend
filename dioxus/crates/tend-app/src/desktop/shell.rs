@@ -110,6 +110,7 @@ mod window {
 
     use super::{Arrivals, Frame, SMALLEST, save_frame, saved_frame};
     use crate::desktop::standing::APPEARANCE_SCRIPT;
+    use crate::face::atlas;
     use crate::sheet::SHEET;
 
     const SHEET_SCHEME: &str = "tend-sheet";
@@ -199,11 +200,16 @@ mod window {
     pub fn sheeted(window: WindowBuilder) -> Config {
         let strip_rule = strip_rule();
         let head = format!(r#"<link rel="stylesheet" href="{SHEET_SCHEME}://sheet.css"><style>{strip_rule}</style><script>{APPEARANCE_SCRIPT}</script>"#);
-        Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, _| {
-            let mut sheet = Response::new(Cow::Borrowed(SHEET.as_bytes()));
-            sheet.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/css"));
-            sheet
+        Config::new().with_window(window).with_custom_head(head).with_custom_protocol(SHEET_SCHEME, |_, request| match atlas(request.uri().path()) {
+            Some(atlas) => served(atlas, "image/png"),
+            None => served(SHEET.as_bytes(), "text/css"),
         })
+    }
+
+    fn served(bytes: &'static [u8], kind: &'static str) -> Response<Cow<'static, [u8]>> {
+        let mut answer = Response::new(Cow::Borrowed(bytes));
+        answer.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+        answer
     }
 
     /// Every Tend window's chrome: titled Tend, never smaller than the board lays out in, its page

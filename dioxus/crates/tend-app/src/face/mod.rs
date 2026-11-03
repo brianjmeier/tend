@@ -1,31 +1,94 @@
-//! A Tendy's face: the canonical sprite in its pose, a ring in its scarf's colour, and a dot at its
-//! top right when the person is needed. The state arrives resolved (`tend_view::resolve`); the face
-//! picks no colour, pose or word of its own. Until the scarf-mask atlas exists (design D3), the
-//! scarf is a ring under the canonical Tendy.
+//! A Tendy's face: its scarf's edition of the sprite in its pose, and a dot at its top right when the
+//! person is needed. The state arrives resolved (`tend_view::resolve`); the face picks no pose or word
+//! of its own.
 //!
-//! `assets/tendy.png` is the bundle's canonical atlas scaled uniformly to a quarter (60×64 frames),
-//! as the manifest's `rendering` rule allows:
-//! `magick backlog/tendy-companion/animation-sprites/bundle/tendy-canonical.png -scale 25% -strip assets/tendy.png`.
-//! `sprite.css` is generated from the manifest; `tests/face.rs` holds the generator and fails when
-//! either drifts. The atlas itself travels in the compiled sheet (`tailwind.css`, `build.rs`).
+//! `build-editions.py` (backlog/tendy-companion/animation-sprites) writes `assets/tendy-*.png`, each
+//! the bundle's atlas scaled uniformly to a quarter (60x64 frames, 30x32 on the page), and the sheet's
+//! route serves them. `sprite.css` is generated from the manifest; `tests/face.rs` holds the generator
+//! and fails when either drifts.
 
 use dioxus::prelude::*;
 use tend_view::{Dot, Pose, Resolved};
+use tend_wire::next::ScarfInfo;
 
-/// The face's layout, ring and dot, then the generated pose keyframes.
+/// The face's layout and dot, then the generated pose keyframes.
 pub(crate) const SHEETS: [&str; 2] = [include_str!("face.css"), include_str!("sprite.css")];
 
+/// Which atlas a face wears. Slots 1 to 6 are the kit's, Blue is Home's alone, and Grey is a scarf
+/// with no edition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edition {
+    Sage,
+    Lavender,
+    Ochre,
+    Rose,
+    Teal,
+    Indigo,
+    Blue,
+    Grey,
+}
+
+impl Edition {
+    /// The edition of a palette slot; any other slot has none.
+    #[must_use]
+    pub fn of_slot(slot: u8) -> Edition {
+        match slot {
+            1 => Edition::Sage,
+            2 => Edition::Lavender,
+            3 => Edition::Ochre,
+            4 => Edition::Rose,
+            5 => Edition::Teal,
+            6 => Edition::Indigo,
+            _ => Edition::Grey,
+        }
+    }
+
+    /// What a scarf wears: Home's is blue, a code-only scarf has none, and the rest wear their slot.
+    #[must_use]
+    pub fn of(scarf: &ScarfInfo) -> Edition {
+        match (scarf.id.as_str(), scarf.code_only) {
+            ("home", _) => Edition::Blue,
+            (_, true) => Edition::Grey,
+            _ => Edition::of_slot(scarf.slot),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Edition::Sage => "sage",
+            Edition::Lavender => "lavender",
+            Edition::Ochre => "ochre",
+            Edition::Rose => "rose",
+            Edition::Teal => "teal",
+            Edition::Indigo => "indigo",
+            Edition::Blue => "blue",
+            Edition::Grey => "grey",
+        }
+    }
+}
+
+const ATLASES: [(&str, &[u8]); 7] = [
+    ("/tendy-sage.png", include_bytes!("../../assets/tendy-sage.png")),
+    ("/tendy-lavender.png", include_bytes!("../../assets/tendy-lavender.png")),
+    ("/tendy-ochre.png", include_bytes!("../../assets/tendy-ochre.png")),
+    ("/tendy-rose.png", include_bytes!("../../assets/tendy-rose.png")),
+    ("/tendy-teal.png", include_bytes!("../../assets/tendy-teal.png")),
+    ("/tendy-indigo.png", include_bytes!("../../assets/tendy-indigo.png")),
+    ("/tendy-blue.png", include_bytes!("../../assets/tendy-blue.png")),
+];
+
+/// The atlas the sheet's route serves at `path`.
+#[must_use]
+pub fn atlas(path: &str) -> Option<&'static [u8]> {
+    ATLASES.iter().find(|(served, _)| *served == path).map(|(_, bytes)| *bytes)
+}
+
 /// Named "<callsign>, <scarf>, <word>" for screen readers, so colour is never the only signal.
-/// `scarf_slot` is the kit's station palette slot (1–6); any other slot draws a grey ring.
 #[component]
-pub fn Face(callsign: String, scarf: String, scarf_slot: u8, resolved: Resolved) -> Element {
+pub fn Face(callsign: String, scarf: String, edition: Edition, resolved: Resolved) -> Element {
     let label = [callsign.as_str(), scarf.as_str(), resolved.word.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
-    let ring = match scarf_slot {
-        1..=6 => format!("var(--color-station-{scarf_slot}-mark)"),
-        _ => "var(--color-line-strong)".to_owned(),
-    };
     rsx! {
-        span { "data-face": "", role: "img", aria_label: "{label}", "data-pose": pose_name(resolved.pose), style: "--scarf: {ring}",
+        span { "data-face": "", role: "img", aria_label: "{label}", "data-pose": pose_name(resolved.pose), "data-edition": edition.name(),
             span { "data-sprite": "" }
             if resolved.dot != Dot::None {
                 span { "data-state-dot": dot_name(resolved.dot) }

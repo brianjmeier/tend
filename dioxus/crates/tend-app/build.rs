@@ -1,7 +1,6 @@
 //! Compiles `tailwind.css` for every build, the plain `cargo build` included, which never runs dx's
-//! Tailwind step. The fonts and the sprite go into the sheet as data, so they load wherever the
-//! binary runs: the desktop's asset route only looks inside a bundle. `tailwindcss` comes from
-//! `mise.toml`.
+//! Tailwind step. The fonts go into the sheet as data, so they load wherever the binary runs: the
+//! desktop's asset route only looks inside a bundle. `tailwindcss` comes from `mise.toml`.
 
 use std::path::Path;
 use std::process::Command;
@@ -10,7 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
 /// Each file the sheet names under `/assets/`, and what it is.
-const CARRIED: [(&str, &str); 3] = [("fonts/caveat-latin.woff2", "font/woff2"), ("fonts/geist-latin.woff2", "font/woff2"), ("tendy.png", "image/png")];
+const CARRIED: [(&str, &str); 2] = [("fonts/caveat-latin.woff2", "font/woff2"), ("fonts/geist-latin.woff2", "font/woff2")];
 
 fn main() -> Result<(), String> {
     for watched in ["tailwind.css", "src"] {
