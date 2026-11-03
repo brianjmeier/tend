@@ -116,6 +116,15 @@ Open, from the second debate:
 - [ ] Home can't read the plan: its scarf has no plan or board read tool.
 - [ ] Spend at Home: trouble reaches Home as mail, the pattern behind 76% of spend, and one conversation over many gardens may bottleneck. Measure it in Rust.
 - [ ] One garden, one machine (ruled below). Port from TS: rows and the last snapshot surviving a restart; away marks with last seen on rows; refusing ambiguous ids (`find` takes the local match, then the first far one); answering a far ask; hand-offs across machines (`Garden` needs its machine); separate rules for updating, signed out and away. Hold mail to an away Mac durably, unlike TS.
+  Slices (run sheet step 6; each lands alone, gates green; fake-world tests, two local daemons where a real far end is needed):
+  1. Ambiguous ids refused: `Joined::find` answers a callsign or id only when one machine claims it; two claims are refused naming both machines (`find` took the local match, then the first far one).
+  2. A far ask answered: the app's `asks.answer` forwards to the machine that raised it, as `sessions.answerAsk` does.
+  3. Rows and the last snapshot survive a restart: what each machine last listed and drew is kept on the state document, read at boot, and a machine gone from the links lets its rows go.
+  4. Away marks: each far row names when its machine was last heard; `Agent` carries the machine and the mark. The screen draws it in step 9 (Agent board, Gardens region).
+  5. Separate rules: updating lets reads through and refuses changes; signed out refuses saying sign in; away refuses saying since when. One owner of the rule, read by every forward.
+  6. Mail to an away Mac held durably: a restart test across the far outbox, Mac away the whole time.
+  7. `Garden` names its machine, chosen at creation and never moved; schema rung; a garden on another machine is created on that machine and Home shows it from its last read, so a far session's `Verb::Start` finds its garden, and `far.rs`'s move checks again there.
+  8. Hand-offs across machines: from Home over the link; from a far machine up through the home mail path, held like mail. Two gardens crossing through Home, as the README rules.
 - [ ] Garden cards show only agents' faces, so a garden's code Tendies don't appear.
 - [ ] `port-rebuild.md` cites "design Q2" for dropping leads; the page has no Q2. `coverage-check.md:151` is what is left. Correct the citation.
 
