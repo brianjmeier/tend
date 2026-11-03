@@ -44,6 +44,11 @@ by step and don't deviate". Decisions: `README.md` (The story, Gardens all the w
 - [ ] 9b. After `rules-and-codex` leaves `tend-daemon`: no Shell (Brian, 2026-11-03: "no"), so delete the terminal view, `tend-attach`, dxterm, `11-platform#terminal`, cards A17 and N4, `tend-terminal`, `tend-zellij` and `Holding::Pane`. Move the steer-a-stalled-turn choice from the app's `delivery_of` into `tend-turns`, so every caller's words reach a silent turn.
 - [ ] 9c. After 9b leaves `tend-daemon`, Brian's answers of 2026-11-03: Codex is gated with `approval_policy="on-request"` ("on request, is simplest and codex is not priority for now"); a working Codex relaunches when its turn ends ("yes, relaunch"), with no turn and no words; a fresh install gets a `databases.root` under its data folder ("yes"), so Pantry isn't amber. Reads outside an agent's folder stay allowed ("yes"): nothing to build.
       Also: the starter's bash deny list misses `*.env.*`, so `cat .env.local` is allowed though `tend.read` refuses it. Close it with a test; share the secret patterns if that's simple.
+- [ ] 9d. Brian's feedback from the real window, 2026-11-03, design first, next free slot:
+      (a) Foot: "why is there a 'settings' text on the bottom left corner that's not clickable?" The label goes; the band itself opens Settings.
+      (b) "We should have the Tendy of the current garden always on the bottom right corner, floating, you can always click on it to chat. There's no 'talk to Tendy' text, clicking it will be natural and the chat just opens." The Home Tendy region goes. Lean until he says otherwise: in a garden with no agent Tendy of its own, the face is the one standing above it, Home's.
+      (c) "There's some text that's not wrapping when it should." Sweep every screen.
+      (d) "There are some borders that are sharp, but most are rounded. Keep them all rounded." Sweep every screen and the design.
 - [ ] 10. `03` section 4 (agent tools, daily habits), then 5 (devices and releases), then Smaller, then
       "After the screen round: the model".
 - [ ] 11. Finish line: every TS fix on main since the audit is on this version; QA with computer use;
