@@ -31,6 +31,32 @@ async fn a_fresh_folder_opens_empty_and_writes_nothing() {
 }
 
 #[tokio::test]
+async fn a_change_that_refuses_writes_nothing_and_one_that_answers_is_written() {
+    let d = disk();
+    let (writer, _) = Writer::open(&d.dir, &d.world).await.unwrap();
+
+    let refused = writer
+        .try_commit(|doc| {
+            doc.put(key("notes/a"), json!(1)).unwrap();
+            Err::<(), _>("no")
+        })
+        .await
+        .unwrap();
+    assert_eq!(refused, Err("no"));
+    assert_eq!(value(&writer.watch().borrow(), "notes/a"), None, "a refused change was written");
+
+    let answered = writer
+        .try_commit(|doc| {
+            doc.put(key("notes/a"), json!(2)).unwrap();
+            Ok::<_, ()>("kept")
+        })
+        .await
+        .unwrap();
+    assert_eq!(answered, Ok("kept"));
+    assert_eq!(value(&writer.watch().borrow(), "notes/a"), Some(json!(2)));
+}
+
+#[tokio::test]
 async fn a_writer_that_lets_go_frees_the_folder_for_the_next_at_once_and_writes_nothing_after() {
     let d = disk();
     let (writer, _) = Writer::open(&d.dir, &d.world).await.unwrap();

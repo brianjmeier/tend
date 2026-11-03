@@ -64,13 +64,13 @@ fn who(hand: &Hand) -> &str {
 impl Inner {
     pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, ports: Ports, writer: Arc<tend_state::Writer>) -> Inner {
         Inner {
+            stores: Stores::new(writer, world.clone()),
             world,
             tools,
             rules,
             ports,
             runs: Runs::default(),
             checks: Mutex::default(),
-            stores: Stores::new(writer),
             chosen: OnceLock::new(),
             automations: Arc::default(),
         }

@@ -145,10 +145,17 @@ async fn a_write_outside_any_run_lands_soon_after_it() {
     let first = daemon(FakeWorld::new(), Vec::new()).await;
     let wearer = Caller { who: Hand::Tend, scarf: id("noter"), garden: id("billing") };
 
-    first.runtime.cx(wearer.clone()).store().put("said", json!("so")).unwrap();
+    let cx = first.runtime.cx(wearer.clone());
+    cx.store().put("said", json!("so")).unwrap();
+    cx.store().put("and", json!("this")).unwrap();
+    tokio::task::yield_now().await;
+    let before = first.writer.watch().borrow().revision();
+    first.fake.clock.advance(std::time::Duration::from_secs(1));
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
+    assert_eq!(first.kept("stores/scarf/billing/noter"), 2, "a write outside any run did not land");
+    assert!(first.writer.watch().borrow().revision() > before);
 
     let second = first.next(Vec::new()).await;
     assert_eq!(second.runtime.cx(wearer).store().get("said"), Some(json!("so")));
@@ -159,7 +166,7 @@ async fn a_write_outside_any_run_lands_soon_after_it() {
 async fn a_write_the_document_refused_leaves_the_answer_standing_and_any_key_text_is_kept() {
     let keyed = fixture::tool("keys.long", |cx, _| {
         async move {
-            cx.store().put(&"pr/418 héllo ".repeat(40), json!(1)).unwrap();
+            cx.store().put(&"note/418 héllo ".repeat(40), json!(1)).unwrap();
             Answer::Done(Done::new("count", 1))
         }
         .boxed()

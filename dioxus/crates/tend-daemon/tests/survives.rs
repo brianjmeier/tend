@@ -23,7 +23,8 @@ use tend_wire::r#gen::types::{
 };
 use tend_wire::r#gen::{gateway, memory, sessions};
 use tend_wire::next::{
-    Ask, AskId, AskOption, Asker, AsksList, GardenId, Hand, MemoryConfigure, MemoryFloor, Question, ScarfId, SessionId, TendiesStart, TendyStart, Wait,
+    Ask, AskId, AskOption, Asker, AsksList, CodeTendy, GardenId, Hand, MemoryConfigure, MemoryFloor, Question, ScarfId, SessionId, TendiesList, TendiesStart,
+    TendyStart, TendyState, Wait,
 };
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
@@ -210,12 +211,10 @@ async fn the_person_says_carry_on(bed: &Bed, id: String) {
         expected_input_revision: None,
     };
     bed.person().await.call::<sessions::Prompt>(&prompt).await.unwrap();
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    settle().await;
 }
 
-fn said_first_then(bed: &Bed, first: &str) {
+fn said_first(bed: &Bed, first: &str) {
     let said: Vec<String> = bed.program.deliveries().into_iter().map(|delivery| delivery.text).collect();
     let held = said.iter().filter(|text| text.contains(first)).count();
     assert_eq!(held, 1, "the words it held did not reach it once: {said:?}");
@@ -232,7 +231,7 @@ async fn mail_a_stopped_session_held_reaches_it_once_after_a_restart() {
     let _second = bed.restart(first).await;
     the_person_says_carry_on(&bed, id).await;
 
-    said_first_then(&bed, "the plan is ready");
+    said_first(&bed, "the plan is ready");
 }
 
 // traces: D5 keep "What a conversation holds, and whether the person's Stop still holds it, is kept in its own folder"
@@ -245,7 +244,7 @@ async fn mail_a_stopped_session_held_reaches_it_once_after_a_handover() {
     let _second = bed.hand_over(first).await;
     the_person_says_carry_on(&bed, id).await;
 
-    said_first_then(&bed, "the plan is ready");
+    said_first(&bed, "the plan is ready");
 }
 
 /// A monitor on the state document, as the daemon before kept it, and automations on.
@@ -312,13 +311,13 @@ async fn a_newcomer_runs_a_monitor_on_and_the_daemon_it_took_over_from_runs_it_n
 }
 
 /// An ask on the state document, as the daemon before kept it.
-async fn kept_ask(bed: &Bed, asker: &str) {
+async fn kept_ask(bed: &Bed, from: Asker) {
     let (writer, _) = Writer::open(&bed.install.state_dir(), &bed.fake.world).await.unwrap();
     let raised_at = tend_world::Clock::wall(&bed.fake.clock);
     let option = |label: &str| AskOption { label: label.to_owned(), consequence: "none".to_owned(), lean: false, whole: None };
     let ask = Ask {
         id: AskId::parse("ask-kept").unwrap(),
-        from: Asker::Session(SessionId::parse(asker).unwrap()),
+        from,
         context: "choosing the store".to_owned(),
         questions: vec![Question { question: "Which store?".to_owned(), options: vec![option("Files"), option("Postgres")] }],
         wait: Wait::Blocks,
@@ -347,7 +346,7 @@ async fn the_person_still_reads_an_open_ask_after_a_restart_and_after_a_handover
     let first = bed.daemon().await;
     let id = spawned(&bed).await;
     first.run(futures::future::ready(())).await.unwrap();
-    kept_ask(&bed, &id).await;
+    kept_ask(&bed, Asker::Session(SessionId::parse(&id).unwrap())).await;
 
     let second = bed.daemon().await;
     assert_eq!(asks_listed(&bed).await, ["ask-kept"], "a restart lost the open ask");
@@ -395,4 +394,28 @@ async fn a_scarfs_store_survives_a_handover() {
     settle().await;
 
     assert_eq!(starts_kept(&bed, second).await, 2, "the Tendy did not count on from what the old daemon kept");
+}
+
+async fn the_tendy(bed: &Bed) -> CodeTendy {
+    let listed = bed.person().await.call::<TendiesList>(&NoInput {}).await.unwrap();
+    listed.into_iter().next().expect("the Tendy did not come back")
+}
+
+// traces: D24 keep "A code Tendy that raised an ask still open waits on it after a restart or a handover (R2 tells it from D27)."
+#[tokio::test]
+async fn a_tendy_still_waits_on_its_open_ask_after_a_restart_and_after_a_handover() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    counting_tendy(&bed).await;
+    let tendy = the_tendy(&bed).await.id;
+    first.run(futures::future::ready(())).await.unwrap();
+    kept_ask(&bed, Asker::Tendy(tendy)).await;
+
+    let second = bed.daemon().await;
+    settle().await;
+    assert!(matches!(the_tendy(&bed).await.state, TendyState::WaitingOnYou { .. }), "a restart forgot what the Tendy waits on");
+
+    let _third = bed.hand_over(second).await;
+    settle().await;
+    assert!(matches!(the_tendy(&bed).await.state, TendyState::WaitingOnYou { .. }), "a handover forgot what the Tendy waits on");
 }

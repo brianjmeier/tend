@@ -365,6 +365,23 @@ impl Writer {
         written
     }
 
+    /// `commit` for a change that can refuse: what `f` answers, its edits written as one revision, or
+    /// its refusal with nothing written.
+    ///
+    /// # Errors
+    /// The commit that did not land.
+    pub async fn try_commit<T, E>(&self, f: impl FnOnce(&mut Doc) -> Result<T, E>) -> Result<Result<T, E>, CommitFault> {
+        let mut answered = None;
+        self.commit(|doc| {
+            let answer = f(doc);
+            let change = if answer.is_ok() { Change::Write } else { Change::Discard };
+            answered = Some(answer);
+            change
+        })
+        .await?;
+        answered.ok_or_else(|| CommitFault(io::Error::other("the change never ran")))
+    }
+
     /// Lets go of the folder's lock, so the next writer opens it at once; a commit in flight
     /// finishes first and lets go as it ends. Every later commit is refused.
     pub fn let_go(&self) {

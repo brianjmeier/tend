@@ -79,6 +79,11 @@ fn invalid(why: impl Into<String>) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why: why.into() }
 }
 
+/// The moment `at` on the monotonic clock, given now on both clocks; one past is now.
+fn moment(at: At, (now, wall): (Instant, At)) -> Instant {
+    now + Duration::try_from(at.duration_since(wall)).unwrap_or_default()
+}
+
 /// The moment after `now` on the schedule of a period that began at `added`.
 fn on_schedule(added: At, every: Duration, (now, wall): (Instant, At)) -> Instant {
     let since = Duration::try_from(wall.duration_since(added)).unwrap_or_default();
@@ -142,7 +147,7 @@ impl Monitors {
                 }
             })
             .collect();
-        let (now, wall) = (self.parts.w.clock.now(), self.parts.w.clock.wall());
+        let clocks = (self.parts.w.clock.now(), self.parts.w.clock.wall());
         let mut ended = Vec::new();
         let mut running = 0;
         for (id, Kept { owner, spec, added, previous }) in kept {
@@ -155,8 +160,8 @@ impl Monitors {
                 continue;
             }
             let first = match &spec.when {
-                When::At(at) => now + Duration::try_from(at.duration_since(wall)).unwrap_or_default(),
-                When::Every(every) | When::Check { every, .. } => on_schedule(added, *every, (now, wall)),
+                When::At(at) => moment(*at, clocks),
+                When::Every(every) | When::Check { every, .. } => on_schedule(added, *every, clocks),
             };
             let run = self.parts.clone().run(id.clone(), owner.clone(), spec.clone(), previous, Arc::downgrade(&self.live), first);
             live.insert(id, Live { owner, spec, task: tokio::spawn(run).abort_handle() });
@@ -190,7 +195,7 @@ impl Monitors {
         let kept = Kept { owner: owner.clone(), spec: m.clone(), added: wall, previous: previous.clone() };
         keep(&parts.writer, &id, &kept).await?;
         let first = match &m.when {
-            When::At(at) => now + Duration::try_from(at.duration_since(wall)).unwrap_or_default(),
+            When::At(at) => moment(*at, (now, wall)),
             When::Every(every) | When::Check { every, .. } => now + *every,
         };
         {
@@ -244,18 +249,8 @@ fn unkept(fault: tend_state::CommitFault) -> Refusal {
 /// Writes `kept` down for the next daemon.
 async fn keep(writer: &Writer, id: &MonitorId, kept: &Kept) -> Result<(), Refusal> {
     let key = key_of(id)?;
-    let mut failed = None;
-    writer
-        .commit(|doc| match doc.put(key, kept) {
-            Ok(()) => Change::Write,
-            Err(error) => {
-                failed = Some(invalid(format!("this monitor could not be written: {error}")));
-                Change::Discard
-            }
-        })
-        .await
-        .map_err(unkept)?;
-    failed.map_or(Ok(()), Err)
+    let written = writer.try_commit(|doc| doc.put(key, kept)).await.map_err(unkept)?;
+    written.map_err(|error| invalid(format!("this monitor could not be written: {error}")))
 }
 
 /// Monitors that ended stay ended: the next daemon runs none of them.

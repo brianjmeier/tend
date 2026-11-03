@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tend_line::seal::HomeSeal;
 use tend_serve::same_credential;
-use tend_state::{Change, Key, Writer};
+use tend_state::{Key, Writer};
 use tend_wire::r#gen::types::{GatewayStatus, GatewayStatusCode, PairedPhoneView};
 use tend_wire::next::{Answer, Done, Refusal, RefusalKind};
 use tend_world::{At, Instant, World};
@@ -207,23 +207,9 @@ impl Gateway {
         let mut next = self.0.gate.borrow().clone();
         let made = f(&mut next);
         let unkept = |why: String| refused(RefusalKind::Unreachable, &format!("Tend could not keep this: {why}"));
-        let kept = next.kept();
-        let key = Key::parse(KEPT).map_err(|error| unkept(error.to_string()))?;
-        let mut failed = None;
-        self.0
-            .writer
-            .commit(|doc| match doc.put(key, kept) {
-                Ok(()) => Change::Write,
-                Err(error) => {
-                    failed = Some(error.to_string());
-                    Change::Discard
-                }
-            })
-            .await
-            .map_err(|fault| unkept(fault.to_string()))?;
-        if let Some(why) = failed {
-            return Err(unkept(why));
-        }
+        let (kept, key) = (next.kept(), Key::parse(KEPT).map_err(|error| unkept(error.to_string()))?);
+        let written = self.0.writer.try_commit(|doc| doc.put(key, kept)).await.map_err(|fault| unkept(fault.to_string()))?;
+        written.map_err(|error| unkept(error.to_string()))?;
         self.0.gate.send_replace(next);
         Ok(made)
     }
@@ -290,10 +276,9 @@ impl Gateway {
 
     /// Forgets a phone; every line it holds open is signed out with `SIGNED_OUT`.
     pub async fn revoke(&self, d: &DeviceId) -> Answer {
-        let known = self.0.gate.borrow().devices.iter().any(|device| device.id == *d);
-        if !known {
-            let closest = self.0.gate.borrow().devices.iter().map(|device| device.id.0.clone()).collect();
-            return Answer::Refused(refused(RefusalKind::Unknown { closest }, &format!("No phone {} is paired.", d.as_str())));
+        let paired: Vec<String> = self.0.gate.borrow().devices.iter().map(|device| device.id.0.clone()).collect();
+        if !paired.contains(&d.0) {
+            return Answer::Refused(refused(RefusalKind::Unknown { closest: paired }, &format!("No phone {} is paired.", d.as_str())));
         }
         match self.change(|gate| gate.devices.retain(|device| device.id != *d)).await {
             Ok(()) => Answer::Done(Done::new("revoked", d.as_str())),

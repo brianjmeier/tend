@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tend_link::{Link, LinkCredential, LinkFault, Pipe};
-use tend_state::{Change, CommitFault, Doc, Key, Writer};
+use tend_state::{CommitFault, Doc, Key, Writer};
 use tend_wire::r#gen::types::MemoryFacts;
 use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, closest};
 use tend_wire::stream::BuildId;
@@ -202,21 +202,17 @@ impl Machines {
     /// # Errors
     /// The commit that did not land, with the floor as it was.
     pub async fn set_floor(&self, writer: &Writer, bytes: Option<u64>) -> Result<(), CommitFault> {
-        writer
-            .commit(|doc| {
-                let Ok(key) = Key::parse(FLOOR) else { return Change::Discard };
-                match bytes {
-                    Some(bytes) => match doc.put(key, bytes) {
-                        Ok(()) => Change::Write,
-                        Err(_) => Change::Discard,
-                    },
-                    None => {
-                        doc.remove(&key);
-                        Change::Write
-                    }
+        let key = Key::parse(FLOOR).map_err(|error| CommitFault(std::io::Error::other(error.to_string())))?;
+        let written = writer
+            .try_commit(|doc| match bytes {
+                Some(bytes) => doc.put(key, bytes),
+                None => {
+                    doc.remove(&key);
+                    Ok(())
                 }
             })
             .await?;
+        written.map_err(|error| CommitFault(error.into()))?;
         self.memory.set_floor(bytes);
         Ok(())
     }

@@ -103,7 +103,7 @@ pub struct Asks {
     inner: Arc<Inner>,
 }
 
-fn key_of(id: &AskId) -> Result<Key, Answer> {
+fn key_of(id: &AskId) -> Result<Key, Refusal> {
     Key::parse(&format!("{FOLDER}/{id}")).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
 }
 
@@ -113,9 +113,9 @@ fn kept_of(doc: &Doc, id: &AskId) -> Option<Kept> {
 }
 
 /// Every ask `doc` keeps, in id order.
-fn every(doc: &Doc) -> impl Iterator<Item = Kept> + '_ {
+fn every(doc: &Doc) -> impl Iterator<Item = Arc<Kept>> + '_ {
     doc.keys(FOLDER).filter_map(|key| match doc.get::<Kept>(key) {
-        Ok(kept) => kept.map(|kept| (*kept).clone()),
+        Ok(kept) => kept,
         Err(error) => {
             tracing::warn!(%key, %error, "a kept ask does not read");
             None
@@ -123,13 +123,13 @@ fn every(doc: &Doc) -> impl Iterator<Item = Kept> + '_ {
     })
 }
 
-fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Answer> {
+fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Refusal> {
     let key = key_of(&kept.ask.id)?;
     doc.put(key, kept).map_err(|error| refused(RefusalKind::Unreachable, format!("the ask could not be written: {error}")))
 }
 
-fn refused(kind: RefusalKind, why: String) -> Answer {
-    Answer::Refused(Refusal { kind, why })
+fn refused(kind: RefusalKind, why: String) -> Refusal {
+    Refusal { kind, why }
 }
 
 /// `text` within `cap` characters, cut at a character with an ellipsis, and whether it was cut.
@@ -214,20 +214,15 @@ impl Asks {
         let denied = |why: String| Refusal { kind: RefusalKind::Denied, why };
         a.from = Asker::of(by).ok_or_else(|| denied("only a session or a code Tendy asks the person".to_owned()))?;
         let id = a.id.clone();
-        let raised = self
-            .inner
+        self.inner
             .change(|doc| {
                 if kept_of(doc, &a.id).is_some() {
                     return Err(refused(RefusalKind::Denied, format!("{} is already raised", a.id)));
                 }
                 put(doc, &Kept { ask: capped(a), state: State::Open, round: 0 })
             })
-            .await;
-        match raised {
-            Ok(()) => Ok(id),
-            Err(Answer::Refused(refusal)) => Err(refusal),
-            Err(_) => Err(denied(format!("{id} was not raised"))),
-        }
+            .await?;
+        Ok(id)
     }
 
     /// Answers the ask as `by`: the person, or a Tendy for them. It goes to its asker once `UNDO`
@@ -247,7 +242,7 @@ impl Asks {
             .await;
         let (answered, round) = match given {
             Ok(given) => given,
-            Err(answer) => return answer,
+            Err(refusal) => return Answer::Refused(refusal),
         };
         tokio::spawn(inner.clone().send(id.clone(), round, by, inner.w.clock.now() + UNDO));
         Answer::Done(Done::new("answered", serde_json::to_value(&answered).unwrap_or(Value::Null)))
@@ -270,7 +265,7 @@ impl Asks {
                 put(doc, &kept)
             })
             .await;
-        withdrawn.map_or_else(|answer| answer, |()| Answer::Done(Done::new("withdrawn", id.as_str())))
+        withdrawn.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("withdrawn", id.as_str())))
     }
 
     /// Closes the open ask `id` as `by`: its asker's own withdraws it as `withdraw` does; another
@@ -302,7 +297,7 @@ impl Asks {
             .await;
         let (asker, closer, words) = match closed {
             Ok(closed) => closed,
-            Err(answer) => return answer,
+            Err(refusal) => return Answer::Refused(refusal),
         };
         let inner = inner.clone();
         tokio::spawn(async move {
@@ -322,7 +317,7 @@ impl Asks {
             .inner
             .change(|doc| {
                 let Some(mut kept) = kept_of(doc, id) else {
-                    let raised: Vec<Kept> = every(doc).collect();
+                    let raised: Vec<Arc<Kept>> = every(doc).collect();
                     let closest = closest(id.as_str(), raised.iter().map(|kept| kept.ask.id.as_str()));
                     return Err(refused(RefusalKind::Unknown { closest }, format!("no ask {id} was raised")));
                 };
@@ -341,12 +336,12 @@ impl Asks {
                 }
             })
             .await;
-        undone.map_or_else(|answer| answer, |()| Answer::Done(Done::new("undone", id.as_str())))
+        undone.map_or_else(Answer::Refused, |()| Answer::Done(Done::new("undone", id.as_str())))
     }
 
     /// This machine's open asks whose askers are still here: what a far daemon serves for `OPEN`.
     pub fn here(&self) -> Vec<Ask> {
-        every(&self.doc()).filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask).collect()
+        every(&self.doc()).filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask.clone()).collect()
     }
 
     /// Tend's one line to session `s` after the person's words, naming each ask `s` raised that is
@@ -390,9 +385,9 @@ impl Asks {
 }
 
 /// The ask, while it is open; why it cannot be answered or withdrawn otherwise.
-fn settled(doc: &Doc, id: &AskId) -> Result<Kept, Answer> {
+fn settled(doc: &Doc, id: &AskId) -> Result<Kept, Refusal> {
     let Some(kept) = kept_of(doc, id) else {
-        let open: Vec<Kept> = every(doc).filter(|kept| matches!(kept.state, State::Open)).collect();
+        let open: Vec<Arc<Kept>> = every(doc).filter(|kept| matches!(kept.state, State::Open)).collect();
         let closest = closest(id.as_str(), open.iter().map(|kept| kept.ask.id.as_str()));
         return Err(refused(RefusalKind::Unknown { closest }, format!("no ask {id} is open")));
     };
@@ -406,20 +401,9 @@ fn settled(doc: &Doc, id: &AskId) -> Result<Kept, Answer> {
 
 impl Inner {
     /// Changes the asks in one commit; what `change` refuses, or a commit that does not land, is the
-    /// answer, with the asks as they were.
-    async fn change<T>(&self, change: impl FnOnce(&mut Doc) -> Result<T, Answer>) -> Result<T, Answer> {
-        let mut made = None;
-        let committed = self
-            .writer
-            .commit(|doc| {
-                let changed = change(doc);
-                let write = if changed.is_ok() { Change::Write } else { Change::Discard };
-                made = Some(changed);
-                write
-            })
-            .await;
-        committed.map_err(|fault| refused(RefusalKind::Unreachable, format!("this could not be kept: {fault}")))?;
-        made.unwrap_or_else(|| Err(refused(RefusalKind::Unreachable, "the commit never ran".to_owned())))
+    /// refusal, with the asks as they were.
+    async fn change<T>(&self, change: impl FnOnce(&mut Doc) -> Result<T, Refusal>) -> Result<T, Refusal> {
+        self.writer.try_commit(change).await.map_err(|fault| refused(RefusalKind::Unreachable, format!("this could not be kept: {fault}")))?
     }
 
     fn is_live(&self, asker: &Asker) -> bool {
@@ -431,7 +415,7 @@ impl Inner {
 
     /// The answer `values` gives the open ask `kept` as `by`, which Undo can take back for `undo`;
     /// why it cannot be given otherwise.
-    fn stamped(&self, id: &AskId, kept: &Kept, values: Vec<String>, by: &Hand, undo: Duration) -> Result<Answered, Answer> {
+    fn stamped(&self, id: &AskId, kept: &Kept, values: Vec<String>, by: &Hand, undo: Duration) -> Result<Answered, Refusal> {
         if *by == Hand::Tend || Asker::of(by).as_ref() == Some(&kept.ask.from) {
             return Err(refused(RefusalKind::Denied, format!("{id} is the person's to answer; its asker withdraws it instead")));
         }

@@ -1,19 +1,23 @@
 //! The stores: each toolset's and each scarf's in a garden, over the state document. A store reads
 //! what the last daemon kept when it is first asked for, and answers from memory after that; each
-//! key is one part, so a write touches only what changed. A write lands soon after it is made, and
-//! a run does not answer before what it wrote has landed.
+//! key is one part, so a write touches only what changed. Writes land together within `LANDS_WITHIN`,
+//! and a run does not answer before what it wrote has landed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tend_sdk::{GardenId, ScarfId, Store, StoreFault, ToolsetId};
+use tend_sdk::{GardenId, ScarfId, Store, StoreFault, ToolsetId, World};
 use tend_state::{Change, CommitFault, Doc, Key, Writer};
 
 use crate::runs::lock;
+
+/// How long a write outside a run's end waits, so a burst of them is one state write.
+const LANDS_WITHIN: Duration = Duration::from_millis(200);
 
 /// Where the state document keeps the stores, each under its scope.
 const FOLDER: &str = "stores";
@@ -30,16 +34,17 @@ struct Entry {
 /// Every store of this daemon.
 pub(crate) struct Stores {
     writer: Arc<Writer>,
+    world: World,
     open: Mutex<BTreeMap<String, Arc<KeptStore>>>,
 }
 
 impl Stores {
-    pub(crate) fn new(writer: Arc<Writer>) -> Stores {
-        Stores { writer, open: Mutex::default() }
+    pub(crate) fn new(writer: Arc<Writer>, world: World) -> Stores {
+        Stores { writer, world, open: Mutex::default() }
     }
 
     fn store(&self, scope: String) -> Arc<KeptStore> {
-        lock(&self.open).entry(scope.clone()).or_insert_with(|| KeptStore::open(scope, self.writer.clone())).clone()
+        lock(&self.open).entry(scope.clone()).or_insert_with(|| KeptStore::open(scope, self.writer.clone(), self.world.clone())).clone()
     }
 
     pub(crate) fn of_scarf(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<KeptStore> {
@@ -61,6 +66,7 @@ struct Held {
 pub(crate) struct KeptStore {
     scope: String,
     writer: Arc<Writer>,
+    world: World,
     held: Mutex<Held>,
     landing: AtomicBool,
     this: Weak<KeptStore>,
@@ -79,11 +85,12 @@ fn read(doc: &Doc, scope: &str) -> BTreeMap<String, Value> {
 }
 
 impl KeptStore {
-    fn open(scope: String, writer: Arc<Writer>) -> Arc<KeptStore> {
+    fn open(scope: String, writer: Arc<Writer>, world: World) -> Arc<KeptStore> {
         let values = read(&writer.watch().borrow(), &scope);
         Arc::new_cyclic(|this| KeptStore {
             scope,
             writer,
+            world,
             held: Mutex::new(Held { values, changed: BTreeSet::new() }),
             landing: AtomicBool::new(false),
             this: this.clone(),
@@ -132,7 +139,8 @@ impl KeptStore {
         landed.map(drop)
     }
 
-    /// Lands what just changed soon, for a context outside any run, whose end nothing awaits.
+    /// Lands what just changed within `LANDS_WITHIN`, for a context outside any run, whose end nothing
+    /// awaits; a run's end lands it sooner.
     fn land_soon(&self) {
         let Some(this) = self.this.upgrade() else { return };
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
@@ -140,6 +148,7 @@ impl KeptStore {
             return;
         }
         runtime.spawn(async move {
+            this.world.timers.sleep_until(this.world.clock.now() + LANDS_WITHIN).await;
             this.landing.store(false, Ordering::Release);
             if let Err(fault) = this.land().await {
                 tracing::warn!(scope = this.scope, %fault, "a store's writes were not kept");

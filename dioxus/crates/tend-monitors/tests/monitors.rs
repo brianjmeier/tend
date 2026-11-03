@@ -509,9 +509,9 @@ async fn a_moment_that_passed_while_no_daemon_ran_fires_once_at_the_revive() {
 async fn a_monitor_removed_or_whose_owner_ended_stays_gone_after_a_restart() {
     let mut d = Daemon::new().await;
     let owner = d.session("s-owner", "builder", "home").await;
-    let keeper = d.session("s-keeper", "builder", "home").await;
+    let other = d.session("s-other", "builder", "home").await;
     let every = |to: &SessionId| MonitorSpec { when: When::Every(EVERY), then: wake(to, "time to look") };
-    let removed = d.monitors.add(&keeper, every(&keeper)).await.unwrap();
+    let removed = d.monitors.add(&other, every(&other)).await.unwrap();
     d.monitors.remove(&Hand::Person, &removed).await.unwrap();
     d.monitors.add(&owner, every(&owner)).await.unwrap();
 

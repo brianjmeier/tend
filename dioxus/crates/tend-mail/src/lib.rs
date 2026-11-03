@@ -24,7 +24,7 @@ use tend_link::{Link, Links, Request};
 use tend_programs::{BoxFuture, Hand, SessionId, TurnEvent, TurnEvents};
 use tend_sdk::wire::{Answer, Condition, Done, MachineReason, Refusal, RefusalKind, Waits, closest};
 use tend_sdk::{Roster, RosterEntry, SessionLookup, SessionRef, WorkState};
-use tend_state::{Change, Key, Writer};
+use tend_state::{Key, Writer};
 use tend_turns::{Conversations, Delivered, Delivery, When};
 use tend_world::{MachineId, World};
 use tokio::sync::{mpsc, watch};
@@ -260,26 +260,18 @@ impl Mail {
         answer
     }
 
-    /// Changes the outbox and keeps it in one commit; `made` is what the change answers.
+    /// Changes the outbox and keeps it in one commit, answering what `change` answers.
     async fn in_outbox<T>(&self, change: impl FnOnce(&mut Outbox) -> T) -> Result<T, Refusal> {
         let unkept = |why: String| Refusal { kind: RefusalKind::Unreachable, why: format!("this machine could not keep its outbox: {why}") };
         let key = Key::parse(OUTBOX).map_err(|error| unkept(error.to_string()))?;
-        let mut made = None;
         self.writer
-            .commit(|doc| {
+            .try_commit(|doc| {
                 let mut outbox = doc.get::<Outbox>(&key).ok().flatten().map(|kept| (*kept).clone()).unwrap_or_default();
                 let answer = change(&mut outbox);
-                match doc.put(key, outbox) {
-                    Ok(()) => {
-                        made = Some(answer);
-                        Change::Write
-                    }
-                    Err(_) => Change::Discard,
-                }
+                doc.put(key, outbox).map(|()| answer).map_err(|error| unkept(error.to_string()))
             })
             .await
-            .map_err(|fault| unkept(fault.to_string()))?;
-        made.ok_or_else(|| unkept("it did not write".to_owned()))
+            .map_err(|fault| unkept(fault.to_string()))?
     }
 
     /// Mail for a session no machine this one knows hosts: kept in the outbox for home, when a
