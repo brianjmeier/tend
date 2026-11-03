@@ -54,3 +54,6 @@ Hand-offs across machines reach home's `Verb::HandOff` with the sender's scarf a
 
 ## The far side trusts what Home sends over the link (2026-11-03)
 `tend-daemon/src/far.rs` runs `gardens.create`, `gardens.end`, `settings.write` and the rest for any hand that arrives on the link, without checking it is the person's. Its hand-off builds the caller with a fixed `home` scarf rather than the real sender's. The link's credential comes from the Mac, and Home makes its checks before forwarding, so this only matters if a linked machine is compromised. Skipped: session verbs already take no hand (the `shortcut:` at `far.rs:67`), and the fix belongs with D11's verbs. Same family as the hand-off row above: it needs a ruling on what may cross.
+
+## Attachment names keep some invisible characters (2026-11-03)
+`plain_file_name` strips the common format characters but not all of them: tag characters (U+E0000 up) and U+FFF9 to U+FFFB pass into the `[Attached file ...]` line of a prompt. Skipped: the name comes from a file someone chose to attach, and the common cases are closed. Fix when revisited: an allow list by Unicode category.
