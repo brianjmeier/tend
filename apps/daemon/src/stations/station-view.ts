@@ -14,6 +14,7 @@ import {
   buildStationViewStyles,
   buildStationViewStylesFromCandidates,
   stationViewStylesSnippet,
+  withReachedLibrary,
   type StyleCandidateFile,
 } from "./station-view-styles"
 
@@ -189,13 +190,16 @@ export const sharedUiResolvePlugin = (
   },
 })
 
+type ReachedMetafile = { readonly metafile: { readonly inputs: Readonly<Record<string, unknown>> } }
+
 export const buildStationViewModule = async (
   viewPath: string,
   captured?: { readonly plugin: Bun.BunPlugin; readonly tsconfig: string; readonly styleCandidates: readonly StyleCandidateFile[] },
 ): Promise<string> => {
-  let build: Bun.BuildOutput
+  let build: Bun.BuildOutput & ReachedMetafile
   try {
-    build = await Bun.build({
+    const config: Bun.BuildConfig & { readonly metafile: true } = {
+      metafile: true,
       entrypoints: [viewPath],
       format: "esm",
       packages: "bundle",
@@ -209,7 +213,8 @@ export const buildStationViewModule = async (
       splitting: false,
       sourcemap: "none",
       target: "browser",
-    })
+    }
+    build = (await Bun.build(config)) as Bun.BuildOutput & ReachedMetafile
   } catch (error) {
     throw new Error(describeViewBuildFailure(error))
   }
@@ -218,11 +223,12 @@ export const buildStationViewModule = async (
     throw new Error(describeViewBuildFailure(build.logs))
   }
   const bundledSource = await output.text()
+  const reached = new Set(Object.keys(build.metafile.inputs).map((input) => resolve(input)))
   let source: string
   try {
     const { css, hash } = await (captured === undefined
-      ? buildStationViewStyles(dirname(viewPath))
-      : buildStationViewStylesFromCandidates(captured.styleCandidates))
+      ? buildStationViewStyles(dirname(viewPath), reached)
+      : buildStationViewStylesFromCandidates(await withReachedLibrary(captured.styleCandidates, dirname(viewPath), reached)))
     source = `${stationViewStylesSnippet(css, hash)}\n${bundledSource}`
   } catch (error) {
     throw new Error(describeViewBuildFailure(error))

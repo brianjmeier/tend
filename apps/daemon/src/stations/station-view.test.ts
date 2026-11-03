@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { buildStationViewModule } from "./station-view"
@@ -154,5 +154,45 @@ describe("station view world fence", () => {
     const message = await buildFailure(viewPath)
 
     expect(message).toContain("tend.view.tsx -> ... -> .tend-ui/unsafe.ts -> node:os")
+  })
+})
+
+describe("a station's sheet reads only the lib modules its view reaches", () => {
+  const libraryFixture = () => {
+    const { directory, viewPath } = viewFixture()
+    const lib = join(directory, "..", "..", "lib")
+    mkdirSync(lib, { recursive: true })
+    symlinkSync(lib, join(directory, "lib"))
+    writeFileSync(join(lib, "behind.ts"), `export const behindClass = "mt-32"`)
+    writeFileSync(join(lib, "unreached.ts"), `export const unreachedClass = "mt-33"`)
+    writeFileSync(
+      viewPath,
+      `import { reachedClass } from "./lib/reached"\nexport default () => <p className={"mt-30 " + reachedClass()}>x</p>`,
+    )
+    writeFileSync(join(lib, "reached.ts"), `import { behindClass } from "./behind"\nexport const reachedClass = () => "mt-31 " + behindClass`)
+    return { lib, viewPath }
+  }
+
+  test("keeps a class returned by a reached .ts module and by one that module imports", async () => {
+    const { viewPath } = libraryFixture()
+    const source = await buildStationViewModule(viewPath)
+    expect(source).toContain(".mt-30")
+    expect(source).toContain(".mt-31")
+    expect(source).toContain(".mt-32")
+  })
+
+  test("drops a class that only a lib module the view does not import uses", async () => {
+    const { viewPath } = libraryFixture()
+    expect(await buildStationViewModule(viewPath)).not.toContain(".mt-33")
+  })
+
+  test("a change to a module the view does not reach leaves the style key alone, and one it reaches moves it", async () => {
+    const { lib, viewPath } = libraryFixture()
+    const keyOf = async () => /tend\.view\.styles\.([0-9a-f]+)/.exec(await buildStationViewModule(viewPath))![1]
+    const before = await keyOf()
+    writeFileSync(join(lib, "unreached.ts"), `export const unreachedClass = "mt-34"\n// edited`)
+    expect(await keyOf()).toBe(before)
+    writeFileSync(join(lib, "reached.ts"), `import { behindClass } from "./behind"\nexport const reachedClass = () => "mt-35 " + behindClass`)
+    expect(await keyOf()).not.toBe(before)
   })
 })

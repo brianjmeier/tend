@@ -81,7 +81,7 @@ describe("a view's sheet never redefines the app's tokens (ledger 188)", () => {
 
   test("a compiled sheet carries the utilities and no token block", async () => {
     const { stationDirectory } = writeStyleFixture()
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
     expect(css).toContain("mt-7")
     expect(css).not.toMatch(/:root|:host/)
   })
@@ -192,7 +192,7 @@ describe("station-authored view styles", () => {
       `export default () => <section className="@container flex flex-col @min-[1000px]:flex-row [color:red] [--bad:'ok';color:red] [--bad-brace:'ok'{] [--bad-function:other(x;y)] [--bad-url:url(x);color:red]">Demo</section>`,
     )
 
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(css).not.toContain("aClaim")
     expect(css).not.toContain("--bad")
@@ -217,7 +217,7 @@ describe("station-authored view styles", () => {
       ].join("\n"),
     )
 
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(css).toContain("container-name: desk")
     expect(css).toContain("container-name: files")
@@ -234,7 +234,7 @@ describe("station-authored view styles", () => {
       `const recut = { blocks: [moved(WIRE, "14:00", "14:30"), moved(LOOP, "15:00", "17:00")] }`,
     )
 
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(css).not.toContain("moved(")
     expect(css).toContain("margin-top")
@@ -246,7 +246,7 @@ describe("station-authored view styles", () => {
     const classes = String.raw`before:content-[';'] after:content-['{'] [--closing:'}'] [--double:";{}"] [--quote:'\';'] [--escaped:\{]`
     writeFileSync(viewPath, "const classes = String.raw`" + classes + "`; export default () => <section className={classes}>Demo</section>")
 
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(css).toContain("--tw-content: ';'")
     expect(css).toContain("--tw-content: '{'")
@@ -261,7 +261,7 @@ describe("station-authored view styles", () => {
     const { stationDirectory, viewPath } = writeStyleFixture()
     writeFileSync(viewPath, `export default () => <section className="bg-[url(data:image/png;base64,iVBORw0KGgo=)]">Demo</section>`)
 
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(css).toContain("background-image: url(data:image/png;base64,iVBORw0KGgo=)")
     expect(viewSheetFault(css)).toBeNull()
@@ -285,10 +285,12 @@ describe("station-authored view styles", () => {
 
     const first = await buildStationViewStyles(
       stationDirectory,
+      new Set(),
       countingCompile,
     )
     const second = await buildStationViewStyles(
       stationDirectory,
+      new Set(),
       countingCompile,
     )
 
@@ -298,13 +300,13 @@ describe("station-authored view styles", () => {
 
   test("changes the fingerprint and utilities when scanned source changes", async () => {
     const { stationDirectory, viewPath } = writeStyleFixture()
-    const first = await buildStationViewStyles(stationDirectory)
+    const first = await buildStationViewStyles(stationDirectory, new Set())
 
     writeFileSync(
       viewPath,
       `export default () => <section className="mt-8">Changed</section>`,
     )
-    const second = await buildStationViewStyles(stationDirectory)
+    const second = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(second.hash).not.toBe(first.hash)
     expect(second.css).toContain(".mt-8")
@@ -325,13 +327,13 @@ describe("station-authored view styles", () => {
       `export default () => <section className="mt-12">Linked</section>`,
     )
 
-    const first = await buildStationViewStyles(stationDirectory)
+    const first = await buildStationViewStyles(stationDirectory, new Set())
 
     writeFileSync(
       viewPath,
       `export default () => <section className="mt-13">Changed</section>`,
     )
-    const second = await buildStationViewStyles(stationDirectory)
+    const second = await buildStationViewStyles(stationDirectory, new Set())
 
     expect(first.css).toContain(".mt-12")
     expect(second.hash).not.toBe(first.hash)
@@ -445,7 +447,7 @@ describe("the view-sheet contract (ledger 241): a view's sheet cannot beat the s
 )
 `,
     )
-    const { css } = await buildStationViewStyles(stationDirectory)
+    const { css } = await buildStationViewStyles(stationDirectory, new Set())
     const rules = rulesOf(css)
     expect(rules.length).toBeGreaterThan(5)
     expect(rules.filter((rule) => rule.layer === null)).toEqual([])
@@ -489,17 +491,17 @@ describe("the compiler keeps the contract (ledger 273): a faulty sheet never shi
   }
 
   test("`!hidden` (an !important utility) is refused with the reason and the file it was read out of", async () => {
-    const failure = await buildFailure(buildStationViewStyles(viewWith("!hidden")))
+    const failure = await buildFailure(buildStationViewStyles(viewWith("!hidden"), new Set()))
     expect(failure).toMatch(/^the view's sheet carries !important/)
     expect(failure).toContain("from `!hidden` in demo/tend.view.tsx")
   })
 
   test("a rule at or above (0,3,0) without the width mark is refused", async () => {
-    await expect(buildStationViewStyles(viewWith("[&.a.b.c]:flex"))).rejects.toThrow(/at or above the shell's width variants/)
+    await expect(buildStationViewStyles(viewWith("[&.a.b.c]:flex"), new Set())).rejects.toThrow(/at or above the shell's width variants/)
   })
 
   test("an escaped quote in a class name does not defeat the token strip: the :root block leaves, the rule stays", async () => {
-    const { css } = await buildStationViewStyles(viewWith('[&_[data-x=\\"a\\"]]:hidden mt-7'))
+    const { css } = await buildStationViewStyles(viewWith('[&_[data-x=\\"a\\"]]:hidden mt-7'), new Set())
     expect(css).not.toMatch(/(^|[\s,{])(:root|:host)\b(?![^{]*\*)/)
     expect(viewSheetFault(css)).toBeNull()
     expect(css).toContain("data-x")
@@ -543,7 +545,7 @@ describe("a station's sheet is that station's own (ledger 288)", () => {
       `export default () => <section className="mt-8">Beta</section>`,
     )
 
-    const { css } = await buildStationViewStyles(alpha)
+    const { css } = await buildStationViewStyles(alpha, new Set())
 
     expect(css).toContain(".mt-7")
     expect(css).toContain(".mt-9")
@@ -587,9 +589,9 @@ describe("a station's sheet is that station's own (ledger 288)", () => {
       return compile(...arguments_)
     }
 
-    await buildStationViewStyles(alpha, countingCompile)
-    await buildStationViewStyles(beta, countingCompile)
-    await buildStationViewStyles(alpha, countingCompile)
+    await buildStationViewStyles(alpha, new Set(), countingCompile)
+    await buildStationViewStyles(beta, new Set(), countingCompile)
+    await buildStationViewStyles(alpha, new Set(), countingCompile)
 
     expect(compileCalls).toBe(2)
   })
@@ -632,7 +634,7 @@ describe("no station source carries a class escaped twice (ledger 287)", () => {
       String.raw`export default () => <section className="[&_.group-hover\\:flex]:flex">Demo</section>`,
     )
 
-    const failure = await buildFailure(buildStationViewStyles(stationDirectory))
+    const failure = await buildFailure(buildStationViewStyles(stationDirectory, new Set()))
 
     expect(failure).toContain("a class name ending in a backslash before `:`")
     expect(failure).toContain(

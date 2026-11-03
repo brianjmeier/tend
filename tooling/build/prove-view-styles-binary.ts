@@ -24,7 +24,7 @@ try {
     entryPath,
     `import { buildStationViewStyles } from ${JSON.stringify(compilerPath)}
 
-const { css } = await buildStationViewStyles(${JSON.stringify(stationDirectory)})
+const { css } = await buildStationViewStyles(${JSON.stringify(stationDirectory)}, new Set())
 const hasSpacing = css.includes(".mt-7")
 const hasSharedToken = css.includes("var(--color-paper)")
 console.log(\`mt-7=\${hasSpacing}\`)

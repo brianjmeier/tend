@@ -55,6 +55,7 @@ Cheap and reversible. Each is named so it can be overruled.
 | D16 | **Brian:** one real DeepSeek call approved to test `xhigh: "max"` on the cheapest prompt. The catalog entry is added only if it works (step in C5). |
 | D18 | **Brian:** no agent in the fix lane pushes. The second pass wears `commits-only` too, and Safety blocks it. Sessions outside the fix lane are untouched. |
 | D17 | **Brian:** the gate is on the fix lane, so a Worker moved to PRs is gated too. It wears the ref, commits, and a second pass follows. |
+| D19 | **Brian:** the engine stays in `lib/pr-station/`. Every station's `lib` link now carries it: the transfer grows by 138 files and 2.3 MB per station, accepted. A station's stylesheet stops scanning all of `lib/`: it reads only the `lib` modules the view's bundle imports (A1 fix; `Bun.build` `metafile`). |
 | D12 | `kit/panes.tsx:14` (`"prs"` is a pane icon word), `docs/redesign/*`, `docs/research/*`, old ADRs, and `tooling/maintenance/pi-*` keep the old spelling: they are generic words or history. |
 
 ## How code is shared
@@ -82,6 +83,7 @@ Why, against really dividing the files:
 - **Deletion test.** Delete the engine and about 12,000 lines of source reappear in two callers: it earns its place. Delete `PrSide` and "which PRs, which lanes, which actions" spreads back through `store.ts`, `station.ts` and the views. Delete Reviewers' entry and nothing else changes: it is honestly thin.
 - **Real seam.** Two adapters cross `PrSide` from the first commit.
 - **Cost.** Dividing means untangling `store.ts` (2,094 lines of one closure), `ticks.test.ts` (4,400 lines, 290 tests) and `tend.view.test.tsx` (1,907 lines). Reviewers would be a second store. TS stations have a limited life with the Rust rewrite, so that spend does not pay back.
+- **Brian's ruling (D19):** the engine stays in `lib/`. Each station's transfer grows by 138 files and 2.3 MB because every `lib` link carries it; accepted. The style scan is narrowed so the other stations' sheets do not gain the engine's utilities (`station-view-styles.ts` keeps only the `lib` modules the built view imports; the station's own directory and the shared UI root stay scanned whole).
 - **Accepted cost.** Reviewers' bundle includes branches it never reaches (ladder, leases, filings), and `isAuthor` stays in the view tables. Harmless: subjects are filtered at the source. Note as a shortcut in `side.ts`: `shortcut: a side's store carries the other side's dead branches, divide if TS outlives the Rust cutover.`
 
 Why `lib/pr-station/` and not a third directory or a symlink between stations:
@@ -383,7 +385,7 @@ Inside the station: 112 `actions.prs`, 262 `"prs"`/`PRS_`/`prs.json`/`prs-lead`/
 | `tooling/verification/rules-engine-lab.ts:44,347`; `rules-engine-lab/materialize.ts:6,18` | A1, A4 |
 | `tooling/visual/src/visual-fixtures.ts:41-45`; `design-adoption-fixture.tsx:6-7` (imports) | A1 |
 | `tooling/visual/src/visual.tsx:189-293`; `visual-fixtures.ts:675-2652` (station ids) | A5 |
-| `examples/tsconfig.json:14`; `packages/renderer/tsconfig.json:49`; `B/scripts/install-runtime-types.ts:10` | A1 |
+| `examples/tsconfig.json:14`; `packages/renderer/tsconfig.json:49`; `B/scripts/install-runtime-types.ts:10` | A1 leaves `rootDirs` alone (both type checks pass either way, and `stations/workers/prs` no longer exists); A4 deletes `rootDirs` from both tsconfigs and from `install-runtime-types.ts:10` |
 | `B/lib/workflow-profile.ts:49` (union) | A4 |
 | `B/lib/profile-workers.ts:108,170,178` (`sibling`, `actionStationIds`, lease release) | A4 |
 | `B/lib/worker-capabilities.ts:51`, `lib/worker-delegation.ts:159` (defaults → required) | A4 |
@@ -444,7 +446,7 @@ env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH"
 
 They ran while another agent was deleting `pr-babysitters` in this worktree and with other lanes just finished, so load or that deletion may explain them. A slice that meets either reruns it alone once, and fixes it if it fails again. Failing tests are ours, so do not wave them through.
 
-`test:ui` and `check-types:ui` were not run for this baseline; A5 runs them first, before its change. Counts overlap: `g-prs` includes `lib` through the link. Once the engine is in `lib/`, `g-prs` is replaced by `g-fixers` and `g-reviewers` (`stations/fixers`, `stations/reviewers`), each of which picks up `lib/` through its own link.
+`test:ui` and `check-types:ui` were not run for this baseline; A5 runs them first, before its change. Counts overlap: `g-prs` includes `lib` through the link. After A1, `g-prs` and `g-lib` are one run (2709 pass, 181 files) because `stations/prs` holds only the entries and the link, and `g-others` is 4573 pass, 4 skip because each `lib` link pulls in the engine's tests. Once the engine is in `lib/`, `g-prs` is replaced by `g-fixers` and `g-reviewers` (`stations/fixers`, `stations/reviewers`), each of which picks up `lib/` through its own link.
 
 **Never a real model or key in a test** ([[brian-tests-on-claude-sub-only]]). Clock, random, files and git go through the seams already on `PrsSeams`/`Io` ([[inject-io-interfaces]]).
 

@@ -79,7 +79,8 @@ describe("everything the station writes on GitHub uses only the leaf set", () =>
   })
 
   test("no station source writes a refused symbol, a text-form ☘, or ༄ outside the sign-off", () => {
-    const sources = readdirSync(import.meta.dir).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && name !== "run-comment.ts")
-    for (const name of sources) refusesNone(readFileSync(join(import.meta.dir, name), "utf8"))
+    const directories = [import.meta.dir, join(import.meta.dir, "../../stations/prs")]
+    const sources = directories.flatMap((directory) => readdirSync(directory).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && name !== "run-comment.ts").map((name) => join(directory, name)))
+    for (const path of sources) refusesNone(readFileSync(path, "utf8"))
   })
 })

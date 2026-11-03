@@ -15,3 +15,21 @@ for (const station of stations) {
     expect(source.length).toBeGreaterThan(0)
   }, 60_000)
 }
+
+const sheetOf = (source: string): string => JSON.parse(/replaceSync\((".*")\)\n/.exec(source)![1]!)
+const builtSheet = async (station: string): Promise<string> =>
+  sheetOf(await buildStationViewModule(join(import.meta.dir, "stations", station, "tend.view.tsx")))
+
+test("safety's sheet carries none of the PRs engine's container classes", async () => {
+  expect(await builtSheet("safety")).not.toMatch(/\/prs\\:/)
+}, 60_000)
+
+test("every other station's sheet is free of the PRs station's container classes", async () => {
+  for (const station of stations.filter((name) => name !== "prs")) expect(await builtSheet(station)).not.toMatch(/\/prs\\:/)
+}, 120_000)
+
+test("the PRs sheet holds the classes its view reaches through lib/pr-station", async () => {
+  const sheet = await builtSheet("prs")
+  expect(sheet).toContain("\\@container\\/prs")
+  expect(sheet).toContain("\\@max-\\[1100px\\]\\/prs\\:hidden")
+}, 60_000)

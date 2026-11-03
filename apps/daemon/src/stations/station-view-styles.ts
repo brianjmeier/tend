@@ -212,8 +212,26 @@ export const tailwindCandidatesFrom = (
   )
 }
 
+const isLibraryFile = (stationDirectory: string, file: StyleCandidateFile): boolean =>
+  relative(stationDirectory, file.path).split(sep)[0] === "lib"
+
+const isReached = async (file: StyleCandidateFile, reached: ReadonlySet<string>): Promise<boolean> =>
+  reached.has(file.path) || reached.has(await realpath(file.path).catch(() => file.path))
+
+export const withReachedLibrary = async (
+  files: readonly StyleCandidateFile[],
+  stationDirectory: string,
+  reached: ReadonlySet<string>,
+): Promise<readonly StyleCandidateFile[]> => {
+  const kept = await Promise.all(
+    files.map(async (file) => !isLibraryFile(stationDirectory, file) || (await isReached(file, reached))),
+  )
+  return files.filter((_, index) => kept[index])
+}
+
 export const buildStationViewStyles = async (
   stationDirectory: string,
+  reached: ReadonlySet<string>,
   compileStyles: CompileStyles = compile,
 ): Promise<{ readonly css: string; readonly hash: string }> => {
   const stationsRoot = resolve(stationDirectory, "..")
@@ -226,7 +244,7 @@ export const buildStationViewStyles = async (
     },
   ])
   return buildStationViewStylesFromCandidates(
-    files,
+    await withReachedLibrary(files, stationDirectory, reached),
     compileStyles,
     stationDirectory,
   )
