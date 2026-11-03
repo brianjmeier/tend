@@ -68,7 +68,7 @@ fn ladder(name: &str, rungs: Vec<Route>, serves: &[&str]) -> Ladder {
 }
 
 fn walk(rungs: Vec<Route>) -> Walk {
-    Walk { rungs, return_on_reset: true, on_refusal: None }
+    Walk { rungs, return_on_reset: true, on_refusal: None, fence: Fence::default() }
 }
 
 fn ledger(at: At, marks: Vec<Mark>) -> Ledger {
@@ -521,4 +521,27 @@ fn a_refused_request_goes_to_the_ladders_refusal_route_and_a_limit_still_walks_t
 
     let bare = decide(&standing(claude()), &RoutingEvent::Refused(ModelRefusal::ContentRefused), &walk(vec![claude(), pi_backup()]), &ledger(at, Vec::new()));
     assert!(matches!(bare, Decision::Move { to, .. } if to == pi_backup()), "a ladder with no refusal route walks its rungs");
+}
+
+#[test]
+fn a_refusal_route_the_scarf_may_not_walk_is_passed_over_for_the_rungs() {
+    let at = "2026-11-03T10:00:00Z".parse().unwrap();
+    let route =
+        OnRefusal { program: program("pi"), credential: Some(tag("tend-base")), model: Some(ModelId::parse("anthropic/claude-sonnet").unwrap()), effort: None };
+    let ladder = Ladder { on_refusal: Some(route), ..ladder("main", vec![claude(), route_on_codex()], &["builder"]) };
+    let refused = |walk: &Walk| decide(&standing(claude()), &RoutingEvent::Refused(ModelRefusal::ContentRefused), walk, &ledger(at, Vec::new()));
+
+    let everything = Walk::new(&ladder, &Fence::default(), |_| true);
+    assert!(matches!(refused(&everything), Decision::Move { to, .. } if to == pi_base()), "free to walk, it takes the route");
+
+    let fenced = Fence { programs: Some(vec![program("claude-code"), program("codex")]), ..Fence::default() };
+    let walled = Walk::new(&ladder, &fenced, |_| true);
+    assert!(matches!(refused(&walled), Decision::Move { to, .. } if to == route_on_codex()), "the fence refuses the route");
+
+    let without_its_account = Walk::new(&ladder, &Fence::default(), |account| *account != Account::of(&pi_base()));
+    assert!(matches!(refused(&without_its_account), Decision::Move { to, .. } if to == route_on_codex()), "this machine has no such account");
+}
+
+fn route_on_codex() -> Route {
+    route("codex", Credential::Own, "gpt")
 }

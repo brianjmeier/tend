@@ -140,12 +140,25 @@ pub struct Walk {
     pub rungs: Vec<Route>,
     pub return_on_reset: bool,
     pub on_refusal: Option<OnRefusal>,
+    /// What the scarf may not walk, which a refusal route is held to as the rungs are.
+    pub fence: Fence,
 }
 
 impl Walk {
     pub fn new(ladder: &Ladder, fence: &Fence, has: impl Fn(&Account) -> bool) -> Walk {
         let rungs = ladder.rungs.iter().filter(|rung| fence.refuses(rung).is_none() && has(&Account::of(rung))).cloned().collect();
-        Walk { rungs, return_on_reset: ladder.rules.return_on_reset, on_refusal: ladder.on_refusal.clone() }
+        let reachable = |route: &&OnRefusal| {
+            route.credential.as_ref().is_none_or(|credential| {
+                has(&Account::of(&Route {
+                    program: route.program.clone(),
+                    credential: credential.clone(),
+                    model: route.model.clone(),
+                    effort: route.effort.clone(),
+                }))
+            })
+        };
+        let on_refusal = ladder.on_refusal.as_ref().filter(reachable).cloned();
+        Walk { rungs, return_on_reset: ladder.rules.return_on_reset, on_refusal, fence: fence.clone() }
     }
 
     fn rank_of(&self, route: &Route) -> usize {
@@ -206,7 +219,7 @@ pub fn decide(standing: &Standing, event: &RoutingEvent, walk: &Walk, ledger: &L
     let better = best.is_some_and(|best| walk.rank_of(best) < walk.rank_of(current));
     match event {
         RoutingEvent::Refused(reason @ ModelRefusal::ContentRefused)
-            if let Some(to) = walk.on_refusal.as_ref().and_then(|route| route.from(current)).filter(free) =>
+            if let Some(to) = walk.on_refusal.as_ref().and_then(|route| route.from(current)).filter(|to| free(to) && walk.fence.refuses(to).is_none()) =>
         {
             Decision::Move { to, why: Why::Left(reason.clone()) }
         }

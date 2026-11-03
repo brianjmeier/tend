@@ -1613,6 +1613,7 @@ async fn a_rest_during_a_turn_ends_that_turn_for_whoever_follows_the_session() {
 
     let told = drained(&mut b.events);
     assert!(told.contains(&TurnEvent::Ended), "the turn never ended, so the session reads as working while it rests: {told:?}");
+}
 
 /// A running turn with a retry's Continue queued behind it, stopped by `by`.
 async fn stopped_with_a_continue_queued(by: Hand) -> (Bench, FakeProgram, Turns) {

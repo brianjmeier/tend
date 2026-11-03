@@ -368,7 +368,9 @@ impl Models {
         let state = self.state();
         let pinned = state.pins.get(session).map(|pin| pin.ladder.clone());
         let ladder = state.setup.ladders.iter().find(|ladder| pinned.as_ref().map_or(ladder.serves.contains(scarf), |name| &ladder.name == name));
-        let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false, on_refusal: None }, |ladder| Self::walk(&state.setup, ladder, scarf));
+        let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false, on_refusal: None, fence: Fence::default() }, |ladder| {
+            Self::walk(&state.setup, ladder, scarf)
+        });
         decide(standing, event, &walk, &ledger)
     }
 
