@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use futures::StreamExt;
 use serde_json::json;
 use tend_client::Client;
 use tend_daemon::{Daemon, app_credential, compose, tracer};

@@ -356,7 +356,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
     });
     let writer = || WriterClaim::new(install.state_dir(), w.clone());
     // The socket is the machine's own, whatever files the daemon's world holds.
-    let socket = |app: &str| SocketClaim::new(install.socket.clone(), server(&w, &install, app, &served), World::real().files);
+    let socket = |app: &str| SocketClaim::new(install.socket.clone(), server(app, &served), World::real().files);
     let taken = match &kept {
         Some(app) => match take_over(&OldDaemon::on(&install.socket), writer(), socket(app), &Booted::new(booting.clone())).await {
             Err(HandoverFault::NoOldDaemon { .. }) => None,
@@ -852,7 +852,7 @@ impl McpTools for Served {
 
 /// The daemon's server: every procedure it serves, each from the composed parts once the revive
 /// serves them, and the board and the MCP endpoint.
-fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
+fn server(app: &str, served: &Served) -> Server {
     let mut server = Server::new(served.build.clone(), app.to_owned(), Arc::new(served.clone()));
     server.stream(served.board.clone());
     server.mcp(Arc::new(served.clone()));
