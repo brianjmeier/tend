@@ -966,9 +966,7 @@ fn server(w: &World, install: &Install, app: &str, served: &Served) -> Server {
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
     served.handle::<next::TendiesList, _, _>(&mut server, |c, _| async move { Ok(c.tendies.list()) });
     served.handle::<next::TendiesStart, _, _>(&mut server, |c, input| async move {
-        if input.machine == c.here.as_str() {
-            gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
-        }
+        gardens_of(&c)?.holds(&input.garden, &input.scarf)?;
         Ok(runs::start_tendy(&c.tools.runtime, &c.tendies, &c.links, &c.here, input, Hand::Person).await)
     });
     served.handle::<next::RunsList, _, _>(&mut server, |c, _| async move { Ok(runs::list(&c.tools.runtime)) });
@@ -1101,9 +1099,9 @@ async fn hold_line((mut roster, said): (watch::Receiver<Arc<Roster>>, Option<usi
 /// The person's spawn in the garden it names, on the machine it names: here, or on a machine this
 /// one links to.
 async fn spawn_on(c: &Composed, on: next::SpawnOn) -> Result<SpawnAnswer, Refusal> {
+    let scarf = ScarfId::parse(&on.spawn.station_id).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
+    gardens_of(c)?.holds(&on.garden, &scarf)?;
     if on.machine == c.here.as_str() {
-        let scarf = ScarfId::parse(&on.spawn.station_id).map_err(|error| Refusal { kind: RefusalKind::Invalid, why: error.to_string() })?;
-        gardens_of(c)?.holds(&on.garden, &scarf)?;
         return c.sessions.spawn_in(on.garden, on.spawn).await;
     }
     let links = c.links.borrow().clone();

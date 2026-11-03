@@ -20,7 +20,9 @@ use tend_wire::r#gen::types::{
     StationsConfigureInput,
 };
 use tend_wire::r#gen::{sessions as wire, stations};
-use tend_wire::next::{Hand, MachineFault, MachineReason, MachinesLinks, SessionId, SessionOf, SessionsSpawnOn, SessionsState, SpawnOn};
+use tend_wire::next::{
+    Hand, MachineFault, MachineReason, MachinesLinks, ScarfId, SessionId, SessionOf, SessionsSpawnOn, SessionsState, SpawnOn, TendiesStart, TendyStart,
+};
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 
 struct Reached {
@@ -255,6 +257,22 @@ async fn the_person_spawns_on_the_machine_the_spawn_names_through_home() {
     let refused = h.reached.link.request(&Hand::Tend, ask("sessions.transcript", json!({ "id": here.id }))).await;
     assert!(refused.is_err(), "the spawn naming home started on the devbox");
     assert!(nowhere.is_err_and(|error| error.to_string().contains("laptop")), "a spawn on a machine Home does not link was not refused naming it");
+}
+
+#[tokio::test]
+async fn home_refuses_a_start_on_the_devbox_in_a_garden_it_does_not_hold_before_forwarding_it() {
+    let h = home().await;
+    let garden = tend_wire::next::GardenId::from_static("nowhere");
+    let spawn = SpawnOn { machine: "devbox".to_owned(), garden: garden.clone(), spawn: serde_json::from_value(spawn("far")).unwrap() };
+    let tendy = TendyStart { scarf: ScarfId::from_static("upkeep"), garden, machine: "devbox".to_owned() };
+
+    let spawned = h.person.call::<SessionsSpawnOn>(&spawn).await;
+    let started = h.person.call::<TendiesStart>(&tendy).await;
+    let there = h.reached.link.request(&Hand::Tend, ask("tendies.list", json!({}))).await.unwrap();
+
+    assert!(spawned.is_err_and(|error| error.to_string().contains("nowhere")), "the spawn went on past Home");
+    assert!(started.is_err_and(|error| error.to_string().contains("nowhere")), "the Tendy's start went on past Home");
+    assert_eq!(there, json!([]), "the devbox started a Tendy in a garden Home holds no record of");
 }
 
 // traces: D16 test "other session verbs on a linked machine's session run on that machine"

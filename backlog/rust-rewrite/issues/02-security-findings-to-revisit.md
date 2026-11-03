@@ -32,6 +32,7 @@ Brian's own.
 | 15 | whole system | No OS sandbox; Safety (semantic) is the boundary | Brian: not now; sandboxing and Safety clash |
 | 16 | `crates/tend-gardens` | "Create it" names the suggestion by garden id, so a dismiss and a fresh suggestion between the person reading and pressing makes the newer one | One waiting suggestion per id already stops the plain swap; a hash token is more than the hole is worth |
 | 17 | `crates/tend-gardens` | The person's presses on a suggestion or an end met are not bound to a hash or version of what they read, and an agent may suggest a garden picking a code-only scarf | Pending claims are already refused a swap; a code Tendy wearing a garden's scarf is the plan, and the person sees the scarves before "Create it" |
+| 18 | `crates/tend-daemon/src/far.rs` | The forwarded `sessions.spawnOn` and `tendies.start` arms take the garden Home names on trust: a machine holding a link credential could start a session or code Tendy under any garden id or scarf there | Home checks `holds` before forwarding, since the far machine holds no record of a garden another machine made, so the same check there would refuse every far start. Paired machines are Brian's own. Revisit when gardens span machines. |
 
 ## Taken instead (for reference)
 Caller hands forwarded instead of `Hand::Person` (Tendy starts, far reads); `~` and unreadable
