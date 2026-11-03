@@ -20,6 +20,13 @@ use tend_sdk::{
     WorkState,
 };
 
+/// A state writer of its own, on the fake files, for a runtime that keeps nothing across a daemon.
+fn state(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(futures::executor::block_on(tend_state::Writer::open(std::path::Path::new(&dir), w)).unwrap().0)
+}
+
 fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
     text.parse().unwrap()
 }
@@ -91,7 +98,7 @@ fn a_verdict_is_admitted_only_from_a_scarf_that_picks_it_on_the_real_cx() {
         verbs: Arc::new(FakeVerbs::answering(done())),
     };
     let tools = ToolTable::new(vec![fixture::toolset(vec![verdict_tool()])]);
-    let runtime = Runtime::new(fake.world.clone(), tools, RuleTable::new(scarves(), None).unwrap(), ports);
+    let runtime = Runtime::new(fake.world.clone(), tools, RuleTable::new(scarves(), None).unwrap(), ports, state(&fake.world));
     let as_ = |session: &str, scarf: &str| Caller { who: Hand::Session(id(session)), scarf: id(scarf), garden: id("home") };
 
     let worker = block_on(runtime.call(as_("s-1", "reviewer"), &id("safety.verdict"), json!({})));

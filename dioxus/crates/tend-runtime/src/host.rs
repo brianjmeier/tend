@@ -1,7 +1,6 @@
 //! The real `Cx`'s host: the one call path, rule runs, stores and settings, and the verbs owned
 //! elsewhere, each handed to its port as a step of the run that awaits it.
 
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -14,12 +13,13 @@ use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Allowed, Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, GardensCall, Gated, GatedCall, Hand, Host,
     Judgment, MemoryCall, MonitorId, MonitorSpec, Outcome, PageBody, PageId, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId,
-    SettingId, SettingValue, Settle, Store, StoreFault, ThreadId, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
+    SettingId, SettingValue, Settle, ThreadId, Told, ToolId, Verb, Verdict, View, Waits, Work, run_tool,
 };
 
 use crate::automations::{Again, HeldWrites, Origin, Switch};
 use crate::checker::Checks;
-use crate::runs::{Live, Runs, lock};
+use crate::runs::{Live, Runs};
+use crate::stores::{KeptStore, Stores};
 use crate::{Ports, RUN_DEADLINE, RuleTable, ToolTable};
 
 pub(crate) struct Inner {
@@ -29,8 +29,7 @@ pub(crate) struct Inner {
     pub(crate) ports: Ports,
     pub(crate) runs: Runs,
     pub(crate) checks: Mutex<Checks>,
-    // shortcut: stores live in memory and die with the daemon, so a toolset's is keyed by its place in the list; on the state document (D1) a toolset needs a name.
-    stores: Mutex<BTreeMap<String, Arc<MemStore>>>,
+    stores: Stores,
     /// The person's settings as a garden sees them, once the daemon hands them over.
     pub(crate) chosen: OnceLock<Chosen>,
     /// Whether Tend may act on its own, and the work it held while it may not.
@@ -44,6 +43,14 @@ fn refused(kind: RefusalKind, why: String) -> Answer {
     Answer::Refused(Refusal { kind, why })
 }
 
+/// What a run wrote lands before it answers; one the state document refused stays to be tried again
+/// with the store's next write, the answer standing.
+async fn kept_before_answering(store: &KeptStore) {
+    if let Err(fault) = store.land().await {
+        tracing::warn!(%fault, "a run's store writes were not kept");
+    }
+}
+
 fn who(hand: &Hand) -> &str {
     match hand {
         Hand::Person => "the person",
@@ -55,7 +62,7 @@ fn who(hand: &Hand) -> &str {
 }
 
 impl Inner {
-    pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Inner {
+    pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, ports: Ports, writer: Arc<tend_state::Writer>) -> Inner {
         Inner {
             world,
             tools,
@@ -63,24 +70,20 @@ impl Inner {
             ports,
             runs: Runs::default(),
             checks: Mutex::default(),
-            stores: Mutex::default(),
+            stores: Stores::new(writer),
             chosen: OnceLock::new(),
             automations: Arc::default(),
         }
     }
 
-    fn store(&self, scope: String) -> Arc<MemStore> {
-        lock(&self.stores).entry(scope).or_default().clone()
-    }
-
-    pub(crate) fn scarf_store(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<MemStore> {
-        self.store(format!("scarf:{garden}:{scarf}"))
+    pub(crate) fn scarf_store(&self, garden: &GardenId, scarf: &ScarfId) -> Arc<KeptStore> {
+        self.stores.of_scarf(garden, scarf)
     }
 
     /// The context `caller` acts in over `store`, for `origin`; inside `run`, its verbs are that
     /// run's steps. One of Tend's own writes out through HTTP that holds its writes while
     /// automations are off.
-    pub(crate) fn cx(self: &Arc<Self>, caller: Caller, run: Option<Arc<Live>>, store: Arc<MemStore>, origin: Origin) -> Cx {
+    pub(crate) fn cx(self: &Arc<Self>, caller: Caller, run: Option<Arc<Live>>, store: Arc<KeptStore>, origin: Origin) -> Cx {
         let mut world = self.world.clone();
         if let Origin::Own(_) = origin {
             world.http = Arc::new(HeldWrites { http: world.http.clone(), switch: self.automations.clone(), origin: origin.clone() });
@@ -119,9 +122,11 @@ impl Inner {
             Judgment::Verdict(Verdict::Unavailable { why }) => return refused(RefusalKind::Unreachable, why),
             Judgment::Pending { why } => return Answer::Queued(Condition { waits_for: why, on: Waits::Gate }),
         };
-        let store = self.store(format!("toolset:{set}"));
-        let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone(), origin).for_call(store, allowed);
-        run_tool(tool.as_ref(), &cx, call.input).await
+        let store = self.stores.of_toolset(set);
+        let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone(), origin).for_call(store.clone(), allowed);
+        let answer = run_tool(tool.as_ref(), &cx, call.input).await;
+        kept_before_answering(&store).await;
+        answer
     }
 
     pub(crate) async fn emit(self: &Arc<Self>, to: &Caller, e: Event) -> Vec<(RuleId, Outcome)> {
@@ -133,8 +138,10 @@ impl Inner {
             async move {
                 let ran = self.runs.scoped(&self.world, what, Some(RUN_DEADLINE), Outcome::Crashed, |live| async move {
                     let store = self.scarf_store(&to.garden, &to.scarf);
-                    let (cx, _open) = self.cx(to.clone(), Some(live), store.clone(), origin).for_run(store);
-                    rule.run(&cx, e).await
+                    let (cx, _open) = self.cx(to.clone(), Some(live), store.clone(), origin).for_run(store.clone());
+                    let outcome = rule.run(&cx, e).await;
+                    kept_before_answering(&store).await;
+                    outcome
                 });
                 (id, ran.await.unwrap_or_else(Outcome::Failed))
             }
@@ -355,41 +362,5 @@ impl Host for RunHost {
 
     fn told<'a>(&'a self, session: &'a SessionId) -> BoxFuture<'a, Result<Told, Refusal>> {
         self.stepped(format!("reading what {session} was told"), self.inner.ports.words.told(session))
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct MemStore {
-    values: Mutex<BTreeMap<String, Value>>,
-}
-
-impl Store for MemStore {
-    fn get(&self, key: &str) -> Option<Value> {
-        lock(&self.values).get(key).cloned()
-    }
-
-    fn put(&self, key: &str, value: Value) -> Result<(), StoreFault> {
-        lock(&self.values).insert(key.to_owned(), value);
-        Ok(())
-    }
-
-    fn remove(&self, key: &str) -> Result<(), StoreFault> {
-        lock(&self.values).remove(key);
-        Ok(())
-    }
-
-    fn keys(&self) -> Vec<String> {
-        lock(&self.values).keys().cloned().collect()
-    }
-
-    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
-        let mut values = lock(&self.values);
-        let mut slot = values.get(key).cloned();
-        f(&mut slot);
-        match slot {
-            Some(value) => values.insert(key.to_owned(), value),
-            None => values.remove(key),
-        };
-        Ok(())
     }
 }

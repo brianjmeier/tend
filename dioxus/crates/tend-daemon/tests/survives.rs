@@ -5,12 +5,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::json;
+use futures::FutureExt;
+use serde_json::{Value, json};
 use tend_client::Client;
 use tend_daemon::{Daemon, app_credential, compose, tracer};
 use tend_link::{FakePipe, Link, Request};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
+use tend_sdk::testing::fixture;
+use tend_sdk::{EventKind, Outcome, Scarf};
 use tend_state::{Change, Key, Writer};
 use tend_terminal::FakeTerminal;
 use tend_wire::r#gen::stations;
@@ -19,10 +22,25 @@ use tend_wire::r#gen::types::{
     StationsConfigureInput,
 };
 use tend_wire::r#gen::{gateway, memory, sessions};
-use tend_wire::next::{Ask, AskId, AskOption, Asker, AsksList, Hand, MemoryConfigure, MemoryFloor, Question, SessionId, Wait};
+use tend_wire::next::{
+    Ask, AskId, AskOption, Asker, AsksList, GardenId, Hand, MemoryConfigure, MemoryFloor, Question, ScarfId, SessionId, TendiesStart, TendyStart, Wait,
+};
 use tend_world::{Bytes, FakeWorld, Install, MachineId, World};
 
 const GIB: u64 = 1 << 30;
+
+/// A code-only scarf whose rule counts its Tendy's starts in its store.
+fn counting_starts() -> Scarf {
+    let count = fixture::rule("count", &[EventKind::Started], |cx, _| {
+        async move {
+            let starts = cx.store().get("starts").and_then(|starts| starts.as_u64()).unwrap_or_default();
+            cx.store().put("starts", json!(starts + 1)).unwrap();
+            Outcome::Settled
+        }
+        .boxed()
+    });
+    Scarf { code_only: true, ..fixture::scarf("counter", &[], vec![count]) }
+}
 
 struct Bed {
     _dir: tempfile::TempDir,
@@ -47,7 +65,9 @@ impl Bed {
         let (lanes, at) = (self.pipe.clone(), MachineId::parse("mac").unwrap());
         let far: tend_daemon::TakeLanes = Box::new(move || Ok(lanes.serve(&at)));
         let (repo, terminal) = (Arc::new(FakeRepo::default()), Arc::new(FakeTerminal::default()));
-        let parts = tracer::parts("test", MachineId::parse("mac").unwrap(), vec![self.program.clone()], PathBuf::from("/helper"), repo, terminal, far).unwrap();
+        let mut parts =
+            tracer::parts("test", MachineId::parse("mac").unwrap(), vec![self.program.clone()], PathBuf::from("/helper"), repo, terminal, far).unwrap();
+        parts.scarves.push(counting_starts());
         compose(self.fake.world.clone(), self.install.clone(), parts).await.unwrap()
     }
 
@@ -334,4 +354,45 @@ async fn the_person_still_reads_an_open_ask_after_a_restart_and_after_a_handover
 
     let _third = bed.hand_over(second).await;
     assert_eq!(asks_listed(&bed).await, ["ask-kept"], "a handover lost the open ask");
+}
+
+async fn counting_tendy(bed: &Bed) {
+    let start = TendyStart { scarf: ScarfId::from_static("counter"), garden: GardenId::from_static("home"), machine: "mac".to_owned() };
+    bed.person().await.call::<TendiesStart>(&start).await.unwrap();
+    settle().await;
+}
+
+/// How many starts the counting Tendy's store holds, once its daemon has stopped.
+async fn starts_kept(bed: &Bed, last: Daemon) -> u64 {
+    last.run(futures::future::ready(())).await.unwrap();
+    let (_writer, doc) = Writer::open(&bed.install.state_dir(), &bed.fake.world).await.unwrap();
+    let part = doc.keys("stores/scarf/home/counter").next().expect("the store's key is not in the document").clone();
+    let entry = doc.get::<Value>(&part).unwrap().unwrap();
+    entry["value"].as_u64().unwrap()
+}
+
+// traces: D3 keep "Every toolset's store and every scarf's in a garden is kept over the state writer"
+#[tokio::test]
+async fn a_scarfs_store_survives_a_restart() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    counting_tendy(&bed).await;
+
+    let second = bed.restart(first).await;
+    settle().await;
+
+    assert_eq!(starts_kept(&bed, second).await, 2, "the Tendy did not count on from what the last daemon kept");
+}
+
+// traces: D3 keep "Every toolset's store and every scarf's in a garden is kept over the state writer"
+#[tokio::test]
+async fn a_scarfs_store_survives_a_handover() {
+    let bed = Bed::new().await;
+    let first = bed.daemon().await;
+    counting_tendy(&bed).await;
+
+    let second = bed.hand_over(first).await;
+    settle().await;
+
+    assert_eq!(starts_kept(&bed, second).await, 2, "the Tendy did not count on from what the old daemon kept");
 }

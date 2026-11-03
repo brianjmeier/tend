@@ -68,9 +68,9 @@ impl Bench {
             repo: Arc::new(FakeRepo::default()),
             verbs: Arc::new(FakeVerbs::answering(Answer::Done(Done::new("done", true)))),
         };
-        let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
-        let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let writer = Arc::new(Writer::open(Path::new("/data/state"), &w.world).await.unwrap().0);
+        let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports, writer.clone());
+        let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let parts = Parts { world: w.world.clone(), writer, runtime, book, roster: roster.watch(), machine: mac(), every: EVERY };
         let tendies = Arc::new(Tendies::new(parts));
         let running = tendies.clone();

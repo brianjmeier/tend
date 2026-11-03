@@ -1451,18 +1451,19 @@ The rule runtime: typed events, subscriptions, one task scope per run that cance
 
 ```rust
 pub struct Ports { pub admit: Arc<dyn Admit>, pub judge: Arc<dyn Judge>, pub sessions: Arc<dyn SessionLookup>, pub repo: Arc<dyn Repo>, pub verbs: Arc<dyn Verbs>, pub words: Arc<dyn Words> }   // what R2 hands the runtime
-pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Self; pub fn emit(&self, e: Event); pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer;   // admit → judge → call, always in that order
+pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules: RuleTable, ports: Ports, writer: Arc<Writer>) -> Self; pub fn emit(&self, e: Event); pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer;   // admit → judge → call, always in that order
                                   pub fn cancel(&self, run: &RunId) -> bool; pub fn runs(&self) -> Vec<(RunId, String)>; pub fn checker(&self) -> Arc<dyn Checker>;   // every live run with what it is; `runs.list` and `runs.cancel` serve them
                                   pub async fn run(&self, what: String, work: impl Future<Output = Answer>) -> Answer;   // work R2 hands in (a workflow's pass, a call it forwards) as one listed run
                                   pub fn wear(&self, caller: &Caller) -> Result<Cx, Refusal>; }   // the context `caller` acts in, wearing a scarf compiled in, else `Unknown` naming the closest: D33's `Wear`
 ```
 
-- `crates/tend-runtime` · depends on C5, C3, C7
+- `crates/tend-runtime` · depends on C5, C3, C7, D1
 - Owner: K10 · reviewed by K6, K7, K9, K12, K13
 - Adapters and fakes: Runs `tend_sdk::testing` scenarios as its contract: the same scenario passes on the fake `Cx` and the real one. A refused admission never reaches the gate, and a refused verdict never reaches the tool (fake `Admit` and `Judge` record the order); `FakeLookup` and `FakeRepo` for `Cx::push` and `Cx::squash`, `FakeVerbs` for the verbs it hands on, and `FakeWords` for `Cx::told`.
 - Ports: `lib/rules-engine/`, `lib/revision-loop/`, `lib/lanes/store.ts`, `D/stations/station-hosting.ts` (pass scopes) · rows rebuild-core, rebuild-hosting, fix-lanes, fix-reports (typed refusal)
 - Must keep: A call cancelled while parked in admit or judge rejects at once with the reason; a verdict that arrives after the cancel never runs the tool; the tool's scope aborts on the caller's cancel as well as on shutdown (8fd9db430, UPK-208).
 - Must keep: Work R2 hands the runtime to run (a workflow's pass, a call it forwards to another machine) is one listed run: a cancel by its id or the shutdown drops it where it waits, with every call it waits on, and it answers `Gone`.
+- Must keep: Every toolset's store and every scarf's in a garden is kept over the state writer, one part per key, named by the toolset's id or the garden and scarf, so a restart or a handover keeps it and a reordering of toolsets moves nothing; a run does not answer before what it wrote has landed, and a write the document refused stays to be tried again, the answer standing.
 - Must keep: Every rule run has a deadline; a run past it is cancelled and logged once, naming the rule, step and item; a slow run logs its slowest steps (f66658faa, UPK-226).
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a rule touches only its own route (b92424153, UPK-212).
 - Must keep: The runtime owns the shutting-down fact (c1e708ec3).

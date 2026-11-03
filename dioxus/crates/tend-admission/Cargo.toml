@@ -12,6 +12,7 @@ tend-sdk.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+tend-state.workspace = true
 futures.workspace = true
 serde_json.workspace = true
 tend-repo.workspace = true

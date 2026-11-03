@@ -6672,6 +6672,7 @@ dependencies = [
  "tend-repo",
  "tend-runtime",
  "tend-sdk",
+ "tend-state",
  "tokio",
 ]
 
@@ -7250,9 +7251,12 @@ name = "tend-runtime"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "serde",
  "serde_json",
+ "sha2",
  "tend-repo",
  "tend-sdk",
+ "tend-state",
  "tokio",
  "tracing",
  "tracing-subscriber",

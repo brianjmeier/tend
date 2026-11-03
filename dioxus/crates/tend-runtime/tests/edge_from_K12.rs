@@ -20,6 +20,13 @@ use tend_sdk::{
     Tool, ToolId, Toolset, Verb, Verdict, Waits, WorkState,
 };
 
+/// A state writer of its own, on the fake files, for a runtime that keeps nothing across a daemon.
+fn state(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(futures::executor::block_on(tend_state::Writer::open(std::path::Path::new(&dir), w)).unwrap().0)
+}
+
 fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
     text.parse().unwrap()
 }
@@ -114,7 +121,7 @@ impl Edge {
             repo: Arc::new(self.repo.clone()),
             verbs: self.verbs.clone(),
         };
-        Runtime::new(self.fw.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports)
+        Runtime::new(self.fw.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports, state(&self.fw.world))
     }
 }
 

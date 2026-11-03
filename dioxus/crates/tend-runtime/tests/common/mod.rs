@@ -17,6 +17,13 @@ use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWords, FakeWorld, fixture};
 use tend_sdk::{Admit, Answer, Caller, Done, Hand, Judge, Refusal, RefusalKind, Rule, Scarf, ScarfId, Tool, Toolset, Verdict};
 
+/// A state writer of its own, on the fake files, for a runtime that keeps nothing across a daemon.
+fn state(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(futures::executor::block_on(tend_state::Writer::open(std::path::Path::new(&dir), w)).unwrap().0)
+}
+
 pub fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
     text.parse().unwrap()
 }
@@ -89,7 +96,7 @@ pub fn bed_of(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judging: Option<Scarf
     let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
     let words = Arc::new(FakeWords::new(roster.clone()));
     let ports = ports(admit.clone(), judge.clone(), &roster, &repo, verbs.clone(), words.clone());
-    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves, judging).unwrap(), ports);
+    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves, judging).unwrap(), ports, state(&fake.world));
     Bed { fake, admit, judge, roster, repo, verbs, words, runtime }
 }
 

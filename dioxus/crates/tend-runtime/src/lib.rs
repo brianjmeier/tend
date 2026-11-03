@@ -12,6 +12,7 @@ pub mod automations;
 mod checker;
 mod host;
 mod runs;
+mod stores;
 mod tables;
 
 use std::future::Future;
@@ -54,8 +55,9 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    pub fn new(w: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Runtime {
-        Runtime { inner: Arc::new(host::Inner::new(w, tools, rules, ports)) }
+    /// `writer` keeps every toolset's and scarf's store.
+    pub fn new(w: World, tools: ToolTable, rules: RuleTable, ports: Ports, writer: Arc<tend_state::Writer>) -> Runtime {
+        Runtime { inner: Arc::new(host::Inner::new(w, tools, rules, ports, writer)) }
     }
 
     /// Admits the call, has the gate judge it, then runs its tool as the caller owner state names

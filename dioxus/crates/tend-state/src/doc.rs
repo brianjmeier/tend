@@ -21,12 +21,11 @@ impl fmt::Display for Revision {
     }
 }
 
-/// The most bytes an id holds under C2's grammar, and a setting id, which holds `fence.` more.
+/// The most bytes an id holds under C2's grammar.
 const LONGEST_ID: usize = 128;
-const LONGEST_SETTING_ID: usize = LONGEST_ID + "fence.".len();
 
-/// The longest key a module builds: D13's garden choice, `settings/gardens/<garden>/<setting>`.
-const LONGEST_KEY: usize = "settings/gardens/".len() + LONGEST_ID + "/".len() + LONGEST_SETTING_ID;
+/// The longest key a module builds: D3's scarf store, `stores/scarf/<garden>/<scarf>/<sha-256 in hex>`.
+const LONGEST_KEY: usize = "stores/scarf/".len() + LONGEST_ID + "/".len() + LONGEST_ID + "/".len() + 64;
 
 /// A part's name: `/`-separated segments of ASCII letters, digits and `-_.:@`, at most
 /// [`LONGEST_KEY`] long.

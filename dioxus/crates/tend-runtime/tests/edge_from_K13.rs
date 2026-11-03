@@ -23,6 +23,13 @@ use tend_sdk::{
     Settle, TOOL_DEADLINE, Tool, Toolset, Verb, Verdict, WorkState, World,
 };
 
+/// A state writer of its own, on the fake files, for a runtime that keeps nothing across a daemon.
+fn state(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    Arc::new(futures::executor::block_on(tend_state::Writer::open(std::path::Path::new(&dir), w)).expect("the state folder opens").0)
+}
+
 fn id<T: FromStr>(text: &str) -> T
 where
     T::Err: std::fmt::Debug,
@@ -79,7 +86,7 @@ fn bench(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judging: Option<&str>, jud
         repo: Arc::new(FakeRepo::default()),
         verbs: verbs.clone(),
     };
-    let rt = Runtime::new(w.world.clone(), ToolTable::new(toolsets), rules, ports);
+    let rt = Runtime::new(w.world.clone(), ToolTable::new(toolsets), rules, ports, state(&w.world));
     Bench { w, admit, judge, roster, verbs, rt }
 }
 

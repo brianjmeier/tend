@@ -279,7 +279,7 @@ impl Asks {
     /// closes only through it or the person, and only a session closes another's: anything else is
     /// refused `Denied`.
     pub async fn close(&self, id: &AskId, why: String, answered_elsewhere: Option<String>, by: &Hand) -> Answer {
-        let own = settled(&*self.doc(), id).is_ok_and(|kept| Asker::of(by).as_ref() == Some(&kept.ask.from));
+        let own = settled(&self.doc(), id).is_ok_and(|kept| Asker::of(by).as_ref() == Some(&kept.ask.from));
         if own {
             return self.withdraw(id, why, by).await;
         }
@@ -346,7 +346,7 @@ impl Asks {
 
     /// This machine's open asks whose askers are still here: what a far daemon serves for `OPEN`.
     pub fn here(&self) -> Vec<Ask> {
-        every(&*self.doc()).filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask).collect()
+        every(&self.doc()).filter(|kept| matches!(kept.state, State::Open) && self.inner.is_live(&kept.ask.from)).map(|kept| kept.ask).collect()
     }
 
     /// Tend's one line to session `s` after the person's words, naming each ask `s` raised that is
@@ -354,7 +354,7 @@ impl Asks {
     /// holds no open ask. The person's own words are never changed.
     pub fn open_asks_line(&self, s: &SessionId) -> Option<String> {
         let asker = Asker::Session(s.clone());
-        let named: Vec<String> = every(&*self.doc())
+        let named: Vec<String> = every(&self.doc())
             .filter(|kept| matches!(kept.state, State::Open) && kept.ask.from == asker)
             .map(|kept| {
                 let first = kept.ask.questions.first().map(|q| q.question.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_default();

@@ -311,9 +311,11 @@ fn a_key_takes_only_its_grammar() {
 }
 
 #[test]
-fn a_key_holds_a_gardens_choice_of_the_longest_setting_and_not_one_byte_more() {
-    let longest = format!("settings/gardens/{}/{}", "g".repeat(128), "s".repeat(134));
-    assert_eq!(longest.len(), 280);
+fn a_key_holds_a_gardens_choice_of_the_longest_setting_and_a_scarfs_store_key_and_not_one_byte_more() {
+    let choice = format!("settings/gardens/{}/{}", "g".repeat(128), "s".repeat(134));
+    let longest = format!("stores/scarf/{}/{}/{}", "g".repeat(128), "s".repeat(128), "h".repeat(64));
+    assert_eq!(longest.len(), 335);
+    assert!(tend_state::Key::parse(&choice).is_ok());
     assert!(tend_state::Key::parse(&longest).is_ok());
     assert!(tend_state::Key::parse(&format!("{longest}s")).is_err());
 }

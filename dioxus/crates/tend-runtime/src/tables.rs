@@ -6,22 +6,28 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::Value;
-use tend_sdk::{EventKind, Refusal, RefusalKind, Rule, Scarf, ScarfId, SecretDecl, SettingDecl, SettingId, Tool, ToolId, Toolset};
+use tend_sdk::{EventKind, Refusal, RefusalKind, Rule, Scarf, ScarfId, SecretDecl, SettingDecl, SettingId, Tool, ToolId, Toolset, ToolsetId};
 
 fn defaults<'a>(settings: impl Iterator<Item = &'a SettingDecl>, secrets: impl Iterator<Item = &'a SecretDecl>) -> BTreeMap<SettingId, Value> {
     settings.map(|s| (s.id.clone(), s.default.clone())).chain(secrets.map(|s| (s.id.clone(), Value::Null))).collect()
 }
 
 pub struct ToolTable {
-    /// Each tool, with the index of the toolset it came in, whose store its calls share.
-    tools: BTreeMap<ToolId, (usize, Arc<dyn Tool>)>,
+    /// Each tool, with the toolset it came in, whose store its calls share.
+    tools: BTreeMap<ToolId, (ToolsetId, Arc<dyn Tool>)>,
     defaults: BTreeMap<SettingId, Value>,
 }
 
 impl ToolTable {
     pub fn new(toolsets: Vec<Toolset>) -> ToolTable {
         let defaults = defaults(toolsets.iter().flat_map(|set| &set.settings), toolsets.iter().flat_map(|set| &set.secrets));
-        let tools = toolsets.into_iter().enumerate().flat_map(|(set, toolset)| toolset.tools.into_iter().map(move |tool| (tool.id(), (set, tool)))).collect();
+        let tools = toolsets
+            .into_iter()
+            .flat_map(|toolset| {
+                let set = toolset.id;
+                toolset.tools.into_iter().map(move |tool| (tool.id(), (set.clone(), tool)))
+            })
+            .collect();
         ToolTable { tools, defaults }
     }
 
@@ -29,8 +35,8 @@ impl ToolTable {
         self.tools.keys()
     }
 
-    /// The tool `id` names, with the index of its toolset.
-    pub(crate) fn get(&self, id: &ToolId) -> Option<&(usize, Arc<dyn Tool>)> {
+    /// The tool `id` names, with its toolset.
+    pub(crate) fn get(&self, id: &ToolId) -> Option<&(ToolsetId, Arc<dyn Tool>)> {
         self.tools.get(id)
     }
 

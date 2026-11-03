@@ -24,7 +24,7 @@ pub fn tendies(w: &World, writer: Arc<Writer>, scarves: Vec<Scarf>) -> Arc<Tendi
         repo: Arc::new(FakeRepo::default()),
         verbs: Arc::new(FakeVerbs::answering(Answer::Done(Done::new("done", true)))),
     };
-    let runtime = Runtime::new(w.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
+    let runtime = Runtime::new(w.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports, writer.clone());
     let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
     Arc::new(Tendies::new(Parts {
         world: w.clone(),

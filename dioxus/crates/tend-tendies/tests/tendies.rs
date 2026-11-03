@@ -97,7 +97,7 @@ impl Bench {
             repo: Arc::new(FakeRepo::default()),
             verbs: verbs.clone(),
         };
-        let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
+        let runtime = Runtime::new(w.world.clone(), ToolTable::new(Vec::new()), RuleTable::new(scarves.clone(), None).unwrap(), ports, writer.clone());
         runtime.automate(tokio::sync::watch::channel(true).1);
         let book = Arc::new(Registry::new(Vec::new(), scarves).unwrap());
         let parts = Parts { world: w.world.clone(), writer: writer.clone(), runtime, book, roster: roster.watch(), machine: mac(), every: EVERY };

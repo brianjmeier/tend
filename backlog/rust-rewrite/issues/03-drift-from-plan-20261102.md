@@ -27,7 +27,7 @@ Tick each off here with its commit.
   9. `KEEPER`, `tell_keeper` and `outages.rs` leave core; `keeper` joins the leak list; D20, D24 and S19 cards follow the ruling.
 
   Upkeep is not seeded: only the person starts a garden, so a fresh install has no Upkeep until it is created. No C9 scenario: gardens answer no known-issues group, and C9 takes no new card lines. Tests sit in `tend-gardens` and `tend-daemon`.
-- [ ] State survives restart and handover: scarf stores, asks, monitors, mail outbox, pairing, memory floor.
+- [x] State survives restart and handover: scarf stores, asks, monitors, mail outbox, pairing, memory floor.
   Confirmed at 7082d760e: each of the six is memory-only (`tend-runtime/src/host.rs:33`, `tend-asks/src/lib.rs:87`, `tend-monitors/src/lib.rs:22`, `tend-mail/src/lib.rs:119`, `tend-phone/src/lib.rs:121`, `tend-machines/src/lib.rs:192`), and so are words a resting or working conversation still held (`tend-daemon/src/sessions.rs:100`, `tend-turns/src/conversation.rs:70`). Slices, one store each, each with a restart test and a handover test where the module has that seam:
   1. Two rungs, schema 3: `endMet` as a flag and an empty or "It never ends" `endCondition`, and a Tendy record with no `garden`. The read shims in `tend-gardens` and `tend-tendies` go.
   2. Memory floor: `memory.configure` commits it, the next daemon reads it (D16).

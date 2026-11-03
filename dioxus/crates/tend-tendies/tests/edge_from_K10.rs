@@ -125,10 +125,10 @@ async fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -
         verbs: Arc::new(FakeVerbs::answering(Answer::Done(Done::new("acted", json!(true))))),
         words: Arc::new(FakeWords::new(roster.clone())),
     };
-    let toolsets = || if tools.is_empty() { Vec::new() } else { vec![fixture::toolset(tools.clone())] };
-    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets()), RuleTable::new(scarves.clone(), None).unwrap(), ports);
-    let book = Arc::new(Registry::new(toolsets(), scarves).unwrap());
     let writer = Arc::new(Writer::open(Path::new("/data/state"), &fake.world).await.unwrap().0);
+    let toolsets = || if tools.is_empty() { Vec::new() } else { vec![fixture::toolset(tools.clone())] };
+    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets()), RuleTable::new(scarves.clone(), None).unwrap(), ports, writer.clone());
+    let book = Arc::new(Registry::new(toolsets(), scarves).unwrap());
     let tendies = Tendies::new(Parts {
         world: fake.world.clone(),
         writer,

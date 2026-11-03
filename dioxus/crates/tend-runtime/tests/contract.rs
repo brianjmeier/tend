@@ -15,6 +15,16 @@ use tend_sdk::testing::contract::{self, Bench};
 use tend_sdk::testing::{FakeJudge, FakeRoster, FakeVerbs, FakeWords, FakeWorld};
 use tend_sdk::{Admit, Admitted, BoxFuture, Call, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfId, Toolset};
 
+/// A state writer of its own, on the fake files, for a runtime that keeps nothing across a daemon.
+fn state(w: &tend_sdk::World) -> Arc<tend_state::Writer> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = format!("/state-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let w = w.clone();
+    // The contract's scenarios build their runtime inside their own executor.
+    let opened = std::thread::spawn(move || futures::executor::block_on(tend_state::Writer::open(std::path::Path::new(&dir), &w)).map(|(writer, _)| writer));
+    Arc::new(opened.join().unwrap().unwrap())
+}
+
 /// Admission as far as the scenarios need it: a session calls only what its scarf picks.
 struct Picks(Vec<Scarf>);
 
@@ -36,7 +46,9 @@ fn runtime(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> OnRuntime {
     let (verbs, roster) = (Arc::new(FakeVerbs::answering(done("acted", json!(true)))), FakeRoster::new(Vec::new()));
     let words = Arc::new(FakeWords::new(roster.clone()));
     let ports = ports(Arc::new(Picks(scarves.clone())), Arc::new(FakeJudge::answering(allow())), &roster, &FakeRepo::default(), verbs, words);
-    let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports);
+    let world = FakeWorld::new().world;
+    let kept = state(&world);
+    let runtime = Runtime::new(world, ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports, kept);
     OnRuntime { runtime, minted: AtomicU64::new(0) }
 }
 

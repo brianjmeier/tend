@@ -719,7 +719,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
     };
     let ports =
         Ports { admit: Arc::new(admit), judge: gate.clone(), sessions: records.clone(), repo: parts.repo, verbs: Arc::new(verbs), words: sessions.clone() };
-    let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports);
+    let runtime = Runtime::new(w.clone(), ToolTable::new(parts.toolsets), rules, ports, writer.clone());
     let asked = runtime.checker();
     checker.0.get_or_init(|| Arc::downgrade(&asked));
     let chosen = settings.clone();
