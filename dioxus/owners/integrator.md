@@ -1605,12 +1605,15 @@ it; `src/sheet.rs` holds the result and every window's head carries it, so the p
 and a binary run by hand needs no bundle. Nothing in the app uses `asset!`.
 
 `mise exec -- cargo test -p tend-app --features desktop --test sheet_window` opens a real window from
-`desktop_config` and fails unless the webview computes the sheet's tokens, loads both fonts and paints
+`desktop_config`, under every other window and never active (`tests/unseen/mod.rs`), and fails unless the webview computes the sheet's tokens, loads both fonts and paints
 `data-appearance` for light, dark and system, and lays C8's fixture out in it: the board reaches the
 window's foot, tabs clear the traffic lights' room, the sprite decodes. Where the native lights themselves land it cannot read: look at a screenshot. It needs a screen, so run it by hand with the gates
 whenever the sheet or the window's config changes: `cargo test --workspace` has no desktop feature and
-skips it. WebKit paints nothing in a window that has never been on screen, so a screenshot taken
-behind another app is blank.
+skips it. To WebKit a covered window is hidden: it paints nothing, its timers throttle within a second
+and stop within seconds, which is why that window turns occlusion detection off. The app's own window
+keeps it. To look at the running app or press things without taking the screen, run
+`"$BIN/examples/driven_window" --under "$U"` (build with `--examples --bins`): it prints `WINDOW <n>` for
+`screencapture -x -l<n>` and answers `$U/drive/eval.js` in `$U/drive/eval.out`.
 
 The app finds the daemon of its own build already serving at `$U/daemon.sock`, so N1 never asks
 launchd (a missing daemon is started through launchd as `dev.tend.test`, its plist in

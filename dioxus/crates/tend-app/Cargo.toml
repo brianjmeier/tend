@@ -57,8 +57,17 @@ tend-world = { workspace = true, features = ["real"] }
 toml.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
+# Turns WebKit's occlusion detection off in the gate's own window and the driven window.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2.workspace = true
+
 # Opens a real window, so it needs the desktop feature and a screen.
 [[test]]
 name = "sheet_window"
 harness = false
+required-features = ["desktop"]
+
+# The app for an agent to read and press without taking the screen.
+[[example]]
+name = "driven_window"
 required-features = ["desktop"]

@@ -4,8 +4,11 @@
 //! C8's fixture: boards fill it, regions stand off its edges, tabs clear the traffic lights, a pane
 //! moves by its head, fields show, and a face's sprite decodes from a binary run by hand.
 
+#[path = "unseen/mod.rs"]
+mod unseen;
+
 use std::process::exit;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use dioxus::prelude::*;
@@ -90,10 +93,7 @@ document.addEventListener('keydown', counting, true);
 const settle = (ms) => new Promise((done) => setTimeout(done, ms));
 const swipe = async (on, deltaX, deltaY, events) => {
   walked = 0;
-  for (let at = 0; at < events; at += 1) {
-    on.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true }));
-    await settle(16);
-  }
+  for (let at = 0; at < events; at += 1) on.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true }));
   await settle(240);
   return walked;
 };
@@ -166,11 +166,11 @@ fn dark() -> Value {
 }
 
 async fn read() -> Value {
-    document::eval(READ).join::<Value>().await.unwrap_or_else(|error| panic!("the page did not answer: {error}"))
+    unseen::ask(READ).await.unwrap_or_else(|error| panic!("the page did not answer: {error}"))
 }
 
 async fn show(mode: &str) -> Value {
-    document::eval(&shows(mode)).join::<bool>().await.unwrap_or_else(|error| panic!("the page refused {mode}: {error}"));
+    unseen::ask(&shows(mode)).await.unwrap_or_else(|error| panic!("the page refused {mode}: {error}"));
     read().await
 }
 
@@ -218,8 +218,12 @@ fn laid_out(page: &Value) -> Result<(), String> {
     }
 }
 
-async fn check() -> Result<(), String> {
-    let page = document::eval(LAID_OUT).join::<Value>().await.map_err(|error| format!("the layout did not read: {error}"))?;
+type Seen = Arc<Mutex<Option<Value>>>;
+
+async fn check(seen: Seen) -> Result<(), String> {
+    let visibility = unseen::ask("return document.visibilityState;").await.map_err(|error| format!("the page did not answer: {error}"))?;
+    *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(json!({ "visibility": visibility, "waiting_on": "the layout" }));
+    let page = unseen::ask(LAID_OUT).await.map_err(|error| format!("the layout did not read: {error}"))?;
     laid_out(&page)?;
     let first = read().await;
     let expect = |what: &str, page: &Value, wanted: &Value| {
@@ -240,6 +244,8 @@ async fn check() -> Result<(), String> {
 
 #[component]
 fn Page() -> Element {
+    use_hook(unseen::keep_running);
+    let seen = use_context::<Seen>();
     use_context_provider(|| {
         let mut layout = Layout::default();
         layout.open(WindowId(0), Subject::Home, Opening::Tab);
@@ -253,15 +259,18 @@ fn Page() -> Element {
     use_context_provider(|| Arc::new(clock.clone()) as Arc<dyn Timers>);
     use_context_provider(|| TimeZone::UTC);
     use_context_provider(|| ports(&clock));
-    use_future(|| async {
-        match check().await {
-            Ok(()) => {
-                println!("the sheet reached the window");
-                exit(0)
-            }
-            Err(why) => {
-                eprintln!("the sheet did not reach the window: {why}");
-                exit(1)
+    use_future(move || {
+        let seen = seen.clone();
+        async move {
+            match check(seen).await {
+                Ok(()) => {
+                    println!("the sheet reached the window");
+                    exit(0)
+                }
+                Err(why) => {
+                    eprintln!("the sheet did not reach the window: {why}");
+                    exit(1)
+                }
             }
         }
     });
@@ -281,12 +290,14 @@ fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap_or_else(|error| panic!("a runtime: {error}"));
     let world = World::real();
     let watching = world.clone();
+    let seen = Seen::default();
+    let last_seen = seen.clone();
     runtime.spawn(async move {
-        eprintln!("{}", overran(&watching, GIVE_UP_AFTER, Arc::default()).await);
+        eprintln!("{}", overran(&watching, GIVE_UP_AFTER, last_seen).await);
         exit(1);
     });
     let install = Install::under(under.path());
     let config = runtime.block_on(desktop_config(&install, world.files));
     let _entered = runtime.enter();
-    dioxus::LaunchBuilder::desktop().with_cfg(config).launch(Page);
+    dioxus::LaunchBuilder::desktop().with_cfg(unseen::unseen(config)).with_context(seen).launch(Page);
 }

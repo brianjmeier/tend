@@ -51,6 +51,7 @@ subtle = "2"
 tar = "0.4"
 tempfile = "3"
 thiserror = "2"
+objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSButton", "NSControl", "NSGraphics", "NSResponder", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
 tokio = { version = "1", features = ["net", "rt", "macros", "io-util", "time", "process", "fs", "sync"] }
