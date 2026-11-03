@@ -24,9 +24,9 @@ pub(crate) const HOME: HomeKind = HomeKind {
     sign_in: Some(SignIn { login: &["codex", "login", "--device-auth"], device: true, status: &["codex", "login", "status"], signed_out: "Not logged in" }),
 };
 
-/// Codex asks before every command it does not know to be safe, and runs in a read-only sandbox, as
-/// today's gated Codex does (spike 7).
-const GATED: [&str; 4] = ["-c", "approval_policy=\"untrusted\"", "-c", "sandbox_mode=\"read-only\""];
+/// The model decides when Codex asks, in a sandbox that reads and does not write: Brian's choice,
+/// 2026-11-03, since Codex 0.162.1 refuses to start on `untrusted`.
+const GATED: [&str; 4] = ["-c", "approval_policy=\"on-request\"", "-c", "sandbox_mode=\"read-only\""];
 
 /// What Codex answers to a resume of a thread it never kept: one that ran no turn, so nothing is lost
 /// by opening a new one.

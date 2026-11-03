@@ -55,7 +55,8 @@ fn codex() -> crate::Codex {
 fn codex_runs_on_its_own_approval_asks_with_no_blocking_hook_and_a_plan_without_the_hook_is_refused() {
     let args = launch::args(&plan());
     assert_eq!(args[0], "app-server");
-    assert_eq!(set(&args, "approval_policy"), "\"untrusted\"");
+    assert_eq!(set(&args, "approval_policy"), "\"on-request\"");
+    assert_eq!(set(&args, "sandbox_mode"), "\"read-only\"");
     let can = codex().can();
     assert_eq!((can.blocking_hook, can.own_approval_asks, can.tools_list_changed), (false, true, false));
     assert!(matches!(launch::refused(&LaunchPlan { hook: None, ..plan() }), Some(LaunchRefusal::Invalid(_))));
@@ -331,7 +332,7 @@ async fn a_launch_writes_only_the_skills_into_the_conversations_folder_and_sets_
     assert!(!launch::args(&plan()).iter().any(|arg| arg.contains("config.toml") || arg == "--config-file"));
 }
 
-// traces: P3 keep "Codex is gated through its own approval asks: it runs with approval_policy = \"untrusted\", the gate (D28) answers each ask, and no answer is a refusal."
+// traces: P3 keep "the gate (D28) answers each ask it makes, and no answer is a refusal"
 // traces: P3 not "a command that runs when a blocking hook gets no answer"
 #[tokio::test]
 async fn the_hook_answers_each_ask_codex_makes_and_no_answer_is_a_refusal() {

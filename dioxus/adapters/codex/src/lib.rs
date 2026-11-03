@@ -2,7 +2,7 @@
 //! output, launched from the person's own Codex setup, which it reads and never writes. Tend's
 //! guidance follows the person's own developer instructions on the thread it opens; the helper is
 //! its one MCP server (`tend`), named in `-c` overrides. Codex has no blocking hook: it is gated
-//! through its own approval asks (`approval_policy = "untrusted"`), each answered by the plan's
+//! through its own approval asks (`approval_policy = "on-request"`), each answered by the plan's
 //! hook, and it never lists its tools again, so its caller relaunches it when they change
 //! (spike 7).
 
