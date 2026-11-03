@@ -28,6 +28,7 @@
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  border-radius: var(--radius-tab);
 }
 
 [data-tab] {
@@ -147,9 +148,10 @@
   background: var(--color-amber);
 }
 
+/* It gives way first: the tabs' presses must stay on the bar. */
 [data-jump] {
   display: flex;
-  flex: 0 1 260px;
+  flex: 0 1000 260px;
   align-items: center;
   gap: 8px;
   min-width: 120px;
@@ -276,6 +278,11 @@
   outline: none;
 }
 
+[data-split] [data-pane] {
+  overflow: hidden;
+  border-radius: var(--radius-pane);
+}
+
 /* An outline, not the board's inset shadow: the pane's own head and board would paint over that. */
 [data-split] [data-pane][data-focused="true"] {
   outline: 1px solid var(--color-accent);
@@ -315,7 +322,7 @@
   inset: 28px 0 0 50%;
   z-index: 3;
   background: var(--color-accent-wash);
-  border-radius: 4px;
+  border-radius: var(--radius-pane);
   box-shadow: inset 0 0 0 2px var(--color-accent);
   opacity: 0.85;
   pointer-events: none;

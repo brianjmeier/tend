@@ -42,3 +42,11 @@ fn only_these_are_cut_short_each_with_its_whole_text_in_a_tip_or_a_fixed_word() 
         ]
     );
 }
+
+#[test]
+fn only_what_sits_inside_a_rounded_frame_or_along_the_windows_squares_its_corners() {
+    assert_eq!(
+        selectors_with("border-radius: 0;"),
+        ["[data-due-bar] [data-view=\"timeLeft\"]", "[data-foot]", "[data-own=\"drawn\"] > [data-view=\"card\"]", "[data-own=\"plan\"] [role=\"grid\"]",]
+    );
+}

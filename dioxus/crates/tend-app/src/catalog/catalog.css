@@ -141,10 +141,16 @@
 }
 
 [data-view="prose"] [data-table] {
+  width: fit-content;
+  max-width: 100%;
   overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-press);
 }
 
+/* The frame is the wrapper's, so its corners round; the cells keep the hairlines between them. */
 [data-view="prose"] table {
+  border-style: hidden;
   border-collapse: collapse;
   font-size: 0.95em;
 }
