@@ -454,27 +454,37 @@ pub(crate) fn rest_runs(page: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// Adds `runs`, every check run at the head, to the rollup of the PR in a detail answer. GitHub's
-/// rollup leaves out the runs a person dispatched, which is how CI runs on a stacked PR, so with
-/// them beside it the check page is whole (R-466).
-pub(crate) fn with_runs(pull: &mut Value, runs: Vec<Value>) {
+/// Adds `runs`, the check runs at the head, to the rollup of the PR in a detail answer. GitHub's
+/// rollup leaves out the runs a person dispatched, which is how CI runs on a stacked PR (R-466).
+/// The page stays cut short when the rollup's was, or when `runs` stopped before their count.
+pub(crate) fn with_runs(pull: &mut Value, runs: Vec<Value>, runs_whole: bool) {
     let Some(commit) = pull.pointer_mut("/commits/nodes/0/commit") else { return };
     let rollup = &mut commit["statusCheckRollup"];
-    if rollup.is_null() && runs.is_empty() {
+    if rollup.is_null() && runs.is_empty() && runs_whole {
         return;
     }
+    let cut = !runs_whole || rollup.pointer("/contexts/pageInfo/hasNextPage") == Some(&Value::Bool(true));
     let mut nodes = rollup.pointer_mut("/contexts/nodes").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
     nodes.extend(runs);
     let state = rollup.get("state").cloned().unwrap_or_else(|| json!("PENDING"));
-    *rollup = json!({ "state": state, "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": nodes } });
+    *rollup = json!({ "state": state, "contexts": { "pageInfo": { "hasNextPage": cut }, "nodes": nodes } });
 }
 
-/// The latest run of each check by start, so a run cancelled for a later one no longer counts;
-/// GitHub's rollup only when the check page is missing or cut short. With it, the names of the
-/// checks whose latest run passed (none from a rollup alone).
+/// The worst of `states`: red over running over green.
+fn worst(states: impl IntoIterator<Item = Ci>) -> Ci {
+    let states: Vec<Ci> = states.into_iter().collect();
+    [Ci::Red, Ci::Running].into_iter().find(|worst| states.contains(worst)).unwrap_or(Ci::Green)
+}
+
+/// The latest run of each check by start, so a run cancelled for a later one no longer counts. A
+/// check page cut short or missing reads no better than GitHub's rollup nor the worst run it shows,
+/// and names no check passed.
 fn ci_of(commits: Nodes<CommitNode>) -> (Option<Ci>, Vec<String>) {
     let Some(rollup) = commits.nodes.into_iter().next().and_then(|node| node.commit.status_check_rollup) else { return (None, Vec::new()) };
-    let Some(checks) = rollup.contexts.filter(|checks| !checks.page_info.has_next_page) else { return (Some(rollup_ci(&rollup.state)), Vec::new()) };
+    let Some(checks) = rollup.contexts else { return (Some(rollup_ci(&rollup.state)), Vec::new()) };
+    if checks.page_info.has_next_page {
+        return (Some(worst(checks.nodes.iter().map(Check::ci).chain([rollup_ci(&rollup.state)]))), Vec::new());
+    }
     let mut latest: HashMap<&str, &Check> = HashMap::new();
     for check in &checks.nodes {
         let (name, at) = check.when();
@@ -482,10 +492,9 @@ fn ci_of(commits: Nodes<CommitNode>) -> (Option<Ci>, Vec<String>) {
             latest.insert(name, check);
         }
     }
-    let states: Vec<Ci> = latest.values().map(|check| check.ci()).collect();
     let mut passed: Vec<String> = latest.iter().filter(|(_, check)| check.ci() == Ci::Green).map(|(name, _)| (*name).to_owned()).collect();
     passed.sort();
-    (Some([Ci::Red, Ci::Running].into_iter().find(|worst| states.contains(worst)).unwrap_or(Ci::Green)), passed)
+    (Some(worst(latest.values().map(|check| check.ci()))), passed)
 }
 
 /// The PR in a detail answer's `repository.pullRequest` with its reviews and dismissals paged in,

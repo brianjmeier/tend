@@ -401,5 +401,38 @@ fn a_stacked_pr_reads_its_check_runs_page_by_page_even_when_its_rollup_page_was_
 
     let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
 
-    assert!(matches!(&items[0], Item::Read { facts, .. } if facts.ci == Some(Ci::Red) && facts.passed_checks.len() == 100), "{items:?}");
+    assert!(
+        matches!(&items[0], Item::Read { facts, .. } if facts.ci == Some(Ci::Red) && facts.passed_checks.is_empty()),
+        "a cut rollup names no check passed: {items:?}"
+    );
+}
+
+/// The CI of a stacked PR whose rollup reads `rollup` and whose check runs read `pages`.
+fn stacked_ci(rollup: serde_json::Value, pages: &[serde_json::Value]) -> (Option<Ci>, Vec<String>) {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, common::detail_of(stacked(rollup)));
+    for (at, page) in pages.iter().enumerate() {
+        world.http.respond(Method::Get, check_runs_url(&common::head(1, 1), u32::try_from(at).unwrap() + 1), Ok(ok(page.clone())));
+    }
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+    let Item::Read { facts, .. } = &items[0] else { panic!("{items:?}") };
+    (facts.ci, facts.passed_checks.clone())
+}
+
+// traces: T2 keep "A read of the checks cut short never reads better than the worst it saw or the rollup says"
+#[test]
+fn a_check_read_cut_short_never_reads_better_than_the_rollup_or_the_worst_run_it_saw() {
+    let unit = rest_run("unit", "success", "2026-01-01T10:00:00Z");
+    let whole_failing_rollup = json!({ "state": "FAILURE", "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": [] } });
+    let cut_runs = [json!({ "total_count": 2, "check_runs": [unit.clone()] }), json!({ "total_count": 2, "check_runs": [] })];
+    assert_eq!(stacked_ci(whole_failing_rollup, &cut_runs), (Some(Ci::Red), Vec::new()), "runs that stopped before their count keep the rollup's red");
+
+    let cut_passing_rollup = json!({ "state": "SUCCESS", "contexts": { "pageInfo": { "hasNextPage": true }, "nodes": [] } });
+    let going = json!({ "total_count": 1, "check_runs": [{ "name": "required-ci", "status": "in_progress", "conclusion": null, "started_at": "2026-01-01T10:05:00Z" }] });
+    assert_eq!(stacked_ci(cut_passing_rollup, &[going]), (Some(Ci::Running), Vec::new()));
+
+    let whole_rollup = json!({ "state": "SUCCESS", "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": [] } });
+    assert_eq!(stacked_ci(whole_rollup, &[json!({ "total_count": 1, "check_runs": [unit] })]), (Some(Ci::Green), vec!["unit".to_owned()]));
 }

@@ -95,26 +95,28 @@ pub async fn pull(client: &Client, owner: &str, repo: &str, number: u64) -> Resu
     if let (Some(default), Some(base), Some(head)) = (default, base, pull.get("headRefOid").and_then(Value::as_str))
         && default != base
     {
-        let runs = check_runs(client, owner, repo, head).await?;
-        facts::with_runs(&mut pull, runs);
+        let (runs, whole) = check_runs(client, owner, repo, head).await?;
+        facts::with_runs(&mut pull, runs, whole);
     }
     facts::facts_of(pull, tend).map_err(|error| Fault::Decode { why: error.to_string() })
 }
 
-/// Every check run at `head`, page by page, up to `MOST_PAGES` pages.
-async fn check_runs(client: &Client, owner: &str, repo: &str, head: &str) -> Result<Vec<Value>, Fault> {
+/// The check runs at `head`, page by page, up to `MOST_PAGES` pages, and whether they reached the
+/// count GitHub gave.
+async fn check_runs(client: &Client, owner: &str, repo: &str, head: &str) -> Result<(Vec<Value>, bool), Fault> {
     let mut runs = Vec::new();
     for page in 1..=facts::MOST_PAGES {
         let read = client.rest(Method::Get, &format!("/repos/{owner}/{repo}/commits/{head}/check-runs?per_page=100&page={page}"), None).await?;
         let listed = facts::rest_runs(&read);
-        let total = read.get("total_count").and_then(Value::as_u64).unwrap_or_default();
-        let done = listed.is_empty();
+        let total = read.get("total_count").and_then(Value::as_u64);
+        let stopped = listed.is_empty();
         runs.extend(listed);
-        if done || u64::try_from(runs.len()).unwrap_or(u64::MAX) >= total {
-            break;
+        let read_all = total.is_some_and(|total| u64::try_from(runs.len()).unwrap_or(u64::MAX) >= total);
+        if read_all || stopped {
+            return Ok((runs, read_all));
         }
     }
-    Ok(runs)
+    Ok((runs, false))
 }
 
 /// Reads `list` (the PR's `field`) back to its start, page by page, oldest nodes first. A list that
