@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::wire::{AskId, AskOption, Condition, Done, IdError, NewGarden, Note, Question, Wait};
+use tend_sdk::wire::{AskId, AskOption, Condition, Done, IdError, NewGarden, Note, Question, TemplateId, Wait};
 use tend_sdk::{
     Answer, Ask, Asker, At, BoxFuture, Brief, Cx, GardenId, GardensCall, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, Schema, SessionId, Tool,
     ToolId, Toolset, ToolsetId, View, Work,
@@ -211,6 +211,7 @@ struct SuggestInput {
     end_condition: Option<String>,
     scarves: Vec<ScarfId>,
     roles: BTreeMap<RoleName, ScarfId>,
+    template: TemplateId,
     why: String,
 }
 
@@ -222,7 +223,7 @@ async fn suggest_garden(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
         return Err(refusal(RefusalKind::Invalid, "say why the person should create this garden"));
     }
     let new = NewGarden { name: asked.name, goal: asked.goal, end_condition: asked.end_condition, scarves: asked.scarves, roles: asked.roles };
-    Ok(cx.gardens(GardensCall::Suggest { new, why }).await)
+    Ok(cx.gardens(GardensCall::SuggestOn { new, template: asked.template, why }).await)
 }
 
 #[derive(Deserialize)]
@@ -318,16 +319,17 @@ impl Tool for OverseerTool {
                 json!(["ask", "session", "context", "answerBy"]),
             ),
             Which::SuggestGarden => (
-                "Suggests a garden to the person, who answers Create it or Not now. It makes nothing until they do. Its id comes from its name.",
+                "Suggests a garden to the person, who answers Create it or Not now. It makes nothing until they do. Its id comes from its name, and it opens on `template`: `garden`, which ships, or one saved to the person's library.",
                 json!({
                     "name": text,
                     "goal": text,
                     "endCondition": text,
                     "scarves": { "type": "array", "items": text },
                     "roles": { "type": "object", "additionalProperties": text },
+                    "template": text,
                     "why": text
                 }),
-                json!(["name", "goal", "scarves", "roles", "why"]),
+                json!(["name", "goal", "scarves", "roles", "template", "why"]),
             ),
             Which::EndMet => (
                 "Says a garden's end condition holds, and why. The person answers Confirm and close or Keep it open. Only that garden and Home can say it.",

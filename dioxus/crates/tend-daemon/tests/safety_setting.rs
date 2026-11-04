@@ -373,13 +373,14 @@ impl Bed {
 async fn a_suggested_garden_made_inside_a_yolo_garden_starts_on_yolo_on_its_own_template_not_the_default() {
     let bed = bed().await;
     bed.written("mine").await;
-    bed.default(tend_wire::next::NEW_TEMPLATE, json!("mine")).await;
+    bed.written("theirs").await;
+    bed.default(tend_wire::next::NEW_TEMPLATE, json!("theirs")).await;
     bed.yolo(&tend_gardens::HOME).await;
 
-    let offered = bed.suggested("offered", json!({})).await;
+    let offered = bed.suggested("offered", json!({ "template": "mine" })).await;
 
     assert_eq!(offered.safety, SafetySetting::Yolo, "it was made inside Home, which is on Yolo");
-    assert_eq!(offered.template.unwrap().as_str(), "garden", "it opens on the suggestion's template, not the person's default");
+    assert_eq!(offered.template.unwrap().as_str(), "mine", "it opens on the suggestion's template, not the person's default");
     assert_eq!(offered.scarves, vec![ScarfId::from_static("builder")]);
 }
 
@@ -389,8 +390,31 @@ async fn a_suggested_garden_inside_a_reviewing_garden_takes_its_safety_from_the_
     let bed = bed().await;
     bed.default(tend_wire::next::NEW_SAFETY, json!("yolo")).await;
 
-    let offered = bed.suggested("offered", json!({})).await;
+    let offered = bed.suggested("offered", json!({ "template": "garden" })).await;
 
     assert_eq!(bed.safety_of(&tend_gardens::HOME).await, SafetySetting::Reviewing);
     assert_eq!(offered.safety, SafetySetting::Yolo, "the person's new-garden default says Yolo");
+}
+
+#[tokio::test]
+async fn a_suggestion_naming_a_template_nobody_has_is_refused_and_one_naming_none_never_reaches_the_daemon() {
+    let bed = bed().await;
+    bed.yolo(&tend_gardens::HOME).await;
+    let tendy = bed.home_tendy().await;
+    let offer = |template: Value| {
+        let mut offer =
+            json!({ "name": "offered", "goal": "A garden a Tendy thought of", "endCondition": null, "scarves": ["builder"], "roles": {}, "why": "It came up" });
+        if !template.is_null() {
+            offer["template"] = template;
+        }
+        offer
+    };
+
+    let unknown = mcp_call(&tendy, "overseer.suggest_garden", offer(json!("nowhere"))).await;
+    let unnamed = mcp_call(&tendy, "overseer.suggest_garden", offer(Value::Null)).await;
+
+    assert!(unknown.get("done").is_none() && unknown.to_string().contains("nowhere"), "{unknown}");
+    assert!(unnamed.get("done").is_none(), "{unnamed}");
+    let waiting = bed.person.call::<tend_wire::next::GardensSuggestions>(&NoInput {}).await.unwrap();
+    assert!(waiting.is_empty(), "{waiting:?}");
 }
