@@ -18,7 +18,7 @@ type Grant = { readonly clientId: string; readonly verifier: string; readonly re
 
 /** A remote Streamable-HTTP MCP server and its authorization server, served
  *  in process: discovery, dynamic client registration, PKCE, refresh. */
-export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly tools: readonly FakeTool[] }) => {
+export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly tools: readonly FakeTool[]; readonly nextCursor?: (page: number) => string | undefined }) => {
   const origin = options.origin
   const mcpUrl = `${origin}/mcp`
   let serial = 0
@@ -28,7 +28,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
   const accessTokens = new Set<string>()
   const refreshTokens = new Map<string, string>()
   const seenAuthorizations: string[] = []
-  const counts = { refreshes: 0, registrations: 0, calls: 0 }
+  const counts = { refreshes: 0, registrations: 0, calls: 0, pages: 0 }
 
   const metadata = {
     issuer: origin,
@@ -59,7 +59,11 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
 
   const handler = createMcpHandler(() => {
     const server = new McpServer({ name: "fake", version: "1" }, { capabilities: { tools: {} } })
-    server.server.setRequestHandler("tools/list", async () => ({ tools: options.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) }))
+    server.server.setRequestHandler("tools/list", async () => {
+      counts.pages += 1
+      const nextCursor = options.nextCursor?.(counts.pages)
+      return { tools: options.tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), ...(nextCursor === undefined ? {} : { nextCursor }) }
+    })
     server.server.setRequestHandler("tools/call", async (request) => {
       counts.calls += 1
       const tool = options.tools.find((candidate) => candidate.name === request.params.name)

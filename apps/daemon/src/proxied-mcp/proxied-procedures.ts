@@ -51,6 +51,8 @@ export type ProxiedProcedures = {
    *  capability, and the tools its station or the policy pins. */
   catalogue(grants: readonly GrantScope[]): Promise<ProxiedCatalogueEntry[]>
   listingKey(): string
+  /** Drops a removed server's sign-in from this machine. */
+  forget(server: string): Promise<void>
 }
 
 export const createProxiedProcedures = (options: {
@@ -146,5 +148,5 @@ export const createProxiedProcedures = (options: {
     return [...(reach.any ? [SEARCH, DESCRIBE] : []), ...tools]
   }
 
-  return { procedures, resolve, catalogue, listingKey: proxied.listingKey }
+  return { procedures, resolve, catalogue, listingKey: proxied.listingKey, forget: proxied.signOut }
 }

@@ -17,6 +17,7 @@ import type { SecretStore } from "./secret-store"
 
 export const PROXIED_SETTINGS_PRESS = "Settings › Agents › Proxied MCP servers"
 export const PROXIED_SEARCH_AT_MOST = 50
+export const PROXIED_LIST_PAGES_AT_MOST = 20
 /** Where a proxied sign-in lands: nothing listens there, so the person
  *  pastes the address the browser shows into Settings, on the Mac or for a devbox. */
 export const PROXIED_REDIRECT_URL = "http://127.0.0.1:7253/tend/proxied-mcp/signed-in"
@@ -96,6 +97,8 @@ export const createProxiedMcp = (options: {
   readonly clientVersion: string
 }): ProxiedMcp => {
   const held = new Map<string, Held | null>()
+  const generations = new Map<string, number>()
+  const generationOf = (server: string): number => generations.get(server) ?? 0
   let signIns = 0
   const flows = new Map<string, Flow>()
 
@@ -113,7 +116,8 @@ export const createProxiedMcp = (options: {
     return found === null || found === undefined || found.url !== url ? { url } : found
   }
 
-  const writeHeld = async (server: string, next: Held): Promise<void> => {
+  const writeHeld = async (server: string, next: Held, generation: number): Promise<void> => {
+    if (generation !== generationOf(server)) return
     if ((held.get(server)?.tokens === undefined) !== (next.tokens === undefined)) signIns += 1
     held.set(server, next)
     await options.secrets.write(secretKeyOf(server), JSON.stringify(next))
@@ -129,8 +133,8 @@ export const createProxiedMcp = (options: {
     token_endpoint_auth_method: "none",
   }
 
-  const providerFor = (server: string, url: string, flow: Flow | undefined): OAuthClientProvider => {
-    const change = async (edit: (current: Held) => Held): Promise<void> => writeHeld(server, edit(await readHeld(server, url)))
+  const providerFor = (server: string, url: string, flow: Flow | undefined, generation: number): OAuthClientProvider => {
+    const change = async (edit: (current: Held) => Held): Promise<void> => writeHeld(server, edit(await readHeld(server, url)), generation)
     return {
       get redirectUrl() { return options.redirectUrl },
       get clientMetadata() { return clientMetadata },
@@ -166,9 +170,10 @@ export const createProxiedMcp = (options: {
 
   const withClient = async <T>(server: string, use: (client: Client) => Promise<T>): Promise<T> => {
     const url = urlOf(server)
+    const generation = generationOf(server)
     if (!await isSignedIn(server, url)) return signedOut(server)
-    const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(server, url, undefined), fetch: options.fetch })
-    const client = new Client({ name: "tend", version: options.clientVersion })
+    const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(server, url, undefined, generation), fetch: options.fetch })
+    const client = new Client({ name: "tend", version: options.clientVersion }, { listMaxPages: PROXIED_LIST_PAGES_AT_MOST })
     const outOf = async (error: unknown): Promise<never> =>
       error instanceof UnauthorizedError || !await isSignedIn(server, url) ? signedOut(server) : silent(server, url, error)
     try {
@@ -182,16 +187,8 @@ export const createProxiedMcp = (options: {
     }
   }
 
-  const listed = async (client: Client): Promise<ProxiedTool[]> => {
-    const tools: ProxiedTool[] = []
-    let cursor: string | undefined
-    do {
-      const page = await client.listTools(cursor === undefined ? {} : { cursor })
-      for (const tool of page.tools) tools.push({ name: tool.name, description: tool.description ?? "", input: tool.inputSchema as Record<string, unknown> })
-      cursor = page.nextCursor
-    } while (cursor !== undefined)
-    return tools
-  }
+  const listed = async (client: Client): Promise<ProxiedTool[]> =>
+    (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description ?? "", input: tool.inputSchema as Record<string, unknown> }))
 
   const serverTools = (server: string): Promise<ProxiedTool[]> =>
     withClient(server, async (client) => (await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
@@ -208,7 +205,7 @@ export const createProxiedMcp = (options: {
     for (const [key, flow] of flows) if (flow.server === server) flows.delete(key)
     const flow: Flow = { key: options.randomKey(), server, url, state: options.randomKey(), verifier: undefined, authorizationUrl: undefined }
     try {
-      await auth(providerFor(server, url, flow), { serverUrl: url, fetchFn: options.fetch, forceReauthorization: true })
+      await auth(providerFor(server, url, flow, generationOf(server)), { serverUrl: url, fetchFn: options.fetch, forceReauthorization: true })
     } catch (error) {
       return silent(server, url, error)
     }
@@ -223,7 +220,7 @@ export const createProxiedMcp = (options: {
     if (state !== null && state !== flow.state) speakably("That address belongs to another sign-in; press Sign in again.")
     if (options.servers()[flow.server]?.url !== flow.url) speakably(`The proxied MCP server "${flow.server}" changed while it was signing in; press Sign in again.`)
     try {
-      await auth(providerFor(flow.server, flow.url, flow), { serverUrl: flow.url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
+      await auth(providerFor(flow.server, flow.url, flow, generationOf(flow.server)), { serverUrl: flow.url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
     } catch (error) {
       return speakably(`The proxied MCP server "${flow.server}" refused the sign-in (${messageOf(error)}); press Sign in again.`)
     } finally {
@@ -233,6 +230,8 @@ export const createProxiedMcp = (options: {
   }
 
   const signOut = async (server: string): Promise<void> => {
+    generations.set(server, generationOf(server) + 1)
+    for (const [key, flow] of flows) if (flow.server === server) flows.delete(key)
     signIns += 1
     held.set(server, null)
     await options.secrets.remove(secretKeyOf(server))

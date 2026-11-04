@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import type { ProxiedServers } from "../../../../packages/protocol/src/proxied-servers"
 import { fakeOAuthMcpServer, memorySecrets, type FakeTool } from "../test-support/fake-oauth-mcp-server"
-import { createProxiedMcp, PROXIED_SETTINGS_PRESS } from "./proxied-mcp"
+import { createProxiedMcp, PROXIED_LIST_PAGES_AT_MOST, PROXIED_SETTINGS_PRESS } from "./proxied-mcp"
 import { openMacKeychain } from "./secret-store"
 
 const REDIRECT = "http://127.0.0.1:7253/tend/proxied-mcp/signed-in"
@@ -151,4 +151,32 @@ test("the macOS keychain keeps a sign-in through security, its value on stdin an
 test("a keychain that does not keep the value refuses the sign-in rather than losing it", async () => {
   const keychain = openMacKeychain(async (argv) => ({ exitCode: argv[1] === "-i" ? 0 : 44, stdout: "" }))
   await expect(keychain.write("brian@mac/honeycomb", "{}")).rejects.toThrow("The keychain refused to keep a proxied MCP sign-in")
+})
+
+test("a refresh that finishes after sign-out does not put the tokens back", async () => {
+  const { proxied, signIn, remote, secrets } = world()
+  await signIn()
+  remote.expireAccessTokens()
+  const calling = proxied.call("honeycomb.run_query", { dataset: "prod" }).catch(() => undefined)
+  await proxied.signOut("honeycomb")
+  await calling
+  expect(secrets.kept.size).toBe(0)
+  expect((await proxied.rows())[0]!.signedIn).toBe(false)
+})
+
+test("a server whose tool pages never end is read up to the page limit and listed as unavailable", async () => {
+  const remote = fakeOAuthMcpServer({ origin: "https://looping.test", tools: [echo], nextCursor: (page) => `c-${String(page)}` })
+  const proxied = createProxiedMcp({
+    machine: "brian@mac",
+    servers: () => ({ looping: { url: remote.mcpUrl, pinned: [] } }),
+    secrets: memorySecrets().store,
+    fetch: remote.fetch,
+    randomKey: () => "k",
+    redirectUrl: REDIRECT,
+    clientVersion: "test",
+  })
+  const started = await proxied.beginSignIn("looping")
+  await proxied.completeSignIn(started.key, remote.approve(started.url))
+  expect(await proxied.search("")).toEqual({ tools: [], unavailable: [{ server: "looping", reason: expect.stringContaining('"looping" refused the call') }] })
+  expect(remote.counts.pages).toBe(PROXIED_LIST_PAGES_AT_MOST)
 })

@@ -123,6 +123,18 @@ test("agents.configure refuses 'tend', names Tend's own tools use, bad names and
   expect(writer.current().agents?.proxied).toBeUndefined()
 })
 
+test("removing a server forgets its sign-in, so adding it again starts signed out", async () => {
+  const world = await openWorld()
+  await world.configure({ honeycomb: { url: world.remote.mcpUrl } })
+  await world.signIn()
+  expect(world.secrets.kept.size).toBe(1)
+  await world.configure({ honeycomb: null })
+  expect(world.secrets.kept.size).toBe(0)
+  await world.configure({ honeycomb: { url: world.remote.mcpUrl } })
+  const policy = await world.procedures["agents.policy"]!({}) as { hosts: { proxied: { signedIn: boolean }[] }[] }
+  expect(policy.hosts[0]!.proxied[0]!.signedIn).toBe(false)
+})
+
 test("a session lists only search and describe and the pinned tools, finds the rest by search, and its call reaches the server once signed in", async () => {
   const world = await openWorld()
   await world.configure({ honeycomb: { url: world.remote.mcpUrl, pinned: ["list_boards"] } })

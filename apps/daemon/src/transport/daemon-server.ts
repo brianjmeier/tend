@@ -443,7 +443,8 @@ export const startDaemonServer = async (options: {
     if (name === "tools" || name === "permissions.judge" || agentDirectProcedures.has(name)) {
       return true
     }
-    if (options.proxiedProcedure?.(name) !== undefined) return true
+    const proxied = options.proxiedProcedure?.(name)
+    if (proxied !== undefined && (!Object.hasOwn(procedures, name) || procedures[name] === proxied)) return true
     const segments = name.split(".")
     return (
       segments.length === 3 &&

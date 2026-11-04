@@ -27,3 +27,4 @@ Size: install.
 
 - Landed in the commit that adds this ticket.
 - No station grants `proxied.call` yet: a station opts its sessions in with `PROXIED_TOOLS_GRANT`.
+- Follow-up from the push security review: a proxied name reaches a session only when no Tend procedure of that name exists; a sign-out (or a removed server) bumps the server's generation so a late refresh cannot write tokens back, and removal forgets the sign-in; `tools/list` paging is capped at 20 pages through the SDK's `listMaxPages`.

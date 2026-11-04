@@ -1632,6 +1632,9 @@ export const buildProcedures = (options: {
         ...(body.permissions === undefined ? {} : { permissions: nullOr(body.permissions, (permissions) => decodeAgentPermissions(permissions, "permissions", refuseProcedure)) }),
         ...(proxied === undefined ? {} : { proxied }),
       })
+      for (const [name, server] of Object.entries(proxied ?? {})) {
+        if (server === null) await options.proxied?.forget(name)
+      }
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
     },
     "memory.configure": async (input, execution) => {
