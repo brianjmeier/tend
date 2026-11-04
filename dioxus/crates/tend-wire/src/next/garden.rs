@@ -41,6 +41,11 @@ pub struct Garden {
     /// its machine says so when it lists it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template: Option<TemplateId>,
+    /// The garden it was made inside: Home for the person's own, the suggesting Tendy's garden for
+    /// one made from a suggestion; none for Home and the Errands garden. Its Safety setting starts
+    /// from there and follows it when that garden's is switched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<GardenId>,
 }
 
 /// The template a garden opens on until the person names another.
@@ -91,6 +96,24 @@ impl Garden {
         u8::try_from(hash % 6).unwrap_or(0) + 1
     }
 
+    /// Every one of `gardens` made inside `g`, at any depth, nearest first.
+    #[must_use]
+    pub fn inside<'a>(gardens: &'a [Garden], g: &GardenId) -> Vec<&'a Garden> {
+        let mut found: Vec<&Garden> = Vec::new();
+        let mut next = 0;
+        let mut parent = Some(g);
+        while let Some(at) = parent {
+            for garden in gardens.iter().filter(|garden| garden.within.as_ref() == Some(at)) {
+                if garden.id != *g && !found.iter().any(|seen| seen.id == garden.id) {
+                    found.push(garden);
+                }
+            }
+            parent = found.get(next).map(|garden| &garden.id);
+            next += 1;
+        }
+        found
+    }
+
     /// This garden's palette slot, 1 to 6.
     #[must_use]
     pub fn slot(&self) -> u8 {
@@ -132,6 +155,8 @@ pub struct EndMet {
 pub struct GardenSuggestion {
     pub garden: GardenId,
     pub new: NewGarden,
+    /// The garden of the Tendy that suggested it, which it is made inside.
+    pub within: GardenId,
     pub why: String,
     pub by: Hand,
     pub at: At,

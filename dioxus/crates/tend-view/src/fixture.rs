@@ -90,6 +90,7 @@ impl Data {
                     plan: None,
                     safety: tend_wire::next::SafetySetting::Reviewing,
                     template: None,
+                    within: Some(tend_wire::next::HOME),
                 },
                 Garden {
                     id: parsed("onboarding"),
@@ -107,6 +108,7 @@ impl Data {
                     plan: None,
                     safety: tend_wire::next::SafetySetting::Reviewing,
                     template: None,
+                    within: Some(tend_wire::next::HOME),
                 },
                 Garden {
                     id: tend_wire::next::ERRANDS,
@@ -120,6 +122,7 @@ impl Data {
                     plan: None,
                     safety: tend_wire::next::SafetySetting::Reviewing,
                     template: None,
+                    within: None,
                 },
             ],
             suggestions: vec![GardenSuggestion {
@@ -131,6 +134,7 @@ impl Data {
                     scarves: vec![parsed("builder"), parsed("checker")],
                     roles: std::collections::BTreeMap::from([(parsed("auditor"), parsed("checker"))]),
                 },
+                within: tend_wire::next::HOME,
                 why: "3 tasks drafted from your notes on Monday.".to_owned(),
                 by: Hand::Tend,
                 at: at("2026-01-05T08:10:00Z"),

@@ -1012,6 +1012,7 @@ fn server(app: &str, served: &Served) -> Server {
         let in_home = input.garden == tend_gardens::HOME;
         let at = if in_home { Scope::Home } else { Scope::Garden(input.garden.clone()) };
         gardens_of(&c)?.picks(&input.garden)?;
+        catalog::alone(gardens_of(&c)?, &c.settings, &input.garden, &input.id, &input.value)?;
         let written = reads::done(c.settings.write(at, &input.id, &input.path, input.value).await);
         if in_home {
             c.home_changed(input.id.as_str().split('.').next().unwrap_or_default(), written.is_ok())?;
@@ -1134,9 +1135,15 @@ fn server(app: &str, served: &Served) -> Server {
     });
     served.handle::<next::GardensSuggestions, _, _>(&mut server, |c, _| async move { Ok(gardens_of(&c)?.suggestions()) });
     served.handle::<next::GardensAccept, _, _>(&mut server, |c, input| async move {
-        let accepted = reads::done(gardens_of(&c)?.accept(&input.garden).await)?;
-        catalog::opens_on_the_default(&c.settings, &c.templates, &input.garden).await?;
-        Ok(accepted)
+        catalog::accept_suggestion(gardens_of(&c)?, &c.settings, &c.templates, &input.garden).await
+    });
+    served.handle::<next::GardensSafety, _, _>(&mut server, |c, input| async move {
+        if let Some((machine, link)) = far_garden(&c, &input.garden)? {
+            let switched = lookup::forward::<next::GardensSafety>(&link, &Hand::Person, machine.as_str(), input).await?;
+            c.joined.read_gardens(&machine, &link).await;
+            return Ok(switched);
+        }
+        catalog::switch_safety(gardens_of(&c)?, &c.settings, input).await
     });
     served.handle::<next::GardensDismiss, _, _>(&mut server, |c, input| async move { reads::done(gardens_of(&c)?.dismiss(&input.garden).await) });
     served.handle::<next::ScarvesList, _, _>(&mut server, |c, _| async move { Ok(reads::scarves(&c.book)) });
@@ -1840,7 +1847,7 @@ impl ComposedVerbs {
         };
         let at = self.w.clock.wall();
         match call {
-            tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, why, caller.who.clone(), at).await,
+            tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, why, caller, at).await,
             tend_sdk::GardensCall::EndMet { garden, why } => gardens.met(&garden, why, caller, at).await,
             tend_sdk::GardensCall::Note { garden, kind, text } => gardens.note(&garden, kind, text, caller, at).await,
         }
@@ -2392,7 +2399,8 @@ mod tests {
                 Arc::new(Monitors::new(records.clone(), Arc::new(LateTools::default()), mail.clone(), state.clone(), watch::channel(true).1, w.clone()));
             let diagnostics = diagnostics(&w, &install, this_build().unwrap()).await.unwrap();
             let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone()).unwrap());
-            let boards = boards_on(&state, &records, &Arc::new(Templates::new(state.clone())), &book);
+            let templates = Arc::new(Templates::new(state.clone()));
+            let boards = boards_on(&state, &records, &templates, &book);
             let desk = Arc::new(Desk::new(records.clone(), w.clone(), install.data_dir.join("given")));
             let home = parts.scarves.iter().map(|scarf| scarf.id.clone()).collect();
             let gardens = Gardens::open(state.clone(), records.clone(), book.clone(), home, catalog::errands(), parts.roles.clone()).await.map(Arc::new);

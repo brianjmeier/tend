@@ -5,7 +5,8 @@ use serde_json::json;
 use tend_gardens::Gardens;
 use tend_runtime::Runtime;
 use tend_sdk::wire::{
-    Control, GARDEN_TEMPLATE, Garden, GardenId, GardenPlan, GardenStart, NEW_SAFETY, NEW_SCARVES, NEW_TEMPLATE, SAFETY, SafetySetting, TemplateId,
+    Control, GARDEN_TEMPLATE, Garden, GardenId, GardenPlan, GardenSafety, GardenStart, GardenSuggestion, HOME, NEW_SAFETY, NEW_SCARVES, NEW_TEMPLATE, SAFETY,
+    SafetySetting, TemplateId,
 };
 use tend_sdk::{Answer, Caller, Done, Hand, Refusal, RefusalKind, Scarf, ScarfId, SettingDecl, SettingId, Toolset, ToolsetId};
 use tend_settings::{Scope, Settings};
@@ -96,14 +97,66 @@ pub(crate) async fn start_garden(gardens: &Gardens, settings: &Settings, templat
     Ok(done)
 }
 
-/// A garden a Tendy suggested starts on the person's default template, its own scarves, and
-/// reviewing whatever their defaults say: only the person puts a garden on Yolo.
-pub(crate) async fn opens_on_the_default(settings: &Settings, templates: &Templates, garden: &GardenId) -> Result<(), Refusal> {
-    let Ok(template) = settings.read::<TemplateId>(garden, &NEW_TEMPLATE) else { return Ok(()) };
-    match templates.name(garden, &template).await {
-        Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. }) | Answer::Done(_) | Answer::Queued(_) => Ok(()),
-        Answer::Refused(refusal) => Err(refusal),
+/// The person's "Create it": the garden, on the person's default template and its own scarves, Yolo
+/// when the garden it was made inside is, else reviewing. Reviewing until the setting lands.
+pub(crate) async fn accept_suggestion(gardens: &Gardens, settings: &Settings, templates: &Templates, garden: &GardenId) -> Result<Done, Refusal> {
+    let GardenSuggestion { garden: made, within, .. } = gardens.accept(garden).await?;
+    if safety_of(settings, &within) == SafetySetting::Yolo {
+        crate::reads::done(settings.write(Scope::Garden(made.clone()), &SAFETY, &[], json!(SafetySetting::Yolo)).await)?;
     }
+    if let Ok(template) = settings.read::<TemplateId>(&made, &NEW_TEMPLATE) {
+        match templates.name(&made, &template).await {
+            Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. }) | Answer::Done(_) | Answer::Queued(_) => {}
+            Answer::Refused(refusal) => return Err(refusal),
+        }
+    }
+    Ok(Done::new("garden", made.as_str()))
+}
+
+/// Every garden made inside `garden`, at any depth, whose Safety setting switching it to `to` changes.
+pub(crate) fn carried(gardens: &Gardens, settings: &Settings, garden: &GardenId, to: SafetySetting) -> Vec<GardenId> {
+    gardens.inside(garden).into_iter().filter(|inside| safety_of(settings, inside) != to).collect()
+}
+
+/// A Safety switch through `settings.write` changes one garden alone, so one that would carry
+/// gardens made inside it is refused, naming them: `gardens.safety` names them first.
+pub(crate) fn alone(gardens: &Gardens, settings: &Settings, garden: &GardenId, id: &SettingId, value: &serde_json::Value) -> Result<(), Refusal> {
+    let Ok(to) = serde_json::from_value::<SafetySetting>(value.clone()) else { return Ok(()) };
+    let carries = if *id == SAFETY { carried(gardens, settings, garden, to) } else { Vec::new() };
+    if carries.is_empty() {
+        return Ok(());
+    }
+    let why = format!("{garden} carries {} with it: switch it with gardens.safety, which names them first", names(&carries));
+    Err(Refusal { kind: RefusalKind::Invalid, why })
+}
+
+fn names(gardens: &[GardenId]) -> String {
+    if gardens.is_empty() {
+        return "no other garden".to_owned();
+    }
+    gardens.iter().map(GardenId::as_str).collect::<Vec<_>>().join(", ")
+}
+
+/// The person's switch of `garden`'s Safety setting: every garden made inside it follows, and the
+/// switch goes ahead only when `carries` names exactly those it changes, so nothing changes that the
+/// person was not shown. The garden is written first, then each it carries.
+pub(crate) async fn switch_safety(gardens: &Gardens, settings: &Settings, input: GardenSafety) -> Result<Done, Refusal> {
+    let GardenSafety { garden, safety, carries } = input;
+    gardens.picks(&garden)?;
+    let changes = carried(gardens, settings, &garden, safety);
+    let mut shown = carries.clone();
+    shown.sort();
+    let mut sorted = changes.clone();
+    sorted.sort();
+    if shown != sorted {
+        let why = format!("switching {garden} changes {}, not {}: confirm what it changes", names(&changes), names(&carries));
+        return Err(Refusal { kind: RefusalKind::Invalid, why });
+    }
+    for each in std::iter::once(&garden).chain(&changes) {
+        let at = if *each == HOME { Scope::Home } else { Scope::Garden(each.clone()) };
+        crate::reads::done(settings.write(at, &SAFETY, &[], json!(safety)).await)?;
+    }
+    Ok(Done::new("safety", garden.as_str()).with("carried", changes.iter().map(GardenId::as_str).collect::<Vec<_>>()))
 }
 
 /// What the Errands garden picks: the scarves one-off work wears.

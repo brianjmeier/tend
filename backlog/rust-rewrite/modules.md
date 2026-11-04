@@ -1769,6 +1769,9 @@ pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer;
 - Must keep: A hand-off to a garden on another machine goes through Home and is held like mail while Home is away.
 - Must keep: A garden lives on one machine, chosen when it is made: that machine keeps its record and checks what it picks, Home shows it from its last read, and what it starts runs there.
 - Must keep: Only the person starts a garden: `gardens.create` and `gardens.end` answer the person's app alone, no session's credential reaches them, and a Tendy may only suggest one.
+- Must keep: A garden made from a suggestion is made inside the garden its Tendy stands in; the person's own is made inside Home, and Home and the Errands garden inside none.
+- Must keep: A garden made inside a Yolo garden starts on Yolo, and any garden can go Yolo alone under a reviewing one: Yolo is each garden's own setting, and only the person's credential sets it (Brian, 2026-11-04; run sheet 9g (a)).
+- Must keep: Switching a garden's Safety setting carries every garden made inside it, at any depth, on its machine: the person is shown each first, `gardens.safety` refuses a list that is not the daemon's own and changes nothing then, and `settings.write` switches one garden alone, refusing a switch that would carry any.
 - Must not migrate: Hand-off routing kept in an agent's brief or memory; a standing refusal repeated on every press when a hand-off's holder is gone (64ba05134, UPK-229)
 
 #### D21 `boards` · core · M · wave 3

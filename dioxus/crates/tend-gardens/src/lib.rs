@@ -146,7 +146,7 @@ fn put(doc: &mut Doc, kept: &Kept) -> Result<(), Refusal> {
     doc.put(key(&kept.garden.id)?, kept).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))
 }
 
-fn made(id: GardenId, g: NewGarden) -> Kept {
+fn made(id: GardenId, g: NewGarden, within: GardenId) -> Kept {
     Kept {
         garden: Garden {
             id,
@@ -160,6 +160,7 @@ fn made(id: GardenId, g: NewGarden) -> Kept {
             plan: None,
             safety: SafetySetting::Reviewing,
             template: None,
+            within: Some(within),
         },
         roles: g.roles.into_iter().map(|(role, scarf)| (role, Role { scarf, holder: None })).collect(),
     }
@@ -179,6 +180,7 @@ fn standing(id: GardenId, name: &str, goal: &str, scarves: Vec<ScarfId>) -> Kept
             plan: None,
             safety: SafetySetting::Reviewing,
             template: None,
+            within: None,
         },
         roles: BTreeMap::new(),
     }
@@ -299,12 +301,12 @@ impl Gardens {
         Ok(id)
     }
 
-    /// Makes a garden under the id its name gives; what `checked` refuses is refused. Only the
-    /// person's app reaches this: an agent suggests instead.
+    /// Makes a garden under the id its name gives, inside Home; what `checked` refuses is refused.
+    /// Only the person's app reaches this: an agent suggests instead.
     pub async fn create(&self, g: NewGarden) -> Answer {
         let written = self.write(|doc| {
             let id = self.checked(doc, &g)?;
-            put(doc, &made(id.clone(), g))?;
+            put(doc, &made(id.clone(), g, HOME))?;
             Ok(id)
         });
         answered("garden", written.await)
@@ -346,8 +348,9 @@ impl Gardens {
     /// Keeps a suggested garden for the person, under the id it would take. While one waits under
     /// that id another is refused `Invalid`, so the person confirms what they read; what `checked`
     /// refuses is refused now, not at "Create it". A Tendy suggests only what the person's New garden
-    /// offers: a code-only scarf is refused `Denied`, and only the person's own create picks one.
-    pub async fn suggest(&self, new: NewGarden, why: String, by: Hand, at: At) -> Answer {
+    /// offers: a code-only scarf is refused `Denied`, and only the person's own create picks one. It
+    /// is made inside the garden `by` stands in.
+    pub async fn suggest(&self, new: NewGarden, why: String, by: &Caller, at: At) -> Answer {
         let kept = self.write(|doc| {
             let garden = self.checked(doc, &new)?;
             if let Some(code) = new.scarves.iter().find(|scarf| self.book.scarf(scarf).is_some_and(|worn| worn.code_only)) {
@@ -357,7 +360,8 @@ impl Gardens {
                 return Err(refused(RefusalKind::Invalid, format!("a suggestion of {garden} already waits for the person")));
             }
             let id = garden.clone();
-            doc.put(suggestion_key(&id)?, GardenSuggestion { garden, new, why, by, at }).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
+            let suggestion = GardenSuggestion { garden, new, within: by.garden.clone(), why, by: by.who.clone(), at };
+            doc.put(suggestion_key(&id)?, suggestion).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
             Ok(id)
         });
         answered("suggested", kept.await)
@@ -371,17 +375,27 @@ impl Gardens {
         all
     }
 
-    /// The person's "Create it": in one write the suggested garden is made and the suggestion goes.
+    /// The person's "Create it": in one write the suggested garden is made, inside the garden its
+    /// Tendy stands in, and the suggestion goes, answered whole so what it names can follow.
     /// One that no longer makes a garden stays, refused in `create`'s words.
-    pub async fn accept(&self, g: &GardenId) -> Answer {
-        let written = self.write(|doc| {
+    ///
+    /// # Errors
+    /// What `create` refuses; `Unknown` when nothing suggests `g`.
+    pub async fn accept(&self, g: &GardenId) -> Result<GardenSuggestion, Refusal> {
+        self.write(|doc| {
             let suggested = suggestion(doc, g)?;
             let id = self.checked(doc, &suggested.new)?;
-            put(doc, &made(id.clone(), suggested.new))?;
+            put(doc, &made(id, suggested.new.clone(), suggested.within.clone()))?;
             doc.remove(&suggestion_key(g)?);
-            Ok(id)
-        });
-        answered("garden", written.await)
+            Ok(suggested)
+        })
+        .await
+    }
+
+    /// Every garden made inside `g`, at any depth, nearest first.
+    pub fn inside(&self, g: &GardenId) -> Vec<GardenId> {
+        let all: Vec<Garden> = every(&self.doc()).map(|(_, kept)| kept.garden).collect();
+        Garden::inside(&all, g).into_iter().map(|garden| garden.id.clone()).collect()
     }
 
     /// The person's "Not now": the suggestion goes.

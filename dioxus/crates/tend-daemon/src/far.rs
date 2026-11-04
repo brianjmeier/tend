@@ -27,9 +27,9 @@ use tend_wire::Procedure;
 use tend_wire::r#gen::logs;
 use tend_wire::r#gen::sessions as wire;
 use tend_wire::next::{
-    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSettings, Hand, Refusal, RefusalKind,
-    ReportsKept, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsWrite, TendiesList,
-    TendiesStart, UndoOf,
+    AsksAnswer, AsksUndo, BoardsDrawn, FilesWrite, GardensCreate, GardensEnd, GardensKeepOpen, GardensList, GardensSafety, GardensSettings, Hand, Refusal,
+    RefusalKind, ReportsKept, ScarfId, SessionsHoldings, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingsWrite,
+    TendiesList, TendiesStart, UndoOf,
 };
 use tokio::sync::watch;
 
@@ -137,9 +137,14 @@ impl Served for Forwarded {
                     })
                     .await
                 }
+                GardensSafety::NAME => {
+                    run::<GardensSafety, _>(r.input, |input| async move { crate::catalog::switch_safety(&*gardens?, &settings, input).await }).await
+                }
                 SettingsWrite::NAME => {
                     run::<SettingsWrite, _>(r.input, |input| async move {
-                        gardens?.picks(&input.garden)?;
+                        let gardens = gardens?;
+                        gardens.picks(&input.garden)?;
+                        crate::catalog::alone(&gardens, &settings, &input.garden, &input.id, &input.value)?;
                         crate::reads::done(settings.write(tend_settings::Scope::Garden(input.garden.clone()), &input.id, &input.path, input.value).await)
                     })
                     .await

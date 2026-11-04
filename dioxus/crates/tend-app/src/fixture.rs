@@ -61,6 +61,10 @@ impl GardenVerbs for NoDaemon {
     fn set<'a>(&'a self, _garden: &'a GardenId, _id: &'a SettingId, _path: &'a [String], _value: &'a Value) -> Call<'a, ()> {
         refused()
     }
+
+    fn switch_safety<'a>(&'a self, _switch: &'a tend_wire::next::GardenSafety) -> Call<'a, ()> {
+        refused()
+    }
 }
 
 impl Actions for NoDaemon {

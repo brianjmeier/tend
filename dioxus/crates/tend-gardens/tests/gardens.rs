@@ -30,6 +30,11 @@ fn garden(name: &str) -> GardenId {
     GardenId::parse(name).unwrap()
 }
 
+/// Who suggests a garden: `who`, standing in `garden`.
+fn suggester(who: Hand, garden: GardenId) -> Caller {
+    Caller { who, scarf: scarf("home"), garden }
+}
+
 fn role(name: &str) -> RoleName {
     RoleName::parse(name).unwrap()
 }
@@ -567,7 +572,7 @@ async fn a_garden_that_does_not_read_is_refused_and_never_written_over() {
     let new = || new_garden("docs", vec![scarf("coder")], BTreeMap::new());
 
     let created = bench.gardens.create(new()).await;
-    let suggested = bench.gardens.suggest(new(), "again".to_owned(), Hand::Tend, at("2026-11-02T06:10:00Z")).await;
+    let suggested = bench.gardens.suggest(new(), "again".to_owned(), &suggester(Hand::Tend, HOME), at("2026-11-02T06:10:00Z")).await;
 
     assert!(matches!(&created, Answer::Refused(r) if r.kind == RefusalKind::Unreachable), "{created:?}");
     assert!(matches!(&suggested, Answer::Refused(r) if r.kind == RefusalKind::Unreachable), "{suggested:?}");
@@ -602,7 +607,7 @@ async fn a_second_suggestion_under_a_waiting_id_leaves_the_one_the_person_read()
     let bench = Bench::new().await;
     let suggest = async |goal: &str| {
         let new = NewGarden { goal: goal.to_owned(), ..new_garden("docs", vec![scarf("coder")], BTreeMap::new()) };
-        bench.gardens.suggest(new, "why".to_owned(), Hand::Tend, at("2026-11-02T06:10:00Z")).await
+        bench.gardens.suggest(new, "why".to_owned(), &suggester(Hand::Tend, HOME), at("2026-11-02T06:10:00Z")).await
     };
 
     assert!(matches!(suggest("what the person read").await, Answer::Done(_)));
@@ -610,7 +615,7 @@ async fn a_second_suggestion_under_a_waiting_id_leaves_the_one_the_person_read()
     let made = bench.gardens.accept(&garden("docs")).await;
 
     assert!(matches!(&second, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{second:?}");
-    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    assert!(made.is_ok(), "{made:?}");
     assert_eq!(shown(&bench, &garden("docs")).goal, "what the person read");
     assert!(bench.gardens.suggestions().is_empty());
 }
@@ -620,8 +625,9 @@ async fn a_second_suggestion_under_a_waiting_id_leaves_the_one_the_person_read()
 async fn no_garden_picks_homes_scarf_and_a_suggested_one_picks_no_code_only_scarf_though_the_person_may() {
     let bench = Bench::new().await;
     let suggest = async |name: &str, picks: &str| {
-        let by = Hand::Session(SessionId::parse("s-tendy").unwrap());
-        bench.gardens.suggest(new_garden(name, vec![scarf(picks)], BTreeMap::new()), "why".to_owned(), by, at("2026-11-02T06:10:00Z")).await
+        let by = suggester(Hand::Session(SessionId::parse("s-tendy").unwrap()), HOME);
+        let new = new_garden(name, vec![scarf(picks)], BTreeMap::new());
+        bench.gardens.suggest(new, "why".to_owned(), &by, at("2026-11-02T06:10:00Z")).await
     };
 
     let homes = suggest("ops", "home").await;
@@ -644,7 +650,12 @@ async fn a_suggested_garden_makes_nothing_until_the_person_creates_it_and_not_no
     let suggest = async |name: &str, by: Hand| {
         bench
             .gardens
-            .suggest(new_garden(name, vec![scarf("coder")], BTreeMap::new()), "3 drafts from your notes".to_owned(), by, at("2026-11-02T06:10:00Z"))
+            .suggest(
+                new_garden(name, vec![scarf("coder")], BTreeMap::new()),
+                "3 drafts from your notes".to_owned(),
+                &suggester(by, HOME),
+                at("2026-11-02T06:10:00Z"),
+            )
             .await
     };
 
@@ -660,12 +671,12 @@ async fn a_suggested_garden_makes_nothing_until_the_person_creates_it_and_not_no
     let nothing = bench.gardens.accept(&garden("later")).await;
     let taken = suggest("docs", by).await;
 
-    assert!(matches!(made, Answer::Done(_)), "{made:?}");
+    assert!(made.is_ok(), "{made:?}");
     assert!(matches!(left, Answer::Done(_)), "{left:?}");
     assert!(bench.gardens.list().iter().any(|g| g.id == garden("docs")));
     assert!(!bench.gardens.list().iter().any(|g| g.id == garden("later")));
     assert!(bench.gardens.suggestions().is_empty());
-    assert!(matches!(&nothing, Answer::Refused(r) if matches!(r.kind, RefusalKind::Unknown { .. })), "{nothing:?}");
+    assert!(matches!(&nothing, Err(r) if matches!(r.kind, RefusalKind::Unknown { .. })), "{nothing:?}");
     assert!(matches!(&taken, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{taken:?}");
 }
 
@@ -682,4 +693,29 @@ async fn ending_a_garden_ends_every_session_in_it_and_no_other() {
     assert_eq!(bench.live(), [SessionId::parse(outside).unwrap()]);
     assert_eq!(bench.state(&SessionId::parse(inside).unwrap()), Some(SessionState::Archived));
     assert!(!bench.gardens.list().iter().any(|g| g.id == billing));
+}
+
+// traces: D20 keep "A garden made from a suggestion is made inside the garden its Tendy stands in"
+#[tokio::test]
+async fn a_suggested_garden_is_made_inside_its_tendys_garden_and_inside_lists_every_depth_but_no_other() {
+    let bench = Bench::new().await;
+    bench.gardens.create(new_garden("billing", vec![scarf("coder")], BTreeMap::new())).await;
+    bench.gardens.create(new_garden("other", vec![scarf("coder")], BTreeMap::new())).await;
+    let suggest = async |name: &str, from: &str| {
+        let new = new_garden(name, vec![scarf("coder")], BTreeMap::new());
+        let by = suggester(Hand::Session(SessionId::parse("s-tendy").unwrap()), garden(from));
+        bench.gardens.suggest(new, "why".to_owned(), &by, at("2026-11-02T06:10:00Z")).await;
+        bench.gardens.accept(&garden(name)).await.unwrap()
+    };
+
+    let tax = suggest("tax", "billing").await;
+    suggest("rounding", "tax").await;
+
+    assert_eq!(tax.within.as_str(), "billing");
+    assert_eq!(shown(&bench, &garden("tax")).within, Some(garden("billing")));
+    assert_eq!(shown(&bench, &garden("billing")).within, Some(HOME), "the person's own is made inside Home");
+    assert_eq!(shown(&bench, &HOME).within, None);
+    assert_eq!(bench.gardens.inside(&garden("billing")), [garden("tax"), garden("rounding")]);
+    assert!(bench.gardens.inside(&garden("other")).is_empty());
+    assert_eq!(bench.gardens.inside(&HOME).len(), 4, "billing, other, tax and rounding: {:?}", bench.gardens.inside(&HOME));
 }

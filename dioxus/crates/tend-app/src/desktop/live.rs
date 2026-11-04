@@ -248,6 +248,10 @@ impl GardenVerbs for Link {
             self.call::<next::SettingsWrite>(&choice).await.map(drop)
         })
     }
+
+    fn switch_safety<'a>(&'a self, switch: &'a next::GardenSafety) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<next::GardensSafety>(switch).await.map(drop) })
+    }
 }
 
 impl Link {

@@ -18,8 +18,8 @@ use tend_wire::r#gen::permissions;
 use tend_wire::r#gen::stations;
 use tend_wire::r#gen::types::{NoInput, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict, StationsConfigureInput};
 use tend_wire::next::{
-    GardenEnding, GardenId, GardenStart, GardensCreate, GardensEnd, GardensList, GardensStart, NewGarden, SAFETY, SafetySetting, ScarfId, SessionsSpawnOn,
-    SettingChoice, SettingId, SettingsWrite, SpawnOn, TemplateWriting, TemplatesWrite,
+    GardenEnding, GardenId, GardenSafety, GardenStart, GardensCreate, GardensEnd, GardensList, GardensSafety, GardensStart, NewGarden, SAFETY, SafetySetting,
+    ScarfId, SessionsSpawnOn, SettingChoice, SettingId, SettingsWrite, SpawnOn, TemplateWriting, TemplatesWrite,
 };
 use tend_world::{Install, MachineId, Script, World};
 
@@ -112,8 +112,29 @@ impl Bed {
     }
 
     async fn yolo(&self, garden: &GardenId) {
-        let choice = SettingChoice { garden: garden.clone(), id: SAFETY, path: Vec::new(), value: json!("yolo") };
-        self.person.call::<SettingsWrite>(&choice).await.unwrap();
+        self.set_alone(garden, SafetySetting::Yolo).await.unwrap();
+    }
+
+    /// The person's switch of `garden` alone, through `settings.write`.
+    async fn set_alone(&self, garden: &GardenId, to: SafetySetting) -> Result<(), String> {
+        let choice = SettingChoice { garden: garden.clone(), id: SAFETY, path: Vec::new(), value: json!(to) };
+        self.person.call::<SettingsWrite>(&choice).await.map(drop).map_err(|error| format!("{error:?}"))
+    }
+
+    /// The person's switch of `garden`, having been shown that it `carries` those gardens.
+    async fn switch(&self, garden: &GardenId, safety: SafetySetting, carries: &[&GardenId]) -> Result<(), String> {
+        let switch = GardenSafety { garden: garden.clone(), safety, carries: carries.iter().map(|each| (*each).clone()).collect() };
+        self.person.call::<GardensSafety>(&switch).await.map(drop).map_err(|error| format!("{error:?}"))
+    }
+
+    /// A Home Tendy's helper, which suggests gardens.
+    async fn home_tendy(&self) -> Client {
+        let before = self.program.0.launches().len();
+        let spawn = json!({ "stationId": "home", "displayName": "tendy", "conversation": { "program": "claude-code", "prompt": "hello", "keepAlive": true } });
+        let spawn = SpawnOn { machine: "home".to_owned(), garden: tend_gardens::HOME, spawn: serde_json::from_value(spawn).unwrap() };
+        self.person.call::<SessionsSpawnOn>(&spawn).await.unwrap();
+        settle().await;
+        helper_of(&self.program.0.launches()[before])
     }
 
     async fn safety_of(&self, garden: &GardenId) -> SafetySetting {
@@ -192,14 +213,60 @@ async fn under_yolo_what_the_rules_deny_runs_and_nothing_is_judged_while_another
 
 // traces: D13 keep "`Declarations::garden_alone` marks a choice no other garden reads, not even Home's"
 #[tokio::test]
-async fn home_on_yolo_leaves_every_other_garden_reviewing() {
+async fn a_garden_set_back_to_reviewing_under_a_yolo_home_is_judged_for_no_garden_reads_homes_setting() {
     let bed = bed().await;
     let kept = bed.garden("kept").await;
     let watched = bed.agent(&kept, "watched").await;
-    bed.yolo(&tend_gardens::HOME).await;
+    bed.switch(&tend_gardens::HOME, SafetySetting::Yolo, &[&kept]).await.unwrap();
+    bed.set_alone(&kept, SafetySetting::Reviewing).await.unwrap();
     assert_eq!(bed.safety_of(&tend_gardens::HOME).await, SafetySetting::Yolo);
-    assert_eq!(bed.safety_of(&kept).await, SafetySetting::Reviewing, "Yolo applies only to the garden that set it");
+    assert_eq!(bed.safety_of(&kept).await, SafetySetting::Reviewing, "a garden's own setting stands, whatever Home's says");
     assert_eq!(run(&watched, DENIED).await.verdict, ProgramJudgmentVerdict::Refused);
+}
+
+// traces: D20 keep "Switching a garden's Safety setting carries every garden made inside it"
+#[tokio::test]
+async fn switching_a_garden_carries_every_garden_inside_it_only_once_the_person_was_shown_each() {
+    let bed = bed().await;
+    let (billing, other) = (bed.garden("billing").await, bed.garden("other").await);
+    let home = tend_gardens::HOME;
+    let watched = bed.agent(&billing, "watched").await;
+
+    let unnamed = bed.set_alone(&home, SafetySetting::Yolo).await;
+    assert!(unnamed.as_ref().is_err_and(|why| why.contains("billing") && why.contains("other")), "a switch carried what it never named: {unnamed:?}");
+    let stale = bed.switch(&home, SafetySetting::Yolo, &[&billing]).await;
+    assert!(stale.as_ref().is_err_and(|why| why.contains("other")), "{stale:?}");
+    assert_eq!(bed.safety_of(&home).await, SafetySetting::Reviewing, "a refused switch changes nothing");
+    assert_eq!(bed.safety_of(&billing).await, SafetySetting::Reviewing);
+
+    bed.switch(&home, SafetySetting::Yolo, &[&other, &billing]).await.unwrap();
+    for garden in [&home, &billing, &other] {
+        assert_eq!(bed.safety_of(garden).await, SafetySetting::Yolo, "{garden}");
+    }
+    assert_eq!(run(&watched, DENIED).await.verdict, ProgramJudgmentVerdict::Allowed, "the carried garden runs on Yolo");
+
+    bed.set_alone(&other, SafetySetting::Reviewing).await.unwrap();
+    bed.switch(&home, SafetySetting::Reviewing, &[&billing]).await.unwrap();
+    for garden in [&home, &billing, &other] {
+        assert_eq!(bed.safety_of(garden).await, SafetySetting::Reviewing, "{garden}");
+    }
+    assert_eq!(run(&watched, DENIED).await.verdict, ProgramJudgmentVerdict::Refused);
+}
+
+// traces: D20 keep "any garden can go Yolo alone under a reviewing one"
+#[tokio::test]
+async fn a_garden_goes_yolo_alone_under_a_reviewing_parent_and_an_agent_cannot_switch_one() {
+    let bed = bed().await;
+    let alone = bed.garden("alone").await;
+    let agent = bed.agent(&alone, "loose").await;
+
+    bed.set_alone(&alone, SafetySetting::Yolo).await.unwrap();
+    assert_eq!(bed.safety_of(&tend_gardens::HOME).await, SafetySetting::Reviewing);
+    assert_eq!(bed.safety_of(&alone).await, SafetySetting::Yolo);
+
+    let switch = GardenSafety { garden: tend_gardens::HOME, safety: SafetySetting::Yolo, carries: Vec::new() };
+    assert!(agent.call::<GardensSafety>(&switch).await.is_err(), "an agent's credential switched a garden");
+    assert_eq!(bed.safety_of(&tend_gardens::HOME).await, SafetySetting::Reviewing);
 }
 
 #[tokio::test]
@@ -266,9 +333,9 @@ async fn the_persons_new_garden_opens_on_a_written_template_and_one_that_does_no
     assert!(started.call::<GardensStart>(&start("sneaky", SafetySetting::Yolo, "garden")).await.is_err(), "an agent's credential started a garden");
 }
 
-// What a garden made by a Tendy's suggestion starts from.
+// traces: D20 keep "A garden made inside a Yolo garden starts on Yolo"
 #[tokio::test]
-async fn a_suggested_garden_starts_reviewing_on_the_persons_template_whatever_their_default_safety_says() {
+async fn a_suggested_garden_made_inside_a_yolo_garden_starts_on_yolo() {
     let bed = bed().await;
     let templates = bed.person.call::<tend_wire::next::TemplatesList>(&NoInput {}).await.unwrap();
     let mut mine = templates.into_iter().find(|template| template.id.as_str() == "garden").unwrap();
@@ -279,12 +346,7 @@ async fn a_suggested_garden_starts_reviewing_on_the_persons_template_whatever_th
     bed.person.call::<SettingsWrite>(&default(tend_wire::next::NEW_TEMPLATE, json!("mine"))).await.unwrap();
 
     bed.yolo(&tend_gardens::HOME).await;
-    let before = bed.program.0.launches().len();
-    let spawn = json!({ "stationId": "home", "displayName": "tendy", "conversation": { "program": "claude-code", "prompt": "hello", "keepAlive": true } });
-    let spawn = SpawnOn { machine: "home".to_owned(), garden: tend_gardens::HOME, spawn: serde_json::from_value(spawn).unwrap() };
-    bed.person.call::<SessionsSpawnOn>(&spawn).await.unwrap();
-    settle().await;
-    let tendy = helper_of(&bed.program.0.launches()[before]);
+    let tendy = bed.home_tendy().await;
     let suggested =
         json!({ "name": "offered", "goal": "A garden a Tendy thought of", "endCondition": null, "scarves": ["builder"], "roles": {}, "why": "It came up" });
     let answer = mcp_call(&tendy, "overseer.suggest_garden", suggested).await;
@@ -292,7 +354,7 @@ async fn a_suggested_garden_starts_reviewing_on_the_persons_template_whatever_th
 
     let offered = garden_id("offered");
     bed.person.call::<tend_wire::next::GardensAccept>(&tend_wire::next::GardenOf { garden: offered.clone() }).await.unwrap();
-    assert_eq!(bed.safety_of(&offered).await, SafetySetting::Reviewing);
+    assert_eq!(bed.safety_of(&offered).await, SafetySetting::Yolo, "it was made inside Home, which is on Yolo");
     let listed = bed.person.call::<GardensList>(&NoInput {}).await.unwrap();
     let garden = listed.into_iter().find(|garden| garden.id == offered).unwrap();
     assert_eq!(garden.template.unwrap().as_str(), "mine");

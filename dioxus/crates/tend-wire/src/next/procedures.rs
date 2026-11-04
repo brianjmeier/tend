@@ -492,6 +492,11 @@ procedure!(
     SettingsWrite, "settings.write", SettingChoice, Done
 );
 procedure!(
+    /// `gardens.safety`: the person switches a garden's Safety setting, and every garden made inside
+    /// it follows, each named first (D20).
+    GardensSafety, "gardens.safety", GardenSafety, Done
+);
+procedure!(
     /// `gardens.keepOpen`: the person's "Keep it open" on a garden whose end was said to be met (D20).
     GardensKeepOpen, "gardens.keepOpen", GardenOf, Done
 );
@@ -699,6 +704,18 @@ pub struct GardenStart {
     pub new: super::NewGarden,
     pub safety: super::SafetySetting,
     pub template: super::TemplateId,
+}
+
+/// The person's switch of a garden's Safety setting, with the gardens inside it they were shown it
+/// carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GardenSafety {
+    pub garden: super::GardenId,
+    pub safety: super::SafetySetting,
+    /// Every garden made inside it, at any depth, whose setting the switch changes, as the person was
+    /// shown them: a switch naming any other list is refused, so nothing changes that they did not read.
+    pub carries: Vec<super::GardenId>,
 }
 
 /// The person's spawn in a garden on a machine.

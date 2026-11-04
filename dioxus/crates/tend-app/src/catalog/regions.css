@@ -134,6 +134,7 @@
 }
 
 [data-dialog] h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+[data-safety-confirm] p { margin: 0; font-size: 13px; color: var(--color-muted); }
 [data-pair-plate] { display: grid; place-items: center; padding: 10px; background: #fffefd; border-radius: 8px; }
 [data-pair-plate] img { width: min(100%, 240px); height: auto; }
 [data-dialog-acts] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

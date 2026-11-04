@@ -7,7 +7,9 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 use serde_json::Value;
 use tend_view::{Data, ScarfId};
-use tend_wire::next::{GARDEN_TEMPLATE, Garden, GardenId, GardenStart, GardenSuggestion, NewGarden, SettingId, SettingsSection};
+use tend_wire::next::{
+    GARDEN_TEMPLATE, Garden, GardenId, GardenSafety, GardenStart, GardenSuggestion, HOME, NewGarden, SafetySetting, SettingId, SettingsSection,
+};
 
 use super::conversation::composer::Call;
 use super::garden_card::{Action, Glyph, Tile};
@@ -32,6 +34,8 @@ pub trait GardenVerbs {
     fn act<'a>(&'a self, verb: &'a GardenVerb) -> Call<'a, ()>;
     /// Chooses `value` at `path` inside setting `id`, for `garden` alone.
     fn set<'a>(&'a self, garden: &'a GardenId, id: &'a SettingId, path: &'a [String], value: &'a Value) -> Call<'a, ()>;
+    /// Switches a garden's Safety setting, carrying the gardens inside it the person was shown.
+    fn switch_safety<'a>(&'a self, switch: &'a GardenSafety) -> Call<'a, ()>;
 }
 
 #[component]
@@ -86,7 +90,8 @@ fn Suggested(suggestion: GardenSuggestion) -> Element {
 }
 
 /// What the dialog opens on: the person's defaults, read as it opens. Read or not, it opens, and
-/// what was not read starts with nothing picked and reviewing.
+/// what was not read starts with nothing picked and reviewing. Inside Home on Yolo it starts on Yolo,
+/// as a garden made inside a Yolo garden does; the person may still pick Reviewing.
 #[component]
 fn Opening(on_close: EventHandler<()>) -> Element {
     let reads = try_use_context::<Rc<dyn SettingsReads>>();
@@ -99,11 +104,14 @@ fn Opening(on_close: EventHandler<()>) -> Element {
             }
         }
     });
-    let starts = match &*read.read() {
+    let mut starts = match &*read.read() {
         None => return rsx! {},
         Some(Ok(SectionView::NewGardens(settings))) => Starts::of(settings),
         Some(_) => Starts::default(),
     };
+    if use_context::<Signal<Data>>().read().garden(&HOME).is_some_and(|home| home.safety == SafetySetting::Yolo) {
+        starts.safety = SafetySetting::Yolo;
+    }
     rsx! { NewGardenDialog { starts, on_close } }
 }
 
