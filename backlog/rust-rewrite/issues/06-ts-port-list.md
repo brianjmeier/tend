@@ -79,8 +79,8 @@ The commit list walks every commit and filters by committer date. A plain `git l
 
 | TS sha / case | What it fixes | Where it belongs in Rust | Test it needs |
 |---|---|---|---|
-| 543e3ecdff (R-354) | GitHub writes that time out are retried when safe or checked before being sent again, and reads are batched. | tools/github, tools/pr: tools/github client.rs (Fault::Timeout at :42 has no retry) and tools/pr verbs.rs | A tools/pr test with a fake GitHub that times out a comment post that landed: the verb checks and does not post twice; an idempotent write is retried |
-| 3a59ec46ae (R-466) | Hand-dispatched CI on stacked PRs counts, since GitHub's rollup leaves workflow_dispatch runs out. | tools/github: facts read only statusCheckRollup (dioxus/tools/github/src/facts.rs:32); add REST check-runs for a non-main base, latest per name | A stacked PR whose dispatched required-ci failed reads failing though the rollup says passing |
+| 543e3ecdff (R-354) · **tools/github part ported 2fa46d798c (Client::rest_write and graphql_write, Again::Safe or Again::Unless); reads were already one light list plus a detail read on change. Open: tools/pr adopts it for the draft/ready and auto-merge writes in rules::written and verbs.rs, and for comments, reviews and replies with a landed check** | GitHub writes that time out are retried when safe or checked before being sent again, and reads are batched. | tools/github, tools/pr: tools/github client.rs (Fault::Timeout at :42 has no retry) and tools/pr verbs.rs | A tools/pr test with a fake GitHub that times out a comment post that landed: the verb checks and does not post twice; an idempotent write is retried |
+| 3a59ec46ae (R-466) · **ported 2fa46d798c, 231aa01af5** | Hand-dispatched CI on stacked PRs counts, since GitHub's rollup leaves workflow_dispatch runs out. | tools/github: facts read only statusCheckRollup (dioxus/tools/github/src/facts.rs:32); add REST check-runs for a non-main base, latest per name | A stacked PR whose dispatched required-ci failed reads failing though the rollup says passing |
 
 ### adapters/pi (1). Touches crates/tend-daemon: no
 
