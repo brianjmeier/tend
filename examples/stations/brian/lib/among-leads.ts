@@ -1,7 +1,7 @@
 import type { IdentityChange } from "tend";
 
 import { leadRefOf, LEADS_KIND, RETIRED_STATION_LEADS_KIND } from "./lead-ref";
-import { wearing } from "./session-identity";
+import { wearing } from "./same-ref";
 
 export const outOfLeads: IdentityChange = (identity) =>
 	({ ...identity, refs: identity.refs.filter((ref) => ref.kind !== LEADS_KIND && ref.kind !== RETIRED_STATION_LEADS_KIND) });

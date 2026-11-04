@@ -6,7 +6,8 @@ import { BY_TICKET_REF, stampFailuresTraced, stampTickets, type Worn } from "./s
 import { leadRefOf } from "../lead-ref";
 import type { SessionRef } from "tend";
 import { conversationTestKit } from "tend/testing";
-import { renameSession, wearing } from "../session-identity";
+import { wearing } from "../same-ref";
+import { renameSession } from "../session-identity";
 
 const indexed: Items = {
 	source: "Linear · ENG",
