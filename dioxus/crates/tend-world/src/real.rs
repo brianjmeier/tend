@@ -257,6 +257,18 @@ struct RealFiles {
 enum Access {
     Shared,
     Owner,
+    Program,
+}
+
+impl Access {
+    /// The mode a new file takes, where the system's default is not it.
+    fn mode(&self) -> Option<u32> {
+        match self {
+            Access::Shared => None,
+            Access::Owner => Some(0o600),
+            Access::Program => Some(0o755),
+        }
+    }
 }
 
 impl RealFiles {
@@ -275,8 +287,8 @@ impl RealFiles {
             let written = async {
                 let mut open = tokio::fs::OpenOptions::new();
                 open.write(true).create_new(true);
-                if let Access::Owner = access {
-                    open.mode(0o600);
+                if let Some(mode) = access.mode() {
+                    open.mode(mode);
                 }
                 let mut file = open.open(&draft).await?;
                 file.write_all(&b).await?;
@@ -340,6 +352,15 @@ impl Files for RealFiles {
 
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         self.write(p, b, Access::Owner).boxed()
+    }
+
+    fn write_program(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.write(p, b, Access::Program).boxed()
+    }
+
+    fn is_program(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        let p = p.to_path_buf();
+        async move { tokio::fs::metadata(p).await.map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0) }.boxed()
     }
 
     fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {

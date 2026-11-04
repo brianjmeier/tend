@@ -258,6 +258,15 @@ pub trait Files: Send + Sync {
     /// As `write_atomic`, readable only by the person: the file readable and writable by its owner
     /// alone, inside a folder only its owner can open.
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>;
+    /// As `write_atomic`, a program the system may run: executable by whoever may read it. A `Files`
+    /// that keeps no mode answers `Unsupported`.
+    fn write_program(&self, p: &Path, _b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(Err(io::Error::new(io::ErrorKind::Unsupported, format!("{} cannot be written as a program here", p.display())))).boxed()
+    }
+    /// Whether the file `p` is a program the system may run, as `write_program` writes one.
+    fn is_program(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        futures::future::ready(Err(io::Error::new(io::ErrorKind::Unsupported, format!("{} keeps no mode here", p.display())))).boxed()
+    }
     /// Makes the folder `p` and each missing folder above it. A folder already there is not an
     /// error; anything else there is.
     fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;

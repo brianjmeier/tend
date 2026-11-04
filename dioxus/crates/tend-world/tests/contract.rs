@@ -165,6 +165,12 @@ impl Files for Bent {
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         self.files.write_private(p, b)
     }
+    fn write_program(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.files.write_program(p, b)
+    }
+    fn is_program(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.files.is_program(p)
+    }
     fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.create_dir_all(p)
     }

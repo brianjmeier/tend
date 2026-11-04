@@ -133,6 +133,17 @@ pub async fn files(files: &dyn Files, root: &Path) {
     assert_eq!(files.read(&secret).await.unwrap(), Bytes::from_static(b"two"));
     assert_eq!(files.list(&root.join("own")).await.unwrap(), vec![secret.clone()], "a private write left its draft behind");
 
+    let program = root.join("bin/run");
+    files.write_program(&program, Bytes::from_static(b"#!/bin/sh\n")).await.expect("write a program into a missing folder");
+    assert_eq!(files.read(&program).await.unwrap(), Bytes::from_static(b"#!/bin/sh\n"));
+    assert!(files.is_program(&program).await.unwrap(), "a written program is not one the system may run");
+    assert!(!files.is_program(&secret).await.unwrap(), "a plain file read as a program");
+    files.rename(&root.join("bin"), &root.join("moved")).await.expect("rename a folder holding a program");
+    assert!(files.is_program(&root.join("moved/run")).await.unwrap(), "a program moved with its folder stopped being one");
+    files.write_atomic(&root.join("moved/run"), Bytes::from_static(b"plain")).await.unwrap();
+    assert!(!files.is_program(&root.join("moved/run")).await.unwrap(), "a plain write over a program left it one");
+    assert_eq!(files.is_program(&root.join("bin/run")).await.map_err(|e| e.kind()), Err(io::ErrorKind::NotFound), "a missing file read as a program or not");
+
     let empty = root.join("made/empty");
     files.create_dir_all(&empty).await.expect("make a folder and the missing folders above it");
     files.create_dir_all(&empty).await.expect("making a folder already there is not an error");

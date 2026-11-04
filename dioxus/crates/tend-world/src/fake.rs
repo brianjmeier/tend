@@ -444,6 +444,8 @@ impl Drop for MemLock {
 #[derive(Clone)]
 enum Entry {
     File(Bytes),
+    /// A file the system may run.
+    Program(Bytes),
     Folder,
     /// A symlink, and the path it points to: from the symlink's own folder when relative.
     Link(PathBuf),
@@ -510,7 +512,7 @@ impl MemFiles {
         let at = reach(&entries, p, false)?;
         for folder in at.ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()) {
             match entries.get(folder) {
-                Some(Entry::File(_)) => return Err(other(folder, "is a file")),
+                Some(Entry::File(_) | Entry::Program(_)) => return Err(other(folder, "is a file")),
                 Some(_) => {}
                 None => {
                     entries.insert(folder.to_path_buf(), Entry::Folder);
@@ -520,7 +522,7 @@ impl MemFiles {
         match (entries.get(&at), &entry) {
             (Some(Entry::Folder), Entry::Folder) => Ok(()),
             (Some(_), Entry::Folder | Entry::Link(_)) => Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} is there already", p.display()))),
-            (Some(Entry::Folder), Entry::File(_)) => Err(other(p, "is a folder")),
+            (Some(Entry::Folder), Entry::File(_) | Entry::Program(_)) => Err(other(p, "is a folder")),
             _ => {
                 entries.insert(at, entry);
                 Ok(())
@@ -565,7 +567,7 @@ impl Files for MemFiles {
     fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
         let entries = lock(&self.entries);
         let read = reach(&entries, p, true).and_then(|at| match entries.get(&at) {
-            Some(Entry::File(bytes)) => Ok(bytes.clone()),
+            Some(Entry::File(bytes) | Entry::Program(bytes)) => Ok(bytes.clone()),
             Some(_) => Err(other(p, "is a folder")),
             None => Err(not_found(p)),
         });
@@ -578,6 +580,19 @@ impl Files for MemFiles {
 
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         futures::future::ready(self.put(p, Entry::File(b))).boxed()
+    }
+
+    fn write_program(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(self.put(p, Entry::Program(b))).boxed()
+    }
+
+    fn is_program(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        let entries = lock(&self.entries);
+        let found = reach(&entries, p, true).and_then(|at| match entries.get(&at) {
+            Some(entry) => Ok(matches!(entry, Entry::Program(_))),
+            None => Err(not_found(p)),
+        });
+        futures::future::ready(found).boxed()
     }
 
     fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
@@ -613,7 +628,7 @@ impl Files for MemFiles {
     fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>> {
         let entries = lock(&self.entries);
         let kind = reach(&entries, p, false).map(|at| match entries.get(&at) {
-            Some(Entry::File(_)) => FileKind::File,
+            Some(Entry::File(_) | Entry::Program(_)) => FileKind::File,
             Some(Entry::Folder) => FileKind::Folder,
             Some(Entry::Link(to)) => FileKind::Symlink { to: to.clone() },
             None => FileKind::Missing,
