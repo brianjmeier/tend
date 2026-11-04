@@ -1,10 +1,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
-use xtask::{boundaries, history, leaks, traceability, workspace};
+use xtask::{boundaries, history, leaks, release, traceability, workspace};
 
-const USAGE: &str = "usage: cargo xtask boundaries | leaks | scarf-diff <base> | traceability [<module>...] | edge-tests [<base>] | linux";
+const USAGE: &str = "usage: cargo xtask boundaries | leaks | scarf-diff <base> | traceability [<module>...] | edge-tests [<base>] | linux | release ...";
+const RELEASE_USAGE: &str =
+    "usage: cargo xtask release --version <x.y.z> --floor <x.y.z> --base-url <url> --out <empty folder> (--key <secret key file> | --dry-run)";
 /// The devbox's target: what `linux` builds tend-daemon and tend-helper for.
 const LINUX: &str = "x86_64-unknown-linux-gnu";
 
@@ -21,6 +23,7 @@ fn main() -> ExitCode {
         Some("traceability") => trace(&root, &args[1..]),
         Some("edge-tests") => edge_tests(&root, args.get(1).map_or("origin/main", String::as_str)),
         Some("linux") => linux(&root),
+        Some("release") => release(&root, &args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match found {
@@ -50,12 +53,130 @@ fn linux(root: &Path) -> Result<Vec<String>, String> {
     if !built.success() {
         return Err(format!("cargo zigbuild for {LINUX} failed: {built}"));
     }
+    let target = target_dir(root)?;
+    for binary in ["tend-daemon", "tend-helper"] {
+        println!("{}", target.join(LINUX).join("release").join(binary).display());
+    }
+    Ok(Vec::new())
+}
+
+/// Where cargo builds this workspace.
+fn target_dir(root: &Path) -> Result<PathBuf, String> {
     let target = Command::new("cargo").args(["metadata", "--format-version", "1", "--no-deps"]).current_dir(root).output();
     let target = target.map_err(|error| format!("cargo metadata: {error}"))?.stdout;
     let target = String::from_utf8_lossy(&target);
     let target = target.split("\"target_directory\":\"").nth(1).and_then(|rest| rest.split('"').next()).ok_or("cargo metadata names no target directory")?;
-    for binary in ["tend-daemon", "tend-helper"] {
-        println!("{}", Path::new(target).join(LINUX).join("release").join(binary).display());
+    Ok(PathBuf::from(target))
+}
+
+/// What `release` was asked for.
+struct Asked {
+    version: String,
+    floor: String,
+    base_url: String,
+    out: PathBuf,
+    /// The release key's secret file, or none for a dry run's throwaway key.
+    key: Option<PathBuf>,
+}
+
+fn asked(args: &[String]) -> Result<Asked, String> {
+    let usage = || RELEASE_USAGE.to_owned();
+    let (mut version, mut floor, mut base_url, mut out, mut key, mut dry) = (None, None, None, None, None, false);
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let mut value = || args.next().cloned().ok_or_else(usage);
+        match arg.as_str() {
+            "--version" => version = Some(value()?),
+            "--floor" => floor = Some(value()?),
+            "--base-url" => base_url = Some(value()?),
+            "--out" => out = Some(PathBuf::from(value()?)),
+            "--key" => key = Some(PathBuf::from(value()?)),
+            "--dry-run" => dry = true,
+            _ => return Err(usage()),
+        }
+    }
+    let (Some(version), Some(floor), Some(base_url), Some(out)) = (version, floor, base_url, out) else { return Err(usage()) };
+    if dry == key.is_some() {
+        return Err(format!("pass --key <secret key file> or --dry-run, not both or neither\n{}", usage()));
+    }
+    if release::version(&floor)? > release::version(&version)? {
+        return Err(format!("the floor {floor} is above the release {version}"));
+    }
+    Ok(Asked { version, floor, base_url, out, key })
+}
+
+fn run(command: &mut Command, what: &str) -> Result<(), String> {
+    let status = command.status().map_err(|error| format!("{what}: {error}"))?;
+    if status.success() { Ok(()) } else { Err(format!("{what} failed: {status}")) }
+}
+
+/// Builds the release named in `args` into `--out`: the source at HEAD with its version stamped,
+/// the three programs built with the feed and key compiled in, packed, signed and listed. Writes
+/// nothing outside `--out` and the workspace's target folder, and sends nothing anywhere.
+fn release(root: &Path, args: &[String]) -> Result<Vec<String>, String> {
+    let Asked { version, floor, base_url, out, key } = asked(args)?;
+    let keys = match &key {
+        Some(file) => {
+            let password = std::env::var("TEND_UPDATE_KEY_PASSWORD").ok();
+            let sk = minisign::SecretKey::from_file(file, password).map_err(|error| format!("{}: {error}", file.display()))?;
+            let pk = minisign::PublicKey::from_secret_key(&sk).map_err(|error| error.to_string())?;
+            minisign::KeyPair { pk, sk }
+        }
+        None => minisign::KeyPair::generate_unencrypted_keypair().map_err(|error| error.to_string())?,
+    };
+    let public = release::public_key(&keys.pk)?;
+    let source = out.join("source");
+    if source.exists() {
+        return Err(format!("{} is there already; pick an empty --out", source.display()));
+    }
+    fs::create_dir_all(&source).map_err(|error| format!("{}: {error}", source.display()))?;
+    let repo = repo_of(root);
+    let mut archive = Command::new("git")
+        .args(["archive", "--format=tar", "HEAD", "dioxus"])
+        .current_dir(&repo)
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("git archive: {error}"))?;
+    let tree = archive.stdout.take().ok_or("git archive gave no output")?;
+    run(Command::new("tar").arg("-x").arg("-C").arg(&source).stdin(tree), "tar")?;
+    let archived = archive.wait().map_err(|error| format!("git archive: {error}"))?;
+    if !archived.success() {
+        return Err(format!("git archive failed: {archived}"));
+    }
+    let workspace = source.join("dioxus");
+    for manifest in release::STAMPED {
+        let path = workspace.join(manifest);
+        let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        fs::write(&path, release::stamp(&text, &version)?).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    // Its own folder: the export's crates sit at another path, so the checkout's would rebuild both
+    // and lose its own release programs.
+    let target = target_dir(root)?.join("release-export");
+    let feed_url = format!("{}/{}", base_url.trim_end_matches('/'), release::FEED);
+    let mut build = Command::new("cargo");
+    build.args(["build", "--release", "--features", "tend-app/desktop"]);
+    for program in release::PROGRAMS {
+        build.args(["-p", program]);
+    }
+    build.arg("--target-dir").arg(&target).env("TEND_UPDATE_FEED", &feed_url).env("TEND_UPDATE_KEY", &public).current_dir(&workspace);
+    run(&mut build, "cargo build --release")?;
+    let mut programs = Vec::new();
+    for program in release::PROGRAMS {
+        let path = target.join("release").join(program);
+        programs.push((program, fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?));
+    }
+    let artifact = release::archive(&version, &programs)?;
+    let name = release::artifact_name(&version);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|error| error.to_string())?.as_secs();
+    let signature = release::sign(&keys.sk, &artifact, &release::trusted_comment(now, &name, &version, &floor, &release::sha256(&artifact)))?;
+    let write = |file: &str, bytes: &[u8]| fs::write(out.join(file), bytes).map_err(|error| format!("{file}: {error}"));
+    write(&name, &artifact)?;
+    write(&format!("{name}.sig"), signature.as_bytes())?;
+    write(release::FEED, release::feed(&base_url, &name, &signature).as_bytes())?;
+    write("update.pub", public.as_bytes())?;
+    println!("Tend {version} (from {floor}) is in {}: {name}, {name}.sig, {}, update.pub. Nothing was published.", out.display(), release::FEED);
+    if key.is_none() {
+        println!("Dry run: signed with a throwaway key, which was not kept; this build trusts only that key.");
     }
     Ok(Vec::new())
 }

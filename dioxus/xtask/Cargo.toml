@@ -8,7 +8,16 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+flate2.workspace = true
+minisign.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tend-update.workspace = true
+tend-world.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }

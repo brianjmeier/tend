@@ -35,6 +35,8 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 jiff = { version = "0.2", features = ["serde"] }
 js-sys = "0.3"
 merman = { version = "=0.9.2", default-features = false, features = ["diagram-flowchart", "diagram-sequence", "diagram-state", "diagram-class", "diagram-gantt", "svg"] }
+# Signs a release in `cargo xtask release`; the app verifies with minisign-verify.
+minisign = "0.7"
 minisign-verify = "0.2"
 p256 = { version = "0.13", default-features = false, features = ["ecdh", "std"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
