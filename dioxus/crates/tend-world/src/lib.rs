@@ -25,7 +25,7 @@ pub use bytes::Bytes;
 pub use fake::{FakeEnv, FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, PipedProgram, Script, SeededRandom, SeqIds};
 pub use futures::future::BoxFuture;
 pub use futures::io::{AsyncRead, AsyncWrite};
-pub use install::{BundleId, Install, Ports, Version};
+pub use install::{Build, BundleId, Install, Placement, Ports, Version};
 pub use names::{Branch, CommitId, MachineId, NameError, Push, RefName};
 
 /// A wall-clock moment, the same type the wire carries.

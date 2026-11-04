@@ -53,6 +53,57 @@ pub struct Install {
     pub version: Version,
 }
 
+/// What made this build: a release compiles in its update feed (`cargo xtask release`); any other
+/// build is a development build of the checkout it was built in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Build {
+    Released,
+    Checkout(PathBuf),
+}
+
+impl Build {
+    pub fn this() -> Build {
+        match option_env!("TEND_UPDATE_FEED") {
+            Some(_) => Build::Released,
+            None => {
+                let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+                // <checkout>/dioxus/crates/tend-world
+                Build::Checkout(crate_dir.ancestors().nth(3).unwrap_or(crate_dir).to_path_buf())
+            }
+        }
+    }
+}
+
+/// Which install a daemon and its app run on, as both take it from their arguments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placement {
+    /// Every path inside a folder (`--under`).
+    Under(PathBuf),
+    /// A development build's checkout's (`--checkout`).
+    Checkout(PathBuf),
+    /// The person's, in their home folder.
+    Home,
+}
+
+impl Placement {
+    pub fn install(&self, home: &Path) -> Install {
+        match self {
+            Placement::Under(under) => Install::under(under),
+            Placement::Checkout(checkout) => Install::for_checkout(home, checkout),
+            Placement::Home => Install::for_home(home),
+        }
+    }
+
+    /// The daemon's arguments that name this placement.
+    pub fn args(&self) -> Vec<String> {
+        match self {
+            Placement::Under(under) => vec!["--under".to_owned(), under.display().to_string()],
+            Placement::Checkout(checkout) => vec!["--checkout".to_owned(), checkout.display().to_string()],
+            Placement::Home => Vec::new(),
+        }
+    }
+}
+
 const BUNDLE: &str = "dev.tend";
 const SOCKET: &str = "daemon.sock";
 

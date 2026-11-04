@@ -712,5 +712,8 @@ pub const HANDOVER_TWO_BINARIES: &[ModuleId] = &[ModuleId("R2"), ModuleId("D8"),
 /// The real-process lane that pairs a phone with a daemon binary: R2's binary, D17's door and N2's line.
 pub const PHONE_PAIRS_WITH_THE_BINARY: &[ModuleId] = &[ModuleId("R2"), ModuleId("D17")];
 
+/// The real-process lane that runs a development build's daemon on its checkout's install: R2's binary.
+pub const CHECKOUT_DAEMON: &[ModuleId] = &[ModuleId("R2")];
+
 /// The real-process lane that links two daemon binaries: R2's binary, D10's link and D16's machines.
 pub const LINK_TWO_BINARIES: &[ModuleId] = &[ModuleId("R2"), ModuleId("D10"), ModuleId("D16")];

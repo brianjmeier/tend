@@ -61,7 +61,8 @@ fn main() -> Result<(), String> {
     let build = BuildId::parse(BUILD).map_err(|error| error.to_string())?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
-    let install = Install::under(&options.under);
+    let under = options.under.clone().ok_or("the driven window runs only on a folder it is given (--under)")?;
+    let install = Install::under(&under);
     for folder in ["drafts", "drive"] {
         std::fs::create_dir_all(install.data_dir.join(folder)).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
     }
@@ -72,7 +73,7 @@ fn main() -> Result<(), String> {
     let layout = runtime.block_on(tend_app::windows::saved_layout(&install, world.files.as_ref()));
     let daemon = Daemon {
         program,
-        args: vec!["--under".to_owned(), options.under.display().to_string()],
+        args: vec!["--under".to_owned(), under.display().to_string()],
         build: BUILD.to_owned(),
         agents: home.join("Library/LaunchAgents"),
         domain: format!("gui/{}", rustix::process::getuid().as_raw()),

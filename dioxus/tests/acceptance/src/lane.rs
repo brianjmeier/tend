@@ -389,3 +389,18 @@ pub fn phone_pairs_with_the_binary() {
         state.wait_for(|state| *state == LinkState::SignedOut).await.unwrap_or_else(|error| panic!("the line's state: {error}"));
     });
 }
+
+/// A development build's daemon handed its checkout serves on that checkout's install, not the
+/// person's, so two worktrees' builds run beside each other and beside the installed app.
+pub fn checkout_daemon_runs_on_its_checkouts_install() {
+    let home = tempfile::Builder::new().prefix("t-").tempdir_in("/tmp").unwrap_or_else(|error| panic!("a home folder: {error}"));
+    let checkout = Path::new("/Users/someone/dev/tend/.claude/worktrees/quiet-heron");
+    let mut daemon = Command::new(built("tend-daemon"));
+    daemon.arg("--checkout").arg(checkout).env("HOME", home.path());
+    let running = Running::spawn(daemon);
+    running.serving();
+
+    let install = Install::for_checkout(home.path(), checkout);
+    assert!(install.socket.exists(), "no socket at {}", install.socket.display());
+    assert!(!Install::for_home(home.path()).data_dir.exists(), "the person's install was touched");
+}

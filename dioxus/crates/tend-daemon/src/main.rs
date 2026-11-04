@@ -11,15 +11,19 @@ use tend_git::Git;
 use tend_link::{FarEnds, Lane, LinkCredential, Pipe};
 use tend_programs::Program;
 use tend_ssh_iap::SshConfig;
-use tend_world::{Install, MachineId, World};
+use tend_world::{Install, MachineId, Placement, World};
 
 /// The Rust daemon.
 #[derive(Parser)]
 struct Args {
-    /// The folder that holds the install: its data and its socket. Without it, the Rust app's
-    /// install in the person's home folder.
+    /// The folder that holds the install: its data and its socket. Without it or `--checkout`, the
+    /// Rust app's install in the person's home folder.
     #[arg(long)]
     under: Option<PathBuf>,
+    /// The checkout a development build was built in, as its app names it: the daemon runs on that
+    /// checkout's install.
+    #[arg(long, conflicts_with = "under")]
+    checkout: Option<PathBuf>,
     /// Takes the link's credential from the first line of the input, as `start` hands it, instead of
     /// drawing one.
     #[arg(long, hide = true)]
@@ -56,6 +60,16 @@ impl From<LaneName> for Lane {
     }
 }
 
+impl Args {
+    fn placement(&self) -> Placement {
+        match (&self.under, &self.checkout) {
+            (Some(under), _) => Placement::Under(under.clone()),
+            (None, Some(checkout)) => Placement::Checkout(checkout.clone()),
+            (None, None) => Placement::Home,
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args = Args::parse();
     tracing_subscriber::fmt().with_writer(std::io::stderr).init();
@@ -71,10 +85,8 @@ fn main() -> ExitCode {
 fn run(args: &Args) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
-    let install = match &args.under {
-        Some(under) => Install::under(under),
-        None => Install::for_home(Path::new(&world.env.var("HOME").ok_or("the daemon has no HOME to find its install in")?)),
-    };
+    let home = world.env.var("HOME").map(PathBuf::from).ok_or("the daemon has no HOME to find its install in")?;
+    let install = args.placement().install(&home);
     match args.job {
         Some(Job::Link { lane }) => {
             let handed = runtime.block_on(hand_over(&install, lane.into()));
@@ -83,7 +95,7 @@ fn run(args: &Args) -> Result<(), String> {
             runtime.shutdown_background();
             return handed;
         }
-        Some(Job::Start) => return start(args.under.as_deref(), &install),
+        Some(Job::Start) => return start(args, &install),
         None => {}
     }
     std::fs::create_dir_all(&install.data_dir).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
@@ -123,16 +135,14 @@ async fn hand_over(install: &Install, lane: Lane) -> Result<(), String> {
 
 /// The `start` job: starts this binary on the same install apart from ssh (its own process group,
 /// writing to the install's `daemon.log`), handing it the credential this job's input names.
-fn start(under: Option<&Path>, install: &Install) -> Result<(), String> {
+fn start(args: &Args, install: &Install) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::process::CommandExt;
     let credential = handed()?;
     std::fs::create_dir_all(&install.data_dir).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(install.data_dir.join("daemon.log")).map_err(|error| error.to_string())?;
     let mut daemon = std::process::Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
-    if let Some(under) = under {
-        daemon.arg("--under").arg(under);
-    }
+    daemon.args(args.placement().args());
     let errors = log.try_clone().map_err(|error| error.to_string())?;
     daemon.arg("--link-credential-on-stdin").stdin(std::process::Stdio::piped()).stdout(log).stderr(errors).process_group(0);
     let mut started = daemon.spawn().map_err(|error| format!("the daemon could not start: {error}"))?;

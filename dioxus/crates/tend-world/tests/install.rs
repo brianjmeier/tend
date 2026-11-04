@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use tend_world::Install;
+use tend_world::{Build, Install, Placement};
 
 const HOME: &str = "/Users/someone";
 
@@ -87,4 +87,24 @@ fn two_checkouts_derive_installs_that_share_nothing_with_each_other_or_with_the_
     apart(&main, &worktree);
     apart(&main, &installed);
     apart(&worktree, &installed);
+}
+
+// traces: C3 keep "A development build derives its Install from its checkout"
+#[test]
+fn each_placement_names_its_install_and_the_arguments_that_place_a_daemon_there() {
+    let (home, checkout, under) = (Path::new(HOME), Path::new("/Users/someone/dev/tend"), Path::new("/tmp/a"));
+
+    assert_eq!(Placement::Checkout(checkout.to_path_buf()).install(home), Install::for_checkout(home, checkout));
+    assert_eq!(Placement::Checkout(checkout.to_path_buf()).args(), ["--checkout", "/Users/someone/dev/tend"]);
+    assert_eq!(Placement::Under(under.to_path_buf()).install(home), Install::under(under));
+    assert_eq!(Placement::Under(under.to_path_buf()).args(), ["--under", "/tmp/a"]);
+    assert_eq!(Placement::Home.install(home), Install::for_home(home));
+    assert!(Placement::Home.args().is_empty());
+}
+
+#[test]
+fn a_build_with_no_update_feed_compiled_in_is_a_development_build_of_the_checkout_it_was_built_in() {
+    let Build::Checkout(checkout) = Build::this() else { panic!("a test build compiles in no update feed") };
+
+    assert_eq!(checkout.join("dioxus/crates/tend-world"), PathBuf::from(env!("CARGO_MANIFEST_DIR")));
 }

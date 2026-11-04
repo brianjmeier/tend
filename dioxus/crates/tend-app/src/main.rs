@@ -21,7 +21,7 @@ fn desktop() -> Result<(), String> {
     use tend_app::updater::{Channel, Updating};
     use tend_supervise::{Daemon, Supervisor};
     use tend_wire::stream::BuildId;
-    use tend_world::{Install, World};
+    use tend_world::{Build, World};
 
     tend_app::desktop::panics::keep_panic_words();
     let options = Options::parse(std::env::args().skip(1).collect(), std::env::var(UNDER_ENV).ok())?;
@@ -31,7 +31,8 @@ fn desktop() -> Result<(), String> {
     let build = BuildId::parse(BUILD).map_err(|error| error.to_string())?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
-    let mut install = Install::under(&options.under);
+    let placement = options.placement(&Build::this())?;
+    let mut install = placement.install(&home);
     install.version = tend_update::version_of(env!("CARGO_PKG_VERSION")).ok_or("this build's version is not major.minor.patch")?;
     let channel = Channel::of(option_env!("TEND_UPDATE_FEED"), option_env!("TEND_UPDATE_KEY"));
     let (update_line, updating) = match Updating::resolve(channel, &exe, std::env::args().skip(1).collect()) {
@@ -46,7 +47,7 @@ fn desktop() -> Result<(), String> {
     let layout = runtime.block_on(tend_app::windows::saved_layout(&install, world.files.as_ref()));
     let daemon = Daemon {
         program,
-        args: vec!["--under".to_owned(), options.under.display().to_string()],
+        args: placement.args(),
         build: BUILD.to_owned(),
         agents: home.join("Library/LaunchAgents"),
         domain: format!("gui/{}", rustix::process::getuid().as_raw()),

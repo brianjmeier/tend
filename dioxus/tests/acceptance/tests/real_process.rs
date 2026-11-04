@@ -23,3 +23,13 @@ fn machine_presses_two_binaries() {
 fn phone_pairs_with_the_binary() {
     acceptance::check_lane("phone_pairs_with_the_binary", acceptance::scenarios::PHONE_PAIRS_WITH_THE_BINARY, acceptance::lane::phone_pairs_with_the_binary);
 }
+
+// traces: C3 test "Two Installs derived from two checkout paths share no directory"
+#[test]
+fn checkout_daemon_runs_on_its_checkouts_install() {
+    acceptance::check_lane(
+        "checkout_daemon_runs_on_its_checkouts_install",
+        acceptance::scenarios::CHECKOUT_DAEMON,
+        acceptance::lane::checkout_daemon_runs_on_its_checkouts_install,
+    );
+}
