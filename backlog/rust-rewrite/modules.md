@@ -569,6 +569,7 @@ pub trait Processes: Send + Sync { fn run(&self, cmd: Command) -> BoxFuture<'_, 
 pub struct Piped { pub group: Group, pub input: Box<dyn AsyncWrite + Send + Unpin>, pub output: Box<dyn AsyncRead + Send + Unpin> }   // futures' io traits, so the world builds without tokio; closing the input ends what the program reads
 pub struct GroupId { pgid: u32, boot: i64 }   // minted only by `group`, with the boot it was minted in; stored as its `Display` text, read back by `parse`
 pub trait Files: Send + Sync { fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>>; fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>; /* list, rename, remove: a symlink goes itself, never what it points to */
+    fn write_program(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>; fn is_program(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>>;   // a file the system may run, and whether one is (N3 stages an app's programs so); a `Files` keeping no mode answers `Unsupported`
     fn create_dir_all(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;   // a folder and each missing one above it; a folder already there is no error, anything else there is
     fn symlink(&self, original: &Path, link: &Path) -> BoxFuture<'_, io::Result<()>>;   // as the system makes one (`original` need not exist, a relative one read from `link`'s folder), the missing folders above `link` made; anything already at `link` is refused `AlreadyExists`
     fn kind(&self, p: &Path) -> BoxFuture<'_, io::Result<FileKind>>;   // what `p` itself is, the folders above it followed as every call follows them and `p` never: a symlink answers the path it holds as written, whatever is there or not (a path through a loop of symlinks is an error)
@@ -1085,6 +1086,7 @@ pub async fn run_updates(core: &UpdateCore, ui: UpdateUi) -> UpdateOutcome;
 - Adapters and fakes: Fake feed and fake swap from N3. N3's `Hold` is filled from C1's `Client::update_hold`, the hold D34 keeps and D2 serves.
 - Ports: `native/tend-shell/src/updater.rs:77`, `update_hold.rs:152` · rows dec-updater
 - Manual lane checklist: On a real install: an update stages while an agent works and swaps only when idle; a refused signature leaves the running build; a build under the version floor refuses to start; the install handover keeps the daemon serving through the swap.
+- Must keep: A staged build swaps only after the person's Install and restart (Settings › This Mac, as `05-forms-settings` draws it), and then only once the daemon holds idle; a press made before a build is ready installs nothing. A feed that cannot be read says so, never "up to date". R1 runs the loop only for a build whose channel (`TEND_UPDATE_FEED`, `TEND_UPDATE_KEY`) is compiled in and that runs from a `.app` bundle, and relaunches into the swapped bundle once this app has ended (`issues/05-updates-and-release.md`).
 
 #### A18 `comments` · core · M · wave 3
 
@@ -1222,6 +1224,7 @@ pub struct UpdateCore; impl UpdateCore { pub async fn check(&self) -> Option<Rel
 - Ports: `native/tend-shell/src/updater.rs:77`, `update_hold.rs:152` · rows dec-updater
 - Must keep: The stager's read of the running build is a typed failure (connect, timeout, unanswered, status, decode, identity, no build) that the update line names; a refused prepare of the same build is retried at the next scheduled check, and the line says when (d697b7e3f, UPK-231).
 - Must keep: A signature counts only for the release it names: the release tooling signs the version, floor, file name and digest in the signature's trusted comment, every one is read from there rather than the unsigned feed, and an update whose unpacked build's own version differs from the signed version is refused; no update installs a version at or below the one running.
+- Must keep: The running build's version is read from the daemon's build id (`tend-daemon-<version>`), and an archived program is staged runnable (C3's `write_program`). The release tooling is `cargo xtask release`, which writes a release only into a local folder.
 - Must not migrate: The TS app's feed and alpha numbers
 
 ### Adapters
