@@ -463,7 +463,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   })
   const statePath = side === UNSPLIT ? "/state/prs.json" : `/state/${side.name}/prs.json`
   const fixersStatePath = side === UNSPLIT ? statePath : "/state/fixers/prs.json"
-  files.set(statePath, memoriesText)
+  if (!files.has(statePath)) files.set(statePath, memoriesText)
 
   const isOnBoard = (id: string) => roster.has(id) && !lost.has(id) && !shelved.has(id)
   const restoreFromArchive = async (session: Session) => {
@@ -799,6 +799,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           whileStarting = null
           if (meanwhile !== null) await meanwhile()
           spawns += 1
+          while (roster.has(`sess-${spawns}`) || shelved.has(`sess-${spawns}`)) spawns += 1
           const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? freshClone(branch) : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
           spawnedRefs.set(session.id, refs)
