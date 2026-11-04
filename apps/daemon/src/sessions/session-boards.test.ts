@@ -2346,6 +2346,58 @@ test("the person's app stores a page's drawn height as its h, once per change: a
   expect(boardsOf("sess-plan")!["page-height"]!.revision).toBe(measured.revision)
 })
 
+test("a page that grows moves the shapes placed below it, in the stored board and its revision", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "placed" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "decide", kind: "html", x: 0, y: 0, w: 600, h: 386, html: "<p>decide</p>" } },
+    { op: "add", shape: { id: "legend", kind: "rect", x: 20, y: 0, w: 120, h: 60, place: { below: "decide" } } },
+    { op: "add", shape: { id: "key", kind: "rect", x: 0, y: 0, w: 120, h: 60, place: { right: "legend", gap: 10 } } },
+  ] }, own)
+  expect(boardsOf("sess-plan")!.placed!.shapes.slice(1)).toMatchObject([{ x: 20, y: 426, place: { below: "decide", gap: 40 } }, { x: 150, y: 0 }])
+  const before = boardsOf("sess-plan")!.placed!.revision
+  await boards.patch({ ...on, ops: [{ op: "measure", id: "decide", part: "height", h: 701 }] }, user)
+  const grown = boardsOf("sess-plan")!.placed!
+  expect(grown.revision).toBe(before + 1)
+  expect(grown.shapes.slice(1)).toMatchObject([{ x: 20, y: 741 }, { x: 150, y: 0 }])
+  const read = await boards.read({ session: "sess-plan", board: "placed" }, own)
+  expect(JSON.stringify(read)).toContain('"place":{"below":"decide","gap":40}')
+})
+
+test("place refuses itself, a missing shape and a cycle, and set place: null removes it", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "placed-refusals" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 50 } },
+    { op: "add", shape: { id: "b", kind: "rect", x: 0, y: 0, w: 100, h: 50, place: { below: "a" } } },
+  ] }, own)
+  await expect(boards.patch({ ...on, ops: [{ op: "set", id: "a", fields: { place: { right: "a" } } }] }, own)).rejects.toThrow("itself")
+  await expect(boards.patch({ ...on, ops: [{ op: "set", id: "a", fields: { place: { right: "nobody" } } }] }, own)).rejects.toThrow("does not hold")
+  await expect(boards.patch({ ...on, ops: [{ op: "set", id: "a", fields: { place: { right: "b" } } }] }, own)).rejects.toThrow("cycle")
+  await boards.patch({ ...on, ops: [{ op: "set", id: "b", fields: { place: null } }] }, own)
+  expect(boardsOf("sess-plan")!["placed-refusals"]!.shapes[1]).not.toHaveProperty("place")
+  await boards.patch({ ...on, ops: [{ op: "set", id: "b", fields: { place: { below: "a" } } }, { op: "remove", id: "a" }] }, own)
+  expect(boardsOf("sess-plan")!["placed-refusals"]!.shapes[0]).not.toHaveProperty("place")
+})
+
+test("the person's drag of a placed shape drops its place; their drag of the reference moves its placed shapes", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "placed-drag" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "plan", kind: "rect", x: 0, y: 0, w: 100, h: 50 } },
+    { op: "add", shape: { id: "under", kind: "rect", x: 0, y: 0, w: 100, h: 50, place: { below: "plan", gap: 20 } } },
+    { op: "add", shape: { id: "kept", kind: "rect", x: 300, y: 0, w: 100, h: 50, place: { below: "plan", gap: 40 } } },
+  ] }, own)
+  await boards.patch({ ...on, ops: [{ op: "set", id: "plan", fields: { x: 10, y: 100 } }] }, user)
+  expect(boardsOf("sess-plan")!["placed-drag"]!.shapes.slice(1)).toMatchObject([{ x: 0, y: 170 }, { x: 300, y: 190 }])
+  await boards.patch({ ...on, ops: [{ op: "set", id: "under", fields: { x: 500, y: 500 } }] }, user)
+  const dragged = boardsOf("sess-plan")!["placed-drag"]!.shapes[1]!
+  expect(dragged).toMatchObject({ x: 500, y: 500 })
+  expect(dragged).not.toHaveProperty("place")
+  await boards.patch({ ...on, ops: [{ op: "set", id: "plan", fields: { y: 0 } }] }, user)
+  expect(boardsOf("sess-plan")!["placed-drag"]!.shapes.slice(1)).toMatchObject([{ x: 500, y: 500 }, { x: 300, y: 90 }])
+})
+
 test("a person's guarded leaf edit persists source and a draft carrying the exact edit", async () => {
   const { boards, boardsOf } = await world()
   const on = { session: "sess-plan", board: "label-edit" }

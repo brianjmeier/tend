@@ -2,6 +2,7 @@ import { expectKeys, type Refuse } from "../../protocol/src/decode"
 import { isIsoStamp } from "../../protocol/src/wire-vocabulary"
 import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./board-comments"
 import { holderOfTarget } from "./board-holder"
+import { decodeBoardPlace, type BoardPlace } from "./board-place"
 
 
 export type BoardPoint = { x: number; y: number }
@@ -146,6 +147,7 @@ type ShapeData =
       y: number
       w: number
       h: number
+      place?: BoardPlace
       html: string
     })
   | (ShapeBase & {
@@ -154,6 +156,7 @@ type ShapeData =
       y: number
       w: number
       h: number
+      place?: BoardPlace
       text?: string
       corners?: BoardCorners
       fill?: BoardFill
@@ -164,6 +167,7 @@ type ShapeData =
       y: number
       w: number
       h: number
+      place?: BoardPlace
       text?: string
     })
   | (ShapeBase & {
@@ -200,6 +204,7 @@ type ShapeData =
       y: number
       w: number
       h: number
+      place?: BoardPlace
       source: BoardFileSource
       range?: BoardFileRange
       revision?: string
@@ -211,6 +216,7 @@ type ShapeData =
       y: number
       w: number
       h: number
+      place?: BoardPlace
       source: string
     })
 
@@ -707,6 +713,7 @@ const BASE_OPTIONAL_KEYS = ["link", "color", "group", "drawnBy", "anchor", "plac
 export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...standing, ...fields }
   if (merged.group === null) delete merged.group
+  if (merged.place === null) delete merged.place
   if (merged.anchor === null) {
     delete merged.anchor
     delete merged.placement
@@ -751,6 +758,8 @@ export const decodeBoardShape = (
       ? { drawnBy: expectId(value.drawnBy, `${where}.drawnBy`, refuse) }
       : {}),
   })
+  const placed = (): { place?: BoardPlace } =>
+    Object.hasOwn(value, "place") ? { place: decodeBoardPlace(value.place, `${where}.place`, refuse) } : {}
   const optionalText = (): { text?: string } =>
     Object.hasOwn(value, "text")
       ? {
@@ -785,12 +794,13 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h"],
-        ["text", "corners", "fill", ...BASE_OPTIONAL_KEYS],
+        ["text", "corners", "fill", "place", ...BASE_OPTIONAL_KEYS],
         where,
         refuse,
       )
       return {
         ...base(),
+        ...placed(),
         kind: "rect",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),
@@ -810,12 +820,13 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h"],
-        ["text", ...BASE_OPTIONAL_KEYS],
+        ["text", "place", ...BASE_OPTIONAL_KEYS],
         where,
         refuse,
       )
       return {
         ...base(),
+        ...placed(),
         kind: kind as "ellipse" | "diamond",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),
@@ -908,11 +919,11 @@ export const decodeBoardShape = (
       }
     }
     case "html": {
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], BASE_OPTIONAL_KEYS, where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "html"], [...BASE_OPTIONAL_KEYS, "place"], where, refuse)
       const w = expectFinite(value.w, `${where}.w`, refuse)
       const h = expectFinite(value.h, `${where}.h`, refuse)
       if (w <= 0 || h <= 0) refuse(`${where} HTML dimensions must be positive`)
-      const page = { ...base(), kind: "html" as const, x: expectFinite(value.x, `${where}.x`, refuse),
+      const page = { ...base(), ...placed(), kind: "html" as const, x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse), w, h }
       const html = expectText(value.html, `${where}.html`, Number.POSITIVE_INFINITY, refuse)
       if (html.length > BOARD_MAX_HTML_CHARS) {
@@ -923,7 +934,7 @@ export const decodeBoardShape = (
       return { ...page, html }
     }
     case "mermaid": {
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group", "drawnBy", "anchor", "placement"], where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group", "drawnBy", "anchor", "placement", "place"], where, refuse)
       const size = (field: "w" | "h"): number => {
         const n = expectFinite(value[field], `${where}.${field}`, refuse)
         if (n <= 0) refuse(`${where}.${field} must be above 0`)
@@ -934,6 +945,7 @@ export const decodeBoardShape = (
       const { color: _refused, ...colourless } = base()
       return {
         ...colourless,
+        ...placed(),
         kind: "mermaid",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),
@@ -946,7 +958,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h", "source"],
-        ["range", "revision", "color", "group", "drawnBy", "anchor", "placement"],
+        ["range", "revision", "color", "group", "drawnBy", "anchor", "placement", "place"],
         where,
         refuse,
       )
@@ -956,6 +968,7 @@ export const decodeBoardShape = (
       }
       return {
         ...base(),
+        ...placed(),
         kind: "file",
         x: expectFinite(value.x, `${where}.x`, refuse),
         y: expectFinite(value.y, `${where}.y`, refuse),
@@ -1079,7 +1092,11 @@ const cloneAttachment = (shape: BoardAttachment): BoardAttachment => {
 }
 
 export const cloneBoardShape = (shape: BoardShape): BoardShape => {
-  const link = { ...cloneAttachment(shape), ...(shape.link === undefined ? {} : { link: cloneBoardLink(shape.link) }) }
+  const link = {
+    ...cloneAttachment(shape),
+    ...(shape.link === undefined ? {} : { link: cloneBoardLink(shape.link) }),
+    ...("place" in shape && shape.place !== undefined ? { place: { ...shape.place } } : {}),
+  }
   switch (shape.kind) {
     case "rect":
     case "ellipse":

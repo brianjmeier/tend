@@ -2,6 +2,7 @@ import { replacePageLabel } from "../boards/page-source"
 import { personArtifact } from "../../../../packages/boards/src/board-person-artifacts"
 import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS } from "../../../../packages/boards/src/board-comments"
 import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoard, settleBoardAnchors, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
+import { boardPlaceProblem, geometryChanges, placeReference, settlePlaced, withoutDraggedPlace } from "../../../../packages/boards/src/board-place"
 
 import {
   BOARD_MAX_BYTES,
@@ -626,6 +627,22 @@ const withoutMarksOn = (board: BoardRecord, shapeIds: ReadonlySet<string>): Boar
   return { ...board, comments: kept }
 }
 
+const personDrag = (standing: BoardShape, fields: Readonly<Record<string, unknown>>, selector: BoardSelector): Readonly<Record<string, unknown>> => {
+  const routed = standing.kind === "arrow" && Object.hasOwn(fields, "points") && !Object.hasOwn(fields, "route")
+    ? { ...fields, route: "hand" }
+    : fields
+  return selector === "user" ? withoutDraggedPlace(standing, routed) : routed
+}
+
+const withoutPlaceOn = (board: BoardRecord, reference: string): BoardRecord => ({
+  ...board,
+  shapes: board.shapes.map((shape) => {
+    if (!("place" in shape) || shape.place === undefined || placeReference(shape.place) !== reference) return shape
+    const { place: _gone, ...free } = shape
+    return free
+  }),
+})
+
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
@@ -746,10 +763,7 @@ export const applyBoardPatch = (
       case "set": {
         const index = shapeAt(op.id, where)
         const standing = board.shapes[index]!
-        const fields = standing.kind === "arrow" &&
-          Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route")
-          ? { ...op.fields, route: "hand" }
-          : op.fields
+        const fields = personDrag(standing, op.fields, selector)
         const merged = decodeBoardShape(
           mergeShapeFields(standing, fields),
           `${where}.fields`,
@@ -767,6 +781,7 @@ export const applyBoardPatch = (
       case "remove": {
         const index = shapeAt(op.id, where)
         unmarked.add(op.id)
+        board = withoutPlaceOn(board, op.id)
         const { selection: standingSelection, selectedBy, ...rest } = board
         const selection = standingSelection?.filter((id) => id !== op.id) ?? []
         board = {
@@ -850,6 +865,9 @@ export const applyBoardPatch = (
       }),
     }
   }
+  const placeProblem = boardPlaceProblem(board)
+  if (placeProblem !== undefined) speakably(`${placeProblem}.`)
+  board = settlePlaced(board, geometryChanges(existing, board))
   for (const shape of board.shapes) {
     for (const { value } of boardAnchorParts(shape)) {
       if (value.anchor !== undefined) {

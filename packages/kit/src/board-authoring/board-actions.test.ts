@@ -114,6 +114,19 @@ test("boardPlace aligns at the start when no alignment is given, as boardFlowcha
 	]);
 });
 
+test("boardPlace with keep: true stores the relation it placed with; without it, nothing is stored", async () => {
+	const { tend, ctx, patches } = fixture();
+	const place = (input: object) => boardActions.boardPlace.run(tend, input as never, ctx);
+	await place({ board: "sheet", id: "kept", kind: "rect", text: "Kept", anchor: "plan", relation: "below", gap: 30, w: 120, h: 60, keep: true });
+	await place({ board: "sheet", id: "beside", kind: "rect", text: "Beside", anchor: "plan", relation: "rightOf", gap: 20, w: 120, h: 60, keep: true });
+	await place({ board: "sheet", id: "once", kind: "rect", text: "Once", anchor: "plan", relation: "below", gap: 30, w: 120, h: 60 });
+	const added = patches.map((patch) => patch.ops[0]);
+	expect(added[0]).toMatchObject({ op: "add", shape: { id: "kept", place: { below: "plan", gap: 30 } } });
+	expect(added[1]).toMatchObject({ op: "add", shape: { id: "beside", place: { right: "plan", gap: 20 } } });
+	expect(added[2]).toMatchObject({ op: "add", shape: { id: "once" } });
+	expect(added[2]).not.toHaveProperty("shape.place");
+});
+
 test("boardPlace keeps clear of a note beside the anchor and says which side it used (BD-31)", async () => {
 	const { tend, ctx, patches } = fixture([plan, { id: "aside", kind: "text", x: 310, y: 120, text: "an aside the user wrote" }]);
 	const answer = await boardActions.boardPlace.run(tend, { board: "sheet", id: "next", kind: "rect", text: "Next", anchor: "plan", relation: "rightOf", gap: 20, w: 120, h: 60 } as never, ctx);

@@ -1,5 +1,6 @@
 import { layoutBoardText } from "./board-layout"
 import { routeBoard, routeArrow } from "./board-route"
+import { settlePlaced } from "./board-place"
 import { freeBoardShape, transformBoardShape, type BoardAnchor, type BoardAttachment, type BoardElementAnchor, type BoardPlacement, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 
 export type BoardAnchorMeasure = { id: string; part: "shape" | "from" | "to"; anchor: BoardElementAnchor; placement: BoardPlacement; gone: boolean }
@@ -84,7 +85,7 @@ const measureBoardAnchor = (board: BoardRecord, measure: BoardAnchorMeasure): Bo
 const measureBoardPage = (board: BoardRecord, measure: BoardPageMeasure): BoardRecord => {
   const page = board.shapes.find(shape => shape.id === measure.id)
   if (page?.kind !== "html" || page.h === measure.h) return board
-  return { ...board, shapes: board.shapes.map(held => held.id === page.id ? { ...page, h: measure.h } : held) }
+  return settlePlaced({ ...board, shapes: board.shapes.map(held => held.id === page.id ? { ...page, h: measure.h } : held) }, [page.id])
 }
 
 export const measureBoard = (board: BoardRecord, measure: BoardMeasure): BoardRecord =>

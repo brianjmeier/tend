@@ -120,9 +120,37 @@ await tend.board.patch({ station: ctx.id, board: 'design', ops: [
 
 The caller selects the new ID and handles collisions through ordinary patch
 refusal. Placement does not retain a relationship: moving the anchor later does
-not move the new shape. The regular board patch may fit a box to its text, so
+not move the new shape, unless the shape keeps its place (below). The regular board patch may fit a box to its text, so
 choose dimensions that accommodate the label and read the resulting geometry
 when placing the next shape.
+
+## Keeping a shape below a page
+
+A page's height is only known once the person's app has drawn it, and boxes
+grow to fit their text, so a shape placed by absolute `y` under another is
+covered when that one grows. A box, page, file card or diagram may instead
+carry `place: { below: '<id>', gap }` or `place: { right: '<id>', gap }` (gap
+0–400, default 40), naming another such shape:
+
+```ts
+{ op: 'add', shape: { id: 'legend', kind: 'rect', x: 0, y: 0, w: 160, h: 60,
+  text: 'Legend', place: { below: 'decide', gap: 40 } } }
+```
+
+Tend sets the placed shape's `y` (below: the reference's `y + h + gap`) or `x`
+(right: `x + w + gap`) and keeps the other axis as given. Whenever the
+reference's stored position or size changes — a patch, the person's drag, or a
+page's measured height — every shape placed against it moves, and those placed
+against them, each once, in order. Arrows and anchored shapes follow as they do
+for any move. Shapes without `place` never move.
+
+`board.patch` refuses a `place` naming the shape itself, a shape the board does
+not hold, one that is not a box, page, card or diagram, a shape anchored to a
+page, or a cycle. `set { place: null }` removes it; removing the reference
+removes it too. When the person drags a placed shape, it drops its `place` and
+stays where they put it. `boardPlace` with `keep: true` stores the side and gap
+it landed at; without it, placement is one-time as before. `board.read` answers
+`place` with each shape that carries it.
 
 ## Flowcharts
 

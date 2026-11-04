@@ -3,6 +3,8 @@ import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
 import { BOARD_COLORS, BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry";
+import type { BoardShape } from "../../../boards/src/board-geometry";
+import { BOARD_PLACE_GAP_MAX, type BoardPlace } from "../../../boards/src/board-place";
 import { mermaidHeader, MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid";
 import { placeBeside, type PlacementSide, type RelativePlacementInput } from "./relative-placement";
 import { identifier, mermaidFlowchart } from "./mermaid-flowchart";
@@ -38,7 +40,16 @@ const placementInput = {
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the box lines up with the anchor; start by default." },
 	w: { type: "number" },
 	h: { type: "number" },
+	keep: { type: "boolean", optional: true, description: "true keeps the box below or right of the anchor by the gap it landed at when the anchor later grows, shrinks or moves; false (the default) places it once." },
 } as const;
+
+const keptPlace = (board: { readonly shapes: readonly BoardShape[] }, anchorId: string, side: PlacementSide, at: { x: number; y: number }): BoardPlace | undefined => {
+	const anchor = board.shapes.find((shape) => shape.id === anchorId);
+	if (anchor === undefined || !("w" in anchor) || anchor.anchor !== undefined) return undefined;
+	const gap = side === "below" ? at.y - (anchor.y + anchor.h) : at.x - (anchor.x + anchor.w);
+	if ((side !== "below" && side !== "rightOf") || gap < 0 || gap > BOARD_PLACE_GAP_MAX) return undefined;
+	return side === "below" ? { below: anchorId, gap } : { right: anchorId, gap };
+};
 
 const flowchartInput = {
 	...destination,
@@ -351,13 +362,14 @@ export const boardActions = {
 	},
 	boardPlace: {
 		access: "station",
-		description: "Add a box below or right of an existing box or html page on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. A page anchor is placed against its stored box, the drawn height once the person's app has stored it. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
+		description: "Add a box below or right of an existing box or html page on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. A page anchor is placed against its stored box, the drawn height once the person's app has stored it. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time unless keep: true, which stores the side and gap it landed at so Tend moves the box along when the anchor grows, shrinks or moves; the person dragging the box ends that. Read the resulting board to check text fitting.",
 		input: placementInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);
 			if (board.shapes.some((shape) => shape.id === input.id)) throw new Error("The new shape ID already exists.");
 			const { basedOnRevision, side, ...geometry } = placeBeside(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
-			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: boardBoxShape({ id: input.id, kind: input.kind, text: input.text, ...geometry }) }] });
+			const kept = input.keep === true ? keptPlace(board, input.anchor, side, geometry) : undefined;
+			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: boardBoxShape({ id: input.id, kind: input.kind, text: input.text, ...geometry, ...(kept === undefined ? {} : { place: kept }) }) }] });
 			return { basedOnRevision, side, result };
 		},
 	},

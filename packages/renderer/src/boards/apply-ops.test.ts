@@ -218,3 +218,27 @@ describe("the painted board", () => {
     expect(paint(undefined, [moved], "plan")).toBeUndefined()
   })
 })
+
+describe("shapes placed beside another", () => {
+  const placed = (): BoardRecord => ({ revision: 4, shapes: [
+    { id: "decide", kind: "html", x: 0, y: 0, w: 600, h: 386, html: "<p>decide</p>" },
+    { id: "legend", kind: "rect", x: 20, y: 426, w: 120, h: 60, place: { below: "decide", gap: 40 } },
+    { id: "key", kind: "rect", x: 150, y: 0, w: 120, h: 60, place: { right: "legend", gap: 10 } },
+  ] })
+  const at = (board: BoardRecord | undefined, id: string) => board?.shapes.find(shape => shape.id === id)
+
+  test("a measured height moves them where the daemon stores them", () => {
+    const grown = applyOpsLocally(placed(), [{ op: "measure", id: "decide", part: "height", h: 701 }])
+    expect(at(grown, "legend")).toMatchObject({ x: 20, y: 741 })
+    expect(at(grown, "key")).toMatchObject({ x: 150, y: 0 })
+  })
+
+  test("the person's drag of the reference moves them, and their drag of a placed shape drops its place", () => {
+    const moved = applyOpsLocally(placed(), [{ op: "set", id: "decide", fields: { y: 100 } }])
+    expect(at(moved, "legend")).toMatchObject({ y: 526 })
+    const dragged = applyOpsLocally(placed(), [{ op: "set", id: "legend", fields: { x: 700, y: 700 } }])
+    expect(at(dragged, "legend")).toMatchObject({ x: 700, y: 700 })
+    expect(at(dragged, "legend")).not.toHaveProperty("place")
+    expect(at(dragged, "key")).toMatchObject({ x: 830 })
+  })
+})

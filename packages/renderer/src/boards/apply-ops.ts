@@ -1,6 +1,7 @@
 import { measureBoard, layoutAnchoredBoard, routeAcrossAnchors } from "../../../boards/src/board-anchors"
 
 import { isBoxKind, linkOf, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { geometryChanges, settlePlaced, withoutDraggedPlace } from "../../../boards/src/board-place"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import type { BoardOp } from "../../../tend/src/index"
 
@@ -23,6 +24,7 @@ export const applyOpsLocally = (
   ops: readonly BoardOp[],
 ): BoardRecord | undefined => {
   let held: BoardRecord = board ?? { revision: 0, shapes: [] }
+  const standing = held
   const touched = new Set<string>()
   let geometry = false
   for (const op of ops) {
@@ -52,7 +54,7 @@ export const applyOpsLocally = (
         held = {
           ...held,
           shapes: held.shapes.map((shape) =>
-            shape.id === op.id ? ({ ...mergeShapeFields(shape, op.fields),
+            shape.id === op.id ? ({ ...mergeShapeFields(shape, withoutDraggedPlace(shape, op.fields)),
               ...(shape.kind === "arrow" && Object.hasOwn(op.fields, "points") && !Object.hasOwn(op.fields, "route") ? { route: "hand" } : {}),
             } as BoardShape) : shape,
           ),
@@ -109,7 +111,8 @@ export const applyOpsLocally = (
     touched.size === 0
       ? held
       : { ...held, shapes: held.shapes.map((shape) => (touched.has(shape.id) ? settled(shape) : shape)) }
-  const routed = geometry ? layoutAnchoredBoard(fitted) : routeAcrossAnchors(fitted)
+  const placed = settlePlaced(fitted, geometryChanges(standing, fitted))
+  const routed = geometry ? layoutAnchoredBoard(placed) : routeAcrossAnchors(placed)
   return { ...routed, revision: held.revision + 1 }
 }
 
