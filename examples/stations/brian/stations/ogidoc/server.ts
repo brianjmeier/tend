@@ -23,9 +23,12 @@ const errorOf = async (response: Response): Promise<string> => {
 
 const framesOf = async function* (body: ReadableStream<Uint8Array>): AsyncIterable<string> {
 	const decoder = new TextDecoder();
+	const reader = body.getReader();
 	let held = "";
-	for await (const chunk of body) {
-		held += decoder.decode(chunk, { stream: true });
+	while (true) {
+		const read = await reader.read();
+		if (read.done) return;
+		held += decoder.decode(read.value, { stream: true });
 		let end = held.indexOf("\n\n");
 		while (end >= 0) {
 			yield held.slice(0, end);

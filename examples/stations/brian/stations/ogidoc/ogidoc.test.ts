@@ -205,7 +205,8 @@ describe("an Ogidoc session on a conversation's board", () => {
 		await until(() => board.page(OWNER, BOARD, TURN_PAGE)!.html!.includes("Ogidoc stopped"), "the stopped turn bar");
 		expect(board.page(OWNER, BOARD, TURN_PAGE)!.html).toContain("Start again");
 		expect(board.leaf(OWNER, BOARD, PLAN_PAGE, "line-0")).toBe("greet(name):");
-		expect(board.draws.at(-1)?.sessions[0]).toMatchObject({ name: "greet", stopped: true });
+		await until(() => board.draws.at(-1)?.sessions[0]?.stopped === true, "the station's page to show it stopped");
+		expect(board.draws.at(-1)?.sessions[0]).toMatchObject({ name: "greet", turn: "Ogidoc stopped: Its server stopped answering." });
 	});
 
 	test("a reload re-attaches to a recorded session whose server still answers", async () => {
