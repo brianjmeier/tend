@@ -299,6 +299,12 @@ the page as tall as it is drawn.
 - The index page links to each page.
 - At a cap, do what the refusal says. Every refusal names the cap, what the
   holder has, and the pattern that fits.
+- To check a board's layout, read it with `board.read` and `as: "image"`. A
+  page no open app captured is drawn as its text at its stored `w` and `h`,
+  cut with an ellipsis where its text runs past, and its anchored shapes stand
+  at their stored placement. The answer then says: pages drawn as text
+  stand-ins at their stored size: their content isn't the app's rendering;
+  their boxes and the shapes around them are.
 
 The caps live in `packages/boards/src/board-geometry.ts`:
 

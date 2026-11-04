@@ -499,6 +499,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-344 — Ogidoc runs on a Tend board: a station drives Ogidoc's own server, and the board replaces its browser editor](upkeep/issues/344-ogidoc-runs-on-a-tend-board.md) | bug | done |
 | [UPK-345 — Agents find boardPlace when placing free shapes, and it can place beside or below a page](upkeep/issues/345-agents-find-boardplace-and-it-places-beside-a-page.md) | bug | done |
 | [UPK-346 — The Tend MCP proxies the MCP servers a machine chooses, with the daemon holding their sign-in](upkeep/issues/346-the-tend-mcp-proxies-chosen-mcp-servers.md) | bug | done |
+| [UPK-347 — board.read as image draws a page that has no captured face at its stored size, and says it is a text stand-in](upkeep/issues/347-board-images-draw-text-pages-at-their-stored-size.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

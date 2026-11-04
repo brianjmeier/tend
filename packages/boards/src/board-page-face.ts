@@ -33,6 +33,8 @@ export const PAGE_FACE_STAMP: Readonly<Record<PageDrawn, string>> = {
   empty: "could not be drawn as text",
 }
 
+export const BOARD_IMAGE_STAND_INS = "pages drawn as text stand-ins at their stored size: their content isn't the app's rendering; their boxes and the shapes around them are"
+
 const wordsOf = (markup: string): string => decodedAttribute(markup.replace(/<[^<>]*>/g, " ").replace(/&nbsp;/gi, " ")).replace(/\s+/g, " ").trim()
 
 const UNSEEN = new Set(["script", "style", "template", "noscript"])

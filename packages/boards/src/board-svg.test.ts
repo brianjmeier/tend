@@ -424,6 +424,47 @@ describe("a page in the image", () => {
     expect(image.svg).not.toContain("<ellipse")
   })
 
+  test("a text stand-in draws at the page's stored size: a short body still fills its stored height, and a long one is cut at it with a closing ellipsis", () => {
+    const tall = { ...page, h: 701 }
+    const short = boardToSvg(board([tall]), () => ({ kind: "text", blocks: [{ kind: "paragraph", text: "Telemetry", id: null }] }))
+    expect(short.svg).toContain('<rect x="0" y="0" width="400" height="701" fill="')
+    expect(short.svg).toContain('<clipPath id="page-doc"><rect x="0" y="0" width="400" height="701"/>')
+    expect(short.svg).not.toContain(">…</text>")
+
+    const words = Array.from({ length: 600 }, (_, index) => `word${index}`).join(" ")
+    const cut = boardToSvg(board([{ ...page, h: 386 }]), () => ({ kind: "text", blocks: [{ kind: "paragraph", text: words, id: null }] }))
+    expect(cut.svg).toContain('<rect x="0" y="0" width="400" height="386" fill="')
+    expect(cut.svg).toMatch(/<clipPath id="page-doc"><rect x="0" y="0" width="400" height="(\d+(?:\.\d+)?)"\/>/)
+    const clipped = Number(/<clipPath id="page-doc"><rect x="0" y="0" width="400" height="([^"]+)"/.exec(cut.svg)![1])
+    expect(clipped).toBeLessThan(386)
+    const ellipsis = /<text x="[^"]+" y="([^"]+)"[^>]*>…<\/text>/.exec(cut.svg)
+    expect(Number(ellipsis![1])).toBeGreaterThan(clipped)
+    expect(Number(ellipsis![1])).toBeLessThan(386)
+    expect(cut.height).toBeLessThan(386 + 200)
+  })
+
+  test("a drawing pinned into a text stand-in's figure stands at its stored placement, not on the page's title; without one it stands where the text layout reserves", () => {
+    const figure = { kind: "text" as const, blocks: [
+      { kind: "heading" as const, level: 1 as const, text: "Merge queue", id: null },
+      { kind: "figure" as const, id: "mq-fig" },
+    ] }
+    const placed = { id: "box", kind: "rect" as const, x: 10, y: 10, w: 100, h: 40, anchor: { page: "doc", element: "mq-fig" }, placement: { x: 24, y: 180, scale: 1 } }
+    const image = boardToSvg(board([page, placed]), () => figure)
+    expect(image.svg).toContain('<rect x="34" y="190" width="100" height="40"')
+    const title = /<text x="[^"]+" y="([^"]+)"[^>]*>Merge queue<\/text>/.exec(image.svg)
+    expect(Number(title![1])).toBeLessThan(180)
+
+    const { placement: _, ...unplaced } = placed
+    const reserved = boardToSvg(board([page, unplaced]), () => figure)
+    expect(reserved.svg).toContain('<rect x="10" y="10" width="100" height="40"')
+  })
+
+  test("a captured page draws at the capture's height, not its stored one", () => {
+    const image = boardToSvg(board([{ ...page, h: 701 }]), () => ({ kind: "captured", png: "iVBORw0KGgo=", width: 800, height: 400 }))
+    expect(image.svg).toContain('<rect x="0" y="0" width="400" height="200" fill="')
+    expect(image.svg).toContain('<image x="0" y="0" width="400" height="200"')
+  })
+
   test("a drawing pinned to a captured page that reaches past the page's box is drawn, since the capture holds only what is inside it", () => {
     const overhang = { ...ring, id: "overhang", placement: { x: 24, y: 190, scale: 1 } }
     const image = boardToSvg(board([page, ring, overhang]), () => ({ kind: "captured", png: "iVBORw0KGgo=", width: 800, height: 400 }))

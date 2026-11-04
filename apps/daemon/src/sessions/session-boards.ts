@@ -64,7 +64,7 @@ import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src
 import { boardToImage } from "../boards/board-image"
 import { pageTextFaces } from "../boards/page-text"
 import type { PageCaptures } from "../boards/page-captures"
-import { pageDrawnOf, type PageFace } from "../../../../packages/boards/src/board-page-face"
+import { BOARD_IMAGE_STAND_INS, pageDrawnOf, type PageFace } from "../../../../packages/boards/src/board-page-face"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
 import { archivedEntryOf } from "../state/archive-index"
@@ -1201,7 +1201,8 @@ export const createSessionBoards = (options: {
         }))
         const image = await boardToImage(board, (page) => faces.get(page.id)!)
         const pages = Object.fromEntries([...faces].map(([id, face]) => [id, face.kind]))
-        return { board: boardId, revision: board.revision, ...image, pages }
+        const standIns = [...faces.values()].some((face) => face.kind === "text") ? { standIns: BOARD_IMAGE_STAND_INS } : {}
+        return { board: boardId, revision: board.revision, ...image, pages, ...standIns }
       }
       return { boards: { [boardId]: pageOf(board, since) }, owner }
     }

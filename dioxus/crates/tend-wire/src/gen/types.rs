@@ -277,6 +277,13 @@ pub struct AgentPermissionsInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ProxiedServerInput {
+    pub url: String,
+    pub pinned: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AgentsConfigureInput {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "super::double")]
     pub default: Option<Option<AgentChoiceInput>>,
@@ -288,6 +295,8 @@ pub struct AgentsConfigureInput {
     pub release: Option<Option<AgentReleaseInput>>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "super::double")]
     pub permissions: Option<Option<AgentPermissionsInput>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxied: Option<std::collections::BTreeMap<String, Option<ProxiedServerInput>>>,
     pub machine: String,
 }
 
@@ -327,6 +336,7 @@ pub struct AgentPolicyHost {
     pub permissions: Option<AgentPermissions>,
     pub stations: Vec<AgentStationRow>,
     pub accounts: Vec<AgentAccountRow>,
+    pub proxied: Vec<ProxiedServerRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -521,6 +531,15 @@ pub struct AgentExhaustion {
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProxiedServerRow {
+    pub url: String,
+    pub pinned: Vec<String>,
+    pub name: String,
+    #[serde(rename = "signedIn")]
+    pub signed_in: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1042,6 +1061,8 @@ pub struct BoardReadAnswer {
     pub data: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pages: Option<std::collections::BTreeMap<String, BoardReadAnswerPagesValue>>,
+    #[serde(rename = "standIns", default, skip_serializing_if = "Option::is_none")]
+    pub stand_ins: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

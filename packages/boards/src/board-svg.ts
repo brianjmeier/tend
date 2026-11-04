@@ -239,12 +239,17 @@ const pageBody = (page: BoardPage, box: Box, face: PageFace, reserves: ReadonlyM
   const blocks = face.kind === "text" && drawn === "text" ? face.blocks : pageOutlineOf(page)
   const layout = layoutPageText(box.w, blocks, reserves)
   const clip = `page-${escape(page.id)}`
-  const height = layout.height
+  const height = box.h
+  const overflows = layout.height > height
+  const shown = overflows ? Math.max(0, height - 2 * TEXT_LINE) : height
+  const ellipsis = overflows
+    ? `<text x="${round(box.x + MARGIN)}" y="${round(box.y + height - TEXT_LINE)}" dominant-baseline="middle" ${FONT} fill="${QUIET}">…</text>`
+    : ""
   const rules = layout.rules.map((rule) => `<line x1="${round(box.x + rule.x1)}" y1="${round(box.y + rule.y1)}" x2="${round(box.x + rule.x2)}" y2="${round(box.y + rule.y2)}" stroke="${QUIET}" stroke-width="0.75"/>`)
   const texts = layout.texts.map((text) =>
     `<text x="${round(box.x + text.x)}" y="${round(box.y + text.y)}" xml:space="preserve" style="white-space:pre" dominant-baseline="middle" ${FONT_FAMILY} font-size="${text.px}"${text.bold ? ' font-weight="600"' : ""} fill="${INK}">${escape(text.text)}</text>`)
   return {
-    svg: `<clipPath id="${clip}"><rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(height)}"/></clipPath><g clip-path="url(#${clip})">${rules.join("")}${texts.join("")}</g>`,
+    svg: `<clipPath id="${clip}"><rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(shown)}"/></clipPath><g clip-path="url(#${clip})">${rules.join("")}${texts.join("")}</g>${ellipsis}`,
     height,
   }
 }

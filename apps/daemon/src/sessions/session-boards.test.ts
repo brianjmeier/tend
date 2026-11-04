@@ -1385,6 +1385,7 @@ describe("board.read", () => {
     await boards.patch({ board: "plan", create: true, ops: [{ op: "add", shape: { id: "doc", kind: "html", x: 0, y: 0, w: 400, h: 200, html } }] }, own)
     const image = await boards.read({ board: "plan", as: "image" }, own)
     expect("pages" in image ? image.pages : undefined).toEqual({ doc: "text" })
+    expect("standIns" in image ? image.standIns : undefined).toBe("pages drawn as text stand-ins at their stored size: their content isn't the app's rendering; their boxes and the shapes around them are")
     const geometry = await boards.read({ board: "plan" }, own)
     const stored = "boards" in geometry ? geometry.boards.plan : undefined
     expect("data" in image ? image.data : undefined).toBe((await boardToImage({ revision: 1, shapes: stored !== undefined && "shapes" in stored ? stored.shapes : [] }, pageTextFaces)).data)
@@ -1406,6 +1407,10 @@ describe("board.read", () => {
     const image = await boards.read({ board: "plan", as: "image" }, own)
     expect(asked).toEqual([{ holder: { session: "sess-plan" }, board: "plan", revision: 1, pages: ["doc", "notes"] }])
     expect("pages" in image ? image.pages : undefined).toEqual({ doc: "captured", notes: "text" })
+    await boards.patch({ board: "plan", ops: [{ op: "remove", id: "notes" }] }, own)
+    const captured = await boards.read({ board: "plan", as: "image" }, own)
+    expect("pages" in captured ? captured.pages : undefined).toEqual({ doc: "captured" })
+    expect("standIns" in captured).toBe(false)
     await writer.close()
   })
 
