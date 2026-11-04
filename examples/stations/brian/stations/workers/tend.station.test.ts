@@ -18,6 +18,7 @@ import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-s
 import type { WorkerCard } from "./controller"
 import { LEAD_PASSES_AT_MOST } from "./lib/revise-requests"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
+import { compactLine } from "./lib/self-compaction"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkersProfile, createWorkflowExecution, type WorkflowProfile } from "./lib/workflow-profile"
 import { shippedZellijAuthoring } from "./lib/workflow-machine-authoring"
@@ -47,6 +48,7 @@ const temp = (prefix: string): string => {
   garbage.push(path)
   return path
 }
+const COMPACTING_PROGRAM = { settings: [{ id: "compact", label: "Compact", kind: "action" }] }
 const START = Date.parse("2026-10-02T12:00:00.000Z")
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(() => { environment = { XDG_STATE_HOME: temp("tend-state-") } })
@@ -73,6 +75,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const mail: { id: string; body: string; delivery: "queue" | "steer"; when: "now" | "running"; requestId: string }[] = []
   const transcriptReads: unknown[] = []
   const heard = new Map<string, string>()
+  const programs = new Map<string, { settings: { id: string; label: string; kind: string }[] }>()
   const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; when: "now" | "running"; requestId: string }) => {
     expect(input.requestId).toMatch(REQUEST_ID_PATTERN)
     mail.push(input)
@@ -108,7 +111,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     },
     messages: async () => ({ messages: [], revision: 0 }),
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
-    transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
+    transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }], program: programs.get(input.id) ?? COMPACTING_PROGRAM } },
   } } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: { keepAlive: false } })
   const isolated = await spawn("worker:iso · Fix the thing")
@@ -142,7 +145,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
   }
-  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, invoke, invoked, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, entry, machine, sessionMachine,
+  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, programs, invoke, invoked, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, entry, machine, sessionMachine,
     awaitManaged: async () => { while (managed.size > 0) await Promise.allSettled([...managed]) } }
 }
 
@@ -1048,7 +1051,7 @@ test("the Lead Worker starts a Worker through the normal delegate path as the pe
   Object.assign(f.tend, { manage: () => Promise.resolve() })
   expect(await f.invoke("delegate", { role: "frontline", goal: "Check the focused reveal fix", workspace: { mode: "conversation" } }, lead.caller)).toMatchObject({ status: "accepted" })
   const entries = await f.roster.entries()
-  expect(entries.at(-1)).toMatchObject({ role: "frontline", goal: "Check the focused reveal fix", origin: { kind: "user" } })
+  expect(entries.at(-1)).toMatchObject({ role: "frontline", goal: `Check the focused reveal fix\n\n${compactLine("workers")}`, origin: { kind: "user" } })
 })
 
 test("the Lead Worker watches a Worker it delegated a moment ago, before the station's next pass draws it", async () => {
@@ -1191,8 +1194,8 @@ const batchWorld = async (compacts: boolean) => {
   const f = await fixture()
   const requests = requestTestKit({ stations: ["backlog", "workers"] })
   const launches: (() => { result: Promise<unknown> })[] = []
-  const { compact: _compact, ...plain } = f.tend.sessions as unknown as Record<string, unknown>
-  const sessions = compacts ? { ...plain, compact: async () => ({}) } : plain
+  const { configure: _configure, ...plain } = f.tend.sessions as unknown as Record<string, unknown>
+  const sessions = compacts ? f.tend.sessions : plain
   const tend = { draw: async () => {}, manage: (start: () => { result: Promise<unknown> }) => { launches.push(start); return Promise.resolve() }, sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   const pass = async () => {
@@ -1206,7 +1209,7 @@ const batchWorld = async (compacts: boolean) => {
   }
   const entryOf = async (slot: string) => (await f.roster.entries()).find((entry) => entry.slot === slot)!
   const promptOf = (sessionId: string) => f.kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt as string
-  return { f, pass, ask, slotOf, entryOf, promptOf }
+  return { f, requests, pass, ask, slotOf, entryOf, promptOf }
 }
 
 test("three small follow-up tickets on one project queue to one batch Worker in order: its brief names all three, one commit each and one PR, and to compact after each commit; a ticket on another project opens its own batch", async () => {
@@ -1222,7 +1225,9 @@ test("three small follow-up tickets on one project queue to one batch Worker in 
   expect(prompt).toContain("one at a time in the order queued: THE-1, THE-2, THE-3")
   expect(prompt).toContain("its own commit")
   expect(prompt).toContain("open one pull request naming every ticket")
-  expect(prompt).toContain("`sessions_compact` with `keep`")
+  expect(prompt).toContain("After each ticket's commit, call `actions.workers.compactMe` with `keep`")
+  expect(prompt.split("compactMe")).toHaveLength(2)
+  expect(prompt).not.toContain("sessions_compact")
   for (const n of [1, 2, 3]) expect(prompt).toContain(`Build ticket THE-${n}: small fix ${n}.`)
   expect(entry.batch?.queue.every((queued) => queued.told)).toBe(true)
   expect(world.f.mail.filter((mail) => mail.id === entry.sessionId)).toEqual([])
@@ -1243,7 +1248,7 @@ test("a ticket queued once the batch Worker runs reaches it as one message, once
   expect([2, 3, 4, 5].map(world.slotOf)).toEqual([first, first, first, first])
   const told = world.f.mail.filter((mail) => mail.id === running)
   expect(told.map((mail) => mail.body.split("\n")[0])).toEqual([2, 3, 4, 5].map((n) => `Queued to your batch, after the ticket in hand: THE-${n}. Give it its own commit on this branch, and name it in the batch's pull request.`))
-  expect(told.every((mail) => mail.body.includes("`sessions_compact`"))).toBe(true)
+  expect(told.every((mail) => mail.body.includes("`actions.workers.compactMe`") && !mail.body.includes("sessions_compact"))).toBe(true)
   await world.ask(6)
   await world.pass()
   const second = world.slotOf(6)
@@ -1270,13 +1275,100 @@ test("a batch Worker on a tend that cannot compact a session itself is briefed a
   const entry = await world.entryOf(slot)
   const prompt = world.promptOf(entry.sessionId!)
   expect(prompt).toContain("one at a time in the order queued: THE-1")
-  expect(prompt).not.toContain("sessions_compact")
+  expect(prompt).not.toContain("compact")
   await world.ask(2)
   await world.pass()
   expect(world.slotOf(2)).toBe(slot)
   const told = world.f.mail.filter((mail) => mail.id === entry.sessionId)
   expect(told).toHaveLength(1)
-  expect(told[0]!.body).not.toContain("sessions_compact")
+  expect(told[0]!.body).not.toContain("compact")
+})
+
+test("an ordinary Worker's brief names compactMe once, never sessions_compact; on a tend that cannot compact it says nothing of compacting", async () => {
+  for (const compacts of [true, false]) {
+    const world = await batchWorld(compacts)
+    const { batch: _batch, ...plain } = smallTicket(52)
+    await world.requests.handle("backlog").open({ to: "workers", kind: "delegate", input: plain, id: "start-the-52-a1" })
+    await world.pass()
+    const goal = (await world.entryOf(world.slotOf(52))).goal
+    expect(goal).toContain("Build ticket THE-52: small fix 52.")
+    expect(goal).not.toContain("sessions_compact")
+    if (compacts) expect(goal.split("At a natural break, such as after a commit, call `actions.workers.compactMe` with `keep`")).toHaveLength(2)
+    else expect(goal).not.toContain("compact")
+  }
+})
+
+const resting = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.kit.settle(id, { status: "idle", pendingRequests: 0 })
+const carryOn = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.mail.filter((mail) => mail.id === id && mail.body.startsWith("Tend "))
+const compactions = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.kit.get(id).configures.filter((change) => change.setting === "compact")
+
+test("a Worker that asks Workers to compact it and rests is compacted once on the next pass and told to carry on from its note; a later pass does nothing more", async () => {
+  const f = await fixture()
+  const id = f.isolated.id
+  f.kit.settle(id, { status: "running" })
+  expect(await f.invoke("compactMe", { keep: "THE-1 is committed; next is THE-2" }, agentCaller(id))).toMatchObject({ message: expect.stringContaining("End your turn") })
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  expect(compactions(f, id)).toEqual([])
+  resting(f, id)
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  expect(compactions(f, id)).toEqual([{ setting: "compact", value: null }])
+  expect(carryOn(f, id).map((mail) => [mail.body, mail.delivery, mail.when])).toEqual([["Tend compacted your conversation. Carry on from your note: THE-1 is committed; next is THE-2", "queue", "now"]])
+})
+
+test("a Worker moved off its home account is compacted where it stands and told to carry on", async () => {
+  const f = await fixture()
+  const id = f.isolated.id
+  await f.invoke("compactMe", { keep: "the note" }, agentCaller(id))
+  f.kit.settle(id, { status: "idle", movedFor: { program: "claude-code", until: null } } as never)
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  expect(compactions(f, id)).toHaveLength(1)
+  expect(carryOn(f, id).map((mail) => mail.body)).toEqual(["Tend compacted your conversation. Carry on from your note: the note"])
+})
+
+test("a second ask before the first runs replaces the note, and one compaction runs", async () => {
+  const f = await fixture()
+  const id = f.isolated.id
+  f.kit.settle(id, { status: "running" })
+  await f.invoke("compactMe", { keep: "first" }, agentCaller(id))
+  await f.invoke("compactMe", { keep: "second" }, agentCaller(id))
+  resting(f, id)
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  expect(compactions(f, id)).toHaveLength(1)
+  expect(carryOn(f, id).map((mail) => mail.body)).toEqual(["Tend compacted your conversation. Carry on from your note: second"])
+})
+
+test("a compaction the daemon refuses tells the Worker why with its note, and the request is cleared", async () => {
+  const f = await fixture()
+  const id = f.isolated.id
+  Object.assign(f.tend.sessions, { configure: async () => { throw new Error("Nothing to compact (session too small)") } })
+  await f.invoke("compactMe", { keep: "the note" }, agentCaller(id))
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  expect(carryOn(f, id).map((mail) => mail.body)).toEqual(["Tend could not compact: Nothing to compact (session too small). Carry on from your note: the note"])
+})
+
+test("a reload between the ask and the rest keeps the request, and the reloaded station runs it", async () => {
+  const f = await fixture()
+  const id = f.isolated.id
+  f.kit.settle(id, { status: "running" })
+  await f.invoke("compactMe", { keep: "across the reload" }, agentCaller(id))
+  const reloaded = createWorkersStation(work(), io())
+  resting(f, id)
+  await requestPass(f, requestTestKit({ stations: ["workers"] }), reloaded)
+  expect(compactions(f, id)).toHaveLength(1)
+  expect(carryOn(f, id).map((mail) => mail.body)).toEqual(["Tend compacted your conversation. Carry on from your note: across the reload"])
+})
+
+test("compactMe is refused for a program that cannot compact, for the person, for a session that is not a Worker here, and for an empty note; nothing is compacted", async () => {
+  const f = await fixture()
+  f.programs.set(f.isolated.id, { settings: [{ id: "model", label: "Model", kind: "choice" }] })
+  await expect(f.invoke("compactMe", { keep: "note" }, agentCaller(f.isolated.id))).rejects.toThrow("Your program cannot compact its conversation")
+  await expect(f.invoke("compactMe", { keep: "note" })).rejects.toThrow("call this from the Worker whose conversation it is")
+  await expect(f.invoke("compactMe", { keep: "note" }, agentCaller(f.unrostered.id))).rejects.toThrow("Only a Worker of this station")
+  await expect(f.invoke("compactMe", { keep: "   " }, agentCaller(f.shared.id))).rejects.toThrow("between 1 and 4096 characters")
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  expect([f.isolated.id, f.shared.id].flatMap((id) => compactions(f, id))).toEqual([])
 })
 
 test("on its first pass the loop moves a Worker's open question to Brian from the old record onto the Worker's board once, and leaves a gone Worker's and a ticket's where they are", async () => {
@@ -1345,9 +1437,9 @@ test("a station's request may carry the person's own words for the Worker: its g
   await workers.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   for (const launch of launches) await launch().result
   const [worker] = kit.props()
-  expect(kit.conversations.find((conversation) => conversation.id === worker!.id)?.details.prompt).toBe("Build ticket THE-1: the thing.")
+  expect(kit.conversations.find((conversation) => conversation.id === worker!.id)?.details.prompt).toBe(`Build ticket THE-1: the thing.\n\n${compactLine("workers")}`)
   expect(kit.get(worker!.id).prompts).toEqual([
-    { message: "Build ticket THE-1: the thing.", recall: null },
+    { message: `Build ticket THE-1: the thing.\n\n${compactLine("workers")}`, recall: null },
     { delivery: "steer", message: "Start on the decoder first.", recall: "Start on the decoder first." },
   ])
 })

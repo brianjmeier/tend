@@ -419,6 +419,28 @@ set here, through this station's own handle, never by the agent. For a fresh ses
 archive here, press Fix on the PR in Pull Requests, and the PRs station
 delegates one.
 
+## Compacting itself: `compactMe`
+
+A Worker compacts its own conversation at a natural break, such as after a
+commit, with `compactMe({ keep })`: `keep` (1 to 4096 characters) is what the
+compacted conversation must hold. Only a Worker of this station asks, for its
+own conversation; a program whose description has no `compact` action is
+refused with that reason. The request is kept in `self-compactions.json` beside
+the roster, so it survives a reload, and a second call before it runs replaces
+the note. Once the Worker rests (not running, compacting, stopping or waiting,
+and no question open), the loop compacts it with `sessions.configure({ setting:
+"compact" })` where it stands, moved off its home account or not, and sends it
+`Tend compacted your conversation. Carry on from your note: …` as a queued
+message that starts its next turn. A compaction the daemon refuses is logged
+and the Worker hears `Tend could not compact: <reason>. Carry on from your
+note: …`; either way the request is cleared. The request is claimed in the
+file before it runs, so overlapping passes compact once.
+
+Every Worker's brief names the action once: batch Workers after each ticket's
+commit, every other Worker at a natural break. A tend whose sessions cannot be
+configured gets neither line. Workers no longer points anyone at
+`sessions_compact`, whose turn-end request the daemon may leave unrun.
+
 ## The desk
 
 Since DK-05 the row has **one destination in three placements**: pressing it

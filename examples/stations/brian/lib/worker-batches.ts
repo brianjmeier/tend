@@ -55,19 +55,17 @@ export const placementOf = (entries: readonly RosterEntry[], sessions: readonly 
 		settings,
 	});
 
-const COMPACT_LINE = "After each ticket's commit, call `sessions_compact` with `keep` (the tickets done and their commits, the branch, and what the next ticket needs), then end your turn: Tend compacts your conversation and tells you to carry on with that note.";
-
-export const batchGoal = (queue: readonly BatchTicket[], compacts: boolean): string => [
+export const batchGoal = (queue: readonly BatchTicket[], compact: string | null): string => [
 	`Work a batch of small tickets, one at a time in the order queued: ${queue.map((queued) => queued.ticket).join(", ")}.`,
 	"Every ticket goes on this one branch as its own commit, its ticket id in the commit's subject. When the last queued ticket is committed, open one pull request naming every ticket.",
-	...(compacts ? [COMPACT_LINE] : []),
+	...(compact === null ? [] : [compact]),
 	"More tickets may be queued to you while you work; each arrives as a message. Take it after the ticket in hand.",
 	...queue.map((queued, index) => `\n## Ticket ${index + 1}: ${queued.ticket}\n\n${queued.brief}`),
 ].join("\n");
 
-export const queuedWords = (queued: BatchTicket, compacts: boolean): string => [
+export const queuedWords = (queued: BatchTicket, compact: string | null): string => [
 	`Queued to your batch, after the ticket in hand: ${queued.ticket}. Give it its own commit on this branch, and name it in the batch's pull request.`,
-	...(compacts ? [COMPACT_LINE] : []),
+	...(compact === null ? [] : [compact]),
 	`\n${queued.brief}`,
 ].join("\n");
 

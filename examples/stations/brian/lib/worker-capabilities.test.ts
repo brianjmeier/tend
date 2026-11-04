@@ -148,3 +148,8 @@ test("every Worker holds the read of the decisions in force, and never the propo
 	expect(operations).toContain("actions.safety.decisions");
 	expect(operations).not.toContain("actions.safety.proposeDecision");
 });
+
+test("Workers' own Workers may ask Workers to compact their conversation; a PRs Worker may not", () => {
+	expect(actionsOf("workers")).toContain("actions.workers.compactMe");
+	expect(actionsOf("prs")).not.toContain("actions.workers.compactMe");
+});
