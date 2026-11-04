@@ -2,7 +2,7 @@
 import { boundedLine, CONTROLS, isRecord, isTimestamp, opt, stringOrNull } from "../lib/decode"
 import type { IndexProject, TicketIndex } from "../lib/item-shapes"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
-import { TicketNotFound, type DueDate, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketGlance, type TicketSource, type TicketStanding } from "./contract"
+import { TicketNotFound, type Duplicate, type DueDate, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketGlance, type TicketSource, type TicketStanding } from "./contract"
 import { filterOf } from "./linear-filter"
 
 export type LinearOptions = {
@@ -29,7 +29,8 @@ const ISSUE_FIELDS = `id identifier title description url updatedAt priority sor
       estimate
       labels { nodes { name } }
       comments(first: ${COMMENTS_PER_TICKET}) { nodes { id body createdAt } }
-      inverseRelations(first: 20) { nodes { type issue { identifier state { type } } } }`
+      inverseRelations(first: 20) { nodes { type issue { identifier state { type } } } }
+      relations(first: 20) { nodes { type relatedIssue { identifier } } }`
 
 export const ISSUES_QUERY = `query BacklogIssues($filter: IssueFilter!, $after: String) {
   issues(filter: $filter, first: 100, after: $after) {
@@ -141,6 +142,24 @@ const blockersOf = (node: Node): string[] => {
   return relations.filter(isOpenBlocker).map((relation) => relation.issue.identifier).filter((identifier): identifier is string => typeof identifier === "string")
 }
 
+const SQUASHED = /\b(?:squashed into|duplicate of)\s+([a-z][a-z0-9]*-\d+)/i
+const squashedInto = (comment: TicketComment): string | null => SQUASHED.exec(comment.body)?.[1]?.toUpperCase() ?? null
+
+const duplicateRelationOf = (node: Node): string | null => {
+  const relations = isRecord(node.relations) && Array.isArray(node.relations.nodes) ? node.relations.nodes : []
+  const found = relations.find((relation: unknown) => isRecord(relation) && relation.type === "duplicate" && isRecord(relation.relatedIssue) && boundedLine(relation.relatedIssue.identifier, 32))
+  return isRecord(found) && isRecord(found.relatedIssue) && typeof found.relatedIssue.identifier === "string" ? found.relatedIssue.identifier : null
+}
+
+/** A ticket closed as a duplicate: the ticket Linear's relation names, else the one the latest squash comment names. */
+const duplicateOf = (node: Node, type: string, comments: readonly TicketComment[]): Duplicate | null => {
+  if (type !== "duplicate") return null
+  const latest = [...comments].reverse()
+  const of = duplicateRelationOf(node) ?? latest.map(squashedInto).find((id) => id !== null) ?? null
+  if (of === null) return null
+  return { of, said: latest.find((comment) => squashedInto(comment) === of)?.body ?? null }
+}
+
 const decodeComment = (node: unknown): TicketComment => {
   if (!isRecord(node) || !boundedLine(node.id, 64) || typeof node.body !== "string" || !isTimestamp(node.createdAt)) return invalid()
   return { id: node.id, body: node.body, at: node.createdAt }
@@ -215,6 +234,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
       updatedAt: node.updatedAt,
       comments,
       isGone: node.trashed === true,
+      duplicateOf: duplicateOf(node, state.type, comments),
     },
   }
 }

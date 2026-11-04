@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { DUE_DATES } from "./due-dates"
 
 import { comment, create, read, search, split, update, type Caller } from "./actions"
-import type { Io } from "./lanes"
+import type { StationIo } from "./lanes"
 import type { Mode, Report, Session, SwitchName } from "./memory"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 import { makeStore } from "./store"
@@ -27,7 +27,7 @@ const ticket = (given: Given): Ticket => {
   const body = given.body ?? ""
   return {
     title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, estimate: 1, labels: [], blockedBy: [], sortOrder: 0, assignee: ME,
-    updatedAt: new Date(NOW - 60 * MINUTE_MS).toISOString(), isGone: false,
+    updatedAt: new Date(NOW - 60 * MINUTE_MS).toISOString(), isGone: false, duplicateOf: null,
     ...given,
   }
 }
@@ -42,7 +42,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   let reportNumber = 0
   let sessions = 0
   let file: string | null = null
-  const io: Io = {
+  const io: StationIo = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
     station: "backlog",
     now: () => now,
@@ -98,6 +98,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     },
     rest: async () => {},
     builders: {
+      workerOf: (handle) => handle,
       delegate: async ({ ticket: id }) => {
         const handle = `start-${id.toLowerCase()}`
         const session: Session = { id: handle, handle, running: true, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now }
@@ -118,7 +119,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   const store = makeStore(io)
   for (const [name, mode] of Object.entries(switches)) await store.actions.setSwitch(name as SwitchName, mode)
   await store.refresh()
-  const world = { store, io }
+  const world = { store, io: store.io }
   const tick = async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() }
   const row = (id: string) => {
     const found = store.rows().find((candidate) => candidate.id === id)

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { DUE_DATES } from "./due-dates"
 
 import { read } from "./actions"
-import type { Io } from "./lanes"
+import type { StationIo } from "./lanes"
 import type { LedgerRecord } from "./lib/ledger"
 import { EMPTY_MEMORY, type Mode, type Report, type Session, type SwitchName } from "./memory"
 import { countOf, flatten, nodesOf, pageOf } from "./page"
@@ -44,7 +44,7 @@ const ticket = (given: Given & { hoursAgo?: number }): Ticket => {
   const body = rest.body ?? ""
   return {
     title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${rest.id}`, project: null, parent: null, priority: "none", status: "backlog", state: "Backlog", cycle: null, estimate: 1, labels: [], blockedBy: [], sortOrder: 0, assignee: ME,
-    updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false,
+    updatedAt: new Date(NOW - hoursAgo * HOUR_MS).toISOString(), isGone: false, duplicateOf: null,
     ...rest,
   }
 }
@@ -80,7 +80,8 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   const leadMails: { body: string; requestId: string }[] = []
   let listing: (() => Promise<void>) | null = null
   const merged = new Set<number>()
-  const io: Io = {
+  const workerOfHandle = new Map<string, string>()
+  const io: StationIo = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
     station: "backlog",
     now: () => now,
@@ -103,7 +104,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         const meanwhile = listing
         listing = null
         if (meanwhile !== null) await meanwhile()
-        return listed
+        return listed.filter((candidate) => candidate.status !== "done")
       },
       read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new TicketNotFound(`${id} is not on Linear.`); return found },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
@@ -169,6 +170,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       happened.push({ kind: "rested", session: session.id })
     },
     builders: {
+      workerOf: (handle) => workerOfHandle.get(handle) ?? handle,
       delegate: async ({ ticket: id, goal, refs, batch }) => {
         builders += 1
         const handle = `start-${id.toLowerCase()}-${builders}`
@@ -263,6 +265,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? commented(candidate, [words]) : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
     merge: (pr: number) => { merged.add(pr) },
+    batch: (worker: string, handles: readonly string[]) => { for (const handle of handles) workerOfHandle.set(handle, worker) },
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
     refuseNextCommentBeforeWrite: () => { refuseCommentBeforeWrite = true },
@@ -1226,7 +1229,7 @@ describe("starting", () => {
     expect(tend.row("THE-1").isSpecced).toBe(false)
     await tend.tick()
     expect(tend.row("THE-1").isSpecced).toBe(false)
-    expect((await read({ store: tend.store, io: tend.io }, "THE-1")).tend).toMatchObject({ specced: false, changedSinceSpec: false })
+    expect((await read({ store: tend.store, io: tend.store.io }, "THE-1")).tend).toMatchObject({ specced: false, changedSinceSpec: false })
     expect(itemsOf(tend.store.listed().map(tend.store.factsOf), [], "Linear · THE", NOW, "monorepo").items).toMatchObject([{ id: "THE-1", spec: "none" }])
     expect(started(tend)).toEqual([])
   })
@@ -1397,6 +1400,77 @@ describe("Backlog file migration", () => {
     await expect(makeStore(tend.io).load()).rejects.toThrow("backlog.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename backlog.json away and start this one again.")
     expect(started(tend)).toEqual([])
     expect(delegated(tend)).toEqual([])
+  })
+})
+
+describe("a ticket closed under its builder", () => {
+  const squashedInto = (into: string) => ({ status: "done" as const, state: "Duplicate", duplicateOf: { of: into, said: `Squashed into ${into}: one PR.` } })
+  const building = async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }, { id: "THE-2", status: "inProgress" }, { id: "THE-3", status: "inProgress" }, { id: "THE-9", status: "inProgress" }], { starting: "on" })
+    for (const id of ["THE-1", "THE-2", "THE-3"]) await specced(tend, id)
+    const handles = delegated(tend).map((event) => event.handle)
+    expect(delegated(tend).map((event) => event.ticket)).toEqual(["THE-1", "THE-2", "THE-3"])
+    tend.batch("worker-a", handles)
+    return { tend, handles }
+  }
+  const mailTo = (tend: Tend, session: string) => spoken(tend).filter((event) => event.session === session).map((event) => event.words)
+
+  test("a batch Worker's tickets squashed into another mid-build: the Worker hears it once naming the new ticket, the new ticket shows it as its builder and says so, and a report on an old ticket or the new one is taken on the new one", async () => {
+    const { tend, handles } = await building()
+    tend.linearNow([{ id: "THE-1", ...squashedInto("THE-9") }, { id: "THE-2", ...squashedInto("THE-9") }, { id: "THE-3", status: "inProgress" }, { id: "THE-9", status: "inProgress" }])
+    await tend.tick()
+    await tend.tick()
+    expect(mailTo(tend, "worker-a")).toEqual([
+      'THE-1, THE-2 were squashed into THE-9 ("Squashed into THE-9: one PR."). Keep your branch and PR; file your reports on THE-9: what you built so far, and carry on with THE-9\'s other items if they\'re yours to do.',
+    ])
+    expect(tend.row("THE-9").sessions.start).toMatchObject({ id: handles[0] })
+    expect(commented(tend).filter((event) => event.ticket === "THE-9").map((event) => event.body)).toEqual([
+      "THE-1, THE-2 were squashed into THE-9. The Worker building them (worker-a) carries their work here with its branch and PR, so THE-9 needs no second builder.",
+    ])
+    expect(tend.store.reportTicketsOf("the-9")).toEqual(["THE-9", "THE-1", "THE-2"])
+    expect(tend.store.reportingSession(handles[1]!)).toBe(handles[0]!)
+    expect(tend.store.reportingSession(handles[2]!)).toBe(handles[2]!)
+    expect(tend.store.carriedInto(handles[1]!)).toEqual({ from: "THE-2", into: "THE-9" })
+    expect(tend.store.validateReport(tend.store.reportingSession(handles[1]!), DONE("#4313"))).toMatchObject({ kind: "done" })
+    tend.report(handles[0]!, DONE("#4313"))
+    await tend.tick()
+    expect(tend.row("THE-9")).toMatchObject({ refs: [{ kind: "pr", id: "#4313" }] })
+    expect(tend.ledger.at(-1)).toMatchObject({ lane: "start", land: true, subject: { id: "THE-9" }, session: handles[0] })
+    expect(tend.store.read().engine.assignments.filter((assignment) => assignment.route === "backlog:start:THE-9").map((assignment) => assignment.ids)).toEqual([["start:THE-9", "carried:THE-1"], ["carried:THE-2"]])
+  })
+
+  test("the new ticket's Start asks for no second Worker while the carried one builds, even once it is specced", async () => {
+    const { tend } = await building()
+    tend.linearNow([{ id: "THE-1", ...squashedInto("THE-9") }, { id: "THE-2", status: "inProgress" }, { id: "THE-3", status: "inProgress" }, { id: "THE-9", status: "inProgress" }])
+    await tend.tick()
+    tend.report(started(tend).find((event) => event.ticket === "THE-9")!.session, SPEC)
+    await tend.tick()
+    await tend.tick()
+    expect(tend.row("THE-9")).toMatchObject({ headline: "Building" })
+    expect(delegated(tend).map((event) => event.ticket)).toEqual(["THE-1", "THE-2", "THE-3"])
+  })
+
+  test("a ticket canceled under its builder tells the Worker once that its report has nowhere to go, and a report on it is refused saying so", async () => {
+    const { tend, handles } = await building()
+    tend.linearNow([{ id: "THE-1", status: "done", state: "Canceled" }, { id: "THE-2", status: "inProgress" }, { id: "THE-3", status: "inProgress" }, { id: "THE-9", status: "inProgress" }])
+    await tend.tick()
+    await tend.tick()
+    expect(mailTo(tend, "worker-a")).toEqual(["THE-1 was closed (Canceled) while you built it, so its report has nowhere to go. Stop, and say what you built in your reply."])
+    expect(() => tend.store.validateReport(tend.store.reportingSession(handles[0]!), DONE())).toThrow("THE-1 was closed while you built it, so Backlog takes no report on it. Stop, and say what you built in your reply.")
+    expect(tend.store.validateReport(handles[1]!, DONE())).toMatchObject({ kind: "done" })
+  })
+
+  test("a restarted Backlog keeps the carried builder on the new ticket and still takes the old ticket's report there", async () => {
+    const { tend, handles } = await building()
+    tend.linearNow([{ id: "THE-1", ...squashedInto("THE-9") }, { id: "THE-2", ...squashedInto("THE-9") }, { id: "THE-3", status: "inProgress" }, { id: "THE-9", status: "inProgress" }])
+    await tend.tick()
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    expect(again.memoryOf("THE-9").sessions.start).toMatchObject({ id: handles[0] })
+    expect(again.reportingSession(handles[1]!)).toBe(handles[0]!)
+    expect(again.reportTicketsOf("THE-9")).toEqual(["THE-9", "THE-1", "THE-2"])
+    expect(again.validateReport(again.reportingSession(handles[1]!), DONE())).toMatchObject({ kind: "done" })
   })
 })
 

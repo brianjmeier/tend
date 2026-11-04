@@ -86,6 +86,19 @@ describe("what Linear says → what the ticket reads", () => {
     expect(ticket("THE-28")).toMatchObject({ status: "done", state: "Canceled" })
   })
 
+  test("a ticket closed as a duplicate names its canonical ticket: Linear's duplicate relation first, else the first ticket a 'Squashed into' or 'Duplicate of' comment names; any other ticket names none", () => {
+    const DUPLICATE = { id: "state-duplicate", name: "Duplicate", type: "duplicate" }
+    const comment = (id: string, body: string, at: string) => ({ id, body, createdAt: at })
+    const squashed = { nodes: [comment("c-1", "Looks small.", "2026-09-15T09:00:00Z"), comment("c-2", "Squashed into THE-113: one PR. See also THE-200.", "2026-09-15T10:00:00Z")] }
+    const related = { nodes: [{ type: "related", relatedIssue: { identifier: "THE-7" } }, { type: "duplicate", relatedIssue: { identifier: "THE-120" } }] }
+    expect(decodeTicket({ ...node("THE-4"), state: DUPLICATE, relations: related, comments: squashed })).toMatchObject({ status: "done", state: "Duplicate", duplicateOf: { of: "THE-120", said: null } })
+    expect(decodeTicket({ ...node("THE-4"), state: DUPLICATE, comments: squashed })).toMatchObject({ duplicateOf: { of: "THE-113", said: "Squashed into THE-113: one PR. See also THE-200." } })
+    expect(decodeTicket({ ...node("THE-4"), state: DUPLICATE, comments: { nodes: [comment("c-1", "duplicate of the-88", "2026-09-15T09:00:00Z")] } })).toMatchObject({ duplicateOf: { of: "THE-88" } })
+    expect(decodeTicket({ ...node("THE-4"), state: DUPLICATE })).toMatchObject({ duplicateOf: null })
+    expect(decodeTicket({ ...node("THE-28"), comments: squashed })).toMatchObject({ state: "Canceled", duplicateOf: null })
+    expect(ticket("THE-2").duplicateOf).toBeNull()
+  })
+
   test("a state type the contract has no word for is refused, never guessed", () => {
     expect(() => decodeTicket({ ...node("THE-4"), state: { id: "state-x", name: "Blocked", type: "blocked" } })).toThrow("Linear returned an invalid response.")
   })

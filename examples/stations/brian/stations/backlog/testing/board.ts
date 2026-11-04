@@ -55,6 +55,7 @@ export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
     updatedAt: new Date(now - (given.updatedHoursAgo ?? 1) * HOUR_MS).toISOString(),
     comments,
     isGone: false,
+    duplicateOf: null,
   }
 }
 

@@ -121,7 +121,7 @@ describe("a builder asked of Workers", () => {
     expect(tend.asked().status(session.id)).toBeNull()
   })
 
-  test("a small ticket asks Workers to batch it on its project; each ticket in the batch keeps its own builder handle, a report from the batch Worker lands on the ticket it names, and one naming none is refused", async () => {
+  test("a small ticket asks Workers to batch it on its project; each ticket in the batch keeps its own builder handle, a report from the batch Worker lands on the ticket it names, and one naming none is refused; Backlog mails each handle's batch Worker", async () => {
     const tend = standing()
     const first = await delegate(tend, "THE-1", { project: "p-upkeep" })
     const second = await delegate(tend, "THE-2", { project: "p-upkeep" })
@@ -129,10 +129,11 @@ describe("a builder asked of Workers", () => {
     await tend.workersBatched()
     tend.workersLaunched("batch-1", "sess-batch")
     expect(await tend.roster()).toMatchObject([{ id: first.id, handle: first.id, running: true }, { id: second.id, handle: second.id, running: true }])
-    expect(tend.reportingAs("sess-batch", "the-2")).toBe(second.id)
-    expect(tend.reportingAs("sess-batch", "THE-1")).toBe(first.id)
-    expect(() => tend.reportingAs("sess-batch", null)).toThrow("You work a batch of tickets: name the ticket this report is on, as `ticket`.")
-    expect(tend.reportingAs("sess-other", null)).toBe("sess-other")
+    expect(tend.reportingAs("sess-batch", ["the-2"])).toBe(second.id)
+    expect(tend.reportingAs("sess-batch", ["THE-9", "THE-1"])).toBe(first.id)
+    expect(() => tend.reportingAs("sess-batch", [])).toThrow("You work a batch of tickets: name the ticket this report is on, as `ticket`.")
+    expect(tend.reportingAs("sess-other", [])).toBe("sess-other")
+    expect([tend.builders.workerOf(first.id), tend.builders.workerOf(second.id), tend.builders.workerOf("sess-other")]).toEqual(["sess-batch", "sess-batch", "sess-other"])
     tend.workersDone("batch-1", 300)
     expect(await tend.roster()).toMatchObject([{ id: first.id, running: false }, { id: second.id, running: false }])
   })

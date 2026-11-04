@@ -48,7 +48,7 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => {
   const body = given.body ?? ""
   return {
     title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: { id: "p1", name: "Deadlines" }, parent: null, estimate: 1, labels: [], priority: "none", status: "inProgress", state: "In Progress", cycle: 42, blockedBy: [], sortOrder: 0, assignee: "me",
-    updatedAt: new Date(NOW - 3_600_000).toISOString(), isGone: false,
+    updatedAt: new Date(NOW - 3_600_000).toISOString(), isGone: false, duplicateOf: null,
     ...given,
   }
 }

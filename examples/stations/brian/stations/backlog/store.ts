@@ -1,15 +1,17 @@
 
 import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
-import { lanes, settle, type Io } from "./lanes"
+import { lanes, settle, type Io, type StationIo } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
 import { quietly } from "./lib/errors"
+import { generationOf, type Ledger } from "./lib/rules-engine"
+import { PR_REF_KIND } from "./lib/projects"
 import { givenUpAt, hasLaneGivenUp, isUnresolvedEffect, manualEffectId, NOTHING_CHANGED, sessionsOf, untroubled, without, type Failure } from "./lib/lanes/memory"
 import { stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { makeLaneStore, UNCERTAIN_WORD, type SettleTarget, type Acting, type Effect, type Settling, type Source } from "./lib/lanes/store"
 import { UNWATCHED } from "./lib/tick-watch"
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
-import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
+import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf, ticketRouteOf } from "./policy"
 import { reportRefusalOf } from "./report"
 import { decisionOf, isInLoop, reviewOf } from "./loop"
 import { hasGivenUp, isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
@@ -26,7 +28,7 @@ const fingerprintOf = (subjects: Subject[]) =>
   subjects.map((s) => `${s.ticket.id}@${stampOf(s)}:${s.ticket.status}:${s.ticket.priority}:${s.ticket.parent}:${s.ticket.blockedBy.join("+")}`).join(" ")
 
 const goneTicket = (id: string, before: Ticket | undefined): Ticket =>
-  ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", cycle: null, estimate: null, labels: [], sortOrder: 0, blockedBy: [], assignee: null, updatedAt: "" }), isGone: true })
+  ({ ...(before ?? { id, title: id, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "backlog", state: "", cycle: null, estimate: null, labels: [], sortOrder: 0, blockedBy: [], assignee: null, updatedAt: "", duplicateOf: null }), isGone: true })
 
 const withMemories = (tickets: Ticket[], memories: Map<string, Memory>): Subject[] =>
   tickets.map((ticket) => ({ ticket, memory: memories.get(ticket.id) ?? EMPTY_MEMORY }))
@@ -111,14 +113,67 @@ const stuckTicket = (subject: Subject): StuckSubject => ({
   inspect: { verb: "inspectTicket", input: `id: "${subject.ticket.id}"` }, stopped: "on this ticket as it stands", extra: [],
 })
 
-export const makeStore = (outer: Io) => {
+const CARRIED = "carried:"
+const NO_ASSIGNMENT = "No current Backlog assignment belongs to this session."
+
+type Carried = { worker: string; session: Session; into: string; olds: string[]; said: string | null; pr: string | null }
+const joined = (ids: readonly string[]) => ids.join(", ")
+const squashedWords = ({ into, olds, said }: Carried): string =>
+  `${joined(olds)} ${olds.length === 1 ? "was" : "were"} squashed into ${into}${said === null ? "" : ` ("${said}")`}. Keep your branch and PR; file your reports on ${into}: what you built so far, and carry on with ${into}'s other items if they're yours to do.`
+const carriedNote = ({ worker, into, olds, pr }: Carried): string =>
+  `${joined(olds)} ${olds.length === 1 ? "was" : "were"} squashed into ${into}. The Worker building ${olds.length === 1 ? "it" : "them"} (${worker}) carries their work here with its branch and PR${pr === null ? "" : ` ${pr}`}, so ${into} needs no second builder.`
+const closedRefusal = (ticket: string) => `${ticket} was closed while you built it, so Backlog takes no report on it. Stop, and say what you built in your reply.`
+
+export const makeStore = (outer: StationIo) => {
   let unarchived: ReadonlyMap<string, string> = new Map()
   const roster = async () => {
     const read = await outer.rosterRead()
     unarchived = read.unarchived
     return read.sessions
   }
-  const stamped = (acting: Acting<string>): Io => ({ ...outer, roster, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
+  const carries = new Map<string, Carried>()
+  const builderMail = (session: Session, words: string, requestId: string) =>
+    io.workers.send({ ...session, id: io.builders.workerOf(session.handle ?? session.id) }, words, ["brief"], requestId)
+  const tellClosed = async (subject: Subject) => {
+    const session = subject.memory.sessions.start
+    if (session === undefined) return
+    const { id, status, state } = subject.ticket
+    const closed = status === "done" ? `closed (${state})` : `removed from ${io.tickets.name}`
+    try { await builderMail(session, `${id} was ${closed} while you built it, so its report has nowhere to go. Stop, and say what you built in your reply.`, `closed-${id}`) }
+    catch (error) { io.warn(`could not tell ${session.id} that ${id} closed under it: ${error instanceof Error ? error.message : String(error)}`) }
+  }
+  const carryBuilder = async (subject: Subject) => {
+    const { id: from, duplicateOf } = subject.ticket
+    if (duplicateOf === null) return
+    const into = duplicateOf.of
+    const route = ticketRouteOf(into, "start")
+    const owesStart = (engine: Ledger) => !engine.receipts.some((receipt) => receipt.route === route && receipt.generation === generationOf(engine, route) && receipt.id === `start:${into}`)
+    let moved: Awaited<ReturnType<typeof core.carry>>
+    try { moved = await core.carry(from, "start", into, { route, scope: into, ids: (engine) => [...(owesStart(engine) ? [`start:${into}`] : []), `${CARRIED}${from}`] }) }
+    catch (error) {
+      io.warn(`could not carry ${from}'s builder onto ${into}: ${error instanceof Error ? error.message : String(error)}`)
+      await tellClosed(subject)
+      return
+    }
+    if (moved === null) return
+    const worker = io.builders.workerOf(moved.session.handle ?? moved.session.id)
+    const key = `${worker}>${into}`
+    const standing = carries.get(key)
+    const pr = subject.memory.refs.find((ref) => ref.kind === PR_REF_KIND)?.id ?? null
+    carries.set(key, standing === undefined ? { worker, session: moved.holder, into, olds: [from], said: duplicateOf.said, pr } : { ...standing, olds: [...standing.olds, from], pr: standing.pr ?? pr })
+  }
+  const tellCarried = async () => {
+    const told = [...carries.values()]
+    carries.clear()
+    for (const carried of told) {
+      const requestId = `carried-${carried.into}-${carried.olds.join("-")}`
+      try { await builderMail(carried.session, squashedWords(carried), requestId) }
+      catch (error) { io.warn(`could not tell ${carried.worker} that ${joined(carried.olds)} were squashed into ${carried.into}: ${error instanceof Error ? error.message : String(error)}`) }
+      try { await io.tickets.comment(carried.into, carriedNote(carried)) }
+      catch (error) { io.warn(`could not note on ${carried.into} that ${carried.worker} carries ${joined(carried.olds)}: ${error instanceof Error ? error.message : String(error)}`) }
+    }
+  }
+  const stamped = (acting: Acting<string>): Io => ({ ...outer, roster, closing: { carry: carryBuilder, tell: tellClosed }, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
 
   const notFound = new Map<string, number>()
   const unread = (id: string, error: unknown): Ticket[] => {
@@ -257,12 +312,42 @@ export const makeStore = (outer: Io) => {
     }
   }
 
+  /** The ticket a session's work was carried into, and the squashed ticket it came from. */
+  const carriedInto = (sessionId: string): { from: string; into: string } | null => {
+    const last = core.lastAssignmentOf(sessionId)
+    const assignment = last === null ? undefined : core.read().engine.assignments.find((entry) => entry.id === last.assignmentId)
+    const from = assignment?.ids.find((id) => id.startsWith(CARRIED))
+    return assignment === undefined || from === undefined ? null : { from: from.slice(CARRIED.length), into: assignment.scope }
+  }
+  /** The session a report is filed as: a squashed ticket's builder reports as the session its ticket was carried to. */
+  const reportingSession = (sessionId: string): string => {
+    const carried = carriedInto(sessionId)
+    if (carried === null || core.sessionOwnerOf(sessionId) !== null) return sessionId
+    return core.memoryOf(carried.into).bindings.start?.sessionId ?? sessionId
+  }
+  /** A ticket and the squashed tickets carried into it, any of which a batch Worker may name for a report on it. */
+  const reportTicketsOf = (ticket: string): string[] => {
+    const named = ticket.toUpperCase()
+    const route = ticketRouteOf(named, "start")
+    const carried = core.read().engine.assignments.filter((assignment) => assignment.route === route).flatMap((assignment) => assignment.ids.filter((id) => id.startsWith(CARRIED)).map((id) => id.slice(CARRIED.length)))
+    return [named, ...carried]
+  }
+  const closedUnder = (sessionId: string): string | null => {
+    const last = core.lastAssignmentOf(sessionId)
+    if (last === null || last.lane !== "start") return null
+    const subject = core.subjectOf(last.key)
+    return subject === undefined || subject.ticket.isGone ? last.key : null
+  }
+
   const validateReport = (sessionId: string, filed: Report): Report => {
     const current = core.assignmentOfSession(sessionId)
-    if (current === null) throw new Error("No current Backlog assignment belongs to this session.")
+    if (current === null) {
+      const closed = closedUnder(sessionId)
+      throw new Error(closed === null ? NO_ASSIGNMENT : closedRefusal(closed))
+    }
     const report: Report = { ...filed, assignmentId: current.assignmentId }
     const owning = core.reportOfSession(sessionId, report)
-    if (owning.kind === "unknown") throw new Error("No current Backlog assignment belongs to this session.")
+    if (owning.kind === "unknown") throw new Error(NO_ASSIGNMENT)
     if (owning.kind === "held") throw new Error("Backlog has not read this item since it started, so this report cannot be admitted yet.")
     const refusal = reportRefusalOf(owning.lane, report)
     if (refusal !== null) throw new Error(refusal)
@@ -390,6 +475,7 @@ export const makeStore = (outer: Io) => {
   const tick = async () => {
     await clearLimitGiveUps()
     await core.tick()
+    await tellCarried()
     await verifyInterrupted()
   }
 
@@ -487,5 +573,5 @@ export const makeStore = (outer: Io) => {
     await io.filedAs.remove(io.filedAs.tickets().filter(isFinished))
   }
 
-  return { io, read: core.read, rows, listed, pruneIntents, isFinished, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, keepLateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed, pruneIntents, isFinished, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, reportingSession, reportTicketsOf, carriedInto, keepLateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
 }

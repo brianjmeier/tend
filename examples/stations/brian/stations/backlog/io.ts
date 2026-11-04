@@ -8,7 +8,7 @@ import { ticketAnswers } from "./asks"
 import { conversationsOf } from "./conversation"
 import { buildersOf } from "./builders"
 import type { TicketScope } from "./filters"
-import type { Io, RosterRead } from "./lanes"
+import type { RosterRead, StationIo } from "./lanes"
 import type { Ask } from "./lib/asks"
 import { agentConfigurationOf } from "./lib/agent-configuration"
 import { settleAndDeliver } from "./lib/asks-actions"
@@ -75,7 +75,7 @@ export type IoWorld = {
 export const unarchivedOf = (workers: readonly WorkerSummary[]): ReadonlyMap<string, string> =>
   new Map(workers.flatMap((worker) => (worker.state === "leaving" && worker.leavingFailure !== undefined && worker.launchTicket !== undefined ? [[worker.launchTicket, worker.leavingFailure.message] as const] : [])))
 
-export const backlogIo = (world: IoWorld): Io => {
+export const backlogIo = (world: IoWorld): StationIo => {
   const { settings, catalog, now, stationId, current, filters, asks, builders, delegation, reports } = world
   const stamp = () => new Date(now()).toISOString()
 

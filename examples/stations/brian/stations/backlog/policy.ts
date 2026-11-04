@@ -41,7 +41,8 @@ const START_OWED = obligations<StartFacts>([
 
 const LANES = { spec: specLane, "spec-review": specReviewLane, start: startLane } as const
 const laneOf = (name: WorkLane) => LANES[name]
-export const routeOf = (subject: Subject, lane: WorkLane) => `backlog:${lane}:${subject.ticket.id}`
+export const ticketRouteOf = (ticket: string, lane: WorkLane) => `backlog:${lane}:${ticket}`
+export const routeOf = (subject: Subject, lane: WorkLane) => ticketRouteOf(subject.ticket.id, lane)
 const locationOf = (subject: Subject, lane: WorkLane) => ({ route: routeOf(subject, lane), scope: subject.ticket.id })
 
 export const evaluateWork = (subject: Subject, lane: WorkLane, ledger: Ledger, me: string): ObligationEvaluation => {

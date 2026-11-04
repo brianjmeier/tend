@@ -436,6 +436,24 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (!wasGivenUp && subject !== undefined && spec.onGiveUp !== undefined) await spec.onGiveUp(subject, lane, outcome, io)
   }
 
+  /** Move a lane's session off `from` onto `to` under a credited assignment at `at`, its ids read off the ledger as it stands: it becomes `to`'s session on that lane, unless a running one holds it already, which then takes its reports. */
+  const carry = (from: K, lane: L, to: K, at: Location & { ids: (engine: Ledger) => readonly string[] }): Promise<{ session: Session; holder: Session } | null> => commit((current) => {
+    const before = memoryIn(current, from)
+    const session = before.sessions[lane]
+    if (session === undefined) return { next: current, result: null }
+    const begun = captureAssignment(current.engine, { route: at.route, scope: at.scope, ids: at.ids(current.engine) })
+    const engine = creditAssignment(begun.engine, begun.assignment, at.scope)
+    const target = memoryIn(current, to)
+    const standing = target.sessions[lane]
+    const holder = standing !== undefined && isRunning(standing) ? standing : session
+    const bound = holder === session
+      ? bindExecution({ ...target, sessions: { ...target.sessions, [lane]: session } }, lane, begun.assignment, session)
+      : { ...target, lastAssignments: { ...target.lastAssignments, [session.id]: { lane, assignmentId: begun.assignment.id, head: at.scope } } }
+    const { [session.id]: _carried, ...lastAssignments } = before.lastAssignments
+    const left: Memory<D, L, C> = { ...before, sessions: without(before.sessions, lane), bindings: without(before.bindings, lane), lastAssignments }
+    return { next: withSubjectMemory(withSubjectMemory({ ...current, engine }, from, left), to, bound), result: { session, holder } }
+  })
+
   const amend = (key: K, change: (subject: S) => S) => {
     state = { ...state, subjects: state.subjects.map((subject) => (source.keyOf(subject) === key ? change(subject) : subject)) }
   }
@@ -1601,7 +1619,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, perform, effect, settle, retract, settleEffect,
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, carry, perform, effect, settle, retract, settleEffect,
     step: (key: K, lane: L, work: () => Promise<void>, success: "clears" | "keeps") => guarded(key, "station", lane, work, success),
     fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: false }),
     clear: (key: K, lane: L) => clearTrouble(key, "station", lane),

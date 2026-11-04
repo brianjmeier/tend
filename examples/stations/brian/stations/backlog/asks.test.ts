@@ -28,7 +28,7 @@ const clock = () => new Date(NOW + tick++ * 60_000).toISOString()
 
 const ticket = (id: string, comments: TicketComment[] = []): Ticket => ({
   id, title: `Ticket ${id}`, body: "", text: `Ticket ${id}`, url: `https://linear.app/the/issue/${id}`, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, estimate: null, labels: [], blockedBy: [], sortOrder: 0, assignee: "me",
-  updatedAt: new Date(NOW).toISOString(), isGone: false, comments,
+  updatedAt: new Date(NOW).toISOString(), isGone: false, duplicateOf: null, comments,
 })
 
 const world = () => {

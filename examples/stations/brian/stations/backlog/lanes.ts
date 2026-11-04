@@ -8,6 +8,7 @@ import type { SessionAsks } from "./asks"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief, specReviewBrief } from "./briefs"
 import { batchOf, buildShapeOf } from "./batching"
+import { closingOf, type Closing } from "./closing"
 import { reportRefusalOf } from "./report"
 import { decisionOf, isRevisionDue, isSimpleTicket, nextRoundOf, reviewOf } from "./loop"
 import { proposalOf, type Kept, type LaneName, type Outcome, type Proposal, type Report, type Session, type Spec, type SpecReview, type Subject, type SwitchName, type WornRef } from "./memory"
@@ -22,7 +23,11 @@ import { PR_REF_KIND, refsOnTicket } from "./lib/projects"
 import { withChangeOpening, type Conditions } from "./lib/lanes/parking"
 
 
-export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string; batch: { project: string } | null }) => Promise<Session> }
+export type Builders = {
+  /** The Worker session building under a handle: the batch Worker for a queued request, else the handle itself. */
+  workerOf: (handle: string) => string
+  delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string; batch: { project: string } | null }) => Promise<Session>
+}
 
 export type RosterRead = { sessions: Session[]; unarchived: ReadonlyMap<string, string> }
 
@@ -48,7 +53,12 @@ export type Io = LaneIo<Report> & {
   lead: { mail: (body: string, requestId: string) => Promise<void> }
   /** Whether what a parked ticket waits on has changed. */
   conditions: Conditions
+  /** What the store does for a builder whose ticket closed under it. */
+  closing: Record<Exclude<Closing, "none">, (subject: Subject) => Promise<void>>
 }
+
+/** The Io a station hands the store; the store adds `closing`. */
+export type StationIo = Omit<Io, "closing">
 
 export type Lane = LaneOf<Subject, Kept, Io, SwitchName, LaneName>
 
@@ -123,6 +133,8 @@ const cleanupLane: Lane = {
   hears: [],
   rules: [isGone, hasSession],
   work: async (subject, io) => {
+    const closing = closingOf(subject).value
+    if (closing !== "none") await io.closing[closing](subject)
     for (const session of [subject.memory.sessions.spec, subject.memory.sessions["spec-review"]]) {
       if (session !== undefined) await io.workers.retire(session)
     }

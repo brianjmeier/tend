@@ -45,7 +45,9 @@ const readOf = (standing: Standing, now: number): Read => {
 export const buildersOf = (world: BuilderWorld) => {
   const asked = delegations(world.workers, () => new Date(world.now()).toISOString())
   const failures = new Map<string, string>()
+  const entries = new Map<string, RosterEntry>()
   const builders: Builders = {
+    workerOf: (handle) => [...entries.values()].find((entry) => entry.batch?.queue.some((queued) => queued.requestId === handle) === true)?.sessionId ?? handle,
     delegate: async ({ ticket, goal, instruction, refs, assignmentId, batch }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now, assignmentId)
@@ -53,7 +55,6 @@ export const buildersOf = (world: BuilderWorld) => {
       return sessionOf(id, id, true, now)
     },
   }
-  const entries = new Map<string, RosterEntry>()
   const roster = async (): Promise<Session[]> => {
     const now = world.now()
     const read = await world.entries()
@@ -76,8 +77,10 @@ export const buildersOf = (world: BuilderWorld) => {
     const pr = entry.done?.pr ?? null
     return [...(entry.launch?.refs ?? entry.recipe?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id, ...(ref.url === undefined ? {} : { url: ref.url }) })), ...(pr === null ? [] : [{ kind: PR_REF_KIND, id: `#${pr}` }])]
   }
-  const reportingAs = (sessionId: string, ticket: string | null): string => {
-    const queued = entries.get(sessionId)?.batch?.queue.find((each) => each.ticket === ticket?.toUpperCase())
+  /** The handle a report on any of `tickets` is filed under: the first a batch Worker has queued, else the Worker's own session. */
+  const reportingAs = (sessionId: string, tickets: readonly string[]): string => {
+    const named = tickets.map((ticket) => ticket.toUpperCase())
+    const queued = entries.get(sessionId)?.batch?.queue.find((each) => named.includes(each.ticket))
     if (queued !== undefined) return queued.requestId
     if (entries.get(sessionId)?.batch !== undefined) throw new Error("You work a batch of tickets: name the ticket this report is on, as `ticket`.")
     return sessionId

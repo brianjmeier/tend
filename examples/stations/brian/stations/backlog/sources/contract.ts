@@ -10,6 +10,9 @@ export const PRIORITIES: readonly Priority[] = ["urgent", "high", "medium", "low
 
 export type TicketComment = { id: string; body: string; at: string }
 
+/** The ticket a duplicate was closed into, and the comment that said so when one names it. */
+export type Duplicate = { of: string; said: string | null }
+
 export type Ticket = {
   id: string
   title: string
@@ -30,6 +33,7 @@ export type Ticket = {
   updatedAt: string
   comments?: readonly TicketComment[]
   isGone: boolean
+  duplicateOf: Duplicate | null
 }
 
 /** What a ticket's line on a project desk shows. */
