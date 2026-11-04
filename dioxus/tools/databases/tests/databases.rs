@@ -600,6 +600,19 @@ fn stacks_pantry_did_not_start_are_listed_and_never_stopped() {
     assert!(p.garden.world().processes.ran().iter().all(|cmd| !cmd.args.iter().any(|arg| arg.contains("myapp"))));
 }
 
+// traces: T8 keep "`pool.status` says whether docker answers: running, not installed, or not running"
+#[test]
+fn the_pool_says_whether_docker_is_installed_and_running() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    assert_eq!(p.status(&alpha.cx)["docker"], "running");
+    p.script("docker", Script::Ends(Output { exit: Exit::NotStarted("no program at docker".to_owned()), stdout: Bytes::new(), stderr: Bytes::new() }));
+    assert_eq!(p.status(&alpha.cx)["docker"], "notInstalled");
+    p.script("docker", ends(1, "", "Cannot connect to the Docker daemon at unix:///var/run/docker.sock."));
+    assert_eq!(p.status(&alpha.cx)["docker"], "notRunning");
+    assert_eq!(p.status(&alpha.cx)["strays"], json!([]));
+}
+
 #[test]
 fn a_pool_with_no_folder_set_refuses_naming_the_setting() {
     let p = Pantry::new();

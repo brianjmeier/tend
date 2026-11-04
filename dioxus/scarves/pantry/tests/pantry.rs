@@ -209,3 +209,26 @@ fn pantry_says_how_the_pool_stands_amber_with_no_ask_while_a_database_waits_to_s
     let waits = word(json!({ "databases": [{ "state": { "state": "queued" } }], "leases": [], "strays": [], "freeKib": 1_000_000 }));
     assert_eq!((waits.words.as_str(), waits.tone), ("1 waiting to start, 1.0 GB free", Tone::Amber));
 }
+
+// traces: S13 keep "Pantry says when Docker is not installed or not running, amber, instead of how many databases run"
+#[test]
+fn pantry_says_docker_is_missing_or_down_instead_of_a_calm_count() {
+    use tend_sdk::wire::{Tone, View};
+    let p = Pantry::new();
+    let word = || match scarf_pantry::stands(&p.pool()) {
+        View::Stack(stack) => match stack.items.into_iter().next() {
+            Some(View::Word(word)) => (word.words, word.tone),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(word(), ("0 running, 0 leased".to_owned(), Tone::Calm));
+
+    let gone = Output { exit: Exit::NotStarted("no program at docker".to_owned()), stdout: Bytes::new(), stderr: Bytes::new() };
+    p.garden.world().processes.script("docker", Script::Ends(gone));
+    assert_eq!(word(), ("Docker is not installed".to_owned(), Tone::Amber));
+
+    let down = Output { exit: Exit::Code(1), stdout: Bytes::new(), stderr: Bytes::from("Cannot connect to the Docker daemon at unix:///var/run/docker.sock.") };
+    p.garden.world().processes.script("docker", Script::Ends(down));
+    assert_eq!(word(), ("Docker is not running".to_owned(), Tone::Amber));
+}

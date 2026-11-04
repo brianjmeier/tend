@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures::FutureExt;
+use serde::Serialize;
 use tend_sdk::wire::Done;
 use tend_sdk::world::{Command, Exit, SpawnFault};
 use tend_sdk::{Answer, At, Cx, Refusal, Roster, SessionId, WorkState};
@@ -497,9 +498,29 @@ pub async fn pass(cx: &Cx) -> Answer {
     }
 }
 
-/// Supabase stacks running on this machine that Pantry did not start. They are listed, never stopped.
-pub(crate) async fn strays(cx: &Cx) -> Vec<String> {
-    let listed = printed(cx, "docker", &["ps", "--format", "{{.Label \"com.supabase.cli.project\"}}"]).await.unwrap_or_default();
-    let projects: BTreeSet<&str> = listed.lines().map(str::trim).filter(|project| !project.is_empty() && !project.starts_with("pantry-")).collect();
-    projects.into_iter().map(str::to_owned).collect()
+/// Whether docker answered `docker ps`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Docker {
+    Running,
+    NotInstalled,
+    NotRunning,
+}
+
+/// Whether docker answers, and the Supabase stacks running on this machine that Pantry did not
+/// start. They are listed, never stopped.
+pub(crate) async fn strays(cx: &Cx) -> (Docker, Vec<String>) {
+    let args = ["ps", "--format", "{{.Label \"com.supabase.cli.project\"}}"];
+    let out = cx.world().processes.run(Command::new("docker", "/").args(args)).await;
+    let docker = match (&out.exit, out.succeeded()) {
+        (_, true) => Docker::Running,
+        (Exit::NotStarted(_), false) => Docker::NotInstalled,
+        (_, false) => Docker::NotRunning,
+    };
+    let listed = String::from_utf8_lossy(&out.stdout);
+    let projects: BTreeSet<&str> = match docker {
+        Docker::Running => listed.lines().map(str::trim).filter(|project| !project.is_empty() && !project.starts_with("pantry-")).collect(),
+        Docker::NotInstalled | Docker::NotRunning => BTreeSet::new(),
+    };
+    (docker, projects.into_iter().map(str::to_owned).collect())
 }

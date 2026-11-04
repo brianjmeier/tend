@@ -2151,6 +2151,7 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release
 - Must keep: The instance config is written from a fixed template that takes only the schema's values; a checkout's config never passes path-valued keys, `env(` references or its own ports to the database process.
 - Must keep: A database start asks the machine's memory floor first (`Cx::memory_ask`, D16, 512/768/1280 MiB by its needs as TS `pantry/kinds/supabase.ts:29`); one that waits stays queued, says so and is asked again next pass while starts behind it go by; its ask is settled when the start ends and withdrawn when the database is put away (TS `pantry/pool.ts:236,300-320`).
 - Test: A queued database waits while the memory floor holds it and starts once memory frees, settling its ask.
+- Must keep: `pool.status` says whether docker answers: running, not installed, or not running (Brian 2026-11-03).
 - Must not migrate: Legacy pool readers; pre-2.17 `inbucket`; a protocol between the pool and the database tools (`B/lib/pantry-protocol.ts`); the renew protocol and Workers' grace clock
 
 #### T10 `tunnels` · tool · S · wave 1
@@ -2422,6 +2423,7 @@ pub fn scarf() -> Scarf;   // code-only; picks pool.status, pool.reclaim; rules:
 - Adapters and fakes: Fake garden running the real T8 over fake processes.
 - Ports: `stations/pantry/station.ts:89` · rows dec-pantry
 - Test: A lease whose holder D11 says is gone is released on the next pass; a holder merely absent from a board is not (UPK-190).
+- Must keep: Pantry says when Docker is not installed or not running, amber, instead of how many databases run (Brian 2026-11-03).
 - Must not migrate: renewing a lease for a holder that is gone, so it never expires (UPK-190)
 
 #### S15 `tunnels` · scarf · S · wave 2

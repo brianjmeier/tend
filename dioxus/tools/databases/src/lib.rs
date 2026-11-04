@@ -416,13 +416,14 @@ async fn release_now(cx: &Cx, lease: &LeaseId) -> Result<Done, Refusal> {
     Ok(Done::new("released", found.id))
 }
 
-/// What the pool holds: every database and lease, and the Supabase stacks Pantry did not start.
+/// What the pool holds: every database and lease, whether docker answers, and the Supabase stacks
+/// Pantry did not start.
 pub async fn status(cx: &Cx) -> Result<Value, Refusal> {
     let root = root(cx)?;
     let pool = Held::open(cx, &root).await?.record;
-    let strays = pass::strays(cx).await;
+    let (docker, strays) = pass::strays(cx).await;
     let free = pass::free_disk(cx, &root).await;
-    Ok(json!({ "databases": pool.databases, "leases": pool.leases, "strays": strays, "freeKib": free }))
+    Ok(json!({ "databases": pool.databases, "leases": pool.leases, "docker": docker, "strays": strays, "freeKib": free }))
 }
 
 fn decoded<T: for<'de> Deserialize<'de>>(input: Value) -> Result<T, Answer> {

@@ -107,6 +107,41 @@ fn a_secret_the_read_door_refuses_a_shell_read_of_it_is_refused_too() {
     }
 }
 
+#[test]
+fn a_line_that_only_mentions_env_is_not_a_dotenv_read() {
+    let rules = rules();
+    for line in ["grep process.env.NODE_ENV src", "cat config.env.ts", "rg -n process.env src"] {
+        assert_eq!(shell(&rules, line), Tier::Allow, "{line}");
+    }
+}
+
+#[test]
+fn a_dotenv_file_stays_refused_however_it_is_spelled() {
+    let rules = rules();
+    for line in [
+        "cat .env.example",
+        "cat ./.env.example",
+        "cat \".env.example\"",
+        "cat ./.env",
+        "cat './.env'",
+        "cat \"./.env\"",
+        "cat '.env'",
+        "head -1 .env notes.md",
+        "head -1 ./.env notes.md",
+        "grep -n KEY .env.local src",
+        "git show HEAD:.env",
+        "git show HEAD:.env.local",
+        "git show HEAD:.env notes.md",
+        "cmd --env-file=.env",
+        "cmd --env-file=.env.production",
+        "cmd --env-file=.env -v",
+    ] {
+        assert_eq!(shell(&rules, line), Tier::Deny, "{line}");
+    }
+    assert_eq!(own(&rules, "Read", CallKind::Read, ".env.example"), Tier::Deny);
+    assert_eq!(own(&rules, "Read", CallKind::Read, ".env"), Tier::Deny);
+}
+
 // traces: T11 keep "An absolute deny judges a shell link with its quoting gone"
 #[test]
 fn an_absolute_deny_cannot_be_quoted_around() {

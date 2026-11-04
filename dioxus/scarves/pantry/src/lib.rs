@@ -28,15 +28,17 @@ fn fact(name: &str, value: String) -> View {
     View::Row(Row { items: vec![View::Prose(Prose { markdown: name.to_owned() }), View::Prose(Prose { markdown: value })] })
 }
 
-/// How the pool stands, from `pool.status`: its word, amber while a database waits for the disk or
-/// the machine, and its facts.
+/// How the pool stands, from `pool.status`: its word, amber while docker does not answer or a
+/// database waits for the disk or the machine, and its facts.
 pub fn stands(pool: &Value) -> View {
     let count = |of: &str| pool[of].as_array().map_or(0, Vec::len);
     let of_state = |state: &str| pool["databases"].as_array().map_or(0, |dbs| dbs.iter().filter(|db| db["state"]["state"] == state).count());
     let (databases, leases, running, waiting) = (count("databases"), count("leases"), of_state("running"), of_state("queued"));
     let free = pool["freeKib"].as_u64().map(|kib| format!("{:.1} GB", kib as f64 * 1024.0 / 1e9));
-    let word = match waiting {
-        0 => Word { words: format!("{running} running, {leases} leased"), tone: Tone::Calm },
+    let word = match (pool["docker"].as_str(), waiting) {
+        (Some("notInstalled"), _) => Word { words: "Docker is not installed".to_owned(), tone: Tone::Amber },
+        (Some("notRunning"), _) => Word { words: "Docker is not running".to_owned(), tone: Tone::Amber },
+        (_, 0) => Word { words: format!("{running} running, {leases} leased"), tone: Tone::Calm },
         _ => Word { words: format!("{waiting} waiting to start, {} free", free.as_deref().unwrap_or("disk unknown")), tone: Tone::Amber },
     };
     let mut items = vec![View::Word(word), fact("Databases", format!("{databases} kept, {running} running")), fact("Leases", format!("{leases} live"))];
