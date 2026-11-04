@@ -42,7 +42,7 @@ export const FIXERS: PrSide = {
   name: "fixers",
   title: "Fixers",
   owns: (gh, me) => gh.author === me,
-  lanes: [fixLane, secondPassLane, reviseLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, cleanupLane],
+  lanes: [secondPassLane, fixLane, reviseLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, cleanupLane],
   switchName: "fixing",
   actions: [...BOTH_SIDES_ACTIONS, ...FIXERS_ONLY_ACTIONS],
   read: "owns-the-read",

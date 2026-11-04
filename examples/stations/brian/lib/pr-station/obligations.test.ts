@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { PREPARED_HEAD, tendOf } from "./testing/tend"
+import { PREPARED_HEAD, tendOf, type Tend } from "./testing/tend"
 import { headOf, ME } from "./testing/world"
 
 const n = 3680
@@ -18,9 +18,12 @@ const firstWorld = () => ({ switches: { fixing: "on" as const }, prs: [{
   threads: thread("comment-1"),
 }] })
 
+const fixerFromBeforeTheSplit = (tend: Tend) => tend.wear("sess-1", [])
+
 test("one completed fix credits each native ID once; a new same-head event and moving base are fresh work", async () => {
   const tend = await tendOf(firstWorld())
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const initial = idsOf(tend)
   expect(initial.assigned.map((entry) => entry.id)).toEqual([`conflict:${base}`, `ci:${head}`, "change:review-1", "thread:thread-1:comment-1"])
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
@@ -122,6 +125,7 @@ test("a question after Push stays with the held assignment until the worker can 
   const tend = await tendOf({ prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const assignment = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -146,6 +150,7 @@ test("a failed Push keeps its known assignment held with the failure reason unti
   const tend = await tendOf({ prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const assignment = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -172,6 +177,7 @@ test("ADR Push approval for held A never authorizes active B's pushed report", a
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, isAdr: true, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -191,6 +197,7 @@ test("ADR Push approval for held A never authorizes active B's pushed report", a
 test("new work wakes a held fixer without crediting the later debt before its own report", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -207,6 +214,7 @@ test("new work wakes a held fixer without crediting the later debt before its ow
 test("Push continues the held assignment and credits only its original IDs at the pushed head", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const assignment = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -226,6 +234,7 @@ test("Push continues the held assignment and credits only its original IDs at th
 test("held A continued by Push while newer B is open on the same session: the moved-head pushed report is B's initial report, B is credited and A is not", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -249,6 +258,7 @@ test("ADR approval for A survives B's nothing report and credits only A's Push",
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, isAdr: true, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -266,6 +276,7 @@ test("ADR approval for A survives B's nothing report and credits only A's Push",
 test("ready A survives newer B's nothing report and restart; Push credits only A at its reported head", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   const original = idsOf(tend).assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
@@ -296,6 +307,7 @@ test("a ready report filed again, and a reviewed report filed again, acknowledge
   const author = await tendOf({ prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await author.press.fix(n)
   await author.tick()
+  fixerFromBeforeTheSplit(author)
   const fixAssignment = idsOf(author).assigned[0]!.assignmentIds[0]!
   await author.reports.fix("sess-1", { pr: n, verdict: "ready" })
   author.worker("sess-1", "resting")
@@ -320,6 +332,7 @@ test("a ready report filed again, and a reviewed report filed again, acknowledge
 test("a held ready report filed again with different words is a continuation, not a duplicate", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   await tend.reports.fix("sess-1", { pr: n, verdict: "ready" })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -332,6 +345,7 @@ test("a held ready report filed again with different words is a continuation, no
 test("receipts at an earlier head survive movement, return and cleanup without covering a different head", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -406,6 +420,7 @@ const commentRound = () => tendOf({ switches: { fixing: "on" }, prs: [{
 test("a fix round that reports nothing and leaves the head alone is credited as before", async () => {
   const tend = await commentRound()
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -416,6 +431,7 @@ test("a fix round that reports nothing and leaves the head alone is credited as 
 test("a fix round that reports nothing but moved the head is flagged on the desk and told so", async () => {
   const tend = await commentRound()
   await tend.tick()
+  fixerFromBeforeTheSplit(tend)
   tend.github(n, { head: nextHead })
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")

@@ -202,3 +202,45 @@ describe("the first line commits; a fresh second pass reads it in the same clone
 		expect(brief).not.toMatch(/git push\b/);
 	});
 });
+
+describe("the station puts commits-only on the first line and takes it off when the work leaves", () => {
+	const COMMITS_ONLY = { kind: COMMITS_ONLY_REF, id: "1" };
+
+	test("a new first-line spawn wears it, and woken for a later round it is the same session still wearing it", async () => {
+		const tend = await standing([red(1)]);
+		await tend.tick();
+		expect(tend.spawnedRefs("sess-1")).toContainEqual(COMMITS_ONLY);
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "already-fixed", summary: "flaky" });
+		tend.worker("sess-1", "resting");
+		tend.github(1, { head: "d".repeat(40), ci: "failing", failingChecks: ["e2e"] });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1"]);
+		expect(tend.wornRefs("sess-1")).toContainEqual(COMMITS_ONLY);
+	});
+
+	test("a self-review spawn does not wear it", async () => {
+		const tend = await standing([{ number: 1, author: ME }]);
+		await tend.tick();
+		const [review] = started(tend);
+		expect(review!.goal).toContain("self-review");
+		expect(tend.spawnedRefs(review!.session)).not.toContainEqual(COMMITS_ONLY);
+	});
+
+	test("a Worker that hands its PR over is adopted wearing it", async () => {
+		const tend = await standing([red(1, { isDraft: true })]);
+		await tend.adopt(1, "author-1");
+		expect(tend.wornRefs("author-1")).toContainEqual(COMMITS_ONLY);
+	});
+
+	test("sent to Workers, the first line takes it off before it moves", async () => {
+		const tend = await standing([red(1)]);
+		await tend.tick();
+		await tend.press.toWorkers(1);
+		expect(tend.wornRefs("sess-1")).toContainEqual(COMMITS_ONLY);
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.happened).toContainEqual({ kind: "movedToWorkers", session: "sess-1" });
+		expect(tend.wornRefs("sess-1")).not.toContainEqual(COMMITS_ONLY);
+	});
+});

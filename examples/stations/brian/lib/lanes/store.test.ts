@@ -158,7 +158,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     watch: UNWATCHED,
     io, source, lanes: identityLane ? [lane, identity] : [lane], switches: ["working"] as const,
     state: { name: "test", version: 5, keyOf: String },
-    ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },
+    ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }), records: () => true },
     settleCall: { station: "test", keyField: "id" },
     settle: async (subject, report, filed): Promise<Outcome<null, Name>> => {
       settling?.()

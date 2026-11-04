@@ -531,8 +531,10 @@ describe("a lease held by the PR's own settled session", () => {
 		expect(tend.happened).toContainEqual(expect.objectContaining({ kind: "gitPushed", branch: BRANCH }));
 	});
 
-	test("Push again while the told fixer rests without having pushed pushes it", async () => {
+	test("Push again while a fixer from before the split, told to push, rests without having pushed pushes it", async () => {
 		const tend = await heldForQuestion();
+		tend.wear(fixerOf(tend)!, []);
+		await tend.tick();
 		tend.gitRefusesPushOnce("the permission gate refused the push");
 		await tend.press.push(4054);
 		expect(pushesTold(tend)).toHaveLength(1);

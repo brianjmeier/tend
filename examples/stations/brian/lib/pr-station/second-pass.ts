@@ -10,7 +10,6 @@ import type { Head } from "./facts"
 import type { PullRequest, SecondPass, SecondPassHandoff } from "./memory"
 import { isRebaseOnlyDraft } from "./obligations"
 import { hasNoOpenQuestion, hasSecondPassOwed, isCaughtUp, isMine, isNotGivenUp, isNotMerged, isNotMuted, isNotStopping, isProviderUp, isSecondPassOwed } from "./rules"
-import { commitsOnlyRefOf } from "../commits-only"
 
 export const SECOND_PASS = "second-pass:"
 export const SECOND_PASS_WHY = "a second pass reads it"
@@ -95,8 +94,8 @@ export const secondPassLane: Lane = {
     const subject = withoutStaleSession(pr, pass)
     const stale = pr.memory.sessions["second-pass"]
     if (subject !== pr && stale !== undefined) await quietly(io.workers.retire(stale))
-    return startWorker(subject, "second-pass", { ...io, refsOf: (each) => [...io.refsOf(each), commitsOnlyRefOf(each.gh.number)] }, secondPassBrief(pr, pass.handoff), null, fresh(), execution, { checkout: fixer.checkout })
+    return startWorker(subject, "second-pass", io, secondPassBrief(pr, pass.handoff), null, fresh(), execution, { checkout: fixer.checkout })
   },
 }
 
-export const ALL_LANES: readonly Lane[] = [fixLane, secondPassLane, ...lanes.filter((lane) => lane !== fixLane)]
+export const ALL_LANES: readonly Lane[] = [secondPassLane, ...lanes]

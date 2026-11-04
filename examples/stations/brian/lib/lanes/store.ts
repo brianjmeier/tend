@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
-import { ANSWER_KEPT, answerForNext, ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ANSWER_KEPT, answerForNext, ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type ExecutionBinding, type HeldBinding, type Key, type LastAssignment, type Landing, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -119,7 +119,8 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   lanes: Lane<S, D, Io, W, L, C>[]
   switches: readonly W[]
   state: { name: string; version: number; keyOf: (key: string) => K }
-  ledger: { station: string; subjectOf: (subject: S) => LedgerSubject }
+  /** `records` says which landings reach the ledger: a step a station takes inside one landing is not one. */
+  ledger: { station: string; subjectOf: (subject: S) => LedgerSubject; records: (landing: Landing<C>) => boolean }
   settle: (subject: S, report: R, filed: Filed<L> & { execution: Execution }, io: Io) => Promise<Outcome<D, L, C>>
   accounting: Accounting<S, D, L, C, R>
   conditions: Conditions
@@ -322,7 +323,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const recordLanding = async (key: K, outcome: Outcome<D, L, C>, lane: L) => {
     const landing = landingOf(outcome)
     const subject = subjectOf(key)
-    if (landing === null || subject === undefined) return
+    if (landing === null || subject === undefined || !spec.ledger.records(landing)) return
     const record: LedgerRecord = { at: io.now(), station: spec.ledger.station, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id }
     try { await appendRecord(key, record) }
     catch (error) {

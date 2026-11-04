@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { LANDING_JUDGMENT } from "../landing-judgment";
 import { clockOf } from "../text";
 import { CLOSER_REVIEW } from "./briefs";
+import { COMMITS_ONLY_REF } from "../commits-only";
 import { idOf } from "./testing/ledger"
 import { AN_AGENT, batchedPullsOf, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
 import { BRIAN_WORKING_HOURS } from "../working-hours";
@@ -25,7 +26,8 @@ const reviewed = (pull: WorldPull): WorldPull => ({ ...pull, remembered: { selfR
 const PUSHED = "e".repeat(40);
 const PREPARED = "d".repeat(40);
 
-const started = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
+type Started = Extract<Happened, { kind: "started" }>;
+const started = (tend: Tend) => tend.happened.filter((event): event is Started => event.kind === "started" && !String(event.goal).startsWith("Second pass on PR"));
 const spoken = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken");
 const hearsAfterBrief = (tend: Tend, words: string) => {
 	const { started: brief, next } = firstBriefing(tend);
@@ -1191,41 +1193,38 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 	});
 
-	test("a fix held: when the station cannot push the prepared commit, Push tells the worker to push and says why; its push lands, and the reason leaves the row with the next head", async () => {
+	test("a fix held: when the station cannot push the prepared commit, Push says why and the fix stays held; its fixer commits only, so nobody is told to push, and the next Push lands", async () => {
 		const tend = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
 		tend.gitRefusesPushOnce("the fixer's clone is no longer at the prepared commit");
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push" });
 		expect(tend.ledger).toMatchObject([{ lane: "fix", land: false, why: "touches the deadline migration" }]);
-		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
+		await expect(tend.press.push(3260)).rejects.toThrow("its fixer commits only: the fix stays held");
 		expect(spoken(tend)).toEqual([]);
-		await tend.press.push(3260);
-		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it.", from: "station" }]);
 		expect(tend.store().read().memories.get(3260)?.actionError).toContain("no longer at the prepared commit");
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
-		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
-		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "pushed on Brian's word" });
-		tend.worker("sess-1", "resting");
-		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
-		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed, waiting on review · pushed on Brian's word" });
-		tend.github(3260, { head: "f".repeat(40), lastCommitBy: ME, ci: "green" });
-		await tend.tick();
-		expect(row(tend, 3260).headline).not.toContain("Pushed");
-		expect(started(tend)).toHaveLength(1);
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Push" });
+		await tend.press.push(3260);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED })]);
+		expect(spoken(tend)).toEqual([]);
 	});
 
-	test("after a Push the fixer was told to make, the call comes back where the fixer does not push: it holds again and asks afresh, or quits without a word", async () => {
+	const fromBeforeTheSplit = async (tend: Tend) => {
+		tend.wear("sess-1", (tend.wornRefs("sess-1") ?? []).filter((ref) => ref.kind !== COMMITS_ONLY_REF));
+		await tend.tick();
+	};
+
+	test("a fixer from before the split, told to push after a refused Push, the call comes back where the fixer does not push: it holds again and asks afresh, or quits without a word", async () => {
 		const heldAgain = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		await fromBeforeTheSplit(heldAgain);
 		heldAgain.gitRefusesPushOnce("the fixer's clone has uncommitted changes");
 		await heldAgain.press.push(3260);
-		await heldAgain.reports.fix("sess-1", { pr: 3260, verdict: "ready", why: "the push hook rejected the migration" });
+		heldAgain.drawAsk("sess-1");
+		await heldAgain.reports.beforeTheSplit("sess-1", { kind: "ready", head: PREPARED, summary: "done", heldFor: ["bigger-than-ask"], why: "the push hook rejected the migration" });
 		heldAgain.worker("sess-1", "resting");
 		await heldAgain.tick();
 		expect(row(heldAgain, 3260)).toMatchObject({ plate: "needsYou", press: "Push", headline: "Fix ready · held: the push hook rejected the migration", held: { side: "fix" } });
 
 		const quit = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		await fromBeforeTheSplit(quit);
 		quit.gitRefusesPushOnce("the fixer's clone has uncommitted changes");
 		await quit.press.push(3260);
 		quit.worker("sess-1", "running");
@@ -1304,10 +1303,10 @@ describe("Fixing on", () => {
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
 	});
 
-	test("an ADR worker's unapproved pushed report is a question for Brian under Needs you, never the Fixers lead's, including on a promoted draft", async () => {
+	test("an ADR worker's unapproved pushed report, filed before the split, is a question for Brian under Needs you, never the Fixers lead's, including on a promoted draft", async () => {
 		const ordinary = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
 		await ordinary.tick();
-		await ordinary.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: PUSHED });
+		await ordinary.reports.beforeTheSplit("sess-1", { kind: "pushed", head: PUSHED, summary: "done", why: "one-line fix, tests green" });
 		ordinary.github(1, { head: PUSHED });
 		ordinary.worker("sess-1", "resting");
 		await ordinary.tick();
@@ -1322,7 +1321,7 @@ describe("Fixing on", () => {
 		stacked.github(2, { isMerged: true });
 		stacked.github(3, { base: "main" });
 		await stacked.tick();
-		await stacked.reports.fix("sess-1", { pr: 3, verdict: "fixed", pushed: PUSHED });
+		await stacked.reports.beforeTheSplit("sess-1", { kind: "pushed", head: PUSHED, summary: "done", why: "one-line fix, tests green" });
 		stacked.github(3, { head: PUSHED });
 		stacked.worker("sess-1", "resting");
 		await stacked.tick();
@@ -1832,9 +1831,9 @@ describe("Reviewing on", () => {
 	test("a held report names what held it: a review held only on CI only waits, a fix held for its size asks Brian, each on the conversation that holds it — and a question carries its choices", async () => {
 		const tend = await standing({ switches: { reviewing: "on", fixing: "on" }, prs: [asked(7), asked(8), { number: 9, author: ME, ci: "failing" }] });
 		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 9, verdict: "ready", heldFor: ["bigger-than-ask"], why: "touches the deadline migration" });
 		await tend.reports.review("sess-2", { pr: 7, event: "APPROVE", hold: true, heldFor: ["ci-pending"], why: "19 checks still running at filing" });
 		await tend.reports.question("sess-3", { pr: 8, question: "Review the vendored copy too?", options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed.", press: "say" as const }] });
-		await tend.reports.fix("sess-1", { pr: 9, verdict: "ready", heldFor: ["bigger-than-ask"], why: "touches the deadline migration" });
 		await tend.tick();
 		expect(posted(tend)).toEqual([]);
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", held: { side: "review", heldFor: ["ci-pending"], onlyWaits: true, conversation: "sess-2" } });
@@ -3481,10 +3480,10 @@ describe("between two reads of GitHub", () => {
 		expect(commented(tend)).toHaveLength(1);
 	});
 
-	test("a press in the window stands pending behind the read, and starts once it lands", async () => {
+	test("a press in the window after a push filed before the split stands pending behind the read, and starts once it lands", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
-		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		await tend.reports.beforeTheSplit("sess-1", { kind: "pushed", head: PUSHED, summary: "done", why: "one-line fix, tests green" });
 		tend.worker("sess-1", "resting");
 		await tend.tickSoon();
 		await tend.press.fix(3260);
@@ -3680,10 +3679,12 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 	});
 });
 
-describe("a question's option armed with a press runs in the station when picked, and the worker is not woken", () => {
+describe("a question's option armed with a press runs in the station when picked, and the worker is not woken (a fixer's question filed before the split may still offer Push)", () => {
+	const filedBeforeTheSplit = (tend: Tend, session: string) => tend.wear(session, (tend.wornRefs(session) ?? []).filter((ref) => ref.kind !== COMMITS_ONLY_REF));
 	const questioned = async (pull: WorldPull, switches: Partial<Record<"fixing" | "reviewing", "on">>, report: Parameters<Tend["reports"]["question"]>[1]) => {
 		const tend = await standing({ switches, prs: [pull] });
 		await tend.tick();
+		filedBeforeTheSplit(tend, "sess-1");
 		await tend.reports.question("sess-1", report);
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -4136,7 +4137,7 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toEqual([]);
-		const second = started(tend)[2]!;
+		const second = tend.happened.filter((event): event is Started => event.kind === "started")[2]!;
 		expect(second).toMatchObject({ checkout: started(tend)[0]!.checkout });
 		expect(second.goal).toContain("You are the second pass.");
 		expect(second.goal).toContain("it asked: `bun test db` fails on a test the guidance did not name; go on?");
@@ -4503,8 +4504,8 @@ describe("a fixer that went to Workers", () => {
 		const tend = await landedThenMoved();
 		await tend.press.review(9);
 		await tend.tick();
-		await tend.reports.review("sess-2", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
-		tend.worker("sess-2", "resting");
+		await tend.reports.review("sess-3", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-3", "resting");
 		await tend.tick();
 		return tend;
 	};
@@ -4523,7 +4524,7 @@ describe("a fixer that went to Workers", () => {
 		const tend = await withStoppedSelfReview();
 		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending", says: "the fix lane starts on its next pass" });
 		await tend.tick();
-		expect(started(tend).at(-1)).toMatchObject({ pr: 9, session: "sess-3", goal: expect.stringContaining("Fix PR #9") });
+		expect(started(tend).at(-1)).toMatchObject({ pr: 9, session: "sess-4", goal: expect.stringContaining("Fix PR #9") });
 		expect(row(tend, 9).headline).not.toContain("Pushing");
 	});
 
@@ -4533,7 +4534,7 @@ describe("a fixer that went to Workers", () => {
 		await tend.tick();
 		await expect(tend.press.fix(9, "rebase onto main", "agent")).rejects.toThrow("#9 already has a worker running.");
 		await tend.press.stop(9);
-		tend.worker("sess-2", "resting");
+		tend.worker("sess-3", "resting");
 		await tend.tick();
 		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending", says: "the fix lane starts on its next pass" });
 		await expect(tend.press.fix(9, "rebase onto main", "agent")).rejects.toThrow("A fix press is already pending on #9.");

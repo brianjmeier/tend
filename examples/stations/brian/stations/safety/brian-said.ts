@@ -183,6 +183,15 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 		gated: (sessions: readonly GatedSession[]): void => {
 			for (const session of sessions) known.set(session.sessionId, { id: session.sessionId, callsign: session.callsign, parentId: parentOf(session) });
 		},
+		ancestorsOf: (sessionId: string): string[] => {
+			const chain: string[] = [];
+			let parent = known.get(sessionId)?.parentId ?? null;
+			while (parent !== null && parent !== sessionId && !chain.includes(parent)) {
+				chain.push(parent);
+				parent = known.get(parent)?.parentId ?? null;
+			}
+			return chain;
+		},
 		parentLabel: (sessionId: string): string | null => {
 			const parent = known.get(sessionId)?.parentId ?? null;
 			return parent === null ? null : labelOf(parent);

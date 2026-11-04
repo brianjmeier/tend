@@ -62,7 +62,7 @@ describe("a session wearing commits-only cannot push through its report", () => 
 		const tend = await standing([red(1)]);
 		await tend.tick();
 		tend.wear("sess-1", [commitsOnlyRefOf(1)]);
-		await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "fixed", pushed: "e".repeat(40) })).rejects.toThrow("the station pushes this fix after a second pass");
+		await expect(tend.reports.filed("sess-1", { kind: "pushed", head: "e".repeat(40), summary: "done", why: "one-line fix" })).rejects.toThrow("the station pushes this fix after a second pass");
 		await tend.reports.committed("sess-1", { pr: 1 });
 		tend.worker("sess-1", "resting");
 		await tend.tick();

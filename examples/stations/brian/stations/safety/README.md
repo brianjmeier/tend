@@ -29,6 +29,13 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      started through another command such as `env git push`. Safety logs
      every push it allows to `leases/pushes.json`, so Pull Requests can say
      who moved a branch.
+   - **Commits only** — a session wearing the `commits-only` ref
+     (`lib/commits-only.ts`: a Fixers first-line fixer, its second pass, or a
+     Worker Fixers adopted) never pushes: every push it makes, readable or
+     not, including a GitHub tool that writes a branch, is refused before the
+     leases and the rules, whatever they allow. So is a push from any
+     session it delegated, down the chain. The station pushes for it.
+     `shortcut: the sessions seen wearing the ref are kept in memory, so after a daemon restart a sub-Worker's push passes until its parent next makes a gated call; persist them if that ever matters.`
    - **Reviewers** — Brian chooses reviewers. A Pull Requests session's
      reviewer request by hand is refused before the rules, in his words:
      `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to

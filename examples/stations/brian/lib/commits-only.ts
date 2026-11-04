@@ -1,4 +1,6 @@
-import type { SessionRef } from "tend";
+import type { IdentityChange, SessionRef } from "tend";
+
+import { wearing } from "./session-identity";
 
 export const COMMITS_ONLY_REF = "commits-only";
 
@@ -10,3 +12,7 @@ export const isCommitsOnly = (refs: readonly SessionRef[] | undefined): boolean 
 
 export const wearsCommitsOnly = (sessions: readonly { readonly id: string; readonly refs?: readonly SessionRef[] }[], sessionId: string): boolean =>
 	isCommitsOnly(sessions.find((session) => session.id === sessionId)?.refs);
+
+export const wearingCommitsOnly = (pr: number): IdentityChange => wearing(commitsOnlyRefOf(pr));
+
+export const shedCommitsOnly: IdentityChange = (identity) => ({ ...identity, refs: identity.refs.filter((ref) => ref.kind !== COMMITS_ONLY_REF) });

@@ -17,6 +17,7 @@ import { budgetedRunner, type RateLimitGate } from "../github-budget";
 import type { GitHubLine } from "../github-service";
 import { findOrCreateSession, isNotArchived, SessionGone } from "../find-or-create-session";
 import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "../projects/stamp";
+import { renameSession } from "../session-identity";
 import { compactIfWorthIt } from "../cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "../lane-session";
 import { messageOf } from "../errors";
@@ -316,6 +317,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		sessions: {
 			list: async () => current().ctx.sessions,
 			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, { ticketOf, parentOf: BY_TICKET_REF.parentOf }).then(traceStamps),
+			rename: (sessionId, change) => renameSession(current().tend.sessions, sessionId, change),
 		},
 		file: {
 			read: async (path) => {

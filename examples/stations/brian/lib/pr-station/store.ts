@@ -1,6 +1,7 @@
 import { atMostAtOnce, NOT_ASKED } from "./head-checks"
 
 import { messageOf, quietly } from "../errors"
+import { isCommitsOnly, shedCommitsOnly, wearingCommitsOnly } from "../commits-only"
 import { isRecord } from "../decode"
 import { builtTicketsOf, filedAsOfTickets, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "../projects"
 import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "../pr-leases"
@@ -1230,7 +1231,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       await changeSecondPasses(n, null)
       return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     }
-    const refused = await pushedFromClone(pr, held.assignmentId, "pushed after its second pass")
+    const refused = await pushedFromClone(pr, held.assignmentId, report.why, report.summary)
     if (refused === null) return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     await changeSecondPasses(n, { ...pass, head: pr.gh.head })
     await quietly(io.workers.send(filed.session, staleWords(pr, refused), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
@@ -1278,7 +1279,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     lanes: [...side.lanes],
     switches: SWITCHES,
     state: STATE,
-    ledger: { station: side.name, subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
+    ledger: { station: side.name, subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }), records: (landing) => landing.land || landing.why !== SECOND_PASS_WHY },
     accounting: {
       kind: "obligations",
       assignment: (pr, laneName, ledger) => {
@@ -1627,7 +1628,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   }
 
   const NOTHING_PREPARED = "no commit is prepared at this head"
-  const pushedFromClone = async (pr: PullRequest, assignmentId: string | null, why: string): Promise<string | null> => {
+  const pushedFromClone = async (pr: PullRequest, assignmentId: string | null, why: string, summary: string): Promise<string | null> => {
     const n = pr.gh.number
     const prepared = preparedPushes.get(n)
     const session = pr.memory.sessions.fix
@@ -1637,12 +1638,12 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     } catch (error) {
       return messageOf(error)
     }
-    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: "", why, ...(assignmentId === null ? {} : { assignmentId }) })
+    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary, why, ...(assignmentId === null ? {} : { assignmentId }) })
     await changePrepared((next) => { next.delete(n) })
     return null
   }
   const pushedByStation = async (pr: PullRequest, instead: string, assignmentId: string | null): Promise<boolean> => {
-    const refused = await pushedFromClone(pr, assignmentId, "pushed on Brian's Push")
+    const refused = await pushedFromClone(pr, assignmentId, "pushed on Brian's Push", "")
     if (refused === null) return true
     if (refused !== NOTHING_PREPARED) await core.write(pr.gh.number, { ...core.memoryOf(pr.gh.number), actionError: `Tend could not push the prepared commit itself (${refused}), so ${instead}.` })
     return false
@@ -1819,6 +1820,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     })
 
   const depart = async (n: number, fixer: Session): Promise<HandoffSent> => {
+    await quietly(io.sessions.rename(fixer.id, shedCommitsOnly))
     const pr = core.subjectOf(n)
     if (pr === undefined) return io.toWorkers(fixer)
     const memory = core.memoryOf(n)
@@ -1973,6 +1975,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     }
     const departure = departures.get(n)
     if (departure?.left === true && departure.by !== "station") await core.actions.reopen(n, policyRouteOf(n, "self-review"))
+    await io.sessions.rename(session.id, wearingCommitsOnly(n))
     await core.actions.adopt(n, "fix", { ...session, adopted: true })
     await changeHandoffs((next) => { next.set(n, session.id) })
     await leases.handOff(n, session.id)
@@ -2119,11 +2122,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
           throw new Error(`PR #${n} has no current ADR fix awaiting your Push approval.`)
         await approveAdrPush(pr, "held-fix", heldWord.stamp, session.id, held.assignmentId)
       }
-      const pushedHere = await pushedByStation(pr, "the fixer was told to push", held.assignmentId)
+      const fixerPushes = !isCommitsOnly(filing.refs.get(session.id))
+      const pushedHere = await pushedByStation(pr, fixerPushes ? "the fixer was told to push" : "the fix stays held", held.assignmentId)
       if (pushedHere) {
         await core.update(n, (standing) => presses.release(standing, "fix", pr.gh.head))
         return
       }
+      if (!fixerPushes) throw new Error(`Tend could not push #${n}'s held fix, and its fixer commits only: the fix stays held.`)
       await core.actions.tellContinuation(n, "fix", held.assignmentId, "Push it.", (standing) => presses.release(standing, "fix", pr.gh.head), async (fixer, words, assignment, io) => {
         const current = core.memoryOf(n).bindings.fix
         const body = current?.assignmentId === assignment.id

@@ -8,6 +8,7 @@ import { zellij } from "tend/terminals";
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
 import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
+import { COMMITS_ONLY_REFUSAL, commitsOnlyRefOf } from "./lib/commits-only";
 import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_MODELS, SAFETY_PRICES, SAFETY_STATION, SAFETY_SUBSCRIPTION_DEFAULT } from "./station";
 
 const HOME = "/Users/brian";
@@ -338,6 +339,45 @@ describe("a PR's lease decides who pushes to its branch", () => {
 		const { judge, disk } = world({ [RULES]: GIT });
 		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: true, reason: "Matched git *" });
 		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([expect.objectContaining({ branches: ["main"] })]);
+	});
+});
+
+describe("a session wearing commits-only commits, and the station pushes for it", () => {
+	const ALLOWING = JSON.stringify({ bash: { allow: ["git *"] }, tend: { mcp: { allow: ["mcp__*"] } } });
+	const CHECKOUT = "/work/mink";
+	const firstLine = { stationId: "fixers", displayName: "fixer", refs: [{ kind: "pr", id: "#4058" }, commitsOnlyRefOf(4058)] };
+	const worker = { stationId: "workers", displayName: "worker", refs: [{ kind: "pr", id: "#4058" }] };
+	const selfReview = { stationId: "fixers", displayName: "self-review", refs: [{ kind: "pr", id: "#4058" }] };
+	const pushes = (sessionId: string, caller: GatedCall["caller"]) => [
+		...["git push origin b", "git push", "git -C x push"].map((subject) => callOf({ sessionId, caller, cwd: CHECKOUT, subject })),
+		callOf({ sessionId, caller, cwd: CHECKOUT, kind: "mcp", door: "mcp", tool: "mcp__github__push_files", subject: "mcp__github__push_files {}", input: {} }),
+	];
+
+	test("its push is refused in every shape, under rules that allow it and with no lease in the book", async () => {
+		const { judge } = world({ [RULES]: ALLOWING, [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/b\n" });
+		for (const call of [...pushes("fixer-1", firstLine), ...pushes("second-pass-1", { ...firstLine, displayName: "second pass" })]) expect(await judge(call)).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
+	});
+
+	test("a Worker and a self-review push under the same rules, and the commits-only session still commits", async () => {
+		const { judge } = world({ [RULES]: ALLOWING, [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/b\n" });
+		for (const call of [...pushes("worker-1", worker), ...pushes("review-1", selfReview)]) expect(await judge(call)).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, cwd: CHECKOUT, subject: 'git commit -m "fix"' }))).toEqual({ allow: true, reason: "Matched git *" });
+	});
+
+	test("a sub-Worker of a commits-only session cannot push; a sub-Worker of a Worker can", async () => {
+		const { judge, station, tend, ctx } = world({ [RULES]: ALLOWING });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject: "git status" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "worker-1", caller: worker, subject: "git status" }))).toMatchObject({ allow: true });
+		await station.checker!.gated!(tend, [{ sessionId: "sub-1", callsign: "teal-heron", station: "workers", parentId: "fixer-1" }, { sessionId: "sub-2", callsign: "gray-wren", station: "workers", parentId: "worker-1" }], ctx);
+		const sub = { stationId: "workers", displayName: "sub-worker", refs: [] };
+		expect(await judge(callOf({ sessionId: "sub-1", caller: sub, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
+		expect(await judge(callOf({ sessionId: "sub-2", caller: sub, subject: "git push origin b" }))).toMatchObject({ allow: true });
+	});
+
+	test("once the station takes the ref off, the session pushes again", async () => {
+		const { judge } = world({ [RULES]: ALLOWING });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: firstLine, subject: "git push origin b" }))).toEqual({ allow: false, reason: COMMITS_ONLY_REFUSAL });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: worker, subject: "git push origin b" }))).toMatchObject({ allow: true });
 	});
 });
 

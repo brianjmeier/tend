@@ -39,6 +39,7 @@ const finishedFixers = async (archiveMs: number, refusing: number | null = null)
   await tend.tick()
   const sessions = numbers.map((n) => tend.store().read().memories.get(n)!.sessions.fix!.id)
   for (const [index, n] of numbers.entries()) {
+    tend.wear(sessions[index]!, [])
     await tend.reports.fix(sessions[index]!, { pr: n, verdict: "fixed", pushed: PUSHED })
     tend.github(n, { head: PUSHED, lastCommitBy: ME, ci: "green" })
     tend.worker(sessions[index]!, "resting")

@@ -27,7 +27,8 @@ import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../../ledger"
 import { findOrCreateSession, isNotArchived, SessionGone } from "../../find-or-create-session"
 import { BY_TICKET_REF, stampTickets } from "../../projects/stamp"
-import type { Renaming } from "../../session-identity"
+import { renameSession, type Renaming } from "../../session-identity"
+import { COMMITS_ONLY_REF, isCommitsOnly } from "../../commits-only"
 import { memoryBoard } from "./memory-board"
 import type { TicketRequestOutcome } from "../filings"
 import type { RevisionRequest } from "../../revise-requests"
@@ -586,6 +587,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
       stamp: async (onBoard, index, ticketOf) => { await stampTickets(renaming, onBoard, index, "backlog", { ticketOf, parentOf: BY_TICKET_REF.parentOf }) },
+      rename: (sessionId, change) => renameSession(renaming, sessionId, change),
     },
     file: {
       read: async (path) => files.get(path) ?? null,
@@ -981,6 +983,19 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
 
   const file = (session: string, report: ReportInput) => reportsAction.run(stationTend, report, { caller: agentCaller(session), sessions: [...worn].map(([id, refs]) => ({ id, refs })) })
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
+  const secondPassed = async (session: string, pr: number, head: string, summary: string, landing: { land: boolean; why: string; heldFor: HeldFor[] }) => {
+    await file(session, { kind: "committed", head, summary })
+    const fixer = roster.get(session)
+    if (fixer !== undefined) roster.set(session, { ...atWork(fixer), running: false, ...TURN_ENDS.resting })
+    await stationTick()
+    const pass = [...happened].reverse().find((event) => event.kind === "started" && event.pr === pr && event.goal.startsWith("Second pass on PR"))
+    if (pass === undefined || pass.kind !== "started") throw new Error(`#${pr} started no second pass.`)
+    if (!landing.land) boards.draw(pass.session, PR_BOARD, [{ id: "ask", kind: "text", x: 0, y: 0, text: "What I am asking", group: HELD_SECTION.ask }])
+    await file(pass.session, { kind: "second-pass", head, summary, ...landing })
+    const live = roster.get(pass.session)
+    if (live !== undefined) roster.set(pass.session, { ...atWork(live), running: false, ...TURN_ENDS.resting })
+    await stationTick()
+  }
   const subjectOf = (session: string): number => {
     const subject = store.subjectOfSession(session)
     if (subject === null) throw new Error(`No pull request remembers ${session}.`)
@@ -1239,11 +1254,19 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"
         const filed = async (body: ReportInput) => { await file(session, body) }
-        if (verdict === "fixed") return await filed({ kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
-        if (verdict === "ready") return await filed({ kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
+        const committing = isCommitsOnly(worn.get(session))
+        if (verdict === "fixed" && !committing) return await filed({ kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
+        if (verdict === "ready" && !committing) return await filed({ kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
+        if (verdict === "fixed") return await secondPassed(session, report.pr, report.pushed ?? report.head ?? currentHead(report.pr), report.summary ?? "done", { land: true, why: report.why ?? "one-line fix, tests green", heldFor: [] })
+        if (verdict === "ready") return await secondPassed(session, report.pr, report.prepared ?? PREPARED_HEAD, report.summary ?? "done", { land: false, why: report.why ?? "touches ground the ask did not name", heldFor: report.heldFor ?? ["bigger-than-ask"] })
         if (verdict === "needs-brian") return await filed({ kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [] })
         if (verdict === "already-fixed") return await filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
         return await filed({ kind: "failed", reason: report.summary ?? verdict })
+      },
+      filed: async (session: string, report: ReportInput) => { await file(session, report) },
+      beforeTheSplit: async (session: string, report: ReportInput) => {
+        worn.set(session, (worn.get(session) ?? []).filter((ref) => ref.kind !== COMMITS_ONLY_REF))
+        await file(session, report)
       },
       committed: async (session: string, report: { pr: number; head?: string; summary?: string }) => { await file(session, { kind: "committed", head: report.head ?? PREPARED_HEAD, summary: report.summary ?? "fixed the failing check, tests green" }) },
       escalate: async (session: string, report: { pr: number; tried: string; why: string }) => { await file(session, { kind: "escalate", tried: report.tried, why: report.why }) },

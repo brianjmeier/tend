@@ -24,3 +24,13 @@ One line each: where the plan was wrong or silent, what was chosen. Anything Bri
 - C2: "Second pass" is Working only while its session runs; owed and not yet started it is "Second pass next" (queued), so every Working row still needs a live turn.
 - C2: Brian's Push on an ADR now has the station push the held commit (after `approveAdrPush`), instead of telling the fixer `Push it.`: the fixer wears `commits-only`. The fixture's station push now moves GitHub's head, as the real push does.
 - C2: `ALL_LANES` (in `second-pass.ts`) is every lane, for explain and the unsplit suites; `lanes.ts`' own list leaves the second pass out to avoid an import cycle.
+- C3: the ref is decided in one place, `startWorker`: the `fix` and `second-pass` lanes wear `commits-only`; no other lane does. A woken session keeps the refs it was spawned with.
+- C3: an adopted Worker (D17) is renamed to wear the ref before it is adopted; `depart` takes it off before the move to Workers. Both go through a new `Io.sessions.rename`, the one rename seam the store has.
+- C3: Safety remembers which sessions it last saw wearing the ref, and forgets one it later sees without it, so a session the station took the ref off pushes again. A sub-Worker is refused when any remembered ancestor wears it (`brianSaid.ancestorsOf`).
+- C3: an agent cannot rename itself: `sessions.rename` is refused at the credential layer and again by `requireUser`. The test pins the refusal text; mutating both guards fails it, mutating one does not.
+- C3: when the station cannot push a held fix and the fixer wears `commits-only`, the Push press fails with the reason and the fix stays held. Nobody is told to push. A fixer from before the split, wearing no ref, is still told `Push it.`.
+- C3: a `pushed`, `ready` or push-option question filed before the split is a real state at install (E2 carries in-flight reports into the new mailbox). Tests whose subject is that path model it by a session wearing no ref (`reports.beforeTheSplit`, `wear(session, [])`), named so in the test.
+- C3: the fixture's `reports.fix` "fixed"/"ready" now go the way a commits-only fixer's work goes: `committed`, a second pass, its `second-pass` filing, the station's push. A session without the ref still files directly.
+- C3: the internal hand-off to the second pass is not a ledger line (`ledger.records` on the lane store spec): every fix would otherwise log a hold "a second pass reads it" before its real landing or hold.
+- C3: the station's push after a second pass carries the second pass's own `why` and `summary` to the row and the progress comment, not a fixed string.
+- C3: the second-pass lane runs before the fix lane, so under a capacity of one, a fix in progress is finished before a new one starts.

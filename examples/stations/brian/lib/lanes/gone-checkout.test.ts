@@ -85,7 +85,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean; relay
     },
     lanes: [lane], switches: ["working"] as const,
     state: { name: "test", version: 1, keyOf: String },
-    ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },
+    ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }), records: () => true },
     settleCall: { station: "test", keyField: "id" },
     settle: async () => { throw new Error("no reports here") },
     accounting,

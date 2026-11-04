@@ -214,7 +214,7 @@ export const makeStore = (outer: StationIo) => {
 
   const core = makeLaneStore<Ticket, Subject, Kept, LaneName, SwitchName, string, Report, Io>({
     io: stamped, source, lanes, switches: SWITCHES, state: STATE,
-    ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) },
+    ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }), records: () => true },
     settleCall: BACKLOG_SETTLE,
     settle, handoff: fresh(), pace: { afterAct: "read" }, watch: UNWATCHED,
     accounting: {

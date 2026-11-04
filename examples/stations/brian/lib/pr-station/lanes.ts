@@ -10,7 +10,7 @@ import { closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./f
 import type { Approval, Head, MergeMethod } from "./facts"
 import type { ScopeVerb } from "./workflow-scope"
 import type { Items } from "../published-items"
-import type { SessionRef } from "tend"
+import type { IdentityChange, SessionRef } from "tend"
 import type { Revision, RevisionRequest } from "../revise-requests"
 import type { Settings } from "../prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "../lanes/lane"
@@ -21,6 +21,7 @@ import { Refused } from "./github-calls"
 import { stationFailed } from "../lanes/station-trouble"
 import type { ProjectIndex, TicketKey } from "../projects"
 import { withProjectPeers } from "../projects/peer-guidance"
+import { commitsOnlyRefOf } from "../commits-only"
 import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
 import type { Execution } from "../lanes/bridge"
 import { SettlementNotApplied, type Filed } from "../lanes/store"
@@ -60,6 +61,7 @@ export type Io = LaneIo<Report> & {
   sessions: {
     list: () => Promise<readonly BoardSession[]>
     stamp: (onBoard: readonly BoardSession[], index: ProjectIndex, ticketOf: (session: BoardSession) => TicketKey | null) => Promise<void>
+    rename: (sessionId: string, change: IdentityChange) => Promise<void>
   }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
@@ -154,9 +156,11 @@ const rebriefOf = (pr: PullRequest, said: Said | null): string => lines([
   reportCallOf(pr, "fixers"),
 ])
 
+const COMMITS_ONLY_LANES: readonly LaneName[] = ["fix", "second-pass"]
+const refsFor = (pr: PullRequest, lane: LaneName, io: LaneWorld): Ref[] => COMMITS_ONLY_LANES.includes(lane) ? [...io.refsOf(pr), commitsOnlyRefOf(pr.gh.number)] : io.refsOf(pr)
 const isKnownTo = (pr: PullRequest, session: Session) => Object.values(pr.memory.sessions).some((known) => known?.id === session.id)
 export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => {
-  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, lane, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, lane, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsFor(pr, lane, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
   if (outcome.kind === "started" && !isKnownTo(pr, outcome.session)) io.workerStarted(pr, lane, outcome.session)
   return outcome
 }

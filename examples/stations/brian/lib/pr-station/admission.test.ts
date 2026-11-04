@@ -222,10 +222,11 @@ test("a report filed before the board is read again is kept, then credited when 
   expect(tend.explain(n).history.recent.length).toBeGreaterThan(0)
 })
 
-test("a report filed before the board is read again is never credited to a head it was not made against", async () => {
+test("a pushed report from a fixer of before the split, filed before the board is read again, is never credited to a head it was not made against", async () => {
   const tend = await restartedWhileResting()
   const moved = "c".repeat(40)
   await tend.reboot().catch(() => {})
+  tend.wear("sess-1", [])
   await tend.reports.fix("sess-1", { pr: n, verdict: "fixed" })
   tend.worker("sess-1", "resting")
   tend.github(n, { head: moved })

@@ -1,4 +1,5 @@
 import { openAskSessionsOf } from "../sessions/open-asks"
+import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
@@ -1212,6 +1213,20 @@ test("agents are served only request tools granted to their session", async () =
     expect(seen.requests.map(({ id }) => id)).toEqual(["from-worker"])
     await expect(procedures["requests.list"]!({ stationId: "backlog" }, agentIn(worker)))
       .rejects.toThrow("A session reads the requests of the station that holds it.")
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("an agent cannot change its own refs: the station that put a ref on it is the one that takes it off", async () => {
+    const { writer, procedures } = await openWorld()
+    const worn = [{ kind: "commits-only", id: "41" }]
+    const fixer = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fixer", refs: worn, launch: { executable: "sh" } })) as { id: string }).id
+    const revision = writer.current().stations[0].sessions[0].identityRevision
+    for (const refs of [null, []]) {
+      await expect(procedures["sessions.rename"]!({ id: fixer, displayName: "Fixer", refs, expectedIdentityRevision: revision }, agentIn(fixer))).rejects.toThrow(CREDENTIAL_CANNOT_REACH)
+    }
+    await expect(procedures["sessions.identity"]!({ id: fixer }, agentIn(fixer))).rejects.toThrow()
+    expect(writer.current().stations[0].sessions[0]).toMatchObject({ id: fixer, refs: worn })
+    await procedures["sessions.archive"]!({ id: fixer })
     await runtime.dispose(); await writer.close()
   })
 
