@@ -1234,6 +1234,17 @@ signed-out or silent server answers a refusal naming the Settings press.
 The decision is
 [Tend holds proxied MCP tokens per machine](adr/2026-11-04-tend-holds-proxied-mcp-tokens-per-machine.md).
 
+A machine's agent policy may also declare `mcpServers` (Settings › Agents,
+`agents.configure`): remote `{ url }` or stdio `{ command, args? }` servers by
+name, never `tend` and never a name the policy also proxies, so a session
+never meets one name as two servers. Every launch on that machine carries
+them beside Tend's own server, each program in its own form
+(`packages/tend/src/mcp-registration.ts`):
+Claude Code's `--mcp-config`, Codex's `-c mcp_servers.*`, OpenCode's `mcp`
+block in `OPENCODE_CONFIG_CONTENT`, and Pi's `TEND_MCP_SERVERS`, which Tend's
+Pi extension registers. Each program runs its own OAuth sign-in to a remote
+server and keeps the token in its own home; Tend never holds it.
+
 ## 5. Terminal adapters on each hosting machine: private wrappers and cleanup
 
 When a launch carries environment values, both shipped adapters spawn through

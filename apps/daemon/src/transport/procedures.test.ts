@@ -2812,6 +2812,31 @@ describe("Settings › Agents procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("agents.configure declares the MCP servers every program launches with, and refuses a server it cannot render", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    const mcpServers = { caras: { url: "https://mcp.caras.app/mcp" }, notes: { command: "notes-mcp", args: ["--stdio"] } }
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers })
+    expect(writer.current().agents?.mcpServers).toEqual(mcpServers)
+    expect((await procedures["agents.policy"]!({}) as { hosts: Array<{ mcpServers?: unknown }> }).hosts[0]!.mcpServers).toEqual(mcpServers)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: { tend: { command: "x" } } })).rejects.toThrow(/Tend registers its own server/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: { "a.b": { url: "https://x.example" } } })).rejects.toThrow(/a server name is letters/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: { caras: { url: "ftp://x" } } })).rejects.toThrow(/http or https URL/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: { caras: {} } })).rejects.toThrow(/takes a url .* or a command/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: { caras: { url: "https://x.example", token: "t" } } })).rejects.toThrow(/unknown key "token"/)
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: null })
+    expect(writer.current().agents).not.toHaveProperty("mcpServers")
+  })
+
+  test("agents.configure refuses one name as both an MCP server and a proxied server, whichever comes second", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", proxied: { caras: { url: "https://mcp.caras.app/mcp" } } })
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", mcpServers: { caras: { url: "https://mcp.caras.app/mcp" } } })).rejects.toThrow(/"caras" is both an MCP server and a proxied server/)
+    expect(writer.current().agents).not.toHaveProperty("mcpServers")
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", proxied: { caras: null }, mcpServers: { caras: { url: "https://mcp.caras.app/mcp" } } })
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", proxied: { caras: { url: "https://mcp.caras.app/mcp" } } })).rejects.toThrow(/"caras" is both/)
+    expect(writer.current().agents?.proxied).toBeUndefined()
+  })
+
   test("agents.configure writes the policy and agents.policy reads it back with what each station resolves to", async () => {
     const { writer, procedures } = await openAgentsWorld()
     await writer.write((document) => ({
@@ -2981,7 +3006,7 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure refuses a change it cannot read", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, ladders, a handoff, a release, permissions or proxied servers.")
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, ladders, a handoff, a release, permissions, MCP servers or proxied servers.")
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")

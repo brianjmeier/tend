@@ -143,6 +143,8 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyEdit): Age
     if (Object.keys(proxied).length === 0) delete next.proxied
     else next.proxied = proxied
   }
+  if (change.mcpServers === null) delete next.mcpServers
+  if (change.mcpServers !== undefined && change.mcpServers !== null) next.mcpServers = change.mcpServers
   return next
 }
 
@@ -258,6 +260,7 @@ export const createAgentSettings = (options: {
       handoff: record.handoff ?? compactOnTarget.id,
       ...(record.release === undefined ? {} : { release: record.release }),
       ...(record.permissions === undefined ? {} : { permissions: record.permissions }),
+      ...(record.mcpServers === undefined ? {} : { mcpServers: record.mcpServers }),
       stations,
       accounts: await list(),
       proxied: await options.proxied.rows(),
@@ -286,6 +289,8 @@ export const createAgentSettings = (options: {
       }
       const twice = servedTwice(next.ladders ?? {})
       if (twice !== undefined) speakably(twice)
+      const both = Object.keys(next.mcpServers ?? {}).find(name => Object.hasOwn(next.proxied ?? {}, name))
+      if (both !== undefined) speakably(`"${both}" is both an MCP server and a proxied server: give one of them another name.`)
       return withLadderCrossings(withPolicy(document, next), fenceOf, options.accounts.has)
     })
   }

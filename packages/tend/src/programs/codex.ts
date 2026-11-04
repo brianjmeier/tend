@@ -84,9 +84,9 @@ export const codex = (options?: {
       protocol: "codex-app-server" as const,
       command: () => ({ executable, args: ["app-server", ...extra] }),
     },
-    command: ({ gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ gated = false, mcpServers }: Parameters<AgentProgram["command"]>[0]) => {
       if (gated && (approvalPolicy !== undefined || sandbox !== undefined)) speakably("A gated Codex takes its approval policy and sandbox from Tend; drop approvalPolicy and sandbox from codex(...).")
-      return { executable, args: ["app-server", ...codexMcpOverrides(), ...(gated ? CODEX_GATED_CONFIG : []), ...extra] }
+      return { executable, args: ["app-server", ...codexMcpOverrides(mcpServers), ...(gated ? CODEX_GATED_CONFIG : []), ...extra] }
     },
   })
 }

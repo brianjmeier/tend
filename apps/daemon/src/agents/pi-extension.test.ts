@@ -22,7 +22,7 @@ type Handlers = {
   tool_call?: (event: { toolName: string; toolCallId: string; input: unknown }, context: { cwd: string }) => Promise<{ block: true; reason: string } | undefined>
 }
 
-const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; judge?: (body: unknown) => Promise<unknown>; files?: Record<string, string>; agentDir?: string } = {}) => {
+const setup = (options: { mcp?: boolean; declared?: string; executable?: string; gated?: boolean; judge?: (body: unknown) => Promise<unknown>; files?: Record<string, string>; agentDir?: string } = {}) => {
   const handlers: Handlers = {}
   const servers: unknown[] = []
   const commands: { name: string; handler: (args: string, context: { reload(): Promise<void> }) => void | Promise<void> }[] = []
@@ -36,7 +36,7 @@ const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; j
   const asked: unknown[] = []
   const timers: (() => void)[] = []
   createTendPiExtension({
-    environment: { HOME: "/home/fixture", TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32), ...(options.gated === true ? { TEND_PERMISSION_GATE: "pi" } : {}), ...(options.agentDir === undefined ? {} : { PI_CODING_AGENT_DIR: options.agentDir }) },
+    environment: { HOME: "/home/fixture", TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32), ...(options.gated === true ? { TEND_PERMISSION_GATE: "pi" } : {}), ...(options.declared === undefined ? {} : { TEND_MCP_SERVERS: options.declared }), ...(options.agentDir === undefined ? {} : { PI_CODING_AGENT_DIR: options.agentDir }) },
     readFile: async (path) => {
       const text = options.files?.[path]
       if (text === undefined) throw new Error(`ENOENT ${path}`)
@@ -121,6 +121,16 @@ describe("Pi Tend adapter", () => {
     const state = setup()
     await state.handlers.session_start?.()
     expect(state.servers).toEqual([{ name: "tend", config: tendMcpServerFor(join(import.meta.dir, "bin", "tend")) }])
+  })
+
+  test("registers the servers the machine declares beside Tend's own, and Pi signs in to a remote one itself", async () => {
+    const state = setup({ executable: "/bin/tend", declared: JSON.stringify({ caras: { url: "https://mcp.caras.app/mcp" }, local: { command: "x-mcp", args: ["--stdio"] } }) })
+    await state.handlers.session_start?.()
+    expect(state.servers).toEqual([
+      { name: "caras", config: { url: "https://mcp.caras.app/mcp" } },
+      { name: "local", config: { command: "x-mcp", args: ["--stdio"] } },
+      { name: "tend", config: tendMcpServerFor("/bin/tend") },
+    ])
   })
 
   test("requires Tend's injected session credential", async () => {

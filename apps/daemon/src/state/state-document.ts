@@ -33,9 +33,9 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ProviderRefusal, type HandoffPrompt, type UsageLimit } from "../../../../packages/tend/src/index"
+import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type McpServers, type AgentProgram, type ConversationItem, type ProviderRefusal, type HandoffPrompt, type UsageLimit } from "../../../../packages/tend/src/index"
 import { decodeUploadedFileOf as decodeUploadedFile, decodeUsageLimit } from "../../../../packages/protocol/src/conversation-wire"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadders, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadders, decodeAgentRelease, decodeAgentPermissions, decodeAgentMcpServers, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { decodeProxiedServers, type ProxiedServer } from "../../../../packages/protocol/src/proxied-servers"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -332,6 +332,7 @@ export type AgentPolicyRecord = {
   release?: AgentRelease
   permissions?: AgentPermissions
   proxied?: Record<string, ProxiedServer>
+  mcpServers?: McpServers
 }
 
 export type StationRecord = {
@@ -1554,7 +1555,7 @@ const decodeView = (
 
 export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["default", "ladders", "handoff", "release", "permissions", "proxied"], where)
+  expectKeys(value, [], ["default", "ladders", "handoff", "release", "permissions", "proxied", "mcpServers"], where)
   return {
     ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`, refuse) } : {}),
     ...(Object.hasOwn(value, "ladders") ? { ladders: decodeAgentLadders(value.ladders, `${where}.ladders`, refuse) } : {}),
@@ -1562,6 +1563,7 @@ export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRec
     ...(Object.hasOwn(value, "release") ? { release: decodeAgentRelease(value.release, `${where}.release`, refuse) } : {}),
     ...(Object.hasOwn(value, "permissions") ? { permissions: decodeAgentPermissions(value.permissions, `${where}.permissions`, refuse) } : {}),
     ...(Object.hasOwn(value, "proxied") ? { proxied: decodeProxiedServers(value.proxied, `${where}.proxied`, refuse) } : {}),
+    ...(Object.hasOwn(value, "mcpServers") ? { mcpServers: decodeAgentMcpServers(value.mcpServers, `${where}.mcpServers`, refuse) } : {}),
   }
 }
 

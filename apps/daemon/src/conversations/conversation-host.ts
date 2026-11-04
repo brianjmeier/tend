@@ -1343,7 +1343,7 @@ export const createConversationHost = (options: {
   memory: Pick<StartMemory, "wait"> & Pick<SessionMemory, "launch">
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory, launchEnvironment, startFailed } = options
-  const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
+  const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id), mcpServers: options.writer.current().agents?.mcpServers })
   const randomId = options.randomId
   const machineFiles = options.files
   const machineId = options.machineId ?? LOCAL_MACHINE_ID

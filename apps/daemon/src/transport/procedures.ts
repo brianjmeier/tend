@@ -79,7 +79,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages/tend/src/index"
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadder, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadder, decodeAgentRelease, decodeAgentPermissions, decodeAgentMcpServers } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { decodePageName, decodeStoredFilter } from "../../../../packages/protocol/src/page-filters"
@@ -1612,10 +1612,10 @@ export const buildProcedures = (options: {
     },
     "agents.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "agents.configure", ["machine", "default", "ladders", "handoff", "release", "permissions", "proxied"])
+      const body = expectOnly(input, "agents.configure", ["machine", "default", "ladders", "handoff", "release", "permissions", "proxied", "mcpServers"])
       const machine = expectString(body.machine, "agents.configure machine")
       if (Object.keys(body).length === 1) {
-        speakably("agents.configure takes a default, ladders, a handoff, a release, permissions or proxied servers.")
+        speakably("agents.configure takes a default, ladders, a handoff, a release, permissions, MCP servers or proxied servers.")
       }
       const proxied = body.proxied === undefined ? undefined : decodeProxiedServersEdit(body.proxied, "proxied", refuseProcedure)
       for (const name of Object.keys(proxied ?? {})) {
@@ -1631,6 +1631,7 @@ export const buildProcedures = (options: {
         ...(body.release === undefined ? {} : { release: nullOr(body.release, (release) => decodeAgentRelease(release, "release", refuseProcedure)) }),
         ...(body.permissions === undefined ? {} : { permissions: nullOr(body.permissions, (permissions) => decodeAgentPermissions(permissions, "permissions", refuseProcedure)) }),
         ...(proxied === undefined ? {} : { proxied }),
+        ...(body.mcpServers === undefined ? {} : { mcpServers: nullOr(body.mcpServers, (servers) => decodeAgentMcpServers(servers, "mcpServers", refuseProcedure)) }),
       })
       for (const [name, server] of Object.entries(proxied ?? {})) {
         if (server === null) await options.proxied?.forget(name)

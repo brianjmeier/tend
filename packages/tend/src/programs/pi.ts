@@ -4,6 +4,7 @@ import { skillsOf } from "./instructions"
 import { piSessionFileOf, piTransport } from "../pi-transport"
 import { speakably } from "../refusals"
 import { skillFoldersOf, type LaunchSkills } from "../skills"
+import { PI_MCP_SERVERS_ENV } from "../mcp-registration"
 
 export const PI_INSTALL = "install a current pi (@earendil-works/pi-coding-agent) where your shell finds it"
 const PI_KEYS = ["executable", "args", "guidance", "extensions"]
@@ -65,10 +66,12 @@ export const pi = (options?: {
         args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", ...piExtensionArgsOf(Object.keys(extensions), files), ...extra],
       }),
     },
-    command: ({ stateDir, resume, files: prepared, skills: carried, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ stateDir, resume, files: prepared, skills: carried, gated = false, mcpServers }: Parameters<AgentProgram["command"]>[0]) => {
       const presence = prepared?.[PI_PRESENCE_FILE]
       if (presence === undefined) speakably("pi() needs its prepared presence file; launch it through the station's agent program.")
-      const env = { ...(carried === undefined ? {} : { TEND_PI_GUIDANCE_SUPPLIED: "1" }), ...(gated ? { TEND_PERMISSION_GATE: "pi" } : {}) }
+      const env = { ...(carried === undefined ? {} : { TEND_PI_GUIDANCE_SUPPLIED: "1" }), ...(gated ? { TEND_PERMISSION_GATE: "pi" } : {}),
+        ...(mcpServers === undefined || Object.keys(mcpServers).length === 0 ? {} : { [PI_MCP_SERVERS_ENV]: JSON.stringify(mcpServers) }),
+      }
       return {
         executable,
         args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), "--append-system-prompt", presence!, ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],

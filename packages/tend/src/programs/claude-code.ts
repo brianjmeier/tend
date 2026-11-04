@@ -113,7 +113,7 @@ export const claudeCode = (options?: {
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
       ] }),
     } : undefined,
-    command: ({ files: prepared, resume, environment, newId, wear = NO_WEAR, skills: carried, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, resume, environment, newId, wear = NO_WEAR, skills: carried, gated = false, mcpServers }: Parameters<AgentProgram["command"]>[0]) => {
       if (gated && bare) speakably("A gated Claude Code cannot run bare: --bare turns off the hook that hands its calls to Tend.")
       const wornModel = wear.model ?? model
       const wornEffort = wear.effort ?? effort
@@ -139,7 +139,7 @@ export const claudeCode = (options?: {
           "--permission-prompt-tool", "stdio",
           ...(bare ? ["--bare"] : []),
           "--append-system-prompt-file", presence!,
-          "--mcp-config", claudeCodeMcpConfig(),
+          "--mcp-config", claudeCodeMcpConfig(mcpServers),
           ...(carried === undefined ? [] : ["--plugin-dir", carried.root]),
           ...pluginArgs,
           ...(wornModel === undefined ? [] : ["--model", wornModel]),

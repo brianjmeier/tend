@@ -3,6 +3,7 @@ import { opencodeTransport } from "../opencode-transport"
 import { DIRECT_CALLS, presenceFor, tendSkillFor } from "../agent-guidance"
 import { speakably } from "../refusals"
 import { skillsFolderOf, type LaunchSkills } from "../skills"
+import { opencodeMcp, type McpServers } from "../mcp-registration"
 import { skillsOf } from "./instructions"
 import { expectArgs, expectExecutable, expectOptions } from "./options"
 
@@ -39,6 +40,13 @@ const opencodeSkillsOf = (inherited: unknown, folder: string): Record<string, un
   return { ...block, paths: [...paths, folder] }
 }
 
+const opencodeInheritedMcpOf = (inherited: unknown): Record<string, unknown> => {
+  if (inherited !== undefined && (typeof inherited !== "object" || inherited === null || Array.isArray(inherited))) {
+    speakably("opencode(...) inherited OPENCODE_CONFIG_CONTENT mcp must be an object; refusing to replace the program's configuration.")
+  }
+  return (inherited ?? {}) as Record<string, unknown>
+}
+
 const OPENCODE_GATED_PERMISSIONS = Object.freeze({ edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" })
 
 const withoutPermissions = (entries: unknown): unknown => {
@@ -57,6 +65,7 @@ const opencodeConfigOf = (
   environment: Readonly<Record<string, string>> | undefined,
   skills: LaunchSkills | undefined,
   gated: boolean,
+  mcpServers: McpServers | undefined,
 ): string => {
   const raw = environment?.OPENCODE_CONFIG_CONTENT
   const inherited = raw === undefined || raw.trim() === "" ? {} : opencodeInheritedConfig(raw)
@@ -64,6 +73,7 @@ const opencodeConfigOf = (
   const layered: Record<string, unknown> = { ...inherited, instructions: [...existing, presence] }
   if (model !== undefined) layered.model = model
   if (agent !== undefined) layered.default_agent = agent
+  if (mcpServers !== undefined && Object.keys(mcpServers).length > 0) layered.mcp = { ...opencodeMcp(mcpServers), ...opencodeInheritedMcpOf(inherited.mcp) }
   if (skills !== undefined) layered.skills = opencodeSkillsOf(inherited.skills, skillsFolderOf(skills))
   if (gated) {
     layered.permission = OPENCODE_GATED_PERMISSIONS
@@ -95,7 +105,9 @@ const opencodeConfigOf = (
  * The launch preserves the program's configuration. Any
  * `OPENCODE_CONFIG_CONTENT` already in the environment is read at launch,
  * kept whole — permission rules, plugins and provider settings included —
- * with Tend's presence appended to its instructions; only a `model` or an
+ * with Tend's presence appended to its instructions and the machine's
+ * declared MCP servers added to its `mcp` block (an inherited server of the
+ * same name wins); only a `model` or an
  * `agent` named here replaces those keys. Content Tend cannot preserve whole
  * is refused visibly, never dropped.
  *
@@ -139,13 +151,13 @@ export const opencode = (options?: {
         return typeof inherited.model === "string" && MODEL_ID.test(inherited.model) ? { model: inherited.model } : {}
       },
     } : undefined,
-    command: ({ files: prepared, environment, skills, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, environment, skills, gated = false, mcpServers }: Parameters<AgentProgram["command"]>[0]) => {
       const presence = prepared?.["tend-opencode.md"]
       if (presence === undefined) speakably("opencode() needs its prepared presence file; launch it through the station's agent program.")
       return {
         executable,
         args: ["acp", ...extra],
-        env: { OPENCODE_CONFIG_CONTENT: opencodeConfigOf(presence!, model, agent, environment, skills, gated) },
+        env: { OPENCODE_CONFIG_CONTENT: opencodeConfigOf(presence!, model, agent, environment, skills, gated, mcpServers) },
       }
     },
   })

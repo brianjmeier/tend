@@ -13,9 +13,13 @@ export interface PiMcpServerConfig {
   readonly timeout: number
 }
 
+/** A server the machine's agent policy declares for every program: a
+ *  remote `url` (pi runs its own OAuth sign-in) or a stdio `command`. */
+export type PiDeclaredMcpServer = { readonly url: string } | { readonly command: string; readonly args?: readonly string[] }
+
 export interface PiExtensionApi {
   /** Pi 1.0+ provides MCP; Tend requires it for all session operations. */
-  registerMcpServer?: (name: string, config: PiMcpServerConfig) => void
+  registerMcpServer?: (name: string, config: PiMcpServerConfig | PiDeclaredMcpServer) => void
   registerCommand(name: string, command: {
     readonly description?: string
     readonly handler: (args: string, context: { reload(): Promise<void> }) => void | Promise<void>
@@ -165,6 +169,16 @@ export const tendMcpServerFor = (tendExecutable: string): PiMcpServerConfig => (
   description: 'Use codemode to gather, transform, and publish through Tend\'s session-scoped MCP tools. Start with text(await describeNamespace("tend")); find operations with searchTools(query, { namespace: "tend" }), inspect describeTool(name), and call tools[name](args), not tools.tend. Combine independent reads; sequence dependent writes and check every result.',
 })
 
+/** The servers the launch handed over in `TEND_MCP_SERVERS`, already
+ *  checked by the daemon when the policy was written. */
+export const declaredMcpServersOf = (environment: Readonly<Record<string, string | undefined>>): Readonly<Record<string, PiDeclaredMcpServer>> => {
+  const raw = environment.TEND_MCP_SERVERS
+  if (raw === undefined || raw === "") return {}
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("TEND_MCP_SERVERS must be a JSON object of MCP servers by name.")
+  return parsed as Record<string, PiDeclaredMcpServer>
+}
+
 const defaultTendExecutable = (): string => fileURLToPath(new URL("./bin/tend", import.meta.url))
 
 const finishedReplyOf = (message: unknown, responseStartedAt: number, endedAt: number) => {
@@ -199,6 +213,7 @@ export const createTendPiExtension = (options: CreateTendPiExtensionOptions) => 
       throw new Error("Tend requires Pi 1.0 or newer with MCP support. Upgrade Pi, then restart this session.")
     }
     credentialOf(options.environment)
+    for (const [name, server] of Object.entries(declaredMcpServersOf(options.environment))) pi.registerMcpServer(name, server)
     pi.registerMcpServer(TEND_TOOL_NAME, tendMcpServerFor(options.tendExecutable ?? defaultTendExecutable()))
   })
   pi.on("session_shutdown", () => {})

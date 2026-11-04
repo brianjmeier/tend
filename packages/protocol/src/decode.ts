@@ -28,6 +28,7 @@ import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
 import { REFUSAL_RETURNS, RELEASE_MINUTES_MAX, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, type AgentFallback, type AgentLadder, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
 import { PERMISSION_LIMIT_MAX, type AgentPermissions } from "../../tend/src/permissions"
+import { TEND_MCP_SERVER, type McpServer, type McpServers } from "../../tend/src/mcp-registration"
 
 export type Refuse = (detail: string) => never
 
@@ -324,6 +325,35 @@ export const decodeAgentPermissions = (value: unknown, where: string, refuse: Re
   const warnAfter = record.warnAfter
   if (!isWholeFrom(record.stopAfter, warnAfter)) return refuse(`${where}.stopAfter must be a whole number from warnAfter (${String(warnAfter)}) to ${String(PERMISSION_LIMIT_MAX)}`)
   return { checker, gated, warnAfter, stopAfter: record.stopAfter }
+}
+
+const MCP_SERVER_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+
+const decodeMcpServer = (value: unknown, where: string, refuse: Refuse): McpServer => {
+  const record = expectRecord(value, where, refuse)
+  if (!Object.hasOwn(record, "url") && !Object.hasOwn(record, "command")) return refuse(`${where} takes a url (a remote server) or a command (a stdio server)`)
+  if (Object.hasOwn(record, "url")) {
+    expectExactKeys(record, ["url"], where, refuse)
+    const url = expectNonEmptyString(record.url, `${where}.url`, refuse)
+    if (!/^https?:\/\/\S+$/.test(url)) return refuse(`${where}.url must be an http or https URL`)
+    return { url }
+  }
+  expectKeys(record, ["command"], ["args"], where, refuse)
+  const command = expectNonEmptyString(record.command, `${where}.command`, refuse)
+  if (!Object.hasOwn(record, "args")) return { command }
+  if (!Array.isArray(record.args)) return refuse(`${where}.args must be an array of strings`)
+  return { command, args: (record.args as unknown[]).map((arg, index) => expectString(arg, `${where}.args[${index}]`, refuse)) }
+}
+
+/** The MCP servers a machine declares for every program it launches: by
+ *  name, a remote `{ url }` or a stdio `{ command, args? }`. */
+export const decodeAgentMcpServers = (value: unknown, where: string, refuse: Refuse): McpServers => {
+  const record = expectRecord(value, where, refuse)
+  return Object.fromEntries(Object.entries(record).map(([name, server]) => {
+    if (!MCP_SERVER_NAME.test(name)) return refuse(`${where} names "${name}": a server name is letters, digits, "-" and "_"`)
+    if (name === TEND_MCP_SERVER.name) return refuse(`${where} cannot declare "${name}": Tend registers its own server under that name`)
+    return [name, decodeMcpServer(server, `${where}.${name}`, refuse)]
+  }))
 }
 
 export const CONVERSATION_QUESTIONS_MAX = 32

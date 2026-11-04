@@ -1,9 +1,9 @@
 
 import { decodeEfforts } from "./conversation-wire"
 import { decodeLaunchPreview } from "./decode"
-import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentLadder as decodeAgentLadderOf, decodeAgentRelease, decodeAgentPermissions, decoderWith } from "./decode"
+import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentLadder as decodeAgentLadderOf, decodeAgentRelease, decodeAgentPermissions, decodeAgentMcpServers, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
-import type { AgentChoice, AgentLadder, AgentOverride, AgentPermissions, AgentRelease } from "../../tend/src/index"
+import type { AgentChoice, AgentLadder, AgentOverride, AgentPermissions, AgentRelease, McpServers } from "../../tend/src/index"
 import type { CredentialAvailability } from "../../tend/src/program-accounts"
 import { decodeProxiedServerRow, type ProxiedServer, type ProxiedServerRow } from "./proxied-servers"
 
@@ -72,6 +72,7 @@ export type AgentPolicyHost = AgentHost & {
   readonly handoff: string
   readonly release?: AgentRelease
   readonly permissions?: AgentPermissions
+  readonly mcpServers?: McpServers
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
   readonly proxied: readonly ProxiedServerRow[]
@@ -99,6 +100,9 @@ export type AgentPolicyEdit = {
   readonly permissions?: AgentPermissions | null
   /** By server name: the proxied MCP server written whole, or null to remove it. */
   readonly proxied?: Readonly<Record<string, ProxiedServer | null>>
+  /** The MCP servers every program on the machine is launched with, written
+   *  whole, or null to declare none. */
+  readonly mcpServers?: McpServers | null
 }
 
 /** The ladders after an edit: each one it names written whole, or removed. */
@@ -268,6 +272,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     handoff: expectNonEmptyString(host.handoff, "handoff"),
     ...optional(host, "release", (value, where) => decodeAgentRelease(value, where, refuse)),
     ...optional(host, "permissions", (value, where) => decodeAgentPermissions(value, where, refuse)),
+    ...optional(host, "mcpServers", (value, where) => decodeAgentMcpServers(value, where, refuse)),
     stations,
     accounts: listOf(host.accounts, accountOf),
     proxied: host.proxied === undefined ? [] : listOf(host.proxied, (row) => decodeProxiedServerRow(row, "proxied", refuse)),

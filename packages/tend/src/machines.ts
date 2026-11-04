@@ -1,6 +1,7 @@
 
 import type { GatedAsk } from "./program-calls"
 import { validSkills, type LaunchSkills, type Skills } from "./skills"
+import type { McpServers } from "./mcp-registration"
 import { MESSAGE_DELIVERIES } from "./catalogue"
 import type { Launch, MessageDelivery, ProviderRefusal, UsageLimit } from "./handle"
 import {
@@ -178,6 +179,10 @@ export type AgentLaunchInput = {
    *  hands each call to Tend before it runs and bypasses its own prompts.
    *  Absent or false, the program's own permissions stand. */
   readonly gated?: boolean
+  /** The MCP servers this machine's agent policy declares for every
+   *  program, beside Tend's own. The program's adapter says how the program
+   *  reads them; the program signs in to each itself. */
+  readonly mcpServers?: McpServers
 }
 
 export type AgentWear = {
