@@ -22,6 +22,7 @@ import { Refused } from "./github-calls"
 import { stationFailed } from "../lanes/station-trouble"
 import type { ProjectIndex, TicketKey } from "../projects"
 import { withProjectPeers } from "../projects/peer-guidance"
+import { reviewLaunchOf } from "./review-model"
 import { commitsOnlyRefOf } from "../commits-only"
 import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
 import type { Execution } from "../lanes/bridge"
@@ -235,7 +236,7 @@ const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
 export type ReviewRoute = {
   readonly lane: "review" | "self-review"
   readonly isPublic: boolean
-  readonly launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
+  readonly launch: (pr: PullRequest, settings: Settings) => { model?: string; thinkingLevel?: string }
   readonly brief: (pr: PullRequest, settings: Settings) => string
 }
 
@@ -254,7 +255,7 @@ const publicBriefOf = (pr: PullRequest, settings: Settings) => {
 const onGitHub: ReviewRoute = {
   lane: "review",
   isPublic: true,
-  launch: () => ({}),
+  launch: (pr) => reviewLaunchOf(pr),
   brief: publicBriefOf,
 }
 
@@ -294,7 +295,7 @@ export const readied = async (pr: PullRequest, io: Io): Promise<void> => {
 const inTend: ReviewRoute = {
   lane: "self-review",
   isPublic: false,
-  launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
+  launch: (_pr, settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
   brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
@@ -304,7 +305,7 @@ export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(p
 const onProject = (brief: string, pr: PullRequest, io: LaneWorld): string => withProjectPeers(brief, io.refsOf(pr), io.backlogStation)
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: LaneWorld, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
-  const start = () => startWorker(pr, route.lane, io, onProject(lines([brief, othersWords(pr.memory.instruction)]), pr, io), pr.memory.instruction, handoff, execution, route.launch(io.settings))
+  const start = () => startWorker(pr, route.lane, io, onProject(lines([brief, othersWords(pr.memory.instruction)]), pr, io), pr.memory.instruction, handoff, execution, route.launch(pr, io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
 
