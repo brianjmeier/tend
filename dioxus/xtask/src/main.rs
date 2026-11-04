@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 
 use xtask::{boundaries, history, leaks, release, traceability, workspace};
 
@@ -129,20 +129,11 @@ fn release(root: &Path, args: &[String]) -> Result<Vec<String>, String> {
     if source.exists() {
         return Err(format!("{} is there already; pick an empty --out", source.display()));
     }
-    fs::create_dir_all(&source).map_err(|error| format!("{}: {error}", source.display()))?;
+    // A clone, not an archive: the daemon's build reads the commits it was built from (D7).
     let repo = repo_of(root);
-    let mut archive = Command::new("git")
-        .args(["archive", "--format=tar", "HEAD", "dioxus"])
-        .current_dir(&repo)
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("git archive: {error}"))?;
-    let tree = archive.stdout.take().ok_or("git archive gave no output")?;
-    run(Command::new("tar").arg("-x").arg("-C").arg(&source).stdin(tree), "tar")?;
-    let archived = archive.wait().map_err(|error| format!("git archive: {error}"))?;
-    if !archived.success() {
-        return Err(format!("git archive failed: {archived}"));
-    }
+    let head = git(&repo, &["rev-parse", "HEAD"])?;
+    run(Command::new("git").args(["clone", "--quiet", "--shared", "--no-checkout"]).arg(&repo).arg(&source), "git clone")?;
+    run(Command::new("git").args(["checkout", "--quiet", "--detach", head.trim()]).current_dir(&source), "git checkout")?;
     let workspace = source.join("dioxus");
     for manifest in release::STAMPED {
         let path = workspace.join(manifest);

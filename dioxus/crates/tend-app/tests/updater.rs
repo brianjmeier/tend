@@ -568,8 +568,8 @@ fn only_a_build_with_both_halves_of_its_channel_runs_from_its_bundle() {
     assert_eq!(bundle_of(exe), Some(PathBuf::from("/Applications/Tend.app")));
     assert_eq!(bundle_of(Path::new("/work/target/debug/tend-app")), None);
     assert!(matches!(Channel::of(None, None), Ok(None)));
-    assert!(matches!(Channel::of(Some("https://u/latest.json"), None), Err(_)), "a feed with no key is a broken build, not a quiet one");
-    assert!(matches!(Channel::of(Some("https://u/latest.json"), Some("not a key")), Err(_)));
+    assert!(Channel::of(Some("https://u/latest.json"), None).is_err(), "a feed with no key is a broken build, not a quiet one");
+    assert!(Channel::of(Some("https://u/latest.json"), Some("not a key")).is_err());
     let key = include_str!("../../tend-update/tests/fixtures/update.pub");
     assert!(matches!(Channel::of(Some("https://u/latest.json"), Some(key)), Ok(Some(channel)) if channel.feed == "https://u/latest.json"));
 

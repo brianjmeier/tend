@@ -159,14 +159,13 @@ mod root {
                 }
             }
         });
-        let (updating, update_install) = (shell.updating.clone(), shell.install.clone());
+        let (updating, update_install, first) = (shell.updating.clone(), shell.install.clone(), shell.update_line.clone());
         let (held, holding) = (world.clone(), link.clone());
         use_future(move || hold_daemon(shell.clone(), held.clone(), holding.clone(), unreached, board));
         let (read, reading) = (world.clone(), link.clone());
         use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
         let (shown, showing) = (world.clone(), link.clone());
         use_future(move || super::standing::follow_appearance(showing.clone(), shown.clone()));
-        let first = shell.update_line.clone();
         let row = use_context_provider(|| Signal::new(UpdatesView { line: first, ready: false, current: None }));
         let pressed = use_hook(|| {
             let (presses, pressed) = futures::channel::mpsc::unbounded();
