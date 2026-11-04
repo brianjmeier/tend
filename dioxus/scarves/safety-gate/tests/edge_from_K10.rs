@@ -313,6 +313,7 @@ fn any_other_hand_with_no_session_still_finds_no_reviewer_and_fails_closed() {
 }
 
 // A press on a garden's board is the person's own act, so no reviewer stands for them; the rules' deny still does.
+// traces: S17 keep "The person's own press skips the reviewer"
 #[test]
 fn the_persons_own_press_is_allowed_in_code_and_the_rules_deny_still_refuses_it() {
     let garden = denying("pool.reclaim");
