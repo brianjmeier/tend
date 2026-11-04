@@ -66,7 +66,7 @@ press writes it into the setup on the Mac, with History.
 Code on `claude-opus-5-5` at medium effort on the person's own subscription),
 and named ladders under `ladders`, each with the stations it serves and its
 rules (a usage warning changes nothing; a spent limit moves the
-conversation; compaction from 20% full — also the floor the PRs station's
+conversation; compaction from 20% full — also the floor Fixers' and Reviewers'
 cold compaction reads; back when the limit resets): a ladder never stands
 without its rules. A ladder names its stations by id, or says
 `"stations": "rest"` to serve every station no other ladder names, so a

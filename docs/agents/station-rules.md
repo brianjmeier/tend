@@ -242,6 +242,19 @@ another's work, put the condition in `obligations(rows, unless, ...)` as a
 "self-review waits: fix owed (assignment 7)", and a fixer reaped at the
 ceiling releases it. Example: `SELF_REVIEW_OWED` in `lib/pr-station/policy.ts`.
 
+**14. A session that must not do what its tools allow** (a first-line fixer
+pushing). Do not ask it in the brief alone: wear a ref on the session from
+the lane that spawns it, and have Safety refuse the act for anything
+wearing it or delegated by it. The station that put the ref on is the one
+that takes it off. Example: `commits-only` from `startWorker` in
+`lib/pr-station/lanes.ts`, refused in `stations/safety/station.ts`.
+
+**15. A step owed between two lanes** (the second pass after the first
+line). Record the hand-off in a station file and owe it as an obligation
+while the first lane's assignment is held, so the second lane's rules can
+see it. Example: `secondPassObligations` and `isSecondPassOwed` in
+`lib/pr-station/second-pass.ts` and `rules.ts`.
+
 **One assignment per route and scope.** `begin` throws when an `assigned`
 assignment already stands at the same route, scope and current generation.
 To start over, `reopen` the route first (`reopenRoute` on an `Effect`, or a

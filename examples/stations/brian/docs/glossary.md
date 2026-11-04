@@ -102,7 +102,7 @@ still different questions asked at different moments.
   worker may finish.
 - **Hold** — the worker's other answer: the work is done but waits for a
   person. A fix is committed and not pushed (`ready`, lead **Push** → the
-  worker is told `Push it.`); a review or a spec is filed with `land: false`
+  station pushes the prepared commit itself); a review or a spec is filed with `land: false`
   and waits as a draft (lead **Post**); a build's branch is pushed and the
   pull request not opened (`ready`, lead **Open** → `Open the pull
   request.`); a Backlog write (`comment` · `create` · `split` · `update`)
@@ -111,6 +111,20 @@ still different questions asked at different moments.
   names seven holds: it reaches someone · bigger than the ask · you disagree ·
   the evidence is thin · CI has not finished · the first time · a question is
   open.
+- **First line** — the session that starts a fix: a new one runs on the
+  setup's `firstLine` model, wears **commits-only**, commits, and files
+  `committed` (its last commit) or `escalate` (what it tried, why it
+  stopped). It never pushes.
+- **Second pass** — one fresh session in the first line's clone that reads
+  its work, takes it over where it is not good, and files `second-pass`
+  with the commit the station pushes, its landing judgment and its thread
+  replies. Nothing goes back to the first line.
+- **Commits-only** — the ref the Fixers lanes put on a first-line or
+  second-pass session (and on a Worker Fixers adopts). Safety refuses any
+  push from a session wearing it, or delegated by one. To-workers takes it
+  off.
+- **Seat** — a named kind of session a station declares, with its own fence
+  and ladder. Fixers and Reviewers each seat their lead there.
 - **Ledger** — the append-only record of every landing and hold
   (`lib/ledger.ts`): `{at, station, lane, subject: {id, url, title}, stamp,
   land, why, session}`, one JSON line per record in
