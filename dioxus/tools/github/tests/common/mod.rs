@@ -91,7 +91,7 @@ pub fn detail_of(pull: Value) -> HttpResponse {
     ok(json!({ "data": {
         "rateLimit": { "cost": 1, "remaining": 3999, "resetAt": "2026-01-05T10:00:00Z" },
         "viewer": { "login": TEND },
-        "repository": { "pullRequest": pull },
+        "repository": { "defaultBranchRef": { "name": "main" }, "pullRequest": pull },
     } }))
 }
 

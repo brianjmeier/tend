@@ -12,10 +12,10 @@ use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::world::Instant;
+use tend_sdk::world::{Instant, Method};
 use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset, ToolsetId};
 
-pub use client::{Client, Fault, client};
+pub use client::{Again, Client, FIRST_PAUSE, Fault, Landed, WRITE_STALL, WRITE_TRIES, client};
 pub use facts::{Association, Author, Ci, Comment, Dismissal, Mergeable, PrFacts, Review, ReviewState, Thread};
 
 /// A PR's detail is read again once it is this old, even when its list fields did not change.
@@ -90,7 +90,31 @@ pub async fn pull(client: &Client, owner: &str, repo: &str, number: u64) -> Resu
             page_back(client, &vars, list, field, older).await?;
         }
     }
+    let default = data.pointer("/repository/defaultBranchRef/name").and_then(Value::as_str);
+    let base = pull.get("baseRefName").and_then(Value::as_str);
+    if let (Some(default), Some(base), Some(head)) = (default, base, pull.get("headRefOid").and_then(Value::as_str))
+        && default != base
+    {
+        let runs = check_runs(client, owner, repo, head).await?;
+        facts::with_runs(&mut pull, runs);
+    }
     facts::facts_of(pull, tend).map_err(|error| Fault::Decode { why: error.to_string() })
+}
+
+/// Every check run at `head`, page by page, up to `MOST_PAGES` pages.
+async fn check_runs(client: &Client, owner: &str, repo: &str, head: &str) -> Result<Vec<Value>, Fault> {
+    let mut runs = Vec::new();
+    for page in 1..=facts::MOST_PAGES {
+        let read = client.rest(Method::Get, &format!("/repos/{owner}/{repo}/commits/{head}/check-runs?per_page=100&page={page}"), None).await?;
+        let listed = facts::rest_runs(&read);
+        let total = read.get("total_count").and_then(Value::as_u64).unwrap_or_default();
+        let done = listed.is_empty();
+        runs.extend(listed);
+        if done || u64::try_from(runs.len()).unwrap_or(u64::MAX) >= total {
+            break;
+        }
+    }
+    Ok(runs)
 }
 
 /// Reads `list` (the PR's `field`) back to its start, page by page, oldest nodes first. A list that

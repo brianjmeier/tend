@@ -5,10 +5,11 @@
 use std::fmt;
 use std::time::Duration;
 
+use futures::future::{self, Either};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::{Bytes, HttpFault, HttpRequest, HttpResponse, Method};
-use tend_sdk::{At, Cx, SettingId};
+use tend_sdk::{At, BoxFuture, Cx, SettingId};
 
 const GRAPHQL: &str = "https://api.github.com/graphql";
 const REST: &str = "https://api.github.com";
@@ -20,6 +21,28 @@ const FIRST_REST: Duration = Duration::from_secs(5 * 60);
 const LONGEST_BLIND_REST: Duration = Duration::from_secs(30 * 60);
 /// No rest lasts longer, whatever GitHub names.
 const LONGEST_REST: Duration = Duration::from_secs(60 * 60);
+
+/// How long one write may go unanswered before it counts as timed out.
+pub const WRITE_STALL: Duration = Duration::from_secs(12);
+/// The sends a write gets while the fault it meets may pass. Three stalls and their pauses stay
+/// inside the tool deadline.
+pub const WRITE_TRIES: u32 = 3;
+/// The pause after a write's first failed send; it doubles after each one.
+pub const FIRST_PAUSE: Duration = Duration::from_secs(2);
+
+/// Reads whether a write that met a fault landed anyway: what it made when it did, `None` when it
+/// did not.
+pub type Landed<'a> = dyn Fn() -> BoxFuture<'a, Result<Option<Value>, Fault>> + Send + Sync + 'a;
+
+/// What sending a write again would do.
+pub enum Again<'a> {
+    /// Sending it twice ends as sending it once (auto-merge on, a label, a PR's body): it is sent
+    /// again.
+    Safe,
+    /// It must land once (a comment, a review, a reply): it is sent again only when `Landed` reads
+    /// that it did not land, and when it cannot tell, the fault stands.
+    Unless(&'a Landed<'a>),
+}
 
 pub(crate) fn token_id() -> SettingId {
     SettingId::parse("github.token").unwrap_or_else(|error| unreachable!("{error}"))
@@ -38,8 +61,13 @@ pub enum Fault {
     Unreachable {
         why: String,
     },
-    /// The read did not answer in time.
+    /// The call did not answer in time.
     Timeout,
+    /// A write met a fault that may pass on each of its tries; `last` is the last one's.
+    Tried {
+        tries: u32,
+        last: Box<Fault>,
+    },
     Status {
         status: u16,
     },
@@ -53,6 +81,13 @@ pub enum Fault {
     },
 }
 
+impl Fault {
+    /// A fault that may pass by itself: no answer in time, no connection, or GitHub's gateway.
+    fn passing(&self) -> bool {
+        matches!(self, Fault::Timeout | Fault::Unreachable { .. } | Fault::Status { status: 502..=504 })
+    }
+}
+
 impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -60,6 +95,7 @@ impl fmt::Display for Fault {
             Fault::Resting { until } => write!(f, "GitHub rate limit hit, resting until {until}"),
             Fault::Unreachable { why } => write!(f, "GitHub could not be reached: {why}"),
             Fault::Timeout => f.write_str("GitHub did not answer in time"),
+            Fault::Tried { tries, last } => write!(f, "{last}, {tries} times"),
             Fault::Status { status } => write!(f, "GitHub answered HTTP {status}"),
             Fault::Decode { why } => write!(f, "GitHub's answer could not be read: {why}"),
             Fault::Graphql { why } => write!(f, "GitHub refused the query: {why}"),
@@ -158,6 +194,48 @@ impl Client {
         let answer = self.send(method, format!("{REST}{path}"), body).await?;
         self.answered(None);
         Ok(answer)
+    }
+
+    /// Sends a REST write, trying it again as `again` allows when it meets a fault that may pass.
+    pub async fn rest_write(&self, method: Method, path: &str, body: Option<Value>, again: Again<'_>) -> Result<Value, Fault> {
+        self.tried(|| self.rest(method, path, body.clone()), again).await
+    }
+
+    /// Runs a GraphQL mutation, trying it again as `again` allows when it meets a fault that may pass.
+    pub async fn graphql_write(&self, mutation: &str, variables: Value, again: Again<'_>) -> Result<Value, Fault> {
+        self.tried(|| self.graphql(mutation, variables.clone()), again).await
+    }
+
+    /// Up to `WRITE_TRIES` sends, each given `WRITE_STALL` to answer, with a pause that doubles
+    /// after each. A fault that will not pass ends the tries at once. Under `Again::Unless`, each
+    /// pause is followed by a read of whether the write landed, so a write is never sent again
+    /// once it has, nor reported failed.
+    async fn tried<F: Future<Output = Result<Value, Fault>>>(&self, send: impl Fn() -> F, again: Again<'_>) -> Result<Value, Fault> {
+        let world = self.cx.world();
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let stall = world.timers.sleep_until(world.clock.now() + WRITE_STALL);
+            let fault = match future::select(std::pin::pin!(send()), stall).await {
+                Either::Left((Ok(answer), _)) => return Ok(answer),
+                Either::Left((Err(fault), _)) => fault,
+                Either::Right(((), _)) => Fault::Timeout,
+            };
+            let spent = tries >= WRITE_TRIES;
+            match (&again, fault.passing()) {
+                (_, false) => return Err(fault),
+                (Again::Safe, true) if spent => return Err(Fault::Tried { tries, last: Box::new(fault) }),
+                _ => world.timers.sleep_until(world.clock.now() + FIRST_PAUSE.saturating_mul(2u32.saturating_pow(tries - 1))).await,
+            }
+            if let Again::Unless(landed) = &again {
+                match landed().await {
+                    Ok(Some(found)) => return Ok(found),
+                    Ok(None) if spent => return Err(Fault::Tried { tries, last: Box::new(fault) }),
+                    Ok(None) => {}
+                    Err(_) => return Err(fault),
+                }
+            }
+        }
     }
 
     async fn send(&self, method: Method, url: String, body: Option<Value>) -> Result<Value, Fault> {

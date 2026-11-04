@@ -9,7 +9,7 @@ use futures::executor::block_on;
 use github::{Ci, Fault, Item, Mergeable, ReviewState, pulls};
 use serde_json::json;
 use tend_sdk::testing::fixture;
-use tend_sdk::world::{Bytes, Clock, HttpResponse};
+use tend_sdk::world::{Bytes, Clock, HttpResponse, Method};
 use tend_sdk::{RefusalKind, SettingId};
 
 fn minutes(n: u64) -> Duration {
@@ -335,4 +335,71 @@ fn ci_reads_the_latest_run_of_each_check_and_the_rollup_only_when_the_check_page
     let failed = run("test", "COMPLETED", Some("FAILURE"), "2026-01-01T10:00:00Z");
     assert_eq!(ci_of("PENDING", false, json!([rerun, failed])), Some(Ci::Red));
     assert_eq!(ci_of("FAILURE", true, json!([rerun])), Some(Ci::Red), "an incomplete check page falls back to the rollup");
+}
+
+fn check_runs_url(head: &str, page: u32) -> String {
+    format!("https://api.github.com/repos/o/r/commits/{head}/check-runs?per_page=100&page={page}")
+}
+
+fn rest_run(name: &str, conclusion: &str, started: &str) -> serde_json::Value {
+    json!({ "name": name, "status": "completed", "conclusion": conclusion, "started_at": started })
+}
+
+fn stacked(rollup: serde_json::Value) -> serde_json::Value {
+    let mut pull = common::pull(1, 1);
+    pull["baseRefName"] = json!("brian/pr-0");
+    pull["commits"] = json!({ "nodes": [{ "commit": { "statusCheckRollup": rollup } }] });
+    pull
+}
+
+// traces: T2 keep "A PR whose base is not the repository's default branch adds its head's check runs to the rollup's"
+#[test]
+fn a_stacked_pr_whose_dispatched_required_ci_failed_reads_failing_though_the_rollup_says_passing() {
+    let garden = garden();
+    let world = garden.world();
+    let unit = run("unit", "COMPLETED", Some("SUCCESS"), "2026-01-01T10:00:00Z");
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, common::detail_of(stacked(json!({ "state": "SUCCESS", "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": [unit] } }))));
+    let runs = json!({ "total_count": 2, "check_runs": [
+        rest_run("required-ci", "failure", "2026-01-01T10:05:00Z"),
+        rest_run("unit", "success", "2026-01-01T10:00:00Z"),
+    ] });
+    world.http.respond(Method::Get, check_runs_url(&common::head(1, 1), 1), Ok(ok(runs)));
+
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    let Item::Read { facts, .. } = &items[0] else { panic!("{items:?}") };
+    assert_eq!(facts.ci, Some(Ci::Red));
+    assert_eq!(facts.passed_checks, vec!["unit".to_owned()]);
+}
+
+// traces: T2 keep "A PR on the default branch reads the rollup alone"
+#[test]
+fn a_pr_on_the_default_branch_reads_no_check_runs() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, detail(1, 1));
+
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    assert!(matches!(&items[0], Item::Read { facts, .. } if facts.ci == Some(Ci::Green)));
+    assert_eq!(world.http.sent().len(), 2, "the list and the detail, nothing more");
+}
+
+// traces: T2 keep "read page by page"
+#[test]
+fn a_stacked_pr_reads_its_check_runs_page_by_page_even_when_its_rollup_page_was_cut() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, common::detail_of(stacked(json!({ "state": "SUCCESS", "contexts": { "pageInfo": { "hasNextPage": true }, "nodes": [] } }))));
+    let page: Vec<serde_json::Value> = (1..=100).map(|at| rest_run(&format!("job-{at}"), "success", "2026-01-01T10:00:00Z")).collect();
+    world.http.respond(Method::Get, check_runs_url(&common::head(1, 1), 1), Ok(ok(json!({ "total_count": 101, "check_runs": page }))));
+    let last = json!({ "total_count": 101, "check_runs": [rest_run("required-ci", "failure", "2026-01-01T10:05:00Z")] });
+    world.http.respond(Method::Get, check_runs_url(&common::head(1, 1), 2), Ok(ok(last)));
+
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    assert!(matches!(&items[0], Item::Read { facts, .. } if facts.ci == Some(Ci::Red) && facts.passed_checks.len() == 100), "{items:?}");
 }

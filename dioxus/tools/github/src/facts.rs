@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The light list fields of one open PR: head, base, mergeable, queue, auto-merge and CI rollup.
 /// A PR whose list fields are unchanged and whose detail is fresh is not read again.
@@ -26,6 +26,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining resetAt }
   viewer { login }
   repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
     pullRequest(number: $number) {
       id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid isDraft mergeable
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
@@ -434,6 +435,38 @@ struct RawPull {
     timeline_items: Option<Paged<RawDismissal>>,
     comments: Nodes<RawComment>,
     review_threads: Nodes<RawThread>,
+}
+
+/// The check runs a page of REST `commits/<head>/check-runs` lists, shaped as the rollup's nodes.
+pub(crate) fn rest_runs(page: &Value) -> Vec<Value> {
+    let runs = page.get("check_runs").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let upper = |field: &str, run: &Value| run.get(field).and_then(Value::as_str).map(str::to_uppercase);
+    runs.iter()
+        .map(|run| {
+            json!({
+                "__typename": "CheckRun",
+                "name": run.get("name"),
+                "status": upper("status", run),
+                "conclusion": upper("conclusion", run),
+                "startedAt": run.get("started_at"),
+            })
+        })
+        .collect()
+}
+
+/// Adds `runs`, every check run at the head, to the rollup of the PR in a detail answer. GitHub's
+/// rollup leaves out the runs a person dispatched, which is how CI runs on a stacked PR, so with
+/// them beside it the check page is whole (R-466).
+pub(crate) fn with_runs(pull: &mut Value, runs: Vec<Value>) {
+    let Some(commit) = pull.pointer_mut("/commits/nodes/0/commit") else { return };
+    let rollup = &mut commit["statusCheckRollup"];
+    if rollup.is_null() && runs.is_empty() {
+        return;
+    }
+    let mut nodes = rollup.pointer_mut("/contexts/nodes").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+    nodes.extend(runs);
+    let state = rollup.get("state").cloned().unwrap_or_else(|| json!("PENDING"));
+    *rollup = json!({ "state": state, "contexts": { "pageInfo": { "hasNextPage": false }, "nodes": nodes } });
 }
 
 /// The latest run of each check by start, so a run cancelled for a later one no longer counts;
