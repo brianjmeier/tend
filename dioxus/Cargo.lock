@@ -6974,6 +6974,8 @@ dependencies = [
 name = "tend-machines"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "serde_json",
  "tempfile",
  "tend-link",
  "tend-state",

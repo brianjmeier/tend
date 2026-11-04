@@ -193,6 +193,27 @@ pub struct ScarfWords {
     pub rules: Vec<String>,
 }
 
+/// The person's press on a linked machine's row: Reconnect dials it now; Restart starts its daemon
+/// again once it has stopped; Reload starts it again while it runs, on the build it has staged, and
+/// it takes over keeping its sessions; Sync moves it onto the build this daemon runs (TS
+/// `connections.rearm`, `host.restart`, `host.reload` and `host.sync`, for a machine).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MachineVerb {
+    Reconnect,
+    Restart,
+    Reload,
+    Sync,
+}
+
+/// A press on one linked machine, by its name as `machines.links` spells it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinePress {
+    pub machine: String,
+    pub verb: MachineVerb,
+}
+
 /// A press on a code Tendy's board: the Tendy and the action its rules drew.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -473,6 +494,10 @@ procedure!(
     /// `tendies.press`: the person presses an action on a code Tendy's board; the answer says how
     /// its rules ended, a park as queued (D24).
     TendiesPress, "tendies.press", TendyPress, Answer
+);
+procedure!(
+    /// `machines.press`: the person's Reconnect, Restart, Reload or Sync of a linked machine (D16).
+    MachinesPress, "machines.press", MachinePress, Answer
 );
 procedure!(
     /// `tendies.log`: what a code Tendy did, oldest first (D24).

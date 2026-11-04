@@ -1144,7 +1144,9 @@ Machines (link state, reload, restart, sync, sign in again), memory floor, updat
 #[component] pub fn Machines(m: Vec<MachineView>, linked: BTreeMap<String, String>) -> Element;   // `linked`: Home's `machines.linked`, which Add machine writes
 ```
 
-- `tend-app/src/catalog/settings/{machines,updates,storage}.rs` · depends on A3, A4, C1, C2 · old app slice 13
+- `tend-app/src/catalog/settings/{machines,updates,storage}.rs`, `tend-app/src/catalog/away.rs` · depends on A3, A4, C1, C2 · old app slice 13
+- Must keep: A linked machine's row offers only the presses its link can take: Reload and Sync while its daemon runs, slow and busy among it, Reconnect and Restart once it is down or signed out, none while it updates; This Mac offers none.
+- Must keep: A chat whose agent's machine is away wears its banner: reconnecting for the first two minutes with no press, since Tend redials already; unreachable past them, saying when it was last heard, with Reconnect; signed out, with Reconnect once the person has signed in; each says the draft is kept.
 - Owner: K3 · reviewed by K2, K9
 - Adapters and fakes: Fixture link states from C2.
 - Ports: `renderer/shell/machine-recovery.tsx:56`, `renderer/shell/ArchivePage.tsx:8` (replaced) · rows port-host-presses, port-memory, fix-settings (updates), rebuild-machine-away, rebuild-archive-page, fix-gcloud
@@ -1578,6 +1580,8 @@ pub struct LinkCredential; impl LinkCredential { pub fn mint(w: &World) -> LinkC
 - Must keep: A request dropped before its answer sends `Cancel { id }`, and the far end drops that call's run where it waits and answers it to no one; the link stays up (reports 182, 183).
 - Must keep: A request whose body is 256 KB or more travels on the bulk lane, on a channel of its own, so it never queues in front of the control lane's calls; the far end answers the bulk lane as it answers control (4f68906b5).
 - Must keep: A lane the far end lets go of before it says anything is a dial that failed: the link is Down and redials on its schedule. The link pings as it dials, and is Connected once the far end first answers, so ssh reaching a machine whose daemon is not serving never looks reached.
+- Must keep: Slow, devbox busy and updating mean what TS meant: slow is a probe a heartbeat unanswered on a connection that spoke, and calls still go; devbox busy is a lane its daemon took and has said nothing on for a heartbeat, never down, so nobody starts the daemon again over it; updating lasts from the update's start, across the far daemon going, until its new daemon answers on a fresh connection or the update is called off, or the far daemon has been gone two minutes, when it reads down.
+- Must keep: The person's Reconnect dials at once, past the wait the redials have grown to, and probes a link that is up.
 - Test: A request timeout with the link answering leaves the machine connected, with no redial; an unanswered probe redials once; eight concurrent timeouts send one probe (UPK-227).
 - Must not migrate: KI-6: deadline-miss counters that retire the link; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222); a slow request marking the machine reconnecting (UPK-227)
 
@@ -1684,6 +1688,8 @@ pub async fn read_memory(w: &World) -> Result<MemoryReading, String>;   // this 
 - Ports: `D/machines/machine-provisioner.ts`, `remote-user-service*.ts`, `remote-daemon-plan.ts`, `remote-downgrade.ts`, `remote-update-hold.ts`, `machine-files.ts`, `downloads.ts`, `memory-admission.ts:64` · rows port-ssh, port-memory, port-host-presses, port-downloads
 - Must keep: The far daemon learns the link's credential only on its input, from the near daemon that starts it over ssh, never from a file or its command line.
 - Must keep: Updating lets reads through and refuses changes; signed out and away refuse in their own words.
+- Must keep: The person's presses on a linked machine (`machines.press`) carry TS's verbs for what runs there: Reconnect dials it now (`connections.rearm`); Restart starts a machine's daemon again once it has stopped, and is refused while it runs (`host.restart`); Reload starts a running machine's daemon again on the build it has staged, the new one taking over its sessions, and is refused once it has stopped (`host.reload`); Sync moves a machine onto the build this daemon runs, staged there already, reading updating until the new daemon answers, and a sync refused leaves the link as it stands (`host.sync`). While a machine updates only Reconnect runs.
+- Test: Two `tend-daemon` binaries on one Mac, the far one in a temp home: the person's Reload has the far daemon taken over and the link connects again; the far daemon killed reads down and Restart brings it back, refused while it runs; Sync onto a build not staged there is refused and leaves the link connected, and once staged moves the far machine onto Home's build and connects on it; Reconnect answers.
 - Must keep: A name two machines claim is refused naming both: `find` answers none for it, and an id still names its session.
 - Must keep: Home's board shows each linked machine's sessions as that machine draws them, each naming its machine, never a session it shows for a machine it links to in turn.
 - Must keep: The person's floor is kept across a restart and a handover; the floor taken away stays away.

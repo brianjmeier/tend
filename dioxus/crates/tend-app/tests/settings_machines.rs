@@ -15,12 +15,14 @@ use tend_app::catalog::conversation::composer::Call;
 use tend_app::catalog::press::{Pressing, run};
 use tend_app::catalog::setting::SettingView;
 use tend_app::catalog::setting::SettingWrites;
-use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words, with_machine};
+use tend_app::catalog::settings::machines::{
+    MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words, verbs_of, with_machine,
+};
 use tend_app::catalog::settings::storage::{Storage, StorageProps, StorageView};
 use tend_app::catalog::settings::updates::{NO_CHANNEL, UpdatePresses, Updates, UpdatesRow, UpdatesRowProps, UpdatesView};
 use tend_view::{BoardPath, Data};
 use tend_wire::r#gen::types::MemoryFacts;
-use tend_wire::next::{Control, LinkState, MachineLink, MemoryFloor, Setting, StorageLine};
+use tend_wire::next::{Control, LinkState, MachineLink, MachinePress, MachineVerb, MemoryFloor, Setting, StorageLine};
 use tend_world::FakeWorld;
 
 fn every_link(now: tend_view::At) -> Vec<LinkState> {
@@ -81,6 +83,56 @@ impl MachinePresses for Floors {
         self.sent.borrow_mut().push(floor.clone());
         Box::pin(async move { self.answer.clone() })
     }
+
+    fn press<'a>(&'a self, _press: &'a MachinePress) -> Call<'a, ()> {
+        Box::pin(async move { self.answer.clone() })
+    }
+}
+
+// traces: A21 keep "A linked machine's row offers only the presses its link can take"
+#[test]
+fn a_linked_machine_offers_the_presses_its_link_can_take_and_this_mac_and_an_updating_one_offer_none() {
+    let now = FakeWorld::new().world.clock.wall();
+    let names = ["up", "slow", "busy", "out", "updating", "down"];
+    let m: Vec<MachineView> =
+        names.iter().zip(every_link(now)).map(|(name, link)| machine(name, link)).chain([machine("this-mac", LinkState::Connected)]).collect();
+    let linked: BTreeMap<String, String> = names.iter().map(|name| ((*name).to_owned(), format!("{name}-host"))).collect();
+    let clock = FakeWorld::new().world.clock;
+
+    let page = render_in(Machines, MachinesProps { m, linked }, Data::fixture(), BoardPath::home(), |dom| {
+        dom.provide_root_context(clock);
+        dom.provide_root_context::<Rc<dyn MachinePresses>>(Floors::answering(Ok(())));
+    });
+
+    let offered: Vec<(String, String)> = page
+        .with("data-machine")
+        .into_iter()
+        .map(|row| (row.attr("data-machine").unwrap().to_owned(), row.with("data-link-presses").first().map(|presses| presses.words()).unwrap_or_default()))
+        .collect();
+    let want = [
+        ("up", "Reload Sync"),
+        ("slow", "Reload Sync"),
+        ("busy", "Reload Sync"),
+        ("out", "Reconnect Restart"),
+        ("updating", ""),
+        ("down", "Reconnect Restart"),
+        ("this-mac", ""),
+    ];
+    assert_eq!(offered, want.map(|(name, words)| (name.to_owned(), words.to_owned())));
+    assert_eq!(verbs_of(&LinkState::Updating), []);
+    assert_eq!(verbs_of(&LinkState::Connected), [MachineVerb::Reload, MachineVerb::Sync]);
+}
+
+#[test]
+fn a_machines_presses_are_not_drawn_without_the_daemon_verb_behind_them() {
+    let clock = FakeWorld::new().world.clock;
+    let linked = BTreeMap::from([("devbox".to_owned(), "devbox-host".to_owned())]);
+
+    let page = render_in(Machines, MachinesProps { m: vec![machine("devbox", LinkState::Connected)], linked }, Data::fixture(), BoardPath::home(), |dom| {
+        dom.provide_root_context(clock)
+    });
+
+    assert!(page.with("data-link-presses").is_empty());
 }
 
 fn shown_with(m: Vec<MachineView>, presses: Rc<Floors>) -> El {

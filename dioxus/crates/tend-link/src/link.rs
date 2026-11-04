@@ -4,6 +4,13 @@
 //! when a connection drops is sent again on the next one and the far end (`serve`) runs it once.
 //! Streams resume from the last revision they delivered. Request ids live here and nowhere else.
 //!
+//! Its named states carry the TS link's meanings. Slow: a probe has gone a heartbeat unanswered on a
+//! connection that spoke (TS `heartbeat-missed`); calls still go. Devbox busy: a lane the far end
+//! took has said nothing for a heartbeat, so the machine is reached and its daemon too slow to answer
+//! (TS's health check timing out on a running service); it is not down, so nobody starts the daemon
+//! again over it. Updating: this daemon is moving the machine onto another build, held across the far
+//! daemon going until the new one answers on a fresh connection, or the update is called off.
+//!
 //! The link's credential is D10's: the pipe carries its line on every lane and the machine reached
 //! checks it with `LinkCredential::proves` before it hands the lane to `serve` (P7's `ends`). `serve`
 //! answers one authenticated link: a call is the person's only when the near daemon says so,
@@ -36,8 +43,13 @@ use crate::{Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Pipe, World};
 pub const DEADLINE: Duration = Duration::from_secs(30);
 /// How long a probe waits for any byte back before the link redials.
 pub const PROBE_WAIT: Duration = Duration::from_secs(10);
+/// How long a probe, or a fresh lane's first ping, goes unanswered before the link reads slow, or the
+/// machine busy: one heartbeat, as TS spaced them.
+pub const SLOW_AFTER: Duration = Duration::from_secs(5);
 /// How long the control lane may be quiet before the link probes it.
 const PING_AFTER: Duration = Duration::from_secs(60);
+/// How long an update may keep the far daemon gone before the link reads down after all.
+const UPDATE_PATIENCE: Duration = Duration::from_secs(120);
 const REDIAL: [u64; 6] = [1, 2, 4, 8, 16, 30];
 /// A call line this long or longer goes on the bulk lane.
 const BULK_AT: usize = 256 * 1024;
@@ -170,6 +182,8 @@ enum Ask {
     Call { id: String, line: Bytes, answer: Answer },
     GaveUp { id: String },
     Cancel { id: String },
+    Updating(bool),
+    Redial,
 }
 
 /// Cancels its call at the far end when the request is dropped before it is answered.
@@ -211,6 +225,8 @@ impl Link {
             pending: HashMap::new(),
             heard: w.clock.now(),
             probe: None,
+            marked: false,
+            updating: false,
             failed: None,
             spoke: false,
             lost_since: None,
@@ -223,6 +239,19 @@ impl Link {
 
     pub fn state(&self) -> watch::Receiver<LinkState> {
         self.state.clone()
+    }
+
+    /// Marks the machine updating (`true`) while this daemon moves it onto another build: it reads
+    /// `Updating` until its new daemon answers on a fresh connection. `false` calls the update off,
+    /// and the link reads as it stands.
+    pub fn updating(&self, on: bool) {
+        let _ = self.asks.unbounded_send(Ask::Updating(on));
+    }
+
+    /// Dials now, past the wait its redials have grown to, or probes a connection that is up: the
+    /// person's Reconnect (TS `connections.rearm`).
+    pub fn redial(&self) {
+        let _ = self.asks.unbounded_send(Ask::Redial);
     }
 
     /// Runs `r` on the machine, asked by `by` on this one: the far end learns only whether `by` is
@@ -336,8 +365,13 @@ struct Actor {
     lines: Lines,
     pending: HashMap<String, Pending>,
     heard: Instant,
+    /// When the connection now was opened.
     /// When the probe out now was sent.
     probe: Option<Instant>,
+    /// Whether this silence was read as slow or busy already.
+    marked: bool,
+    /// Whether the machine is being moved onto another build.
+    updating: bool,
     /// Why the last dial failed, until one succeeds.
     failed: Option<MachineReason>,
     /// Whether the far end has said anything on this connection: until it does, the link is not up.
@@ -353,9 +387,11 @@ impl Actor {
             if self.wire.is_none() && self.w.clock.now() >= self.redial_at {
                 self.dial().await;
             }
+            let unmarked = |at: Instant, then: Instant| if self.marked { then } else { at.min(then) };
             let wake = match (&self.wire, self.probe) {
                 (None, _) => self.redial_at,
-                (Some(_), Some(sent)) => sent + PROBE_WAIT,
+                (Some(_), Some(sent)) => unmarked(sent + SLOW_AFTER, sent + PROBE_WAIT),
+                (Some(_), None) if !self.spoke => unmarked(self.heard + SLOW_AFTER, self.heard + PING_AFTER),
                 (Some(_), None) => self.heard + PING_AFTER,
             };
             let event = {
@@ -385,6 +421,8 @@ impl Actor {
                         self.send_probe().await;
                     }
                 }
+                Event::Ask(Some(Ask::Updating(on))) => self.set_updating(on),
+                Event::Ask(Some(Ask::Redial)) => self.redial().await,
                 Event::Bytes(bytes) => self.heard(&bytes),
                 Event::Lost => self.lose(),
                 Event::Tick => self.tick().await,
@@ -398,7 +436,7 @@ impl Actor {
                 self.wire = Some(wire);
                 self.lines = Lines::default();
                 self.heard = self.w.clock.now();
-                (self.probe, self.failed, self.spoke) = (None, None, false);
+                (self.probe, self.failed, self.spoke, self.marked) = (None, None, false, false);
                 // The far end's first answer says a daemon took the lane: only then is the link up.
                 self.send(line(&ToFar::Ping)).await;
                 self.pending.retain(|_, call| !call.answer.is_canceled());
@@ -415,7 +453,11 @@ impl Actor {
     fn failed_dial(&mut self, reason: MachineReason) {
         self.wire = None;
         let since = *self.lost_since.get_or_insert_with(|| self.w.clock.wall());
-        self.state.send_replace(if reason == MachineReason::SignedOut { LinkState::SignedOut } else { LinkState::Down { since } });
+        let gone = Duration::try_from(self.w.clock.wall().duration_since(since)).unwrap_or_default();
+        self.updating &= gone < UPDATE_PATIENCE;
+        if !self.updating {
+            self.state.send_replace(if reason == MachineReason::SignedOut { LinkState::SignedOut } else { LinkState::Down { since } });
+        }
         for (_, call) in self.pending.drain() {
             let _ = call.answer.send(Err(reason.clone()));
         }
@@ -449,13 +491,48 @@ impl Actor {
         }
     }
 
+    /// The machine is being moved onto another build, or the move is called off.
+    fn set_updating(&mut self, on: bool) {
+        self.updating = on;
+        let standing = match (&self.wire, self.spoke, &self.failed) {
+            _ if on => LinkState::Updating,
+            (Some(_), true, _) => LinkState::Connected,
+            (_, _, Some(MachineReason::SignedOut)) => LinkState::SignedOut,
+            _ => LinkState::Down { since: *self.lost_since.get_or_insert_with(|| self.w.clock.wall()) },
+        };
+        self.state.send_replace(standing);
+    }
+
+    async fn redial(&mut self) {
+        if self.wire.is_none() {
+            (self.redial_at, self.tries) = (self.w.clock.now(), 0);
+        } else if self.probe.is_none() {
+            self.send_probe().await;
+        }
+    }
+
+    /// A probe, or a fresh lane's first ping, went a heartbeat unanswered: slow once the far end has
+    /// spoken on this connection, else busy. An update under way says so instead.
+    fn mark(&mut self) {
+        if !self.marked {
+            self.marked = true;
+            if !self.updating {
+                self.state.send_replace(if self.spoke { LinkState::Slow } else { LinkState::DevboxBusy });
+            }
+        }
+    }
+
     fn heard(&mut self, bytes: &[u8]) {
         self.heard = self.w.clock.now();
         self.probe = None;
-        if !self.spoke {
-            (self.spoke, self.lost_since, self.tries) = (true, None, 0);
+        let fresh = !self.spoke;
+        if fresh {
+            (self.spoke, self.lost_since, self.tries, self.updating) = (true, None, 0, false);
+        }
+        if (fresh || self.marked) && !self.updating {
             self.state.send_replace(LinkState::Connected);
         }
+        self.marked = false;
         for message in self.lines.push(bytes) {
             let (id, answered) = match message {
                 FromFar::Answer { id, output } => (id, Ok(output)),
@@ -483,7 +560,9 @@ impl Actor {
         let now = self.w.clock.now();
         match self.probe {
             Some(sent) if now >= sent + PROBE_WAIT => self.lose(),
+            Some(sent) if now >= sent + SLOW_AFTER => self.mark(),
             None if self.wire.is_some() && now >= self.heard + PING_AFTER => self.send_probe().await,
+            None if self.wire.is_some() && !self.spoke && now >= self.heard + SLOW_AFTER => self.mark(),
             _ => {}
         }
     }

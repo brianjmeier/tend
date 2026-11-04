@@ -75,16 +75,20 @@ pub fn ShowConversation(entry: Conversation) -> Element {
     let (rows, unread) = use_rows(&session);
     let data = use_context::<Signal<Data>>();
     let to = format!("Message {}", speaker(&session, &data.read()));
-    let ended = match data.read().agents.iter().find(|agent| agent.session == session).map(|agent| &agent.state) {
+    let agent = data.read().agents.iter().find(|agent| agent.session == session).cloned();
+    let ended = match agent.as_ref().map(|agent| &agent.state) {
         Some(WorkState::Done { handed_to: Some(role) }) => Some(format!("Handed to {role}")),
         Some(WorkState::Done { handed_to: None }) | None => Some("Ended".to_owned()),
         Some(_) => None,
     };
+    let away = agent.and_then(|agent| agent.away).filter(|_| ended.is_none());
     let unread = unread().filter(|_| ended.is_none());
     rsx! {
         div { "data-view": "conversation",
             div { "data-chat-scroll": "", Rows { session: session.clone(), rows: rows() } }
-            if let Some(why) = unread {
+            if let Some(away) = away {
+                crate::catalog::away::AwayBanner { key: "{away.machine}{away.how:?}", away }
+            } else if let Some(why) = unread {
                 p { role: "alert", "data-unread": "", "{why}" }
             }
             match ended {

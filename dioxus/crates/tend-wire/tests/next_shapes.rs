@@ -100,6 +100,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
     added.visit::<tend_wire::next::TendiesList>();
     added.visit::<tend_wire::next::TendiesStart>();
     added.visit::<tend_wire::next::TendiesPress>();
+    added.visit::<tend_wire::next::MachinesPress>();
     added.visit::<tend_wire::next::TendiesStop>();
     added.visit::<tend_wire::next::SessionsState>();
     added.visit::<tend_wire::next::SessionsLanded>();
@@ -153,6 +154,7 @@ fn a_procedure_the_gardens_model_adds_refuses_a_field_it_does_not_name_and_share
             ("tendies.list", true),
             ("tendies.start", true),
             ("tendies.press", true),
+            ("machines.press", true),
             ("tendies.stop", true),
             ("sessions.state", true),
             ("sessions.landed", true),

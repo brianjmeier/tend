@@ -16,7 +16,7 @@ pub use tend_world::{BoxFuture, Bytes, MachineId, Output, World};
 use tokio::sync::watch;
 
 pub use fake::FakePipe;
-pub use link::{DEADLINE, Frame, Link, LinkCredential, PROBE_WAIT, Request, Revision, Served, serve};
+pub use link::{DEADLINE, Frame, Link, LinkCredential, PROBE_WAIT, Request, Revision, SLOW_AFTER, Served, serve};
 
 pub trait Pipe: Send + Sync {
     fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>;

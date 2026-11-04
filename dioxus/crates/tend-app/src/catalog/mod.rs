@@ -7,6 +7,7 @@
 pub mod ask;
 pub mod ask_notices;
 pub mod asks_region;
+pub mod away;
 mod board;
 mod card;
 mod chip;

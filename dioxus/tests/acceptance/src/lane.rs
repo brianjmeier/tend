@@ -39,7 +39,15 @@ impl Running {
         Running::spawn(daemon)
     }
 
+    /// Runs `daemon` with no model key or account of the person's in its environment, so no test
+    /// daemon, nor a far one it starts, can reach a model with them.
     fn spawn(mut daemon: Command) -> Running {
+        let keyed = |name: &str| ["ANTHROPIC", "CLAUDE", "LITELLM"].iter().any(|start| name.starts_with(start)) || name.ends_with("API_KEY");
+        for (name, _) in std::env::vars_os() {
+            if name.to_str().is_none_or(keyed) {
+                daemon.env_remove(&name);
+            }
+        }
         let mut child = daemon.stderr(Stdio::piped()).spawn().unwrap_or_else(|error| panic!("tend-daemon: {error}"));
         let stderr = child.stderr.take().unwrap_or_else(|| panic!("tend-daemon has no stderr"));
         let (says, said) = mpsc::channel();
@@ -130,40 +138,77 @@ const ON_BOARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 /// Home's board. The far machine restarts (its daemon is killed): Home starts its daemon again and
 /// the link connects. Taken out of Home's settings, the machine is
 /// unlinked at once. The far daemon stops once a daemon started there by hand takes over from it.
-pub fn link_two_binaries() {
-    use std::os::unix::fs::PermissionsExt;
-    let made = |prefix: &str| tempfile::Builder::new().prefix(prefix).tempdir_in("/tmp").unwrap_or_else(|error| panic!("a folder for {prefix}: {error}"));
-    let (near, far, bin) = (made("tend-near-"), made("tend-far-"), made("tend-ssh-"));
-    let ssh = bin.path().join("ssh");
-    std::fs::write(&ssh, SSH).unwrap_or_else(|error| panic!("the stand-in ssh: {error}"));
-    std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap_or_else(|error| panic!("the stand-in ssh: {error}"));
-    let staged = far.path().join(".local/share/dev.tend");
-    std::fs::create_dir_all(&staged).unwrap_or_else(|error| panic!("the far machine's data folder: {error}"));
-    let build = built("tend-daemon").parent().map(Path::to_path_buf).unwrap_or_else(|| panic!("the build has no folder"));
-    std::os::unix::fs::symlink(&build, staged.join("current")).unwrap_or_else(|error| panic!("the far machine's staged build: {error}"));
-    let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap_or_default());
-    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap_or_else(|error| panic!("a runtime: {error}"));
+/// Home serving on a temp install, linked to `devbox`: a far machine in a temp home folder of its
+/// own that a stand-in `ssh` reaches, whose staged build is the one beside this test.
+struct TwoMachines {
+    far: tempfile::TempDir,
+    _near: tempfile::TempDir,
+    _bin: tempfile::TempDir,
+    path: String,
+    home: Running,
+    person: Client,
+    runtime: tokio::runtime::Runtime,
+}
 
-    let mut daemon = Command::new(built("tend-daemon"));
-    daemon.arg("--under").arg(near.path()).env("PATH", &path).env("TEND_FAR_HOME", far.path());
-    let mut home = Running::spawn(daemon);
-    home.serving();
-    let install = Install::under(near.path());
-    let app = credential(&install).unwrap_or_else(|| panic!("Home wrote no app credential"));
-    let person = Client::for_app(install.socket.clone(), &app).unwrap_or_else(|error| panic!("the app's credential: {error}"));
-    runtime.block_on(async {
-        steps::link(&person, "devbox", "devbox").await;
-        connected(&person, "devbox").await;
-    });
+impl TwoMachines {
+    fn linked() -> TwoMachines {
+        use std::os::unix::fs::PermissionsExt;
+        let made = |prefix: &str| tempfile::Builder::new().prefix(prefix).tempdir_in("/tmp").unwrap_or_else(|error| panic!("a folder for {prefix}: {error}"));
+        let (near, far, bin) = (made("tend-near-"), made("tend-far-"), made("tend-ssh-"));
+        let ssh = bin.path().join("ssh");
+        std::fs::write(&ssh, SSH).unwrap_or_else(|error| panic!("the stand-in ssh: {error}"));
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap_or_else(|error| panic!("the stand-in ssh: {error}"));
+        let staged = far.path().join(".local/share/dev.tend");
+        std::fs::create_dir_all(&staged).unwrap_or_else(|error| panic!("the far machine's data folder: {error}"));
+        std::os::unix::fs::symlink(build_folder(), staged.join("current")).unwrap_or_else(|error| panic!("the far machine's staged build: {error}"));
+        let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap_or_default());
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap_or_else(|error| panic!("a runtime: {error}"));
+
+        let mut daemon = Command::new(built("tend-daemon"));
+        daemon.arg("--under").arg(near.path()).env("PATH", &path).env("TEND_FAR_HOME", far.path());
+        let home = Running::spawn(daemon);
+        home.serving();
+        let install = Install::under(near.path());
+        let app = credential(&install).unwrap_or_else(|| panic!("Home wrote no app credential"));
+        let person = Client::for_app(install.socket.clone(), &app).unwrap_or_else(|error| panic!("the app's credential: {error}"));
+        runtime.block_on(async {
+            steps::link(&person, "devbox", "devbox").await;
+            connected(&person, "devbox").await;
+        });
+        TwoMachines { far, _near: near, _bin: bin, path, home, person, runtime }
+    }
+
+    /// The far daemon's command line, as its staged build runs it.
+    fn far_daemon(&self) -> String {
+        format!("{}/.local/share/dev.tend/current/tend-daemon --link-credential-on-stdin", self.far.path().display())
+    }
+
+    /// The far daemons running now.
+    fn far_pids(&self) -> String {
+        let out = Command::new("pgrep").arg("-f").arg(self.far_daemon()).output().map(|out| out.stdout).unwrap_or_default();
+        String::from_utf8_lossy(&out).trim().to_owned()
+    }
+
+    fn kill_far(&self) -> bool {
+        Command::new("pkill").arg("-KILL").arg("-f").arg(self.far_daemon()).status().is_ok_and(|status| status.success())
+    }
+}
+
+/// The folder of the build beside this test.
+fn build_folder() -> PathBuf {
+    built("tend-daemon").parent().map(Path::to_path_buf).unwrap_or_else(|| panic!("the build has no folder"))
+}
+
+pub fn link_two_binaries() {
+    let mut two = TwoMachines::linked();
+    let (person, runtime) = (&two.person, &two.runtime);
 
     // The far machine restarts: its daemon ends at once, and nothing starts it there.
-    let far_daemon = format!("{}/.local/share/dev.tend/current/tend-daemon --link-credential-on-stdin", far.path().display());
-    let killed = Command::new("pkill").arg("-KILL").arg("-f").arg(&far_daemon).status();
-    assert!(killed.is_ok_and(|status| status.success()), "no far daemon ran to restart");
+    assert!(two.kill_far(), "no far daemon ran to restart");
     runtime.block_on(async {
-        down(&person, "devbox").await;
-        connected(&person, "devbox").await;
-        let s = steps::spawn_there(&person, "devbox", "far-worker").await;
+        down(person, "devbox").await;
+        connected(person, "devbox").await;
+        let s = steps::spawn_there(person, "devbox", "far-worker").await;
         let mut board = person.board().await.unwrap_or_else(|error| panic!("Home's board: {error}"));
         let real = tend_world::World::real();
         let gave_up = real.timers.sleep_until(real.clock.now() + ON_BOARD_WITHIN);
@@ -179,22 +224,74 @@ pub fn link_two_binaries() {
             panic!("the session spawned on the far machine never came onto Home's board")
         };
         assert_eq!(shown, "devbox", "the session spawned on the far machine is not on Home's board as the far machine's");
-        steps::configure(&person, "machines", "linked", serde_json::json!({})).await;
+        steps::configure(person, "machines", "linked", serde_json::json!({})).await;
         let links = person.call::<tend_wire::next::MachinesLinks>(&tend_wire::r#gen::types::NoInput {}).await;
         assert!(links.is_ok_and(|links| links.is_empty()), "the far machine taken out of Home's settings stayed linked");
     });
 
-    home.terminate();
-    assert!(home.exited(), "Home did not exit cleanly when asked to stop");
+    two.home.terminate();
+    assert!(two.home.exited(), "Home did not exit cleanly when asked to stop");
     let mut by_hand = Command::new(built("tend-daemon"));
-    by_hand.env("HOME", far.path()).env("PATH", &path);
+    by_hand.env("HOME", two.far.path()).env("PATH", &two.path);
     let mut taken = Running::spawn(by_hand);
     taken.serving();
     taken.terminate();
     assert!(taken.exited(), "the far daemon taken over by hand did not exit cleanly when asked to stop");
-    let left = Command::new("pgrep").arg("-f").arg(&far_daemon).output().map(|out| out.stdout).unwrap_or_default();
-    let _ = Command::new("pkill").arg("-KILL").arg("-f").arg(&far_daemon).status();
+    let left = two.far_pids();
+    two.kill_far();
     assert!(left.is_empty(), "a far daemon Home started was left running once another took over from it");
+}
+
+/// The person's presses on a linked machine against a far daemon binary: Reload has a new far daemon
+/// take over and the link connects again; a far daemon killed reads down, Restart brings it back,
+/// and Restart is refused while it runs; Sync moves the far machine onto Home's build, staged there,
+/// and the link connects on it; Reconnect answers. Every daemon runs with no model key.
+pub fn machine_presses_two_binaries() {
+    use tend_wire::next::{Answer, LinkState, MachinePress, MachineVerb, MachinesPress};
+    let mut two = TwoMachines::linked();
+    let press = |verb| {
+        let pressed = two.runtime.block_on(two.person.call::<MachinesPress>(&MachinePress { machine: "devbox".to_owned(), verb }));
+        pressed.unwrap_or_else(|error| panic!("machines.press {verb:?}: {error}"))
+    };
+    let first = two.far_pids();
+    assert!(!first.is_empty(), "no far daemon ran");
+
+    let reloaded = press(MachineVerb::Reload);
+    assert!(matches!(reloaded, Answer::Done(_)), "Reload: {reloaded:?}");
+    two.runtime.block_on(connected(&two.person, "devbox"));
+    let reloaded_pids = two.far_pids();
+    assert!(!reloaded_pids.is_empty() && reloaded_pids != first, "Reload left the far daemon it found: {first} then {reloaded_pids}");
+
+    assert!(two.kill_far(), "no far daemon ran to kill");
+    two.runtime.block_on(down(&two.person, "devbox"));
+    let restarted = press(MachineVerb::Restart);
+    assert!(matches!(restarted, Answer::Done(_)), "Restart: {restarted:?}");
+    two.runtime.block_on(connected(&two.person, "devbox"));
+    let Answer::Refused(running) = press(MachineVerb::Restart) else { panic!("Restart ran on a daemon that runs") };
+    assert_eq!(running.why, "devbox's daemon is running: Reload starts it again");
+
+    let build = two.runtime.block_on(async {
+        let mut board = two.person.board().await.unwrap_or_else(|error| panic!("Home's board: {error}"));
+        board.next().await.unwrap_or_else(|error| panic!("Home's board: {error}"));
+        board.build_id().map(|build| build.as_str().to_owned()).unwrap_or_else(|| panic!("Home's board names no build"))
+    });
+    let data = two.far.path().join(".local/share/dev.tend");
+    let Answer::Refused(unstaged) = press(MachineVerb::Sync) else { panic!("Sync ran onto a build the far machine has not staged") };
+    assert!(unstaged.why.contains(&format!("build {build} is not staged")), "{}", unstaged.why);
+    two.runtime.block_on(link_until(&two.person, "devbox", |link| *link == LinkState::Connected));
+    std::fs::create_dir_all(data.join("builds")).unwrap_or_else(|error| panic!("the far machine's builds: {error}"));
+    std::os::unix::fs::symlink(build_folder(), data.join("builds").join(&build)).unwrap_or_else(|error| panic!("staging Home's build: {error}"));
+    let synced = press(MachineVerb::Sync);
+    assert!(matches!(synced, Answer::Done(_)), "Sync: {synced:?}");
+    assert_eq!(std::fs::read_link(data.join("current")).ok(), Some(PathBuf::from(format!("builds/{build}"))));
+    two.runtime.block_on(connected(&two.person, "devbox"));
+
+    assert!(matches!(press(MachineVerb::Reconnect), Answer::Done(_)));
+    two.runtime.block_on(connected(&two.person, "devbox"));
+
+    two.home.terminate();
+    assert!(two.home.exited(), "Home did not exit cleanly when asked to stop");
+    two.kill_far();
 }
 
 /// Waits until Home's link to `machine` connects.

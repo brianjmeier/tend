@@ -10,7 +10,9 @@ use futures::future::{BoxFuture, join_all};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tend_link::{Bytes, Channel, DEADLINE, FakePipe, Frame, Lane, Link, LinkCredential, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
+use tend_link::{
+    Bytes, Channel, DEADLINE, FakePipe, Frame, Lane, Link, LinkCredential, LinkFault, MachineId, PROBE_WAIT, Request, Revision, SLOW_AFTER, Served, serve,
+};
 use tend_wire::next::{Hand, LinkState, MachineFault, MachineReason, SessionId, TendyId};
 use tend_world::FakeWorld;
 use tokio::sync::{Notify, watch};
@@ -594,4 +596,112 @@ async fn a_call_the_near_daemon_vouches_the_person_asked_reaches_the_verb_as_the
     let whose = b.link.request(&Hand::Person, ask("whose", json!({}))).await;
 
     assert_eq!(whose, Ok(json!(Hand::Person)), "the person's call on the near machine did not count as the person");
+}
+
+// traces: D10 keep "slow is a probe a heartbeat unanswered on a connection that spoke"
+#[tokio::test]
+async fn a_probe_a_heartbeat_unanswered_reads_slow_and_connected_once_bytes_come_back() {
+    let b = Bench::up().await;
+    b.pipe.stall(&devbox());
+    let stuck = b.link.request(&Hand::Tend, ask("echo", json!("stuck")));
+    let timing = async {
+        b.pass(DEADLINE).await;
+        b.pass(SLOW_AFTER).await;
+    };
+
+    let (timed_out, ()) = futures::join!(stuck, timing);
+    let slow = b.link.state().borrow().clone();
+    b.pipe.flow(&devbox());
+    b.until(|b| *b.link.state().borrow() == LinkState::Connected).await;
+
+    assert_eq!(timed_out.unwrap_err().reason, MachineReason::Deadline);
+    assert_eq!(slow, LinkState::Slow);
+    assert_eq!(b.controls(), 1, "a slow link that answered was redialled");
+}
+
+// traces: D10 keep "devbox busy is a lane its daemon took and has said nothing on for a heartbeat, never down"
+#[tokio::test]
+async fn a_machine_whose_daemon_takes_the_lane_and_says_nothing_reads_busy_never_down() {
+    let w = FakeWorld::new();
+    let pipe = FakePipe::default();
+    let _probes = counting_probes(&pipe);
+    let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
+    let mut state = link.state();
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+    let dialled = state.borrow().clone();
+
+    w.clock.advance(SLOW_AFTER);
+    state.wait_for(|s| *s == LinkState::DevboxBusy).await.unwrap();
+
+    assert!(matches!(dialled, LinkState::Down { .. }), "a lane that has said nothing is not up: {dialled:?}");
+}
+
+// traces: D10 keep "updating lasts from the update's start, across the far daemon going"
+#[tokio::test]
+async fn updating_holds_while_the_far_daemon_goes_and_ends_when_the_new_one_answers() {
+    let b = Bench::up().await;
+
+    b.link.updating(true);
+    b.until(|b| *b.link.state().borrow() == LinkState::Updating).await;
+    let read = b.link.request(&Hand::Tend, ask("echo", json!("old build"))).await;
+    b.pipe.cut(&devbox());
+    b.pipe.refuse(&devbox(), LinkFault::Unreachable);
+    b.pass(Duration::from_secs(4)).await;
+    let while_gone = b.link.state().borrow().clone();
+    b.pipe.admit(&devbox());
+    b.pass(Duration::from_secs(30)).await;
+
+    assert_eq!(read, Ok(json!("old build")), "the old daemon still answers while it updates");
+    assert_eq!(while_gone, LinkState::Updating, "the far daemon going while it updates is not an outage");
+    b.until(|b| *b.link.state().borrow() == LinkState::Connected).await;
+}
+
+// traces: D10 keep "or the far daemon has been gone two minutes, when it reads down"
+#[tokio::test]
+async fn an_update_whose_far_daemon_stays_gone_two_minutes_reads_down() {
+    let b = Bench::up().await;
+
+    b.link.updating(true);
+    b.until(|b| *b.link.state().borrow() == LinkState::Updating).await;
+    b.pipe.cut(&devbox());
+    b.pipe.refuse(&devbox(), LinkFault::Unreachable);
+    b.pass(Duration::from_secs(150)).await;
+
+    b.until(|b| matches!(*b.link.state().borrow(), LinkState::Down { .. })).await;
+}
+
+// traces: D10 keep "or the update is called off"
+#[tokio::test]
+async fn an_update_called_off_leaves_the_link_as_it_stands() {
+    let b = Bench::up().await;
+
+    b.link.updating(true);
+    b.until(|b| *b.link.state().borrow() == LinkState::Updating).await;
+    b.link.updating(false);
+
+    b.until(|b| *b.link.state().borrow() == LinkState::Connected).await;
+}
+
+// traces: D10 keep "The person's Reconnect dials at once"
+#[tokio::test]
+async fn reconnect_dials_at_once_past_the_wait_its_redials_have_grown_to() {
+    let w = FakeWorld::new();
+    let pipe = FakePipe::default();
+    let _serving = tokio::spawn(serve(pipe.serve(&devbox()), laptop(), Arc::new(Remote::new())));
+    pipe.refuse(&devbox(), LinkFault::Unreachable);
+    let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
+    let mut state = link.state();
+    for _ in 0..4 {
+        w.clock.advance(Duration::from_secs(16));
+        for _ in 0..200 {
+            tokio::task::yield_now().await;
+        }
+    }
+    pipe.admit(&devbox());
+
+    link.redial();
+
+    state.wait_for(|s| *s == LinkState::Connected).await.unwrap();
 }

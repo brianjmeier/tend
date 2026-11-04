@@ -11,7 +11,7 @@ use futures::StreamExt;
 use futures::stream::LocalBoxStream;
 use serde_json::Value;
 use tend_client::{Client, ClientError};
-use tend_view::{Agent, Ask, Asker, At, Away, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
+use tend_view::{Agent, Ask, Asker, At, Away, AwayHow, Data, Drawn, DrawnPage, GardenId, ScarfId, SessionId, Subject, TendyDrawn, ThreadId, WorkState};
 use tend_wire::Procedure;
 use tend_wire::board::{Session, Snapshot};
 use tend_wire::r#gen::stations;
@@ -38,11 +38,13 @@ use tend_world::{Clock, Timers};
 use crate::catalog::ask::{Answer, Answers};
 use crate::catalog::comments::outbox::{self, Outbox};
 use crate::catalog::conversation::Transcripts;
+use crate::catalog::settings::machines::MachinePresses;
 use tend_wire::r#gen::machines as machine_files;
 use tend_wire::r#gen::types::{
     MachinesDiscardInput, MachinesUploadAppendInput, MachinesUploadBeginInput, MachinesUploadCompleteInput, SessionsLandingInputModel,
     SessionsPromptInputAttachmentsItem, SessionsPromptInputAttachmentsItemType, UploadedFile,
 };
+use tend_wire::next::{MachinePress, MemoryFloor};
 
 use crate::catalog::conversation::attaching::Uploads;
 use crate::catalog::conversation::composer::{Call, OfferedModel, Starting, Starts, Turns};
@@ -573,6 +575,16 @@ impl AccountWrites for Link {
     }
 }
 
+impl MachinePresses for Link {
+    fn set_floor<'a>(&'a self, floor: &'a MemoryFloor) -> Call<'a, ()> {
+        Box::pin(async move { self.call::<next::MemoryConfigure>(floor).await.map(drop) })
+    }
+
+    fn press<'a>(&'a self, press: &'a MachinePress) -> Call<'a, ()> {
+        Box::pin(async move { answered(self.call::<next::MachinesPress>(press).await?) })
+    }
+}
+
 /// A setting is written as its owner's: `<owner>.<name>` through `stations.configure`.
 impl SettingWrites for Link {
     fn write<'a>(&'a self, id: &'a SettingId, path: &'a [String], value: &'a Value) -> Call<'a, ()> {
@@ -657,11 +669,15 @@ pub async fn data(link: &Link, board: &Snapshot) -> (Data, Vec<String>) {
     (data, problems)
 }
 
-/// `machine`, when its link is down: heard last when it last answered, else when its link went down.
+/// `machine`, when its link is down or signed out, with when it last answered.
 fn away(links: &[next::MachineLink], machine: &str) -> Option<Away> {
     let at = links.iter().find(|link| link.machine == machine)?;
-    let LinkState::Down { since } = at.link else { return None };
-    Some(Away { machine: machine.to_owned(), seen: at.seen.unwrap_or(since) })
+    let how = match at.link {
+        LinkState::Down { since } => AwayHow::Down { since },
+        LinkState::SignedOut => AwayHow::SignedOut,
+        LinkState::Connected | LinkState::Slow | LinkState::DevboxBusy | LinkState::Updating => return None,
+    };
+    Some(Away { machine: machine.to_owned(), seen: at.seen, how })
 }
 
 /// What a read served, or nothing and why among `problems`.

@@ -12,7 +12,8 @@ use tend_link::{LinkCredential, Links};
 use tend_machines::Machines;
 use tend_sdk::{Answer, SettingId, Toolset};
 use tend_settings::Settings;
-use tend_wire::next::{GardenId, LinkState};
+use tend_wire::next::{GardenId, LinkState, MachinePress, Refusal, RefusalKind};
+use tend_wire::stream::BuildId;
 use tend_world::{MachineId, World};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -61,14 +62,25 @@ pub(crate) struct Linking {
     links: Links,
     reach: Reach,
     credential: LinkCredential,
+    build: BuildId,
     kept: Mutex<BTreeMap<MachineId, Kept>>,
 }
 
 impl Linking {
     /// Links over `reach`, each lane carrying a credential drawn for this daemon start.
-    pub(crate) fn new(w: World, machines: Arc<Machines>, links: Links, reach: Reach) -> Linking {
+    /// `build` is the one this daemon runs, which a machine's Sync moves it onto.
+    pub(crate) fn new(w: World, machines: Arc<Machines>, links: Links, reach: Reach, build: BuildId) -> Linking {
         let credential = LinkCredential::mint(&w);
-        Linking { w, machines, links, reach, credential, kept: Mutex::default() }
+        Linking { w, machines, links, reach, credential, build, kept: Mutex::default() }
+    }
+
+    /// The person's press on a linked machine (D16's `press`), its daemon started with this
+    /// daemon start's credential.
+    pub(crate) async fn press(&self, press: MachinePress) -> Answer {
+        match MachineId::parse(&press.machine) {
+            Ok(m) => self.machines.press(&m, press.verb, &self.credential, &self.build).await,
+            Err(error) => Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("{} names no machine: {error}", press.machine) }),
+        }
     }
 
     /// Links the machines `settings` names now, each at its host, and unlinks every other machine

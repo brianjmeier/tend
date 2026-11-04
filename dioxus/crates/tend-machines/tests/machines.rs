@@ -12,7 +12,7 @@ use std::time::Duration;
 use tend_link::{BoxFuture, Channel, FakePipe, Lane, Link, LinkCredential, LinkFault, Pipe};
 use tend_machines::{Admission, MachineFile, Machines, MemoryAsk, StartedBy};
 use tend_wire::r#gen::types::FloorSource;
-use tend_wire::next::{Answer, MachineFault, MachineReason, RefusalKind};
+use tend_wire::next::{Answer, Hand, LinkState, MachineFault, MachineReason, MachineVerb, RefusalKind};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, FakeWorld, Install, MachineId, Output, World};
 use tokio::sync::watch;
@@ -310,7 +310,7 @@ async fn restarting_restarts_the_service_under_the_rust_apps_name_on_the_build_i
     far.stage("b1");
     std::os::unix::fs::symlink("builds/b1", far.data().join("current")).unwrap();
 
-    let answer = far.fixture.machines.restart(&devbox()).await;
+    let answer = far.fixture.machines.restart_service(&devbox()).await;
 
     assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
     assert_eq!(std::fs::read_link(far.data().join("current")).unwrap(), Path::new("builds/b1"));
@@ -322,7 +322,7 @@ async fn a_restart_whose_reply_is_lost_runs_once_and_says_it_may_have_run() {
     let (fake, fixture, pipe) = faked();
     pipe.pipe.refuse(&devbox(), LinkFault::Unreachable);
 
-    let (kind, _) = refusal(fixture.machines.restart(&devbox()).await);
+    let (kind, _) = refusal(fixture.machines.restart_service(&devbox()).await);
     fake.clock.advance(Duration::from_secs(600));
     tokio::task::yield_now().await;
 
@@ -668,4 +668,111 @@ async fn a_floor_the_state_document_refused_is_not_in_effect() {
 
     assert!(fixture.machines.set_floor(&state, Some(6 * GIB)).await.is_err());
     assert_eq!(fixture.machines.memory().await.unwrap().floor_bytes.as_u64(), Some(4 * GIB));
+}
+
+/// A far daemon that answers every call with nothing, so a link to it connects.
+struct Answers;
+
+impl tend_link::Served for Answers {
+    fn call(&self, _by: Hand, _r: tend_link::Request) -> BoxFuture<'static, Result<serde_json::Value, String>> {
+        Box::pin(std::future::ready(Ok(serde_json::json!({}))))
+    }
+
+    fn frames(&self, _from: tend_link::Revision) -> futures::stream::BoxStream<'static, tend_link::Frame> {
+        Box::pin(futures::stream::pending())
+    }
+}
+
+fn state_of(fixture: &Fixture) -> LinkState {
+    fixture.links.borrow().get(&devbox()).unwrap().state().borrow().clone()
+}
+
+fn here() -> BuildId {
+    BuildId::from_static("b2")
+}
+
+fn credential() -> LinkCredential {
+    LinkCredential::mint(&FakeWorld::new().world)
+}
+
+// traces: D16 keep "Restart starts a machine's daemon again once it has stopped, and is refused while it runs"
+#[tokio::test]
+async fn restart_starts_a_stopped_machines_daemon_and_reload_is_refused_until_it_runs() {
+    let far = far();
+    let current = far.data().join("current");
+    std::fs::create_dir_all(&current).unwrap();
+    write_program(&current.join("tend-daemon"), "echo \"$*\" > \"$HOME/args\"\ncat > \"$HOME/input\"\n");
+    let credential = credential();
+
+    let (kind, why) = refusal(far.fixture.machines.press(&devbox(), MachineVerb::Reload, &credential, &here()).await);
+    let restarted = far.fixture.machines.press(&devbox(), MachineVerb::Restart, &credential, &here()).await;
+
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert_eq!(why, "devbox's daemon is not running: Restart starts it");
+    assert!(matches!(restarted, Answer::Done(_)), "not restarted: {restarted:?}");
+    assert_eq!(std::fs::read_to_string(far.home.join("input")).unwrap(), format!("{}\n", credential.line()));
+}
+
+// traces: D16 keep "Reload starts a running machine's daemon again on the build it has staged"
+#[tokio::test]
+async fn reload_starts_a_running_machines_daemon_again_and_restart_is_refused_while_it_runs() {
+    let (_fake, fixture, pipe) = faked();
+    let _serving = tokio::spawn(tend_link::serve(pipe.pipe.serve(&devbox()), MachineId::parse("laptop").unwrap(), Arc::new(Answers)));
+    pipe.pipe.shell(&devbox(), |script| {
+        let started = String::from_utf8_lossy(&script).contains("tend-daemon\" start");
+        Output { exit: Exit::Code(if started { 0 } else { 9 }), stdout: Bytes::new(), stderr: Bytes::new() }
+    });
+    let mut state = fixture.links.borrow().get(&devbox()).unwrap().state();
+    state.wait_for(|s| *s == LinkState::Connected).await.unwrap();
+
+    let (_, why) = refusal(fixture.machines.press(&devbox(), MachineVerb::Restart, &credential(), &here()).await);
+    let reloaded = fixture.machines.press(&devbox(), MachineVerb::Reload, &credential(), &here()).await;
+
+    assert_eq!(why, "devbox's daemon is running: Reload starts it again");
+    assert!(matches!(reloaded, Answer::Done(_)), "not reloaded: {reloaded:?}");
+}
+
+// traces: D16 keep "Sync moves a machine onto the build this daemon runs"
+#[tokio::test]
+async fn sync_points_the_machine_at_this_daemons_build_and_starts_it_there_reading_updating() {
+    let far = far();
+    far.stage("b1");
+    far.stage("b2");
+    std::os::unix::fs::symlink("builds/b1", far.data().join("current")).unwrap();
+
+    let answer = far.fixture.machines.press(&devbox(), MachineVerb::Sync, &credential(), &here()).await;
+
+    let Answer::Done(done) = answer else { panic!("not synced: {answer:?}") };
+    assert_eq!(done.fields()["build"], "b2");
+    assert_eq!(std::fs::read_link(far.data().join("current")).unwrap(), Path::new("builds/b2"));
+    let mut state = far.fixture.links.borrow().get(&devbox()).unwrap().state();
+    state.wait_for(|s| *s == LinkState::Updating).await.unwrap();
+}
+
+// traces: D16 keep "a sync refused leaves the link as it stands"
+#[tokio::test]
+async fn a_sync_to_a_build_the_machine_has_not_staged_is_refused_and_leaves_the_link_as_it_stands() {
+    let far = far();
+    far.stage("b1");
+    std::os::unix::fs::symlink("builds/b1", far.data().join("current")).unwrap();
+
+    let (kind, why) = refusal(far.fixture.machines.press(&devbox(), MachineVerb::Sync, &credential(), &here()).await);
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+
+    assert_eq!(kind, RefusalKind::Invalid);
+    assert!(why.starts_with("devbox refused the sync: build b2 is not staged in "), "{why}");
+    assert_eq!(std::fs::read_link(far.data().join("current")).unwrap(), Path::new("builds/b1"));
+    assert!(matches!(state_of(&far.fixture), LinkState::Down { .. }), "{:?}", state_of(&far.fixture));
+}
+
+#[tokio::test]
+async fn a_press_on_a_machine_tend_does_not_link_names_the_closest() {
+    let (_fake, fixture, _pipe) = faked();
+
+    let (kind, why) = refusal(fixture.machines.press(&MachineId::parse("devbx").unwrap(), MachineVerb::Reconnect, &credential(), &here()).await);
+
+    assert_eq!(kind, RefusalKind::Unknown { closest: vec!["devbox".to_owned()] });
+    assert_eq!(why, "Tend links no machine devbx");
 }

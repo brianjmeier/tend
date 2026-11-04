@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 
 use crate::catalog::garden_card::Glyph;
 
-const DOWNLOAD: &str = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3";
+pub(crate) const DOWNLOAD: &str = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3";
 pub const NO_CHANNEL: &str = "This build has no update channel.";
 
 /// What the updater says, as its row shows it.

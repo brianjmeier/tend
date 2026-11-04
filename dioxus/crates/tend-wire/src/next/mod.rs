@@ -31,12 +31,12 @@ pub use procedures::{
     AsksAnswer, AsksList, AsksUndo, BoardFilter, BoardOf, BoardsDrawn, BoardsFilter, BoardsPages, BoardsPresence, BoardsSaveFilter, CheckOf, CodeHeld,
     CommentsReply, CommentsResolve, CommentsSend, CommentsThreads, FileWrite, FilesWrite, Filter, FilterOf, GardenPress, GardenStart, GardensAccept,
     GardensCreate, GardensCreateOn, GardensDismiss, GardensEnd, GardensKeepOpen, GardensList, GardensPress, GardensSettings, GardensStart, GardensSuggestions,
-    Holdings, HoldingsOf, HomeTendyOf, ListedSetting, MachineLink, MachinesLinks, MemoryConfigure, MemoryFloor, RefusalsDismiss, RefusalsList, ReplyOn,
-    RunLine, RunOf, RunsCancel, RunsList, ScarfOf, ScarfWords, ScarvesList, ScarvesWords, Sending, SessionHosting, SessionOf, SessionsHoldings,
-    SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingChoice, SettingsList, SettingsWrite, SpawnOn,
-    StorageLine, TemplateWriting, TemplatesList, TemplatesWrite, TendiesDrawn, TendiesList, TendiesLog, TendiesPress, TendiesStart, TendiesStop, TendyLogKind,
-    TendyLogLine, TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase, WorkflowRun, WorkflowShape, WorkflowsRun,
-    WorkflowsView,
+    Holdings, HoldingsOf, HomeTendyOf, ListedSetting, MachineLink, MachinePress, MachineVerb, MachinesLinks, MachinesPress, MemoryConfigure, MemoryFloor,
+    RefusalsDismiss, RefusalsList, ReplyOn, RunLine, RunOf, RunsCancel, RunsList, ScarfOf, ScarfWords, ScarvesList, ScarvesWords, Sending, SessionHosting,
+    SessionOf, SessionsHoldings, SessionsHosting, SessionsLanded, SessionsRevealed, SessionsSpawnOn, SessionsState, SessionsStorage, SettingChoice,
+    SettingsList, SettingsWrite, SpawnOn, StorageLine, TemplateWriting, TemplatesList, TemplatesWrite, TendiesDrawn, TendiesList, TendiesLog, TendiesPress,
+    TendiesStart, TendiesStop, TendyLogKind, TendyLogLine, TendyOf, TendyPress, TendyStart, ThreadOf, UndoOf, WorkflowNode, WorkflowNodeState, WorkflowPhase,
+    WorkflowRun, WorkflowShape, WorkflowsRun, WorkflowsView,
 };
 pub use standing::{
     AutomationsHeld, FenceView, Health, HealthFoot, HealthFootShow, HealthGroup, HealthKind, HealthShow, LadderView, ModelsShow, ModelsView, RungUse,

@@ -361,7 +361,7 @@ pub async fn compose(w: World, install: Install, mut parts: Parts) -> Result<Dae
         machines.add(m, pipe);
     }
     let served = Served { composed: served, board: board.subscribe(), machines: machines.clone(), build: parts.build.clone(), here: parts.machine.clone() };
-    let linking = Linking::new(w.clone(), machines, links.clone(), parts.reach.clone());
+    let linking = Linking::new(w.clone(), machines, links.clone(), parts.reach.clone(), parts.build.clone());
     let credential = app_credential(&install);
     // A newcomer keeps the credential the person's app holds, so the app reaches it after the swap.
     let kept = w.files.read(&credential).await.ok().map(|app| String::from_utf8_lossy(&app).into_owned());
@@ -1051,6 +1051,7 @@ fn server(app: &str, served: &Served) -> Server {
     served.handle::<next::AsksAnswer, _, _>(&mut server, |c, input| async move { reads::answer(&c.asks, &c.links, input).await });
     served.handle::<next::SettingsList, _, _>(&mut server, |c, _| async move { Ok(reads::settings(&c.settings, &c.garden)) });
     served.handle::<next::MachinesLinks, _, _>(&mut server, |c, _| async move { Ok(reads::links(&c.links, &c.joined)) });
+    served.handle::<next::MachinesPress, _, _>(&mut server, |c, input| async move { Ok(c.linking.press(input).await) });
     served.handle::<next::SessionsStorage, _, _>(&mut server, |c, _| async move { Ok(reads::storage(&c.records)) });
     served.handle::<account_wire::List, _, _>(&mut server, |c, _| async move { accounts::list(&c.here, &c.accounts, &c.models).await });
     served.handle::<account_wire::Add, _, _>(&mut server, |c, input| async move {

@@ -46,6 +46,13 @@ pub enum LinkState {
     Down { since: At },
 }
 
+impl LinkState {
+    /// Whether the machine's daemon runs: it answers, slowly or busy among it.
+    pub fn runs(&self) -> bool {
+        matches!(self, LinkState::Connected | LinkState::Slow | LinkState::DevboxBusy)
+    }
+}
+
 /// One line of the daemon's update hold, which only the person's app takes: how many sessions this
 /// daemon runs still work, at once and each time that changes, until none does; then `Held`, and
 /// no turn starts until the app lets the hold go. Tagged from outside, since serde lets a unit

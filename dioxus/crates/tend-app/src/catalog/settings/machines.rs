@@ -1,7 +1,8 @@
 //! Settings › Machines: each machine's link in its own word (never one "Reconnecting" for every
 //! state) and its memory floor, the person's or a quarter of the machine's memory, which the person
 //! sets through `memory.configure`, and Add machine, which writes Home's `machines.linked` through
-//! the one settings write. No press is drawn without a daemon verb behind it (KI-28): a signed-out
+//! the one settings write. Each linked machine offers the presses its link can take now
+//! (`machines.press`), and no press is drawn without a daemon verb behind it (KI-28): a signed-out
 //! machine says so and offers no sign-in, which no verb runs yet.
 
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ use std::time::Duration;
 
 use dioxus::prelude::*;
 use tend_wire::r#gen::types::{FloorSource, MemoryFacts};
-use tend_wire::next::{At, LinkState, MemoryFloor};
+use tend_wire::next::{At, LinkState, MachinePress, MachineVerb, MemoryFloor};
 use tend_world::Clock;
 
 use crate::catalog::conversation::composer::Call;
@@ -30,9 +31,32 @@ pub struct MachineView {
     pub memory: Option<MemoryFacts>,
 }
 
-/// The daemon's `memory.configure`.
+/// The daemon's `memory.configure`, and the person's presses on a linked machine (`machines.press`).
 pub trait MachinePresses {
     fn set_floor<'a>(&'a self, floor: &'a MemoryFloor) -> Call<'a, ()>;
+    fn press<'a>(&'a self, press: &'a MachinePress) -> Call<'a, ()>;
+}
+
+/// The presses a linked machine's link can take now, as `machines.press` runs them: one down or
+/// signed out is dialled again or has its daemon started; one that runs has it started again on its
+/// staged build, or is moved onto this Mac's; one updating takes none.
+pub fn verbs_of(link: &LinkState) -> &'static [MachineVerb] {
+    match link {
+        LinkState::Updating => &[],
+        _ if link.runs() => &[MachineVerb::Reload, MachineVerb::Sync],
+        _ => &[MachineVerb::Reconnect, MachineVerb::Restart],
+    }
+}
+
+const PLAY: &str = "M6 4l14 8-14 8z";
+
+fn verb_face(verb: MachineVerb) -> (&'static str, &'static str) {
+    match verb {
+        MachineVerb::Reconnect => ("Reconnect", crate::catalog::code_tendy::RESTART),
+        MachineVerb::Reload => ("Reload", crate::catalog::code_tendy::RESTART),
+        MachineVerb::Restart => ("Restart", PLAY),
+        MachineVerb::Sync => ("Sync", super::updates::DOWNLOAD),
+    }
 }
 
 /// The link's state in words, its outage read against `now`.
@@ -98,7 +122,7 @@ pub fn Machines(m: Vec<MachineView>, linked: BTreeMap<String, String>) -> Elemen
     rsx! {
         ul { "data-machines": "",
             for machine in m {
-                Machine { key: "{machine.name}", line: link_words(&machine.link, now), machine }
+                Machine { key: "{machine.name}", line: link_words(&machine.link, now), linked: linked.contains_key(&machine.name), machine }
             }
         }
         details { "data-fold": "",
@@ -142,8 +166,42 @@ fn AddMachine(linked: BTreeMap<String, String>) -> Element {
     }
 }
 
+/// A linked machine's presses its link can take now, each busy until the daemon answers.
 #[component]
-fn Machine(machine: MachineView, line: String) -> Element {
+fn LinkPresses(name: String, link: LinkState) -> Element {
+    let presses = try_use_context::<Rc<dyn MachinePresses>>();
+    let mut pressing = use_signal(Pressing::default);
+    let Some(presses) = presses else { return rsx! {} };
+    let busy = *pressing.read() == Pressing::Busy;
+    rsx! {
+        span { "data-link-presses": "",
+            for (verb, (label, glyph)) in verbs_of(&link).iter().map(|verb| (*verb, verb_face(*verb))) {
+                button {
+                    key: "{verb:?}",
+                    r#type: "button",
+                    "data-btn": "quiet",
+                    disabled: busy,
+                    aria_busy: busy,
+                    onclick: {
+                        let (presses, name) = (presses.clone(), name.clone());
+                        move |_| {
+                            let (presses, press) = (presses.clone(), MachinePress { machine: name.clone(), verb });
+                            spawn(async move { run(presses.press(&press), &mut |now| pressing.set(now)).await });
+                        }
+                    },
+                    crate::catalog::garden_card::Glyph { d: glyph }
+                    "{label}"
+                }
+            }
+        }
+        if let Pressing::Refused(why) = &*pressing.read() {
+            p { role: "alert", "data-refused": "", "{why}" }
+        }
+    }
+}
+
+#[component]
+fn Machine(machine: MachineView, line: String, linked: bool) -> Element {
     // shortcut: until C8 names `Rc<dyn MachinePresses>` as a root context (refused until step 3 is
     // on main), the floor's presses are drawn disabled without one.
     let presses = try_use_context::<Rc<dyn MachinePresses>>();
@@ -152,7 +210,7 @@ fn Machine(machine: MachineView, line: String) -> Element {
     let busy = *pressing.read() == Pressing::Busy;
     let unbound = presses.is_none();
     let off = unbound || busy;
-    let MachineView { name, memory, .. } = machine;
+    let MachineView { name, memory, link } = machine;
     let send = {
         let name = name.clone();
         move |floor_bytes: Option<u64>| {
@@ -168,6 +226,9 @@ fn Machine(machine: MachineView, line: String) -> Element {
         li { "data-machine": "{name}",
             h3 { "{name}" }
             span { "data-link": "", "{line}" }
+            if linked {
+                LinkPresses { name: name.clone(), link }
+            }
             if let Some(memory) = memory {
                 p { "data-floor": "", "{floor_words(&memory)}" }
                 if let Some(waiting) = waiting_words(&memory) {

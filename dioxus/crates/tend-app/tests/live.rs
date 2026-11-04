@@ -147,6 +147,8 @@ async fn an_agent_on_a_machine_away_says_which_and_when_it_was_last_heard_and_on
             futures::future::ready(Ok(vec![
                 MachineLink { machine: "devbox".to_owned(), link: LinkState::Down { since }, seen: Some(seen) },
                 MachineLink { machine: "lab".to_owned(), link: LinkState::Connected, seen: Some(seen) },
+                MachineLink { machine: "gpu".to_owned(), link: LinkState::SignedOut, seen: None },
+                MachineLink { machine: "slow".to_owned(), link: LinkState::Slow, seen: Some(seen) },
             ]))
         });
     })
@@ -154,11 +156,17 @@ async fn an_agent_on_a_machine_away_says_which_and_when_it_was_last_heard_and_on
     let mut shown = board();
     shown.stations[0].sessions[0].machine = "devbox".to_owned();
     shown.stations[0].sessions[1].machine = "lab".to_owned();
+    let mut gpu = shown.clone();
+    gpu.stations[0].sessions[0].machine = "gpu".to_owned();
+    gpu.stations[0].sessions[1].machine = "slow".to_owned();
 
     let (filled, _) = data(&live.link, &shown).await;
+    let (signed_out, _) = data(&live.link, &gpu).await;
 
-    let away: Vec<_> = filled.agents.iter().map(|agent| agent.away.clone()).collect();
-    assert_eq!(away, [Some(tend_view::Away { machine: "devbox".to_owned(), seen }), None]);
+    let away: Vec<_> = filled.agents.iter().chain(&signed_out.agents).map(|agent| agent.away.clone()).collect();
+    let down = tend_view::Away { machine: "devbox".to_owned(), seen: Some(seen), how: tend_view::AwayHow::Down { since } };
+    let gone = tend_view::Away { machine: "gpu".to_owned(), seen: None, how: tend_view::AwayHow::SignedOut };
+    assert_eq!(away, [Some(down), None, Some(gone), None]);
 }
 
 #[tokio::test]

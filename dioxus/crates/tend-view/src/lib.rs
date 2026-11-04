@@ -286,15 +286,24 @@ pub struct Agent {
     /// False when its program has no blocking hook (F8): its own commands run unjudged, and its
     /// roster row says it runs ungated.
     pub gated: bool,
-    /// Its machine's link is down: which machine, and when it was last heard.
+    /// Its machine's link is down or signed out: which machine, how, and when it was last heard.
     pub away: Option<Away>,
 }
 
-/// A machine away, as a row on it says so.
+/// A machine away, as a row on it says so: which, when it last answered, if it ever did, and how
+/// it is away.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Away {
     pub machine: String,
-    pub seen: At,
+    pub seen: Option<At>,
+    pub how: AwayHow,
+}
+
+/// How a machine is away: its link down since a time, or signed out until the person signs in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AwayHow {
+    Down { since: At },
+    SignedOut,
 }
 
 /// What an agent drew into one region of its board.

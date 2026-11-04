@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tend_link::{Link, LinkCredential, LinkFault, Pipe};
 use tend_state::{CommitFault, Doc, Key, Writer};
 use tend_wire::r#gen::types::MemoryFacts;
-use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, closest};
+use tend_wire::next::{Answer, Done, LinkState, MachineFault, MachineReason, MachineVerb, Refusal, RefusalKind, closest};
 use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Exit, Install, MachineId, Output, World};
 use tokio::sync::watch;
@@ -38,6 +38,15 @@ pub type MachineFiles = Result<Vec<MachineFile>, Refusal>;
 /// machine's home folder: the staged build's `link`, which hands the lane to the daemon there.
 pub fn far_command(install: &Install) -> Vec<String> {
     vec![format!("{}/current/tend-daemon", data_in_home(install)), "link".to_owned()]
+}
+
+/// The lines that point a machine's `current` at its staged build `to`, refused when `to` is not staged.
+fn switch_line(to: &BuildId) -> String {
+    format!(
+        "[ -x \"$data/builds/{to}/tend-daemon\" ] || {{ echo \"build {to} is not staged in $data/builds\" >&2; exit 3; }}\n\
+         ln -sfn \"builds/{to}\" \"$data/current\"\n",
+        to = to.as_str(),
+    )
 }
 
 /// A machine's data folder for `install`'s bundle, from its home folder.
@@ -104,19 +113,14 @@ impl Machines {
             data = self.data_line(),
             service = self.service(),
         );
-        self.press(m, "provisioning", script, Done::new("provisioned", m.as_str()).with("service", unit)).await
+        self.answer(m, "provisioning", script, Done::new("provisioned", m.as_str()).with("service", unit)).await
     }
 
     /// Points `m`'s service at the staged build `to` and restarts it.
     pub async fn update(&self, m: &MachineId, to: BuildId) -> Answer {
         let unit = self.unit();
-        let script = format!(
-            "{data}\n[ -x \"$data/builds/{to}/tend-daemon\" ] || {{ echo \"build {to} is not staged in $data/builds\" >&2; exit 3; }}\n\
-             ln -sfn \"builds/{to}\" \"$data/current\"\nsystemctl --user restart {unit}\n",
-            data = self.data_line(),
-            to = to.as_str(),
-        );
-        self.press(m, "the update", script, Done::new("updated", m.as_str()).with("build", to.as_str())).await
+        let script = format!("{data}\n{switch}systemctl --user restart {unit}\n", data = self.data_line(), switch = switch_line(&to));
+        self.answer(m, "the update", script, Done::new("updated", m.as_str()).with("build", to.as_str())).await
     }
 
     /// The files `m` holds for the person, in its data folder's `files`.
@@ -140,21 +144,64 @@ impl Machines {
     /// Starts the staged build's daemon on `m`, handing it this link's `credential` on its input: it
     /// takes over from a daemon already serving there and proves `m`'s lanes with it from then on.
     pub async fn start(&self, m: &MachineId, credential: &LinkCredential) -> Answer {
-        // The credential is the input a here-document hands the daemon: never its command line, and
-        // never a line the shell runs, since a failed `exec` ends a script.
-        let script = format!(
-            "{data}\n[ -x \"$data/current/tend-daemon\" ] || {{ echo \"no build is staged in $data/current\" >&2; exit 3; }}\n\
+        self.answer(m, "the start", self.start_script("", credential), Done::new("started", m.as_str())).await
+    }
+
+    /// The script that starts the staged build's daemon after `before`. The credential is the input
+    /// a here-document hands the daemon: never its command line, and never a line the shell runs,
+    /// since a failed `exec` ends a script.
+    fn start_script(&self, before: &str, credential: &LinkCredential) -> String {
+        format!(
+            "{data}\n{before}[ -x \"$data/current/tend-daemon\" ] || {{ echo \"no build is staged in $data/current\" >&2; exit 3; }}\n\
              exec \"$data/current/tend-daemon\" start <<'TEND'\n{line}\nTEND\n",
             data = self.data_line(),
             line = credential.line(),
-        );
-        self.press(m, "the start", script, Done::new("started", m.as_str())).await
+        )
+    }
+
+    /// The person's press on `m`, as TS meant each verb for what runs on a machine. Reconnect
+    /// dials it now. Restart starts its daemon again once it has stopped, and is refused while it
+    /// runs. Reload starts it again while it runs, on the build `m` has staged, the new daemon
+    /// taking over its sessions; refused once it has stopped. Sync moves `m` onto `here`, the
+    /// build this daemon runs, staged on `m` already: the link reads updating until the new daemon
+    /// answers, or the sync is refused. While `m` updates only Reconnect runs.
+    pub async fn press(&self, m: &MachineId, verb: MachineVerb, credential: &LinkCredential, here: &BuildId) -> Answer {
+        let link = {
+            let links = self.links.borrow();
+            let Some(link) = links.get(m).cloned() else {
+                let closest = closest(m.as_str(), links.keys().map(MachineId::as_str));
+                return Answer::Refused(refused(RefusalKind::Unknown { closest }, format!("Tend links no machine {m}")));
+            };
+            link
+        };
+        let standing = link.state().borrow().clone();
+        let runs = standing.runs();
+        let invalid = |why: String| Answer::Refused(refused(RefusalKind::Invalid, why));
+        match verb {
+            MachineVerb::Reconnect => {
+                link.redial();
+                Answer::Done(Done::new("redialled", m.as_str()))
+            }
+            _ if standing == LinkState::Updating => invalid(format!("{m} is updating; try again when it is back")),
+            MachineVerb::Restart if runs => invalid(format!("{m}'s daemon is running: Reload starts it again")),
+            MachineVerb::Reload if !runs => invalid(format!("{m}'s daemon is not running: Restart starts it")),
+            MachineVerb::Restart | MachineVerb::Reload => self.start(m, credential).await,
+            MachineVerb::Sync => {
+                link.updating(true);
+                let done = Done::new("synced", m.as_str()).with("build", here.as_str());
+                let answer = self.answer(m, "the sync", self.start_script(&switch_line(here), credential), done).await;
+                if matches!(answer, Answer::Refused(_)) {
+                    link.updating(false);
+                }
+                answer
+            }
+        }
     }
 
     /// Restarts `m`'s service on the build it runs now.
-    pub async fn restart(&self, m: &MachineId) -> Answer {
+    pub async fn restart_service(&self, m: &MachineId) -> Answer {
         let script = format!("set -eu\nsystemctl --user restart {}\n", self.unit());
-        self.press(m, "the restart", script, Done::new("restarted", m.as_str())).await
+        self.answer(m, "the restart", script, Done::new("restarted", m.as_str())).await
     }
 
     /// Whether a start may go ahead on this machine now; ask again while it waits.
@@ -241,7 +288,7 @@ impl Machines {
     }
 
     /// `run`, answered `done` when it succeeds.
-    async fn press(&self, m: &MachineId, what: &str, script: String, done: Done) -> Answer {
+    async fn answer(&self, m: &MachineId, what: &str, script: String, done: Done) -> Answer {
         self.run(m, what, script).await.map_or_else(Answer::Refused, |_| Answer::Done(done))
     }
 
