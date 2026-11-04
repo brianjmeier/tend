@@ -1850,7 +1850,6 @@ impl ComposedVerbs {
         };
         let at = self.w.clock.wall();
         match call {
-            tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, next::GARDEN_TEMPLATE, why, caller, at).await,
             tend_sdk::GardensCall::SuggestOn { new, template, why } => {
                 let known = self.templates.list();
                 if !known.iter().any(|shown| shown.id == template) {

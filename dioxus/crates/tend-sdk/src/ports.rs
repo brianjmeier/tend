@@ -429,8 +429,6 @@ pub enum TranscriptPage {
 /// What a Tendy may say of gardens. Neither makes nor closes one: only the person does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GardensCall {
-    /// Suggests a garden: "Create it" or "Not now".
-    Suggest { new: NewGarden, why: String },
     /// Suggests a garden that opens on `template`: "Create it" or "Not now".
     SuggestOn { new: NewGarden, template: TemplateId, why: String },
     /// Says a garden's end condition holds: "Confirm and close" or "Keep it open".
