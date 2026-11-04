@@ -22,6 +22,7 @@ pub fn PairingDoor(
     camera: Element,
 ) -> Element {
     let waving = Resolved { dot: Dot::None, pose: Pose::Quiet, word: String::new() };
+    let scan_words = busy.clone().unwrap_or_else(|| "Scan".to_owned());
     rsx! {
         for sheet in SHEETS {
             style { {sheet} }
@@ -40,7 +41,7 @@ pub fn PairingDoor(
                 p { "Scan the QR Tend shows on your Mac." }
                 button { r#type: "button", "data-btn": "", "data-scan-press": "", disabled: busy.is_some(), aria_busy: busy.is_some(), onclick: move |_| on_scan.call(()),
                     Glyph { d: QR }
-                    {busy.clone().unwrap_or_else(|| "Scan".to_owned())}
+                    "{scan_words}"
                 }
                 if let Some(why) = refusal {
                     p { role: "alert", "data-refused": "", "{why}" }
