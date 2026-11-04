@@ -51,7 +51,9 @@ mod root {
     use super::roots::{Live, provide, read_data};
     use super::shell::{Arrivals, come_forward, use_lights};
     use super::{answered, overran};
+    use crate::catalog::settings::updates::{UpdatePresses, UpdatesView};
     use crate::options::Options;
+    use crate::updater::{AppHold, UpdateOutcome, UpdateUi, Updating, relaunch, run_updates};
     use crate::windows::{Layout, Opening};
 
     /// The daemon build this app ships: a daemon naming another is replaced, and a stream naming
@@ -68,6 +70,10 @@ mod root {
         pub build: BuildId,
         pub arrivals: Arc<Mutex<Option<Arrivals>>>,
         pub layout: Layout,
+        /// What Settings › Updates says before the update loop does, and the loop's inputs when this
+        /// build updates itself, which the root takes once.
+        pub update_line: String,
+        pub updating: Arc<Mutex<Option<Updating>>>,
     }
 
     const RECONNECT_AFTER: Duration = Duration::from_secs(1);
@@ -153,12 +159,25 @@ mod root {
                 }
             }
         });
+        let (updating, update_install) = (shell.updating.clone(), shell.install.clone());
         let (held, holding) = (world.clone(), link.clone());
         use_future(move || hold_daemon(shell.clone(), held.clone(), holding.clone(), unreached, board));
         let (read, reading) = (world.clone(), link.clone());
         use_future(move || read_data(read.clone(), reading.clone(), board, templates, data, problems));
         let (shown, showing) = (world.clone(), link.clone());
         use_future(move || super::standing::follow_appearance(showing.clone(), shown.clone()));
+        let first = shell.update_line.clone();
+        let row = use_context_provider(|| Signal::new(UpdatesView { line: first, ready: false, current: None }));
+        let pressed = use_hook(|| {
+            let (presses, pressed) = futures::channel::mpsc::unbounded();
+            provide_context(Rc::new(Presses(presses)) as Rc<dyn UpdatePresses>);
+            Rc::new(std::cell::RefCell::new(Some(pressed)))
+        });
+        let updated = world.clone();
+        use_future(move || {
+            let taken = updating.lock().ok().and_then(|mut held| held.take());
+            keep_updated(updated.clone(), update_install.clone(), taken, pressed.borrow_mut().take(), row)
+        });
         let say = options.say.clone();
         let checking = world.clone();
         use_future(move || self_check(checking.clone(), options.self_check, say.clone(), data));
@@ -205,6 +224,44 @@ mod root {
         }
     }
 
+    /// The person's Install and restart, on its way to the update loop.
+    struct Presses(futures::channel::mpsc::UnboundedSender<()>);
+
+    impl UpdatePresses for Presses {
+        fn install(&self) {
+            if self.0.unbounded_send(()).is_err() {
+                tracing::warn!("Install and restart was pressed with no update loop running");
+            }
+        }
+    }
+
+    /// A16's loop for this build, its lines in Settings › Updates; once a build is swapped in, the
+    /// app relaunches into it and ends. A build with nothing to update keeps the words it was given.
+    async fn keep_updated(
+        world: World,
+        install: Install,
+        updating: Option<Updating>,
+        presses: Option<futures::channel::mpsc::UnboundedReceiver<()>>,
+        mut row: Signal<UpdatesView>,
+    ) {
+        let (Some(Updating { channel, app, args }), Some(presses)) = (updating, presses) else { return };
+        let hold = AppHold { install: install.clone(), files: world.files.clone() };
+        let core = tend_update::UpdateCore::new(world.clone(), install, channel.feed, app.clone(), Arc::new(channel.key));
+        let ui = UpdateUi {
+            hold: Box::new(hold),
+            show: Box::new(move |view| row.set(view)),
+            presses,
+            zone: jiff::tz::TimeZone::system(),
+            clock: world.clock.clone(),
+            timers: world.timers.clone(),
+        };
+        let UpdateOutcome::Relaunch(version) = run_updates(&core, ui).await;
+        match world.processes.group(relaunch(&app, std::process::id(), &args)).await {
+            // The relaunch must outlive this process: exiting here never drops its group.
+            Ok(_relaunching) => std::process::exit(0),
+            Err(fault) => row.set(UpdatesView { line: format!("{version} is installed; open Tend again to use it ({fault:?})."), ready: false, current: None }),
+        }
+    }
     /// Waits for a board with an agent on it, counts what the page rendered, prints it and exits: 0
     /// only when it drew a board and, with `say`, the person's typed words among the turns after Send
     /// in the board `--session` opened and an agent turn answering them; 1 once `within` passes,

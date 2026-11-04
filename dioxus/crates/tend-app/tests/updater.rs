@@ -9,7 +9,8 @@ use futures::channel::oneshot;
 use futures::future::{BoxFuture, Either, select};
 use jiff::tz::{Offset, TimeZone};
 use sha2::{Digest, Sha256};
-use tend_app::updater::{DaemonHold, UpdateOutcome, UpdateUi, run_updates};
+use tend_app::catalog::settings::updates::{NO_CHANNEL, UpdatesView};
+use tend_app::updater::{Channel, DaemonHold, UpdateOutcome, UpdateUi, Updating, bundle_of, relaunch, run_updates};
 use tend_client::Client;
 use tend_update::{CHECK_EVERY, Hold, UpdateCore, Verify};
 use tend_world::{Bytes, FakeWorld, HttpResponse, Install, Method, Version};
@@ -165,24 +166,33 @@ struct Bench {
     install: Install,
     app: PathBuf,
     holds: Holds,
-    lines: Arc<Mutex<Vec<String>>>,
+    shown: Arc<Mutex<Vec<UpdatesView>>>,
+    presses: futures::channel::mpsc::UnboundedSender<()>,
+    pressed: Mutex<Option<futures::channel::mpsc::UnboundedReceiver<()>>>,
     _dir: tempfile::TempDir,
 }
 
 async fn bench() -> Bench {
     let dir = tempfile::tempdir().unwrap();
+    let (presses, pressed) = futures::channel::mpsc::unbounded();
     let b = Bench {
         w: FakeWorld::new(),
         install: Install::under(dir.path()),
         app: PathBuf::from("/Applications/Tend.app"),
         holds: Holds::default(),
-        lines: Arc::default(),
+        shown: Arc::default(),
+        presses,
+        pressed: Mutex::new(Some(pressed)),
         _dir: dir,
     };
     b.w.world.files.write_atomic(&b.app.join("artifact"), Bytes::from_static(OLD_APP)).await.unwrap();
     b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
     b
 }
+
+const READY: &str = "0.2.0 is ready. You're on 0.1.0.";
+const INSTALLS: &str = "0.2.0 installs once no agent is working.";
+const INSTALLED: &str = "0.2.0 is installed; restarting into it.";
 
 impl Bench {
     fn core(&self) -> UpdateCore {
@@ -191,14 +201,20 @@ impl Bench {
 
     /// The person's zone: two hours east of UTC, so the fake clock's 09:00Z reads 11:00.
     fn ui(&self) -> UpdateUi {
-        let lines = self.lines.clone();
+        let shown = self.shown.clone();
         UpdateUi {
             hold: Box::new(self.holds.clone()),
-            show: Box::new(move |line| lines.lock().unwrap().push(line)),
+            show: Box::new(move |view| shown.lock().unwrap().push(view)),
+            presses: self.pressed.lock().unwrap().take().expect("one loop per bench"),
             zone: TimeZone::fixed(Offset::constant(2)),
             clock: self.w.world.clock.clone(),
             timers: self.w.world.timers.clone(),
         }
+    }
+
+    /// The person presses Install and restart.
+    fn press(&self) {
+        self.presses.unbounded_send(()).unwrap();
     }
 
     fn feed(&self, by: &str) {
@@ -214,8 +230,12 @@ impl Bench {
         self.w.http.sent().iter().filter(|request| request.url == ARTIFACT_URL).count()
     }
 
+    fn shown(&self) -> Vec<UpdatesView> {
+        self.shown.lock().unwrap().clone()
+    }
+
     fn lines(&self) -> Vec<String> {
-        self.lines.lock().unwrap().clone()
+        self.shown().into_iter().map(|view| view.line).collect()
     }
 
     async fn running_app(&self) -> Vec<u8> {
@@ -231,7 +251,18 @@ impl Bench {
 
     /// Lets the loop run until it has said `n` lines and sleeps for its next check.
     async fn said(&self, n: usize) {
-        self.until(|b| b.lines.lock().unwrap().len() >= n && b.w.clock.sleeping() > 0).await;
+        self.until(|b| b.shown.lock().unwrap().len() >= n && b.w.clock.sleeping() > 0).await;
+    }
+
+    /// Lets the loop run until it says `line`.
+    async fn says(&self, line: &str) {
+        self.until(|b| b.lines().iter().any(|said| said == line)).await;
+    }
+
+    /// Waits for the ready line and presses Install and restart.
+    async fn install(&self) {
+        self.says(READY).await;
+        self.press();
     }
 }
 
@@ -244,27 +275,54 @@ async fn run_beside(b: &Bench, drive: impl Future<Output = ()>) -> Option<Update
     }
 }
 
+// traces: A16 keep "A staged build swaps only after the person's Install and restart"
 #[tokio::test(flavor = "multi_thread")]
-async fn an_update_stages_while_an_agent_works_and_swaps_only_once_the_daemon_holds_idle() {
+async fn a_staged_build_waits_for_the_persons_press_and_then_for_the_daemon_to_hold_idle() {
     let b = bench().await;
-    let _daemon = daemon(&b.install.socket, "0.1.0");
+    let _daemon = daemon(&b.install.socket, "tend-daemon-0.1.0");
     b.feed("app-signed");
     let idle = b.holds.later();
 
     let core = b.core();
     let run = run_updates(&core, b.ui());
     let drive = async {
-        b.until(|b| !b.lines().is_empty()).await;
+        b.says(READY).await;
+        b.w.clock.advance(CHECK_EVERY);
+        b.until(|b| b.w.clock.sleeping() > 0).await;
+        let unpressed = b.running_app().await;
+        b.press();
+        b.says(INSTALLS).await;
         let while_working = b.running_app().await;
         idle.send(Ok(())).unwrap();
-        while_working
+        (unpressed, while_working)
     };
-    let (outcome, while_working) = futures::join!(run, drive);
+    let (outcome, (unpressed, while_working)) = futures::join!(run, drive);
 
+    assert_eq!(unpressed, OLD_APP, "nothing swaps before the person presses");
     assert_eq!(while_working, OLD_APP, "nothing swaps while an agent works");
     assert_eq!(outcome, UpdateOutcome::Relaunch(NEW));
     assert_eq!(&b.w.world.files.read(&b.app.join("Contents/MacOS/tend")).await.unwrap()[..], b"#!/bin/sh\necho tend 0.2.0\n");
-    assert_eq!(b.lines(), ["Tend 0.2.0 is ready and installs once no agent is working.", "Tend 0.2.0 is installed; restarting into it."]);
+    assert!(b.w.world.files.is_program(&b.app.join("Contents/MacOS/tend")).await.unwrap(), "the swapped build's program cannot run");
+    assert_eq!(b.lines(), [READY, INSTALLS, INSTALLED]);
+    assert!(b.shown()[0].ready, "the ready line offers Install and restart");
+    assert!(!b.shown()[1].ready, "a pressed install offers it no more");
+    assert_eq!(b.feed_reads(), 1, "a staged build is not looked for again");
+}
+
+// traces: A16 keep "a press made before a build is ready installs nothing"
+#[tokio::test(flavor = "multi_thread")]
+async fn a_press_made_before_a_build_is_ready_installs_nothing() {
+    let b = bench().await;
+    let _daemon = daemon(&b.install.socket, "0.1.0");
+    b.feed("app-signed");
+    b.holds.answer(Ok(()));
+    b.press();
+
+    let outcome = run_beside(&b, b.said(1)).await;
+
+    assert_eq!(outcome, None);
+    assert_eq!(b.lines(), [READY]);
+    assert_eq!(b.running_app().await, OLD_APP);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -298,6 +356,7 @@ async fn a_running_build_that_cannot_be_read_says_in_local_time_when_it_tries_ag
         b.said(1).await;
         let _daemon = daemon(&b.install.socket, "0.1.0");
         b.w.clock.advance(CHECK_EVERY);
+        b.install().await;
         futures::future::pending::<()>().await;
     })
     .await;
@@ -310,7 +369,7 @@ async fn a_running_build_that_cannot_be_read_says_in_local_time_when_it_tries_ag
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_daemon_that_will_not_hold_keeps_the_staged_build_and_the_next_check_swaps_it_without_a_second_download() {
+async fn a_daemon_that_will_not_hold_keeps_the_staged_build_and_the_next_check_swaps_it_without_a_second_press_or_download() {
     let b = bench().await;
     let _daemon = daemon(&b.install.socket, "0.1.0");
     b.feed("app-signed");
@@ -318,34 +377,40 @@ async fn a_daemon_that_will_not_hold_keeps_the_staged_build_and_the_next_check_s
     b.holds.answer(Ok(()));
 
     let outcome = run_beside(&b, async {
-        b.said(2).await;
+        b.install().await;
+        b.said(3).await;
         b.w.clock.advance(CHECK_EVERY);
         futures::future::pending::<()>().await;
     })
     .await;
 
     assert_eq!(outcome, Some(UpdateOutcome::Relaunch(NEW)));
-    assert_eq!(b.lines()[1], "Tend 0.2.0 waits: a deploy is running. Trying again at 11:10.");
+    assert_eq!(b.lines()[2], "0.2.0 waits: a deploy is running. Trying again at 11:10.");
     assert_eq!(b.downloads(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_running_build_under_the_version_floor_is_refused_and_nothing_swaps() {
     let b = bench().await;
-    let _daemon = daemon(&b.install.socket, "0.0.9");
+    let _daemon = daemon(&b.install.socket, "tend-daemon-0.0.9");
     b.feed("app-signed");
     b.holds.answer(Ok(()));
 
     let outcome = run_beside(&b, b.said(1)).await;
 
     assert_eq!(outcome, None);
-    assert_eq!(b.lines(), ["The running build 0.0.9 is older than 0.1.0, the oldest this update moves from."]);
+    assert_eq!(b.lines(), ["The running build tend-daemon-0.0.9 is older than 0.1.0, the oldest this update moves from."]);
     assert_eq!(b.running_app().await, OLD_APP);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn with_no_newer_release_it_reads_the_feed_again_every_check_and_says_nothing() {
+async fn with_no_newer_release_it_reads_the_feed_again_every_check_and_says_once_that_tend_is_up_to_date() {
     let b = bench().await;
+    let running =
+        serde_json::json!({ "url": ARTIFACT_URL, "signature": "app-signed\ntimestamp:1\tfile:Tend.app.tar.gz\tversion:0.1.0\tfloor:0.1.0\tsha256:0" });
+    for _ in 0..2 {
+        b.w.http.respond(Method::Get, FEED, ok(running.to_string()));
+    }
 
     let outcome = run_beside(&b, async {
         b.until(|b| b.feed_reads() == 1 && b.w.clock.sleeping() > 0).await;
@@ -355,7 +420,19 @@ async fn with_no_newer_release_it_reads_the_feed_again_every_check_and_says_noth
     .await;
 
     assert_eq!(outcome, None);
-    assert!(b.lines().is_empty());
+    assert_eq!(b.shown(), [UpdatesView { line: "Tend is up to date.".into(), ready: false, current: Some("0.1.0".into()) }]);
+}
+
+// traces: A16 keep "A feed that cannot be read says so, never \"up to date\""
+#[tokio::test(flavor = "multi_thread")]
+async fn a_feed_that_cannot_be_read_says_so_and_never_that_tend_is_up_to_date() {
+    let b = bench().await;
+    b.w.http.respond(Method::Get, FEED, Ok(HttpResponse { status: 503, headers: Vec::new(), body: Bytes::new() }));
+
+    let outcome = run_beside(&b, b.said(1)).await;
+
+    assert_eq!(outcome, None);
+    assert_eq!(b.lines(), ["Could not read the update feed: status 503. Trying again at 11:10."]);
 }
 
 impl Bench {
@@ -389,7 +466,8 @@ async fn the_daemons_hold_swaps_only_once_it_says_held_and_lets_the_daemon_go_on
     let core = b.core();
     let run = run_updates(&core, b.ui_holding());
     let drive = async {
-        b.until(|b| !b.lines().is_empty()).await;
+        b.install().await;
+        b.says(INSTALLS).await;
         says.send(r#"{"waiting":{"working":1}}"#).unwrap();
         tokio::task::yield_now().await;
         let while_working = b.running_app().await;
@@ -413,10 +491,15 @@ async fn a_hold_the_daemon_ends_before_holding_swaps_nothing_and_keeps_the_stage
     says.send(r#"{"waiting":{"working":1}}"#).unwrap();
     says.send(END).unwrap();
 
-    let outcome = b.run_holding(b.said(2)).await;
+    let outcome = b
+        .run_holding(async {
+            b.install().await;
+            b.said(3).await;
+        })
+        .await;
 
     assert_eq!(outcome, None);
-    assert_eq!(b.lines()[1], "Tend 0.2.0 waits: the daemon ended its hold before holding. Trying again at 11:10.");
+    assert_eq!(b.lines()[2], "0.2.0 waits: the daemon ended its hold before holding. Trying again at 11:10.");
     assert_eq!(b.running_app().await, OLD_APP);
     assert!(b.staged().await, "the staged build stays for the next check");
 }
@@ -427,11 +510,16 @@ async fn a_daemon_that_refuses_the_hold_swaps_nothing_and_says_why() {
     let _daemon = daemon(&b.install.socket, "0.1.0");
     b.feed("app-signed");
 
-    let outcome = b.run_holding(b.said(2)).await;
+    let outcome = b
+        .run_holding(async {
+            b.install().await;
+            b.said(3).await;
+        })
+        .await;
 
     assert_eq!(outcome, None);
-    let waits = &b.lines()[1];
-    assert!(waits.starts_with("Tend 0.2.0 waits: ") && waits.contains("another update holds this daemon"), "{waits}");
+    let waits = &b.lines()[2];
+    assert!(waits.starts_with("0.2.0 waits: ") && waits.contains("another update holds this daemon"), "{waits}");
     assert_eq!(b.running_app().await, OLD_APP);
 }
 
@@ -444,17 +532,50 @@ async fn a_swap_that_fails_after_the_hold_lets_the_daemon_go_at_once_and_keeps_t
 
     let outcome = b
         .run_holding(async {
-            b.until(|b| !b.lines().is_empty()).await;
+            b.install().await;
+            b.says(INSTALLS).await;
             b.w.world.files.remove(&b.install.data_dir.join("updates/0.2.0")).await.unwrap();
             says.send(HELD).unwrap();
-            b.said(2).await;
+            b.said(3).await;
             // The loop still runs, asleep until its next check: the hold must be gone already.
             let_go.await.unwrap();
         })
         .await;
 
     assert_eq!(outcome, None);
-    let failed = &b.lines()[1];
-    assert!(failed.starts_with("Tend 0.2.0 did not install: "), "{failed}");
+    let failed = &b.lines()[2];
+    assert!(failed.starts_with("0.2.0 did not install: "), "{failed}");
     assert_eq!(b.running_app().await, OLD_APP);
+}
+
+// traces: A16 keep "relaunches into the swapped bundle once this app has ended"
+#[test]
+fn a_relaunch_waits_for_this_app_to_end_then_opens_the_new_build_with_the_same_arguments() {
+    let command = relaunch(Path::new("/Applications/Tend.app"), 4242, &["--under".into(), "/tmp/t w".into()]);
+
+    assert_eq!(command.program, PathBuf::from("/bin/sh"));
+    let [flag, script, name, pid, app, rest @ ..] = command.args.as_slice() else { panic!("{:?}", command.args) };
+    assert_eq!((flag.as_str(), name.as_str(), pid.as_str(), app.as_str()), ("-c", "tend-relaunch", "4242", "/Applications/Tend.app"));
+    assert_eq!(rest, ["--under", "/tmp/t w"]);
+    assert!(script.contains("kill -0 \"$pid\"") && script.contains("open -n \"$app\" --args \"$@\""), "{script}");
+}
+
+// traces: A16 keep "R1 runs the loop only for a build whose channel (TEND_UPDATE_FEED, TEND_UPDATE_KEY) is compiled in and that runs from a .app bundle"
+#[test]
+fn only_a_build_with_both_halves_of_its_channel_runs_from_its_bundle() {
+    let exe = Path::new("/Applications/Tend.app/Contents/MacOS/tend-app");
+
+    assert_eq!(bundle_of(exe), Some(PathBuf::from("/Applications/Tend.app")));
+    assert_eq!(bundle_of(Path::new("/work/target/debug/tend-app")), None);
+    assert!(matches!(Channel::of(None, None), Ok(None)));
+    assert!(matches!(Channel::of(Some("https://u/latest.json"), None), Err(_)), "a feed with no key is a broken build, not a quiet one");
+    assert!(matches!(Channel::of(Some("https://u/latest.json"), Some("not a key")), Err(_)));
+    let key = include_str!("../../tend-update/tests/fixtures/update.pub");
+    assert!(matches!(Channel::of(Some("https://u/latest.json"), Some(key)), Ok(Some(channel)) if channel.feed == "https://u/latest.json"));
+
+    let resolve = |exe: &Path| Updating::resolve(Channel::of(Some("https://u/latest.json"), Some(key)), exe, vec!["--under".into(), "/u".into()]);
+    assert_eq!(Updating::resolve(Ok(None), exe, Vec::new()).err().as_deref(), Some(NO_CHANNEL));
+    assert!(resolve(Path::new("/work/target/release/tend-app")).is_err(), "a build outside its bundle has nothing to swap");
+    let updating = resolve(exe).unwrap();
+    assert_eq!((updating.app, updating.args), (PathBuf::from("/Applications/Tend.app"), vec!["--under".to_owned(), "/u".to_owned()]));
 }

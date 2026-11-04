@@ -18,6 +18,7 @@ fn desktop() -> Result<(), String> {
     use tend_app::desktop::shell::{Launch, claim, desktop_config};
     use tend_app::desktop::{BUILD, Shell};
     use tend_app::options::{Options, UNDER_ENV};
+    use tend_app::updater::{Channel, Updating};
     use tend_supervise::{Daemon, Supervisor};
     use tend_wire::stream::BuildId;
     use tend_world::{Install, World};
@@ -25,11 +26,18 @@ fn desktop() -> Result<(), String> {
     tend_app::desktop::panics::keep_panic_words();
     let options = Options::parse(std::env::args().skip(1).collect(), std::env::var(UNDER_ENV).ok())?;
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).ok_or("HOME is not set")?;
-    let program = std::env::current_exe().map_err(|error| format!("this app's own path: {error}"))?.with_file_name("tend-daemon");
+    let exe = std::env::current_exe().map_err(|error| format!("this app's own path: {error}"))?;
+    let program = exe.with_file_name("tend-daemon");
     let build = BuildId::parse(BUILD).map_err(|error| error.to_string())?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
-    let install = Install::under(&options.under);
+    let mut install = Install::under(&options.under);
+    install.version = tend_update::version_of(env!("CARGO_PKG_VERSION")).ok_or("this build's version is not major.minor.patch")?;
+    let channel = Channel::of(option_env!("TEND_UPDATE_FEED"), option_env!("TEND_UPDATE_KEY"));
+    let (update_line, updating) = match Updating::resolve(channel, &exe, std::env::args().skip(1).collect()) {
+        Ok(updating) => ("Looking for a newer Tend.".to_owned(), Some(updating)),
+        Err(why) => (why, None),
+    };
     std::fs::create_dir_all(install.data_dir.join("drafts")).map_err(|error| format!("{}: {error}", install.data_dir.display()))?;
     let Launch::First(arrivals) = runtime.block_on(claim(&install, world.files.as_ref())).map_err(|error| error.to_string())? else {
         return Ok(());
@@ -49,6 +57,8 @@ fn desktop() -> Result<(), String> {
         build,
         arrivals: Arc::new(Mutex::new(Some(arrivals))),
         layout,
+        update_line,
+        updating: Arc::new(Mutex::new(updating)),
     };
     let _entered = runtime.enter();
     dioxus::LaunchBuilder::desktop().with_cfg(config).with_context(options).with_context(world).with_context(shell).launch(tend_app::desktop::App);

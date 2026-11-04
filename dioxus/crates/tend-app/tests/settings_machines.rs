@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use common::{El, render, render_in};
+use common::{El, render, render_bare, render_in};
 use futures::executor::block_on;
 use jiff::SignedDuration;
 use serde_json::json;
@@ -17,7 +17,7 @@ use tend_app::catalog::setting::SettingView;
 use tend_app::catalog::setting::SettingWrites;
 use tend_app::catalog::settings::machines::{MachinePresses, MachineView, Machines, MachinesProps, floor_bytes, floor_words, link_words, with_machine};
 use tend_app::catalog::settings::storage::{Storage, StorageProps, StorageView};
-use tend_app::catalog::settings::updates::{UpdatePress, UpdatePresses, Updates, UpdatesProps, UpdatesView};
+use tend_app::catalog::settings::updates::{NO_CHANNEL, UpdatePresses, Updates, UpdatesRow, UpdatesRowProps, UpdatesView};
 use tend_view::{BoardPath, Data};
 use tend_wire::r#gen::types::MemoryFacts;
 use tend_wire::next::{Control, LinkState, MachineLink, MemoryFloor, Setting, StorageLine};
@@ -210,41 +210,42 @@ fn only_a_floor_the_person_set_offers_a_quarter_back_and_both_presses_need_the_d
     assert_eq!(unbound.tagged("input")[0].attr("disabled"), Some("true"), "nothing to type a floor into without memory.configure");
 }
 
-struct Updater(Result<(), String>);
+#[derive(Default)]
+struct Presses(RefCell<usize>);
 
-impl UpdatePresses for Updater {
-    fn press(&self, _press: UpdatePress) -> Call<'_, ()> {
-        Box::pin(async move { self.0.clone() })
+impl UpdatePresses for Presses {
+    fn install(&self) {
+        *self.0.borrow_mut() += 1;
     }
 }
 
-fn pressed(updater: &Updater, press: UpdatePress) -> Vec<Pressing> {
-    let mut seen = Vec::new();
-    block_on(run(updater.press(press), &mut |now| seen.push(now)));
-    seen
+fn row(u: UpdatesView) -> El {
+    render_in(UpdatesRow, UpdatesRowProps { u }, Data::fixture(), BoardPath::home(), |dom| {
+        dom.provide_root_context(Rc::new(Presses::default()) as Rc<dyn UpdatePresses>);
+    })
 }
 
 #[test]
-fn an_update_press_is_busy_until_the_daemon_answers_and_shows_a_refusal_in_its_words() {
-    assert_eq!(pressed(&Updater(Ok(())), UpdatePress::Install), [Pressing::Busy, Pressing::Ready]);
-    assert_eq!(pressed(&Updater(Err("no build is ready".into())), UpdatePress::SwitchNow), [Pressing::Busy, Pressing::Refused("no build is ready".into())]);
+fn updates_shows_the_updaters_line_with_install_and_restart_once_a_build_is_ready_and_the_version_once_up_to_date() {
+    let ready = row(UpdatesView { line: "0.2.0 is ready. You're on 0.1.0.".into(), ready: true, current: None });
+    let current = row(UpdatesView { line: "Tend is up to date.".into(), ready: false, current: Some("0.1.0".into()) });
+    let waiting = row(UpdatesView { line: "0.2.0 installs once no agent is working.".into(), ready: false, current: None });
+
+    assert_eq!(ready.with("data-update-line")[0].words(), "0.2.0 is ready. You're on 0.1.0.");
+    assert_eq!(ready.tagged("button").into_iter().map(El::words).collect::<Vec<_>>(), ["Install and restart"]);
+    assert_eq!(ready.tagged("button")[0].attr("disabled"), Some("false"));
+    assert!(current.tagged("button").is_empty());
+    assert_eq!(current.with("data-st").into_iter().map(El::words).collect::<Vec<_>>(), ["0.1.0"]);
+    assert!(waiting.tagged("button").is_empty() && waiting.with("data-st").is_empty());
 }
 
 #[test]
-fn updates_shows_its_line_and_the_one_press_the_build_allows() {
-    let words = |u: UpdatesView| {
-        let page = render(Updates, UpdatesProps { u }, BoardPath::home());
-        (page.with("data-update-line")[0].words(), page.tagged("button").into_iter().map(El::words).collect::<Vec<_>>())
-    };
+fn a_build_with_no_update_channel_says_so_and_offers_nothing() {
+    let page = render_bare(Updates);
 
-    assert_eq!(words(UpdatesView { line: "alpha.86 ready".into(), press: Some(UpdatePress::Install) }), ("alpha.86 ready".into(), vec!["Install".into()]));
-    assert_eq!(
-        words(UpdatesView { line: "alpha.86 waits: 1 conversation".into(), press: Some(UpdatePress::SwitchNow) }),
-        ("alpha.86 waits: 1 conversation".into(), vec!["Switch now".into()])
-    );
-    assert_eq!(words(UpdatesView { line: "alpha.85 is running".into(), press: None }), ("alpha.85 is running".into(), Vec::new()));
+    assert_eq!(page.with("data-update-line")[0].words(), NO_CHANNEL);
+    assert!(page.tagged("button").is_empty());
 }
-
 #[test]
 fn storage_shows_its_line_and_edits_each_lifecycle_timing_as_a_setting() {
     let rest =

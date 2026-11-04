@@ -120,9 +120,9 @@ async fn check_offers_a_release_newer_than_the_app_and_nothing_else() {
     b.feed("0.2.0");
     b.feed("0.1.0");
 
-    assert_eq!(core.check().await, Some(release(APP)));
-    assert_eq!(core.check().await, None);
-    assert_eq!(core.check().await, None, "an unanswered feed offers nothing");
+    assert_eq!(core.check().await, Ok(Some(release(APP))));
+    assert_eq!(core.check().await, Ok(None));
+    assert!(core.check().await.is_err(), "an unanswered feed is no answer that nothing is newer");
 }
 
 // traces: N3 not "The TS app's feed and alpha numbers"
@@ -131,7 +131,7 @@ async fn the_ts_apps_alpha_line_is_never_offered_and_only_the_apps_own_feed_is_r
     let b = bench();
     b.feed("0.0.1-alpha.197");
 
-    assert_eq!(b.core().check().await, None);
+    assert_eq!(b.core().check().await, Ok(None));
     assert!(b.w.http.sent().iter().all(|request| request.url == FEED));
 }
 
@@ -148,6 +148,39 @@ async fn a_release_whose_digest_and_signature_hold_is_staged_in_the_apps_own_fol
     assert_eq!(b.w.world.files.list(&staged.dir).await.unwrap(), vec![staged.dir.join("Contents")]);
     assert_eq!(&b.w.world.files.read(&staged.dir.join("Contents/MacOS/tend")).await.unwrap()[..], b"#!/bin/sh\necho tend 0.2.0\n");
     assert!(b.w.world.files.read(&staged.dir.join("Contents/Info.plist")).await.is_ok());
+}
+
+// traces: N3 keep "The running build's version is read from the daemon's build id (tend-daemon-<version>), and an archived program is staged runnable"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_running_daemons_build_id_names_its_version_and_a_staged_program_stays_runnable() {
+    let b = bench();
+    let _daemon = daemon(&b.install.socket, 200, "tend-daemon-0.1.0");
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+
+    let staged = b.core().stage(&release(APP)).await.unwrap();
+
+    assert!(b.w.world.files.is_program(&staged.dir.join("Contents/MacOS/tend")).await.unwrap(), "the app's program lost its x bit");
+    assert!(!b.w.world.files.is_program(&staged.dir.join("Contents/Info.plist")).await.unwrap(), "a plain file became a program");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_daemon_build_id_below_the_floor_is_refused_by_its_version() {
+    let b = bench();
+    let _daemon = daemon(&b.install.socket, 200, "tend-daemon-0.0.9");
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+
+    let refused = b.core().stage(&release(APP)).await;
+
+    assert_eq!(refused, Err(UpdateFault::BelowFloor { running: "tend-daemon-0.0.9".into(), floor: Version { major: 0, minor: 1, patch: 0 } }));
+}
+
+#[test]
+fn a_version_reads_major_minor_patch_and_nothing_else() {
+    assert_eq!(tend_update::version_of("0.2.0"), Some(NEW));
+    assert_eq!(tend_update::version_of("0.2.0+c3680b54"), Some(NEW));
+    assert_eq!(tend_update::version_of("0.2"), None);
+    assert_eq!(tend_update::version_of("tend-daemon-0.2.0"), None, "only the running daemon's build id is read past its name");
+    assert_eq!(tend_update::version_of("alpha.86"), None);
 }
 
 // traces: N3 keep "The stager's read of the running build is a typed failure (connect, timeout, unanswered, status, decode, identity, no build) that the update line names; a refused prepare of the same build is retried at the next scheduled check, and the line says when"
@@ -209,9 +242,9 @@ async fn the_version_floor_file_and_digest_are_read_from_the_signature_never_fro
         ("app-signed\ntimestamp:1\tfile:Tend.app.tar.gz".into(), UpdateFault::Signature),
     ];
 
-    assert_eq!(core.check().await, None, "a feed carrying its own version is not the app's feed");
+    assert!(core.check().await.is_err(), "a feed carrying its own version is not the app's feed");
     b.feed("0.3.0");
-    assert_eq!(core.check().await.map(|release| release.version), Some(Version { major: 0, minor: 3, patch: 0 }));
+    assert_eq!(core.check().await.map(|release| release.map(|r| r.version)), Ok(Some(Version { major: 0, minor: 3, patch: 0 })));
     for (signature, fault) in refused {
         b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
         assert_eq!(core.stage(&signed(&signature)).await, Err(fault));

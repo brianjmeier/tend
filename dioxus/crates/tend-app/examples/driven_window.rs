@@ -83,6 +83,8 @@ fn main() -> Result<(), String> {
         build,
         arrivals: Arc::new(Mutex::new(Some(arrivals))),
         layout,
+        update_line: tend_app::catalog::settings::updates::NO_CHANNEL.to_owned(),
+        updating: Arc::new(Mutex::new(None)),
     };
     let _entered = runtime.enter();
     dioxus::LaunchBuilder::desktop().with_cfg(unseen::unseen(config)).with_context(options).with_context(world).with_context(shell).launch(Driven);

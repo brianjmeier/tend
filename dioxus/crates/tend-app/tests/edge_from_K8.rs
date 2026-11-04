@@ -326,7 +326,14 @@ async fn the_app_never_holds_the_daemon_without_a_build_to_swap() {
         Arc::new(RefusesEverySignature),
     );
     let hold: Box<dyn Hold> = Box::new(DaemonHold(daemon.app()));
-    let ui = UpdateUi { hold, show: Box::new(|_| {}), zone: TimeZone::UTC, clock: fw.world.clock.clone(), timers: fw.world.timers.clone() };
+    let ui = UpdateUi {
+        hold,
+        show: Box::new(|_| {}),
+        presses: futures::channel::mpsc::unbounded().1,
+        zone: TimeZone::UTC,
+        clock: fw.world.clock.clone(),
+        timers: fw.world.timers.clone(),
+    };
     let mut updates = std::pin::pin!(run_updates(&core, ui));
 
     for _ in 0..3 {

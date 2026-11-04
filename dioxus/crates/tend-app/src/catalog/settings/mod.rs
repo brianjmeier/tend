@@ -1,6 +1,6 @@
 //! The Settings board's sections. Each reads what it edits from the daemon through one port and
 //! writes through the daemon's own verbs: a setting through the one settings write, a credential's
-//! resets through `accounts.schedule`, an update through `updates.install` or `updates.switch`. No section draws a press the daemon has no verb for (KI-28).
+//! resets through `accounts.schedule`, and This Mac's updates are the app's own updater (A16), not a daemon read. No section draws a press the daemon has no verb for (KI-28).
 
 pub mod accounts;
 pub mod agents;
@@ -34,7 +34,6 @@ pub enum SectionView {
     Accounts(AccountsListAnswer),
     /// Each machine's link, and the machines Home's `machines.linked` names with their hosts.
     Machines(Vec<machines::MachineView>, std::collections::BTreeMap<String, String>),
-    Updates(updates::UpdatesView),
     Storage(storage::StorageView),
 }
 
@@ -53,9 +52,10 @@ pub fn SettingsSection(section: Section) -> Element {
                 Section::HomeScarves => rsx! { home::HomeScarves {} },
                 Section::BaseScarves => rsx! { home::BaseScarves {} },
                 Section::Phone => rsx! { home::Phone {} },
+                Section::Updates => rsx! { updates::Updates {} },
                 Section::ThisMac => rsx! {
                     Read { section: Section::Appearance }
-                    Read { section: Section::Updates }
+                    updates::Updates {}
                     Read { section: Section::Storage }
                 },
                 section => rsx! { Read { section } },
@@ -79,7 +79,7 @@ pub(crate) fn Read(section: Section) -> Element {
     let shown = read.read().clone();
     match shown {
         None => rsx! { p { role: "status", "Reading…" } },
-        Some(Err(why)) => rsx! { home::Unread { section, why } },
+        Some(Err(why)) => rsx! { home::Unread { why } },
         Some(Ok(SectionView::Agents(settings))) => rsx! { agents::Owned { settings } },
         Some(Ok(SectionView::Settings(settings))) if settings.is_empty() => rsx! { p { "data-none": "", "Nothing to connect yet." } },
         Some(Ok(SectionView::Settings(settings))) => rsx! {
@@ -100,7 +100,6 @@ pub(crate) fn Read(section: Section) -> Element {
         Some(Ok(SectionView::Models(view))) => rsx! { models::Models { view } },
         Some(Ok(SectionView::Accounts(hosts))) => rsx! { accounts::Accounts { hosts } },
         Some(Ok(SectionView::Machines(m, linked))) => rsx! { machines::Machines { m, linked } },
-        Some(Ok(SectionView::Updates(u))) => rsx! { updates::Updates { u } },
         Some(Ok(SectionView::Storage(s))) => rsx! { storage::Storage { s } },
     }
 }

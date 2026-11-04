@@ -112,17 +112,10 @@ pub fn Phone() -> Element {
     }
 }
 
-/// A section the daemon will not read, in its own words. Updates sit in a row like its neighbours.
+/// A section the daemon will not read, in its own words.
 #[component]
-pub fn Unread(section: Section, why: String) -> Element {
-    match section {
-        Section::Updates => rsx! {
-            div { "data-setrow": "",
-                div { "data-grow": "", span { "Updates" } small { "{why}" } }
-            }
-        },
-        _ => rsx! { p { role: "alert", "{why}" } },
-    }
+pub fn Unread(why: String) -> Element {
+    rsx! { p { role: "alert", "{why}" } }
 }
 
 fn write_it(writes: Option<Rc<dyn SettingWrites>>, mut state: Signal<Writing>, s: &SettingView, value: Value) {

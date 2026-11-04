@@ -522,7 +522,7 @@ impl SettingsReads for Link {
                     Ok(SectionView::Appearance(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(appearance).collect()))
                 }
                 SettingsSection::Hours => Ok(SectionView::Hours(self.call::<SettingsList>(&NoInput {}).await?.into_iter().filter(hours).collect())),
-                SettingsSection::ThisMac | SettingsSection::HomeScarves | SettingsSection::BaseScarves | SettingsSection::Phone => {
+                SettingsSection::ThisMac | SettingsSection::HomeScarves | SettingsSection::BaseScarves | SettingsSection::Phone | SettingsSection::Updates => {
                     Err("The app draws this section itself.".to_owned())
                 }
                 SettingsSection::Models => Ok(SectionView::Models(self.call::<tend_wire::next::ModelsShow>(&NoInput {}).await?)),
@@ -542,7 +542,6 @@ impl SettingsReads for Link {
                     Ok(SectionView::Storage(StorageView { lines: self.call::<SessionsStorage>(&NoInput {}).await?, timings: Vec::new() }))
                 }
                 SettingsSection::Accounts => Ok(SectionView::Accounts(self.call::<accounts::List>(&NoInput {}).await?)),
-                SettingsSection::Updates => Err("This daemon does not serve these settings yet.".to_owned()),
             }
         })
     }

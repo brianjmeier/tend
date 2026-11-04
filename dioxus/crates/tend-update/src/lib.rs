@@ -20,6 +20,9 @@ use sha2::{Digest, Sha256};
 use tend_supervise::{BuildRead, read_build};
 use tend_world::{At, HttpRequest, Install, Method, Version, World};
 
+/// How a daemon's build id starts, its version after it (R2's `main`).
+const DAEMON_BUILD: &str = "tend-daemon-";
+
 /// How often the app checks the feed; a refused stage is tried again at the next check.
 pub const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 
@@ -93,8 +96,8 @@ impl Signed {
     fn read(comment: &str) -> Option<Signed> {
         let field = |key: &str| comment.split('\t').find_map(|pair| pair.strip_prefix(key)?.strip_prefix(':'));
         Some(Signed {
-            version: version(field("version")?)?,
-            floor: version(field("floor")?)?,
+            version: version_of(field("version")?)?,
+            floor: version_of(field("floor")?)?,
             file: field("file")?.to_owned(),
             sha256: field("sha256")?.to_owned(),
         })
@@ -166,7 +169,7 @@ struct Feed {
 }
 
 /// `major.minor.patch`, anything after a `+` or `-` aside.
-fn version(text: &str) -> Option<Version> {
+pub fn version_of(text: &str) -> Option<Version> {
     let core = text.split(['+', '-']).next()?;
     let mut parts = core.split('.').map(|part| part.parse::<u32>().ok());
     let read = Version { major: parts.next()??, minor: parts.next()??, patch: parts.next()?? };
@@ -175,7 +178,14 @@ fn version(text: &str) -> Option<Version> {
 
 /// The files of a `.tar.gz` holding one app folder, each path inside that folder. Folders are
 /// implied by their files; a link, a device or a path that leaves the folder is refused.
-fn unpack(archive: &[u8]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+/// One file of the app folder: its path inside, its bytes, and whether it is a program the system runs.
+struct Unpacked {
+    path: PathBuf,
+    bytes: Vec<u8>,
+    program: bool,
+}
+
+fn unpack(archive: &[u8]) -> Result<Vec<Unpacked>, String> {
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
     let mut top: Option<PathBuf> = None;
     let mut files = Vec::new();
@@ -196,7 +206,8 @@ fn unpack(archive: &[u8]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
             tar::EntryType::Regular if inside != Path::new("") => {
                 let mut bytes = Vec::new();
                 entry.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
-                files.push((inside, bytes));
+                let program = entry.header().mode().map_err(|error| error.to_string())? & 0o111 != 0;
+                files.push(Unpacked { path: inside, bytes, program });
             }
             kind => return Err(format!("{} is a {kind:?}, not a file", path.display())),
         }
@@ -206,8 +217,8 @@ fn unpack(archive: &[u8]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
 
 /// The app's own version, from its Info.plist's `CFBundleShortVersionString`.
 // shortcut: reads an XML plist only, as `dx bundle` writes it; parse binary plists if a bundler writes one.
-fn bundle_version(files: &[(PathBuf, Vec<u8>)]) -> Option<&str> {
-    let (_, plist) = files.iter().find(|(path, _)| path == Path::new("Contents/Info.plist"))?;
+fn bundle_version(files: &[Unpacked]) -> Option<&str> {
+    let plist = &files.iter().find(|file| file.path == Path::new("Contents/Info.plist"))?.bytes;
     let plist = std::str::from_utf8(plist).ok()?;
     let after = plist.split_once("<key>CFBundleShortVersionString</key>")?.1.trim_start();
     after.strip_prefix("<string>")?.split_once("</string>").map(|(value, _)| value.trim())
@@ -236,11 +247,21 @@ impl UpdateCore {
         }
     }
 
-    /// A release on the feed newer than this app; none when there is none or the feed cannot be read.
-    pub async fn check(&self) -> Option<Release> {
-        let feed: Feed = serde_json::from_slice(&self.get(&self.feed).await.ok()?).ok()?;
-        let claimed = Signed::read(&self.verify.comment(&feed.signature)?)?;
-        (claimed.version > self.install.version).then_some(Release { version: claimed.version, url: feed.url, signature: feed.signature })
+    /// The version this app runs.
+    pub fn running(&self) -> Version {
+        self.install.version
+    }
+
+    /// A release on the feed newer than this app, or none.
+    ///
+    /// # Errors
+    /// The words for a feed that cannot be read, or that is not one this app's releases write.
+    pub async fn check(&self) -> Result<Option<Release>, String> {
+        let body = self.get(&self.feed).await.map_err(|why| format!("Could not read the update feed: {why}."))?;
+        let unread = || "The update feed is not one Tend's releases write.".to_owned();
+        let feed: Feed = serde_json::from_slice(&body).map_err(|_| unread())?;
+        let claimed = self.verify.comment(&feed.signature).as_deref().and_then(Signed::read).ok_or_else(unread)?;
+        Ok((claimed.version > self.install.version).then_some(Release { version: claimed.version, url: feed.url, signature: feed.signature }))
     }
 
     pub async fn stage(&self, r: &Release) -> Result<Staged, UpdateFault> {
@@ -253,7 +274,7 @@ impl UpdateCore {
         if !digest.eq_ignore_ascii_case(&signed.sha256) {
             return Err(UpdateFault::Digest);
         }
-        let Some(running_version) = version(&running).filter(|at| *at >= signed.floor) else {
+        let Some(running_version) = version_of(running.strip_prefix(DAEMON_BUILD).unwrap_or(&running)).filter(|at| *at >= signed.floor) else {
             return Err(UpdateFault::BelowFloor { running, floor: signed.floor });
         };
         if signed.version <= running_version.max(self.install.version) {
@@ -265,15 +286,16 @@ impl UpdateCore {
         }
         let unpacked = unpack(&artifact).map_err(UpdateFault::Unpack)?;
         let inside = bundle_version(&unpacked).unwrap_or("no version");
-        if version(inside) != Some(signed.version) {
+        if version_of(inside) != Some(signed.version) {
             return Err(UpdateFault::Mismatch(format!("the build inside is {inside}, not the signed {}", signed.version)));
         }
         let dir = self.install.data_dir.join("updates").join(signed.version.to_string());
         let write = |error: std::io::Error| UpdateFault::Write(error.to_string());
         self.w.files.remove(&dir).await.map_err(write)?;
-        // shortcut: C3's Files keeps no mode, so the app's executables land without their x bit; C3 request filed.
-        for (path, bytes) in unpacked {
-            self.w.files.write_atomic(&dir.join(path), bytes.into()).await.map_err(write)?;
+        for file in unpacked {
+            let (at, bytes) = (dir.join(&file.path), file.bytes.into());
+            let written = if file.program { self.w.files.write_program(&at, bytes).await } else { self.w.files.write_atomic(&at, bytes).await };
+            written.map_err(write)?;
         }
         Ok(Staged { version: signed.version, dir })
     }

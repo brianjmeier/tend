@@ -4,6 +4,7 @@
 
 use std::fmt;
 use std::io;
+use std::path::Path;
 
 use dioxus::prelude::*;
 use tend_client::{BoardStream, Client, ClientError};
@@ -49,9 +50,7 @@ impl std::error::Error for Unreached {}
 /// What [`Unreached`] names.
 pub async fn connect(sup: &Supervisor, install: &Install, files: &dyn Files, build: BuildId) -> Result<(Client, BoardStream), Unreached> {
     let socket = sup.ensure().await.map_err(Unreached::Down)?;
-    let credential = files.read(&install.app_credential()).await.map_err(Unreached::Credential)?;
-    let credential = std::str::from_utf8(&credential).map_err(|error| Unreached::Credential(io::Error::other(error)))?;
-    let client = Client::for_app(&socket, credential.trim()).map_err(|error| Unreached::Credential(io::Error::other(error)))?;
+    let client = app_client(install, &socket, files).await.map_err(Unreached::Credential)?;
     let mut stream = client.board().await.map_err(Unreached::Stream)?;
     stream.next().await.map_err(Unreached::Stream)?;
     match stream.build_id() {
@@ -59,6 +58,17 @@ pub async fn connect(sup: &Supervisor, install: &Install, files: &dyn Files, bui
         Some(named) => Err(Unreached::Skew { app: build, daemon: named.clone() }),
         None => Err(Unreached::NoHello),
     }
+}
+
+/// The person's client to the daemon on `socket`, sending the credential it keeps for the app at
+/// `install`'s `app_credential`.
+///
+/// # Errors
+/// When the credential cannot be read or is not one a client can send.
+pub async fn app_client(install: &Install, socket: &Path, files: &dyn Files) -> io::Result<Client> {
+    let credential = files.read(&install.app_credential()).await?;
+    let credential = std::str::from_utf8(&credential).map_err(io::Error::other)?;
+    Client::for_app(socket, credential.trim()).map_err(io::Error::other)
 }
 
 /// The shell's one line while it has no daemon: why, in words.
