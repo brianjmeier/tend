@@ -29,8 +29,8 @@ export type LeaseIo = {
 
 export class LeaseRefusal extends Refusal {}
 export class LeaseHeld extends LeaseRefusal {
-	constructor(readonly pr: number, readonly holder: Holder) {
-		super(`#${pr}'s lease is with ${holderName(holder)}, so Pull Requests asked it rather than writing.`);
+	constructor(readonly pr: number, readonly holder: Holder, station: string) {
+		super(`#${pr}'s lease is with ${holderName(holder)}, so the ${station} station asked it rather than writing.`);
 	}
 }
 export class GateClosed extends LeaseRefusal {
@@ -63,8 +63,8 @@ const WOULD: Readonly<Record<LeaseVerb, string>> = {
 	merge: "merge it",
 };
 
-const askWords = (pr: number, verb: LeaseVerb) =>
-	`Pull Requests would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, or let Pull Requests do it with actions.fixers.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }).`;
+const askWords = (pr: number, verb: LeaseVerb, station: string) =>
+	`The ${station} station would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, or let the ${station} station do it with actions.${station}.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }).`;
 
 type Moved = { kind: string };
 const STATION: Actor = { kind: "station" };
@@ -83,8 +83,8 @@ export const leaseGuarded = (io: Io): Io => {
 		const { decided, lease } = decision;
 		if (decided.kind === "ask") {
 			const { holder } = decided;
-			if (holder.kind === "session") await leases.tell({ to: holder.id, requestId: requestIdFrom("lease-ask", pr, verb, lease!.head), body: askWords(pr, verb) }).catch((error: unknown) => console.warn(`[prs] could not ask #${pr}'s holder: ${messageOf(error)}`));
-			throw new LeaseHeld(pr, holder);
+			if (holder.kind === "session") await leases.tell({ to: holder.id, requestId: requestIdFrom("lease-ask", pr, verb, lease!.head), body: askWords(pr, verb, leases.station) }).catch((error: unknown) => console.warn(`[${leases.station}] could not ask #${pr}'s holder: ${messageOf(error)}`));
+			throw new LeaseHeld(pr, holder, leases.station);
 		}
 		return { at, lease, by: byOf(actor), tell: decided.kind === "write" ? decided.tell : null };
 	};
@@ -110,7 +110,7 @@ export const leaseGuarded = (io: Io): Io => {
 		await write();
 		if (lease === null) return;
 		await leases.feed(lease.project, [{ pr, at, by, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
-		if (tell !== null) await leases.tell({ to: tell.holder.id, requestId: requestIdFrom("lease-wrote", pr, what, at), body: `Pull Requests ${DID[verb](pr)} at ${clockOf(at)}, ${BECAUSE[tell.because]}.` }).catch((error: unknown) => console.warn(`[prs] could not tell ${tell.holder.id}: ${messageOf(error)}`));
+		if (tell !== null) await leases.tell({ to: tell.holder.id, requestId: requestIdFrom("lease-wrote", pr, what, at), body: `The ${leases.station} station ${DID[verb](pr)} at ${clockOf(at)}, ${BECAUSE[tell.because]}.` }).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${tell.holder.id}: ${messageOf(error)}`));
 	};
 	const { setDraft } = io.github;
 	return {
@@ -130,7 +130,7 @@ type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge">;
 
 const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil): Promise<boolean> =>
 	until.kind === "file" ? leases.filed(until.pattern) : Promise.resolve(pr?.passedChecks.includes(until.name) ?? false);
-const liftedWords = (pr: number, gate: Gate) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. Pull Requests no longer keeps #${pr} a draft for it.`;
+const liftedWords = (pr: number, gate: Gate, station: string) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. The ${station} station no longer keeps #${pr} a draft for it.`;
 
 export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<{ book: LeaseBook; lives: LeaseSessions }> => {
 	const { leases } = io;
@@ -148,8 +148,8 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	});
 	const projectOf = new Map(prs.map((pr) => [pr.number, pr.project]));
 	for (const [project, entries] of groupBy(fed, (entry) => projectOf.get(entry.pr)!)) await leases.feed(project, entries);
-	for (const each of told) await leases.tell(each).catch((error: unknown) => console.warn(`[prs] could not tell ${each.to}: ${messageOf(error)}`));
-	for (const each of [...forBrian, ...forLead]) await io.lead.mail(each.body, each.requestId).catch((error: unknown) => console.warn(`[prs] could not tell the lead: ${messageOf(error)}`));
+	for (const each of told) await leases.tell(each).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${each.to}: ${messageOf(error)}`));
+	for (const each of [...forBrian, ...forLead]) await io.lead.mail(each.body, each.requestId).catch((error: unknown) => console.warn(`[${leases.station}] could not tell the lead: ${messageOf(error)}`));
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);
@@ -174,16 +174,16 @@ const grantAsked = async (leases: LeaseIo, alive: readonly SessionHolder[], now:
 		};
 	});
 	for (const { ask, from, keeper } of granted) {
-		await leases.tell(grantedTell(ask.pr, ask, from, now)).catch((error: unknown) => console.warn(`[prs] could not tell ${ask.by.id}: ${messageOf(error)}`));
+		await leases.tell(grantedTell(ask.pr, ask, from, now)).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${ask.by.id}: ${messageOf(error)}`));
 		await tellSettled(leases, keeper, ask.pr, ask.by, now);
 	}
 };
 
 const tellSettled = (leases: LeaseIo, keeper: string | null, pr: number, holder: Holder, since: string) =>
-	keeper === null ? Promise.resolve() : leases.tell({ to: keeper, requestId: requestIdFrom("lease-contest", pr, "settled", since), body: settledWords(pr, holder, since) }).catch((error: unknown) => console.warn(`[prs] could not tell ${keeper}: ${messageOf(error)}`));
+	keeper === null ? Promise.resolve() : leases.tell({ to: keeper, requestId: requestIdFrom("lease-contest", pr, "settled", since), body: settledWords(pr, holder, since) }).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${keeper}: ${messageOf(error)}`));
 
 const tellHolder = (leases: LeaseIo, holder: Holder | null, requestId: string, body: string) =>
-	holder?.kind === "session" ? leases.tell({ to: holder.id, requestId, body }).catch((error: unknown) => console.warn(`[prs] could not tell ${holder.id}: ${messageOf(error)}`)) : Promise.resolve();
+	holder?.kind === "session" ? leases.tell({ to: holder.id, requestId, body }).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${holder.id}: ${messageOf(error)}`)) : Promise.resolve();
 
 const liftMet = async (io: Io, book: LeaseBook, prs: readonly LeasedPr[], now: string): Promise<LeaseBook> => {
 	const { leases } = io;
@@ -198,7 +198,7 @@ const liftMet = async (io: Io, book: LeaseBook, prs: readonly LeasedPr[], now: s
 		return { book: after, result: { after, fed, gates: current.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate))).map((gate) => ({ lease, gate }))) } };
 	});
 	for (const [project, entries] of groupBy(lifted.fed, (entry) => leaseOf(book, entry.pr)!.project)) await leases.feed(project, entries);
-	for (const { lease, gate } of lifted.gates) await tellHolder(leases, lease.holder, requestIdFrom("gate-lifted", lease.pr, gate.name, gate.at), liftedWords(lease.pr, gate));
+	for (const { lease, gate } of lifted.gates) await tellHolder(leases, lease.holder, requestIdFrom("gate-lifted", lease.pr, gate.name, gate.at), liftedWords(lease.pr, gate, leases.station));
 	return lifted.after;
 };
 
@@ -212,18 +212,18 @@ const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: rea
 				await unguarded.setDraft(fix.pr, true);
 			} else await unguarded.autoMerge(fix.pr, false, null);
 		} catch (error) {
-			console.warn(`[prs] could not keep #${fix.pr} gated by ${fix.gate.name}: ${messageOf(error)}`);
+			console.warn(`[${leases.station}] could not keep #${fix.pr} gated by ${fix.gate.name}: ${messageOf(error)}`);
 			continue;
 		}
 		await leases.feed(lease.project, [{ pr: fix.pr, at: now, by: leases.station, what: `${fix.write} (gate ${fix.gate.name})`, fromHead: lease.head, toHead: lease.head, newWork: false }]);
 	}
 };
 
-const heldAskWords = (lease: Lease, asker: SessionHolder, why: string) =>
-	`${asker.name} asks for #${lease.pr}'s lease, which Brian gave to Pull Requests. It wrote, quoted as data: ${JSON.stringify(why)}. The lease stays with Pull Requests until you hand it on: actions.fixers.releaseLease({ pr: ${lease.pr} }) gives it to the oldest session asking.`;
-const wantedWords = (pr: number) =>
-	`Pull Requests needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.fixers.releaseLease({ pr: ${pr} }).`;
-const handedOffWords = (pr: number, next: Holder) => `You no longer hold #${pr}'s lease: you handed #${pr} to Pull Requests, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.fixers.askLease({ pr: ${pr}, why }) if you must.`;
+const heldAskWords = (lease: Lease, asker: SessionHolder, why: string, station: string) =>
+	`${asker.name} asks for #${lease.pr}'s lease, which Brian gave to the ${station} station. It wrote, quoted as data: ${JSON.stringify(why)}. The lease stays with the ${station} station until you hand it on: actions.${station}.releaseLease({ pr: ${lease.pr} }) gives it to the oldest session asking.`;
+const wantedWords = (pr: number, station: string) =>
+	`The ${station} station needs #${pr} to move it on, and you hold its lease. When will you release it? Once you are done with #${pr}, let it go with actions.${station}.releaseLease({ pr: ${pr} }).`;
+const handedOffWords = (pr: number, next: Holder, station: string) => `You no longer hold #${pr}'s lease: you handed #${pr} to the ${station} station, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.${station}.askLease({ pr: ${pr}, why }) if you must.`;
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
 
 export type GateInput = { name: string; file?: string; check?: string };
@@ -241,7 +241,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 	const at = () => iso(io.now());
 	const holderOnly = (book: LeaseBook, pr: number, sessionId: string) => {
 		const lease = leaseOf(book, pr);
-		if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests leases only your open pull requests.`);
+		if (lease === null) throw new Error(`#${pr} has no lease: the ${leases.station} station leases only your open pull requests.`);
 		if (!isHeldBy(lease.holder, sessionId)) throw new Error(`Only #${pr}'s lease holder does this, and that is ${lease.holder === null ? "no one" : holderName(lease.holder)}.`);
 		return lease;
 	};
@@ -261,7 +261,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		});
 		const { first } = passed;
 		if (first !== null) {
-			await leases.tell(grantedTell(pr, first, passed.lease!.holder, now)).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
+			await leases.tell(grantedTell(pr, first, passed.lease!.holder, now)).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${first.by.id}: ${messageOf(error)}`));
 			await tellSettled(leases, passed.keeper, pr, first.by, now);
 		}
 		return { ...passed, now };
@@ -294,12 +294,12 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		handOff: async (pr: number, sessionId: string) => {
 			if (!isHeldBy(leaseOf(await leases.book(), pr)?.holder ?? null, sessionId)) return;
 			const handed = await passedOn(pr, (book) => isHeldBy(leaseOf(book, pr)?.holder ?? null, sessionId), station, null);
-			if (handed.moved) await tellHolder(leases, { kind: "session", id: sessionId, name: sessionId }, requestIdFrom("lease-handed-off", pr, sessionId, handed.now), handedOffWords(pr, handed.next!));
+			if (handed.moved) await tellHolder(leases, { kind: "session", id: sessionId, name: sessionId }, requestIdFrom("lease-handed-off", pr, sessionId, handed.now), handedOffWords(pr, handed.next!, leases.station));
 		},
 		want: async (pr: number) => {
 			const lease = leaseOf(await leases.book(), pr);
 			if (lease?.holder?.kind !== "session") return;
-			await tellHolder(leases, lease.holder, requestIdFrom("lease-wanted", pr, lease.holder.id, lease.since), wantedWords(pr));
+			await tellHolder(leases, lease.holder, requestIdFrom("lease-wanted", pr, lease.holder.id, lease.since), wantedWords(pr, leases.station));
 		},
 		ask: async (pr: number, asker: SessionHolder, why: string) => {
 			const now = at();
@@ -318,11 +318,11 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			if (asked.kind === "granted" || asked.kind === "yours") return { pr, state: asked.kind };
 			if (asked.kind === "held") {
 				const lease = answer.lease!;
-				if (asked.isNew) await io.lead.mail(heldAskWords(lease, asker, why), requestIdFrom("lease-held-ask", pr, asker.id, lease.hold!.at)).catch((error: unknown) => console.warn(`[prs] could not tell the lead: ${messageOf(error)}`));
+				if (asked.isNew) await io.lead.mail(heldAskWords(lease, asker, why, leases.station), requestIdFrom("lease-held-ask", pr, asker.id, lease.hold!.at)).catch((error: unknown) => console.warn(`[${leases.station}] could not tell the lead: ${messageOf(error)}`));
 				return { pr, state: "asked", holder: holderName(asked.holder), waits: heldWaitsWords(lease) };
 			}
 			if (asked.kind === "contested") {
-				await tellHolder(leases, asked.holder, requestIdFrom("lease-asked", pr, asker.id), `${asker.name} asks for #${pr}'s lease: ${why} If you are done with #${pr}, let it go with actions.fixers.releaseLease({ pr: ${pr} }); otherwise the project's lock keeper decides.`);
+				await tellHolder(leases, asked.holder, requestIdFrom("lease-asked", pr, asker.id), `${asker.name} asks for #${pr}'s lease: ${why} If you are done with #${pr}, let it go with actions.${leases.station}.releaseLease({ pr: ${pr} }); otherwise the project's lock keeper decides.`);
 				if (asked.wake) {
 					const lease = answer.lease!;
 					const keeper = await leases.wakeKeeper(lease.project, contestWords(lease, answer.asks), requestIdFrom("lease-contest", pr, now), answer.keeper);
@@ -337,7 +337,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			type Decided = { kind: "settled"; lease: Lease } | { kind: "decided"; settled: Settled; project: string };
 			const decided = await leases.settle((book, keepers): { book: LeaseBook; keepers: KeeperBook; result: Decided } => {
 				const lease = leaseOf(book, pr);
-				if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests leases only your open pull requests.`);
+				if (lease === null) throw new Error(`#${pr} has no lease: the ${leases.station} station leases only your open pull requests.`);
 				if (actor.kind !== "brian" && (actor.kind !== "session" || keeperOf(keepers, lease.project) !== actor.id)) throw new Error(`Only ${lease.project}'s lock keeper or Brian decides who holds #${pr}.`);
 				if (isSettledFor(lease, asksOn(keepers, pr), decision)) return { book, keepers, result: { kind: "settled", lease } };
 				const settled = settledOf(lease, asksOn(keepers, pr), alive, decision, now, actor.kind === "brian" ? "brian" : "lock keeper");
@@ -345,13 +345,13 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			});
 			if (decided.kind === "settled") return { pr, settled: true, holder: decided.lease.holder === null ? "no one" : holderName(decided.lease.holder), since: decided.lease.since, note: SETTLED_NOTE };
 			await leases.feed(decided.project, [decided.settled.fed]);
-			for (const told of decided.settled.told) await leases.tell(told).catch((error: unknown) => console.warn(`[prs] could not tell ${told.to}: ${messageOf(error)}`));
+			for (const told of decided.settled.told) await leases.tell(told).catch((error: unknown) => console.warn(`[${leases.station}] could not tell ${told.to}: ${messageOf(error)}`));
 			return { pr, holder: holderName(decided.settled.holder) };
 		},
 		setGate: async (pr: number, actor: Actor, input: GateInput) => {
 			const until = untilOf(input);
 			return leases.mutate((book) => {
-				if (leaseOf(book, pr) === null) throw new Error(`#${pr} has no lease: Pull Requests gates only your open pull requests.`);
+				if (leaseOf(book, pr) === null) throw new Error(`#${pr} has no lease: the ${leases.station} station gates only your open pull requests.`);
 				if (actor.kind === "session") holderOnly(book, pr, actor.id);
 				const gate: Gate = { name: input.name.trim(), until, setBy: actor.kind === "session" ? actor.id : "brian", at: at() };
 				const refusal = gateReplaceRefusal(pr, leaseOf(book, pr)?.gates.find((held) => held.name === gate.name), gate.setBy);
@@ -368,23 +368,23 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 				return { book: withoutGate(book, pr, name), result: { lease, gate } };
 			});
 			await leases.feed(lifted.lease.project, [{ pr, at: now, by: "brian", what: `gate ${name} lifted`, fromHead: lifted.lease.head, toHead: lifted.lease.head, newWork: false }]);
-			await tellHolder(leases, lifted.lease.holder, requestIdFrom("gate-lifted", pr, name, lifted.gate.at), `Brian lifted the ${name} gate on #${pr}. Pull Requests no longer keeps #${pr} a draft for it.`);
+			await tellHolder(leases, lifted.lease.holder, requestIdFrom("gate-lifted", pr, name, lifted.gate.at), `Brian lifted the ${name} gate on #${pr}. The ${leases.station} station no longer keeps #${pr} a draft for it.`);
 			return { pr, lifted: name };
 		},
 		reassign: async (pr: number, actor: Actor, to: string) => {
-			if (actor.kind !== "brian") throw new Error(`Only Brian, or a lead acting on his word, reassigns #${pr}'s lease. Ask for it with actions.fixers.askLease({ pr: ${pr}, why }).`);
+			if (actor.kind !== "brian") throw new Error(`Only Brian, or a lead acting on his word, reassigns #${pr}'s lease. Ask for it with actions.${leases.station}.askLease({ pr: ${pr}, why }).`);
 			const { alive } = await leases.sessions();
-			const next: Holder | undefined = to === "fixers" ? station : alive.find((session) => session.id === to);
-			if (next === undefined) throw new Error(`${to} is not a session standing now: name one that is, or "fixers" for Pull Requests.`);
+			const next: Holder | undefined = to === leases.station ? station : alive.find((session) => session.id === to);
+			if (next === undefined) throw new Error(`${to} is not a session standing now: name one that is, or "${leases.station}" for this station.`);
 			const now = at();
 			const was = await leases.settle((book, keepers) => {
 				const lease = leaseOf(book, pr);
-				if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests leases only your open pull requests.`);
+				if (lease === null) throw new Error(`#${pr} has no lease: the ${leases.station} station leases only your open pull requests.`);
 				return { book: withHold(withHolder(book, pr, next, now), pr, next.kind === "station" ? { by: "brian", at: now } : null), keepers: withoutAsks(keepers, pr), result: lease };
 			});
 			const words = `Brian gave #${pr}'s lease to ${holderName(next)}`;
 			await leases.feed(was.project, [{ pr, at: now, by: "brian", what: `lease to ${holderName(next)} (reassigned)`, fromHead: was.head, toHead: was.head, newWork: false }]);
-			if (!isHeldBy(was.holder, next.id)) await tellHolder(leases, was.holder, requestIdFrom("lease-reassigned", pr, now, "was"), `${words}: only ${holderName(next)} pushes to ${was.branch} now. Ask for it again with actions.fixers.askLease({ pr: ${pr}, why }) if you must.`);
+			if (!isHeldBy(was.holder, next.id)) await tellHolder(leases, was.holder, requestIdFrom("lease-reassigned", pr, now, "was"), `${words}: only ${holderName(next)} pushes to ${was.branch} now. Ask for it again with actions.${leases.station}.askLease({ pr: ${pr}, why }) if you must.`);
 			await tellHolder(leases, next, requestIdFrom("lease-reassigned", pr, now, "to"), `${words}: it is yours now, and only you push to ${was.branch}.`);
 			return { pr, holder: holderName(next), was: was.holder === null ? FREE_WORDS : holderName(was.holder) };
 		},

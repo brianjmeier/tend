@@ -359,7 +359,6 @@ function LeaseHolder({ lease, stage }: { readonly lease: RowLease; readonly stag
 	return <>held by idle <LeaseHolderName holder={lease.holder} stage={stage} /> since {clockOf(Date.parse(lease.idleSince))}</>;
 }
 
-const PRS_TARGET: LeaseSession = { id: "fixers", name: "Pull Requests" };
 const OTHER_SESSIONS = "Other sessions…";
 
 function SessionSearch({ sessions, onPick, onCancel }: { readonly sessions: readonly OtherSession[]; readonly onPick: (session: OtherSession) => void; readonly onCancel: () => void }) {
@@ -395,6 +394,8 @@ function SessionSearch({ sessions, onPick, onCancel }: { readonly sessions: read
 function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Row; readonly lease: RowLease; readonly sessions: readonly OtherSession[]; readonly controls: Controls; readonly stage: Stage }) {
 	const [giving, setGiving] = useState<LeaseSession | null>(null);
 	const [searching, setSearching] = useState(false);
+	const station = useStationView();
+	const stationTarget: LeaseSession = { id: station.id, name: station.title };
 	const { holder, asks, targets } = lease;
 	const shown = new Set([...targets.map((target) => target.id), ...(holder?.kind === "session" ? [holder.id] : [])]);
 	const rest = sessions.filter((session) => !shown.has(session.id));
@@ -403,7 +404,7 @@ function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Ro
 		: targets.map((target) => ({ label: target.name, fact: target.why, onSelect: () => setGiving(target) }));
 	const items: MenuItem[] = [
 		...relevant,
-		...(holder?.kind === "station" ? [] : [{ label: PRS_TARGET.name, onSelect: () => setGiving(PRS_TARGET) }]),
+		...(holder?.kind === "station" ? [] : [{ label: stationTarget.name, onSelect: () => setGiving(stationTarget) }]),
 		{ label: OTHER_SESSIONS, onSelect: () => setSearching(true) },
 	];
 	const give = (to: LeaseSession) => {

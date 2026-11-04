@@ -36,7 +36,7 @@ describe("a PR a Worker holds", () => {
 		const asker = { ask: async (request: unknown) => { asked.push(request); return { id: "ask-1" }; }, answerOf: () => null, isOpen: () => false, withdraw: null, raised: () => [] };
 		for (let pass = 0; pass < 4; pass += 1) await tend.climb(asker);
 		expect(asked).toEqual([]);
-		expect(tend.leases.told()).toEqual([{ to: PUFFIN, requestId: expect.any(String), body: "Pull Requests needs #4058 to move it on, and you hold its lease. When will you release it? Once you are done with #4058, let it go with actions.fixers.releaseLease({ pr: 4058 })." }]);
+		expect(tend.leases.told()).toEqual([{ to: PUFFIN, requestId: expect.any(String), body: "The fixers station needs #4058 to move it on, and you hold its lease. When will you release it? Once you are done with #4058, let it go with actions.fixers.releaseLease({ pr: 4058 })." }]);
 		const pr = tend.store().listed().find((each) => each.gh.number === 4058)!;
 		expect(progressOf(pr, ME, pr.readAt ?? 0)).toMatchObject({ kind: "waiting", reason: "asked windy-puffin for its lease" });
 	});
@@ -57,7 +57,7 @@ describe("a PR a Worker holds", () => {
 		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 4058 }]);
 		await tend.tick();
 		expect(await tend.leases.feed()).toEqual([
-			expect.objectContaining({ pr: 4058, by: "fixers", what: "lease to Pull Requests: windy-puffin was archived", newWork: false }),
+			expect.objectContaining({ pr: 4058, by: "fixers", what: "lease to the fixers station: windy-puffin was archived", newWork: false }),
 			expect.objectContaining({ pr: 4058, by: "fixers", what: "rebase", fromHead: headOf(4058), toHead: REBASED_HEAD, newWork: false }),
 			expect.objectContaining({ by: "fixers", what: "auto-merge on" }),
 		]);
@@ -72,9 +72,9 @@ describe("a PR a Worker holds", () => {
 		await tend.tick();
 		const book = await tend.leases.book();
 		expect(book.leases).toEqual([expect.objectContaining({ pr: 4058, holder: { kind: "station", id: "fixers" } })]);
-		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ pr: 4058, by: "fixers", what: "lease to Pull Requests: windy-puffin was archived" })]);
+		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ pr: 4058, by: "fixers", what: "lease to the fixers station: windy-puffin was archived" })]);
 		expect(tend.leadMails().filter((mail) => mail.body.includes("was archived"))).toEqual([expect.objectContaining({ body: "#4058's lease is free: windy-puffin was archived." })]);
-		expect(leasePushRefusal(book, { sessionId: "sess-lead", stationId: "fixers" }, [BRANCH])).toBeNull();
+		expect(leasePushRefusal(book, { sessionId: "sess-lead", stationId: "fixers" }, [BRANCH], "fixers")).toBeNull();
 	});
 
 	test("a head change no one recorded is fed as unattributed and the holder hears of it once", async () => {
@@ -107,7 +107,7 @@ describe("a PR a Worker holds", () => {
 		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 4058 }]);
 		await tend.tick();
 		expect(tend.leases.told()).toEqual([
-			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("Pull Requests rebased #4058 onto main at") }),
+			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("The fixers station rebased #4058 onto main at") }),
 			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("would switch its auto-merge") }),
 		]);
 		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ by: "fixers", what: "rebase", newWork: false })]);
@@ -222,7 +222,7 @@ describe("moving a lease", () => {
 		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("You no longer hold #4058") })]);
 	});
 
-	test("archiving the holder of a draft with no supervisor gives its lease to Pull Requests", async () => {
+	test("archiving the holder of a draft with no supervisor gives its lease to the fixers station", async () => {
 		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
 		await tend.tick();
 		tend.leases.archive(PUFFIN);
@@ -323,7 +323,7 @@ describe("moving a lease", () => {
 			tend.leases.rests(PUFFIN);
 			await tend.tick();
 			expect(await holder(tend)).toEqual({ kind: "station", id: "fixers" });
-			expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin came to rest, so the Pull Requests station holds #4058's lease now") }));
+			expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin came to rest, so the fixers station holds #4058's lease now") }));
 		});
 
 		test("a session that let go is never handed it back by its own old ask, and hears no grant", async () => {
@@ -341,11 +341,11 @@ describe("moving a lease", () => {
 		});
 	});
 
-	describe("a lease Brian gave to Pull Requests", () => {
+	describe("a lease Brian gave to the fixers station", () => {
 		const MINK = "sess-mink";
 		const OTTER = "sess-otter";
 		const LEAD = "sess-lead";
-		const WAITS = "Brian gave #4058's lease to Pull Requests; your ask waits for its lead or Brian.";
+		const WAITS = "Brian gave #4058's lease to the fixers station; your ask waits for its lead or Brian.";
 		const PRS = { kind: "station", id: "fixers" } as const;
 		const keptForPrs = async (): Promise<Tend> => {
 			const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: false })] }, { workers: [
@@ -361,10 +361,10 @@ describe("moving a lease", () => {
 		};
 		const asksMail = (tend: Tend) => tend.leadMails().filter((mail) => mail.body.includes("asks for #4058's lease"));
 
-		test("stays with Pull Requests across passes while a session asks, the asker hears it waits, and the lead hears each new ask once", async () => {
+		test("stays with the fixers station across passes while a session asks, the asker hears it waits, and the lead hears each new ask once", async () => {
 			const tend = await keptForPrs();
-			expect(await tend.press.askLease(4058, MINK, "I fix the review thread on #4058.")).toEqual({ pr: 4058, state: "asked", holder: "the Pull Requests station", waits: WAITS });
-			expect(await tend.press.askLease(4058, MINK, "Still want it.")).toEqual({ pr: 4058, state: "asked", holder: "the Pull Requests station", waits: WAITS });
+			expect(await tend.press.askLease(4058, MINK, "I fix the review thread on #4058.")).toEqual({ pr: 4058, state: "asked", holder: "the fixers station", waits: WAITS });
+			expect(await tend.press.askLease(4058, MINK, "Still want it.")).toEqual({ pr: 4058, state: "asked", holder: "the fixers station", waits: WAITS });
 			await tend.tick();
 			await tend.tick();
 			await tend.tick();
@@ -376,10 +376,10 @@ describe("moving a lease", () => {
 			expect(asksMail(tend)).toHaveLength(2);
 		});
 
-		test("the read shows it held for Pull Requests by Brian since the reassign", async () => {
+		test("the read shows it held for the fixers station by Brian since the reassign", async () => {
 			const tend = await keptForPrs();
 			const read = await tend.press.leases(4058);
-			expect(read).toMatchObject({ leases: [{ holder: "the Pull Requests station", held: expect.stringMatching(/^held for Pull Requests by Brian since \d\d:\d\d$/) }] });
+			expect(read).toMatchObject({ leases: [{ holder: "the fixers station", held: expect.stringMatching(/^held for the fixers station by Brian since \d\d:\d\d$/) }] });
 		});
 
 		test("when the Fixers lead lets it go, the oldest asker gets it", async () => {
@@ -712,8 +712,8 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 		const tend = await stopped(0, true);
 		expect(await holder(tend)).toEqual({ kind: "station", id: "fixers" });
 		expect(tend.leases.told()).toEqual([
-			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("your session stopped, so the Pull Requests station holds it now") }),
-			expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin's session stopped, so the Pull Requests station holds #4058's lease now") }),
+			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("your session stopped, so the fixers station holds it now") }),
+			expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin's session stopped, so the fixers station holds #4058's lease now") }),
 		]);
 	});
 
@@ -724,7 +724,7 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 		await tend.tick();
 		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: LEAD, body: expect.stringContaining("Keep it, or let it go with actions.fixers.releaseLease({ pr: 4058 })") })]);
 		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
-		expect(await tend.press.releaseLease(4058, LEAD)).toMatchObject({ pr: 4058, holder: "the Pull Requests station" });
+		expect(await tend.press.releaseLease(4058, LEAD)).toMatchObject({ pr: 4058, holder: "the fixers station" });
 		expect(await holder(tend)).toEqual({ kind: "station", id: "fixers" });
 	});
 
@@ -732,7 +732,7 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 		const tend = await stopped(3, false);
 		tend.wait(12 * 60);
 		await tend.tick();
-		expect(tend.leadMails()).toContainEqual(expect.objectContaining({ body: expect.stringContaining("reassignLease({ pr: 4058, to: \"prs\" })") }));
+		expect(tend.leadMails()).toContainEqual(expect.objectContaining({ body: expect.stringContaining("reassignLease({ pr: 4058, to: \"fixers\" })") }));
 		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
 	});
 
@@ -759,7 +759,7 @@ describe("a lease follows the Worker that holds it", () => {
 		tend.leases.rests(PUFFIN, "Opened #4058; it waits on review.");
 		await tend.tick();
 		expect(await holder(tend)).toEqual(PRS);
-		expect(await tend.leases.feed()).toContainEqual(expect.objectContaining({ pr: 4058, what: expect.stringContaining("lease to Pull Requests: windy-puffin came to rest") }));
+		expect(await tend.leases.feed()).toContainEqual(expect.objectContaining({ pr: 4058, what: expect.stringContaining("lease to the fixers station: windy-puffin came to rest") }));
 		expect(JSON.stringify(await tend.leases.feed())).toContain("it waits on review.");
 	});
 
@@ -770,7 +770,7 @@ describe("a lease follows the Worker that holds it", () => {
 		tend.leases.damageFeed(`${"\u0000".repeat(40)}\n{"pr":4058,"at":"2026-11-02T03:0`);
 		const read = await tend.press.leases(4058);
 		await tend.press.leases(4058);
-		expect(read.leases).toMatchObject([{ pr: 4058, holder: "the Pull Requests station" }]);
+		expect(read.leases).toMatchObject([{ pr: 4058, holder: "the fixers station" }]);
 		expect(read.writes).toContainEqual(expect.objectContaining({ pr: 4058, what: expect.stringContaining("windy-puffin came to rest") }));
 		expect(tend.warnings().filter((line) => line.includes("skipped 2 damaged feed lines (likely a cut-off write)"))).toHaveLength(1);
 	});
@@ -825,7 +825,7 @@ describe("a lease follows the Worker that holds it", () => {
 		expect(await tend.press.reassignLease(4058, LEAD)).toMatchObject({ pr: 4058, holder: "steady-lead" });
 		expect(await holder(tend)).toEqual({ kind: "session", id: LEAD, name: "steady-lead" });
 		expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("Brian gave #4058's lease to steady-lead") }));
-		expect(await tend.press.reassignLease(4058, "fixers")).toMatchObject({ pr: 4058, holder: "the Pull Requests station" });
+		expect(await tend.press.reassignLease(4058, "fixers")).toMatchObject({ pr: 4058, holder: "the fixers station" });
 		expect(await holder(tend)).toEqual(PRS);
 		expect(await tend.leases.feed()).toContainEqual(expect.objectContaining({ by: "brian", what: expect.stringContaining("lease to steady-lead") }));
 	});

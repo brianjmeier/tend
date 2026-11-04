@@ -25,8 +25,8 @@ const pageFor = (station: string, draw: PrsDraw) => {
 };
 
 const RULE = { logins: ["tarun"], project: null, setBy: "brian", setAt: 0 } as unknown as PrsDraw["reviewerRule"];
-const FIXERS_DRAW: PrsDraw = { ...drawOf(world), reviewerRule: RULE, rows: drawOf(world).rows.filter((row) => row.isMine), switch: { name: "fixing", mode: "on" }, lead: { ref: "fixers-lead", name: "Fixers lead" } };
-const REVIEWERS_DRAW: PrsDraw = { ...drawOf(world), reviewerRule: RULE, rows: drawOf(world).rows.filter((row) => !row.isMine), switch: { name: "reviewing", mode: "off" }, lead: { ref: "reviewers-lead", name: "Reviewers lead" } };
+const FIXERS_DRAW: PrsDraw = { ...drawOf(world), reviewerRule: RULE, offersReviewerRule: true, rows: drawOf(world).rows.filter((row) => row.isMine), switch: { name: "fixing", mode: "on" }, lead: { ref: "fixers-lead", name: "Fixers lead" } };
+const REVIEWERS_DRAW: PrsDraw = { ...drawOf(world), reviewerRule: RULE, offersReviewerRule: false, rows: drawOf(world).rows.filter((row) => !row.isMine), switch: { name: "reviewing", mode: "off" }, lead: { ref: "reviewers-lead", name: "Reviewers lead" } };
 
 test("Fixers shows its own switch, lead and reviewer rule, and only Brian's rows", () => {
 	const { view, rail } = pageFor("fixers", FIXERS_DRAW);

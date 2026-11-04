@@ -502,12 +502,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const keepStatusPages = async (standing: Store, tend: BacklogTend, sessions: StationProps["sessions"], seen: readonly LeadSeen[]) => {
     if (typeof tend.board?.read !== "function" || typeof tend.board.patch !== "function") return
     const leases = await leasesNow()
+    const published = await readBothPrs(environment)
     for (const { project: id, peers } of seen) {
       const lead = heldLeads.get(id)
       const project = await projectWithId(id)
       if (lead === undefined || peers === null || project === null || !sessions.some((session) => session.id === lead)) continue
       const tickets = await deskTicketsHeld.read(standing.io.tickets, id, "open", "cached").then((read): TicketsRead => ({ kind: "read", tickets: [...read] }), (error: unknown): TicketsRead => ({ kind: "unread", why: messageOf(error) }))
-      const status = projectStatusOf({ project, tickets, peers: peers.map(deskPeerOf), prs: prsUnder(await readBothPrs(environment), id), questionsOn, leases: leases.filter((lease) => lease.project === id), feed: await feedOf(id) })
+      const status = projectStatusOf({ project, tickets, peers: peers.map(deskPeerOf), prs: prsUnder(published, id), questionsOn, leases: leases.filter((lease) => lease.project === id), feed: await feedOf(id) })
       await statusPages.keep(tend, lead, project, statusPageOf(status))
     }
   }

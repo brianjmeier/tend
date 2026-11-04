@@ -2102,6 +2102,7 @@ const prsLanesDraw: PrsDrawLike = {
   },
   switch: { name: "fixing", mode: "on" },
   lead: { ref: "fixers-lead", name: "Fixers lead" },
+  offersReviewerRule: true,
   repository: "example-org/monorepo",
   readAge: 2 * 60_000,
   restingUntil: null,

@@ -165,9 +165,9 @@ const pickActions = <Action,>(names: readonly string[], table: Readonly<Record<s
 
 
 const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
-const LOCK_KEEPER_REF = "prs-lock-keeper";
+export const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.fixers.decideLease"], resources: ["@action"] }];
-const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
+export const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
 
 export const createPrsStation = (side: PrSide, profile: WorkflowProfile, settings: PrStationSettings, { now, environment, sleep, random, checkoutExists, actionFields, ...seams }: PrsSeams) => {
@@ -179,6 +179,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 	const backlogStationId = profile.state.stationId("backlog");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, side.name));
 	const repository = `${settings.owner}/${settings.repo}`;
+	const offersReviewerRule = side.actions.includes("setReviewerRule");
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: (line) => console.warn(`[${side.name}] ${line}`), now });
 	const { within, current } = activationScopeOf<Activation>(side.title);
 	const headChecks = headChecksOf({ now, run: (argv) => runChecked(githubRunnerOf(current()), argv, { source: "prs.checks" }) });
@@ -255,6 +256,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 			unreadable: null,
 			backlog: backlogStationId,
 			reviewerRule: standing.reviewers.read(),
+			offersReviewerRule,
 			leaseSessions: standing.leases.candidates().map((session) => ({ id: session.id, name: session.name, title: session.title })),
 		};
 	};
@@ -273,7 +275,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		await publishPrs(prsFile, published);
 		publishedText = text;
 	};
-	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switch: { name: side.switchName, mode: "off" }, lead: { ref: side.lead.ref, name: side.lead.name }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null, leaseSessions: [] });
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switch: { name: side.switchName, mode: "off" }, lead: { ref: side.lead.ref, name: side.lead.name }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null, offersReviewerRule, leaseSessions: [] });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;

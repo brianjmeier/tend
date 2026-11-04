@@ -84,7 +84,6 @@ export const NO_CLIMB: Climb = { ladder: NO_LADDER, reviewWaitedHours: 0, review
 
 /** A PR's run of bot-only fix rounds, read from its ledger: how many, the limit, whether the fixer is paused on bot findings until Brian chooses, the findings credited at this head or dismissed, and its standing rulings. */
 export type BotRounds = { count: number; limit: number; isPaused: boolean; credited: readonly string[]; dismissed: readonly string[]; rulings: readonly string[] }
-export const NO_BOT_ROUNDS: BotRounds = { count: 0, limit: 3, isPaused: false, credited: [], dismissed: [], rulings: [] }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; secondPass: SecondPass | null; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; lease: PrLease | null; gates: readonly Gate[]; climb: Climb; botRounds: BotRounds; readAt?: number }
 

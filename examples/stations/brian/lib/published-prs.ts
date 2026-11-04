@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { PR_SIDES } from "./pr-station/side";
 
 import type { LifeState } from "tend/kit";
 
@@ -45,7 +46,6 @@ export const decodePrs = (value: unknown): PublishedPrs => {
 	return { station: value.station, readAt: value.readAt, prs: value.prs.map(boundedPr) };
 };
 
-const PR_STATIONS = ["fixers", "reviewers"] as const;
 export const prsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), PRS_FILE);
 
 export const publishPrs = (path: string, published: PublishedPrs): Promise<void> =>
@@ -59,7 +59,7 @@ export const readPrs = async (path: string): Promise<PrsRead> => {
 
 /** Both PR stations' rows together: each row keeps the station that published it, for the desk it opens. */
 export const readBothPrs = async (environment: Readonly<Record<string, string | undefined>>): Promise<PrsRead> => {
-	const reads = await Promise.all(PR_STATIONS.map((station) => readPrs(prsPath(environment, station))));
+	const reads = await Promise.all(PR_SIDES.map((side) => readPrs(prsPath(environment, side.name))));
 	const published = reads.flatMap((read) => (read.kind === "published" ? [read.published] : []));
 	if (published.length === 0) return UNPUBLISHED;
 	return { kind: "published", published: { station: published[0]!.station, readAt: published.map((each) => each.readAt).sort()[0]!, prs: published.flatMap((each) => each.prs.map((pr) => ({ ...pr, station: each.station }))) } };

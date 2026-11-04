@@ -74,8 +74,7 @@ export const decodePushLog = (text: string | null): PushRecord[] => readPushLog(
 const PUSH_LOG_BOUND = 200;
 export const withPush = (log: readonly PushRecord[], record: PushRecord): PushRecord[] => [...log, record].slice(-PUSH_LOG_BOUND);
 
-export const stationName = (id: string): string => (id === "fixers" ? "Pull Requests" : id);
-export const holderName = (holder: Holder): string => (holder.kind === "session" ? holder.name : `the ${stationName(holder.id)} station`);
+export const holderName = (holder: Holder): string => (holder.kind === "session" ? holder.name : `the ${holder.id} station`);
 const sameHolder = (left: Holder | null, right: Holder | null): boolean => left?.kind === right?.kind && left?.id === right?.id;
 const unmarkedFor = (released: readonly Released[], holder: Holder | null): Released[] => released.filter((mark) => holder?.kind !== "session" || mark.sessionId !== holder.id);
 export const leaseOf = (book: LeaseBook, pr: number): Lease | null => book.leases.find((lease) => lease.pr === pr) ?? null;
@@ -155,10 +154,10 @@ const restWords = (idle: IdleHolder | null): string => {
 };
 const archivedWords = (archived: ArchivedHolder | null): string => (archived === null ? "" : `: ${archived.session.name} was archived`);
 const movedOnWords = (next: Holder | null, idle: IdleHolder | null, archived: ArchivedHolder | null): string =>
-	`lease to ${next === null ? "the session asking for it" : next.kind === "station" ? stationName(next.id) : next.name}${restWords(idle)}${archivedWords(archived)}`;
+	`lease to ${next === null ? "the session asking for it" : next.kind === "station" ? holderName(next) : next.name}${restWords(idle)}${archivedWords(archived)}`;
 
-const wakeWords = (pr: LeasePr, idle: IdleHolder): string =>
-	`You hold #${pr.number}'s lease and have rested since ${idle.since}. Hand it over (actions.workers.to_prs, or actions.fixers.releaseLease({ pr: ${pr.number} })), or say why you keep it. If you stay at rest, the lease goes to a session asking for it, or else to Pull Requests.`;
+const wakeWords = (pr: LeasePr, idle: IdleHolder, station: string): string =>
+	`You hold #${pr.number}'s lease and have rested since ${idle.since}. Hand it over (actions.workers.to_prs, or actions.${station}.releaseLease({ pr: ${pr.number} })), or say why you keep it. If you stay at rest, the lease goes to a session asking for it, or else to the ${station} station.`;
 
 const isWakeDue = (lease: Lease | null, idle: IdleHolder | null, now: string): boolean =>
 	lease !== null && idle !== null && (lease.woke === null || lease.woke < idle.since) && Date.parse(now) - Date.parse(idle.since) >= IDLE_WAKE_MS;
@@ -169,8 +168,8 @@ const nextWords = (next: Holder | null, isAsked: boolean): string => {
 	if (next !== null) return holderName(next);
 	return isAsked ? "the session asking for it" : "no one";
 };
-const stoppedWords = (pr: LeasePr, next: string): string =>
-	`You no longer hold #${pr.number}'s lease: your session stopped, so ${next} holds it now. Ask for it again with actions.fixers.askLease({ pr: ${pr.number}, why }) before you push to ${pr.branch}.`;
+const stoppedWords = (pr: LeasePr, next: string, station: string): string =>
+	`You no longer hold #${pr.number}'s lease: your session stopped, so ${next} holds it now. Ask for it again with ${askLeaseCall(pr.number, station)} before you push to ${pr.branch}.`;
 const droppedWords = (pr: LeasePr, worker: SessionHolder, why: string, next: string): string =>
 	`${worker.name}${why}, so ${next} holds #${pr.number}'s lease now. Only its holder pushes to ${pr.branch}.`;
 const dropReasonOf = (idle: IdleHolder | null, archived: ArchivedHolder | null, exited: SupervisedHolder | null): string | null => {
@@ -224,7 +223,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const moved = lease !== null && lease.head !== pr.head;
 		if (moved && pending !== null) {
 			fed.push({ pr: pr.number, at: facts.now, by: pending.by, what: pending.what, fromHead: lease.head, toHead: pr.head, newWork: false });
-			if (pending.tell !== null) told.push({ to: pending.tell, requestId: requestIdFrom("lease-wrote", pr.number, pr.head), body: `Pull Requests ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, ${BECAUSE[pending.because]}. Fetch origin/${pr.branch} before you push again.` });
+			if (pending.tell !== null) told.push({ to: pending.tell, requestId: requestIdFrom("lease-wrote", pr.number, pr.head), body: `The ${facts.station} station ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, ${BECAUSE[pending.because]}. Fetch origin/${pr.branch} before you push again.` });
 		}
 		if (moved && pending === null) {
 			const by = push?.sessionId ?? UNATTRIBUTED;
@@ -235,10 +234,10 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		if (!isSame && lease !== null && (idle !== null || archived !== null)) fed.push({ pr: pr.number, at: facts.now, by: facts.station, what: movedOnWords(holder, idle, archived), fromHead: lease.head, toHead: lease.head, newWork: false });
 		const isKeeping = row === UNPUSHED_ROW;
 		const isWaking = isSame && !isKeeping && isWakeDue(lease, idle, facts.now);
-		if (isWaking) told.push({ to: idle!.session.id, requestId: requestIdFrom("lease-idle", pr.number, idle!.since), body: wakeWords(pr, idle!) });
+		if (isWaking) told.push({ to: idle!.session.id, requestId: requestIdFrom("lease-idle", pr.number, idle!.since), body: wakeWords(pr, idle!, facts.station) });
 		const isDropped = !isSame && !handedHolder && !settledHolder && holding?.kind === "session";
 		const isReleasedByHolder = isDropped && lease!.released.some((mark) => mark.sessionId === holding.id);
-		if (isDropped && !isReleasedByHolder && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-stopped", pr.number, holding.id, holder?.id ?? "free", lease!.since), body: stoppedWords(pr, going) });
+		if (isDropped && !isReleasedByHolder && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-stopped", pr.number, holding.id, holder?.id ?? "free", lease!.since), body: stoppedWords(pr, going, facts.station) });
 		const supervisor = archived?.supervisor ?? exited?.supervisor ?? idle?.supervisor ?? null;
 		const reason = dropReasonOf(idle, archived, exited);
 		if (isDropped && archived !== null) forLead.push({ requestId: requestIdFrom("lease-archived", pr.number, holding.id, lease!.since), body: freedWords(pr, archived) });
@@ -247,8 +246,8 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const keeper = isSame && isKeeping && isResting && holding?.kind === "session" ? holding : null;
 		const keptBefore = keeper === null ? null : (lease!.kept ?? { since: facts.now, asked: null });
 		const isAskingToKeep = keeper !== null && keptBefore !== null && isKeepAskDue(keptBefore, facts.now);
-		if (isAskingToKeep && supervisor !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-kept", pr.number, keptBefore.since), body: keptWords(pr, keeper, ahead, keptBefore, `actions.fixers.releaseLease({ pr: ${pr.number} })`) });
-		if (isAskingToKeep && supervisor === null) forBrian.push({ requestId: requestIdFrom("lease-kept", pr.number, keptBefore.since), body: keptWords(pr, keeper, ahead, keptBefore, `actions.fixers.reassignLease({ pr: ${pr.number}, to: "prs" })`) });
+		if (isAskingToKeep && supervisor !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-kept", pr.number, keptBefore.since), body: keptWords(pr, keeper, ahead, keptBefore, `actions.${facts.station}.releaseLease({ pr: ${pr.number} })`) });
+		if (isAskingToKeep && supervisor === null) forBrian.push({ requestId: requestIdFrom("lease-kept", pr.number, keptBefore.since), body: keptWords(pr, keeper, ahead, keptBefore, `actions.${facts.station}.reassignLease({ pr: ${pr.number}, to: "${facts.station}" })`) });
 		const kept = keptBefore === null ? null : { ...keptBefore, asked: isAskingToKeep ? facts.now : keptBefore.asked };
 		return {
 			pr: pr.number, branch: pr.branch, project: pr.project, holder,
@@ -296,8 +295,8 @@ export const withHold = (book: LeaseBook, pr: number, hold: Hold | null): LeaseB
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, hold } : lease)),
 });
 export const isHeldForStation = (lease: Lease | null): boolean => lease?.hold != null && lease.holder?.kind === "station";
-export const holdWords = (lease: Lease): string | null => (isHeldForStation(lease) ? `held for ${stationName(lease.holder!.id)} by Brian since ${clockOf(lease.hold!.at)}` : null);
-export const heldWaitsWords = (lease: Lease): string => `Brian gave #${lease.pr}'s lease to ${stationName(lease.holder!.id)}; your ask waits for its lead or Brian.`;
+export const holdWords = (lease: Lease): string | null => (isHeldForStation(lease) ? `held for ${holderName(lease.holder!)} by Brian since ${clockOf(lease.hold!.at)}` : null);
+export const heldWaitsWords = (lease: Lease): string => `Brian gave #${lease.pr}'s lease to ${holderName(lease.holder!)}; your ask waits for its lead or Brian.`;
 export const withReleased = (book: LeaseBook, pr: number, sessionId: string, at: string): LeaseBook => ({
 	version: 1,
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, released: [...lease.released.filter((mark) => mark.sessionId !== sessionId), { sessionId, at }] } : lease)),
@@ -336,14 +335,14 @@ export const withDelegated = (book: LeaseBook, pr: number, verbs: readonly Lease
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, delegated: [...verbs] } : lease)),
 });
 
-export const askLeaseCall = (pr: number): string => `actions.fixers.askLease({ pr: ${pr}, why })`;
+export const askLeaseCall = (pr: number, station: string): string => `actions.${station}.askLease({ pr: ${pr}, why })`;
 
 const isCaller = (holder: Holder, caller: { sessionId: string; stationId: string }) => (holder.kind === "session" ? holder.id === caller.sessionId : holder.id === caller.stationId);
-export const leasePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }, branches: readonly string[]): string | null => {
+export const leasePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }, branches: readonly string[], leaseStation: string): string | null => {
 	const theirs = book.leases.filter((lease) => branches.includes(lease.branch) && lease.holder !== null && !isCaller(lease.holder, caller));
 	const [first] = theirs;
 	if (first === undefined) return null;
-	return `${first.branch} is #${first.pr}'s branch, and ${holderName(first.holder!)} holds #${first.pr}'s lease: only the lease holder pushes to it. Ask for the lease with ${askLeaseCall(first.pr)}, or leave #${first.pr} to its holder.`;
+	return `${first.branch} is #${first.pr}'s branch, and ${holderName(first.holder!)} holds #${first.pr}'s lease: only the lease holder pushes to it. Ask for the lease with ${askLeaseCall(first.pr, leaseStation)}, or leave #${first.pr} to its holder.`;
 };
 
 export const unreadablePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }, unreadable: { token: string; why: string }): string | null => {

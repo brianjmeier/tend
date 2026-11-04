@@ -60,4 +60,6 @@ export const REVIEWERS: PrSide = {
   lead: { ref: "reviewers-lead", name: "Reviewers lead", seat: LEAD_SEAT, actions: REVIEWERS_LEAD_ACTIONS, reads: ["actions.fixers.find", "actions.fixers.view", "actions.fixers.diff", "actions.fixers.checkLogs"], skill: reviewersLeadSkill },
 }
 
+export const PR_SIDES: readonly PrSide[] = [FIXERS, REVIEWERS]
+
 export const sideOfLane = (lane: LaneName): SideName => (FIXERS.lanes.some((each) => each.name === lane) ? FIXERS.name : REVIEWERS.name)

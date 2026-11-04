@@ -7,7 +7,6 @@ export type SplitSide = SideName
 export type SplitFiles = { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void> }
 /** `from` is the old station's `prs.json`, `to` this station's; `leaseBook` is rewritten only by Fixers. */
 export type SplitPaths = { from: string; to: string; leaseBook: string; me: string }
-export type SplitOutcome = { kind: "split"; written: readonly string[] } | { kind: "already" } | { kind: "nothing-to-split" }
 
 export const SPLIT_MARKER = "split-from-prs-v1.json"
 export class SplitConflict extends Error {}
@@ -81,23 +80,25 @@ export const partitionPrs = (side: SplitSide, sources: Readonly<Record<string, s
   return out
 }
 
+type OldLease = { holder?: { kind?: unknown; id?: unknown } | null }
+const isOldStationHold = (lease: OldLease): boolean => lease.holder?.kind === "station" && lease.holder.id === "prs"
+
 /** The lease book with the old station's holds handed to Fixers. Pure; null when nothing changes. */
 export const leaseBookHandedToFixers = (text: string | null): string | null => {
   if (text === null) return null
-  const book = JSON.parse(text) as { leases?: { holder?: { kind?: unknown; id?: unknown } | null }[] }
-  const held = (book.leases ?? []).some((lease) => lease.holder?.kind === "station" && lease.holder.id === "prs")
-  if (!held) return null
-  return JSON.stringify({ ...book, leases: (book.leases ?? []).map((lease) => (lease.holder?.kind === "station" && lease.holder.id === "prs" ? { ...lease, holder: { kind: "station", id: "fixers" } } : lease)) })
+  const book = JSON.parse(text) as { leases?: OldLease[] }
+  if (!(book.leases ?? []).some(isOldStationHold)) return null
+  return JSON.stringify({ ...book, leases: (book.leases ?? []).map((lease) => (isOldStationHold(lease) ? { ...lease, holder: { kind: "station", id: "fixers" } } : lease)) })
 }
 
 const SOURCE_NAMES = ["prs.json", "prs.reports.json", "prs.json.run-comments.json", ...FIXERS_WHOLE.map((name) => `prs.json.${name}.json`)]
 
 /** Once per station: copies its part of the old station's state, never moving it. A rerun writes the same bytes; a target that differs with no marker refuses by name. */
-export const splitFromPrs = async (side: SplitSide, files: SplitFiles, paths: SplitPaths): Promise<SplitOutcome> => {
+export const splitFromPrs = async (side: SplitSide, files: SplitFiles, paths: SplitPaths): Promise<void> => {
   const from = dirname(paths.from)
   const to = dirname(paths.to)
   const marker = join(to, SPLIT_MARKER)
-  if ((await files.read(marker)) !== null) return { kind: "already" }
+  if ((await files.read(marker)) !== null) return
   const sources: Record<string, string | null> = {}
   for (const name of SOURCE_NAMES) sources[name] = await files.read(join(from, name))
   const parts = partitionPrs(side, sources, paths.me)
@@ -112,5 +113,4 @@ export const splitFromPrs = async (side: SplitSide, files: SplitFiles, paths: Sp
     if (book !== null) await files.write(paths.leaseBook, book)
   }
   await files.write(marker, JSON.stringify({ version: 1, from: paths.from, files: targets.map((target) => target.path) }))
-  return targets.length === 0 ? { kind: "nothing-to-split" } : { kind: "split", written: targets.map((target) => target.path) }
 }

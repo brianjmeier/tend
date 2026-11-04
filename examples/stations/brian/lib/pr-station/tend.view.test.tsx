@@ -1693,8 +1693,8 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		calls.length = 0;
 		const free = deskWith(leasedAs({ holder: null, asks: [], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		openMenu(free.getByRole("button", { name: "Give lease to…" }));
-		fireEvent.click(free.getByRole("menuitem", { name: "Pull Requests" }));
-		fireEvent.click(within(free.getByRole("alertdialog", { name: "Give #3260's lease to Pull Requests?" })).getByRole("button", { name: "Give lease" }));
+		fireEvent.click(free.getByRole("menuitem", { name: "Pull requests" }));
+		fireEvent.click(within(free.getByRole("alertdialog", { name: "Give #3260's lease to Pull requests?" })).getByRole("button", { name: "Give lease" }));
 		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "fixers" } }]));
 	});
 
@@ -1719,7 +1719,7 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		test("the asker, the PR's Worker, its supervisor, the lead and Pull Requests come first, labelled, then Other sessions…, and nothing reads as a raw id", () => {
 			const view = deskWith({ ...offered(TARGETS), rows: offered(TARGETS).rows.map((row) => ({ ...row, lease: { ...row.lease!, holder: null } })) }, async () => ({}));
 			const items = menuOf(view);
-			expect(items).toEqual(["plucky-vole — asks: push Pack 3", "tawny-stork — works on #3260", "gilded-egret — supervises it", "sage-yak — Fixers lead", "Pull Requests", "Other sessions…"]);
+			expect(items).toEqual(["plucky-vole — asks: push Pack 3", "tawny-stork — works on #3260", "gilded-egret — supervises it", "sage-yak — Fixers lead", "Pull requests", "Other sessions…"]);
 			expect(items.filter((item) => SESSION_ID.test(item))).toEqual([]);
 		});
 
@@ -1740,7 +1740,7 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 
 		test("with no session on the PR, the menu says so and still offers Pull Requests and Other sessions…", () => {
 			const view = deskWith({ ...offered([]), rows: offered([]).rows.map((row) => ({ ...row, lease: { ...row.lease!, holder: null } })) }, async () => ({}));
-			expect(menuOf(view)).toEqual(["No session works on #3260", "Pull Requests", "Other sessions…"]);
+			expect(menuOf(view)).toEqual(["No session works on #3260", "Pull requests", "Other sessions…"]);
 		});
 	});
 

@@ -5,7 +5,8 @@ import { secondPassBrief } from "./second-pass";
 import { tendOf, PREPARED_HEAD, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type WorldPull } from "./testing/world";
 import { factsOf } from "./testing/board";
-import { EMPTY_MEMORY, NO_BOT_ROUNDS, NO_CLIMB } from "./memory";
+import { EMPTY_MEMORY, NO_CLIMB } from "./memory"
+import { NO_BOT_ROUNDS } from "./testing/side";
 
 const TAKEN_OVER = "c".repeat(40);
 const stands: Tend[] = [];

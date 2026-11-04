@@ -1,5 +1,6 @@
 import { UNSPLIT } from "./testing/side"
-import { NO_BOT_ROUNDS, NO_CLIMB } from "./memory"
+import { NO_CLIMB } from "./memory"
+import { NO_BOT_ROUNDS } from "./testing/side"
 import { memoryLeases } from "./testing/leases"
 import { stationIoFixture } from "../../testing/station-io"
 

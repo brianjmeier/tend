@@ -1,4 +1,5 @@
-import { NO_BOT_ROUNDS, NO_CLIMB } from "../memory"
+import { NO_CLIMB } from "../memory"
+import { NO_BOT_ROUNDS } from "./side"
 import { UNTRIAGED } from "../comment-triage"
 
 import { isReviewFeedbackComment, NO_REVIEW_BOT_NUDGE, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
@@ -234,6 +235,7 @@ export const drawOf = (world: World) => ({
   unreadable: null,
   backlog: "backlog",
   reviewerRule: null,
+  offersReviewerRule: true,
   leaseSessions: [],
 })
 

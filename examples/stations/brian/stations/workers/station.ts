@@ -425,7 +425,7 @@ export const createWorkersStation = (
 		}
 		return [...holders.values()];
 	};
-	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn([[id, await roster.entries()], [prsId, await prsRoster.entries()], [reviewersId, await reviewersRoster.entries()]]);
+	const standingIn = async (): Promise<DatabaseHolder[]> => holdersIn(await Promise.all(([[id, roster], [prsId, prsRoster], [reviewersId, reviewersRoster]] as const).map(async ([station, each]) => [station, await each.entries()] as const)));
 	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => {
 		const own = holdersIn([[id, await roster.entries()]]).find((candidate) => candidate.sessionId === sessionId);
 		const everywhere = await standingIn().catch((error: unknown) => {
@@ -460,7 +460,7 @@ export const createWorkersStation = (
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
 		finishedHolders: async () => {
-			const entries = [...(await roster.entries()), ...(await prsRoster.entries()), ...(await reviewersRoster.entries())];
+			const entries = (await Promise.all([roster, prsRoster, reviewersRoster].map((each) => each.entries()))).flat();
 			return entries.flatMap((entry) => (entry.sessionId !== undefined && (entry.done !== undefined || entry.leaving !== undefined || entry.departed === true) ? [entry.sessionId] : []));
 		},
 		ownCheckout: async (tend, sessionId) => {

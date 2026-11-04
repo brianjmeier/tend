@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { messageOf } from "./errors";
+import { FIXERS, PR_SIDES } from "./pr-station/side";
 import { fileLeaseBook, releaseLeaseOperation, releaseLeasesOf } from "./lease-release";
 import type { IdleClones } from "./worker-lifecycle";
 import type { FinishedPrs } from "./finished-pr-archive";
@@ -105,7 +106,7 @@ export const createProfileWorkers = (
 	const rosterRoot = defaultRosterRoot(environment, profile.state.namespace(namespace));
 	const upkeep = rosterUpkeepOf(options.now, namespace);
 	const roster = options.roster ?? createWorkerRoster({ root: rosterRoot, catalog: profile.repositories.catalog, upkeep });
-	const sibling = namespace === "fixers" || namespace === "reviewers" ? "workers" : "fixers";
+	const sibling = PR_SIDES.some((side) => side.name === namespace) ? "workers" : FIXERS.name;
 	const siblingRosterRoots = [...new Set([defaultRosterRoot(environment, sibling), defaultRosterRoot(environment, profile.state.namespace(sibling))])].filter((root) => root !== rosterRoot);
 	const cleanup = options.cleanup ?? createCleanupQueue({ root: rosterRoot, warn: upkeep.warn });
 	const runnerFor = options.runnerFor ?? profile.execution.commands;

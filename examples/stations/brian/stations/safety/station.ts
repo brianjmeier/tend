@@ -12,6 +12,7 @@ import { COMMITS_ONLY_REFUSAL, isCommitsOnly } from "./lib/commits-only";
 import { wordsOf } from "./lib/lead";
 import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
+import { FIXERS, PR_SIDES } from "./lib/pr-station/side";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, stoppedVerdict, type HeldChecks } from "./reviewer";
 import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
@@ -138,7 +139,7 @@ const parseOrNull = (text: string): unknown => {
 };
 
 const GITHUB_REF_WRITES: readonly string[] = ["push_files", "create_or_update_file", "delete_file", "create_branch", "update_ref", "merge_pull_request", "update_pull_request_branch"];
-const PR_STATIONS: readonly string[] = ["fixers", "reviewers"];
+const PR_STATIONS: readonly string[] = PR_SIDES.map((side) => side.name);
 const prsReviewerRequest = (call: GatedCall): boolean =>
 	PR_STATIONS.includes(call.caller.stationId) && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
 
@@ -265,7 +266,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (pushes.targets.length === 0 && pushes.unreadable === null) return null;
 		const book = decodeLeaseBook(await seams.files.read(settings.leaseBookPath));
 		const caller = { sessionId: call.sessionId, stationId: call.caller.stationId };
-		if (pushes.unreadable === null) return leasePushRefusal(book, caller, pushes.targets);
+		if (pushes.unreadable === null) return leasePushRefusal(book, caller, pushes.targets, FIXERS.name);
 		const refused = unreadablePushRefusal(book, caller, pushes.unreadable);
 		if (refused !== null) seams.report(`Refused a push it couldn't read from ${call.sessionId}: ${call.subject}`);
 		return refused;
@@ -310,23 +311,24 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	};
 
 	const commitsOnly = new Set<string>();
-	const isUnderCommitsOnly = (call: GatedCall): boolean => {
+	const rememberCommitsOnly = (call: GatedCall): void => {
 		if (isCommitsOnly(call.caller.refs)) commitsOnly.add(call.sessionId);
 		else commitsOnly.delete(call.sessionId);
-		return commitsOnly.has(call.sessionId) || brianSaid.ancestorsOf(call.sessionId).some((id) => commitsOnly.has(id));
 	};
+	const isUnderCommitsOnly = (sessionId: string): boolean =>
+		commitsOnly.has(sessionId) || (commitsOnly.size > 0 && brianSaid.ancestorsOf(sessionId).some((id) => commitsOnly.has(id)));
 
 	const checked = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
-		const isFirstPass = isUnderCommitsOnly(call);
+		rememberCommitsOnly(call);
 		if (prsReviewerRequest(call)) return { allow: false, reason: BRIAN_CHOOSES_REVIEWERS };
 		// shortcut: catches a call that names the store, not a script that writes it; upgrade when interpreters leave the allow list.
 		if (call.kind !== "tend" && call.subject.includes(STORE_TAIL)) return { allow: false, reason: STORE_IS_SAFETYS };
 		if (call.door === "tend" && call.tool === PROPOSE) return isDecisionLead(call.caller) ? { allow: true, reason: LEAD_PROPOSES } : { allow: false, reason: ONLY_LEADS };
 		if (call.door === "tend" && call.tool === READ_DECISIONS) return { allow: true, reason: READS_DECISIONS };
 		const pushes = pushTargets(call);
-		if (isFirstPass && (pushes.targets.length > 0 || pushes.unreadable !== null)) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
+		if ((pushes.targets.length > 0 || pushes.unreadable !== null) && isUnderCommitsOnly(call.sessionId)) return { allow: false, reason: COMMITS_ONLY_REFUSAL };
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };
 		const verdict = await judged(tend, request, ctx);

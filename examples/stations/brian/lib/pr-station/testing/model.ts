@@ -1,5 +1,6 @@
 import { NOT_ASKED } from "../head-checks"
-import { NO_BOT_ROUNDS, NO_CLIMB } from "../memory"
+import { NO_CLIMB } from "../memory"
+import { NO_BOT_ROUNDS } from "./side"
 import type { factsOf as FactsOf, mergedFactsOf as MergedFactsOf, GitHubFacts, PullNode } from "../facts"
 import type { asSeenBy as AsSeenBy } from "../../lanes/lane"
 import type { emptyMemory as EmptyMemory, Mode, presses as Presses, remember as Remember } from "../../lanes/memory"

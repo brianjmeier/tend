@@ -187,7 +187,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 				<div data-pr-grid="" className={cx("@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0", GRID)}>
 					<div className="col-span-full">
 						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={draw.lead.ref} label={draw.lead.name} />
-						{draw.switch.name === "fixing" ? <ReviewerRuleLine rule={draw.reviewerRule ?? null} controls={controls} /> : null}
+						{draw.offersReviewerRule ? <ReviewerRuleLine rule={draw.reviewerRule ?? null} controls={controls} /> : null}
 						{refresh.failure === undefined ? null : (
 							<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 								{refresh.failure}

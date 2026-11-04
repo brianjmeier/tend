@@ -4,6 +4,7 @@ import type { KitTimers } from "tend/kit";
 import { askedEnd, brianLinesOf, leftOutOf, olderQuestionPrompt, questionPrompt, shownLines, standingWords, type BrianLine } from "./brief";
 import { isStaleRead, readFresh } from "./lib/fresh-read";
 import { namesSubject } from "./lib/lead";
+import { clip, oneLine } from "./lib/text";
 import type { Reviewer, ReviewerTend, VerdictInput } from "./reviewer";
 
 export type GatedSession = { readonly sessionId: string; readonly callsign: string; readonly station: string };
@@ -56,10 +57,9 @@ const heardFrom = (matches: readonly Match[], serves: string | null): Heard => {
 	const proposals = new Set(matches.map((match) => match.asked));
 	return { kind: "said", quote: last.excerpt, replyingTo: proposals.size === 1 && last.asked !== null ? askedEnd(last.asked, REPLYING_TO_CHARS) : null, serves, at: last.at };
 };
-const oneLine = (text: string, limit: number): string => text.replace(/\s+/g, " ").trim().slice(0, limit);
 const stated = (claim: string, lines: readonly BrianLine[]): string => {
 	const { left } = shownLines(lines);
-	return `; claim was ${oneLine(claim, CLAIM_CHARS)}${left === 0 ? "" : `; ${String(left)} older lines left out`}.`;
+	return `; claim was ${clip(oneLine(claim), CLAIM_CHARS)}${left === 0 ? "" : `; ${String(left)} older lines left out`}.`;
 };
 const parentOf = (session: GatedSession): string | null => {
 	const parent = (session as { parentId?: unknown }).parentId;
@@ -106,6 +106,17 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 		return rows;
 	};
 	const readAll = (read: TranscriptReader, maxPages: number): Promise<ConversationTranscriptRow[]> => readFresh(() => readPages(read, maxPages));
+	const quotedIn = (read: TranscriptReader, quotedWords: string): Promise<Match[]> => readFresh(async () => {
+		let page = await read({});
+		let rows = [...page.items];
+		let found = matchesOf(brianLinesOf(rows), quotedWords);
+		while (found.length === 0 && typeof page.page?.before === "string") {
+			page = await read({ read: "older", cursor: page.page.before });
+			rows = [...page.items, ...rows];
+			found = matchesOf(brianLinesOf(rows), quotedWords);
+		}
+		return found;
+	});
 
 	const refused = (about: string, why: string): BrianSaidAnswer & { outcome: Outcome } => {
 		const session = labelOf(about);
@@ -131,17 +142,19 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 	const hear = async (tend: ReviewerTend, onBoard: readonly Standing[], about: string, claimOf: ClaimOf, quotedWords: string): Promise<Heard> => {
 		const read = options.transcripts.get(about);
 		if (read === undefined) return { kind: "refused", why: `Safety has not read ${labelOf(about)}'s conversation yet.` };
-		const checksWords = wordCount(quotedWords) >= MIN_QUOTED_WORDS;
-		const rows = await readAll(read, checksWords ? Number.POSITIVE_INFINITY : options.maxPages).catch((error: unknown) => {
+		const unreadable: Heard = { kind: "unreadable", why: `${labelOf(about)}'s conversation changed each time Safety read it.` };
+		const unlessStale = (error: unknown): null => {
 			if (isStaleRead(error)) return null;
 			throw error;
-		});
-		if (rows === null) return { kind: "unreadable", why: `${labelOf(about)}'s conversation changed each time Safety read it.` };
+		};
+		const typed = wordCount(quotedWords) >= MIN_QUOTED_WORDS ? await quotedIn(read, quotedWords).catch(unlessStale) : [];
+		if (typed === null) return unreadable;
+		if (typed.length > 0) return heardFrom(typed, null);
+		const rows = await readAll(read, options.maxPages).catch(unlessStale);
+		if (rows === null) return unreadable;
 		const claim = claimOf(rows);
 		const lines: BrianLine[] = brianLinesOf(rows);
 		if (lines.length === 0) return { kind: "refused", why: `Brian wrote nothing in ${labelOf(about)}.` };
-		const typed = checksWords ? matchesOf(lines, quotedWords) : [];
-		if (typed.length > 0) return heardFrom(typed, null);
 		const older = lines.slice(0, shownLines(lines).left);
 		const first = await putToReviewer(tend, onBoard, about, (id) => questionPrompt(options.stationId, id, claim, lines));
 		const reAsks = first !== null && !first.said && first.notShown !== true && older.length > 0;
@@ -150,7 +163,7 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 		if (answer === null) return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} did not answer in time.` };
 		const gap = leftOutOf(shown);
 		if (!answer.said && answer.notShown === true && gap !== null) return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} could not see Brian's order: ${gap} were left out of the question${stated(claim, [])}` };
-		if (!answer.said) return { kind: "refused", why: `The reviewer of ${labelOf(about)} said not covered: ${oneLine(answer.reason ?? "", REASON_CHARS) || "no reason given"}${stated(claim, shown)}` };
+		if (!answer.said) return { kind: "refused", why: `The reviewer of ${labelOf(about)} said not covered: ${clip(oneLine(answer.reason ?? ""), REASON_CHARS) || "no reason given"}${stated(claim, shown)}` };
 		const matches = matchesOf(shownLines(shown).shown, (answer.quote ?? "").trim());
 		if (matches.length === 0) return { kind: "refused", why: `The Safety reviewer of ${labelOf(about)} said yes, but quoted words that are not Brian's own there, word for word${stated(claim, shown)}` };
 		const serves = (answer.serves ?? "").trim();

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 
-import { placementOf } from "../../examples/stations/brian/lib/pr-station/retiring"
+import { placementsOf } from "../../examples/stations/brian/lib/pr-station/retiring"
 import { FIXERS, REVIEWERS } from "../../examples/stations/brian/lib/pr-station/side"
 import { splitFromPrs, type SplitSide } from "../../examples/stations/brian/lib/pr-station/split-migration"
 import { PREPARED_HEAD, tendOf, type Tend } from "../../examples/stations/brian/lib/pr-station/testing/tend"
@@ -75,7 +75,7 @@ for (const name of ["fixers", "reviewers", "prs"]) {
 test("an old Pull Requests state dir splits on boot: each page lists its own PR, the moved sessions keep their lanes, and nothing starts twice", async () => {
   const root = await oldStateRoot()
   const oldState = root.get("/state/prs/prs.json")!
-  expect([placementOf(oldState, "sess-1"), placementOf(oldState, "sess-2")]).toEqual([{ side: "fixers", pr: MINE, lane: "fix" }, { side: "reviewers", pr: THEIRS, lane: "review" }])
+  expect([placementsOf(oldState)("sess-1"), placementsOf(oldState)("sess-2")]).toEqual([{ side: "fixers", pr: MINE, lane: "fix" }, { side: "reviewers", pr: THEIRS, lane: "review" }])
   await split(root, "fixers")
   await split(root, "reviewers")
   const fixers = await tendOf({ switches: SWITCHED_ON, prs: [{ ...OLD_PRS[0]!, remembered: { session: { id: "sess-1", state: "running", role: "fix" } } }, OLD_PRS[1]!] }, { side: FIXERS, filesFrom: root })

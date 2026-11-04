@@ -137,7 +137,7 @@ describe("one lock keeper per project", () => {
 		const tend = await standing({ prs: [{ number: 4058, author: ME, ci: "green", branch: "brian/the-6299" }] });
 		await tend.tick();
 		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ kind: "station" }));
-		expect(tend.draw().rows.find((row) => row.number === 4058)?.lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [], idleSince: null, targets: [] });
+		expect(tend.draw().rows.find((row) => row.number === 4058)?.lease).toEqual({ holder: { kind: "station", name: "fixers" }, asks: [], idleSince: null, targets: [] });
 		expect(tend.draw().leaseSessions).toContainEqual({ id: MINK, name: "quiet-mink", title: "quiet-mink" });
 		await tend.press.decideLease(4058, { kind: "brian" }, { verdict: "transfer", to: "quiet-mink", reason: "Brian gave it from the PRs page." });
 		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: MINK }));
@@ -155,7 +155,7 @@ describe("a workflow sub-Worker that will push", () => {
 		expect(await holderOf(tend, 3997)).toEqual({ kind: "station", id: "fixers" });
 		expect(await tend.press.askLease(3998, VOLE, "Pack 3 consolidates #3998 into #3997.")).toEqual({ pr: 3998, state: "granted" });
 		expect(await holderOf(tend, 3998)).toEqual(expect.objectContaining({ id: VOLE }));
-		expect(await tend.press.askLease(3997, VOLE, "Pack 3 consolidates #3998 into #3997.")).toEqual({ pr: 3997, state: "asked", holder: "the Pull Requests station" });
+		expect(await tend.press.askLease(3997, VOLE, "Pack 3 consolidates #3998 into #3997.")).toEqual({ pr: 3997, state: "asked", holder: "the fixers station" });
 		expect(await holderOf(tend, 3997)).toEqual({ kind: "station", id: "fixers" });
 		expect(tend.leases.keeperWakes()).toEqual([{ project: "unfiled", body: expect.stringContaining("Pack 3 consolidates #3998 into #3997.") }]);
 	});

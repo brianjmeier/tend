@@ -13,7 +13,7 @@ import type { PrReading, Row, Tone } from "./view"
 const SAID_BY_TIER: ReadonlySet<Plate> = new Set(["ready", "needsYou", "working"])
 export const plateFactOf = (row: Pick<Row, "plate">): string | null => (SAID_BY_TIER.has(row.plate) ? null : PLATE[row.plate].label.toLowerCase())
 
-export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switch: { readonly name: "fixing" | "reviewing"; readonly mode: Mode }; readonly lead: { readonly ref: string; readonly name: string }; readonly backlog: string }
+export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switch: { readonly name: "fixing" | "reviewing"; readonly mode: Mode }; readonly lead: { readonly ref: string; readonly name: string }; readonly offersReviewerRule: boolean; readonly backlog: string }
 
 const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string" && Array.isArray((value as Row).why)
 
@@ -123,7 +123,7 @@ export const presentPullRequests: StationPresenter = ({ draw, now }) => {
     subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, now)].join(" · "),
     menu: [
       { id: drawn.switch.name, label: SWITCH_LABEL[drawn.switch.name], action: drawn.switch.name, control: { value: drawn.switch.mode, options: MODES, input: modeInput } },
-      ...(drawn.switch.name === "fixing" ? [{ id: REVIEWER_RULE_OPENS, label: "Set reviewer rule…", opens: REVIEWER_RULE_OPENS }] : []),
+      ...(drawn.offersReviewerRule ? [{ id: REVIEWER_RULE_OPENS, label: "Set reviewer rule…", opens: REVIEWER_RULE_OPENS }] : []),
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },
     ],
   }

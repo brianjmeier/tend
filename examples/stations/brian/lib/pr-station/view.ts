@@ -12,7 +12,7 @@ import { isFollowupOfFollowup, PURPOSE, refusedFilingsOf, type Refused } from ".
 import type { Mode, SwitchName } from "./memory"
 import { cardRefusalOf, currentSession, workersOf, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "../landing-judgment"
-import { stationName, type Holder } from "../pr-leases"
+import type { Holder } from "../pr-leases"
 import { listOf } from "../text"
 
 import type { SessionPeerRef } from "tend"
@@ -276,7 +276,7 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
   const lane = laneNamed(pr.memory.pending)
   return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.says(pr))
 }
-const leaseHolderOf = (holder: Holder): NonNullable<RowLease["holder"]> => (holder.kind === "session" ? { kind: "session", id: holder.id, name: holder.name } : { kind: "station", name: stationName(holder.id) })
+const leaseHolderOf = (holder: Holder): NonNullable<RowLease["holder"]> => (holder.kind === "session" ? { kind: "session", id: holder.id, name: holder.name } : { kind: "station", name: holder.id })
 const leaseOfRow = (pr: PullRequest, ticket: TicketKey | null): RowLease | null => {
   if (pr.lease === null) return null
   const asks = pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why }))
@@ -597,6 +597,7 @@ export type PrsDraw = {
   unreadable: string | null
   backlog: string
   reviewerRule: ReviewerRule | null
+  offersReviewerRule: boolean
   leaseSessions: OtherSession[]
 }
 
