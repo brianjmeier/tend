@@ -98,7 +98,7 @@ pub async fn follow_appearance(link: Link, world: tend_world::World) {
     loop {
         if let Ok(settings) = link.call::<tend_wire::next::SettingsList>(&tend_wire::r#gen::types::NoInput {}).await {
             let mode = appearance(&settings);
-            if shown.as_ref() != Some(&mode) && dioxus::prelude::document::eval(&shows(&mode)).join::<bool>().await.is_ok() {
+            if shown.as_ref() != Some(&mode) && crate::question::ask::<bool>(&shows(&mode)).await.is_ok() {
                 shown = Some(mode);
             }
         }

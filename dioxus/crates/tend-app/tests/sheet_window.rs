@@ -19,12 +19,17 @@ use tend_app::desktop::shell::desktop_config;
 use tend_app::desktop::standing::shows;
 use tend_app::face::{Edition, Face};
 use tend_app::fixture::ports;
+use tend_app::question::ask;
 use tend_app::windows::{Layout, Opening, Window, WindowId};
 use tend_view::fixture::templates;
 use tend_view::{Data, Dot, Pose, Resolved, Subject, Templates};
 use tend_world::{Clock, Install, Timers, World};
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(60);
+
+/// Asked again and again, each answer chased by garbage so a collection lands while it is in flight.
+const ASKS_UNDER_CHURN: usize = 300;
+const CHURN: &str = "setTimeout(() => { const junk = []; for (let i = 0; i < 200000; i++) junk.push({ i }); }, 0); return true;";
 
 const READ: &str = r"
 const root = getComputedStyle(document.documentElement);
@@ -166,11 +171,11 @@ fn dark() -> Value {
 }
 
 async fn read() -> Value {
-    unseen::ask(READ).await.unwrap_or_else(|error| panic!("the page did not answer: {error}"))
+    ask(READ).await.unwrap_or_else(|error| panic!("the page did not answer: {error}"))
 }
 
 async fn show(mode: &str) -> Value {
-    unseen::ask(&shows(mode)).await.unwrap_or_else(|error| panic!("the page refused {mode}: {error}"));
+    ask::<bool>(&shows(mode)).await.unwrap_or_else(|error| panic!("the page refused {mode}: {error}"));
     read().await
 }
 
@@ -221,9 +226,12 @@ fn laid_out(page: &Value) -> Result<(), String> {
 type Seen = Arc<Mutex<Option<Value>>>;
 
 async fn check(seen: Seen) -> Result<(), String> {
-    let visibility = unseen::ask("return document.visibilityState;").await.map_err(|error| format!("the page did not answer: {error}"))?;
+    for turn in 1..=ASKS_UNDER_CHURN {
+        ask::<bool>(CHURN).await.map_err(|error| format!("answer {turn} of {ASKS_UNDER_CHURN} was lost under collections: {error}"))?;
+    }
+    let visibility = ask::<Value>("return document.visibilityState;").await.map_err(|error| format!("the page did not answer: {error}"))?;
     *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(json!({ "visibility": visibility, "waiting_on": "the layout" }));
-    let page = unseen::ask(LAID_OUT).await.map_err(|error| format!("the layout did not read: {error}"))?;
+    let page = ask(LAID_OUT).await.map_err(|error| format!("the layout did not read: {error}"))?;
     laid_out(&page)?;
     let first = read().await;
     let expect = |what: &str, page: &Value, wanted: &Value| {

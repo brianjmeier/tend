@@ -219,7 +219,7 @@ mod root {
             std::process::exit(1);
         });
         let read = || async {
-            let rendered = document::eval(RENDERED).join::<serde_json::Value>().await;
+            let rendered = crate::question::ask::<serde_json::Value>(RENDERED).await;
             if let Ok(page) = &rendered {
                 *seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(page.clone());
             }
@@ -231,12 +231,12 @@ mod root {
         }
         if let Some(words) = &say {
             let typing = TYPE.replace("WORDS", &serde_json::Value::from(words.as_str()).to_string());
-            while document::eval(&typing).join::<bool>().await.ok() != Some(true) {
+            while crate::question::ask::<bool>(&typing).await.ok() != Some(true) {
                 tokio::time::sleep(SELF_CHECK_EVERY).await;
             }
             tokio::time::sleep(SELF_CHECK_EVERY).await;
             before = read().await.ok().and_then(|r| r["answers"].as_u64()).unwrap_or(0);
-            let _ = document::eval(SEND).join::<bool>().await;
+            let _ = crate::question::ask::<bool>(SEND).await;
             while !read().await.is_ok_and(|rendered| answered(&rendered, words, before)) {
                 tokio::time::sleep(SELF_CHECK_EVERY).await;
             }

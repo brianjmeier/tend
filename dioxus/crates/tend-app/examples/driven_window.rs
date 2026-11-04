@@ -30,7 +30,7 @@ async fn drive(world: World, folder: PathBuf) {
         if let Ok(bytes) = world.files.read(&script).await
             && world.files.remove(&script).await.is_ok()
         {
-            let answered = unseen::ask(&String::from_utf8_lossy(&bytes)).await;
+            let answered = tend_app::question::ask::<serde_json::Value>(&String::from_utf8_lossy(&bytes)).await;
             let words = answered.map_or_else(|error| format!("the script failed: {error}"), |value| value.to_string());
             if let Err(error) = world.files.write_atomic(&answer, words.into_bytes().into()).await {
                 eprintln!("the answer did not land: {error}");
