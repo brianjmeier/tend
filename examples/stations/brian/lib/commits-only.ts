@@ -1,6 +1,6 @@
 import type { IdentityChange, SessionRef } from "tend";
 
-import { wearing } from "./session-identity";
+import { wearing } from "./same-ref";
 
 export const COMMITS_ONLY_REF = "commits-only";
 

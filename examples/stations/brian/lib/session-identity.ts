@@ -1,6 +1,4 @@
-import { renameFrom, RENAME_ATTEMPTS, type IdentityChange, type SessionIdentityAt, type SessionRef, type SessionRename } from "tend";
-
-import { isSameRef } from "./same-ref";
+import { renameFrom, RENAME_ATTEMPTS, type IdentityChange, type SessionIdentityAt, type SessionRename } from "tend";
 
 export type Renaming = {
 	identity(id: string): Promise<SessionIdentityAt>;
@@ -17,7 +15,3 @@ export const renamedTo =
 export const subtitled =
 	(subtitle: string | null): IdentityChange =>
 	(identity) => ({ ...identity, subtitle });
-
-export const wearing =
-	(ref: SessionRef): IdentityChange =>
-	(identity) => (identity.refs.some((worn) => isSameRef(worn, ref)) ? identity : { ...identity, refs: [...identity.refs, ref] });
