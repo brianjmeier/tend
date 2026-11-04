@@ -15,7 +15,7 @@ use super::conversation::composer::CROSS;
 use super::garden_card::Glyph;
 use crate::windows::{Layout, Opening, WindowId};
 
-const OPEN: &str = "M7 7h10v10M7 17 17 7";
+pub(super) const OPEN: &str = "M7 7h10v10M7 17 17 7";
 
 /// What tells the person when the app's window is away.
 pub trait AskNotifier {

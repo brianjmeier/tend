@@ -971,6 +971,7 @@ Home's garden cards, the code Tendies card, the stand-up, "N working", the healt
 - Adapters and fakes: Wire fixtures per ask shape; a daemon test against the isolated TS daemon.
 - Ports: `renderer/shell/QuestionsPage.tsx:218`, `renderer/shell/AskNotices.tsx:28`, `kit/secret-field.tsx:44`, `apps/desktop/src/adapters/ask-notifier.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, fix-ask-notices, dec-answer-by, dec-undo, dec-gate-asks
 - Must keep: An answer goes in one press, on a board as on the Questions page, never drafted for a board's Send with its comments (277a7f43a, UPK-291); sign-in and secret answers send at once and are never written down (85ffed537, UPK-217).
+- Must keep: A secret ask that names its sign-in page shows the field and a link to the page beside it, with the page's host, pressed again if it did not open (R-250).
 - Must not migrate: KI-26 (UPK-132): swapping the surface to `failed` on a read error; KI-20 per-surface notices
 
 #### A10 `transcript` · core · M · wave 2
@@ -1017,6 +1018,7 @@ The Agent header (state, Revive, Rest, Restart now, Rename, downloads) and the C
 - Ports: `C:613`, `C:737-817`, `renderer/sessions/downloads.tsx:104`, `renderer/shell/station-history-menu.tsx:29` · rows port-session-verbs, port-rename, port-downloads, port-callsigns, fix-lifecycle (presses), dec-history
 - Must keep: End rises to the agent's garden, and the ended agent stays on no path; Revive asks for no words, and Restart now asks to carry on only what its rest cut off.
 - Must keep: The header shows a pin with Unpin, or a Pin press listing the hosting machine's ladders (30f8dc18c, e20e1fd6c, UPK-218, UPK-219).
+- Must keep: A menu row's label stays on one line, cut with an ellipsis, its whole words its tip (R-247).
 
 #### A13 `desk` · core · M · wave 2
 

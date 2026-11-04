@@ -216,16 +216,32 @@ fn a_code_tendy_asks_by_its_name() {
 #[test]
 fn a_secret_is_a_hidden_field_sent_at_once_and_a_sign_in_is_a_link_that_can_be_pressed_again() {
     let mut secret = view(0);
-    secret.field = Field::Secret;
+    secret.field = Field::Secret { sign_in: None };
     let page = shown(secret);
     assert_eq!(page.tagged("input")[0].attr("type"), Some("password"));
     assert_eq!(page.with("data-send")[0].words(), "Send now");
+    assert!(page.with("data-sign-in").is_empty());
 
     let mut sign_in = view(0);
     sign_in.field = Field::SignIn { url: "https://accounts.example/device".to_owned() };
     let page = shown(sign_in);
     assert_eq!(page.with("data-sign-in")[0].attr("href"), Some("https://accounts.example/device"));
     assert!(page.words().contains("If it did not open, press Sign in again."));
+}
+
+// traces: A9 keep "A secret ask that names its sign-in page shows the field and a link to the page beside it"
+#[test]
+fn a_secret_ask_carrying_its_sign_in_page_renders_both_the_field_and_the_link() {
+    let mut secret = view(0);
+    secret.field = Field::Secret { sign_in: Some("https://accounts.example.com/o/oauth2/auth?client=cli".to_owned()) };
+
+    let page = shown(secret);
+
+    assert_eq!(page.tagged("input")[0].attr("type"), Some("password"));
+    let link = &page.with("data-sign-in")[0];
+    assert_eq!(link.attr("href"), Some("https://accounts.example.com/o/oauth2/auth?client=cli"));
+    assert_eq!(link.words(), "Open sign-in page");
+    assert!(page.words().contains("accounts.example.com · press it again if it did not open"), "{}", page.words());
 }
 
 #[test]

@@ -21,12 +21,19 @@ use super::conversation::composer::Call;
 use super::garden_card::{Glyph, Tile};
 use super::time_left::ShowTimeLeft;
 
-/// How the person answers an ask: picking options, typing a secret, or following a sign-in link.
+/// How the person answers an ask: picking options, typing a secret (with the page that gives it,
+/// when the ask names one), or following a sign-in link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Field {
     Choice,
-    Secret,
+    Secret { sign_in: Option<String> },
     SignIn { url: String },
+}
+
+/// The host a sign-in page lives on, as its link's subtitle names it.
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
 /// An ask as its card shows it.
@@ -340,7 +347,7 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
     let mut secret = use_signal(String::new);
     let gone = ask.gone;
     let (id, from) = (ask.ask.clone(), ask.from.clone());
-    let is_secret = ask.field == Field::Secret;
+    let is_secret = matches!(ask.field, Field::Secret { .. });
     let send = move |values: Vec<String>| on_answer.call(Answer { ask: id.clone(), from: from.clone(), values, secret: is_secret });
     let ready: Option<Vec<String>> = picked.read().iter().cloned().collect();
     let one_press = ask.questions.len() == 1;
@@ -407,9 +414,18 @@ pub fn AskCard(ask: AskView, shape: Shape, on_answer: EventHandler<Answer>) -> E
                         }
                     }
                 },
-                Field::Secret => rsx! {
+                Field::Secret { sign_in } => rsx! {
                     input { "data-input": "", r#type: "password", aria_label: "Secret", autocomplete: "off", disabled: gone, oninput: move |event| secret.set(event.value()) }
                     button { r#type: "button", "data-send": "", "data-btn": "", disabled: gone, onclick: move |_| send(vec![secret.peek().clone()]), "Send now" }
+                    if let Some(url) = sign_in {
+                        div { "data-secret-page": "",
+                            a { href: "{url}", target: "_blank", rel: "noreferrer", "data-sign-in": "",
+                                Glyph { d: super::ask_notices::OPEN }
+                                "Open sign-in page"
+                            }
+                            small { "{host_of(url)} · press it again if it did not open" }
+                        }
+                    }
                 },
                 Field::SignIn { url } => rsx! {
                     a { href: "{url}", target: "_blank", rel: "noreferrer", "data-sign-in": "", "Sign in" }

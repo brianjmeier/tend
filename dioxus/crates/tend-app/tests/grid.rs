@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{El, render};
+use common::{El, render, rule};
 use tend_app::catalog::grid::{Grid, GridProps, GridView, Move, moved};
 use tend_app::catalog::{Show, ShowProps};
 use tend_view::{BoardPath, View};
@@ -91,12 +91,6 @@ fn arrows_move_the_tab_stop_a_cell_at_a_time_and_stop_at_the_edges() {
     assert_eq!(moved((0, 0), Move::Left, 2, 3), (0, 0));
     assert_eq!(moved((1, 1), Move::RowEnd, 2, 3), (1, 2));
     assert_eq!(moved((1, 2), Move::RowStart, 2, 3), (1, 0));
-}
-
-fn rule<'a>(selector: &str, within: &'a str) -> &'a str {
-    let start = within.find(&format!("{selector} {{")).unwrap_or_else(|| panic!("no rule for {selector}"));
-    let body = &within[start..];
-    &body[..body.find('}').unwrap()]
 }
 
 // traces: A15 keep "At about 740 px the first column keeps at least 12ch and its title truncates with an ellipsis; chips, tags and author shrink and drop whole before the title; column labels never wrap; the row press and ⋯ never run off the right edge; under 640 px the row stacks with an icon-only press and ⋯"

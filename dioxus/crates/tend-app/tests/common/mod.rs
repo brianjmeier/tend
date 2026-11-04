@@ -38,6 +38,13 @@ impl El {
     }
 }
 
+/// The body of the first rule for `selector` in the sheet `within`.
+pub fn rule<'a>(selector: &str, within: &'a str) -> &'a str {
+    let start = within.find(&format!("{selector} {{")).unwrap_or_else(|| panic!("no rule for {selector}"));
+    let body = &within[start..];
+    &body[..body.find('}').unwrap()]
+}
+
 pub fn render<P: Clone + 'static>(component: fn(P) -> Element, props: P, path: BoardPath) -> El {
     render_with(component, props, Data::fixture(), path)
 }

@@ -316,6 +316,15 @@ pub fn Header(h: HeaderView) -> Element {
     }
 }
 
+/// A menu row's words on one line, cut with an ellipsis; a row with no tip of its own shows them
+/// whole as its tip once they are cut.
+#[component]
+pub fn MenuWords(words: String, own_tip: bool) -> Element {
+    rsx! {
+        span { "data-menu-words": "", "data-tip": (!own_tip).then(|| words.clone()), "{words}" }
+    }
+}
+
 /// The three dots and the rows behind them, in one menu, a rule between its groups.
 #[component]
 fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback<Verb>, on_rename: Callback<()>) -> Element {
@@ -354,7 +363,7 @@ fn AgentMenu(callsign: String, rows: Vec<MenuRow>, off: bool, on_press: Callback
                         if let Some(glyph) = row.glyph {
                             Glyph { d: glyph }
                         }
-                        "{row.words}"
+                        MenuWords { words: row.words.clone(), own_tip: row.tip.is_some() }
                         if row.chosen {
                             span { "data-tick": "", Glyph { d: CHECK } }
                         }

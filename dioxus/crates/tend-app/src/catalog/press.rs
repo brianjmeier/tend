@@ -61,6 +61,7 @@ pub fn ShowPress(entry: Press) -> Element {
             button {
                 r#type: "button",
                 "data-btn": "",
+                "data-tip": "{label}",
                 disabled: actions.is_none() || busy,
                 aria_busy: busy,
                 onclick: move |_| {
