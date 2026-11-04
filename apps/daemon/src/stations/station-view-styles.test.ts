@@ -99,7 +99,7 @@ describe("station-authored view styles", () => {
     writeFileSync(join(root, "node_modules", "pkg", "ignored.js"), `"mt-96"`)
     writeFileSync(join(root, "ignored.css"), `.ignored {}`)
 
-    const files = await scanStyleCandidates([root])
+    const files = await scanStyleCandidates([root], () => true)
 
     expect(files.map((file) => file.relativePath)).toEqual([
       ".tend-ui/carried.tsx",
@@ -120,7 +120,7 @@ describe("station-authored view styles", () => {
     writeFileSync(join(linkedTarget, "tend.view.tsx"), `"mt-8"`)
     symlinkSync(linkedTarget, join(stationsDirectory, "linked-station"))
 
-    const files = await scanStyleCandidates([stationsDirectory])
+    const files = await scanStyleCandidates([stationsDirectory], () => true)
 
     expect(files.map((file) => file.relativePath)).toEqual([
       "linked-station/tend.view.tsx",
@@ -138,7 +138,7 @@ describe("station-authored view styles", () => {
     writeFileSync(target, `"mt-8"`)
     symlinkSync(target, join(root, "linked.tsx"))
 
-    const files = await scanStyleCandidates([root])
+    const files = await scanStyleCandidates([root], () => true)
 
     expect(files.map((file) => file.relativePath)).toEqual(["linked.tsx"])
   })
@@ -148,7 +148,7 @@ describe("station-authored view styles", () => {
     writeFileSync(join(root, "candidate.tsx"), `"mt-8"`)
     symlinkSync(join(root, "missing.tsx"), join(root, "dangling.tsx"))
 
-    const files = await scanStyleCandidates([root])
+    const files = await scanStyleCandidates([root], () => true)
 
     expect(files.map((file) => file.relativePath)).toEqual(["candidate.tsx"])
   })
@@ -160,7 +160,7 @@ describe("station-authored view styles", () => {
     writeFileSync(join(directory, "tend.view.tsx"), `"mt-8"`)
     symlinkSync(".", join(directory, "self"))
 
-    const files = await scanStyleCandidates([root])
+    const files = await scanStyleCandidates([root], () => true)
 
     expect(files.map((file) => file.relativePath)).toEqual([
       "station/tend.view.tsx",

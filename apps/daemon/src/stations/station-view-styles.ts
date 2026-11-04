@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto"
 import { CARRIED_UI_DIRECTORY } from "../../../../packages/protocol/src/station-view-surface"
 import { readdir, readFile, realpath, stat } from "node:fs/promises"
-import { extname, relative, resolve, sep } from "node:path"
+import { extname, join, relative, resolve, sep } from "node:path"
 import { compile } from "tailwindcss"
 import themeCss from "tailwindcss/theme.css" with { type: "text" }
 import utilitiesCss from "tailwindcss/utilities.css" with { type: "text" }
@@ -49,6 +49,7 @@ const isMissingOrLinkCycle = (error: unknown): boolean => {
 
 export const scanStyleCandidates = async (
   roots: readonly (string | StyleScanRoot)[],
+  admits: (path: string) => boolean,
 ): Promise<readonly StyleCandidateFile[]> => {
   const files: Array<StyleCandidateFile & { readonly rootIndex: number }> = []
   const seen = new Set<string>()
@@ -94,7 +95,7 @@ export const scanStyleCandidates = async (
       if (!stats.isFile() || !STYLE_EXTENSIONS.has(extname(entry.name))) {
         continue
       }
-      if (seen.has(path)) continue
+      if (seen.has(path) || !admits(path)) continue
       seen.add(path)
       const relativePath = relative(root, path).split(sep).join("/")
       files.push({
@@ -212,21 +213,22 @@ export const tailwindCandidatesFrom = (
   )
 }
 
-const isLibraryFile = (stationDirectory: string, file: StyleCandidateFile): boolean =>
-  relative(stationDirectory, file.path).split(sep)[0] === "lib"
-
-const isReached = async (file: StyleCandidateFile, reached: ReadonlySet<string>): Promise<boolean> =>
-  reached.has(file.path) || reached.has(await realpath(file.path).catch(() => file.path))
+const reachedLibraryOf = async (stationDirectory: string, reached: ReadonlySet<string>): Promise<(path: string) => boolean> => {
+  const library = resolve(stationDirectory, "lib")
+  const real = await realpath(library).catch(() => library)
+  return (path) => {
+    const inside = relative(library, path)
+    return inside.split(sep)[0] === ".." || reached.has(path) || reached.has(join(real, inside))
+  }
+}
 
 export const withReachedLibrary = async (
   files: readonly StyleCandidateFile[],
   stationDirectory: string,
   reached: ReadonlySet<string>,
 ): Promise<readonly StyleCandidateFile[]> => {
-  const kept = await Promise.all(
-    files.map(async (file) => !isLibraryFile(stationDirectory, file) || (await isReached(file, reached))),
-  )
-  return files.filter((_, index) => kept[index])
+  const admits = await reachedLibraryOf(stationDirectory, reached)
+  return files.filter((file) => admits(file.path))
 }
 
 export const buildStationViewStyles = async (
@@ -242,9 +244,9 @@ export const buildStationViewStyles = async (
       base: resolve(stationsRoot, ".."),
       directory: sharedUiRootFor(stationDirectory),
     },
-  ])
+  ], await reachedLibraryOf(stationDirectory, reached))
   return buildStationViewStylesFromCandidates(
-    await withReachedLibrary(files, stationDirectory, reached),
+    files,
     compileStyles,
     stationDirectory,
   )
