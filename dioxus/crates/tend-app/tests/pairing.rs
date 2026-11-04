@@ -142,7 +142,7 @@ fn the_pair_another_phone_dialog_draws_the_invitation_as_a_qr_naming_its_code() 
     assert_eq!(qr.len(), 1, "one QR");
     assert!(qr[0].attr("src").unwrap().starts_with("data:image/svg+xml;base64,"));
     assert!(qr[0].attr("alt").unwrap().contains("ABCD-EFGH"), "the QR names its code for a screen reader");
-    assert!(shown.words().contains("ABCD-EFGH"));
+    assert!(shown.words().contains("It expires after one use."));
 }
 
 #[test]

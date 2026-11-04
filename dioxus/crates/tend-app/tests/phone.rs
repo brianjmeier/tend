@@ -3,12 +3,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
+
+use dioxus::prelude::*;
 mod home;
 
 use std::path::{Path, PathBuf};
 
 use home::home;
-use tend_app::mobile::door::{PairingDoor, PairingDoorProps, PhoneOutdated, PhoneOutdatedProps};
+use tend_app::mobile::door::{PairingDoor, PhoneOutdated, PhoneOutdatedProps};
 use tend_app::mobile::kept::{self, Kept};
 use tend_app::mobile::{Outdated, mobile_launch, opened, same_version, save};
 use tend_line::LineFault;
@@ -156,17 +158,18 @@ async fn a_kept_pairing_that_does_not_read_pairs_again() {
     assert_eq!(kept::read(files.as_ref(), folder).await, None);
 }
 
-fn door(refusal: Option<&str>, busy: Option<&str>, scanning: bool) -> common::El {
+/// The door as its root draws it, the handlers made inside the page's runtime.
+#[component]
+fn Door(refusal: Option<String>, busy: Option<String>, scanning: bool) -> Element {
     use dioxus::prelude::*;
-    let props = PairingDoorProps {
-        refusal: refusal.map(str::to_owned),
-        busy: busy.map(str::to_owned),
-        scanning,
-        on_scan: EventHandler::new(|()| {}),
-        on_cancel: EventHandler::new(|()| {}),
-        camera: rsx! { video { "data-scan": "" } },
-    };
-    common::render(PairingDoor, props, BoardPath::home())
+    rsx! {
+        PairingDoor { refusal, busy, scanning, on_scan: |()| {}, on_cancel: |()| {}, camera: rsx! { video { "data-scan": "" } } }
+    }
+}
+
+fn door(refusal: Option<&str>, busy: Option<&str>, scanning: bool) -> common::El {
+    let props = DoorProps { refusal: refusal.map(str::to_owned), busy: busy.map(str::to_owned), scanning };
+    common::render(Door, props, BoardPath::home())
 }
 
 #[test]
