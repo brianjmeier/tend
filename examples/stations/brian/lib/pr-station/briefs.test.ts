@@ -18,7 +18,7 @@ const pull = (given: Pull, instruction: string | null = null, speaker: Speaker =
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind" | "pr">;
-const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", tried: "t", waitsOn: { kind: "pr-merged", pr: 1 }, isFlaky: true, check: "c", followups: [] };
+const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", tried: "t", waitsOn: { kind: "pr-merged", pr: 1 }, isFlaky: true, check: "c", followups: [], replies: [] };
 const FIELDS = Object.keys(FILLED) as Field[];
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0], "review"); return false; }

@@ -63,7 +63,7 @@ const SECOND_PASS_OPTIONS = optionsLine(MARK_PRESSES)
 
 export const SECOND_PASS_REPORT = [
   fileTheReport("fixers"),
-  "- kind `second-pass` with `head` (the full 40-hex SHA of the commit the station pushes: the first line's if it is good, yours if you took over), `summary` (what the PR gets, and what you changed if you took over), `land` and `why`; with `land: false`, `heldFor` too;",
+  "- kind `second-pass` with `head` (the full 40-hex SHA of the commit the station pushes: the first line's if it is good, yours if you took over), `summary` (what the PR gets, and what you changed if you took over), `land`, `why` and `replies`; with `land: false`, `heldFor` too. `replies` answers each review thread this push settles, `[]` when none: `threadId`, `outcome` (fixed, no-change or asked), `body` (only what follows the opening the station writes) and `resolve` (true for a bot's thread). Post none yourself: the station posts them after it pushes;",
   "- kind `question` with `question` when only a person can decide — one concrete question;",
   QUESTION_SHAPE,
   "- kind `nothing` with `reason` when the PR needs nothing pushed after all;",

@@ -1,6 +1,8 @@
 import { atMostAtOnce, NOT_ASKED } from "./head-checks"
 
 import { messageOf, quietly } from "../errors"
+import { repliesAs } from "./reply-outcome"
+import type { ReplyItem } from "./writes"
 import { isCommitsOnly, shedCommitsOnly, wearingCommitsOnly } from "../commits-only"
 import { isRecord } from "../decode"
 import { builtTicketsOf, filedAsOfTickets, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "../projects"
@@ -285,20 +287,22 @@ const givenUpAt = (memory: Memory, head: Head): Memory => ({
   troubles: memory.troubles.filter((trouble) => trouble.lane !== "fix" || trouble.at !== head || (trouble.kind !== "worker" && trouble.kind !== "report")),
 })
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
+const NO_REPLIES: readonly ReplyItem[] = []
 type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string; assignmentId: string | null }
-type PreparedPush = { held: string; local: string; sessionId: string }
+/** `replies` wait for the push and go out after it, rendered with the commit it pushes. */
+type PreparedPush = { held: string; local: string; sessionId: string; replies: readonly ReplyItem[] }
 const preparedPushPath = (statePath: string) => `${statePath}.prepared-pushes.json`
 const runCommentsPath = (statePath: string) => `${statePath}.run-comments.json`
 const preparedPushText = (prepared: Map<number, PreparedPush>) => JSON.stringify({ version: 1, prepared: Object.fromEntries(prepared) })
 const readPreparedPushes = (text: string | null): Map<number, PreparedPush> => {
   if (text === null) return new Map()
-  const value = JSON.parse(text) as { version?: number; prepared?: Record<string, PreparedPush> }
+  const value = JSON.parse(text) as { version?: number; prepared?: Record<string, Omit<PreparedPush, "replies"> & { replies?: readonly ReplyItem[] }> }
   if (value.version !== 1 || value.prepared === undefined || typeof value.prepared !== "object" || Array.isArray(value.prepared)) throw new Error("Invalid PR prepared push file.")
   const prepared = new Map<number, PreparedPush>()
   for (const [key, push] of Object.entries(value.prepared)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || !/^[a-f0-9]{40}$/.test(push?.held) || !/^[a-f0-9]{40}$/.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "") throw new Error("Invalid PR prepared push file.")
-    prepared.set(pr, push)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || !/^[a-f0-9]{40}$/.test(push?.held) || !/^[a-f0-9]{40}$/.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "" || !(push.replies === undefined || Array.isArray(push.replies))) throw new Error("Invalid PR prepared push file.")
+    prepared.set(pr, { held: push.held, local: push.local, sessionId: push.sessionId, replies: push.replies ?? NO_REPLIES })
   }
   return prepared
 }
@@ -1190,7 +1194,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     if (report.kind === "second-pass") return stationFailed({ ...filed.session, running: false }, pr.gh.head, "A second-pass report came from outside the second pass.")
     if (filed.lane === "fix" && report.kind === "pushed") await changeSecondPasses(pr.gh.number, null)
     const local = preparedCommitOf(report)
-    if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id }) })
+    if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id, replies: prepared.get(pr.gh.number)?.local === local ? prepared.get(pr.gh.number)!.replies : NO_REPLIES }) })
     else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
     const checked = filed.lane === "review" && report.kind === "reviewed" ? withChecked(pr.gh.number, report) : report
     const settled = await flaggedIfMoved(pr, checked, filed, await settle(pr, checked, filed, io), io)
@@ -1204,7 +1208,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const session = { ...filed.session, running: false }
     if (filed.execution.kind !== "assignment") return stationFailed(session, pr.gh.head, `A ${report.kind} report needs the fix assignment it closes.`)
     const n = pr.gh.number
-    if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id }) })
+    if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id, replies: NO_REPLIES }) })
     else if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
     await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: handoffOf(report), at: io.now() })
     return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: SECOND_PASS_WHY, heldFor: [] }, keepDraft: pr.memory.draft !== null }
@@ -1225,7 +1229,8 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       await io.fileReport(fixer, { kind: "nothing", reason: report.reason, assignmentId: held.assignmentId, phase: "continuation" })
       return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
     }
-    await changePrepared((prepared) => { prepared.set(n, { held: pass.head, local: report.head, sessionId: fixer.id }) })
+    const replies = repliesAs(report.replies.map((reply) => ({ ...reply, commit: report.head })), { isFixer: true, isCommitsOnly: false, me: io.settings.me })
+    await changePrepared((prepared) => { prepared.set(n, { held: pass.head, local: report.head, sessionId: fixer.id, replies }) })
     if (!report.land || pr.gh.isAdr) {
       await io.fileReport(fixer, { kind: "ready", head: report.head, summary: report.summary, why: report.why, heldFor: report.heldFor, assignmentId: held.assignmentId, phase: "continuation" })
       await changeSecondPasses(n, null)
@@ -1640,6 +1645,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     }
     await io.fileReport(session, { kind: "pushed", head: prepared.local, summary, why, ...(assignmentId === null ? {} : { assignmentId }) })
     await changePrepared((next) => { next.delete(n) })
+    if (prepared.replies.length > 0) {
+      try { await io.github.reply(n, prepared.replies) }
+      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Pushed, but the thread replies could not be posted: ${messageOf(error)}.` }) }
+    }
     return null
   }
   const pushedByStation = async (pr: PullRequest, instead: string, assignmentId: string | null): Promise<boolean> => {

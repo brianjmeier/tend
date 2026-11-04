@@ -1,4 +1,5 @@
 import type { Dispatched } from "../head-checks";
+import type { ReplyItem } from "../writes"
 import type { WorkingHoursConfig } from "../../working-hours";
 
 import type { HeldFor } from "../../landing-judgment";
@@ -168,6 +169,7 @@ export type Seen = {
 
 export type Happened =
 	| { kind: "started"; pr: number; session: string; checkout: string; goal: string; model?: string; thinkingLevel?: string }
+	| { kind: "replied"; pr: number; replies: ReplyItem[] }
 	| { kind: "cloned"; pr: number }
 	| { kind: "gitPushed"; checkout: string; local: string; branch: string; remoteHead: string }
 	| { kind: "spoken"; session: string; words: string; from: "station" | "user" | "agent" }

@@ -1,3 +1,4 @@
+import type { ReplyOutcome } from "./reply-outcome"
 
 import type { GitHubFacts, Head } from "./facts"
 import type { Step } from "./run-comment"
@@ -17,7 +18,9 @@ export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string; round?: number; workerReply?: { id: string; text: string }; checked?: Step[] }
 export type Committed = { kind: "committed"; head: Head; summary: string }
 export type Escalated = { kind: "escalate"; tried: string; why: string }
-export type SecondPassFiled = { kind: "second-pass"; head: Head; summary: string; land: boolean; why: string; heldFor: HeldFor[] }
+/** A thread the second pass answers; the station posts it, opened with its outcome, after it pushes. */
+export type HeldReply = { threadId: string; outcome: ReplyOutcome; body: string; resolve: boolean }
+export type SecondPassFiled = { kind: "second-pass"; head: Head; summary: string; land: boolean; why: string; heldFor: HeldFor[]; replies: HeldReply[] }
 export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
 export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const

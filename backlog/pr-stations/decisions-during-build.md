@@ -34,3 +34,7 @@ One line each: where the plan was wrong or silent, what was chosen. Anything Bri
 - C3: the internal hand-off to the second pass is not a ledger line (`ledger.records` on the lane store spec): every fix would otherwise log a hold "a second pass reads it" before its real landing or hold.
 - C3: the station's push after a second pass carries the second pass's own `why` and `summary` to the row and the progress comment, not a fixed string.
 - C3: the second-pass lane runs before the fix lane, so under a capacity of one, a fix in progress is finished before a new one starts.
+- C4: `replies` is required on `second-pass` (empty when no thread is answered); each names a `threadId`, `outcome`, `body` and `resolve`. The station renders them with `repliesAs` at filing, the "fixed" ones naming the commit it will push, and keeps them in the prepared push.
+- C4: replies go out only after the station's push lands, from the one push routine (`pushedFromClone`), so a held fix posts them on Brian's Push. A failed post leaves the push standing and says so on the row.
+- C4: a prepared-push file written before this build has no `replies`; it reads as none.
+- C4: Safety's README names the push shapes it cannot see (a `gh api` ref write, a script that pushes) as a shortcut, after the commit security review flagged them.

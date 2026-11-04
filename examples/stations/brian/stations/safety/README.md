@@ -36,6 +36,7 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      leases and the rules, whatever they allow. So is a push from any
      session it delegated, down the chain. The station pushes for it.
      `shortcut: the sessions seen wearing the ref are kept in memory, so after a daemon restart a sub-Worker's push passes until its parent next makes a gated call; persist them if that ever matters.`
+     `shortcut: a push Safety cannot see as one — a \`gh api\` write to a git ref, or a script in the checkout that pushes — goes to the rules and reviewer like any other call; refuse those for commits-only sessions, or take write credentials from them, once one is seen.`
    - **Reviewers** — Brian chooses reviewers. A Pull Requests session's
      reviewer request by hand is refused before the rules, in his words:
      `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to

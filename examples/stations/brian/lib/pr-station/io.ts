@@ -42,6 +42,7 @@ import { GitHubRateLimited, isGitHubTimeout } from "./store";
 import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
 import type { LeaseIo } from "./leases";
+import type { ReplyItem } from "./writes";
 import { releaseLeaseOperation, releaseLeasesOf } from "../lease-release";
 
 const CLIENT_REFUSAL = /\(HTTP 4(?!01|03|29)\d\d\)/;
@@ -114,6 +115,7 @@ export type PrsWorld = {
 	readonly leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>;
 	readonly leases: LeaseIo;
 	readonly checkoutExists: (path: string) => Promise<boolean>;
+	readonly reply: (pr: number, replies: readonly ReplyItem[]) => Promise<void>;
 };
 
 const SQUASH_TIMEOUT_MS = 120_000;
@@ -382,6 +384,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			comment: async (number, body) => {
 				await landedOrAgain(number, async (timeoutMs) => { await gh(current(), ["pr", "comment", String(number), "--repo", repository, "--body", body], timeoutMs); }, (seen) => (newestOurs(seen, body) === null ? null : undefined));
 			},
+			reply: (number, replies) => world.reply(number, replies),
 			postComment: (number, body) => landedOrAgain(number, async (timeoutMs) => {
 				const id = Number((await gh(current(), ["api", "-X", "POST", `repos/${repository}/issues/${number}/comments`, "-f", `body=${body}`, "--jq", ".id"], timeoutMs)).trim());
 				if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`GitHub answered no id for the comment posted on #${number}.`);

@@ -219,8 +219,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     override) in the fixer's checkout, wearing `commits-only`, with
     `secondPassBrief`: the first line's summary, or what it tried and why
     it stopped. It reads, takes over and commits where the work is not
-    good, and files `second-pass {head, summary, land, why, heldFor}`.
-    Nothing goes back to the first line. `land: true` on a non-ADR PR: the
+    good, and files `second-pass {head, summary, land, why, heldFor,
+    replies}`. Nothing goes back to the first line. `replies` wait with the
+    prepared commit and go out once the station's push lands, opened with
+    their outcome and "Fixed in" the pushed commit; a hold posts none until
+    Brian's Push. `land: true` on a non-ADR PR: the
     station pushes exactly `head` from the fixer's clone (`--force-with-lease`
     to the head the first line worked on) and files `pushed` as the fixer,
     which credits the fix. `land: false`, or any ADR: the station files

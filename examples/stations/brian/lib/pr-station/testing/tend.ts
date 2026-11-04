@@ -767,6 +767,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       },
       hasComment: async (number, marker) => (said.get(number) ?? []).some((comment) => comment.body.includes(marker)),
       comment: async (number, body) => { await commentOn(number, body) },
+      reply: async (number, replies) => { happened.push({ kind: "replied", pr: number, replies: [...replies] }) },
       postComment: (number, body) => commentOn(number, body),
       editComment: async (id, body) => {
         const pr = [...said].find(([, comments]) => comments.some((comment) => comment.id === `said-${id}`))?.[0]
@@ -991,7 +992,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     const pass = [...happened].reverse().find((event) => event.kind === "started" && event.pr === pr && event.goal.startsWith("Second pass on PR"))
     if (pass === undefined || pass.kind !== "started") throw new Error(`#${pr} started no second pass.`)
     if (!landing.land) boards.draw(pass.session, PR_BOARD, [{ id: "ask", kind: "text", x: 0, y: 0, text: "What I am asking", group: HELD_SECTION.ask }])
-    await file(pass.session, { kind: "second-pass", head, summary, ...landing })
+    await file(pass.session, { kind: "second-pass", head, summary, ...landing, replies: [] })
     const live = roster.get(pass.session)
     if (live !== undefined) roster.set(pass.session, { ...atWork(live), running: false, ...TURN_ENDS.resting })
     await stationTick()
@@ -1270,7 +1271,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       },
       committed: async (session: string, report: { pr: number; head?: string; summary?: string }) => { await file(session, { kind: "committed", head: report.head ?? PREPARED_HEAD, summary: report.summary ?? "fixed the failing check, tests green" }) },
       escalate: async (session: string, report: { pr: number; tried: string; why: string }) => { await file(session, { kind: "escalate", tried: report.tried, why: report.why }) },
-      secondPass: async (session: string, report: { pr: number; head: string; land: boolean; why?: string; summary?: string; heldFor?: HeldFor[] }) => { await file(session, { kind: "second-pass", head: report.head, summary: report.summary ?? "read the first line's commit, tests green", land: report.land, why: report.why ?? "one-line fix, tests green", heldFor: report.land ? [] : report.heldFor ?? ["evidence-thin"] }) },
+      secondPass: async (session: string, report: { pr: number; head: string; land: boolean; why?: string; summary?: string; heldFor?: HeldFor[]; replies?: { threadId: string; outcome: "fixed" | "no-change" | "asked"; body: string; resolve: boolean }[] }) => { await file(session, { kind: "second-pass", head: report.head, summary: report.summary ?? "read the first line's commit, tests green", land: report.land, why: report.why ?? "one-line fix, tests green", heldFor: report.land ? [] : report.heldFor ?? ["evidence-thin"], replies: report.replies ?? [] }) },
       blocked: async (session: string, report: { pr: number; reason: string; waitsOn: { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } }) => { await file(session, { kind: "blocked", reason: report.reason, waitsOn: report.waitsOn }) },
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }) },
       followups: async (session: string, report: { pr: number; followups: Followup[] }) => { await file(session, { kind: "followups", followups: report.followups }) },

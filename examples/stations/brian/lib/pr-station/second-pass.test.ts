@@ -244,3 +244,41 @@ describe("the station puts commits-only on the first line and takes it off when 
 		expect(tend.wornRefs("sess-1")).not.toContainEqual(COMMITS_ONLY);
 	});
 });
+
+describe("the second pass's thread replies wait for the push", () => {
+	const REPLIES = [
+		{ threadId: "PRRT_bot", outcome: "fixed" as const, body: "the guard now covers the empty split.", resolve: true },
+		{ threadId: "PRRT_alice", outcome: "no-change" as const, body: "the retry is bounded by the caller.", resolve: false },
+	];
+	const replied = (tend: Tend) => tend.happened.filter((event) => event.kind === "replied");
+
+	test("nothing is posted when the second pass files; after the station pushes, one reply per thread, opened with its outcome and the pushed commit", async () => {
+		const tend = await committedThenPassed();
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: true, replies: REPLIES });
+		expect(replied(tend)).toEqual([]);
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(pushed(tend)).toHaveLength(1);
+		expect(replied(tend)).toEqual([{ kind: "replied", pr: 1, replies: [
+			{ threadId: "PRRT_bot", body: `🌿 Fixed in ${PREPARED_HEAD.slice(0, 7)}: the guard now covers the empty split.`, resolve: true },
+			{ threadId: "PRRT_alice", body: "🌿 No change: the retry is bounded by the caller.", resolve: false },
+		] }]);
+	});
+
+	test("a held second pass posts nothing until Brian's Push, then posts its replies once", async () => {
+		const tend = await committedThenPassed();
+		tend.drawAsk("sess-2");
+		await tend.reports.secondPass("sess-2", { pr: 1, head: PREPARED_HEAD, land: false, heldFor: ["bigger-than-ask"], replies: REPLIES });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(pushed(tend)).toEqual([]);
+		expect(replied(tend)).toEqual([]);
+		await tend.press.push(1);
+		expect(pushed(tend)).toHaveLength(1);
+		expect(replied(tend)).toHaveLength(1);
+		expect(replied(tend)[0]).toMatchObject({ pr: 1, replies: [{ threadId: "PRRT_bot" }, { threadId: "PRRT_alice" }] });
+		await tend.tick();
+		expect(replied(tend)).toHaveLength(1);
+	});
+});

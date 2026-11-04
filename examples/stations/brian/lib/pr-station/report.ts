@@ -5,7 +5,8 @@ import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { clip } from "../text";
 import { HELD_FOR_NAMES, type HeldFor } from "../landing-judgment";
 import type { ReportIdentity, Staleness } from "../lanes/bridge";
-import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type Followup, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
+import { HELD_SECTION, OPTION_PRESSES, type HeldReply, type LaneName, type OptionPress, type Armed, type Followup, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
+import { REPLY_OUTCOMES, type ReplyOutcome } from "./reply-outcome";
 import type { Store } from "./store";
 import { readWaitsOn, WAITS_ON_SHAPE, waitsOnInput, type WaitsOn, type WaitsOnInput } from "../lanes/parking";
 import { Refusal } from "../refusal";
@@ -23,6 +24,20 @@ export const reportInput = {
 	tried: { type: "string", optional: true, description: "Escalate only, required: what you tried, and what it left in the checkout." },
 	heldFor: { type: "array", items: { type: "string", enum: HELD_FOR_NAMES }, optional: true, description: "The landing criteria the hold is for, one or more. Required for ready, and for second-pass or reviewed with land false." },
 	question: { type: "string", optional: true, description: `Required for question: the decision in one glance, at most ${QUESTION_CHARS} characters — what you want decided and why it matters. What the PR does, what is at stake and what each answer leads to belongs in the \`${HELD_SECTION.ask}\` section you drew on your board, not in the line; a question with no \`options\` is refused unless that section is already drawn.` },
+	replies: {
+		type: "array",
+		items: {
+			type: "object",
+			properties: {
+				threadId: "string",
+				outcome: { type: "string", enum: [...REPLY_OUTCOMES] },
+				body: "string",
+				resolve: "boolean",
+			},
+		},
+		optional: true,
+		description: "Required for second-pass, empty when no thread is answered: one per review thread this push answers — its `threadId`, `outcome` (fixed: the station names the commit it pushes; no-change; asked), `body` (only what follows the opening the station writes), and `resolve` (true to resolve the thread, as for a bot's). The station posts them after it pushes, and not before.",
+	},
 	options: {
 		type: "array",
 		items: {
@@ -94,6 +109,14 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 };
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
 
+const heldRepliesOf = (value: readonly { threadId: string; outcome: string; body: string; resolve: boolean }[] | undefined): HeldReply[] => {
+	if (value === undefined) throw new ReportRefused("needs `replies` (empty when no thread is answered)");
+	return value.map((reply) => {
+		if (reply.threadId.trim() === "" || reply.body.trim() === "") throw new ReportRefused("has a reply without `threadId` or `body`");
+		if (!(REPLY_OUTCOMES as readonly string[]).includes(reply.outcome)) throw new ReportRefused(`has a reply with outcome ${reply.outcome}; give fixed, no-change or asked`);
+		return { threadId: reply.threadId, outcome: reply.outcome as ReplyOutcome, body: reply.body, resolve: reply.resolve };
+	});
+};
 const waitsOnOf = (value: WaitsOnInput | undefined): WaitsOn => {
 	const waitsOn = readWaitsOn(value);
 	if (waitsOn === null) throw new ReportRefused(`needs ${WAITS_ON_SHAPE}`);
@@ -154,7 +177,7 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 		case "escalate": return { kind: "escalate", tried: required(input.tried, "tried"), why: required(input.why, "why") };
 		case "second-pass": {
 			const land = requiredFlag(input.land, "land");
-			return { kind: "second-pass", head: fullHead(input.head), summary: required(input.summary, "summary"), land, why: required(input.why, "why"), heldFor: heldForOf(land, input.heldFor) };
+			return { kind: "second-pass", head: fullHead(input.head), summary: required(input.summary, "summary"), land, why: required(input.why, "why"), heldFor: heldForOf(land, input.heldFor), replies: heldRepliesOf(input.replies) };
 		}
 		case "ready": return { kind: "ready", head: fullHead(input.head), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {

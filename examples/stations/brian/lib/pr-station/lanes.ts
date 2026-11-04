@@ -4,6 +4,7 @@ import type { GitHubLine } from "../github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
 
 import type { Prepared } from "./push"
+import type { ReplyItem } from "./writes"
 import type { Squashed, SquashTarget } from "./squash"
 import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs"
 import { closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
@@ -79,6 +80,8 @@ export type Io = LaneIo<Report> & {
     body?: { read: (number: number) => Promise<string>; set: (number: number, body: string) => Promise<void> }
     close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
+    /** Posts replies on review threads, resolving those marked to resolve. */
+    reply: (number: number, replies: readonly ReplyItem[]) => Promise<void>
     /** Posts an issue comment and answers its id. */
     postComment: (number: number, body: string) => Promise<number>
     /** Replaces an issue comment's body; `gone` when GitHub no longer has it. */
