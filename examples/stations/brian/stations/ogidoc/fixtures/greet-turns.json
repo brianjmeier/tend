@@ -1,0 +1,21 @@
+[
+  {
+    "delay": 1500,
+    "activity": ["reading greet.plan", "editing greet.js", "running bun test"],
+    "writes": { "greet.js": "export const greet = (name) => `hello ${name.trim()}`;\n" },
+    "reply": {
+      "plan": [
+        { "text": "greet(name):", "status": "built" },
+        { "text": "  say hello to name", "status": "built" },
+        { "text": "  trim the name first", "status": "built" }
+      ],
+      "steps": [
+        { "kind": "red-green", "what": "greet says hello" },
+        { "kind": "refactor", "what": "one template" }
+      ],
+      "files": [{ "op": "+", "path": "greet.js", "why": "greet" }],
+      "checks": [{ "name": "bun test", "ok": true }],
+      "summary": "Built greet and trimmed the name."
+    }
+  }
+]

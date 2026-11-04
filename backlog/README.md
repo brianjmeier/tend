@@ -496,6 +496,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-341 — Hand-dispatched CI counts on stacked PRs: a failed required-ci no longer reads as green in the view or on the board](upkeep/issues/341-a-failed-required-ci-no-longer-reads-green-on-stacked-prs.md) | bug | done |
 | [UPK-342 — A lead's mute and the bot-round pause hold across head moves until Brian lifts them](upkeep/issues/342-a-mute-and-the-bot-round-pause-hold-until-brian-lifts-them.md) | bug | done |
 | [UPK-343 — Workers compact themselves through Workers, which runs the compaction once they rest and tells them to carry on](upkeep/issues/343-workers-compact-themselves-through-workers.md) | bug | done |
+| [UPK-344 — Ogidoc runs on a Tend board: a station drives Ogidoc's own server, and the board replaces its browser editor](upkeep/issues/344-ogidoc-runs-on-a-tend-board.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
