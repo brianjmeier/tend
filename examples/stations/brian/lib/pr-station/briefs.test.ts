@@ -6,6 +6,7 @@ import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
 import { CLOSER_REVIEW, fixBrief, followupsBrief, guidedBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs";
 import { leadSkill } from "./lead";
+import { secondPassBrief } from "./second-pass";
 import { LEAD_NEVER_REQUESTS_REVIEWERS, NEVER_REQUEST_REVIEWERS } from "../reviewer-requests";
 import { LANDING_JUDGMENT } from "../landing-judgment";
 import { saidOf, type Speaker } from "../lanes/lane";
@@ -13,7 +14,7 @@ import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review 
 import { factsOf } from "./testing/board";
 import { DEV, ME, type Pull } from "./testing/world";
 
-const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS });
+const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0, secondPass: null, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind" | "pr">;
@@ -180,6 +181,7 @@ describe("the brief spells the report action's exact shape", () => {
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 	const verdict = verdictBrief(pull({ number: 3813, author: ME }), { id: "drop-1", reason: "failed_checks", at: "2026-09-11T11:00:00Z" });
 	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM", head: null }]);
+	const secondPass = secondPassBrief(pull({ number: 3260, author: ME }), { kind: "committed", head: "a".repeat(40), summary: "guarded the empty split" });
 
 	test("the follow-ups worker reads the approvals through the PRs station, not raw gh", () => {
 		expect(followups).toContain('`actions.fixers.view({ pr: 3814, include: ["reviews", "threads"] })`');
@@ -189,7 +191,7 @@ describe("the brief spells the report action's exact shape", () => {
 	test("every kind the action accepts is spelled by the fix, review, verdict or follow-ups brief, on a line naming every field the decoder refuses it without", () => {
 		const kinds = (reportInput.kind.enum as readonly Kind[]).filter((kind) => !PRE_SECOND_PASS_KINDS.includes(kind));
 		for (const kind of kinds) {
-			const line = [fix, review, verdict, followups].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
+			const line = [fix, secondPass, review, verdict, followups].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
 			expect(line).toStartWith(`- kind \`${kind}\``);
 			for (const field of requiredOf(kind)) expect(line).toContain(`\`${field}\``);
 		}

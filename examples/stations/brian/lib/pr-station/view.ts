@@ -33,7 +33,7 @@ import { leaseTargetsOf, type LeaseTarget } from "./lease-targets"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
-import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isHeldByRules, hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
+import { isSecondPassOwed, givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isHeldByRules, hasGivenUp, hasGivenUpReading, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -386,6 +386,9 @@ export const SITUATIONS = prs.table<Situation>([
   row("Reading the approvals", [readingApprovals, notHeld, cannotLand], "working", "stop", "working", says(() => "reading the approvals for follow-ups", "ok", null)),
   row("Ready to land while its approvals are read", [readingApprovals, on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
   rowFrom("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", saysFrom(() => "self-review", "ok", null)),
+  row("Gave up on the second pass", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), on("isSecondPassOwed", "no second pass on it", isSecondPassOwed)], "needsYou", "fix", "needs", says(stuckHeadline(gaveUpReason, workerTroubleOf(false)), "bad", null)),
+  row("Second pass", [on("isSecondPassOwed", "no second pass on it", isSecondPassOwed), on("isSecondPassing", "no second pass running", (pr) => pr.memory.sessions["second-pass"]?.running === true)], "working", "stop", "working", says(() => "second pass", "ok", null)),
+  row("Second pass next", [on("isSecondPassOwed", "no second pass on it", isSecondPassOwed)], "queued", "stop", "queued", says(() => "second pass next", "none", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),
   row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok", null)),

@@ -115,7 +115,7 @@ function BotFindings({ row, findings, controls }: { readonly row: Row; readonly 
 
 const isWorkersWord = (row: Row): boolean => row.press === "push" || (row.isLanded && row.landing?.by !== "self-review");
 
-const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", revise: "Revise", review: "Review", "self-review": "Self-review", nudge: "Nudge", rerequest: "Ask again", "held-reply": "Held reply", cleanup: "Cleanup", verdict: "Queue verdict", followups: "Follow-ups", rebase: "Rebase", requeue: "Re-queue" };
+const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", "second-pass": "Second pass", revise: "Revise", review: "Review", "self-review": "Self-review", nudge: "Nudge", rerequest: "Ask again", "held-reply": "Held reply", cleanup: "Cleanup", verdict: "Queue verdict", followups: "Follow-ups", rebase: "Rebase", requeue: "Re-queue" };
 
 function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {
 	const [word = "", ...facts] = headlineFactsOf(row);

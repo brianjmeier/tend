@@ -6,6 +6,7 @@ import type { LeadSkill } from "../lead"
 import { cleanupLane, fixLane, followupsLane, heldReplyLane, nudgeLane, rebaseLane, requeueLane, rerequestLane, reviewLane, reviseLane, selfReviewLane, verdictLane, type Lane } from "./lanes"
 import type { SwitchName } from "./memory"
 import { WRITE_ACTIONS } from "./writes"
+import { secondPassLane } from "./second-pass"
 
 export type SideName = "fixers" | "reviewers"
 
@@ -41,7 +42,7 @@ export const FIXERS: PrSide = {
   name: "fixers",
   title: "Fixers",
   owns: (gh, me) => gh.author === me,
-  lanes: [fixLane, reviseLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, cleanupLane],
+  lanes: [fixLane, secondPassLane, reviseLane, selfReviewLane, verdictLane, followupsLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, cleanupLane],
   switchName: "fixing",
   actions: [...BOTH_SIDES_ACTIONS, ...FIXERS_ONLY_ACTIONS],
   read: "owns-the-read",

@@ -76,6 +76,8 @@ export const isHeldByRules: Holds = (pr) => pr.lease?.rules.some((rule) => !rule
 export const isNotHeldByRules    = wait("isNotHeldByRules",    "a merge rule is unmet",     (pr) => !isHeldByRules(pr, ""))
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
+export const isSecondPassOwed = (pr: PullRequest): boolean => pr.secondPass !== null && pr.memory.heldBindings.fix?.assignmentId === pr.secondPass.assignmentId
+export const hasSecondPassOwed = rule("hasSecondPassOwed", "no second pass owed", isSecondPassOwed)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))
 export const hasNoFixInFlight    = wait("hasNoFixInFlight",    "a fix is on it",         (pr) => pr.memory.bindings.fix?.phase !== "running")
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)

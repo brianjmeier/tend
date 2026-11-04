@@ -6,13 +6,14 @@ import { captureAssignment } from "../lanes/bridge"
 import { idOf } from "./testing/ledger"
 import { EMPTY_MEMORY, type LaneName, type Memory, type PullRequest, type Review } from "./memory"
 import { assignmentOf, explainPr, obligationsOf, standingOf } from "./policy"
-import { lanes, selfReviewLane } from "./lanes"
+import { selfReviewLane } from "./lanes"
+import { ALL_LANES as lanes } from "./second-pass"
 import { asSeenBy } from "../lanes/lane"
 import { factsOf } from "./testing/board"
 import { headOf, ME, type WorldPull } from "./testing/world"
 import { doesOweFix, isParentNotOwingFix } from "./rules"
 
-const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS })
+const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, secondPass: null, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS })
 
 const completed = (pull: WorldPull, lane: "fix" | "review" | "self-review", ledger = emptyLedger()) => {
   const first = standingOf(subject(pull), lane, "brian", ledger, [])

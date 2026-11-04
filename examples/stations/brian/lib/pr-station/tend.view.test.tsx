@@ -14,7 +14,7 @@ import { Desk } from "../../stations/fixers/tend.view";
 import { drawOf, pullsOf } from "./testing/board";
 import { tendOf } from "./testing/tend";
 import { explainPr } from "./policy";
-import { lanes } from "./lanes";
+import { ALL_LANES as lanes } from "./second-pass";
 import { emptyLedger } from "../rules-engine";
 import { DEV, ME, NOW, type World, type WorldPull } from "./testing/world";
 import type { PrsDraw } from "./station";

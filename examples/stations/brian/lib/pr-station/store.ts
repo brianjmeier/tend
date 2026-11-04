@@ -12,7 +12,8 @@ import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { guidedBrief, reviewForAuthor } from "./briefs"
-import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, lanes, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
+import { ALL_LANES, handoffOf, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
+import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import type { PrSide } from "./side"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
@@ -26,12 +27,12 @@ import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, 
 import { mergeWatch, waitingWordOf, type WaitsOn } from "../lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "../lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "../lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, FRESH_FIXER, SIDE_OF_LANE, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type SecondPass, type SecondPassFiled, type Committed, type Escalated, type BotRounds, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "../lanes/bridge"
 import { generationOf } from "../rules-engine"
-import { isAuthor, isBusy, isClaimedByUs } from "./rules"
+import { isAuthor, isBusy, isClaimedByUs, isSecondPassOwed } from "./rules"
 import { fixRoundMail, fixRoundOf, type FixRound } from "./fix-talk-back"
 import { botFindingsOf, isFixerPaused, isRebaseOnlyDraft, openSelfReviewOf } from "./obligations"
 import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
@@ -123,7 +124,6 @@ const endingOf = (lane: RunLane, report: Report, settled: Outcome): Ending | nul
   switch (report.kind) {
     case "pushed": return { kind: "pushed", commit: report.head, line: report.summary }
     case "ready": return { kind: "prepared", line: report.summary }
-    case "committed": return { kind: "prepared", line: report.summary }
     case "nothing": return { kind: "stopped", why: report.reason }
     case "blocked": return { kind: "stopped", why: report.reason }
     default: return null
@@ -169,10 +169,10 @@ const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) =>
   }
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb, botRoundsOf: (gh: GitHubFacts) => BotRounds): PullRequest[] => {
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb, botRoundsOf: (gh: GitHubFacts) => BotRounds, secondPassOf: (pr: number) => SecondPass | null): PullRequest[] => {
   const prs: PullRequest[] = facts.map((gh) => {
     const memory = memories.get(gh.number) ?? EMPTY_MEMORY
-    return { gh, memory, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), ...leasedOf(gh.number), climb: climbOf(gh), botRounds: botRoundsOf(gh) }
+    return { gh, memory, secondPass: secondPassOf(gh.number), parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), ...leasedOf(gh.number), climb: climbOf(gh), botRounds: botRoundsOf(gh) }
   })
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
@@ -394,6 +394,7 @@ const pushRefusalOf = (pr: PullRequest): string | null => {
   const { landing } = pr.memory
   const n = pr.gh.number
   const head = pr.gh.head
+  if (isSecondPassOwed(pr)) return `PR #${n}'s second pass is still reading the fix; the station pushes what it files.`
   if (landing?.by === "fix" && landing.land) return `PR #${n}'s fixer already pushed its fix at ${short(landing.stamp)}.`
   if (landing?.by === "fix" && landing.stamp !== head && isReleasedAt(pr.memory, landing.stamp, "fix")) return `PR #${n}'s fixer already pushed its fix: the head moved from ${short(landing.stamp)} to ${short(head)}.`
   if (landing?.by !== "fix" || landing.stamp !== head) return `PR #${n} has no fix landing at head ${short(head)}.`
@@ -558,6 +559,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
+  let secondPasses = new Map<number, SecondPass>()
   let departures = new Map<number, Departure>()
   let handoffs = new Map<number, string>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
@@ -595,6 +597,18 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       edit(next)
       await io.file.write(guidedPath(io.settings.statePath), guidedText(next))
       guidedRuns = next
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const changeSecondPasses = (n: number, pass: SecondPass | null): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(secondPasses)
+      if (pass === null) next.delete(n)
+      else next.set(n, pass)
+      await io.file.write(secondPassPath(io.settings.statePath), secondPassText(next))
+      secondPasses = next
+      core.amend(n, (pr) => ({ ...pr, secondPass: pass }))
     })
     approvalTail = task.catch(() => {})
     return task
@@ -1125,10 +1139,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readsPublished ? readPublished : readLeased,
     ...(readsPublished ? { readAt: () => (isReadStale(given.now()) ? 0 : published.readAt) } : {}),
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf).filter((pr) => side.owns(pr.gh, io.settings.me)),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf, (n) => secondPasses.get(n) ?? null).filter((pr) => side.owns(pr.gh, io.settings.me)),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)), botRounds: botRoundsOf(mergedFactsOf(before?.gh, number)) }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, secondPass: null, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)), botRounds: botRoundsOf(mergedFactsOf(before?.gh, number)) }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -1170,6 +1184,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     } else if (pr.gh.isAdr && filed.lane === "fix" && approvalMatches) {
       await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
     }
+    if (report.kind === "committed" || report.kind === "escalate") return handToSecondPass(pr, report, filed)
+    if (filed.lane === "second-pass") return settleSecondPass(pr, report, filed, io)
+    if (report.kind === "second-pass") return stationFailed({ ...filed.session, running: false }, pr.gh.head, "A second-pass report came from outside the second pass.")
+    if (filed.lane === "fix" && report.kind === "pushed") await changeSecondPasses(pr.gh.number, null)
     const local = preparedCommitOf(report)
     if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id }) })
     else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
@@ -1181,6 +1199,45 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     return settled
   }
 
+  const handToSecondPass = async (pr: PullRequest, report: Committed | Escalated, filed: Filed<LaneName> & { execution: Execution }): Promise<Outcome> => {
+    const session = { ...filed.session, running: false }
+    if (filed.execution.kind !== "assignment") return stationFailed(session, pr.gh.head, `A ${report.kind} report needs the fix assignment it closes.`)
+    const n = pr.gh.number
+    if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id }) })
+    else if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
+    await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: handoffOf(report), at: io.now() })
+    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: SECOND_PASS_WHY, heldFor: [] }, keepDraft: pr.memory.draft !== null }
+  }
+
+  const staleWords = (pr: PullRequest, why: string) => `The station could not push what you filed: ${why}. Put your work on the current head ${short(pr.gh.head)}, commit, keep the checkout clean, and file \`second-pass\` again.`
+  const settleSecondPass = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
+    const n = pr.gh.number
+    const session = { ...filed.session, running: false }
+    const pass = secondPasses.get(n)
+    const fixer = pr.memory.sessions.fix
+    const held = pr.memory.heldBindings.fix
+    if (report.kind !== "second-pass" && report.kind !== "nothing") return settle(pr, report as LaneReport, filed, io)
+    if (pass === undefined || fixer === undefined || held === undefined || held.assignmentId !== pass.assignmentId) return stationFailed(session, pr.gh.head, "The second pass filed for a fix the station no longer holds.")
+    if (report.kind === "nothing") {
+      if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
+      await changeSecondPasses(n, null)
+      await io.fileReport(fixer, { kind: "nothing", reason: report.reason, assignmentId: held.assignmentId, phase: "continuation" })
+      return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+    }
+    await changePrepared((prepared) => { prepared.set(n, { held: pass.head, local: report.head, sessionId: fixer.id }) })
+    if (!report.land || pr.gh.isAdr) {
+      await io.fileReport(fixer, { kind: "ready", head: report.head, summary: report.summary, why: report.why, heldFor: report.heldFor, assignmentId: held.assignmentId, phase: "continuation" })
+      await changeSecondPasses(n, null)
+      return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+    }
+    const refused = await pushedFromClone(pr, held.assignmentId, "pushed after its second pass")
+    if (refused === null) return { kind: "handled", session, stamp: pr.gh.head, by: "second-pass" }
+    await changeSecondPasses(n, { ...pass, head: pr.gh.head })
+    await quietly(io.workers.send(filed.session, staleWords(pr, refused), ["brief"], `second-pass-stale-${filed.session.id}-${pr.gh.head}`))
+    const now = io.now()
+    return { kind: "started", session: { ...filed.session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head, relayed: null }
+  }
+
   const flaggedIfMoved = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, settled: Outcome, io: Io): Promise<Outcome> => {
     const briefedAt = pr.memory.lastAssignments[filed.session.id]?.head
     if (report.kind !== "nothing" || filed.lane !== "fix" || settled.kind !== "handled" || briefedAt === undefined || briefedAt === pr.gh.head) return settled
@@ -1189,11 +1246,18 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     return { ...settled, flag }
   }
 
+  const identityOf = (report: Report) => ({ ...(report.assignmentId === undefined ? {} : { assignmentId: report.assignmentId }), ...(report.phase === undefined ? {} : { phase: report.phase }) })
+  const guidedHandoff = (report: Report, label: string): Report => {
+    const tried = `the person's pick “${label}”, carried out on a cheaper model`
+    if (report.kind === "question") return { kind: "escalate", tried, why: `it asked: ${report.question}`, ...identityOf(report) }
+    if (report.kind === "failed") return { kind: "escalate", tried, why: `it failed: ${report.reason}`, ...identityOf(report) }
+    return report
+  }
   const settleGuided = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
     const guiding = guidedRuns.get(pr.gh.number)
     if (guiding === undefined || filed.lane !== "fix" || guiding.cheapId !== filed.session.id) return settleFiled(pr, report, filed, io)
     await changeGuided((runs) => { runs.delete(pr.gh.number) })
-    return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
+    return settleFiled(pr, guidedHandoff(report, guiding.label), { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 
   const settleChecked = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
@@ -1447,6 +1511,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     if (!readsPublished) await phase("hearing a wanted read", quickenOnWantedRead)
     await phase("flushing run comments", () => runComments.flush())
     await phase("reconciling self-reviews", reconcileSelfReviews)
+    await phase("crediting pushes the station made", creditStationPushes)
     const [published, sessions] = await phase("reading Backlog and sessions", () => Promise.all([io.backlog(), io.sessions.list()]))
     sessionNames = new Map(sessions.map((session) => [session.id, session.displayName]))
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), filedAsOf: filedAsOfTickets(published), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
@@ -1473,7 +1538,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(core.read().factsReadAt === 0 ? `#${n} has not been read from GitHub since the station started.` : `#${n} is no longer on the board.`)
     const state = core.read()
-    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
+    return { ...explainPr(pr, io.settings.me, state.engine, ALL_LANES, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
@@ -1561,20 +1626,26 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await changeApproval((approvals) => { approvals.set(n, { via, heldHead, baseRef: pr.gh.baseRef, sessionId, assignmentId }) })
   }
 
-  const pushedByStation = async (pr: PullRequest, instead: string, assignmentId: string | null): Promise<boolean> => {
+  const NOTHING_PREPARED = "no commit is prepared at this head"
+  const pushedFromClone = async (pr: PullRequest, assignmentId: string | null, why: string): Promise<string | null> => {
     const n = pr.gh.number
     const prepared = preparedPushes.get(n)
     const session = pr.memory.sessions.fix
-    if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return false
+    if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return NOTHING_PREPARED
     try {
       await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head })
     } catch (error) {
-      await core.write(n, { ...core.memoryOf(n), actionError: `Tend could not push the prepared commit itself (${error instanceof Error ? error.message : String(error)}), so ${instead}.` })
-      return false
+      return messageOf(error)
     }
-    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: "", why: "pushed on Brian's Push", ...(assignmentId === null ? {} : { assignmentId }) })
+    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: "", why, ...(assignmentId === null ? {} : { assignmentId }) })
     await changePrepared((next) => { next.delete(n) })
-    return true
+    return null
+  }
+  const pushedByStation = async (pr: PullRequest, instead: string, assignmentId: string | null): Promise<boolean> => {
+    const refused = await pushedFromClone(pr, assignmentId, "pushed on Brian's Push")
+    if (refused === null) return true
+    if (refused !== NOTHING_PREPARED) await core.write(pr.gh.number, { ...core.memoryOf(pr.gh.number), actionError: `Tend could not push the prepared commit itself (${refused}), so ${instead}.` })
+    return false
   }
 
   const post = async (n: number) => {
@@ -1680,6 +1751,11 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     return "unknown"
   }
 
+  const pressSecondPass = async (pr: PullRequest, said: ReturnType<typeof saidOf>) => {
+    const pass = pr.secondPass
+    if (pass !== null) await changeSecondPasses(pr.gh.number, { ...pass, at: io.now() })
+    return pressAnswer(pr.gh.number, core.actions.press(pr.gh.number, "second-pass", said))
+  }
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
 
   const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, speaker: Speaker, authority: CallerKind, spoken: (label: string) => string) => Promise<void>>> = {
@@ -1840,6 +1916,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not say on #${n} why it went to Workers: ${messageOf(error)}.` }) }
     const departure: Departure = { sessionId: fixer.id, by: sender.kind, reason }
     await changeDepartures((next) => { next.set(n, departure) })
+    await changeSecondPasses(n, null)
     await changeHandoffs((next) => { next.delete(n) })
     if (!fixer.running) {
       try {
@@ -1975,6 +2052,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
+      if (pr !== undefined && isSecondPassOwed(pr)) return pressSecondPass(pr, saidOf(words, speaker))
       const overIfBrian = authority === "user" ? startBotRoundsOver(n) : Promise.resolve()
       if (authority === "user" && words === null && isAskingForFreshFixer(pr)) return overIfBrian.then(() => freshFixer(pr))
       const voiced = brianVoiced(speaker, authority, words, checked)
@@ -2041,7 +2119,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
           throw new Error(`PR #${n} has no current ADR fix awaiting your Push approval.`)
         await approveAdrPush(pr, "held-fix", heldWord.stamp, session.id, held.assignmentId)
       }
-      const pushedHere = pr.gh.isAdr ? false : await pushedByStation(pr, "the fixer was told to push", held.assignmentId)
+      const pushedHere = await pushedByStation(pr, "the fixer was told to push", held.assignmentId)
       if (pushedHere) {
         await core.update(n, (standing) => presses.release(standing, "fix", pr.gh.head))
         return
@@ -2155,6 +2233,19 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const afterRead = <A extends { [name: string]: (...args: never[]) => unknown }>(each: A): A =>
     Object.fromEntries(Object.entries(each).map(([name, act]) => [name, (...args: never[]) => (core.isSeeded() ? Promise.reject(new Error(seededRefusal(core.nextReadAt(), io.now()))) : act(...args))])) as A
 
+  const creditStationPushes = async () => {
+    const pushedUncredited = [...preparedPushes].flatMap(([n, prepared]) => {
+      const pr = core.subjectOf(n)
+      const fixer = pr?.memory.sessions.fix
+      const held = pr?.memory.heldBindings.fix
+      if (pr === undefined || fixer === undefined || held === undefined || !secondPasses.has(n) || prepared.sessionId !== fixer.id || prepared.local !== pr.gh.head) return []
+      return [{ n, fixer, local: prepared.local, assignmentId: held.assignmentId }]
+    })
+    for (const pushed of pushedUncredited) {
+      await io.fileReport(pushed.fixer, { kind: "pushed", head: pushed.local, summary: "", why: "pushed after its second pass", assignmentId: pushed.assignmentId })
+      await changePrepared((next) => { next.delete(pushed.n) })
+    }
+  }
   const reconcileSelfReviews = async () => {
     const peek = io.reports.peek
     if (peek === undefined) return
@@ -2181,6 +2272,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
+    secondPasses = readSecondPasses(await io.file.read(secondPassPath(io.settings.statePath)))
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     handoffs = readHandoffs(await io.file.read(handoffPath(io.settings.statePath)))
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))

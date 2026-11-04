@@ -17,13 +17,14 @@ export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string; round?: number; workerReply?: { id: string; text: string }; checked?: Step[] }
 export type Committed = { kind: "committed"; head: Head; summary: string }
 export type Escalated = { kind: "escalate"; tried: string; why: string }
+export type SecondPassFiled = { kind: "second-pass"; head: Head; summary: string; land: boolean; why: string; heldFor: HeldFor[] }
 export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
 export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const
 export type OptionPress = (typeof OPTION_PRESSES)[number]
 export const FRESH_FIXER = "fresh-fixer"
 export type Side = "author" | "reviewer"
-export const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", revise: "author", verdict: "author", followups: "author", rebase: "author", requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
+export const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", "second-pass": null, review: "reviewer", "self-review": "reviewer", revise: "author", verdict: "author", followups: "author", rebase: "author", requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
 const newestOn = (memory: Memory, side: Side): string | null =>
   Object.entries(memory.sessions).flatMap(([lane, session]) => SIDE_OF_LANE[lane as LaneName] === side && session !== undefined ? [session] : []).sort((a, b) => b.lastActiveAt - a.lastActiveAt)[0]?.id ?? null
 export const workersOf = (memory: Memory): { author: string | null; reviewer: string | null } => ({ author: newestOn(memory, "author"), reviewer: newestOn(memory, "reviewer") })
@@ -37,6 +38,7 @@ export type Report = (
   | { kind: "pushed"; head: Head; summary: string; why: string }
   | Committed
   | Escalated
+  | SecondPassFiled
   | Ready
   | Review
   | { kind: "question"; question: string; options: QuestionOption[]; prepared: Armed }
@@ -52,13 +54,16 @@ export type Ejection = { kind: "ejection"; isFlaky: boolean; check: string; why:
 export type Followup = { title: string; notes: string; isQuickWin: boolean }
 export type Followups = { kind: "followups"; followups: Followup[] }
 
-export type LaneName = "fix" | "revise" | "review" | "self-review" | "verdict" | "followups" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
+export type LaneName = "fix" | "second-pass" | "revise" | "review" | "self-review" | "verdict" | "followups" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName, HeldFor>
 export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ?? memory.kept
 
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
+export type SecondPassHandoff = { kind: "committed"; head: Head; summary: string } | { kind: "escalate"; tried: string; why: string }
+export type SecondPass = { assignmentId: string; head: Head; handoff: SecondPassHandoff; at: number }
+
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 
 export type Rung = "retry" | "self-review" | "mark-ready" | "skip-bot" | "start-fixer" | "ask-holder" | "fresh-checkout" | "clear-promotion" | "request-review-by-rule" | "ask"
@@ -78,7 +83,7 @@ export const NO_CLIMB: Climb = { ladder: NO_LADDER, reviewWaitedHours: 0, review
 export type BotRounds = { count: number; limit: number; isPaused: boolean; credited: readonly string[]; dismissed: readonly string[]; rulings: readonly string[] }
 export const NO_BOT_ROUNDS: BotRounds = { count: 0, limit: 3, isPaused: false, credited: [], dismissed: [], rulings: [] }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; lease: PrLease | null; gates: readonly Gate[]; climb: Climb; botRounds: BotRounds; readAt?: number }
+export type PullRequest = { gh: GitHubFacts; memory: Memory; secondPass: SecondPass | null; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; lease: PrLease | null; gates: readonly Gate[]; climb: Climb; botRounds: BotRounds; readAt?: number }
 
 import type { Gate, HeldElsewhere, Holder } from "../pr-leases"
 import type { LeaseAsk } from "../pr-keeper"

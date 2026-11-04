@@ -8,6 +8,7 @@ import { isFixable, isFixSwitchedOn, reviewBotAskStampOf } from "./rules"
 import { flakeFilingOf } from "./filings"
 import { APPROVED, roundsIn } from "../revision-loop"
 import type { Lane } from "./lanes"
+import { secondPassObligations } from "./second-pass"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
@@ -116,6 +117,7 @@ const REQUEUE_OWED = obligations<OwedFacts>([
 
 const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {
   fix: fixObligations,
+  "second-pass": secondPassObligations,
   review: (f) => reviewObligations({ ...f, cutoff: cutoffOf(f) }),
   revise: reviseObligations,
   "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []), revise: evaluate(f.pr, "revise", f.me, f.ledger, []) }),
@@ -184,7 +186,7 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     number: pr.gh.number,
     head: pr.gh.head,
     lanes: {
-      fix: evaluate("fix"), revise: evaluate("revise"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), followups: evaluate("followups"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
+      fix: evaluate("fix"), "second-pass": evaluate("second-pass"), revise: evaluate("revise"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), followups: evaluate("followups"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),
     },
     history: { total: history.length, recent: history.slice(-100) },

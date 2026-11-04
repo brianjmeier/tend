@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { factsOf, mergedFactsOf } from "../../examples/stations/brian/lib/pr-station/facts"
-import { lanes, settle, type Lane } from "../../examples/stations/brian/lib/pr-station/lanes"
+import { settle, type Lane } from "../../examples/stations/brian/lib/pr-station/lanes"
+import { ALL_LANES as lanes } from "../../examples/stations/brian/lib/pr-station/second-pass"
 import { asSeenBy } from "../../examples/stations/brian/lib/lanes/lane"
 import { emptyMemory, presses, remember } from "../../examples/stations/brian/lib/lanes/memory"
 import { possibleStatesOf, type Model } from "../../examples/stations/brian/lib/rules-engine/check"

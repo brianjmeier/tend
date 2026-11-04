@@ -72,7 +72,7 @@ test("each side's lead presses only actions its station has", () => {
 })
 
 test("each side's lanes", () => {
-  expect(FIXERS.lanes.map((lane) => lane.name)).toEqual(["fix", "revise", "self-review", "verdict", "followups", "rebase", "requeue", "nudge", "rerequest", "cleanup"])
+  expect(FIXERS.lanes.map((lane) => lane.name)).toEqual(["fix", "second-pass", "revise", "self-review", "verdict", "followups", "rebase", "requeue", "nudge", "rerequest", "cleanup"])
   expect(REVIEWERS.lanes.map((lane) => lane.name)).toEqual(["review", "held-reply", "cleanup"])
 })
 

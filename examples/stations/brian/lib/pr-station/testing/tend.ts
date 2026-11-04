@@ -368,6 +368,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let ledgerRefusal: string | null = null
   const readyLeases = new Set<string>()
   let gitPushRefusal: string | null = null
+  let fileReportRefusal: string | null = null
   let acknowledgeRefusal: string | null = null
   const acknowledgedReports: string[] = []
   let fileRefusal: { writesBefore: number; reason: string } | null = null
@@ -893,6 +894,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           throw new Error(reason)
         }
         happened.push({ kind: "gitPushed", ...prepared })
+        for (const number of pulls.keys()) if ((pull(number).branch ?? `${loginOf(pull(number).author ?? "reviewer-alpha", dev)}/the-${number}`) === prepared.branch) pulls.set(number, { ...pull(number), head: prepared.local })
       },
       squash: async (number, target) => {
         if (pull(number).hasConflicts === true || pull(number).conflictsOnRebase === true) return { kind: "conflict" as const }
@@ -901,7 +903,14 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         return { kind: "squashed" as const, head: SQUASHED_HEAD }
       },
     },
-    fileReport: async (session, report) => { hold(session.id, report) },
+    fileReport: async (session, report) => {
+      if (fileReportRefusal !== null) {
+        const reason = fileReportRefusal
+        fileReportRefusal = null
+        throw new Error(reason)
+      }
+      hold(session.id, report)
+    },
     toWorkers: async (session) => {
       const send = async () => {
         if (moveRefusal !== null) {
@@ -1129,6 +1138,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     checkerUnavailableFor: (session: string) => { checkerOutages.add(session); isCheckerAnswering = false },
     checkerBack: () => { checkerOutages.clear(); isCheckerAnswering = true },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
+    fileReportFailsOnce: (reason: string) => { fileReportRefusal = reason },
     fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     fileRefusesOnceAt: (suffix: string, reason: string) => { fileRefusalAt = { suffix, reason } },
     daemonLoses: (session: string) => { lost.add(session) },
@@ -1237,6 +1247,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       },
       committed: async (session: string, report: { pr: number; head?: string; summary?: string }) => { await file(session, { kind: "committed", head: report.head ?? PREPARED_HEAD, summary: report.summary ?? "fixed the failing check, tests green" }) },
       escalate: async (session: string, report: { pr: number; tried: string; why: string }) => { await file(session, { kind: "escalate", tried: report.tried, why: report.why }) },
+      secondPass: async (session: string, report: { pr: number; head: string; land: boolean; why?: string; summary?: string; heldFor?: HeldFor[] }) => { await file(session, { kind: "second-pass", head: report.head, summary: report.summary ?? "read the first line's commit, tests green", land: report.land, why: report.why ?? "one-line fix, tests green", heldFor: report.land ? [] : report.heldFor ?? ["evidence-thin"] }) },
       blocked: async (session: string, report: { pr: number; reason: string; waitsOn: { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } }) => { await file(session, { kind: "blocked", reason: report.reason, waitsOn: report.waitsOn }) },
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }) },
       followups: async (session: string, report: { pr: number; followups: Followup[] }) => { await file(session, { kind: "followups", followups: report.followups }) },

@@ -32,7 +32,7 @@ const pullOf = (state: State): PullRequest => {
     threads: world.thread === 0 ? [] : [{ by: "reviewer-alpha", id: "thread-1", lastId: `comment-${world.thread}` }],
     ...(world.drop === 0 ? {} : { dequeuedReason: "checks failed", dequeuedEventId: `drop-${world.drop}` }),
   }
-  return { gh: factsOf(pull, { prs: [pull], now: NOW }), memory: state.memory, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS, readAt: 100 }
+  return { gh: factsOf(pull, { prs: [pull], now: NOW }), memory: state.memory, parent: null, providerWallUntil: 0, secondPass: null, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS, readAt: 100 }
 }
 const assessmentOf = (state: State) => standingOf(asSeenBy<PullRequest, Review, LaneName>(pullOf(state), "fix", "on"), "fix", "brian", state.ledger, fixLane.rules)
 const keyOf = (state: State) => JSON.stringify([

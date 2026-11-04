@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { tendOf } from "./testing/tend"
+import { PREPARED_HEAD, tendOf } from "./testing/tend"
 import { headOf, ME } from "./testing/world"
 
 const n = 3680
@@ -258,15 +258,9 @@ test("ADR approval for A survives B's nothing report and credits only A's Push",
   const newer = idsOf(tend).assigned.find((entry) => entry.id === "thread:thread-1:comment-B")!.assignmentIds[0]!
   await tend.press.push(n)
   await tend.reboot()
-  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
-  tend.worker("sess-1", "resting")
   await tend.tick()
-  await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: nextHead })
-  tend.worker("sess-1", "resting")
-  tend.github(n, { head: nextHead, ci: "running" })
-  await tend.tick()
-  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: original }))
-  expect(tend.explain(n).history.recent.filter((receipt) => receipt.scope === nextHead && receipt.assignmentId === newer)).toEqual([])
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: PREPARED_HEAD, id: `ci:${head}`, assignmentId: original }))
+  expect(tend.explain(n).history.recent.filter((receipt) => receipt.scope === PREPARED_HEAD && receipt.assignmentId === newer)).toEqual([])
 })
 
 test("ready A survives newer B's nothing report and restart; Push credits only A at its reported head", async () => {

@@ -59,7 +59,19 @@ const FIX_REPORT = [
   FIX_OPTIONS,
 ] as const
 
-export const TO_WORKERS = (pr: number) => `If the fix turns into work well past what this PR asks — a design call, a long rework — send yourself to Workers instead of filing a report: \`actions.fixers.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one or two specific sentences saying what needs further work. PRs posts the reason on the PR as "Moved to draft for further work: <reason>", so write it for the PR's reviewers. Re-dating a migration that clashes with the base, or regenerating its checksum, is fix work: do it here. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board. End your turn right after the call.`
+const SECOND_PASS_OPTIONS = optionsLine(MARK_PRESSES)
+
+export const SECOND_PASS_REPORT = [
+  fileTheReport("fixers"),
+  "- kind `second-pass` with `head` (the full 40-hex SHA of the commit the station pushes: the first line's if it is good, yours if you took over), `summary` (what the PR gets, and what you changed if you took over), `land` and `why`; with `land: false`, `heldFor` too;",
+  "- kind `question` with `question` when only a person can decide — one concrete question;",
+  QUESTION_SHAPE,
+  "- kind `nothing` with `reason` when the PR needs nothing pushed after all;",
+  "- kind `failed` with `reason` when you could not finish.",
+  HELD_FOR_LINE,
+  SECOND_PASS_OPTIONS,
+] as const
+
 
 const REVIEW_REPORT = [
   fileTheReport("reviewers"),

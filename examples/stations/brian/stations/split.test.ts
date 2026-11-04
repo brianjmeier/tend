@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { prsPath, publishPrs, readBothPrs, prsUnder, type PublishedPr } from "../lib/published-prs"
-import { lanes } from "../lib/pr-station/lanes"
+import { ALL_LANES as lanes } from "../lib/pr-station/second-pass"
 import { FIXERS, REVIEWERS } from "../lib/pr-station/side"
 
 const roots: string[] = []

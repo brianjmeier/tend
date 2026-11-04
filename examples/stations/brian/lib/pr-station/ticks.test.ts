@@ -1346,15 +1346,14 @@ describe("Fixing on", () => {
 		approved.worker("sess-1", "resting");
 		await approved.tick();
 		await approved.press.push(2);
-		await approved.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
-		approved.worker("sess-1", "resting");
+		expect(approved.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED })]);
+		expect(spoken(approved)).toEqual([]);
 		await approved.tick();
-		expect(row(approved, 2)).toMatchObject({ plate: "needsYou", press: "Answer" });
-		expect(row(approved, 2).headline).toContain("does not match GitHub's current head and base");
+		expect(row(approved, 2).plate).not.toBe("needsYou");
 		expect(approved.leadMails()).toEqual([]);
 	});
 
-	test("an agent cannot use Fix words to release an ADR hold; the person's Push still reaches its fixer", async () => {
+	test("an agent cannot use Fix words to release an ADR hold; the person's Push has the station push it", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1, { isAdr: true })] });
 		await tend.tick();
 		await tend.reports.fix("sess-1", { pr: 1, verdict: "ready", why: "needs an ADR decision" });
@@ -1366,7 +1365,8 @@ describe("Fixing on", () => {
 		await expect(tend.press.push(1, "agent")).rejects.toThrow("Only a person can approve pushing");
 		expect(spoken(tend)).toHaveLength(before);
 		await tend.press.push(1);
-		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: "Push it." });
+		expect(spoken(tend)).toHaveLength(before);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED })]);
 		const ordinary = await standing({ prs: [red(2)] });
 		await ordinary.press.fix(2, "Please inspect the CI failure.", "agent");
 		await ordinary.tick();
@@ -1623,10 +1623,8 @@ describe("Fixing on", () => {
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
 		await tend.press.push(2);
 		await tend.reboot();
-		await tend.reports.fix("sess-1", { pr: 2, verdict: "fixed", pushed: PUSHED });
-		tend.github(2, { head: PUSHED });
-		tend.worker("sess-1", "resting");
 		await tend.tick();
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED })]);
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
 	});
 
@@ -4129,15 +4127,19 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 		expect(spoken(tend)).toEqual([]);
 	});
 
-	test("when it asks, its question stands as the fixer's, and nothing is sent back to the fixer", async () => {
+	test("when it asks, a second pass starts in the fixer's checkout with that as its handoff, and nothing is sent back to the fixer", async () => {
 		const tend = await asked();
 		await tend.press.choose(3260, 0);
 		tend.drawAsk("sess-2");
 		await tend.reports.question("sess-2", { pr: 3260, question: "`bun test db` fails on a test the guidance did not name; go on?", options: [] });
 		tend.worker("sess-2", "resting");
 		await tend.tick();
+		await tend.tick();
 		expect(spoken(tend)).toEqual([]);
-		expect(tend.store().read().memories.get(3260)?.question?.text).toBe("`bun test db` fails on a test the guidance did not name; go on?");
+		const second = started(tend)[2]!;
+		expect(second).toMatchObject({ checkout: started(tend)[0]!.checkout });
+		expect(second.goal).toContain("You are the second pass.");
+		expect(second.goal).toContain("it asked: `bun test db` fails on a test the guidance did not name; go on?");
 		expect(tend.store().read().memories.get(3260)?.sessions.fix?.id).toBe("sess-1");
 	});
 

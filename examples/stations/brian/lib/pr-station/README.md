@@ -116,8 +116,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   carries the landing judgment (`lib/landing-judgment.ts`, one prompt for
   every lane of both stations) in place of a leash, and the worker decides
   whether its work lands or holds for Brian's eyes, filing `land` and one
-  specific sentence `why`. `fixBrief` says landing is pushing and holding
-  is a commit not pushed (`ready`, until `Push it.`); `reviewBrief` and
+  specific sentence `why`, except the first line: `fixBrief` makes the fixer
+  the first line, which only commits and files `committed` or `escalate`
+  (no landing judgment, no push); `secondPassBrief` (in `second-pass.ts`)
+  carries the judgment instead; `reviewBrief` and
   `rereviewBrief` say landing is the review posted as filed and holding is
   `land: false` — a held review of someone else's PR also leaves a plain
   comment (never a review) telling the author a person reads it first, with
@@ -205,10 +207,32 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     nothing · not given up at this head · pressed, switch on, or its
     self-review's findings owed → a worker with `fixBrief`, in the PR's
     existing session when there is one.
-    An ADR fix is a local proposal: the worker commits without pushing,
-    files `ready`, and the desk asks Brian to inspect the diff before Push.
-    Agent Fix requests cannot instruct an ADR worker or release a held fix;
-    only the person can authorize Push, and the report must match GitHub.
+    The fixer is the first line (`settings.firstLine`'s model when new; a
+    moved Worker keeps its own) and wears `commits-only`: it commits and
+    files `committed {head, summary}`, or `escalate {tried, why}` when the
+    fix is past a first line. Either one records `{assignmentId, head,
+    handoff}` in `prs.json.second-pass.json`, holds the fix assignment
+    (`landing {by: fix, land: false}`), and owes the **second-pass** lane.
+  - **second-pass** (Fixing): caught up · mine · not merged · not muted ·
+    not stopping · no open question · a second pass owed for the held fix ·
+    not given up · provider up → one fresh session (ladder model, no
+    override) in the fixer's checkout, wearing `commits-only`, with
+    `secondPassBrief`: the first line's summary, or what it tried and why
+    it stopped. It reads, takes over and commits where the work is not
+    good, and files `second-pass {head, summary, land, why, heldFor}`.
+    Nothing goes back to the first line. `land: true` on a non-ADR PR: the
+    station pushes exactly `head` from the fixer's clone (`--force-with-lease`
+    to the head the first line worked on) and files `pushed` as the fixer,
+    which credits the fix. `land: false`, or any ADR: the station files
+    `ready` as the fixer and the row waits at Fix ready for Brian's Push,
+    which the station carries out itself. A refused push (moved head, dirty
+    clone) tells the same second pass once to put its work on the current
+    head and file again. A tick credits a push the station made but did not
+    record (`prepared.local` is GitHub's head). Fix pressed while a second
+    pass is owed presses the second pass, fresh. A guided pick that asks or
+    fails hands to the second pass the same way. Agent Fix requests cannot
+    instruct an ADR worker or release a held fix; only the person can
+    authorize Push.
     A promoted draft is rebased onto main; only a pushed report triggers the
     station's undraft. A draft GitHub reports CONFLICTING, neither promoted
     nor pressed, gets a rebase-only pass under every rule above (switch on,

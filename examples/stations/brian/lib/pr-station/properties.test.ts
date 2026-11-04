@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test"
 
 import { factsOf, mergedFactsOf, type GitHubFacts, type PullNode, type Who } from "./facts"
-import { lanes, settle, type Lane } from "./lanes"
+import { settle, type Lane } from "./lanes"
+import { ALL_LANES as lanes } from "./second-pass"
 import { asSeenBy } from "../lanes/lane"
 import { blindSpotsOf, check, type Property, movedPathsOf, pinnedReadsOf, sampleOf, type Model, type Verdict } from "../rules-engine/check"
 import { emptyMemory, hasLandedAt, presses, remember } from "../lanes/memory"

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { commitsOnlyRefOf } from "../commits-only";
 import { reportOf, reportOnto, reportRefusalOf, ReportRefused } from "./report";
-import { tendOf, PREPARED_HEAD, type Tend } from "./testing/tend";
+import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
 import { EMPTY_MEMORY, NO_BOT_ROUNDS, NO_CLIMB, type PullRequest } from "./memory";
 import { factsOf } from "./testing/board";
@@ -16,7 +16,7 @@ const standing = async (prs: WorldPull[]): Promise<Tend> => {
 	return tend;
 };
 const red = (number: number): WorldPull => ({ number, author: ME, ci: "failing", failingChecks: ["unit"] });
-const pr = (number: number): PullRequest => ({ gh: factsOf({ number, author: ME }, { prs: [{ number, author: ME }] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS });
+const pr = (number: number): PullRequest => ({ gh: factsOf({ number, author: ME }, { prs: [{ number, author: ME }] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, secondPass: null, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, lease: null, gates: [], climb: NO_CLIMB, botRounds: NO_BOT_ROUNDS });
 const standingOf = () => ({ actions: { refuse: async () => {} } });
 const station = (isCommitsOnly: boolean) => ({ canGuide: true, askDrawn: () => Promise.resolve(true), isCommitsOnly });
 
@@ -58,7 +58,7 @@ describe("a session wearing commits-only cannot push through its report", () => 
 		expect(tend.seen().find((row) => row.number === 1)?.plate).toBe("landed");
 	});
 
-	test("through the report action, a fixer wearing the ref is refused pushed, and its committed stands at Fix ready", async () => {
+	test("through the report action, a fixer wearing the ref is refused pushed, and its committed waits for its second pass, not for Push", async () => {
 		const tend = await standing([red(1)]);
 		await tend.tick();
 		tend.wear("sess-1", [commitsOnlyRefOf(1)]);
@@ -67,7 +67,7 @@ describe("a session wearing commits-only cannot push through its report", () => 
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(tend.store().read().memories.get(1)?.landing).toMatchObject({ by: "fix", land: false });
-		await tend.press.push(1);
-		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([expect.objectContaining({ local: PREPARED_HEAD })]);
+		await expect(tend.press.push(1)).rejects.toThrow("second pass is still reading the fix");
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
 	});
 });
