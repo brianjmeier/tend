@@ -27,7 +27,7 @@ It adds no npm dependency and needs no tunnel.
    `ogidocReply { reply }`. Ogidoc commits the turn once and the board
    redraws. While the turn runs, the turn bar says the Worker is taking it.
    **Undo last turn** (`ogidocUndo`) reverts that commit. **Finish**
-   (`ogidocFinish`) removes a built plan in one commit. `ogidocChoose` and
+   (`ogidocFinish`, naming the Worker) removes a built plan in one commit. `ogidocChoose` and
    `ogidocSettle` answer the choices in the plan. The person names the Worker
    with `sessionId`. A Worker acts on its own session.
 

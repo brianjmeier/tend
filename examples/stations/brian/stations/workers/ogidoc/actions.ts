@@ -43,6 +43,7 @@ const workerInput = { sessionId: { type: "string" as const, optional: true, desc
 const choiceInput = { ...workerInput, choice: { type: "string" as const, description: "The choice's id, as the plan shows it (c1)." } };
 
 const workerOf = (caller: ActionCaller, named: string | undefined): string => {
+	if (caller.kind === "agent" && named !== undefined && named.trim() !== "" && named.trim() !== caller.sessionId) throw new Error("A Worker acts only on its own Ogidoc session.");
 	if (caller.kind === "agent") return caller.sessionId;
 	if (named === undefined || named.trim() === "") throw new Error("Name the Worker whose Ogidoc session this is, as sessionId.");
 	return named.trim();
@@ -112,10 +113,10 @@ export const ogidocActions = <Region, Card>(wiring: OgidocWiring) => {
 			run: (_tend: Tend<Region, Card>, input: { sessionId?: string }, ctx: ActionProps) => ogidoc.undo(workerOf(ctx.caller, input.sessionId)),
 		},
 		ogidocFinish: {
-			description: "Remove a built plan and its files in one commit; the code it built stays. Ogidoc refuses while anything is open or not built.",
+			description: "Remove a Worker's built Ogidoc plan and its files in one commit; the code it built stays. Ogidoc refuses while anything is open or not built.",
 			access: "all",
-			input: workerInput,
-			run: (_tend: Tend<Region, Card>, input: { sessionId?: string }, ctx: ActionProps) => ogidoc.finish(workerOf(ctx.caller, input.sessionId)),
+			input: { sessionId: { type: "string" as const, description: "The Worker whose Ogidoc plan to finish; a Worker names itself." } },
+			run: (_tend: Tend<Region, Card>, input: { sessionId: string }, ctx: ActionProps) => ogidoc.finish(workerOf(ctx.caller, input.sessionId)),
 		},
 		ogidocChoose: {
 			description: "Show another of the options offered for a choice in a Worker's Ogidoc plan.",

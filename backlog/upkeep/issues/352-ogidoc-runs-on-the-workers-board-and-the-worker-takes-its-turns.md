@@ -37,7 +37,7 @@ needs no Ogidoc release.
 - `ogidocStop` withdraws a waiting turn and stops the server. `ogidocHand`,
   `ogidocUndo`, `ogidocFinish`, `ogidocChoose` and `ogidocSettle` reach Ogidoc's
   API. The person names the Worker with `sessionId`. The board edits and comments work
-  as before, on the Worker's board. Workers' own Workers are granted all eight actions.
+  as before, on the Worker's board. Workers' own Workers are granted all eight. `ogidocFinish` deletes, so it takes a required `sessionId`. A Worker that names another Worker's session is refused.
 - Tests: `workers/ogidoc/ogidoc.test.ts` runs a fake Ogidoc server with the real bridge,
   and `ogidoc-live.test.ts` runs the installed `ogidoc` (skipped when it is not installed).
   Between them they cover the start drawing, a hand-over with one message, the reply and
@@ -48,4 +48,4 @@ needs no Ogidoc release.
 
 ## Comments
 
-Landed in the commit carrying `R-480 · UPK-352`.
+Landed in the commit carrying `R-480 · UPK-352`. A follow-up commit gave `ogidocFinish` a required `sessionId` and named the Lead's exemptions in `ui-actions-agent-callable.test.ts`, which the first commit missed.

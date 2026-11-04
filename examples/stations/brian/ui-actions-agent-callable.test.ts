@@ -197,6 +197,7 @@ const LEADS = {
 		ask: "a Worker's own question to Brian", compactMe: "a Worker's own compaction of its conversation", wait: "a Worker's own rest read", logs: "a supervisor's read of its own tree", models: "a Worker's own model catalogue",
 		replyToWorker: "Brian's own reply to a Worker; the Lead mails a Worker with sessions.send instead",
 		next: "a workflow node's own step", leave: "a workflow node's own step",
+		...Object.fromEntries(["ogidocStart", "ogidocStop", "ogidocReply", "ogidocHand", "ogidocUndo", "ogidocFinish", "ogidocChoose", "ogidocSettle"].map((name) => [name, "a Worker's own Ogidoc session, on its own board"])),
 	} as Reasons },
 } as const
 
