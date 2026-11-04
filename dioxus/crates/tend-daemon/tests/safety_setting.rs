@@ -333,30 +333,64 @@ async fn the_persons_new_garden_opens_on_a_written_template_and_one_that_does_no
     assert!(started.call::<GardensStart>(&start("sneaky", SafetySetting::Yolo, "garden")).await.is_err(), "an agent's credential started a garden");
 }
 
+impl Bed {
+    /// A template the person wrote, called `id`, laid out as the shipped Garden template.
+    async fn written(&self, id: &str) {
+        let templates = self.person.call::<tend_wire::next::TemplatesList>(&NoInput {}).await.unwrap();
+        let mut mine = templates.into_iter().find(|template| template.id.as_str() == "garden").unwrap();
+        mine.id = id.parse().unwrap();
+        self.person.call::<TemplatesWrite>(&TemplateWriting { template: mine }).await.unwrap();
+    }
+
+    /// Chooses `value` for the person's new-garden default `id`.
+    async fn default(&self, id: SettingId, value: Value) {
+        self.person.call::<SettingsWrite>(&SettingChoice { garden: tend_gardens::HOME, id, path: Vec::new(), value }).await.unwrap();
+    }
+
+    /// Home's Tendy suggests `name`, saying `extra` too, and the person creates it: the garden as listed.
+    /// Home is on Yolo only while it suggests, so no reviewer stands in the way of a fake program.
+    async fn suggested(&self, name: &str, extra: Value) -> tend_wire::next::Garden {
+        let tendy = self.home_tendy().await;
+        let mut suggested =
+            json!({ "name": name, "goal": "A garden a Tendy thought of", "endCondition": null, "scarves": ["builder"], "roles": {}, "why": "It came up" });
+        if let (Value::Object(said), Value::Object(more)) = (&mut suggested, extra) {
+            said.extend(more);
+        }
+        let home = self.safety_of(&tend_gardens::HOME).await;
+        self.set_alone(&tend_gardens::HOME, SafetySetting::Yolo).await.unwrap();
+        let answer = mcp_call(&tendy, "overseer.suggest_garden", suggested).await;
+        self.set_alone(&tend_gardens::HOME, home).await.unwrap();
+        assert!(answer.get("done").is_some(), "{answer}");
+        let garden = garden_id(name);
+        self.person.call::<tend_wire::next::GardensAccept>(&tend_wire::next::GardenOf { garden: garden.clone() }).await.unwrap();
+        let listed = self.person.call::<GardensList>(&NoInput {}).await.unwrap();
+        listed.into_iter().find(|listed| listed.id == garden).unwrap()
+    }
+}
+
 // traces: D20 keep "A garden made inside a Yolo garden starts on Yolo"
 #[tokio::test]
-async fn a_suggested_garden_made_inside_a_yolo_garden_starts_on_yolo() {
+async fn a_suggested_garden_made_inside_a_yolo_garden_starts_on_yolo_on_its_own_template_not_the_default() {
     let bed = bed().await;
-    let templates = bed.person.call::<tend_wire::next::TemplatesList>(&NoInput {}).await.unwrap();
-    let mut mine = templates.into_iter().find(|template| template.id.as_str() == "garden").unwrap();
-    mine.id = "mine".parse().unwrap();
-    bed.person.call::<TemplatesWrite>(&TemplateWriting { template: mine }).await.unwrap();
-    let default = |id: SettingId, value: Value| SettingChoice { garden: tend_gardens::HOME, id, path: Vec::new(), value };
-    bed.person.call::<SettingsWrite>(&default(tend_wire::next::NEW_SAFETY, json!("yolo"))).await.unwrap();
-    bed.person.call::<SettingsWrite>(&default(tend_wire::next::NEW_TEMPLATE, json!("mine"))).await.unwrap();
-
+    bed.written("mine").await;
+    bed.default(tend_wire::next::NEW_TEMPLATE, json!("mine")).await;
     bed.yolo(&tend_gardens::HOME).await;
-    let tendy = bed.home_tendy().await;
-    let suggested =
-        json!({ "name": "offered", "goal": "A garden a Tendy thought of", "endCondition": null, "scarves": ["builder"], "roles": {}, "why": "It came up" });
-    let answer = mcp_call(&tendy, "overseer.suggest_garden", suggested).await;
-    assert!(answer.get("done").is_some(), "{answer}");
 
-    let offered = garden_id("offered");
-    bed.person.call::<tend_wire::next::GardensAccept>(&tend_wire::next::GardenOf { garden: offered.clone() }).await.unwrap();
-    assert_eq!(bed.safety_of(&offered).await, SafetySetting::Yolo, "it was made inside Home, which is on Yolo");
-    let listed = bed.person.call::<GardensList>(&NoInput {}).await.unwrap();
-    let garden = listed.into_iter().find(|garden| garden.id == offered).unwrap();
-    assert_eq!(garden.template.unwrap().as_str(), "mine");
-    assert_eq!(garden.scarves, vec![ScarfId::from_static("builder")]);
+    let offered = bed.suggested("offered", json!({})).await;
+
+    assert_eq!(offered.safety, SafetySetting::Yolo, "it was made inside Home, which is on Yolo");
+    assert_eq!(offered.template.unwrap().as_str(), "garden", "it opens on the suggestion's template, not the person's default");
+    assert_eq!(offered.scarves, vec![ScarfId::from_static("builder")]);
+}
+
+// traces: D20 keep "A garden made from a suggestion opens on the template the suggestion names"
+#[tokio::test]
+async fn a_suggested_garden_inside_a_reviewing_garden_takes_its_safety_from_the_persons_new_garden_defaults() {
+    let bed = bed().await;
+    bed.default(tend_wire::next::NEW_SAFETY, json!("yolo")).await;
+
+    let offered = bed.suggested("offered", json!({})).await;
+
+    assert_eq!(bed.safety_of(&tend_gardens::HOME).await, SafetySetting::Reviewing);
+    assert_eq!(offered.safety, SafetySetting::Yolo, "the person's new-garden default says Yolo");
 }

@@ -14,7 +14,7 @@ use tend_sessions::{EndReason, Ended, Event, SessionState, Sessions, SpawnSpec};
 use tend_state::{Change, Doc, Key};
 use tend_wire::next::{
     Answer, At, Done, EndMet, Garden, GardenId, GardenNote, GardenSuggestion, Hand, NoteKind, Refusal, RefusalKind, RoleName, SafetySetting, ScarfId,
-    SessionId, closest,
+    SessionId, TemplateId, closest,
 };
 pub use tend_wire::next::{ERRANDS, HOME, NewGarden};
 
@@ -349,8 +349,8 @@ impl Gardens {
     /// that id another is refused `Invalid`, so the person confirms what they read; what `checked`
     /// refuses is refused now, not at "Create it". A Tendy suggests only what the person's New garden
     /// offers: a code-only scarf is refused `Denied`, and only the person's own create picks one. It
-    /// is made inside the garden `by` stands in.
-    pub async fn suggest(&self, new: NewGarden, why: String, by: &Caller, at: At) -> Answer {
+    /// opens on `template` and is made inside the garden `by` stands in.
+    pub async fn suggest(&self, new: NewGarden, template: TemplateId, why: String, by: &Caller, at: At) -> Answer {
         let kept = self.write(|doc| {
             let garden = self.checked(doc, &new)?;
             if let Some(code) = new.scarves.iter().find(|scarf| self.book.scarf(scarf).is_some_and(|worn| worn.code_only)) {
@@ -360,7 +360,7 @@ impl Gardens {
                 return Err(refused(RefusalKind::Invalid, format!("a suggestion of {garden} already waits for the person")));
             }
             let id = garden.clone();
-            let suggestion = GardenSuggestion { garden, new, within: by.garden.clone(), why, by: by.who.clone(), at };
+            let suggestion = GardenSuggestion { garden, new, template, within: by.garden.clone(), why, by: by.who.clone(), at };
             doc.put(suggestion_key(&id)?, suggestion).map_err(|error| refused(RefusalKind::Invalid, error.to_string()))?;
             Ok(id)
         });

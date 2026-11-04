@@ -134,6 +134,7 @@ impl Data {
                     scarves: vec![parsed("builder"), parsed("checker")],
                     roles: std::collections::BTreeMap::from([(parsed("auditor"), parsed("checker"))]),
                 },
+                template: tend_wire::next::GARDEN_TEMPLATE,
                 within: tend_wire::next::HOME,
                 why: "3 tasks drafted from your notes on Monday.".to_owned(),
                 by: Hand::Tend,

@@ -793,6 +793,7 @@ async fn composed(w: &World, install: &Install, prepared: Prepared, writer: Arc<
         asks: asks.clone(),
         monitors: monitors.clone(),
         boards: boards.clone(),
+        templates: templates.clone(),
         comments: comments.clone(),
         gardens: gardens.clone(),
         tendies: code_tendies.clone(),
@@ -1669,6 +1670,8 @@ struct ComposedVerbs {
     asks: Arc<Asks>,
     monitors: Arc<Monitors>,
     boards: Arc<Boards>,
+    /// D14, which a suggested garden's template must name.
+    templates: Arc<Templates>,
     /// D31, where a session replies on and resolves the threads on its own pages.
     comments: Arc<Comments>,
     /// D20, which resolves who a hand-off reaches, or why the standing gardens could not be written.
@@ -1847,7 +1850,15 @@ impl ComposedVerbs {
         };
         let at = self.w.clock.wall();
         match call {
-            tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, why, caller, at).await,
+            tend_sdk::GardensCall::Suggest { new, why } => gardens.suggest(new, next::GARDEN_TEMPLATE, why, caller, at).await,
+            tend_sdk::GardensCall::SuggestOn { new, template, why } => {
+                let known = self.templates.list();
+                if !known.iter().any(|shown| shown.id == template) {
+                    let closest = next::closest(template.as_str(), known.iter().map(|shown| shown.id.as_str()));
+                    return Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, why: format!("no template is called {template}") });
+                }
+                gardens.suggest(new, template, why, caller, at).await
+            }
             tend_sdk::GardensCall::EndMet { garden, why } => gardens.met(&garden, why, caller, at).await,
             tend_sdk::GardensCall::Note { garden, kind, text } => gardens.note(&garden, kind, text, caller, at).await,
         }
@@ -2414,6 +2425,7 @@ mod tests {
                 asks,
                 monitors,
                 boards,
+                templates,
                 comments,
                 gardens,
                 tendies: Arc::new(OnceLock::new()),

@@ -6,9 +6,9 @@ use tend_gardens::Gardens;
 use tend_runtime::Runtime;
 use tend_sdk::wire::{
     Control, GARDEN_TEMPLATE, Garden, GardenId, GardenPlan, GardenSafety, GardenStart, GardenSuggestion, HOME, NEW_SAFETY, NEW_SCARVES, NEW_TEMPLATE, SAFETY,
-    SafetySetting, TemplateId,
+    SafetySetting,
 };
-use tend_sdk::{Answer, Caller, Done, Hand, Refusal, RefusalKind, Scarf, ScarfId, SettingDecl, SettingId, Toolset, ToolsetId};
+use tend_sdk::{Caller, Done, Hand, Refusal, RefusalKind, Scarf, ScarfId, SettingDecl, SettingId, Toolset, ToolsetId};
 use tend_settings::{Scope, Settings};
 use tend_templates::Templates;
 
@@ -97,19 +97,23 @@ pub(crate) async fn start_garden(gardens: &Gardens, settings: &Settings, templat
     Ok(done)
 }
 
-/// The person's "Create it": the garden, on the person's default template and its own scarves, Yolo
-/// when the garden it was made inside is, else reviewing. Reviewing until the setting lands.
+/// The person's "Create it": a suggestion whose template has gone makes no garden; then the garden,
+/// on the suggestion's own template and its own scarves, Yolo when the garden it was made inside is,
+/// else as the person's new-garden defaults say. Reviewing until the setting lands.
 pub(crate) async fn accept_suggestion(gardens: &Gardens, settings: &Settings, templates: &Templates, garden: &GardenId) -> Result<Done, Refusal> {
-    let GardenSuggestion { garden: made, within, .. } = gardens.accept(garden).await?;
-    if safety_of(settings, &within) == SafetySetting::Yolo {
-        crate::reads::done(settings.write(Scope::Garden(made.clone()), &SAFETY, &[], json!(SafetySetting::Yolo)).await)?;
+    let named = gardens.suggestions().into_iter().find(|waiting| waiting.garden == *garden).map(|waiting| waiting.template);
+    if let Some(template) = named.filter(|template| !templates.list().iter().any(|known| known.id == *template)) {
+        return Err(Refusal { kind: RefusalKind::Unknown { closest: Vec::new() }, why: format!("{garden} would open on {template}, which is gone") });
     }
-    if let Ok(template) = settings.read::<TemplateId>(&made, &NEW_TEMPLATE) {
-        match templates.name(&made, &template).await {
-            Answer::Refused(Refusal { kind: RefusalKind::Unknown { .. }, .. }) | Answer::Done(_) | Answer::Queued(_) => {}
-            Answer::Refused(refusal) => return Err(refusal),
-        }
+    let GardenSuggestion { garden: made, template, within, .. } = gardens.accept(garden).await?;
+    let safety = match safety_of(settings, &within) {
+        SafetySetting::Yolo => SafetySetting::Yolo,
+        SafetySetting::Reviewing => settings.read(&HOME, &NEW_SAFETY).unwrap_or_default(),
+    };
+    if !safety.is_reviewing() {
+        crate::reads::done(settings.write(Scope::Garden(made.clone()), &SAFETY, &[], json!(safety)).await)?;
     }
+    crate::reads::done(templates.name(&made, &template).await)?;
     Ok(Done::new("garden", made.as_str()))
 }
 

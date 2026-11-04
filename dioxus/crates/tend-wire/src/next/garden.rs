@@ -155,6 +155,8 @@ pub struct EndMet {
 pub struct GardenSuggestion {
     pub garden: GardenId,
     pub new: NewGarden,
+    /// The template it opens on: every suggestion names its own.
+    pub template: TemplateId,
     /// The garden of the Tendy that suggested it, which it is made inside.
     pub within: GardenId,
     pub why: String,
