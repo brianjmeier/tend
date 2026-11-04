@@ -1,3 +1,5 @@
+import { rename } from "node:fs/promises";
+
 import { isRecord } from "./decode";
 import { loadDurableFile, saveDurableFile } from "./durable-file";
 import { messageOf } from "./errors";
@@ -58,13 +60,18 @@ export const createSelfCompactions = ({ path, activation, now, report }: { path:
 	const read = async (): Promise<Record> => {
 		const loaded = await loadDurableFile<Record>(path, {
 			decode: (value) => {
+				if (Array.isArray(value) && value.length === 0) return EMPTY;
 				if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.asks) || !value.asks.every(isAsk)) throw new Error(`${path} does not read as Workers' compaction requests.`);
 				return value as Record;
 			},
 			missing: () => EMPTY,
 		});
-		if (!loaded.ok) throw loaded.cause;
-		return loaded.value;
+		if (loaded.ok) return loaded.value;
+		if (loaded.phase === "read") throw loaded.cause;
+		const aside = `${path}.unreadable-${now().replace(/[^0-9]/g, "")}`;
+		await rename(path, aside);
+		report(`${path} did not read as Workers' compaction requests (${loaded.error}); moved it to ${aside} and started from no requests.`);
+		return EMPTY;
 	};
 	const change = (sessionId: string, update: (ask: Ask | undefined) => Ask | null) => serial(async () => {
 		const record = await read();
@@ -102,7 +109,7 @@ export const createSelfCompactions = ({ path, activation, now, report }: { path:
 				return { sessionId, keep, askedAt: now(), claimedBy: null, words: null };
 			});
 		},
-		pending: async (): Promise<Ask[]> => (await read()).asks,
+		pending: async (): Promise<Ask[]> => (await serial(read)).asks,
 		pass: async (pass: CompactionPass): Promise<void> => {
 			for (const ask of await serial(read).then((record) => record.asks)) {
 				const session = pass.sessions.find((candidate) => candidate.id === ask.sessionId);

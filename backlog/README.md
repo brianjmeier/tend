@@ -502,6 +502,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-347 — board.read as image draws a page that has no captured face at its stored size, and says it is a text stand-in](upkeep/issues/347-board-images-draw-text-pages-at-their-stored-size.md) | bug | done |
 | [UPK-348 — A shape placed below or right of another keeps its place when that shape grows](upkeep/issues/348-a-placed-shape-keeps-its-place-when-its-reference-grows.md) | bug | done |
 | [UPK-349 — When a page grows after drawing and now covers other shapes, Tend tells the conversation that holds the board](upkeep/issues/349-a-page-that-grows-over-shapes-tells-its-conversation.md) | bug | done |
+| [UPK-350 — A leftover self-compactions.json no longer blocks every Worker's compactMe](upkeep/issues/350-a-leftover-self-compactions-file-no-longer-blocks-compactme.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

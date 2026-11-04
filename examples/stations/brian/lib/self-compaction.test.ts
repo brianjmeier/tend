@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { REQUEST_ID_PATTERN } from "tend";
 
@@ -137,4 +137,42 @@ test("a request whose Worker is gone is dropped without compacting anything", as
 	await w.pass([]);
 	expect(w.configured).toEqual([]);
 	expect(await w.compactions.pending()).toEqual([]);
+});
+
+test("a file holding a bare empty list reads as no requests: the ask is recorded and the Worker is compacted once it rests", async () => {
+	const path = pathOf();
+	writeFileSync(path, "[]");
+	const w = world(path);
+	await w.compactions.ask("sess-1", "THE-1 is committed");
+	expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ version: 1, asks: [{ sessionId: "sess-1", keep: "THE-1 is committed", askedAt: "2026-11-04T10:00:00.000Z", claimedBy: null, words: null }] });
+	await w.pass([session("sess-1", "idle")]);
+	expect(w.configured).toEqual(["sess-1"]);
+	expect(w.sent[0]!.body).toBe(carryOnWords("THE-1 is committed"));
+	expect(w.reported).toEqual([]);
+});
+
+for (const [name, contents] of [["another shape", '{"x":1}'], ["invalid JSON", "{not json"], ["a list with entries", '[{"sessionId":"sess-9"}]']] as const) {
+	test(`a file holding ${name} is moved aside once, named in one trouble line, and the ask is recorded`, async () => {
+		const path = pathOf();
+		writeFileSync(path, contents);
+		const w = world(path);
+		await w.compactions.ask("sess-1", "note");
+		await w.compactions.ask("sess-2", "other");
+		const moved = join(dirname(path), "self-compactions.json.unreadable-20261104100000000");
+		expect(readFileSync(moved, "utf8")).toBe(contents);
+		expect(w.reported).toHaveLength(1);
+		expect(w.reported[0]).toContain(moved);
+		expect((await w.compactions.pending()).map((ask) => ask.sessionId)).toEqual(["sess-1", "sess-2"]);
+		expect(readdirSync(dirname(path)).filter((entry) => entry.includes("unreadable"))).toEqual(["self-compactions.json.unreadable-20261104100000000"]);
+	});
+}
+
+test("a file in Workers' own shape reads as it is and nothing is moved", async () => {
+	const path = pathOf();
+	writeFileSync(path, JSON.stringify({ version: 1, asks: [{ sessionId: "sess-1", keep: "note", askedAt: "2026-11-04T09:00:00.000Z", claimedBy: null, words: null }] }));
+	const w = world(path);
+	expect((await w.compactions.pending()).map((ask) => ask.keep)).toEqual(["note"]);
+	expect(readdirSync(dirname(path)).some((entry) => entry.includes("unreadable"))).toBe(false);
+	expect(existsSync(path)).toBe(true);
+	expect(w.reported).toEqual([]);
 });
