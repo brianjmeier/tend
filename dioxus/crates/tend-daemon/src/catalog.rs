@@ -170,6 +170,7 @@ mod tests {
             "board.reply",
             "board.resolve",
             "board.read",
+            "reports.file",
             "monitors.add",
             "monitors.list",
             "monitors.remove",

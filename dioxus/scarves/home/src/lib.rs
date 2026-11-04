@@ -47,6 +47,7 @@ pub fn scarf() -> Scarf {
         "peers.transcript",
         "board.read",
         "files.give",
+        "reports.file",
     ];
     Scarf {
         id: ScarfId::from_static("home"),

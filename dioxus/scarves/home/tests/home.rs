@@ -119,7 +119,8 @@ fn one_home_tendy_oversees_every_garden_and_its_brief_names_no_lead_per_station(
                 "peers.list",
                 "peers.transcript",
                 "board.read",
-                "files.give"
+                "files.give",
+                "reports.file"
             ],
             &scarf_home::PR_PRESSES[..]
         ]

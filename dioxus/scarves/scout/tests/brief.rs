@@ -101,7 +101,8 @@ fn the_scout_picks_read_verbs_its_judgment_report_tickets_file_an_agents_message
             "board.resolve",
             "peers.list",
             "peers.transcript",
-            "board.read"
+            "board.read",
+            "reports.file"
         ]
     );
 }

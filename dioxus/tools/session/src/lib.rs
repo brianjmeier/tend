@@ -29,6 +29,7 @@ pub fn toolset() -> Toolset {
         Arc::new(PeersList),
         Arc::new(PeersTranscript),
         Arc::new(BoardRead),
+        Arc::new(ReportsFile),
     ];
     Toolset { id: ToolsetId::from_static("session"), tools, settings: Vec::new(), secrets: Vec::new() }
 }
@@ -335,6 +336,43 @@ tool!(
     |cx, input| ask_of(cx, &input.session, |session| SessionCall::Board { session }).await
 );
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReportInput {
+    title: String,
+    tried: String,
+    happened: String,
+    expected: String,
+    evidence: Vec<String>,
+}
+
+tool!(
+    ReportsFile,
+    "reports.file",
+    false,
+    json!({
+        "type": "object",
+        "properties": {
+            "title": { "type": "string", "description": "The problem in one line." },
+            "tried": { "type": "string", "description": "What you tried." },
+            "happened": { "type": "string", "description": "What happened." },
+            "expected": { "type": "string", "description": "What you expected." },
+            "evidence": { "type": "array", "items": { "type": "string" }, "description": "Log lines or output you saw, [] when none." },
+        },
+        "required": ["title", "tried", "happened", "expected", "evidence"],
+        "additionalProperties": false,
+        "description": "Report a problem with Tend itself: a refusal that looks wrong, a press or verb that did nothing, an error Tend raised. A report naming the same failure as an earlier one joins it.",
+    }),
+    ReportInput,
+    |cx, input| {
+        let ReportInput { title, tried, happened, expected, evidence } = input;
+        match own(cx) {
+            Ok(_) => cx.session(SessionCall::Report { title, tried, happened, expected, evidence }).await,
+            Err(refusal) => Answer::Refused(refusal),
+        }
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use tend_sdk::testing::{input, input_mismatches};
@@ -353,6 +391,7 @@ mod tests {
             ("peers.list", input::<NoInput>()),
             ("peers.transcript", input::<TranscriptInput>()),
             ("board.read", input::<BoardInput>()),
+            ("reports.file", input::<ReportInput>()),
         ];
         assert_eq!(input_mismatches(&toolset(), &inputs), Vec::<String>::new());
     }

@@ -8,8 +8,18 @@ use tend_sdk::{
     When, WorkState,
 };
 
-const ALL: [&str; 9] =
-    ["monitors.add", "monitors.list", "monitors.remove", "files.give", "files.reveal", "workflows.run", "peers.list", "peers.transcript", "board.read"];
+const ALL: [&str; 10] = [
+    "monitors.add",
+    "monitors.list",
+    "monitors.remove",
+    "files.give",
+    "files.reveal",
+    "workflows.run",
+    "peers.list",
+    "peers.transcript",
+    "board.read",
+    "reports.file",
+];
 
 fn entry(id: &'static str, callsign: &str, garden: &'static str) -> RosterEntry {
     RosterEntry {
@@ -107,6 +117,8 @@ fn each_call_goes_through_the_host_as_the_calling_session_and_me_names_it() {
     call(&cx, "peers.transcript", json!({ "session": "quiet-fern", "page": "recent" }));
     call(&cx, "peers.transcript", json!({ "session": "me", "page": { "older": "12" } }));
     call(&cx, "board.read", json!({ "session": "s-beside" }));
+    let report = json!({ "title": "Merge did nothing", "tried": "Merge on #12", "happened": "no answer", "expected": "a merge", "evidence": [] });
+    call(&cx, "reports.file", report);
 
     let by = Hand::Session(SessionId::from_static("s-me"));
     let asked: Vec<SessionCall> = garden
@@ -127,6 +139,13 @@ fn each_call_goes_through_the_host_as_the_calling_session_and_me_names_it() {
             SessionCall::Transcript { session: SessionRef::new("quiet-fern"), page: TranscriptPage::Recent },
             SessionCall::Transcript { session: SessionRef::new("s-me"), page: TranscriptPage::Older("12".to_owned()) },
             SessionCall::Board { session: SessionRef::new("s-beside") },
+            SessionCall::Report {
+                title: "Merge did nothing".to_owned(),
+                tried: "Merge on #12".to_owned(),
+                happened: "no answer".to_owned(),
+                expected: "a merge".to_owned(),
+                evidence: Vec::new(),
+            },
         ]
     );
 }
@@ -140,6 +159,7 @@ fn only_a_session_calls_them() {
         ("peers.list", json!({})),
         ("monitors.add", json!({ "when": { "every": 1000 }, "wake": "me", "body": "x" })),
         ("board.read", json!({ "session": "me" })),
+        ("reports.file", json!({ "title": "t", "tried": "t", "happened": "h", "expected": "e", "evidence": [] })),
     ] {
         let answer = call(&tendy, tool, input);
         assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{tool}: {answer:?}");
