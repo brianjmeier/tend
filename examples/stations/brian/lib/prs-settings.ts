@@ -4,13 +4,18 @@ import { defaultRosterRoot } from "./worker-roster";
 import { join } from "node:path";
 import { BRIAN_WORKING_HOURS, type WorkingHoursConfig } from "./working-hours";
 
-export type PrStationChoices = { leadLadder: string };
+/** A first-line fixer's model and effort; null runs new fixers on the station's ladder. */
+export type FirstLine = { model: string; thinkingLevel: string } | null;
+
+export type PrStationChoices = { leadLadder: string; firstLine: FirstLine };
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string; fixersStatePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
 	flakyTickets: { team: string; project: string }
 	/** The cheap model a fixer's guided option runs on; null leaves guided options refused. */
 	guided: { model: string; thinkingLevel: string | null } | null
+	/** What a new first-line fixer launches on; a woken one keeps its own. */
+	firstLine: FirstLine
 	/** Authors whose approvals from a public review of ours never land by themselves: an APPROVE is held for Post; request-changes and comments post as the reviewer judged. */
 	holdApprovalsFrom?: readonly string[]
 	workingHours: WorkingHoursConfig
@@ -23,7 +28,7 @@ export type PrStationSettings = Settings & PrStationChoices;
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>, station: string) => join(defaultRosterRoot(environment, station), "prs.json");
 
-export const settingsOf = (station: string, environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"]): Settings => {
+export const settingsOf = (station: string, environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"], firstLine: FirstLine): Settings => {
 	const configured = environment.PRS_WORKSPACE_REPO ?? Object.keys(catalog)[0];
 	const workspaceRepo = configured === undefined ? "" : managedRepositoryOf(configured, "PRS_WORKSPACE_REPO", catalog);
 	const repository = environment.PRS_REPOSITORY ?? (workspaceRepo === "" ? "" : githubNameOf(workspaceRepo, catalog));
@@ -37,6 +42,7 @@ export const settingsOf = (station: string, environment: Readonly<Record<string,
 		capacity: Number(environment.PRS_CAPACITY ?? 30),
 		statePath: prsStatePath(environment, station),
 		fixersStatePath: prsStatePath(environment, "fixers"),
+		firstLine,
 		guided: environment.PRS_GUIDED_MODEL === undefined || environment.PRS_GUIDED_MODEL === "" ? guided : { model: environment.PRS_GUIDED_MODEL, thinkingLevel: environment.PRS_GUIDED_THINKING_LEVEL ?? null },
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },

@@ -18,7 +18,7 @@ import { memoryLeases } from "./testing/leases";
 
 type Answer = ManagedCommandResult | "timeout";
 const ok = (stdout = ""): ManagedCommandResult => ({ exitCode: 0, stdout, stderr: "" }) as ManagedCommandResult;
-const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, botRoundLimit: 3, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
 
 const withIo = async (answerOf: (argv: readonly string[]) => Answer, use: (io: ReturnType<typeof tendIoOf>, heard: string[][], pauses: number[]) => Promise<void>) => {
 	const heard: string[][] = [];

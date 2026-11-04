@@ -15,6 +15,7 @@ export const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings & PrStationChoices = {
 	namingModel: "litellm/openai/us/gpt-5.6-luna",
 	guidedModel: "litellm/fireworks/global/deepseek-v4-1-flash",
 	leadLadder: "workers",
+	firstLine: { model: "litellm/fireworks/global/deepseek-v4-1-flash", thinkingLevel: "xhigh" },
 	agentShell: "nix develop --command",
 	gcloudAuth: true,
 	tunnels: true,

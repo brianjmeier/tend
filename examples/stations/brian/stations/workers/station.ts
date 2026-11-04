@@ -269,7 +269,7 @@ export const createWorkersStation = (
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});
-	const prsSettings = prsSettingsOf("fixers", environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
+	const prsSettings = prsSettingsOf("fixers", environment, profile.identity.login, profile.repositories.catalog, profile.models.guided, null);
 	const workflowStore = workflowRecords({ root: stateRoot(environment, "workflows") });
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("fixers") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands, rosterUpkeepOf(now, "workers"));
 	const login = profile.identity.login;

@@ -79,7 +79,7 @@ test("each side's lanes", () => {
 const stationFor = (side: PrSide) => {
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const environment = { XDG_STATE_HOME: "/nowhere", PRS_REPOSITORY: "a/b" }
-  return createPrsStation(side, profile, { ...settingsOf(side.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }, { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
+  return createPrsStation(side, profile, { ...settingsOf(side.name, environment, profile.identity.login, profile.repositories.catalog, null, null), leadLadder: "workers", firstLine: null }, { now: () => 0, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
 }
 
 test("a station serves its side's actions and leaves the other side's out", () => {

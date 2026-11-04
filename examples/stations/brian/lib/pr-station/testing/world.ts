@@ -127,6 +127,7 @@ export type World = {
 	capacity?: number;
 	selfReview?: { model?: string; thinkingLevel?: string };
 	guided?: { model: string; thinkingLevel: string | null };
+	firstLine?: { model: string; thinkingLevel: string };
 	holdApprovalsFrom?: string[];
 	workingHours?: WorkingHoursConfig;
 	reviewWindowHours?: number;

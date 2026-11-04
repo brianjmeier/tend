@@ -161,6 +161,7 @@ const rebriefOf = (pr: PullRequest, said: Said | null): string => lines([
 
 const COMMITS_ONLY_LANES: readonly LaneName[] = ["fix", "second-pass"]
 const refsFor = (pr: PullRequest, lane: LaneName, io: LaneWorld): Ref[] => COMMITS_ONLY_LANES.includes(lane) ? [...io.refsOf(pr), commitsOnlyRefOf(pr.gh.number)] : io.refsOf(pr)
+const firstLineLaunchOf = (firstLine: Settings["firstLine"]): { model?: string; thinkingLevel?: string } => (firstLine === null ? {} : { model: firstLine.model, thinkingLevel: firstLine.thinkingLevel })
 const isKnownTo = (pr: PullRequest, session: Session) => Object.values(pr.memory.sessions).some((known) => known?.id === session.id)
 export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => {
   const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, lane, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsFor(pr, lane, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
@@ -346,7 +347,7 @@ export const fixLane: Lane = {
   rules: [isCaughtUp, isMine, isFixable, isLeasedHere, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotParked("fix"), isNotGivenUp, isFixAllowed, isBelowBotRoundLimit],
   work: async (pr, io, handoff, execution) => {
     await quietly(io.progress.begin(pr.gh, "fix", io.progress.standing(pr.gh.number, "fix") === null ? "post" : "reuse"))
-    return startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution)
+    return startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution, firstLineLaunchOf(io.settings.firstLine))
   },
 }
 

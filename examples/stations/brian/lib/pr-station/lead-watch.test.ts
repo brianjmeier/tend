@@ -52,7 +52,7 @@ const standing = async () => {
     if (argv.some((arg) => arg.startsWith("query=query PrHeads"))) return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: Object.fromEntries(Object.entries(liveHeads).map(([pr, head]) => [`pr${pr}`, { headRefOid: head }])) } }) }
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000))) }
   } }) } }
-  const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null), leadLadder: "workers" }
+  const settings = { ...settingsOf(UNSPLIT.name, environment, profile.identity.login, profile.repositories.catalog, null, null), leadLadder: "workers", firstLine: null }
   world.me = settings.me
   await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
   await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })

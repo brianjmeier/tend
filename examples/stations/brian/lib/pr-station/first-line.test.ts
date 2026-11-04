@@ -71,3 +71,38 @@ describe("a session wearing commits-only cannot push through its report", () => 
 		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
 	});
 });
+
+describe("a new first-line fixer launches on the setup's first line", () => {
+	const FIRST_LINE = { model: "litellm/fireworks/global/deepseek-v4-1-flash", thinkingLevel: "xhigh" };
+	const startedOf = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
+	const launched = async (firstLine: typeof FIRST_LINE | null) => {
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [red(1)], ...(firstLine === null ? {} : { firstLine }) });
+		stands.push(tend);
+		await tend.tick();
+		return tend;
+	};
+
+	test("a new fixer's spawn carries the model and level; with none chosen it carries neither", async () => {
+		expect(startedOf(await launched(FIRST_LINE))[0]).toMatchObject({ session: "sess-1", ...FIRST_LINE });
+		const onTheLadder = startedOf(await launched(null))[0]!;
+		expect(onTheLadder).not.toHaveProperty("model");
+		expect(onTheLadder).not.toHaveProperty("thinkingLevel");
+	});
+
+	test("woken for a later round, the fixer is the same session, and no new launch is made; its second pass carries no model", async () => {
+		const tend = await launched(FIRST_LINE);
+		await tend.reports.fix("sess-1", { pr: 1, verdict: "already-fixed", summary: "flaky" });
+		tend.worker("sess-1", "resting");
+		tend.github(1, { head: "d".repeat(40), ci: "failing", failingChecks: ["e2e"] });
+		await tend.tick();
+		await tend.tick();
+		expect(startedOf(tend)).toHaveLength(1);
+		expect(tend.happened).toContainEqual(expect.objectContaining({ kind: "spoken", session: "sess-1", words: expect.stringContaining("Fix PR #1") }));
+		await tend.reports.committed("sess-1", { pr: 1 });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		const [, pass] = startedOf(tend);
+		expect(pass).toMatchObject({ goal: expect.stringContaining("You are the second pass.") });
+		expect(pass).not.toHaveProperty("model");
+	});
+});
