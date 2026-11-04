@@ -12,7 +12,8 @@ use tend_sdk::{Answer, At, BoxFuture, Cx, Done, GardenId, Hand, Refusal, Refusal
 use crate::brief;
 use crate::locks;
 use crate::report::{Filed, ReportIn, outcomes};
-use crate::rules::{self, MERGE_RULES_CHECK, ProofKind, RULE_KINDS};
+use crate::rules::{self, ProofKind, RULE_KINDS};
+use crate::voice;
 use crate::{
     BODY_AT_MOST, Edit, FindQuery, FixOutcome, Gate, JudgmentOutcome, MergeHow, PrRef, PrState, ReviewOutcome, Rulings, Standing, Verdict, clip, gates, owes,
     reviewer_source, tail,
@@ -301,18 +302,21 @@ struct Progress {
     shown: usize,
     /// Since when a call writes the comment; it writes every line added meanwhile.
     writing: Option<At>,
+    /// How many times the comment was written, so its running phrase moves on with each edit.
+    #[serde(default)]
+    edits: usize,
 }
 
 impl Progress {
     /// The comment and lines to write when the call may write them: none while another call writes
     /// (until its call's deadline has passed) or once the comment shows every line.
-    fn take_write(&mut self, now: At) -> Option<(Option<u64>, Vec<String>)> {
+    fn take_write(&mut self, now: At) -> Option<(Option<u64>, Vec<String>, usize)> {
         let held = self.writing.is_some_and(|since| now.duration_since(since).unsigned_abs() < TOOL_DEADLINE);
         if held || self.shown == self.lines.len() {
             return None;
         }
         self.writing = Some(now);
-        Some((self.comment, self.lines.clone()))
+        Some((self.comment, self.lines.clone(), self.edits))
     }
 }
 
@@ -533,20 +537,22 @@ fn claim(cx: &Cx, rulings: &Rulings, input: Value) -> Result<Done, Answer> {
 async fn progress(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> Result<Done, Answer> {
     let ProgressIn { pr, line } = parse("pr.progress", input)?;
     let pr = scope(rulings, &pr)?;
-    let key = format!("{}:{}", pr.key("progress"), hand_words(&cx.caller().who));
+    let key = progress_key(cx, &pr);
     let now = || cx.world().clock.wall();
     let mut write = progress_update(cx, &key, |kept| {
-        kept.lines.push(line);
+        kept.lines.push(voice::shown(&line));
         kept.take_write(now())
     })?;
     let mut comment = None;
-    while let Some((kept, lines)) = write {
-        let written = write_progress(client, &pr, kept, &lines).await;
+    while let Some((kept, lines, edit)) = write {
+        let body = format!("{}\n\n{}", voice::running(&key, edit), lines.join("\n"));
+        let written = write_progress(client, &pr, kept, &body).await;
         write = progress_update(cx, &key, |kept| {
             kept.writing = None;
             let id = written.as_ref().ok()?;
             kept.comment = Some(*id);
             kept.shown = lines.len();
+            kept.edits += 1;
             kept.take_write(now())
         })?;
         comment = Some(written?);
@@ -554,17 +560,37 @@ async fn progress(cx: &Cx, rulings: &Rulings, client: &Client, input: Value) -> 
     Ok(comment.map_or_else(|| Done::new("comment", "the line joins the comment another call is writing"), |id| Done::new("comment", id)))
 }
 
+/// The store key of the caller's progress on `pr`, which also picks its comment's words.
+fn progress_key(cx: &Cx, pr: &Scoped) -> String {
+    format!("{}:{}", pr.key("progress"), hand_words(&cx.caller().who))
+}
+
+/// Forgets the caller's kept progress on `pr`, answering what it kept.
+fn forget_progress(cx: &Cx, key: &str) -> Result<Progress, String> {
+    let kept = cx.store().get(key).and_then(|kept| serde_json::from_value::<Progress>(kept).ok()).unwrap_or_default();
+    cx.store().remove(key).map_err(|fault| format!("the progress could not be forgotten: {fault:?}"))?;
+    Ok(kept)
+}
+
 /// Forgets the caller's kept progress on `pr` and deletes its comment, which the posted review
 /// replaces; why the comment stayed when GitHub refused the delete.
 async fn drop_progress(cx: &Cx, client: &Client, pr: &Scoped) -> Result<(), String> {
-    let key = format!("{}:{}", pr.key("progress"), hand_words(&cx.caller().who));
-    let comment = cx.store().get(&key).and_then(|kept| serde_json::from_value::<Progress>(kept).ok()).and_then(|kept| kept.comment);
-    cx.store().remove(&key).map_err(|fault| format!("the progress could not be forgotten: {fault:?}"))?;
-    let Some(comment) = comment else { return Ok(()) };
+    let Some(comment) = forget_progress(cx, &progress_key(cx, pr))?.comment else { return Ok(()) };
     match rest(client, Method::Delete, &pr.path(&format!("/issues/comments/{comment}")), None).await {
         Ok(_) => Ok(()),
         Err(_) => Err(format!("the progress comment {comment} could not be deleted")),
     }
+}
+
+/// The caller's report ends its work on `pr`: its progress comment says how it ended and closes
+/// with Tend's goodbye, and is forgotten, so the next line opens a new one; why the comment stayed
+/// as it was when GitHub refused the edit.
+async fn finish_progress(cx: &Cx, client: &Client, pr: &Scoped, ending: voice::Ending) -> Result<(), String> {
+    let key = progress_key(cx, pr);
+    let kept = forget_progress(cx, &key)?;
+    let Some(comment) = kept.comment else { return Ok(()) };
+    let body = format!("{}\n\n{}\n\n{}", voice::finished(ending), kept.lines.join("\n"), voice::closing(&format!("{key}#{comment}")));
+    write_progress(client, pr, Some(comment), &body).await.map(drop).map_err(|_| format!("the progress comment {comment} was not closed"))
 }
 
 /// Changes the caller's kept progress in one store update, answering what `f` answers.
@@ -581,9 +607,9 @@ fn progress_update<T>(cx: &Cx, key: &str, f: impl FnOnce(&mut Progress) -> Optio
     Ok(answer)
 }
 
-/// Posts the progress comment, or edits the one posted before, to show `lines`.
-async fn write_progress(client: &Client, pr: &Scoped, comment: Option<u64>, lines: &[String]) -> Result<u64, Answer> {
-    let body = json!({ "body": clip(&lines.join("\n"), BODY_AT_MOST) });
+/// Posts the progress comment, or edits the one posted before, to show `body`.
+async fn write_progress(client: &Client, pr: &Scoped, comment: Option<u64>, body: &str) -> Result<u64, Answer> {
+    let body = json!({ "body": clip(body, BODY_AT_MOST) });
     if let Some(comment) = comment {
         rest(client, Method::Patch, &pr.path(&format!("/issues/comments/{comment}")), Some(body)).await?;
         return Ok(comment);
@@ -653,6 +679,16 @@ async fn held(cx: &Cx, input: Value, done: Done) -> Result<Done, Answer> {
     Ok(done.with("findingsTo", brief::BUILDER.as_str()))
 }
 
+/// A filed report ends the caller's work on its PR, so its progress comment closes.
+async fn finished(cx: &Cx, rulings: &Rulings, client: &Client, input: Value, done: Done) -> Result<Done, Answer> {
+    let ReportIn::<Value> { pr, outcome, .. } = parse("a report", input)?;
+    let ending = voice::Ending::of(outcome.as_str().unwrap_or_default());
+    Ok(match finish_progress(cx, client, &scope(rulings, &pr)?, ending).await {
+        Ok(()) => done,
+        Err(why) => done.with("progressLeft", why),
+    })
+}
+
 async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
     let rulings = Rulings::read(cx)?;
     let client = github::client(cx);
@@ -696,7 +732,8 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
                 Verdict::Comment => "COMMENT",
                 Verdict::RequestChanges => "REQUEST_CHANGES",
             };
-            let body = json!({ "event": event, "body": clip(&body, BODY_AT_MOST) });
+            let closing = voice::closing(&format!("{}:{}", pr.key("review"), hand_words(&cx.caller().who)));
+            let body = json!({ "event": event, "body": format!("{}\n\n{closing}", clip(&body, BODY_AT_MOST)) });
             rest(&client, Method::Post, &pr.pull("/reviews"), Some(body)).await?;
             let reviewed = Done::new("reviewed", pr.number);
             Ok(match drop_progress(cx, &client, &pr).await {
@@ -717,9 +754,12 @@ async fn run(cx: &Cx, verb: &str, input: Value) -> Result<Done, Answer> {
         "pr.resolve_bot" => resolve_bot(cx, &rulings, &client, &on(input)?).await,
         "pr.claim" => claim(cx, &rulings, input),
         "pr.progress" => progress(cx, &rulings, &client, input).await,
-        "pr.report_fix" => report::<FixOutcome>(cx, &rulings, verb, input),
-        "pr.report_review" => held(cx, input.clone(), report::<ReviewOutcome>(cx, &rulings, verb, input)?).await,
-        "pr.report_judgment" => report::<JudgmentOutcome>(cx, &rulings, verb, input),
+        "pr.report_fix" => finished(cx, &rulings, &client, input.clone(), report::<FixOutcome>(cx, &rulings, verb, input)?).await,
+        "pr.report_review" => {
+            let reported = held(cx, input.clone(), report::<ReviewOutcome>(cx, &rulings, verb, input.clone())?).await?;
+            finished(cx, &rulings, &client, input, reported).await
+        }
+        "pr.report_judgment" => finished(cx, &rulings, &client, input.clone(), report::<JudgmentOutcome>(cx, &rulings, verb, input)?).await,
         "pr.merge_rules" => {
             let MergeRulesIn { pr, rules } = parse(verb, input)?;
             rules::set(cx, &rulings, &client, &scope(&rulings, &pr)?, &rules).await
@@ -845,7 +885,7 @@ fn input_of(verb: &str) -> Schema {
         "pr.gates" => schema("What the PR does not meet yet to land, and to leave draft.", json!({}), &[]),
         "pr.merge_rules" => schema(
             &format!(
-                "Set every rule the PR must meet before it merges, beyond approvals and checks, replacing the ones it has: any of {RULE_KINDS}. preview, testRecord and approvals count only at the current head, so a new head unmeets them. An empty list clears them. Tend keeps a banner at the top of its description listing each rule as met or unmet, posts the {MERGE_RULES_CHECK} commit status, refuses to merge it or mark Tend's draft ready while a rule is unmet, turns auto-merge off and puts it back to draft once approved with a rule unmet, and marks it ready and turns auto-merge on again once every rule holds. Only the person or whoever set a rule removes it; only the person clears a note."
+                "Set every rule the PR must meet before it merges, beyond approvals and checks, replacing the ones it has: any of {RULE_KINDS}. preview, testRecord and approvals count only at the current head, so a new head unmeets them. An empty list clears them. The rules stay inside Tend: while one is unmet Tend refuses to merge the PR or mark it ready, turns auto-merge off and keeps it a draft, approved or not, and once every rule holds it marks it ready and turns auto-merge on again. Only the person or whoever set a rule removes it; only the person clears a note."
             ),
             json!({ "rules": { "type": "array", "items": text } }),
             &["rules"],
@@ -967,12 +1007,12 @@ mod tests {
     #[test]
     fn a_progress_mark_holds_until_its_writers_deadline_and_is_free_from_then_on() {
         let marked = At::UNIX_EPOCH;
-        let mut kept = Progress { comment: Some(9), lines: vec!["rebased".to_owned()], shown: 0, writing: Some(marked) };
+        let mut kept = Progress { comment: Some(9), lines: vec!["rebased".to_owned()], shown: 0, writing: Some(marked), edits: 2 };
         let before = marked.checked_add(TOOL_DEADLINE.saturating_sub(Duration::from_secs(1))).unwrap();
         let deadline = marked.checked_add(TOOL_DEADLINE).unwrap();
 
         assert_eq!(kept.take_write(before), None);
-        assert_eq!(kept.take_write(deadline), Some((Some(9), vec!["rebased".to_owned()])));
+        assert_eq!(kept.take_write(deadline), Some((Some(9), vec!["rebased".to_owned()], 2)));
         assert_eq!(kept.writing, Some(deadline));
     }
 }

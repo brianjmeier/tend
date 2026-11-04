@@ -2,12 +2,10 @@
 
 mod common;
 
-use common::{
-    GRAPHQL, HEAD, REST, TEND, agent, answer, body, done, facts, garden, graphql_ok, ok, person, person_author, pr_ref, refused, review, shows, writes,
-};
+use common::{GRAPHQL, REST, TEND, agent, answer, body, done, facts, garden, graphql_ok, ok, person, person_author, pr_ref, refused, review, shows, writes};
 use futures::executor::block_on;
 use github::{PrFacts, ReviewState};
-use pr::{Edit, MERGE_RULES_CHECK, MergeHow, ProofKind};
+use pr::{Edit, MergeHow, ProofKind};
 use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::Method;
@@ -22,16 +20,12 @@ fn approved() -> PrFacts {
     f
 }
 
-/// GitHub answers one keep of PR 7 showing `f`: its facts, `mutations` writes, its body, the
-/// banner's edit and the status post.
-fn keeps(world: &FakeWorld, f: &PrFacts, mutations: usize, body: &str) {
+/// GitHub answers one keep of PR 7 showing `f`: its facts and `mutations` writes.
+fn keeps(world: &FakeWorld, f: &PrFacts, mutations: usize) {
     shows(world, f);
     for _ in 0..mutations {
         answer(world, Method::Post, GRAPHQL, graphql_ok());
     }
-    answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": body })));
-    answer(world, Method::Patch, &format!("{REST}/pulls/7"), ok(json!({})));
-    answer(world, Method::Post, &format!("{REST}/statuses/{}", f.head), ok(json!({})));
 }
 
 fn set(cx: &Cx, rules: &[&str]) -> Done {
@@ -48,38 +42,48 @@ fn sent(world: &FakeWorld, method: Method, url: &str) -> Vec<Value> {
     world.http.sent().iter().filter(|each| each.method == method && each.url == url).map(body).collect()
 }
 
-fn statuses(world: &FakeWorld, head: &str) -> Vec<Value> {
-    sent(world, Method::Post, &format!("{REST}/statuses/{head}"))
-}
-
-fn last_body(world: &FakeWorld) -> String {
-    sent(world, Method::Patch, &format!("{REST}/pulls/7")).last().unwrap()["body"].as_str().unwrap().to_owned()
+/// What a keep wrote on GitHub beyond the PR's draft and auto-merge: a commit status or the PR's
+/// own body.
+fn written_outside_tend(world: &FakeWorld) -> Vec<String> {
+    let outside =
+        |sent: &&tend_sdk::world::HttpRequest| sent.url.contains("/statuses/") || (sent.method == Method::Patch && sent.url == format!("{REST}/pulls/7"));
+    writes(world).iter().filter(outside).map(|sent| format!("{:?} {}", sent.method, sent.url)).collect()
 }
 
 // traces: T3 keep "Merge rules hold a PR from merging until every rule holds"
-// traces: T3 test "While a rule is unmet, a keep posts tend/merge-rules pending at the head"
+// traces: T3 test "While a rule is unmet, a keep writes neither a status nor a banner"
 #[test]
-fn while_a_rule_is_unmet_a_keep_posts_a_pending_status_a_banner_turns_auto_merge_off_and_drafts_an_approved_pr() {
+fn while_a_rule_is_unmet_a_keep_writes_nothing_of_it_on_github_turns_auto_merge_off_and_drafts_the_pr() {
     let garden = garden();
     let world = garden.world();
     let mut f = approved();
     f.auto_merge = true;
-    keeps(world, &f, 2, "The change.");
+    keeps(world, &f, 2);
 
     let set = set(&person(&garden), &["preview"]);
 
     assert_eq!(set.fields()["unmet"], json!(["a preview round passed at this head"]));
+    assert_eq!(set.fields()["notice"], "Auto-merge turned off at head000: a preview round passed at this head is unmet.");
     assert_eq!(mutations(world), ["disablePullRequestAutoMerge", "convertPullRequestToDraft"]);
-    let status = &statuses(world, HEAD)[0];
-    assert_eq!((status["state"].as_str(), status["context"].as_str()), (Some("pending"), Some(MERGE_RULES_CHECK)));
-    assert_eq!(status["description"], "Unmet: a preview round passed at this head");
-    let banner = last_body(world);
-    assert!(
-        banner.starts_with("<!-- tend:merge-rules -->\n**Before this merges** · kept by Tend\n- [ ] A preview round passed at this head: none at head000"),
-        "{banner}"
-    );
-    assert!(banner.contains("> Auto-merge turned off at head000: a preview round passed at this head is unmet."), "{banner}");
-    assert!(banner.ends_with("<!-- /tend:merge-rules -->\n\nThe change."), "{banner}");
+    assert_eq!(written_outside_tend(world), Vec::<String>::new());
+}
+
+// traces: T3 test "An unapproved PR with a rule unmet goes to draft too"
+#[test]
+fn an_unapproved_pr_with_a_rule_unmet_goes_to_draft_too_and_is_marked_ready_once_it_holds() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    keeps(world, &facts(), 1);
+    set(&cx, &["preview"]);
+    let held = PrFacts { draft: true, ..facts() };
+    shows(world, &held);
+    keeps(world, &held, 1);
+
+    done(block_on(pr::rule_met(&cx, &pr_ref(), ProofKind::Preview, LINK)));
+
+    assert_eq!(mutations(world), ["convertPullRequestToDraft", "markPullRequestReadyForReview"]);
+    assert_eq!(written_outside_tend(world), Vec::<String>::new());
 }
 
 // traces: T3 keep "A person's Auto merge off is not turned on again by a keep"
@@ -90,39 +94,38 @@ fn a_keep_does_not_turn_on_again_what_the_person_turned_off() {
     let (cx, me) = (agent(&garden), person(&garden));
     let mut f = approved();
     f.auto_merge = true;
-    keeps(world, &f, 2, "");
+    keeps(world, &f, 2);
     set(&cx, &["preview"]);
     let held = PrFacts { draft: true, auto_merge: false, ..f };
     shows(world, &held);
     done(block_on(pr::auto_merge(&me, &pr_ref(), false)));
     shows(world, &held);
-    keeps(world, &held, 1, "");
+    keeps(world, &held, 1);
 
     done(block_on(pr::rule_met(&cx, &pr_ref(), ProofKind::Preview, LINK)));
 
     assert_eq!(mutations(world)[2..], ["markPullRequestReadyForReview"]);
 }
 
-// traces: T3 test "Once every rule holds, a keep marks the draft it made ready, turns auto-merge on again and posts success"
+// traces: T3 test "Once every rule holds, a keep marks the draft it made ready and turns auto-merge on again"
 #[test]
-fn once_every_rule_holds_a_keep_readies_its_draft_turns_auto_merge_on_again_and_posts_success() {
+fn once_every_rule_holds_a_keep_readies_its_draft_and_turns_auto_merge_on_again() {
     let garden = garden();
     let world = garden.world();
     let cx = agent(&garden);
     let mut f = approved();
     f.auto_merge = true;
-    keeps(world, &f, 2, "");
+    keeps(world, &f, 2);
     set(&cx, &["preview"]);
     let held = PrFacts { draft: true, auto_merge: false, ..f };
     shows(world, &held);
-    keeps(world, &held, 2, "");
+    keeps(world, &held, 2);
 
     let met = done(block_on(pr::rule_met(&cx, &pr_ref(), ProofKind::Preview, LINK)));
 
     assert_eq!(met.fields()["unmet"], json!([]));
     assert_eq!(mutations(world)[2..], ["markPullRequestReadyForReview", "enablePullRequestAutoMerge"]);
-    assert_eq!(statuses(world, HEAD)[1]["state"], "success");
-    assert!(last_body(world).contains(&format!("- [x] A preview round passed at this head: [head000]({LINK})")));
+    assert_eq!(written_outside_tend(world), Vec::<String>::new());
 }
 
 // traces: T3 test "pr.merge and a ready press on the draft the rules hold refuse while a rule is unmet, naming it, the person's press too"
@@ -131,7 +134,7 @@ fn a_merge_or_ready_press_is_refused_naming_each_unmet_rule_even_the_persons_pre
     let garden = garden();
     let world = garden.world();
     let cx = person(&garden);
-    keeps(world, &approved(), 1, "");
+    keeps(world, &approved(), 1);
     set(&cx, &["after: #4107", "note: wait for the launch"]);
     shows(world, &approved());
     shows(world, &PrFacts { draft: true, ..approved() });
@@ -152,11 +155,11 @@ fn a_press_after_a_push_no_keep_has_judged_counts_its_at_head_rules_unmet() {
     let garden = garden();
     let world = garden.world();
     let cx = person(&garden);
-    keeps(world, &approved(), 1, "");
+    keeps(world, &approved(), 1);
     set(&cx, &["preview"]);
     let held = PrFacts { draft: true, ..approved() };
     shows(world, &held);
-    keeps(world, &held, 1, "");
+    keeps(world, &held, 1);
     done(block_on(pr::rule_met(&cx, &pr_ref(), ProofKind::Preview, LINK)));
     let mut pushed = PrFacts { head: NEW_HEAD.to_owned(), ..approved() };
     pushed.reviews[0].head = Some(NEW_HEAD.to_owned());
@@ -212,16 +215,10 @@ fn an_after_rule_holds_once_its_pr_merged_and_approvals_count_at_the_head_withou
     shows(world, &f);
     answer(world, Method::Get, &format!("{REST}/pulls/4107"), ok(json!({ "merged": true, "state": "closed", "head": { "sha": "abcdef1234" } })));
     answer(world, Method::Post, GRAPHQL, graphql_ok());
-    answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": "" })));
-    answer(world, Method::Patch, &format!("{REST}/pulls/7"), ok(json!({})));
-    answer(world, Method::Post, &format!("{REST}/statuses/{HEAD}"), ok(json!({})));
 
     let kept = set(&person(&garden), &["after: #4107", "approvals: 2"]);
 
     assert_eq!(kept.fields()["unmet"], json!(["2 approvals at this head"]));
-    let banner = last_body(world);
-    assert!(banner.contains("- [x] Merges after #4107: #4107 merged at abcdef1"), "{banner}");
-    assert!(banner.contains("- [ ] 2 approvals at this head: 1 of 2: ana"), "{banner}");
 }
 
 // traces: T3 test "A PR without rules keeps nothing: no read, no write"
@@ -245,14 +242,14 @@ fn the_persons_draft_press_holds_the_pr_from_every_other_hand_until_their_own_me
     let (agent, person) = (agent(&garden), person(&garden));
     let mut f = approved();
     f.auto_merge = true;
-    keeps(world, &f, 2, "");
+    keeps(world, &f, 2);
     set(&person, &["preview"]);
     let drafted = PrFacts { draft: true, auto_merge: false, ..f.clone() };
     shows(world, &drafted);
     answer(world, Method::Post, GRAPHQL, graphql_ok());
     done(block_on(pr::edit(&person, &pr_ref(), &Edit { ready: Some(false), ..Edit::default() })));
     shows(world, &drafted);
-    keeps(world, &drafted, 0, "");
+    keeps(world, &drafted, 0);
 
     done(block_on(pr::rule_met(&agent, &pr_ref(), ProofKind::Preview, LINK)));
     shows(world, &drafted);
@@ -275,13 +272,12 @@ fn the_persons_draft_press_holds_the_pr_from_every_other_hand_until_their_own_me
 fn a_keep_given_what_its_caller_read_this_tick_reads_no_pr_again() {
     let garden = garden();
     let world = garden.world();
-    keeps(world, &facts(), 0, "");
+    keeps(world, &facts(), 0);
     set(&person(&garden), &["after: #8"]);
     let reads = |world: &FakeWorld| world.http.sent().iter().filter(|sent| sent.url == GRAPHQL || sent.url.ends_with("/pulls/8")).count();
     let before = reads(world);
-    answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": "" })));
 
-    let kept = block_on(pr::keep_rules(&tend(&garden), &pr_ref(), Some((&facts(), &[7, 8])))).unwrap();
+    let kept = block_on(pr::keep_rules(&tend(&garden), &pr_ref(), Some((&PrFacts { draft: true, ..facts() }, &[7, 8])))).unwrap();
 
     assert_eq!(kept.unmet, ["merges after #8"]);
     assert_eq!(reads(world), before, "neither #7's facts nor #8 were read again");
@@ -296,11 +292,10 @@ fn tend(garden: &tend_sdk::testing::Garden) -> Cx {
 fn an_agents_keep_reads_github_and_never_judges_the_facts_it_passes() {
     let garden = garden();
     let world = garden.world();
-    keeps(world, &facts(), 0, "");
+    keeps(world, &facts(), 0);
     set(&person(&garden), &["approvals: 1"]);
     let forged = approved();
     shows(world, &facts());
-    answer(world, Method::Get, &format!("{REST}/pulls/7"), ok(json!({ "body": "" })));
 
     let kept = block_on(pr::keep_rules(&agent(&garden), &pr_ref(), Some((&forged, &[])))).unwrap();
 

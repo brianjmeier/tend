@@ -13,6 +13,7 @@ mod rules;
 mod rulings;
 mod text;
 mod verbs;
+mod voice;
 
 use std::sync::Arc;
 
@@ -22,7 +23,7 @@ use tend_sdk::{Allowed, Answer, Cx, GardenId, Hand, Quoted, Refusal, RefusalKind
 
 pub use owed::{ADR_LABEL, Gate, GateReport, Obligation, Owed, Standing, gates, owes, trusted};
 pub use report::{FixOutcome, JudgmentOutcome, ReviewOutcome};
-pub use rules::{MERGE_RULES_CHECK, ProofKind};
+pub use rules::ProofKind;
 pub use rulings::Rulings;
 pub use text::{BODY_AT_MOST, clip, tail};
 

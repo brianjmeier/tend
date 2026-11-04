@@ -387,17 +387,12 @@ fn a_forks_branch_never_joins_a_stack_so_no_builder_is_told_to_restack_onto_it()
     assert_eq!(mails, vec![format!("PR o/r#2 moved to {}: rebase o/r#3 onto it.", head(2, 2))], "a fork's PR 1 moved, and no Builder was told");
 }
 
-/// GitHub answers T3's keep of `pr`'s merge rules, which judges from the facts the tick read:
-/// `mutations` writes, its body as `body`, the banner's edit and the status post.
-fn github_keeps(garden: &Garden, pr: &Pr, mutations: usize, body: &str) {
-    let http = &garden.world().http;
-    let rest = format!("https://api.github.com/repos/o/r/pulls/{}", pr.n);
+/// GitHub answers T3's keep of a PR's merge rules, which judges from the facts the tick read:
+/// `mutations` writes.
+fn github_keeps(garden: &Garden, mutations: usize) {
     for _ in 0..mutations {
-        http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": {} }))));
+        garden.world().http.respond(Method::Post, GRAPHQL, Ok(ok(200, json!({ "data": {} }))));
     }
-    http.respond(Method::Get, &rest, Ok(ok(200, json!({ "body": body }))));
-    http.respond(Method::Patch, &rest, Ok(ok(200, json!({}))));
-    http.respond(Method::Post, format!("https://api.github.com/repos/o/r/statuses/{}", head(pr.n, pr.version)), Ok(ok(200, json!({}))));
 }
 
 fn sent(garden: &Garden, method: Method, url: &str) -> Vec<Value> {
@@ -405,34 +400,31 @@ fn sent(garden: &Garden, method: Method, url: &str) -> Vec<Value> {
 }
 
 // traces: S6 keep "The Lander keeps each placed PR's merge rules every tick"
-// traces: S6 test "A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with the rule's status pending"
+// traces: S6 test "A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with nothing of the rule on GitHub"
 #[test]
 fn a_landable_pr_waits_on_its_merge_rules_and_lands_once_the_person_clears_them() {
     let (garden, _) = garden();
     let person = garden.wear_as(&ScarfId::from_static("home"), Hand::Person).unwrap();
     let at = pr::PrRef { repo: "o/r".to_owned(), number: 7 };
-    let statuses = format!("https://api.github.com/repos/o/r/statuses/{}", head(7, 1));
+    let outside = |garden: &Garden| garden.world().http.sent().iter().filter(|sent| sent.url.contains("/statuses/") || sent.method == Method::Patch).count();
     block_on(pr::merge_rules(&person, &at, &["note: wait for the launch".to_owned()])).into_done().unwrap();
 
     github_lists(&garden, &[Some(landable(7))]);
-    github_keeps(&garden, &landable(7), 1, "The change.");
+    github_keeps(&garden, 1);
     tick(&garden);
 
     assert_eq!(merges(&garden), 0, "the note holds it");
-    assert_eq!(sent(&garden, Method::Post, &statuses)[0]["state"], "pending");
     let wrote = |mutation: &str| sent(&garden, Method::Post, GRAPHQL).iter().filter(|sent| sent["query"].as_str().unwrap().contains(mutation)).count();
     assert_eq!(wrote("convertPullRequestToDraft"), 1, "an approved PR with a rule unmet goes back to draft");
 
     block_on(pr::merge_rules(&person, &at, &[])).into_done().unwrap();
     let held = Pr { draft: true, ..landable(7) };
     github_lists(&garden, &[Some(held.clone())]);
-    github_keeps(&garden, &held, 1, "<!-- tend:merge-rules -->\n- [ ] note\n<!-- /tend:merge-rules -->\n\nThe change.");
+    github_keeps(&garden, 1);
     tick(&garden);
 
     assert_eq!(wrote("markPullRequestReadyForReview"), 1, "Tend readies the draft it made");
-    assert_eq!(sent(&garden, Method::Post, &statuses).last().unwrap()["state"], "success");
-    let patched = sent(&garden, Method::Patch, "https://api.github.com/repos/o/r/pulls/7");
-    assert_eq!(patched.last().unwrap()["body"], "The change.", "the banner leaves with the rules");
+    assert_eq!(outside(&garden), 0, "no status and no body edit, ever");
 
     github_shows(&garden, &[Some(landable(7))]);
     tick(&garden);

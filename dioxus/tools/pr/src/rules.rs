@@ -1,12 +1,12 @@
 //! Merge rules: what must hold before a PR merges, beyond its gates (ported from
 //! `examples/stations/brian/lib/merge-rules.ts` and `stations/prs/merge-rules.ts`, eeb329f39,
-//! 53bec6d78). The rules live in the toolset's store per PR. Each keep judges them at the PR's
-//! head: one banner block at the top of its body, the `tend/merge-rules` commit status, auto-merge
-//! off and an approved PR back to draft while a rule is unmet, and ready and auto-merge again once
-//! every rule holds. `pr.merge` and `pr.edit`'s ready refuse while a rule is unmet at the head read
-//! from GitHub at the press, the person's press included. The person's Draft press holds the PR
-//! (aa5d442f5): no keep readies it or turns auto-merge on again, and no hand but theirs merges it
-//! or marks it ready, until their own Merge press.
+//! 53bec6d78). The rules live in the toolset's store per PR and stay inside Tend: nothing about
+//! them is written on GitHub but the draft and auto-merge (581a0e2bda, R-464). Each keep judges
+//! them at the PR's head: while a rule is unmet, auto-merge off and the PR a draft, approved or
+//! not; once every rule holds, ready and auto-merge again. `pr.merge` and `pr.edit`'s ready refuse
+//! while a rule is unmet at the head read from GitHub at the press, the person's press included.
+//! The person's Draft press holds the PR (aa5d442f5): no keep readies it or turns auto-merge on
+//! again, and no hand but theirs merges it or marks it ready, until their own Merge press.
 
 use std::collections::BTreeMap;
 
@@ -16,16 +16,11 @@ use serde_json::{Value, json};
 use tend_sdk::world::Method;
 use tend_sdk::{Answer, At, Cx, Done, Hand, RefusalKind};
 
-use crate::owed::{approved, approvers_at_head};
+use crate::owed::approvers_at_head;
 use crate::verbs::{DRAFT, READY, Scoped, facts, graphql, hand_words, refused, rest};
 use crate::{Rulings, gates, locks};
 
-/// The commit status a keep posts at the PR's head.
-pub const MERGE_RULES_CHECK: &str = "tend/merge-rules";
 pub(crate) const RULE_KINDS: &str = "after: #<pr>, preview, testRecord, approvals: <n>, note: <text>";
-const BANNER_START: &str = "<!-- tend:merge-rules -->";
-const BANNER_END: &str = "<!-- /tend:merge-rules -->";
-const STATUS_AT_MOST: usize = 140;
 const NOTE_AT_MOST: usize = 200;
 const AUTO_OFF: &str = "mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }";
 const AUTO_ON: &str = "mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId } }";
@@ -65,21 +60,6 @@ struct Proof {
     at: At,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum State {
-    Pending,
-    Success,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Posted {
-    head: String,
-    state: State,
-    description: String,
-}
-
 /// One PR's rules, their proofs and what the last keep judged and wrote.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,20 +74,11 @@ struct Book {
     /// Tend turned auto-merge off for its rules, so turns it on again once they hold.
     requeue: bool,
     notice: Option<String>,
-    status: Option<Posted>,
-}
-
-enum Before {
-    Open,
-    Merged(String),
-    Closed,
-    Unknown,
 }
 
 struct Judged {
     rule: Rule,
     met: bool,
-    by: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,15 +87,6 @@ enum Write {
     Ready,
     AutoMergeOff,
     AutoMergeOn,
-}
-
-impl ProofKind {
-    fn verb(self) -> &'static str {
-        match self {
-            ProofKind::Preview => "passed",
-            ProofKind::TestRecord => "posted",
-        }
-    }
 }
 
 impl Write {
@@ -254,28 +216,18 @@ fn with_proof(book: &Book, proof: Proof) -> Result<Book, String> {
     Ok(Book { proofs, judged_at: None, ..book.clone() })
 }
 
-fn judged(book: &Book, head: &str, approvers: &[String], before: &BTreeMap<u64, Before>) -> Vec<Judged> {
-    let proved = |kind: ProofKind| match book.proofs.iter().find(|held| held.kind == kind) {
-        Some(proof) if proof.head == head => (true, format!("[{}]({})", short(&proof.head), proof.link)),
-        Some(proof) => (false, format!("last {} at {}; the head is {}", kind.verb(), short(&proof.head), short(head))),
-        None => (false, format!("none at {}", short(head))),
-    };
+/// `merged` names, for each PR an after rule names, whether it merged.
+fn judged(book: &Book, head: &str, approvers: &[String], merged: &BTreeMap<u64, bool>) -> Vec<Judged> {
+    let proved = |kind: ProofKind| book.proofs.iter().any(|held| held.kind == kind && held.head == head);
     let judge = |set: &Set| {
-        let (met, by) = match &set.rule {
-            Rule::After { pr } => match before.get(pr).unwrap_or(&Before::Unknown) {
-                Before::Merged(at) => (true, format!("#{pr} merged at {}", short(at))),
-                Before::Open => (false, format!("#{pr} is open")),
-                Before::Closed => (false, format!("#{pr} closed without merging")),
-                Before::Unknown => (false, format!("#{pr} is not read yet")),
-            },
-            Rule::Approvals { count } if approvers.len() >= *count => (true, approvers.join(", ")),
-            Rule::Approvals { .. } if approvers.is_empty() => (false, format!("none yet at {}", short(head))),
-            Rule::Approvals { count } => (false, format!("{} of {count}: {}", approvers.len(), approvers.join(", "))),
-            Rule::Note { .. } => (false, "not cleared".to_owned()),
+        let met = match &set.rule {
+            Rule::After { pr } => merged.get(pr).copied().unwrap_or_default(),
+            Rule::Approvals { count } => approvers.len() >= *count,
+            Rule::Note { .. } => false,
             Rule::Preview => proved(ProofKind::Preview),
             Rule::TestRecord => proved(ProofKind::TestRecord),
         };
-        Judged { rule: set.rule.clone(), met, by }
+        Judged { rule: set.rule.clone(), met }
     };
     book.rules.iter().map(judge).collect()
 }
@@ -285,11 +237,10 @@ fn unmet_of(judged: &[Judged]) -> Vec<String> {
 }
 
 /// What a keep writes for `judged` and the book it leaves: while a rule is unmet, auto-merge off
-/// (to turn on again later) and an approved PR back to draft; once every rule holds, the draft Tend
-/// made ready again and auto-merge on again.
-fn lifecycle(book: &Book, judged: &[Judged], pr: &PrFacts, approved: bool) -> (Vec<Write>, Book) {
+/// (to turn on again later) and the PR a draft, approved or not, which Tend marks ready once every
+/// rule holds, with auto-merge on again.
+fn lifecycle(book: &Book, judged: &[Judged], pr: &PrFacts) -> (Vec<Write>, Book) {
     let unmet = unmet_of(judged);
-    let approved = judged.iter().find(|each| matches!(each.rule, Rule::Approvals { .. })).map_or(approved, |each| each.met);
     let mut writes = Vec::new();
     let mut next = Book { unmet: unmet.clone(), judged_at: Some(pr.head.clone()), ..book.clone() };
     if unmet.is_empty() {
@@ -308,15 +259,10 @@ fn lifecycle(book: &Book, judged: &[Judged], pr: &PrFacts, approved: bool) -> (V
         next.requeue = true;
         next.notice = Some(format!("Auto-merge turned off at {}: {} {verb} unmet.", short(&pr.head), unmet.join("; ")));
     }
-    if approved && !pr.draft {
+    if !pr.draft {
         writes.push(Write::Draft);
-        next.drafted = true;
     }
-    if !approved && pr.draft && book.drafted {
-        writes.push(Write::Ready);
-        next.drafted = false;
-    }
-    (writes, next)
+    (writes, Book { drafted: true, ..next })
 }
 
 /// `next` with what `write` would have changed put back, after it failed or a gate kept it.
@@ -328,50 +274,6 @@ fn undone(next: Book, before: &Book, write: Write) -> Book {
     }
 }
 
-fn banner(judged: &[Judged], notice: Option<&str>) -> Option<String> {
-    if judged.is_empty() {
-        return None;
-    }
-    let lines = judged.iter().map(|each| format!("- [{}] {}: {}", if each.met { "x" } else { " " }, what(&each.rule), each.by));
-    let notice = notice.map(|notice| format!("> {notice}"));
-    let all: Vec<String> = [BANNER_START.to_owned(), "**Before this merges** · kept by Tend".to_owned()]
-        .into_iter()
-        .chain(lines)
-        .chain(notice)
-        .chain([BANNER_END.to_owned()])
-        .collect();
-    Some(all.join("\n"))
-}
-
-/// `body` with its one banner block replaced by `banner`, or removed, or `banner` put first.
-fn with_banner(body: &str, banner: Option<&str>) -> String {
-    let block = body.find(BANNER_START).and_then(|start| body[start..].find(BANNER_END).map(|end| (start, start + end + BANNER_END.len())));
-    let Some((start, end)) = block else {
-        return match banner {
-            None => body.to_owned(),
-            Some(banner) if body.is_empty() => banner.to_owned(),
-            Some(banner) => format!("{banner}\n\n{body}"),
-        };
-    };
-    let rest = &body[end..];
-    let rest = rest.strip_prefix("\n\n").or_else(|| rest.strip_prefix('\n')).unwrap_or(rest);
-    let banner = banner.map(|banner| format!("{banner}\n\n")).unwrap_or_default();
-    format!("{}{banner}{rest}", &body[..start])
-}
-
-fn status(judged: &[Judged]) -> (State, String) {
-    if judged.is_empty() {
-        return (State::Success, "No merge rules".to_owned());
-    }
-    let unmet = unmet_of(judged);
-    if unmet.is_empty() {
-        return (State::Success, "Every merge rule holds".to_owned());
-    }
-    let description = format!("Unmet: {}", unmet.join("; "));
-    let cut = description.chars().count() > STATUS_AT_MOST;
-    (State::Pending, if cut { format!("{}…", description.chars().take(STATUS_AT_MOST - 1).collect::<String>()) } else { description })
-}
-
 /// Why `number` may not merge or switch auto-merge on at `head`: the rules the last keep found
 /// unmet, and every at-head rule while no keep has judged `head`.
 fn refusal(number: u64, book: &Book, head: &str) -> Option<String> {
@@ -379,7 +281,7 @@ fn refusal(number: u64, book: &Book, head: &str) -> Option<String> {
     let unmet = union(book.unmet.clone(), stale);
     (!unmet.is_empty()).then(|| {
         format!(
-            "#{number} has unmet merge rules, so it does not merge and auto-merge stays off: {}. They head its description; Tend marks it ready once every rule holds",
+            "#{number} has unmet merge rules, so it does not merge and auto-merge stays off: {}. pr.merge_rules lists them; Tend marks it ready once every rule holds",
             unmet.join("; ")
         )
     })
@@ -482,21 +384,19 @@ async fn kept_now(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scoped) -> R
     })
 }
 
-/// Where the PR `number` stands; a merged one is remembered, so it is read once.
-async fn before(cx: &Cx, client: &Client, pr: &Scoped, number: u64) -> Before {
-    let merged = format!("merged:{}/{}#{number}", pr.owner, pr.name);
-    if let Some(head) = cx.store().get(&merged).and_then(|head| head.as_str().map(str::to_owned)) {
-        return Before::Merged(head);
+/// Whether the PR `number` merged; a merged one is remembered, so it is read once, and one not
+/// read counts unmerged.
+async fn merged(cx: &Cx, client: &Client, pr: &Scoped, number: u64) -> bool {
+    let key = format!("merged:{}/{}#{number}", pr.owner, pr.name);
+    if cx.store().get(&key).is_some() {
+        return true;
     }
     match rest(client, Method::Get, &pr.path(&format!("/pulls/{number}")), None).await {
         Ok(read) if read["merged"] == true => {
-            let head = read["head"]["sha"].as_str().unwrap_or_default().to_owned();
-            let _ = cx.store().put(&merged, json!(head));
-            Before::Merged(head)
+            let _ = cx.store().put(&key, json!(read["head"]["sha"]));
+            true
         }
-        Ok(read) if read["state"] == "open" => Before::Open,
-        Ok(read) if read["state"] == "closed" => Before::Closed,
-        _ => Before::Unknown,
+        _ => false,
     }
 }
 
@@ -508,16 +408,6 @@ async fn written(client: &Client, id: &str, write: Write) -> Result<(), Answer> 
         Write::AutoMergeOn => AUTO_ON,
     };
     graphql(client, mutation, json!({ "id": id })).await.map(drop)
-}
-
-async fn bannered(client: &Client, pr: &Scoped, banner: Option<&str>) -> Result<(), Answer> {
-    let read = rest(client, Method::Get, &pr.pull(""), None).await?;
-    let body = read["body"].as_str().unwrap_or_default();
-    let next = with_banner(body, banner);
-    if next != body {
-        rest(client, Method::Patch, &pr.pull(""), Some(json!({ "body": next }))).await?;
-    }
-    Ok(())
 }
 
 /// What the caller already read this tick: the PR's facts and the open PRs of its repository, so a
@@ -571,13 +461,13 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
     let mut read = BTreeMap::new();
     for set in &book.rules {
         if let Rule::After { pr: number } = set.rule {
-            let at = if open.contains(&number) { Before::Open } else { before(cx, client, pr, number).await };
+            let at = !open.contains(&number) && merged(cx, client, pr, number).await;
             read.insert(number, at);
         }
     }
     let judged = judged(&book, &facts.head, &approvers_at_head(&facts, rulings), &read);
     let unmet = unmet_of(&judged);
-    let (mut writes, mut kept) = lifecycle(&book, &judged, &facts, approved(&facts, rulings));
+    let (mut writes, mut kept) = lifecycle(&book, &judged, &facts);
     writes.extend(drift(&writes));
     let mut troubles = untold;
     let mut wrote = Vec::new();
@@ -599,19 +489,7 @@ pub(crate) async fn keep(cx: &Cx, rulings: &Rulings, client: &Client, pr: &Scope
             }
         }
     }
-    if let Err(answer) = bannered(client, pr, banner(&judged, kept.notice.as_deref()).as_deref()).await {
-        troubles.push(format!("the banner: {answer:?}"));
-    }
-    let (state, description) = status(&judged);
-    let posted = Posted { head: facts.head.clone(), state, description };
-    if kept.status.as_ref() != Some(&posted) {
-        let body = json!({ "state": posted.state, "context": MERGE_RULES_CHECK, "description": posted.description });
-        match rest(client, Method::Post, &pr.path(&format!("/statuses/{}", facts.head)), Some(body)).await {
-            Ok(_) => kept.status = Some(posted),
-            Err(answer) => troubles.push(format!("the {MERGE_RULES_CHECK} status: {answer:?}")),
-        }
-    }
-    let done_with = judged.is_empty() && kept.status.as_ref().is_some_and(|posted| posted.state == State::Success) && !kept.drafted && !kept.requeue;
+    let done_with = judged.is_empty() && !kept.drafted && !kept.requeue;
     kept_since(cx, pr, &book, (!done_with).then_some(kept))?;
     Ok(Done::new("unmet", json!(unmet)).with("wrote", json!(wrote)).with("troubles", json!(troubles)).with("held", held).with("gated", json!(locked)))
 }
@@ -647,23 +525,5 @@ mod tests {
         assert_eq!(rule("note: wait for the launch").rule, Rule::Note { text: "wait for the launch".to_owned() });
         assert!(parse("soon", &Hand::Person).is_err_and(|why| why.contains(RULE_KINDS)));
         assert!(parse("note: <b>x</b>", &Hand::Person).is_err());
-    }
-
-    #[test]
-    fn a_banner_replaces_the_one_before_it_and_leaves_the_rest_of_the_body() {
-        let first = with_banner("The change.", Some(&format!("{BANNER_START}\none\n{BANNER_END}")));
-        let second = with_banner(&first, Some(&format!("{BANNER_START}\ntwo\n{BANNER_END}")));
-
-        assert_eq!(second, format!("{BANNER_START}\ntwo\n{BANNER_END}\n\nThe change."));
-        assert_eq!(with_banner(&second, None), "The change.");
-    }
-
-    #[test]
-    fn a_long_status_is_cut_to_what_github_takes() {
-        let book = Book { rules: (1..40).map(|n| rule(&format!("after: #{n}"))).collect(), ..Book::default() };
-        let (state, description) = status(&judged(&book, "h", &[], &BTreeMap::new()));
-
-        assert_eq!(state, State::Pending);
-        assert_eq!(description.chars().count(), STATUS_AT_MOST);
     }
 }

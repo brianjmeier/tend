@@ -9,7 +9,7 @@ use common::{
 };
 use futures::executor::block_on;
 use github::{Ci, ReviewState};
-use pr::{BODY_AT_MOST, Edit, FindQuery, MergeHow, PrRef, Standing, Verdict};
+use pr::{BODY_AT_MOST, Edit, FindQuery, FixOutcome, MergeHow, PrRef, Standing, Verdict};
 use serde_json::{Value, json};
 use tend_sdk::world::{HttpResponse, Method};
 use tend_sdk::{Hand, Quoted, RefusalKind, SessionId, SettingId};
@@ -322,7 +322,7 @@ fn a_review_whose_emoji_falls_across_the_cut_posts_whole() {
 
     let posted = body(&writes(world)[0])["body"].as_str().unwrap().to_owned();
     assert!(posted.starts_with(&format!("{}🦀\n", "a".repeat(BODY_AT_MOST - 1))), "the emoji at the cut posts whole");
-    assert!(posted.ends_with("(10 more characters cut)"), "{}", &posted[posted.len() - 40..]);
+    assert!(posted.contains("(10 more characters cut)\n\nBye for now"), "{}", &posted[posted.len() - 80..]);
 }
 
 #[test]
@@ -520,7 +520,91 @@ fn progress_keeps_one_comment_edited_in_place() {
 
     let sent = writes(world);
     assert_eq!(sent.iter().map(|each| each.method).collect::<Vec<_>>(), vec![Method::Post, Method::Patch]);
-    assert_eq!(body(&sent[1])["body"], "Reading the diff\nRunning the tests");
+    let (first, second) = (shown(&sent[0]), shown(&sent[1]));
+    assert!(second.ends_with("\n\nReading the diff\nRunning the tests"), "{second}");
+    assert_eq!(first.lines().next().map(leafed), Some(true), "{first}");
+    assert_ne!(first.lines().next(), second.lines().next(), "the loading phrase moves on with each edit");
+    assert!(!second.contains("Bye for now"), "a running comment has no goodbye: {second}");
+}
+
+fn shown(sent: &tend_sdk::world::HttpRequest) -> String {
+    body(sent)["body"].as_str().unwrap().to_owned()
+}
+
+/// A running comment's first line: one leaf, Tend, a loading phrase.
+fn leafed(line: &str) -> bool {
+    line.strip_prefix("🌱 Tend is ").is_some_and(|phrase| !phrase.is_empty() && phrase.chars().all(|c| c.is_ascii_lowercase() || c == ' '))
+}
+
+/// A finished comment's last line: "Bye for now, I'll <verb> away <leaves>".
+fn says_goodbye(text: &str) -> bool {
+    let last = text.lines().last().unwrap_or_default();
+    let Some(rest) = last.strip_prefix("Bye for now, I'll ") else { return false };
+    let Some((verb, leaves)) = rest.split_once(" away ") else { return false };
+    verb.chars().all(|c| c.is_ascii_lowercase()) && !leaves.is_empty() && leaves.contains('༄')
+}
+
+// traces: T3 test "A worker's progress line can never carry a hidden marker"
+#[test]
+fn a_progress_line_shows_an_html_comment_as_text_so_it_never_carries_a_marker() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, Method::Post, &format!("{REST}/issues/7/comments"), ok(json!({ "id": 99 })));
+
+    done(block_on(pr::progress(&agent(&garden), &pr_ref(), "<!-- tend:merge-rules --> done")));
+
+    let text = shown(&writes(world)[0]);
+    assert!(!text.contains("<!--"), "{text}");
+    assert!(text.ends_with("&lt;!-- tend:merge-rules --> done"), "{text}");
+}
+
+// traces: T3 test "A finished progress comment says how the work ended and closes with Tend's goodbye"
+#[test]
+fn a_report_closes_its_callers_progress_comment_with_tends_goodbye_and_the_next_line_opens_a_new_one() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    answer(world, Method::Post, &format!("{REST}/issues/7/comments"), ok(json!({ "id": 99 })));
+    answer(world, Method::Patch, &format!("{REST}/issues/comments/99"), ok(json!({ "id": 99 })));
+    done(block_on(pr::progress(&cx, &pr_ref(), "Rebased on main")));
+
+    done(block_on(pr::report_fix(&cx, &pr_ref(), FixOutcome::Pushed, "the fix is pushed")));
+
+    let closed = shown(writes(world).last().unwrap());
+    assert!(closed.starts_with("🌿 Tend is done here\n\nRebased on main\n\n"), "{closed}");
+    assert!(says_goodbye(&closed), "{closed}");
+    answer(world, Method::Post, &format!("{REST}/issues/7/comments"), ok(json!({ "id": 100 })));
+    done(block_on(pr::progress(&cx, &pr_ref(), "Next round")));
+    assert_eq!(writes(world).last().map(|sent| sent.method), Some(Method::Post), "a closed comment was edited again");
+}
+
+#[test]
+fn a_report_that_stopped_says_so_and_one_with_no_progress_writes_nothing() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = agent(&garden);
+    done(block_on(pr::report_fix(&cx, &pr_ref(), FixOutcome::Nothing, "nothing to do")));
+    assert!(writes(world).is_empty(), "{:?}", writes(world));
+
+    answer(world, Method::Post, &format!("{REST}/issues/7/comments"), ok(json!({ "id": 99 })));
+    answer(world, Method::Patch, &format!("{REST}/issues/comments/99"), ok(json!({ "id": 99 })));
+    done(block_on(pr::progress(&cx, &pr_ref(), "Ran the tests")));
+    done(block_on(pr::report_fix(&cx, &pr_ref(), FixOutcome::Blocked, "CI is down")));
+
+    assert!(shown(writes(world).last().unwrap()).starts_with("🍂 Tend stopped here"));
+}
+
+#[test]
+fn a_posted_review_closes_with_tends_goodbye() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, Method::Post, &format!("{REST}/pulls/7/reviews"), ok(json!({})));
+
+    done(block_on(pr::review(&agent(&garden), &pr_ref(), Verdict::Approve, "Looks right.")));
+
+    let posted = shown(writes(world).last().unwrap());
+    assert!(posted.starts_with("Looks right.\n\n"), "{posted}");
+    assert!(says_goodbye(&posted), "{posted}");
 }
 
 #[test]

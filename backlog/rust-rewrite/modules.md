@@ -2049,13 +2049,16 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 - Must keep: Tend never counts its own hand toward its gates: an approval or a dismissal made through Tend's token (an agent's `pr.review` or `pr.dismiss`) does not satisfy the land gate, so an agent can review and answer, but never vouch for its own landing.
 - Must keep: Tend's own hand is told by who acted, never by what Tend wrote down: the land gate reads the login of Tend's token from GitHub and ignores every approval that login wrote and every dismissal it made (the dismissal event's actor), however it was made and whether or not Tend's call saw an answer, so a lost reply never turns Tend's approval into a person's.
 - Must keep: A posted `pr.review` deletes its caller's progress comment and forgets it, so the next line opens a new one (bcfcc8f82).
+- Test: A worker's progress line can never carry a hidden marker: an HTML comment in its words shows as text (d7b7ab1e28).
+- Test: A finished progress comment says how the work ended and closes with Tend's goodbye, "Bye for now, I'll <verb> away <leaves>"; a running one opens with one leaf and a loading phrase that moves on with each edit, signed just Tend, and a posted review closes with the goodbye too (R-278, f3d0249912, ec48b128ba).
 
 Merge rules (`tools/pr/src/rules.rs`), kept per PR in the toolset's store, never on a lease:
 
-- Must keep: Merge rules hold a PR from merging until every rule holds: `after: #<pr>`, `preview`, `testRecord`, `approvals: <n>` (the last three only at the current head, so a new head unmeets them; `pr.rule_met` records a preview or test record with its comment link) and `note: <text>`. While one is unmet, a keep (`pr.keep_rules`) heads the body with one banner block, posts `tend/merge-rules` pending at the head, turns auto-merge off and puts an approved PR back to draft; once all hold it readies the draft it made, turns auto-merge on again and posts success (eeb329f39).
+- Must keep: Merge rules hold a PR from merging until every rule holds: `after: #<pr>`, `preview`, `testRecord`, `approvals: <n>` (the last three only at the current head, so a new head unmeets them; `pr.rule_met` records a preview or test record with its comment link) and `note: <text>`. They stay inside Tend: no banner in the body and no commit status (581a0e2bda, R-464). While one is unmet, a keep (`pr.keep_rules`) turns auto-merge off and keeps the PR a draft, approved or not; once all hold it readies the draft and turns auto-merge on again (eeb329f39).
 - Must keep: `pr.merge`, and a ready press on the draft the rules hold, judge at-head rules against the head GitHub shows at the press and count them unmet until a keep judged that head, the person's press included; T3 has no auto-merge verb, so these two presses carry 53bec6d78's auto-merge and ready guard.
-- Test: While a rule is unmet, a keep posts `tend/merge-rules` pending at the head, heads the body with the banner, turns auto-merge off and puts an approved PR back to draft (eeb329f39).
-- Test: Once every rule holds, a keep marks the draft it made ready, turns auto-merge on again and posts success (eeb329f39).
+- Test: While a rule is unmet, a keep writes neither a status nor a banner, turns auto-merge off and puts the PR back to draft (581a0e2bda).
+- Test: An unapproved PR with a rule unmet goes to draft too, and is marked ready once every rule holds (581a0e2bda).
+- Test: Once every rule holds, a keep marks the draft it made ready and turns auto-merge on again (eeb329f39).
 - Test: `pr.merge` and a ready press on the draft the rules hold refuse while a rule is unmet, naming it, the person's press too (eeb329f39).
 - Test: A merge press judges at-head rules at the head GitHub shows at the press: a preview met at the old head counts unmet after a push no keep has judged (53bec6d78).
 - Test: Only the person or whoever set a rule removes it, and only the person clears a note (eeb329f39).
@@ -2359,7 +2362,7 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, g
 - Ports: `prs/lanes.ts`, `prs/rules.ts`, `prs/reviewer-rule.ts:29` · rows fix-pr-review (settings), dec-prs (Lander)
 - Must keep: Only a trusted PR reaches an agent: one from the repository itself, never a fork, by an author GitHub names OWNER, MEMBER or COLLABORATOR; any other PR is left on the board unplaced.
 - Must keep: The Lander keeps each placed PR's merge rules every tick through T3's `pr.keep_rules` and never merges a PR whose rules are unmet or could not be kept (eeb329f39).
-- Test: A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with the rule's status pending; once the person clears the rule the banner leaves, Tend readies its draft and it lands (eeb329f39).
+- Test: A PR meeting every gate with a merge rule unmet stays unmerged and drafted, with nothing of the rule on GitHub; once the person clears the rule, Tend readies its draft and it lands (eeb329f39, 581a0e2bda).
 - Test: A PR the person drafted stays unmerged once it is ready and green again, until their own Merge press (aa5d442f5).
 - Test: A stalled Builder's climb ends once its PR's head moves, so a later stall starts at the first rung again (T5's `unblock.clear`, UPK-194).
 - Test: A landable PR with a named gate open is put back to draft and not landed (39699bf6d).
