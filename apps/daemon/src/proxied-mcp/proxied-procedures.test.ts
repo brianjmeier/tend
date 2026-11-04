@@ -82,7 +82,7 @@ const openWorld = async () => {
     agents: createAgentSettings({
       machine: MACHINE,
       writer,
-      stations: { programForPreview: () => undefined, stationAgents: ({ stationId }) => ({ stationId, declared: undefined, offered: [], models: undefined, fence: {} }), stationPrograms: unused, models: unused },
+      stations: { programForPreview: () => undefined, seatsOf: () => [], stationAgents: ({ stationId }) => ({ stationId, declared: undefined, offered: [], models: undefined, seatLadder: null, fence: {} }), stationPrograms: unused, models: unused },
       accounts: { list: async () => [], add: unused, remove: unused, schedule: unused, beginSignIn: unused, completeSignIn: unused, signInStatus: () => { throw new Error("unused") }, has: () => true },
       probes: { probeNow: unused, nextTryOf: () => undefined },
       proxied: proxiedMcp,

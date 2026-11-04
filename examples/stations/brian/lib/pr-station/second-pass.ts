@@ -76,6 +76,7 @@ export const secondPassLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: null,
+  hears: [isNotMuted],
   rules: [isCaughtUp, isMine, isNotMerged, isNotMuted, isNotStopping, hasNoOpenQuestion, hasSecondPassOwed, isNotGivenUp, isProviderUp],
   work: async (pr, io, _handoff, execution) => {
     const pass = pr.secondPass
