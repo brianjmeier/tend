@@ -35,6 +35,8 @@ What you are looking at is his garden of gardens. Open one, and you are looking 
   Billing's rules, and Pantry tends its own. The rules do the work; they call an agent only where
   they mean to, so Home's Tendy does not have to step in. A code Tendy is never a lead, because it
   never calls a model. **There are still no leads.**
+- **Tend doesn't refuse a second Home Tendy, for now** (Brian, 2026-11-03: "I would not refuse it for
+  now, just to see if we find a usecase.").
 - **A garden with no rules** has a code Tendy with empty rules, which shows the garden through its
   template and does nothing else.
 - **A Tendy stands in the garden above the one it tends.** Hand-offs, settings and what a scarf
@@ -48,8 +50,11 @@ What you are looking at is his garden of gardens. Open one, and you are looking 
   Work that needs two machines is two gardens, crossing through Home.
 - **Settings are part of Home's garden.** A garden's own settings are only what it changes.
 - **Scarves are a fixed catalogue for now**, shipped with Tend; which ones a garden uses is Brian's
-  config. Knitting, where a Tendy with the right tool proposes a scarf, tool or layout and Brian
-  locks it in, comes later and is on the work list. Hot reload is a development tool only.
+  config. Knitting, where a Tendy with the right tool proposes a scarf or tool and Brian locks it in,
+  comes later and is on the work list. Hot reload is a development tool only.
+- **Layouts are not knitting.** A garden's Tendy iterates its board and saves components and
+  templates with its own tools, into the person's library. There is never a template screen
+  (Brian, 2026-11-04: "There will never be a screen."; run sheet step 9g (c)).
 - **A garden inherits no scarf.** Settings and stores look upward; scarves don't. Outside Home, a
   Tendy starts in, changes into or holds a role in only a scarf its garden picks itself.
 - **Sprites:** one base and a recolour per colour. No rings. A code Tendy has no ring either.
@@ -92,25 +97,34 @@ A code Tendy is Tend running its rules, not a separate program.
 
 **Code Tendies** use the same sprite as agents. Talking
 to one opens its log and its buttons; there is no chat. Home's code Tendies
-always sit in Home's card on the board, one line of state each; they are not
+always sit in a region of Home's garden, one line of state each; they are not
 counted among agents, and one that needs Brian also comes up beside his asks. They
 have the same states (working, stalled, waiting on you, done). A crash gets one
 restart, then it stops; this is new code (today the Safety reviewer restarts
 forever with backoff). A stopped Safety gate shows as a Tend-wide outage,
 because every gated call then fails closed.
 
-**All UI is on a board** (Brian 2026-10-28). There is one kind of screen: a
-board, drawn from a template that places regions, and each region is a catalog
-component. Home's board is the most powerful and its template is fixed, but it
-is just a template, not a special case: no code path branches on "is Home". The
-templates are Home, Garden, Agent, Code Tendy and Settings. Settings, Pantry,
-Tunnels, gardens and asks all live on boards: an ask is a card region on the
-asking agent's board, and Home's asks region collects them. Chat is a region,
-never an overlay. Every board is a fitted grid of regions, including what agents
-draw; there is no pan/zoom canvas. Templates are user config kept in the daemon;
-Home's ships with Tend and is locked, but is stored like the others. The phone
-renders the same boards with the regions stacked in one column. Navigation
-opens boards, and the breadcrumb is the board path.
+**Every view is a garden** (Brian 2026-10-28; in garden words, Brian 2026-11-03:
+"the board is no longer, the view we have is the garden. We are literally seeing
+Tendy's Garden of gardens"). There is one kind of screen: a garden, laid out by
+its template, which places regions, and each region is a catalog component.
+Home's template is the most powerful and is fixed, but it is just a template,
+not a special case: no code path branches on "is Home".
+- An agent's view is its own garden (Brian: "I do think that should
+  be the agent's garden because that agent should be a mini tendy clone").
+- Settings is part of Home's garden, not a view of its own (Brian:
+  "hmm why not just part of home's garden?").
+- Pantry, Tunnels, gardens and asks are regions. An ask is a card region in the
+  asking agent's garden, and Home's asks region collects them.
+- The current garden's Tendy floats at the bottom right on every view, and a
+  click opens its chat (Brian, 2026-11-03). It is not shown where that Tendy's
+  chat is already on screen (an agent's own garden). A garden with no Tendy of
+  its own shows Home's.
+- Every view is a fitted grid of regions, including what agents draw; there is
+  no pan/zoom canvas. Templates are user config kept in the daemon; Home's ships
+  with Tend and is locked, but is stored like the others.
+- The phone renders the same gardens with the regions stacked in one column.
+  Navigation opens gardens, and the breadcrumb is the garden path.
 
 **Gone as concepts:** "core" (the runtime is just Tend; the part an agent
 reaches is the tools every Tendy has), "utility", "machine service", "garden
@@ -160,9 +174,10 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
   loading of agent-written stations (WASM) is decided when scarfs need it.
 - **No Tend-authored JS**: replace JS islands with Rust where a fit exists. JS
   stays only at the agent-program boundary (Pi, Claude Code, Codex, OpenCode,
-  and the isolate's Bun child, so Tend's `agent`/`parallel`/`pipeline` shim for
-  workflows is allowed there; Brian 2026-10-28), inside Dioxus's own glue, and
-  in sandboxed agent-authored board pages.
+  and the QuickJS isolate in the daemon (D30), so Tend's `agent`/`parallel`/`pipeline`
+  shim for workflows is allowed there; Brian 2026-10-28, and 2026-11-01: "Let's do
+  1b now. Check my claude code codemode mod, it uses quickjs"), inside Dioxus's own
+  glue, and in sandboxed agent-authored board pages.
 
 ## JS islands survey (2026-10-27)
 

@@ -77,11 +77,11 @@ stand in for gardens and code Tendies (D8).
 
 | Template | Regions | Who places them |
 |---|---|---|
-| **Home** | Stand-up (with the clock), garden cards, Home's code Tendies card, asks (collected from every agent's board), Tendy chat, settings band | Shipped with Tend, locked |
-| **Garden** | Plan grid, roster (faces by scarf), notes ("Tendy stepped in", refusals). No Tendy chat region. | From the garden's scarves; no rearranging at launch |
+| **Home** | Stand-up (with the clock), garden cards, Home's code Tendies card, asks (collected from every agent's board), settings band. Home's Tendy floats at the bottom right. | Shipped with Tend, locked |
+| **Garden** | Plan grid, roster (faces by scarf), notes ("Tendy stepped in", refusals). No chat region: the garden's Tendy floats at the bottom right. | From the garden's scarves; no rearranging at launch |
 | **Agent** | Header (state, presses, context), chat (the composer), the agent's asks, the drawn regions the agent fills (its card and boards), desk | The template places every region, the drawn ones included; the agent fills a drawn region by its id |
 | **Code Tendy** | State, log, buttons. No chat. Used by Pantry, Tunnels, GitHub, the Safety gate and the Lander | Fixed |
-| **Settings** | One region per section; opened from Home's settings band | Fixed |
+| **Settings** | One region per section; part of Home's garden, opened from its foot | Fixed |
 
 Only the **top bar** sits outside a board: the breadcrumb (the board path), the
 asks count (pressing it opens Home's asks region), "N working" (agents in the
@@ -561,7 +561,10 @@ reference. The kit's tokens stay (D1).
   D4: a garden has a colour of its own.
 - **Tendy sizes:** no fixed meanings in code; the story's "smaller, because it was only just planted" is its reason, not a rule. The Home Tendy is the largest, particular Tendies are smaller, and the
   smallest can sit on things like Settings.
-- **Leaf Tray, free-written views and their lock:** dropped. Chat is a region, never an overlay tray.
+- **Free-written views and their lock:** dropped.
+- **Leaf Tray:** its place goes to the floating Tendy (Brian, 2026-11-03). The current garden's Tendy
+  floats at the bottom right on every view, and a click opens its chat. It is not shown where that
+  Tendy's chat is already on screen (an agent's own garden). A garden with no Tendy of its own shows Home's.
 - **Sprites:** one base sprite, and every colour is a recolour of it by one script. No rings.
 - **Behaviour stays as coded during the screen round:** where the design and the code disagree on behaviour, the
   code wins for now. Pantry raises no ask of its own; its row turns amber. A stalled agent shows the word in red in its State region and nothing else special: no banner, no filled press, and its composer stays live. There is no Take over (Brian, 2026-11-03: "I don't think there should be a take over flow at all. There are just agents like on TS, and you can open all of then and get a chat interface to see what's going on or type. Typing is taking over but is not a particular flow, is just another message."). Terminal is paper and ink.
@@ -627,13 +630,17 @@ of screen: a board drawn from a template that places regions, each region a
 catalog component. Home's template is the most powerful and is fixed, but it is
 a template, not a special case; no code path branches on "is Home". The
 templates are Home (stand-up, garden cards, Home's code Tendies card, asks,
-Tendy chat, settings band), Garden (plan grid, roster, notes; from the garden's
+settings band), Garden (plan grid, roster, notes; from the garden's
 scarves; no rearranging at launch), Agent (chat plus the regions the agent
 draws), Code Tendy (log, buttons and state; no chat; Pantry, Tunnels, GitHub,
-the Safety gate, the Lander) and Settings (fixed, opened from Home's band; its
+the Safety gate, the Lander) and Settings (fixed, part of Home's garden; its
 sections are regions). Asks are card regions on the asking agent's board, and
-Home's asks region collects them; there is no asks screen. Chat is a region,
-never an overlay tray; Garden boards have no Tendy chat region. The phone
+Home's asks region collects them; there is no asks screen. The current
+garden's Tendy floats at the bottom right on every view, and a click opens its
+chat (Brian, 2026-11-03). It is not shown where that Tendy's chat is already on
+screen (an agent's own garden). A garden with no Tendy of its own shows Home's.
+README "Every view is a garden" says this in garden words: an agent's view is
+its own garden, and Settings is part of Home's garden. The phone
 renders the same boards with regions stacked in one column. Navigation opens
 boards, and the breadcrumb is the board path.
 
@@ -649,6 +656,6 @@ card shows no cost; Tend tracks no spend.
 Template rulings (Brian 2026-10-28): an agent only fills the regions its
 template declares; a draw with no free region is refused, naming the regions it
 may use. Brian and any agent given the tool edit templates through the same
-write procedure (no editor screen at first); Home's template stays locked. Each
+write procedure (no editor screen, ever: Brian, 2026-11-04, "There will never be a screen."); Home's template stays locked. Each
 garden names its template, and a new garden starts on the shipped Garden
 template; Agent and Code Tendy boards use the shipped ones.

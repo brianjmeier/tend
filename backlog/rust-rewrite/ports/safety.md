@@ -119,6 +119,8 @@ a garden of its own.
   so Tend still learns no policy (ADR 2026-10-09, ruling 1).
 
 The earlier rulings carry over as stated:
+- **Safety never asks the person.** A call is settled by the rules or by the
+  reviewer agent, and the agent moves on. Brian, 2026-10-31: "2 no, we never ask me, that's the setup. So I can never be a blocker. Fixed rules or the agent always decide and the agents moves on just like Safety works no on the TS version. But I agree that git config should be a deny that does not go through the agent."
 - **No read skips the checker.** Reads are allowed by rule, never by a gate
   bypass.
 - **A late deny counts.** This is the gate's current behaviour; keep its test.

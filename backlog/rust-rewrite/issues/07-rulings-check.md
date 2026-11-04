@@ -1,6 +1,9 @@
 # 07 · Brian's rulings checked against the plan and the code (2026-11-04)
 
-Status: ready-for-agent (the integrator applies the fixes)
+Status: doc fixes applied 2026-11-04. Rows 1–4, 5's doc half, 8–14, 16 and 17 are in the docs. The
+build items (rows 5, 6, 7, 15 and the `Board` rename) are unchecked in `03` "After the screen round",
+which step 10 builds. Open: Workers scarf or Builder renamed (run sheet, For Brian). Still owed: the
+pass over the design-page threads (Q1–Q14, D1–D9, P/S/R, F1–F7, the SDK review).
 
 Why: on 2026-11-04 an agent asked Brian again whether every garden has a Tendy, though he had ruled
 "every agent is a Tendy, and its board is its garden, recursively". This sheet looks for every other

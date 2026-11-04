@@ -100,7 +100,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [x] The app's own `document::eval(...).join()` calls (`desktop.rs`, `standing.rs`, others) can lose their answer: Dioxus drops its hold on the channel before sending, and a GC in between returns `EvalError::Finished`. Seen 6 in 100 runs in the gate; the test harness `unseen::ask` keeps the channel alive, the app does not yet.
 
 ### After the screen round: the model (README "Gardens all the way down")
-- [ ] Agents can start helpers: a tool a scarf can pick; the helper's garden sits inside the caller's.
+- [ ] Agents can start helpers: a tool a scarf can pick; the helper's garden sits inside the caller's. Each scarf lists the scarves its helpers may wear, often just itself.
 - [ ] A Tendy's garden: every session tends one; the session tree and garden tree become one.
 - [ ] Looking upwards: hand-offs, settings and scarf stores find the garden above (`caller().garden` sites).
 - [ ] Code gardens: each garden's rules in one code scarf; empty rules for a garden with none. `plan` and `lander` combine.
@@ -108,7 +108,14 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] `goal` optional on `Garden` (`tend-wire/src/next/garden.rs:14`).
 - [ ] Home's Tendy can read the plan and boards; its notes reach a garden (`overseer.note` writes only the caller's own).
 - [x] Home has a colour no scarf or garden gets.
-- [ ] Knitting: propose a scarf, tool or layout; Brian locks it in. Garden-only scarves wait for this.
+- [ ] A lower garden can only add rules: a garden's rules cover everything below it (ruled below).
+- [ ] A worker's garden ends with the worker, and its helpers' gardens with it (ruled below).
+- [ ] Colours tell gardens and scarves apart (Brian, 2026-11-02: "1. As long as colors are a way to identify gardens and scarfs this is fine. How we get there is not that importnat."). A garden takes the next free colour and stores it, as the board's "next free, change it any time" draws; today it comes from its id, so two gardens can share one. The scarves a garden picks get distinct colours inside that garden; today a seventh scarf shares the first's. The builder picks the method. Then strike the colour lines in the run sheet's For Brian.
+- [ ] Monitors for every agent Tendy, the Scout and the Spec writer included, whatever its scarf picks (Brian, 2026-10-28: "I agree that monitors and clones, should be there."; `known-issues` "monitors belong to every Tendy"). Then strike the run sheet's "Who picks the agent tools" line.
+- [ ] A Fixer scarf, to which the Lander hands owed review sets (Brian, 2026-11-03: "On things like PR Reviews there will a scarf for fixers, one for reviewers."). Today the Lander hands every fix to the Builder (`scarves/lander/src/lib.rs:98`), and `catalog::pickable` offers no Fixer.
+- [ ] A Workers scarf, or the Builder renamed to Workers. **Which one is Brian's question** (run sheet, For Brian). Brian, 2026-11-03: "On agents that just build things there will be a scarf for Workers, this is pretty likely to be a super commonly used one."
+- [ ] `Board` renamed to garden in code (Brian, 2026-11-03: "the board is no longer, the view we have is the garden").
+- [ ] Knitting: propose a scarf or tool; Brian locks it in. Garden-only scarves wait for this. Layouts are not knitting: a garden's Tendy saves components and templates with its tools (run sheet 9g (c)).
 
 Ruled by Brian 2026-11-02:
 - A garden's rules cover everything below it, and a lower garden can only add rules.
