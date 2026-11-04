@@ -88,6 +88,7 @@ import {
   type ConversationCompactionAsk,
   type ConversationPrefixRow,
   type ConversationRunRecord,
+  type RunRecord,
   programFaceOf,
   programLabelOf,
   TRANSCRIPT_MAX_BYTES,
@@ -183,7 +184,7 @@ import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { isHomeProgram, OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
 import { freeAt } from "./agent-availability"
-import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, stationLadderNamed, stationLadderOf, type ExhaustionLedger } from "./agent-policy"
+import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, walkOf, type ExhaustionLedger } from "./agent-policy"
 import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { createProbeChoices, startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
@@ -1042,7 +1043,7 @@ export type ConversationPolicy = {
   signedOut(notice: SignedOutNotice): Promise<void>
   catalogModelOf(program: string): Promise<AgentModel | undefined>
 }
-const seatOfRun = (run: { readonly seat?: string } | { readonly kind: string } | undefined): string | null => (run !== undefined && "seat" in run ? run.seat ?? null : null)
+const seatOfRun = (run: RunRecord | undefined): string | null => (run?.kind === "conversation" ? run.seat ?? null : null)
 const isRungAllowed = (policy: ConversationPolicy, stationId: string, rung: AgentChoice, seat: string | null): boolean => {
   const gate = policy.modelGate(stationId)
   return allowed(policy.fenceOf(stationId, seat), rung) === undefined && policy.programOf(stationId, rung.program) !== undefined && (gate === undefined || choiceRefusal(gate, rung) === undefined)
@@ -4873,10 +4874,9 @@ export const createConversationHost = (options: {
     return contextPercent === undefined ? {} : { contextPercent }
   }
 
-  const fallbackOf = (stationId: string, seat: string | null): AgentFallback | undefined => {
-    const seatLadder = policy?.seatLadderOf(stationId, seat) ?? null
-    return seatLadder === null ? stationLadderOf(writer.current().agents, stationId, policy?.fenceOf(stationId, null) ?? ALLOW_EVERYTHING) : writer.current().agents?.ladders?.[seatLadder]
-  }
+  const walkFor = (agentPolicy: ConversationPolicy | undefined, stationId: string, seat: string | null) =>
+    walkOf(writer.current().agents, stationId, agentPolicy?.fenceOf(stationId, null) ?? ALLOW_EVERYTHING, agentPolicy?.seatLadderOf(stationId, seat) ?? null)
+  const fallbackOf = (stationId: string, seat: string | null): AgentFallback | undefined => walkFor(policy, stationId, seat)?.ladder
 
   const probesOf = (): readonly FallbackProbe[] => {
     const probes = Object.values(writer.current().agents?.ladders ?? {}).flatMap(ladder => ladder.rules.probes)
@@ -5127,8 +5127,8 @@ export const createConversationHost = (options: {
 
   const ladderOf = (agentPolicy: ConversationPolicy, stationId: string, run: Pick<ConversationRunRecord, "pinned" | "seat"> | undefined): Walk | undefined => {
     const agents = writer.current().agents
-    const seat = seatOfRun(run)
-    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: agentPolicy.seatLadderOf(stationId, seat) ?? stationLadderNamed(agents, stationId, agentPolicy.fenceOf(stationId, null))?.name, ladders: agents?.ladders ?? {} })
+    const seat = run?.seat ?? null
+    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: walkFor(agentPolicy, stationId, seat)?.name, ladders: agents?.ladders ?? {} })
     if (walked === undefined) return undefined
     const rungs = walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung, seat)).map(wornRungOf)
     return { name: walked.name, rungs, rules: walked.ladder.rules }

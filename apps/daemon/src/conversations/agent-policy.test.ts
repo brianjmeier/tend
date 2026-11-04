@@ -5,7 +5,7 @@ import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
 import { ALLOW_EVERYTHING, decide } from "./agent-routing"
-import { NO_AGENT_OVERRIDE, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, resolveStationChoice, stationAgentsOf, stationLadderNamed, stationLadderOf, type AgentLayers, type ExhaustionLedger, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, resolveStationChoice, stationAgentsOf, stationLadderNamed, stationLadderOf, walkOf, type AgentLayers, type ExhaustionLedger, type StationAgents } from "./agent-policy"
 
 const leaveFor = (rungs: readonly AgentChoice[], current: AgentChoice, ledger: ExhaustionLedger): AgentChoice | undefined => {
   const decision = decide({
@@ -346,6 +346,14 @@ describe("the fallback ladder", () => {
     expect(stationLadderNamed(policy, "wf-abc-plan", ALLOW_EVERYTHING)?.ladder.rungs).toEqual([piRung])
     expect(stationLadderNamed(policy, "workers", ALLOW_EVERYTHING)?.name).toBe("workers")
     expect(stationLadderOf(policy, "workers", ALLOW_EVERYTHING)?.rungs).toEqual(ladder)
+  })
+
+  test("a seat walks its own ladder by name, whatever ladder its station walks; a seat whose ladder the policy lacks walks none", () => {
+    const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const policy = { ladders: { workers: { rungs: ladder, rules, stations: ["workers"] }, fixers: { rungs: [piRung], rules, stations: ["fixers"] } } }
+    expect(walkOf(policy, "fixers", { programs: ["pi"] }, null)).toEqual({ name: "fixers", ladder: policy.ladders.fixers })
+    expect(walkOf(policy, "fixers", { programs: ["pi"] }, "workers")).toEqual({ name: "workers", ladder: policy.ladders.workers })
+    expect(walkOf(policy, "fixers", { programs: ["pi"] }, "gone")).toBeUndefined()
   })
 
   test("the ladder serving the rest leaves out a station whose fence its rungs cross, which keeps no fallback", () => {

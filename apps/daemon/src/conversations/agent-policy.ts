@@ -249,9 +249,15 @@ export const declaredSeatOf = <Seat>(seats: Readonly<Record<string, Seat>> | und
 export const stationLadderOf = (policy: AgentPolicyRecord | undefined, stationId: string, fence: Fence): AgentLadder | undefined =>
   stationLadderNamed(policy, stationId, fence)?.ladder
 
-/** The ladder a spawn walks: its seat's, by name, else its station's. */
+/** The ladder a spawn walks, with its name: its seat's, by name, else its station's. */
+export const walkOf = (policy: AgentPolicyRecord | undefined, stationId: string, stationFence: Fence, seatLadder: string | null): { readonly name: string; readonly ladder: AgentLadder } | undefined => {
+  if (seatLadder === null) return stationLadderNamed(policy, stationId, stationFence)
+  const ladder = policy?.ladders?.[seatLadder]
+  return ladder === undefined ? undefined : { name: seatLadder, ladder }
+}
+
 const servingLadderOf = (policy: AgentPolicyRecord | undefined, station: StationAgents): AgentLadder | undefined =>
-  station.seatLadder === null ? stationLadderOf(policy, station.stationId, station.fence) : policy?.ladders?.[station.seatLadder]
+  walkOf(policy, station.stationId, station.fence, station.seatLadder)?.ladder
 
 export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>
