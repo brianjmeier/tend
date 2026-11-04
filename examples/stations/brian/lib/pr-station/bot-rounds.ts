@@ -39,14 +39,14 @@ export const readBotRounds = (text: string | null): Map<number, KeptBotRounds> =
 
 /** The bot-only rounds finished in a row on a PR's fix route, newest first: a round owed for anything else ends the run, one still going or abandoned adds nothing. */
 const botOnlyRoundsOf = (ledger: Ledger, route: string, resetFrom: number): number => {
-  let rounds = 0
-  for (const assignment of onRoute(ledger, route).assignments.slice(resetFrom).reverse()) {
-    if (assignment.status === "abandoned") continue
-    if (!assignment.ids.includes(BOT_ONLY_ROUND)) return rounds
-    if (assignment.status === "completed") rounds += 1
-  }
-  return rounds
+  const newestFirst = onRoute(ledger, route).assignments.slice(resetFrom).filter((assignment) => assignment.status !== "abandoned").reverse()
+  const ended = newestFirst.findIndex((assignment) => !assignment.ids.includes(BOT_ONLY_ROUND))
+  return (ended === -1 ? newestFirst : newestFirst.slice(0, ended)).filter((assignment) => assignment.status === "completed").length
 }
+
+const isSameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((each, index) => each === b[index])
+export const isSameBotRounds = (a: BotRounds, b: BotRounds): boolean =>
+  a.count === b.count && a.limit === b.limit && isSameList(a.credited, b.credited) && isSameList(a.dismissed, b.dismissed) && isSameList(a.rulings, b.rulings)
 
 export const fixRoundsOn = (ledger: Ledger, route: string): number => onRoute(ledger, route).assignments.length
 

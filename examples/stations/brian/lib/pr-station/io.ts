@@ -1,7 +1,8 @@
 
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
+import { mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { whenMissing } from "../private-state";
 import { basename, dirname, join } from "node:path";
 
 import type { SessionAwaitInput, StationProps, StationRequest, StationRequestOutcome, Tend } from "tend";
@@ -23,7 +24,7 @@ import { continueSession, relaySaid, sessionOfProvided } from "../lane-session";
 import { messageOf } from "../errors";
 import { isRecord } from "../decode";
 import { causeOf } from "../text";
-import { pullAlias } from "./facts";
+import { COMMIT_SHA, pullAlias } from "./facts";
 import type { HeadChecks } from "./head-checks";
 import { answeredGone, drawUnlessGone } from "../session-gone";
 import type { CheapModel } from "../cheap-model";
@@ -305,6 +306,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 		},
 		backlogStation: world.backlogStationId,
+		station: world.stationId,
+		fileStamp: async (path) => {
+			const info = await whenMissing(stat(path), null);
+			return info === null ? null : `${info.mtimeMs}:${info.size}`;
+		},
 		isLeaseReady: (requestId) => isLeaseAnswered(current().tend.requests, requestId),
 		isCheckerAnswering: () => isCheckerAnswered(current().tend.permissions),
 		lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
@@ -333,7 +339,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			headChecks: (head, base) => world.headChecks(repository, head, base),
 			head: async (number) => {
 				const result = JSON.parse(await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
-				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
+				if (typeof result.headRefOid !== "string" || !COMMIT_SHA.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
 				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
 			},
 			compare: async (base, head) => {

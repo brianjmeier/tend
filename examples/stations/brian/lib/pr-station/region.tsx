@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EMPTY_FILTER, EMPTY_STORED_FILTER, EmptyState, filterCommandCenter, FilterReadout, FiltersButton, FOCUS_RING, Icon, IconButton, type LifeState, matchFilter, narrowsItems, RegionActions, type RegionProps, StateDot, Suggestion, Switch, useIntents, usePageFilter, useStationView } from "tend/kit";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EMPTY_FILTER, EMPTY_STORED_FILTER, EmptyState, filterCommandCenter, FilterReadout, FiltersButton, FOCUS_RING, Icon, IconButton, type LifeState, matchFilter, narrowsItems, Press, RegionActions, type RegionProps, sessionOfKey, StateDot, Suggestion, Switch, useIntents, usePageFilter, useStationView } from "tend/kit";
 import { projectCellKey } from "../projects";
 
 import { toggled, useFolds } from "../folds";
@@ -12,6 +12,7 @@ import { usePageFilterStore } from "../filter-kit";
 import { LeadSlot } from "../lead-slot";
 import { prSearchRecords, readAgeWord } from "./presentation";
 import { PrDesk } from "./desk";
+import { SessionBoardDesk } from "../session-board-desk";
 import { ReviewerRuleLine, useReviewerRuleOpening } from "./reviewer-rule-view";
 import { CELL, GRID, Line, ROW } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
@@ -230,7 +231,22 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 	);
 }
 
+function SessionDesk({ id, Conversation, Boards, rememberDesk, stage }: { readonly id: string; readonly Conversation: DeskProps["Conversation"]; readonly Boards: DeskProps["Boards"]; readonly rememberDesk: DeskProps["rememberDesk"]; readonly stage: DeskProps["stage"] }) {
+	const board = useStationView();
+	const session = board.sessions.find((candidate) => candidate.id === id);
+	if (session === undefined) {
+		return (
+			<EmptyState icon="users" verb={<Press kind="quiet" size="sm" onClick={() => stage.close()}>Back to the board</Press>}>
+				This worker is no longer on the board
+			</EmptyState>
+		);
+	}
+	return <SessionBoardDesk session={session} label={session.displayName} head={null} Conversation={Conversation} Boards={Boards} rememberDesk={rememberDesk} />;
+}
+
 export function Desk(props: DeskProps<PrsDraw, WorkerCard>) {
+	const staged = sessionOfKey(props.staged);
+	if (staged !== null) return <SessionDesk id={staged} Conversation={props.Conversation} Boards={props.Boards} rememberDesk={props.rememberDesk} stage={props.stage} />;
 	const filters = prFiltersFromKey(props.staged);
 	return filters === null ? <PrDesk {...props} /> : <PrsView {...props} filters={filters} />;
 }

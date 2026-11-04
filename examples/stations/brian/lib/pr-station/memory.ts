@@ -64,7 +64,7 @@ export const EMPTY_MEMORY: Memory = emptyMemory()
 export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ?? memory.kept
 
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
-export type SecondPassHandoff = { kind: "committed"; head: Head; summary: string } | { kind: "escalate"; tried: string; why: string }
+export type SecondPassHandoff = Committed | Escalated
 export type SecondPass = { assignmentId: string; head: Head; handoff: SecondPassHandoff; at: number }
 
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }

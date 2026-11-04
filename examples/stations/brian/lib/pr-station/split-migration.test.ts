@@ -81,6 +81,14 @@ describe("each station copies its part of the old Pull Requests state, once", ()
     expect(fixers.engine.generations).toEqual({ "pr:4:fix": 2 })
   })
 
+  test("a held-reply run comment goes where the held-reply lane runs, Reviewers, as its routes and sessions do", () => {
+    const state = JSON.stringify({ version: 1, switches: {}, memories: {}, engine: { assignments: [], receipts: [], generations: {} } })
+    const runs = JSON.stringify([{ run: { pr: 3, lane: "held-reply" } }, { run: { pr: 4, lane: "fix" } }, { run: { pr: 5, lane: "review" } }])
+    const sources = { "prs.json": state, "prs.json.run-comments.json": runs }
+    expect(JSON.parse(partitionPrs("reviewers", sources, ME)["prs.json.run-comments.json"]!)).toEqual([{ run: { pr: 3, lane: "held-reply" } }, { run: { pr: 5, lane: "review" } }])
+    expect(JSON.parse(partitionPrs("fixers", sources, ME)["prs.json.run-comments.json"]!)).toEqual([{ run: { pr: 4, lane: "fix" } }])
+  })
+
   test("the last read's author decides before any lane: someone else's PR with no review session yet is Reviewers'", () => {
     const state = JSON.stringify({ version: 1, switches: {}, memories: { "6": { sessions: {} }, "8": { sessions: { review: { id: "s8" } } } }, engine: { assignments: [], receipts: [], generations: {} } })
     const lastRead = JSON.stringify({ version: 2, facts: [{ number: 6, author: "alice" }, { number: 8, author: DEV }] })

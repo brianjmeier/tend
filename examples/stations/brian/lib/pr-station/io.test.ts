@@ -96,7 +96,7 @@ test("a pass's GitHub calls carry the pass's own signal, and an action's carry i
 			return { exitCode: 0, stdout: '{"data":{}}', stderr: "" };
 		} }),
 	});
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-signals-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
@@ -136,7 +136,7 @@ test("the PR's description is read through GitHub's API and set through its Grap
 		sleep: async () => {},
 		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return githubAnswerOf(argv); } }),
 	});
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-body-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
@@ -190,7 +190,7 @@ test("auto merge turned back on carries the merge method it had; one without a m
 		sleep: async () => {},
 		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return githubAnswerOf(argv); } }),
 	});
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-auto-merge-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
@@ -215,7 +215,7 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	const asked: string[] = [];
 	const tend = { sessions: { archive: async (id: string) => { asked.push(`archive ${id}`); } } } as unknown as PrsTend;
 	const delegation = {} as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => 0, pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
@@ -234,7 +234,7 @@ test("a retired fixer lets go of the PR leases it holds before its session is ar
 	} as unknown as PrsTend;
 	const leases = memoryLeases();
 	await leases.mutate(() => ({ book: { version: 1, leases: [3605, 3606].map((pr) => ({ pr, branch: `brian/b-${pr}`, project: "packs", holder: pr === 3605 ? { kind: "session", id: "sess-a", name: "fixer" } : { kind: "station", id: "fixers" }, since: "2026-10-30T13:00:00.000Z", head: "b".repeat(40), headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null })) }, result: undefined }));
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
 	try {
 		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => 0, pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases, checkoutExists: async () => true, reply: async () => {} });
@@ -248,7 +248,7 @@ test("a retired fixer lets go of the PR leases it holds before its session is ar
 test("the PR watchdog receives admitted input revisions and the person's last prompt beside session activity", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-human", role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: "worker", depth: 0, goal: "Recheck PR #3662", state: "running", createdAt: "2026-10-05T17:42:45.998Z" }] }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const ctx = { sessions: [{ id: "sess-human", alive: true, inputRevision: 28, lastActiveAt: "2026-10-06T21:17:31.968Z", lastPromptAt: "2026-10-06T21:17:30.000Z" }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watchdog-"));
 	try {
@@ -262,7 +262,7 @@ test("the PR watchdog receives admitted input revisions and the person's last pr
 test("a PR worker Tend lists alive whose first turn has not ended reads as running even while its roster state lags, as across a daemon restart", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: ["sess-briefed", "sess-done", "sess-dead"].map((sessionId) => ({ slot: sessionId, sessionId, role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: sessionId, depth: 0, goal: "Fix PR #4146", state: "returned", createdAt: "2026-10-30T00:44:40.000Z" })) }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const ctx = { sessions: [
 		{ id: "sess-briefed", alive: true, lastActiveAt: "2026-10-30T00:44:40.000Z", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } },
 		{ id: "sess-done", alive: true, lastActiveAt: "2026-10-30T00:44:40.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, turnEnd: { kind: "ended" } } },
@@ -280,7 +280,7 @@ test("a PR worker Tend lists alive whose first turn has not ended reads as runni
 test("a PR worker the roster archived reaches the lanes as seen gone, and one missing from Tend's listing does not reach them at all", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ id: "sess-archived", state: "archived" }, { id: "sess-departed", state: "departed" }].map(({ id, state }) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: id, depth: 0, goal: "Review PR #3883", state, createdAt: "2026-10-30T00:40:32.000Z" })) }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const ctx = { sessions: [] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-gone-"));
 	try {
@@ -294,7 +294,7 @@ test("a PR worker the roster archived reaches the lanes as seen gone, and one mi
 test("a PR worker whose program waits for memory is carried to the lanes as waiting for memory", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-memory", role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3662", state: "idle", createdAt: "2026-10-08T16:00:00.000Z" }] }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const ctx = { sessions: [{ id: "sess-memory", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, waitingForMemory: { since: "2026-10-08T16:39:00.000Z" } } }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-memory-"));
 	try {
@@ -316,7 +316,7 @@ test("a fixer this station just sent to Workers gets no card from a tick whose s
 		},
 	} } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-fixer", role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3580", state: "idle", createdAt: "2026-10-16T23:00:00.000Z" }] }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const listed = { sessions: [{ id: "sess-fixer", alive: true, lastActiveAt: "2026-10-16T23:12:00.000Z" }] } as unknown as StationProps;
 	let ctx = listed;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-moved-"));
@@ -339,7 +339,7 @@ test("a fixer this station just sent to Workers gets no card from a tick whose s
 test("a PR worker whose conversation waits for an agent to come back is carried to the lanes as waiting", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: ["sess-held", "sess-released"].map((sessionId) => ({ slot: "worker", sessionId, role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3662", state: "idle", createdAt: "2026-10-08T16:00:00.000Z" })) }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const ctx = { sessions: [
 		{ id: "sess-held", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } } },
 		{ id: "sess-released", alive: false, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "exited", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: "2026-10-08T16:00:00.000Z" } } },
@@ -368,7 +368,7 @@ const restoringIo = (restore: (id: string) => Promise<void>, preparing: () => Pr
 		},
 	} as unknown as PrsTend;
 	const delegation = { preparing } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => 0, pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: "/unused" }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
 	return { io, heard, settled: () => Promise.allSettled(managed) };
 };
@@ -434,7 +434,7 @@ test("an auto-merge or rebase GitHub refuses names the repository and the PR in 
 		sleep: async () => {},
 		runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "GraphQL: Pull request is in clean status (enablePullRequestAutoMerge)" }) }),
 	});
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-refused-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
@@ -458,7 +458,7 @@ test("a review GitHub answers with a 4xx is a refusal that names the PR and GitH
 		sleep: async () => {},
 		runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr }) }),
 	});
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-review-refused-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
@@ -480,7 +480,7 @@ test("a review GitHub answers with a 4xx is a refusal that names the PR and GitH
 
 const rosterIoOf = (tend: PrsTend, ctx: StationProps, workers: readonly string[], dir: string) => {
 	const delegation = { reconcile: async () => ({ workers: workers.map((id) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: id, depth: 0, goal: `Fix PR for ${id}`, state: "running", createdAt: "2026-10-27T20:00:00.000Z" })) }) } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	return tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-27T20:02:12Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });
 };
 const snapshotOf = (ids: readonly string[]) => ({ sessions: ids.map((id) => ({ id, alive: true, lastActiveAt: "2026-10-27T20:01:00.000Z" })) }) as unknown as StationProps;
@@ -522,7 +522,7 @@ test("a reload between the roster's reconcile and its draws draws every card wit
 		reloaded = true;
 		return { workers: ["sess-a", "sess-b"].map((id) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "fixers" }, supervisor: null, root: id, depth: 0, goal: `Fix PR for ${id}`, state: "running", createdAt: "2026-10-27T20:00:00.000Z" })) };
 	} } as unknown as WorkerDelegation;
-	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json", fixersStatePath: "/state/prs.json" };
+	const settings = { me: "brian", reviewBot: "coderabbitai", botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, firstLine: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json"};
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-reloaded-roster-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend: reloaded ? live : retired, ctx }), { station: "fixers", headChecks: async () => ({ kind: "not-asked" as const }), now: () => Date.parse("2026-10-27T20:02:12Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "fixers", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true, reply: async () => {} });

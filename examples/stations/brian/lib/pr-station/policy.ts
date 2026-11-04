@@ -9,6 +9,7 @@ import { flakeFilingOf } from "./filings"
 import { APPROVED, roundsIn } from "../revision-loop"
 import type { Lane } from "./lanes"
 import { secondPassObligations } from "./second-pass"
+import { receiptsOn, routeOf, type OwedFacts } from "./routes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
@@ -16,9 +17,7 @@ const DRAFT_AT_START = "draft-at-start:"
 const SELF_REVIEW_ROUND = "self-review:"
 export const SELF_REVIEW_APPROVED = APPROVED
 
-export const routeOf = (number: number, lane: LaneName): string => `pr:${number}:${lane}`
-
-type OwedFacts = { pr: PullRequest; me: string; ledger: Ledger }
+export { routeOf }
 type SelfReviewFacts = OwedFacts & { fix: ObligationEvaluation; revise: ObligationEvaluation }
 
 const cutoffOf = (f: OwedFacts): number | null => {
@@ -30,11 +29,6 @@ const cutoffOf = (f: OwedFacts): number | null => {
   const parsed = Number(frozen.slice(EXTERNAL_CUTOFF.length))
   if (!Number.isSafeInteger(parsed) || parsed < 0 || frozen !== `${EXTERNAL_CUTOFF}${parsed}`) throw new Error(`PR #${gh.number} has an invalid external review cutoff`)
   return parsed
-}
-const receiptsOn = (f: OwedFacts, lane: LaneName) => {
-  const route = routeOf(f.pr.gh.number, lane)
-  const generation = generationOf(f.ledger, route)
-  return onRoute(f.ledger, route).receipts.filter((receipt) => receipt.generation === generation)
 }
 const isCreditedOn = (f: OwedFacts, lane: LaneName, scope: (scope: string) => boolean) => receiptsOn(f, lane).some((receipt) => scope(receipt.scope))
 const selfReviewRoundsOf = (f: OwedFacts) => roundsIn(receiptsOn(f, "self-review"))

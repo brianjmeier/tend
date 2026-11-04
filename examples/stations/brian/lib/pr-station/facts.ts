@@ -4,6 +4,7 @@ import { checkStateOf, latestByName, type CheckRead } from "../github"
 import { ciGapOf, type CiGap, type Dispatched } from "./head-checks"
 
 export type Head = string
+export const COMMIT_SHA = /^[a-f0-9]{40}$/
 
 export const MERGE_METHODS = ["squash", "merge", "rebase"] as const
 export type MergeMethod = (typeof MERGE_METHODS)[number]

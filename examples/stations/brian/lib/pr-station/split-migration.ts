@@ -1,6 +1,9 @@
 import { dirname, join } from "node:path"
 
-export type SplitSide = "fixers" | "reviewers"
+import type { LaneName } from "./memory"
+import { sideOfLane, type SideName } from "./side"
+
+export type SplitSide = SideName
 export type SplitFiles = { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void> }
 /** `from` is the old station's `prs.json`, `to` this station's; `leaseBook` is rewritten only by Fixers. */
 export type SplitPaths = { from: string; to: string; leaseBook: string; me: string }
@@ -9,7 +12,6 @@ export type SplitOutcome = { kind: "split"; written: readonly string[] } | { kin
 export const SPLIT_MARKER = "split-from-prs-v1.json"
 export class SplitConflict extends Error {}
 
-const REVIEW_LANES = ["review", "held-reply"]
 const FIXERS_WHOLE = ["stacks", "comment-triage", "prepared-pushes", "guided", "handbacks", "to-workers", "handoffs", "ladder", "push-approvals", "bot-rounds", "flake-filings", "dropped-auto-merge", "workflow-scope", "reviewer-rule", "reviewer-asks", "last-read"]
 const SWITCH_OF: Readonly<Record<SplitSide, string>> = { fixers: "fixing", reviewers: "reviewing" }
 
@@ -32,16 +34,15 @@ const ownersOf = (state: State, lastRead: string | null, me: string): ((pr: stri
     const author = authors.get(pr)
     if (author !== undefined) return author === me ? "fixers" : "reviewers"
     const lanes = Object.keys(state.memories?.[pr]?.sessions ?? {})
-    return lanes.some((lane) => REVIEW_LANES.includes(lane)) ? "reviewers" : "fixers"
+    return lanes.some((lane) => sideOfLane(lane as LaneName) === "reviewers") ? "reviewers" : "fixers"
   }
 }
 
 const routeSide = (owner: (pr: string) => SplitSide) => (route: string): SplitSide => {
   const parsed = prOfRoute(route)
   if (parsed === null) return "fixers"
-  if (REVIEW_LANES.includes(parsed.lane)) return "reviewers"
   if (parsed.lane === "cleanup") return owner(parsed.pr)
-  return "fixers"
+  return sideOfLane(parsed.lane as LaneName)
 }
 
 /** The old station's files, keyed by name, partitioned for one side; a name absent from the answer is not written. Pure. */
@@ -72,7 +73,7 @@ export const partitionPrs = (side: SplitSide, sources: Readonly<Record<string, s
     out["prs.reports.json"] = JSON.stringify(entries.filter((entry) => (allSessions.has(entry.session) ? sessionsOf.has(entry.session) : side === "fixers")), null, 2)
   }
   const runs = sources["prs.json.run-comments.json"] ?? null
-  if (runs !== null) out["prs.json.run-comments.json"] = JSON.stringify((JSON.parse(runs) as { run: { lane: string } }[]).filter((entry) => (entry.run.lane === "review" ? "reviewers" : "fixers") === side))
+  if (runs !== null) out["prs.json.run-comments.json"] = JSON.stringify((JSON.parse(runs) as { run: { lane: LaneName } }[]).filter((entry) => sideOfLane(entry.run.lane as LaneName) === side))
   if (side === "fixers") for (const name of FIXERS_WHOLE) {
     const text = sources[`prs.json.${name}.json`] ?? null
     if (text !== null) out[`prs.json.${name}.json`] = text

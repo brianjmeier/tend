@@ -12,12 +12,13 @@ import type { LeaseCandidate } from "./lease-targets"
 import { leaseActions, leaseGuarded, reconcileOn, type LeaseSessions } from "./leases"
 import { armChains, keepRules, markChain, mergeRuleActions, sessionNameOf, withWrote } from "./merge-rules"
 import { chainOf, ruleLinesOf, type Predecessor } from "../merge-rules"
-import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
+import { COMMIT_SHA, factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "../working-hours"
 import { guidedBrief, reviewForAuthor } from "./briefs"
-import { ALL_LANES, handoffOf, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
+import { ALL_LANES, readSecondPasses, SECOND_PASS_WHY, secondPassPath, secondPassText } from "./second-pass"
 import { AGENT, noteMarker, postOnce as postNoteOnce, retireUnlessGone, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, type LaneReport, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
-import type { PrSide } from "./side"
+import { FIXERS, type PrSide } from "./side"
+import { siblingStatePath } from "../prs-settings"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
 import { STATION_TROUBLE_TAG } from "../lead-ref"
@@ -26,7 +27,7 @@ import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRe
 import type { FileAndSpec } from "../item-shapes"
 import type { RevisionRequest } from "../revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "../lanes/lane"
-import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "../lanes/store"
+import { CannotRetry, makeLaneStore, settleWordsOf, type SettleTarget, NotOwed, Resting, seededRefusal, type Acting, type Settling, type Effect, type Filed, type Pace, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "../lanes/store"
 import { mergeWatch, waitingWordOf, type WaitsOn } from "../lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "../lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "../lanes/station-trouble"
@@ -38,7 +39,7 @@ import { generationOf } from "../rules-engine"
 import { isAuthor, isBusy, isClaimedByUs, isSecondPassOwed } from "./rules"
 import { fixRoundMail, fixRoundOf, type FixRound } from "./fix-talk-back"
 import { botFindingsOf, isFixerPaused, isRebaseOnlyDraft, openSelfReviewOf } from "./obligations"
-import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
+import { botRoundsFrom, botRoundsPath, botRoundsText, fixRoundsOn, isSameBotRounds, NO_KEPT_BOT_ROUNDS, readBotRounds, type KeptBotRounds } from "./bot-rounds"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { climb, readAnswer, type LadderIo } from "./ladder"
 import { sourceWords, withoutReviewerAsk, wordsSourceOf, type ReviewerSource } from "../reviewer-requests"
@@ -172,8 +173,16 @@ const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: LeaseSessions) =>
   }
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb, botRoundsOf: (gh: GitHubFacts) => BotRounds, secondPassOf: (pr: number) => SecondPass | null): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => {
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb, botRoundsOf: (gh: GitHubFacts) => BotRounds, secondPassOf: (pr: number) => SecondPass | null, owns: (gh: GitHubFacts) => boolean): PullRequest[] => {
+  const kept = new Set<number>()
+  for (const owned of facts.filter(owns)) {
+    let cursor: GitHubFacts | undefined = owned
+    while (cursor !== undefined && !kept.has(cursor.number)) {
+      kept.add(cursor.number)
+      cursor = parentOf(cursor, facts)
+    }
+  }
+  const prs: PullRequest[] = facts.filter((gh) => kept.has(gh.number)).map((gh) => {
     const memory = memories.get(gh.number) ?? EMPTY_MEMORY
     return { gh, memory, secondPass: secondPassOf(gh.number), parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), ...leasedOf(gh.number), climb: climbOf(gh), botRounds: botRoundsOf(gh) }
   })
@@ -248,6 +257,7 @@ const reviewHoursOf = (hours: WorkingHours, now: number): ReviewHours => {
   if (hours.isWorking(now)) return IN_HOURS
   return { working: false, dismisses: (review) => !hours.allowedOffHours(review) && review.submittedAt !== null && !hours.isWorking(review.submittedAt) }
 }
+type PrReader = { read: () => Promise<GitHubFacts[]>; source: Pick<Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor>, "readAt">; pace: Partial<Pace>; quicken: () => void; onTick: () => Promise<void>; seed: () => Promise<GitHubFacts[]>; readAt: () => number }
 type PublishedRead = { readonly readAt: number; readonly budget: Budget | null; readonly restingUntil: number | null; readonly facts: GitHubFacts[] }
 const NOTHING_READ: PublishedRead = { readAt: 0, budget: null, restingUntil: null, facts: [] }
 const readWantedPath = (statePath: string) => `${statePath}.read-wanted`
@@ -301,7 +311,7 @@ const readPreparedPushes = (text: string | null): Map<number, PreparedPush> => {
   const prepared = new Map<number, PreparedPush>()
   for (const [key, push] of Object.entries(value.prepared)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || !/^[a-f0-9]{40}$/.test(push?.held) || !/^[a-f0-9]{40}$/.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "" || !(push.replies === undefined || Array.isArray(push.replies))) throw new Error("Invalid PR prepared push file.")
+    if (!Number.isSafeInteger(pr) || pr <= 0 || !COMMIT_SHA.test(push?.held) || !COMMIT_SHA.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "" || !(push.replies === undefined || Array.isArray(push.replies))) throw new Error("Invalid PR prepared push file.")
     prepared.set(pr, { held: push.held, local: push.local, sessionId: push.sessionId, replies: push.replies ?? NO_REPLIES })
   }
   return prepared
@@ -462,7 +472,7 @@ const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
   const approvals = new Map<number, PushApproval>()
   for (const [key, approval] of Object.entries(value.approvals)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || !/^[a-f0-9]{40}$/.test(approval?.heldHead) || typeof approval.baseRef !== "string" || approval.baseRef === "" || typeof approval.sessionId !== "string" || approval.sessionId === "") throw new Error("Invalid PR push approval file.")
+    if (!Number.isSafeInteger(pr) || pr <= 0 || !COMMIT_SHA.test(approval?.heldHead) || typeof approval.baseRef !== "string" || approval.baseRef === "" || typeof approval.sessionId !== "string" || approval.sessionId === "") throw new Error("Invalid PR push approval file.")
     if (approval.via !== "held-fix" && approval.via !== "answer") throw new Error("Invalid PR push approval file.")
     if (approval.assignmentId !== null && (typeof approval.assignmentId !== "string" || !/^[1-9]\d*$/.test(approval.assignmentId))) throw new Error("Invalid PR push approval file.")
     approvals.set(pr, { via: approval.via, heldHead: approval.heldHead, baseRef: approval.baseRef, sessionId: approval.sessionId, assignmentId: approval.assignmentId })
@@ -550,7 +560,6 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     try { await outer.callers.mail(round.sessionId, mail.body, mail.requestId) }
     catch (error) { outer.warn(`could not tell ${round.sessionId} how #${n}'s fix round ended: ${messageOf(error)}`) }
   }
-  let lastReadText = ""
   const details = new Map<number, Detail>()
   let verdicts = new Map<string, CommentTriage>()
   const triaged = async (nodes: readonly PullNode[], who: Who): Promise<(id: string) => CommentTriage> => {
@@ -564,7 +573,6 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
-  let secondPasses = new Map<number, SecondPass>()
   let departures = new Map<number, Departure>()
   let handoffs = new Map<number, string>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
@@ -576,104 +584,92 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   const askedOf = (saved: readonly ReviewerAsk[]) => reviewerAsks(saved, (next) => io.file.write(reviewerAsksPath(io.settings.statePath), reviewerAsksText(next)), (line) => console.warn(line), () => io.now())
   let asked = askedOf([])
   const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
-  let keptBotRounds = new Map<number, KeptBotRounds>()
   const botRoundsOf = (gh: GitHubFacts): BotRounds => botRoundsFrom(core.read().engine, policyRouteOf(gh.number, "fix"), gh.head, keptBotRounds.get(gh.number) ?? NO_KEPT_BOT_ROUNDS, given.settings.botRoundLimit)
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
   let scope: WorkflowScope = NO_SCOPE_BLOCKS
   let handbacks = new Map<string, OwedHandback>()
   let approvalTail: Promise<unknown> = Promise.resolve()
+  const serially = (work: () => Promise<void>): Promise<void> => {
+    const task = approvalTail.then(work)
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const keptMapFile = <V>(pathOf: (statePath: string) => string, read: (text: string | null) => Map<number, V>, text: (kept: ReadonlyMap<number, V>) => string, keeps: (n: number) => boolean, changed: (n: number) => void) => {
+    let kept: ReadonlyMap<number, V> = new Map()
+    return {
+      get: (n: number): V | undefined => kept.get(n),
+      load: async (): Promise<void> => { kept = read(await io.file.read(pathOf(io.settings.statePath))) },
+      change: (n: number, edit: (standing: V | undefined) => V | null): Promise<void> => serially(async () => {
+        const next = new Map(kept)
+        const edited = edit(next.get(n))
+        if (edited === null) next.delete(n)
+        else next.set(n, edited)
+        for (const key of [...next.keys()]) if (!keeps(key)) next.delete(key)
+        await io.file.write(pathOf(io.settings.statePath), text(next))
+        kept = next
+        changed(n)
+      }),
+    }
+  }
+  const keptBotRounds = keptMapFile(botRoundsPath, readBotRounds, botRoundsText, (key) => core.subjectOf(key) !== undefined, (n) => core.amend(n, (pr) => ({ ...pr, botRounds: botRoundsOf(pr.gh) })))
   const { prs, budget: _, ...laneInitial } = initial
 
-  const changePrepared = (edit: (prepared: Map<number, PreparedPush>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(preparedPushes)
-      edit(next)
-      await io.file.write(preparedPushPath(io.settings.statePath), preparedPushText(next))
-      preparedPushes = next
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
+  const changePrepared = (edit: (prepared: Map<number, PreparedPush>) => void): Promise<void> => serially(async () => {
+    const next = new Map(preparedPushes)
+    edit(next)
+    await io.file.write(preparedPushPath(io.settings.statePath), preparedPushText(next))
+    preparedPushes = next
+  })
 
-  const changeGuided = (edit: (runs: Map<number, GuidedRun>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(guidedRuns)
-      edit(next)
-      await io.file.write(guidedPath(io.settings.statePath), guidedText(next))
-      guidedRuns = next
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
-  const changeSecondPasses = (n: number, pass: SecondPass | null): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(secondPasses)
-      if (pass === null) next.delete(n)
-      else next.set(n, pass)
-      await io.file.write(secondPassPath(io.settings.statePath), secondPassText(next))
-      secondPasses = next
-      core.amend(n, (pr) => ({ ...pr, secondPass: pass }))
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
-  const changeDepartures = (edit: (next: Map<number, Departure>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(departures)
-      edit(next)
-      await io.file.write(departurePath(io.settings.statePath), departureText(next))
-      departures = next
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
-  const changeHandoffs = (edit: (next: Map<number, string>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(handoffs)
-      edit(next)
-      await io.file.write(handoffPath(io.settings.statePath), handoffText(next))
-      handoffs = next
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
-  const changeFilings = (edit: (next: Map<number, readonly Filing[]>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(filings)
-      edit(next)
-      await io.file.write(filingsPath(io.settings.statePath), filingsText(next))
-      filings = next
-      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, filings: filings.get(pr.gh.number) ?? [] }))
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
-  const changeBotRounds = (n: number, edit: (kept: KeptBotRounds) => KeptBotRounds): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(keptBotRounds)
-      next.set(n, edit(next.get(n) ?? NO_KEPT_BOT_ROUNDS))
-      for (const key of next.keys()) if (core.subjectOf(key) === undefined) next.delete(key)
-      await io.file.write(botRoundsPath(io.settings.statePath), botRoundsText(next))
-      keptBotRounds = next
-      core.amend(n, (pr) => ({ ...pr, botRounds: botRoundsOf(pr.gh) }))
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
+  const changeGuided = (edit: (runs: Map<number, GuidedRun>) => void): Promise<void> => serially(async () => {
+    const next = new Map(guidedRuns)
+    edit(next)
+    await io.file.write(guidedPath(io.settings.statePath), guidedText(next))
+    guidedRuns = next
+  })
+  const secondPasses = keptMapFile(secondPassPath, readSecondPasses, secondPassText, () => true, (n) => core.amend(n, (pr) => ({ ...pr, secondPass: secondPasses.get(n) ?? null })))
+  const changeSecondPasses = (n: number, pass: SecondPass | null): Promise<void> => secondPasses.change(n, () => pass)
+  const changeDepartures = (edit: (next: Map<number, Departure>) => void): Promise<void> => serially(async () => {
+    const next = new Map(departures)
+    edit(next)
+    await io.file.write(departurePath(io.settings.statePath), departureText(next))
+    departures = next
+  })
+  const changeHandoffs = (edit: (next: Map<number, string>) => void): Promise<void> => serially(async () => {
+    const next = new Map(handoffs)
+    edit(next)
+    await io.file.write(handoffPath(io.settings.statePath), handoffText(next))
+    handoffs = next
+  })
+  const changeFilings = (edit: (next: Map<number, readonly Filing[]>) => void): Promise<void> => serially(async () => {
+    const next = new Map(filings)
+    edit(next)
+    await io.file.write(filingsPath(io.settings.statePath), filingsText(next))
+    filings = next
+    for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, filings: filings.get(pr.gh.number) ?? [] }))
+  })
+  const changeBotRounds = (n: number, edit: (kept: KeptBotRounds) => KeptBotRounds): Promise<void> => keptBotRounds.change(n, (standing) => edit(standing ?? NO_KEPT_BOT_ROUNDS))
   const startBotRoundsOver = (n: number): Promise<void> => {
     const pr = core.subjectOf(n)
     if (pr === undefined || (pr.botRounds.count === 0 && !pr.botRounds.isPaused)) return Promise.resolve()
     return changeBotRounds(n, (kept) => ({ ...kept, resetFrom: fixRoundsOn(core.read().engine, policyRouteOf(n, "fix")), paused: false, told: false }))
   }
-  const refreshBotRounds = () => { for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, botRounds: botRoundsOf(pr.gh) })) }
+  const hasFixLane = side.lanes.some((lane) => lane.name === "fix")
+  const refreshBotRounds = () => {
+    if (!hasFixLane) return
+    core.amendAll((pr) => {
+      const botRounds = botRoundsOf(pr.gh)
+      return isSameBotRounds(botRounds, pr.botRounds) ? pr : { ...pr, botRounds }
+    })
+  }
   const latchBotRounds = async (): Promise<void> => {
     for (const pr of openPrs()) if (pr.botRounds.isPaused && keptBotRounds.get(pr.gh.number)?.paused !== true) await changeBotRounds(pr.gh.number, (kept) => ({ ...kept, paused: true }))
   }
   const tellLeadOfPausedFixers = async (): Promise<void> => {
-    for (const pr of openPrs()) {
+    const paused = openPrs().filter((pr) => isFixerPaused(pr, io.settings.me) && !isBusy(pr.memory) && !(keptBotRounds.get(pr.gh.number) ?? NO_KEPT_BOT_ROUNDS).told)
+    for (const pr of paused) {
       const kept = keptBotRounds.get(pr.gh.number) ?? NO_KEPT_BOT_ROUNDS
-      if (pr.gh.author !== io.settings.me || !isFixerPaused(pr, io.settings.me) || isBusy(pr.memory) || kept.told) continue
       const n = pr.gh.number
       const words = botPauseWords({ rounds: pr.botRounds.limit, findings: botFindingsOf(pr, io.settings.me) })
       try {
@@ -682,17 +678,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       } catch (error) { io.warn(`could not tell the lead that #${n}'s fixer paused: ${messageOf(error)}`) }
     }
   }
-  const changeDropped = (edit: (next: Map<number, DroppedAutoMerge>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(dropped)
-      edit(next)
-      await io.file.write(droppedPath(io.settings.statePath), droppedText(next))
-      dropped = next
-      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, droppedAutoMerge: dropped.get(pr.gh.number) ?? null }))
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
+  const changeDropped = (edit: (next: Map<number, DroppedAutoMerge>) => void): Promise<void> => serially(async () => {
+    const next = new Map(dropped)
+    edit(next)
+    await io.file.write(droppedPath(io.settings.statePath), droppedText(next))
+    dropped = next
+    for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, droppedAutoMerge: dropped.get(pr.gh.number) ?? null }))
+  })
   const droppingAutoMerge = async (n: number, by: DroppedBy, method: MergeMethod) => {
     if (!dropped.has(n)) await changeDropped((next) => { next.set(n, { method, by, at: io.now(), refusal: null }) })
     core.amend(n, (pr) => ({ ...pr, gh: { ...pr.gh, isAutoMergeOn: false, autoMergeMethod: null } }))
@@ -701,17 +693,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const gh = core.subjectOf(n)?.gh
     if (gh?.isAutoMergeOn === true && gh.autoMergeMethod !== null) await droppingAutoMerge(n, by, gh.autoMergeMethod)
   }
-  const changeScope = (edit: (standing: WorkflowScope) => WorkflowScope): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = edit(scope)
-      await io.file.write(scopePath(io.settings.statePath), scopeText(next))
-      scope = next
-      const today = todaysBlocks(scope, io.now())
-      for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, workflowScope: today.get(pr.gh.number) ?? null }))
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
+  const changeScope = (edit: (standing: WorkflowScope) => WorkflowScope): Promise<void> => serially(async () => {
+    const next = edit(scope)
+    await io.file.write(scopePath(io.settings.statePath), scopeText(next))
+    scope = next
+    const today = todaysBlocks(scope, io.now())
+    for (const subject of core.read().subjects) core.amend(subject.gh.number, (pr) => ({ ...pr, workflowScope: today.get(pr.gh.number) ?? null }))
+  })
   const scopeRefused = async (n: number, verb: ScopeVerb, error: unknown): Promise<boolean> => {
     const refusal = messageOf(error)
     if (!isMissingWorkflowScope(refusal)) return false
@@ -784,16 +772,12 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     await Promise.all([...filings].flatMap(([n, each]) => each.filter((filing) => filing.state === "pending" && !answerOf.has(filingRequestIdOf(n, filing))).map((filing) => openFiling(n, filing))))
     await Promise.all(standing.filter((each) => isFilingRequest(each.id) && each.outcome.state !== "pending").map((request) => quietly(io.tickets.forget(request.id))))
   }
-  const changeHandbacks = (edit: (handbacks: Map<string, OwedHandback>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(handbacks)
-      edit(next)
-      await io.file.write(handbackPath(io.settings.statePath), handbackText(next))
-      handbacks = next
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
+  const changeHandbacks = (edit: (handbacks: Map<string, OwedHandback>) => void): Promise<void> => serially(async () => {
+    const next = new Map(handbacks)
+    edit(next)
+    await io.file.write(handbackPath(io.settings.statePath), handbackText(next))
+    handbacks = next
+  })
   const owe = (id: string, write: HandbackWrite, owing: Owing | null) => changeHandbacks((next) => {
     const owed = next.get(id)
     if (owed === undefined) return
@@ -827,16 +811,12 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     }
   }
 
-  const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
-    const task = approvalTail.then(async () => {
-      const next = new Map(pushApprovals)
-      edit(next)
-      await io.file.write(pushApprovalPath(io.settings.statePath), pushApprovalText(next))
-      pushApprovals = next
-    })
-    approvalTail = task.catch(() => {})
-    return task
-  }
+  const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => serially(async () => {
+    const next = new Map(pushApprovals)
+    edit(next)
+    await io.file.write(pushApprovalPath(io.settings.statePath), pushApprovalText(next))
+    pushApprovals = next
+  })
 
   const filedAsBehind = (pr: PullRequest) => {
     const ticket = prWornTicketOf(filing, pr.gh)
@@ -1048,12 +1028,13 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   }
   let freshRead: Promise<GitHubFacts[]> | null = null
   let lastPublished: PublishedRead = NOTHING_READ
+  let written: PublishedRead | null = null
+  const isSameRead = (a: PublishedRead, b: PublishedRead | null): boolean => b !== null && a.readAt === b.readAt && a.restingUntil === b.restingUntil && a.budget === b.budget && a.facts === b.facts
   const publishRead = async (read: PublishedRead): Promise<void> => {
     lastPublished = read
-    const text = JSON.stringify({ version: 2, ...read })
-    if (text === lastReadText) return
-    await watch.step("the last-read file write", () => io.file.write(lastReadPath(io.settings.statePath), text))
-    lastReadText = text
+    if (isSameRead(read, written)) return
+    await watch.step("the last-read file write", () => io.file.write(lastReadPath(io.settings.statePath), JSON.stringify({ version: 2, ...read })))
+    written = read
   }
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     for (let attempt = 1; ; attempt += 1) {
@@ -1119,32 +1100,67 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     leaseKeepers = await watch.step("the lease keepers read", () => io.leases.keepers())
     return wrote.map((gh) => (chained.armed.has(gh.number) ? { ...gh, isAutoMergeOn: true } : gh))
   }
-  let published: PublishedRead = NOTHING_READ
-  let publishedText: string | null = null
-  let wantedAt: number | null = null
-  const readPublished = async (): Promise<GitHubFacts[]> => {
-    if (wantedAt !== null) {
-      const wanted = wantedAt
-      await quietly(io.file.write(readWantedPath(io.settings.fixersStatePath), String(wanted)))
-      if (wantedAt === wanted) wantedAt = null
+  const ownsTheRead = (): PrReader => ({
+    read: readLeased,
+    source: {},
+    pace: {
+      floorMs: (now) => budgetFloorMs(budget, now),
+      restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
+      restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
+    },
+    quicken: () => core.quicken(),
+    onTick: async () => {
+      const wanted = Number(await io.file.read(readWantedPath(io.settings.statePath)))
+      if (wanted > core.read().factsReadAt) core.quicken()
+    },
+    seed: async () => {
+      lastPublished = readLastRead(await io.file.read(lastReadPath(io.settings.statePath)), (line) => console.warn(line))
+      written = lastPublished
+      return lastPublished.facts
+    },
+    readAt: () => core.read().refreshedAt,
+  })
+  const readsPublished = (): PrReader => {
+    const fixersPath = siblingStatePath(given.settings.statePath, FIXERS.name)
+    let published: PublishedRead = NOTHING_READ
+    let stamp: string | null = null
+    let wantedAt: number | null = null
+    const take = async (): Promise<void> => {
+      const next = await io.fileStamp(lastReadPath(fixersPath))
+      if (next === stamp) return
+      published = readLastRead(await io.file.read(lastReadPath(fixersPath)), (line) => io.warn(line))
+      stamp = next
     }
-    const text = await io.file.read(lastReadPath(io.settings.fixersStatePath))
-    if (text !== publishedText) {
-      published = readLastRead(text, (line) => io.warn(line))
-      publishedText = text
+    const isReadStale = (now: number): boolean => now - published.readAt > Math.max(STALE_READ_MS, 2 * budgetFloorMs(published.budget, now))
+    return {
+      read: async () => {
+        if (wantedAt !== null) {
+          const wanted = wantedAt
+          await quietly(io.file.write(readWantedPath(fixersPath), String(wanted)))
+          if (wantedAt === wanted) wantedAt = null
+        }
+        await take()
+        return published.facts
+      },
+      source: { readAt: () => (isReadStale(given.now()) ? 0 : published.readAt) },
+      pace: { floorMs: () => 0, restingUntil: (now) => (published.restingUntil !== null && published.restingUntil > now ? published.restingUntil : null) },
+      quicken: () => {
+        core.quicken()
+        wantedAt = io.now()
+      },
+      onTick: async () => {},
+      seed: async () => {
+        await take()
+        return published.facts
+      },
+      readAt: () => published.readAt,
     }
-    return published.facts
   }
-  const isReadStale = (now: number): boolean => now - published.readAt > Math.max(STALE_READ_MS, 2 * budgetFloorMs(published.budget, now))
-  const quickenOnWantedRead = async (): Promise<void> => {
-    const wanted = Number(await io.file.read(readWantedPath(io.settings.statePath)))
-    if (wanted > core.read().factsReadAt) core.quicken()
-  }
-  const readsPublished = side.read === "reads-published"
+  const reader = side.read === "reads-published" ? readsPublished() : ownsTheRead()
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
-    read: readsPublished ? readPublished : readLeased,
-    ...(readsPublished ? { readAt: () => (isReadStale(given.now()) ? 0 : published.readAt) } : {}),
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf, (n) => secondPasses.get(n) ?? null).filter((pr) => side.owns(pr.gh, io.settings.me)),
+    read: reader.read,
+    ...reader.source,
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf, botRoundsOf, (n) => secondPasses.get(n) ?? null, (gh) => side.owns(gh, io.settings.me)).filter((pr) => side.owns(pr.gh, io.settings.me)),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
     ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, secondPass: null, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)), botRounds: botRoundsOf(mergedFactsOf(before?.gh, number)) }),
@@ -1210,7 +1226,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     const n = pr.gh.number
     if (report.kind === "committed") await changePrepared((prepared) => { prepared.set(n, { held: pr.gh.head, local: report.head, sessionId: filed.session.id, replies: NO_REPLIES }) })
     else if (preparedPushes.has(n)) await changePrepared((prepared) => { prepared.delete(n) })
-    await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: handoffOf(report), at: io.now() })
+    await changeSecondPasses(n, { assignmentId: filed.execution.assignment.id, head: pr.gh.head, handoff: report, at: io.now() })
     return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: SECOND_PASS_WHY, heldFor: [] }, keepDraft: pr.memory.draft !== null }
   }
 
@@ -1362,19 +1378,10 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       }
       if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
-    pace: readsPublished
-      ? { floorMs: () => 0, restingUntil: (now) => (published.restingUntil !== null && published.restingUntil > now ? published.restingUntil : null) }
-      : {
-        floorMs: (now) => budgetFloorMs(budget, now),
-        restingUntil: (now) => (budgetFloorMs(budget, now) === Infinity ? budget!.resetAt : null),
-        restAfter: (resting) => Math.max(resting.until, budget?.resetAt ?? 0),
-      },
+    pace: reader.pace,
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
-  const quickened = (): void => {
-    core.quicken()
-    if (readsPublished) wantedAt = io.now()
-  }
+  const quickened = (): void => reader.quicken()
   const undraftRebased = async (n: number, head: Head): Promise<void> => {
     try {
       const before = await io.github.head(n)
@@ -1514,7 +1521,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
   }
   const tick = () => watch.watched(async () => {
     const { phase } = watch
-    if (!readsPublished) await phase("hearing a wanted read", quickenOnWantedRead)
+    await phase("hearing a wanted read", reader.onTick)
     await phase("flushing run comments", () => runComments.flush())
     await phase("reconciling self-reviews", reconcileSelfReviews)
     await phase("crediting pushes the station made", creditStationPushes)
@@ -2252,7 +2259,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
       const pr = core.subjectOf(n)
       const fixer = pr?.memory.sessions.fix
       const held = pr?.memory.heldBindings.fix
-      if (pr === undefined || fixer === undefined || held === undefined || !secondPasses.has(n) || prepared.sessionId !== fixer.id || prepared.local !== pr.gh.head) return []
+      if (pr === undefined || fixer === undefined || held === undefined || secondPasses.get(n) === undefined || prepared.sessionId !== fixer.id || prepared.local !== pr.gh.head) return []
       return [{ n, fixer, local: prepared.local, assignmentId: held.assignmentId }]
     })
     for (const pushed of pushedUncredited) {
@@ -2286,11 +2293,11 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
-    secondPasses = readSecondPasses(await io.file.read(secondPassPath(io.settings.statePath)))
+    await secondPasses.load()
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     handoffs = readHandoffs(await io.file.read(handoffPath(io.settings.statePath)))
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
-    keptBotRounds = readBotRounds(await io.file.read(botRoundsPath(io.settings.statePath)))
+    await keptBotRounds.load()
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
     asked = askedOf(readReviewerAsks(await io.file.read(reviewerAsksPath(io.settings.statePath))))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
@@ -2301,13 +2308,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     leaseBook = await io.leases.book()
     leaseKeepers = await io.leases.keepers()
     await core.load()
-    lastReadText = (await io.file.read(lastReadPath(readsPublished ? io.settings.fixersStatePath : io.settings.statePath))) ?? ""
-    const seeded = readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line))
-    if (readsPublished) {
-      published = seeded
-      publishedText = lastReadText === "" ? null : lastReadText
-    } else lastPublished = seeded
-    await core.seed(seeded.facts)
+    await core.seed(await reader.seed())
   }
   const mergeRules = mergeRuleActions(io, `${io.settings.owner}/${io.settings.repo}`, async (pr) => {
     const ruled = await keepRules(io, unguarded.github, openPrs().map((each) => each.gh), predecessorOf, pr, sessionNameOf(leaseLives))
@@ -2321,7 +2322,7 @@ export const makeStore = (unguarded: Io, side: PrSide, initial: Partial<StoreSta
     quickened()
     return decided
   }, alive: (): readonly SessionHolder[] => leaseLives.alive, candidates: (): readonly LeaseCandidate[] => leaseLives.candidates, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
-  return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: quickened, readAt: () => (readsPublished ? published.readAt : core.read().refreshedAt), tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { climb: climbAll, reviewers, read, rows, explain, leases, mergeRules, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: quickened, readAt: reader.readAt, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

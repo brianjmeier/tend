@@ -5,11 +5,11 @@ import { wearingCommitsOnly } from "../commits-only"
 import { renameSession } from "../session-identity"
 import type { LaneName, Report } from "./memory"
 import { reportInput, reportOf } from "./report"
+import { sideOfLane } from "./side"
 import type { SplitSide } from "./split-migration"
 
 const OLD_LEAD_REF = "prs-lead"
 const LOCK_KEEPER_REF = "prs-lock-keeper"
-const REVIEW_LANES: readonly string[] = ["review", "held-reply"]
 export const RENAMED = "This station is now fixers and reviewers: use actions.fixers.<verb> for your own PRs and actions.reviewers.<verb> for others'."
 
 type Session = StationProps["sessions"][number]
@@ -27,7 +27,7 @@ export const placementOf = (stateText: string | null, sessionId: string): Placem
   const memories = stateText === null ? {} : ((JSON.parse(stateText) as { memories?: Record<string, { sessions?: Record<string, { id?: unknown } | undefined> }> }).memories ?? {})
   for (const [pr, memory] of Object.entries(memories)) {
     const lane = Object.entries(memory.sessions ?? {}).find(([, session]) => session?.id === sessionId)?.[0]
-    if (lane !== undefined) return { side: REVIEW_LANES.includes(lane) ? "reviewers" : "fixers", pr: Number(pr), lane: lane as LaneName }
+    if (lane !== undefined) return { side: sideOfLane(lane as LaneName), pr: Number(pr), lane: lane as LaneName }
   }
   return { side: "fixers", pr: null, lane: null }
 }

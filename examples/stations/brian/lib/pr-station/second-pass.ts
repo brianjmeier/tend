@@ -1,13 +1,13 @@
-import { obligations, onRoute, generationOf, type Ledger, type Owed } from "../rules-engine"
+import { obligations, type Owed } from "../rules-engine"
 import { LANDING_JUDGMENT } from "../landing-judgment"
 import { quietly } from "../errors"
 import { NEVER_REQUEST_REVIEWERS } from "../reviewer-requests"
 import { fresh } from "../lanes/lane"
 import { HELD_EXPLANATION, lines, SECOND_PASS_REPORT } from "./briefs"
-import { short } from "./facts"
+import { COMMIT_SHA, short } from "./facts"
 import { fixLane, lanes, startWorker, type Lane } from "./lanes"
-import type { Head } from "./facts"
 import type { PullRequest, SecondPass, SecondPassHandoff } from "./memory"
+import { receiptsOn, type OwedFacts } from "./routes"
 import { isRebaseOnlyDraft } from "./obligations"
 import { hasNoOpenQuestion, hasSecondPassOwed, isCaughtUp, isMine, isNotGivenUp, isNotMerged, isNotMuted, isNotStopping, isProviderUp, isSecondPassOwed } from "./rules"
 
@@ -19,7 +19,7 @@ export const secondPassText = (passes: ReadonlyMap<number, SecondPass>) => JSON.
 const isHandoff = (value: unknown): value is SecondPassHandoff => {
   const handoff = value as Partial<Record<string, unknown>> | null
   if (handoff === null || typeof handoff !== "object") return false
-  if (handoff.kind === "committed") return typeof handoff.head === "string" && /^[a-f0-9]{40}$/.test(handoff.head) && typeof handoff.summary === "string"
+  if (handoff.kind === "committed") return typeof handoff.head === "string" && COMMIT_SHA.test(handoff.head) && typeof handoff.summary === "string"
   return handoff.kind === "escalate" && typeof handoff.tried === "string" && typeof handoff.why === "string"
 }
 export const readSecondPasses = (text: string | null): Map<number, SecondPass> => {
@@ -29,25 +29,15 @@ export const readSecondPasses = (text: string | null): Map<number, SecondPass> =
   const passes = new Map<number, SecondPass>()
   for (const [key, pass] of Object.entries(value.passes)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof pass?.assignmentId !== "string" || pass.assignmentId === "" || typeof pass.head !== "string" || !/^[a-f0-9]{40}$/.test(pass.head) || !Number.isFinite(pass.at) || !isHandoff(pass.handoff)) throw new Error("Invalid PR second pass file.")
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof pass?.assignmentId !== "string" || pass.assignmentId === "" || typeof pass.head !== "string" || !COMMIT_SHA.test(pass.head) || !Number.isFinite(pass.at) || !isHandoff(pass.handoff)) throw new Error("Invalid PR second pass file.")
     passes.set(pr, pass)
   }
   return passes
 }
-export const handoffOf = (report: { kind: "committed"; head: Head; summary: string } | { kind: "escalate"; tried: string; why: string }): SecondPassHandoff =>
-  report.kind === "committed" ? { kind: "committed", head: report.head, summary: report.summary } : { kind: "escalate", tried: report.tried, why: report.why }
-
-const routeOf = (pr: PullRequest) => `pr:${pr.gh.number}:second-pass`
-const isCredited = (pr: PullRequest, ledger: Ledger, id: string) => {
-  const route = routeOf(pr)
-  const generation = generationOf(ledger, route)
-  return onRoute(ledger, route).receipts.some((receipt) => receipt.generation === generation && receipt.id === id)
-}
-type OwedFacts = { pr: PullRequest; me: string; ledger: Ledger }
 export const secondPassObligations: (f: OwedFacts) => Owed = obligations<OwedFacts>([
   { name: "handed", when: (f) => isSecondPassOwed(f.pr), owed: (f) => {
     const id = `${SECOND_PASS}${f.pr.secondPass!.assignmentId}`
-    return isCredited(f.pr, f.ledger, id) ? [] : [{ id, reason: "a second pass reads the first line's work" }]
+    return receiptsOn(f, "second-pass").some((receipt) => receipt.id === id) ? [] : [{ id, reason: "a second pass reads the first line's work" }]
   } },
 ], [], () => [])
 

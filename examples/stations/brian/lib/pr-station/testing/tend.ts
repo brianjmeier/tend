@@ -462,7 +462,6 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     engine,
   })
   const statePath = side === UNSPLIT ? "/state/prs.json" : `/state/${side.name}/prs.json`
-  const fixersStatePath = side === UNSPLIT ? statePath : "/state/fixers/prs.json"
   if (!files.has(statePath)) files.set(statePath, memoriesText)
 
   const isOnBoard = (id: string) => roster.has(id) && !lost.has(id) && !shelved.has(id)
@@ -560,7 +559,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     pause,
     githubLine: () => null,
     leases,
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, fixersStatePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, firstLine: world.firstLine ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, botRoundLimit: 3, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, firstLine: world.firstLine ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     cheap: options.cheap ?? NO_CHEAP_MODEL,
     backlog: async () => world.backlog ?? NO_ITEMS,
@@ -580,6 +579,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       forget: async (id) => { revisionRequests.delete(id) },
     },
     backlogStation: "backlog",
+    station: side.name,
+    fileStamp: async (path) => files.get(path) ?? null,
     isLeaseReady: async (requestId) => readyLeases.has(requestId),
     isCheckerAnswering: async () => isCheckerAnswering,
     lead: { mail: async (body, requestId) => { if (!leadMails.some((mail) => mail.requestId === requestId)) leadMails.push({ body, requestId }) } },

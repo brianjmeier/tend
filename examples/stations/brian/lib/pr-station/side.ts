@@ -4,7 +4,7 @@ import { FIXERS_LEAD } from "./lease-targets"
 import { leadSkill, reviewersLeadSkill } from "./lead"
 import type { LeadSkill } from "../lead"
 import { cleanupLane, fixLane, followupsLane, heldReplyLane, nudgeLane, rebaseLane, requeueLane, rerequestLane, reviewLane, reviseLane, selfReviewLane, verdictLane, type Lane } from "./lanes"
-import type { SwitchName } from "./memory"
+import type { LaneName, SwitchName } from "./memory"
 import { WRITE_ACTIONS } from "./writes"
 import { secondPassLane } from "./second-pass"
 
@@ -59,3 +59,5 @@ export const REVIEWERS: PrSide = {
   read: "reads-published",
   lead: { ref: "reviewers-lead", name: "Reviewers lead", seat: LEAD_SEAT, actions: REVIEWERS_LEAD_ACTIONS, reads: ["actions.fixers.find", "actions.fixers.view", "actions.fixers.diff", "actions.fixers.checkLogs"], skill: reviewersLeadSkill },
 }
+
+export const sideOfLane = (lane: LaneName): SideName => (FIXERS.lanes.some((each) => each.name === lane) ? FIXERS.name : REVIEWERS.name)

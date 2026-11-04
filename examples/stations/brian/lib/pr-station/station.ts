@@ -34,7 +34,7 @@ import { parseModelRoute } from "../model-route";
 import { VERDICTS } from "../pr-keeper";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import { headChecksOf } from "./head-checks";
-import type { PrStationSettings } from "../prs-settings";
+import { prsStatePath, type PrStationSettings } from "../prs-settings";
 import { mailboxFiles, mailboxOf } from "../lanes/mailbox";
 import { leaseBookPath, reviewerPeoplePath } from "../lease-paths";
 import { splitFromPrs } from "./split-migration";
@@ -224,7 +224,7 @@ export const createPrsStation = (side: PrSide, profile: WorkflowProfile, setting
 		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { station: side.name, headChecks, now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists, reply: async (pr, replies) => { await writes.reply({ pr, replies }) } }), side);
 		if (!loaded) {
 			try {
-				await splitFromPrs(side.name, { read: mailboxFiles.read, write: writePrsFile }, { from: join(dirname(dirname(settings.statePath)), "prs", "prs.json"), to: settings.statePath, leaseBook: leaseBookPath(environment), me: settings.me });
+				await splitFromPrs(side.name, { read: mailboxFiles.read, write: writePrsFile }, { from: prsStatePath(environment, "prs"), to: settings.statePath, leaseBook: leaseBookPath(environment), me: settings.me });
 				await store.load();
 			}
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }

@@ -51,6 +51,8 @@ export type Io = LaneIo<Report> & {
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
   backlogStation: string
+  station: string
+  fileStamp: (path: string) => Promise<string | null>
   /** Whether the database request Workers holds under this id is answered. */
   isLeaseReady: (requestId: string) => Promise<boolean>
   /** Whether the Safety checker's newest own answer judged a call, rather than saying it could not. */
@@ -148,16 +150,15 @@ export type HandoffSent = "sent" | "gone"
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
 const reportCallOf = (pr: PullRequest, station: string): string => `actions.${station}.report({ pr: ${pr.gh.number}, kind, ...fields })`
-const stationOfLane = (lane: LaneName): string => (lane === "review" ? "reviewers" : "fixers")
-const assignmentBrief = (pr: PullRequest, lane: LaneName, brief: string): string => lines([
+const assignmentBrief = (pr: PullRequest, station: string, brief: string): string => lines([
   brief,
-  reportCallOf(pr, stationOfLane(lane)),
+  reportCallOf(pr, station),
 ])
 
-const rebriefOf = (pr: PullRequest, said: Said | null): string => lines([
+const rebriefOf = (pr: PullRequest, said: Said | null, _assignment: unknown, io: Io): string => lines([
   othersWords(said),
   `This is new work on #${pr.gh.number} at the same head ${short(pr.gh.head)}; the brief you have stands.`,
-  reportCallOf(pr, "fixers"),
+  reportCallOf(pr, io.station),
 ])
 
 const COMMITS_ONLY_LANES: readonly LaneName[] = ["fix", "second-pass"]
@@ -165,7 +166,7 @@ const refsFor = (pr: PullRequest, lane: LaneName, io: LaneWorld): Ref[] => COMMI
 const firstLineLaunchOf = (firstLine: Settings["firstLine"]): { model?: string; thinkingLevel?: string } => (firstLine === null ? {} : { model: firstLine.model, thinkingLevel: firstLine.thinkingLevel })
 const isKnownTo = (pr: PullRequest, session: Session) => Object.values(pr.memory.sessions).some((known) => known?.id === session.id)
 export const startWorker = async (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => {
-  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, lane, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsFor(pr, lane, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+  const outcome = await startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, io.station, brief), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsFor(pr, lane, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
   if (outcome.kind === "started" && !isKnownTo(pr, outcome.session)) io.workerStarted(pr, lane, outcome.session)
   return outcome
 }

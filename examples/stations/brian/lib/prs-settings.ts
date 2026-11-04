@@ -1,7 +1,7 @@
 
 import { githubNameOf, managedRepositoryOf, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { defaultRosterRoot } from "./worker-roster";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BRIAN_WORKING_HOURS, type WorkingHoursConfig } from "./working-hours";
 
 /** A first-line fixer's model and effort; null runs new fixers on the station's ladder. */
@@ -9,7 +9,7 @@ export type FirstLine = { model: string; thinkingLevel: string } | null;
 
 export type PrStationChoices = { leadLadder: string; firstLine: FirstLine };
 
-export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string; fixersStatePath: string
+export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
 	flakyTickets: { team: string; project: string }
 	/** The cheap model a fixer's guided option runs on; null leaves guided options refused. */
@@ -24,9 +24,11 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	/** Bot-only fix rounds a PR may run in a row before its fixer waits for a person. */
 	botRoundLimit: number };
 
-export type PrStationSettings = Settings & PrStationChoices;
+export type PrStationSettings = Settings & Pick<PrStationChoices, "leadLadder">;
 
-const prsStatePath = (environment: Readonly<Record<string, string | undefined>>, station: string) => join(defaultRosterRoot(environment, station), "prs.json");
+export const prsStatePath = (environment: Readonly<Record<string, string | undefined>>, station: string) => join(defaultRosterRoot(environment, station), "prs.json");
+
+export const siblingStatePath = (statePath: string, station: string) => join(dirname(dirname(statePath)), station, "prs.json");
 
 export const settingsOf = (station: string, environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"], firstLine: FirstLine): Settings => {
 	const configured = environment.PRS_WORKSPACE_REPO ?? Object.keys(catalog)[0];
@@ -41,7 +43,6 @@ export const settingsOf = (station: string, environment: Readonly<Record<string,
 		workspaceRepo,
 		capacity: Number(environment.PRS_CAPACITY ?? 30),
 		statePath: prsStatePath(environment, station),
-		fixersStatePath: prsStatePath(environment, "fixers"),
 		firstLine,
 		guided: environment.PRS_GUIDED_MODEL === undefined || environment.PRS_GUIDED_MODEL === "" ? guided : { model: environment.PRS_GUIDED_MODEL, thinkingLevel: environment.PRS_GUIDED_THINKING_LEVEL ?? null },
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },

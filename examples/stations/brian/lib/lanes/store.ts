@@ -460,6 +460,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const amend = (key: K, change: (subject: S) => S) => {
     state = { ...state, subjects: state.subjects.map((subject) => (source.keyOf(subject) === key ? change(subject) : subject)) }
   }
+  const amendAll = (change: (subject: S) => S) => {
+    state = { ...state, subjects: state.subjects.map(change) }
+  }
 
   const setSwitch = async (lane: W, mode: Mode): Promise<void> => { await commit((current) => ({ next: { ...current, switches: { ...current.switches, [lane]: mode } }, result: undefined })) }
 
@@ -1471,7 +1474,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         } else {
           const now = io.now()
           const session = { ...result.session, running: true, reported: false, startedAt: now, lastActiveAt: now }
-          await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"], `rebrief-${session.id}-${result.session.startedAt}-${result.assignment.id}`)
+          await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment, io), ["brief"], `rebrief-${session.id}-${result.session.startedAt}-${result.assignment.id}`)
           const { offBoard: _, ...onBoard } = session
           started = { kind: "started", session: onBoard, stamp, relayed: persons }
         }
@@ -1623,7 +1626,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, carry, perform, effect, settle, retract, settleEffect,
+  return { io, read, load, seed, isSeeded: () => isSeededOnly, refresh, quicken, tick, restingUntil, nextReadAt, write, update, amend, amendAll, memoryOf, subjectOf, draftedOf, sessionOwnerOf, assignmentOfSession, lastAssignmentOf, reportOfSession, carry, perform, effect, settle, retract, settleEffect,
     step: (key: K, lane: L, work: () => Promise<void>, success: "clears" | "keeps") => guarded(key, "station", lane, work, success),
     fail: (key: K, lane: L, why: string) => noteTrouble(key, { kind: "station", lane, why, retryable: false }),
     clear: (key: K, lane: L) => clearTrouble(key, "station", lane),
