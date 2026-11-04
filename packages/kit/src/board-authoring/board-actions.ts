@@ -32,7 +32,7 @@ const placementInput = {
 	id: { type: "string", description: "New shape ID; existing IDs are refused." },
 	kind: { type: "string", enum: ["rect", "ellipse", "diamond"] },
 	text: { type: "string" },
-	anchor: { type: "string", description: "Existing rectangle, ellipse, diamond or Mermaid diagram ID." },
+	anchor: { type: "string", description: "Existing rectangle, ellipse, diamond, Mermaid diagram or html page ID." },
 	relation: { type: "string", enum: ["below", "rightOf"] },
 	gap: { type: "number" },
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the box lines up with the anchor; start by default." },
@@ -46,7 +46,7 @@ const flowchartInput = {
 	namespace: { type: "string", description: "Unique insertion prefix; collisions refuse instead of overwriting." },
 	x: { type: "number", optional: true, description: "Origin in a clear area of the board. Give x and y, or an anchor with a relation and a gap." },
 	y: { type: "number", optional: true },
-	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse, diamond or Mermaid diagram instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
+	anchor: { type: "string", optional: true, description: "Place the diagram against this existing rectangle, ellipse, diamond, Mermaid diagram or html page instead of absolute coordinates. It keeps the gap from every shape on the board; the answer's side says where it landed." },
 	relation: { type: "string", enum: ["below", "rightOf"], optional: true, description: "Where the diagram goes relative to the anchor." },
 	gap: { type: "number", optional: true, description: "Space between the anchor and the diagram." },
 	alignment: { type: "string", enum: ["start", "center", "end"], optional: true, description: "How the diagram lines up with the anchor; start by default." },
@@ -351,7 +351,7 @@ export const boardActions = {
 	},
 	boardPlace: {
 		access: "station",
-		description: "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
+		description: "Add a box below or right of an existing box or html page on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. A page anchor is placed against its stored box, the drawn height once the person's app has stored it. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
 		input: placementInput,
 		run: async (tend: Pick<Tend, "board">, input: InferActionInput<typeof placementInput>, ctx: ActionProps) => {
 			const { target, board } = await readDestination(tend, input, ctx);

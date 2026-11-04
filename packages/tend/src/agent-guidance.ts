@@ -175,6 +175,11 @@ Tend's tools are named \`mcp__tend__…\` and may wait behind tool search: searc
 for "tend" before concluding a Tend action is missing.
 `
 
+const BOARD_PLACE = `To put a shape beside, below or right of another shape or a page, call
+your station's boardPlace (actions.<station>.boardPlace; search 'boardPlace'
+if tools wait behind tool search). Use board.patch x and y for the first shape
+on an empty area and for shapes anchored inside a page's figure.`
+
 /** Tend's skill, in the program's dialect. */
 export const tendSkillFor = (dialect: ToolDialect): string => `---
 name: ${TEND_SKILL_NAME}
@@ -192,6 +197,8 @@ Use the person's current board; create only when asked or none exists.
 Group edits in one board.patch with expectedRevision; on mismatch, re-read
 and recompute. Preserve the person's shapes. Discover station actions from
 the catalogue, and check substantial or unclear layouts.
+
+${BOARD_PLACE}
 
 Draw shapes when the person will move or edit the parts: a flow, a plan, a
 sketch of at most a dozen boxes. For anything with layout, code beside a
@@ -246,6 +253,8 @@ A page is an html shape on the board: \`{id, kind: "html", x, y, w, h, html}\`,
 added with board.patch \`add\` and revised with \`set\` of its \`html\` field. The
 person reads it in place, selects and copies its text, and comments on its
 elements. board.patch's description lists every detail; this is how to use them.
+
+${BOARD_PLACE}
 
 ## Shapes or a page
 
@@ -313,8 +322,8 @@ in the page, then add its shapes in the same board.patch. Give each shape
 \`anchor: {page: "doc", element: "flow"}\`. The element is an id without #;
 x and y are offsets from the region's top-left, in page units.
 
-Plan within a 680 px column. Start at x: 24, y: 24, leave 24 px between boxes
-and 24 px around the drawing. For a three-step flow, start boxes at (24,24),
+Inside a figure region only, plan within a 680 px column. Start at x: 24,
+y: 24, leave 24 px between boxes and 24 px around the drawing. For a three-step flow, start boxes at (24,24),
 (240,24), (456,24), each w: 160, h: 56. For longer words or branches, go down:
 next row y: 128. The region grows down from the shapes' bounds; do not set or
 guess its height. Boxes size to their words; arrows route themselves when

@@ -1,7 +1,7 @@
 # WB-11 — An agent asked to place a shape beside another does not find `boardPlace`
 
 ID: WB-11
-Status: ready-for-agent
+Status: done
 Type: bug
 Priority: unprioritized
 Created: 2026-09-23
@@ -85,3 +85,5 @@ in the shared board guidance, and rendered context-guidance tests. The
 real-daemon board-authoring acceptance proves action registration. This ticket
 stays open for its explicit live non-pi Tend adapter try-it in a context without
 Workers-specific guidance; the historical Claude CLI bridge is not that proof.
+
+2026-11-04 — Done by [UPK-345](../../upkeep/issues/345-agents-find-boardplace-and-it-places-beside-a-page.md) (R-477, the commit that adds that ticket): the tend skill and tend-pages name `actions.<station>.boardPlace` near the top and say when x and y are right; board.patch names it beside x and y; boardPlace takes an html page as its anchor. The live non-pi try-it was report 199's agent finding it missing.

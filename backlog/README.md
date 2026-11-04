@@ -497,6 +497,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-342 — A lead's mute and the bot-round pause hold across head moves until Brian lifts them](upkeep/issues/342-a-mute-and-the-bot-round-pause-hold-until-brian-lifts-them.md) | bug | done |
 | [UPK-343 — Workers compact themselves through Workers, which runs the compaction once they rest and tells them to carry on](upkeep/issues/343-workers-compact-themselves-through-workers.md) | bug | done |
 | [UPK-344 — Ogidoc runs on a Tend board: a station drives Ogidoc's own server, and the board replaces its browser editor](upkeep/issues/344-ogidoc-runs-on-a-tend-board.md) | bug | done |
+| [UPK-345 — Agents find boardPlace when placing free shapes, and it can place beside or below a page](upkeep/issues/345-agents-find-boardplace-and-it-places-beside-a-page.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
@@ -1064,7 +1065,7 @@ artboard.
 | [WB-06 — Editing a drawing through Mermaid, not only creating one with it](whiteboard/issues/06-mermaid-round-trip.md) | task | built — evidence below |
 | [WB-07 — The board helpers re-derive what the boards package already knows](whiteboard/issues/07-board-helper-reuse.md) | task | done |
 | [WB-10 — `board.patch` to an unknown board id creates a board silently](whiteboard/issues/10-unknown-board-id-refuses.md) | bug | ready-for-agent |
-| [WB-11 — An agent asked to place a shape beside another does not find `boardPlace`](whiteboard/issues/11-agents-find-board-placement.md) | bug | ready-for-agent |
+| [WB-11 — An agent asked to place a shape beside another does not find `boardPlace`](whiteboard/issues/11-agents-find-board-placement.md) | bug | done |
 | [WB-12 — Reordering diagrams in a multi-diagram source keeps their shapes](whiteboard/issues/12-reordered-diagrams-keep-their-shapes.md) | task | needs-triage |
 
 ## Workers collaboration

@@ -272,4 +272,24 @@ describe("Tend agent guidance", () => {
     expect(TEND_BOARD_DELTA_HEADER).toBe("[tend board]")
     expect(TEND_BOARD_COMMENTS_HEADER).toBe("[tend board comments]")
   })
+
+  it("names boardPlace for shapes beside another shape or a page, and keeps x/y for an empty area and a figure's anchored shapes", () => {
+    for (const skill of [TEND_SKILL, tendSkillFor(CLAUDE_CODE_MODE), TEND_PAGES_SKILL]) {
+      const plain = skill.replace(/\s+/g, " ")
+      expect(plain).toContain("actions.<station>.boardPlace")
+      expect(plain).toContain("search 'boardPlace'")
+      expect(plain).toContain("x and y for the first shape on an empty area")
+      expect(plain).toContain("shapes anchored inside a page's figure")
+    }
+    expect(TEND_PAGES_SKILL.indexOf("boardPlace")).toBeLessThan(TEND_PAGES_SKILL.indexOf("## Shapes or a page"))
+  })
+
+  it("keeps the figure-region coordinates under the figure section, scoped to the region", () => {
+    const figure = TEND_PAGES_SKILL.indexOf("## Draw diagrams in the doc")
+    const next = TEND_PAGES_SKILL.indexOf("\n## ", figure + 1)
+    const coordinates = TEND_PAGES_SKILL.indexOf("(24,24)")
+    expect(coordinates).toBeGreaterThan(figure)
+    expect(coordinates).toBeLessThan(next)
+    expect(TEND_PAGES_SKILL.slice(figure, next).replace(/\s+/g, " ")).toContain("Inside a figure region only")
+  })
 })

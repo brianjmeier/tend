@@ -3,7 +3,7 @@ import { isFramedKind } from "../../../boards/src/board-geometry"
 import { blocking, occupiedBy, type Obstacle, type Rect } from "./occupied-space"
 
 type Shape = Extract<BoardOp, { op: "add" }>["shape"]
-type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" | "mermaid" }>
+type Box = Extract<Shape, { kind: "rect" | "ellipse" | "diamond" | "mermaid" | "html" }>
 
 export type RelativePlacementInput = {
   anchor: string
@@ -33,8 +33,8 @@ export function placeBeside(board: BoardReadBoard, input: RelativePlacementInput
   const matches = board.shapes.filter(shape => shape.id === input.anchor)
   if (matches.length !== 1) throw new Error(`Relative placement requires exactly one anchor "${input.anchor}".`)
   const anchor = matches[0]!
-  if (!isFramedKind(anchor.kind)) {
-    throw new Error("The anchor must be a rect, ellipse or diamond, or a Mermaid diagram, with explicit bounds.")
+  if (!isFramedKind(anchor.kind) && anchor.kind !== "html") {
+    throw new Error("The anchor must be a rect, ellipse or diamond, a Mermaid diagram or an html page, with explicit bounds.")
   }
   const bounds = anchor as Box
   const { w, h } = input.size

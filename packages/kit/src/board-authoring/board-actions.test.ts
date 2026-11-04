@@ -506,3 +506,30 @@ test("boardTable's schema takes rows of cells and refuses a colour the board doe
 	})).toThrow("color");
 	expect(() => validateActionInput(boardActions.boardTable.input, { ...ledgerInput, rows: [["a", "b"]], x: 0, y: 0 })).toThrow();
 });
+
+test("boardPlace anchors on an html page and places below its stored height, past a shape already there", async () => {
+	const page = { id: "page", kind: "html", x: 0, y: 0, w: 600, h: 900, html: "<h1>Long page</h1>" } as const;
+	const taken = { id: "taken", kind: "rect", x: 0, y: 920, w: 200, h: 60, text: "Already here" } as const;
+	const { tend, ctx, patches } = fixture([page, taken]);
+	const answer = await boardActions.boardPlace.run(tend, { board: "sheet", id: "next", kind: "rect", text: "Next", anchor: "page", relation: "below", gap: 20, w: 120, h: 60 } as never, ctx);
+	const placed = patches[0]!.ops[0]!;
+	if (placed.op !== "add" || placed.shape.kind !== "rect") throw new Error("expected a box");
+	expect(answer.side).toBe("below");
+	expect(placed.shape.y).toBeGreaterThanOrEqual(page.y + page.h + 20);
+	expect(placed.shape.y >= taken.y + taken.h + 20 || placed.shape.x >= taken.x + taken.w + 20).toBe(true);
+});
+
+test("boardPlace still anchors on a box and refuses an unknown or unframed anchor", async () => {
+	const { tend, ctx, patches } = fixture();
+	const place = (input: object) => boardActions.boardPlace.run(tend, input as never, ctx);
+	await place({ board: "sheet", id: "under", kind: "rect", text: "Under", anchor: "plan", relation: "below", gap: 20, w: 120, h: 60 });
+	expect(patches[0]!.ops[0]).toMatchObject({ shape: { x: plan.x, y: plan.y + plan.h + 20 } });
+	await expect(place({ board: "sheet", id: "x", kind: "rect", text: "X", anchor: "missing", relation: "below", gap: 20, w: 120, h: 60 })).rejects.toThrow("exactly one anchor");
+	await expect(place({ board: "sheet", id: "y", kind: "rect", text: "Y", anchor: "note", relation: "below", gap: 20, w: 120, h: 60 })).rejects.toThrow("html page");
+	expect(patches).toHaveLength(1);
+});
+
+test("boardPlace says it takes a page as its anchor and that placement is one-time", () => {
+	expect(boardActions.boardPlace.description).toContain("html page");
+	expect(boardActions.boardPlace.description).toContain("one-time");
+});
