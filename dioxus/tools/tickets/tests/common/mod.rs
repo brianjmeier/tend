@@ -15,7 +15,8 @@ use tend_sdk::{
 pub const LINEAR: &str = "https://api.linear.app/graphql";
 
 pub fn garden() -> Garden {
-    let garden = Garden::new(vec![tickets::toolset()], vec![fixture::scarf("plan", &["tickets.rows", "tickets.led", "tickets.file"], Vec::new())]);
+    let garden =
+        Garden::new(vec![tickets::toolset()], vec![fixture::scarf("plan", &["tickets.rows", "tickets.led", "tickets.file", "tickets.closed"], Vec::new())]);
     garden.choose(SettingId::parse("linear.token").unwrap(), json!("lin_key"));
     garden
 }
@@ -33,7 +34,7 @@ pub fn answer(world: &FakeWorld, body: Value) {
 }
 
 pub fn created(identifier: &str) -> Value {
-    json!({ "data": { "issueCreate": { "success": true, "issue": { "identifier": identifier } } } })
+    json!({ "data": { "issueCreate": { "success": true, "issue": { "id": format!("uuid-{identifier}"), "identifier": identifier } } } })
 }
 
 /// The JSON body of the `n`th request sent to Linear.

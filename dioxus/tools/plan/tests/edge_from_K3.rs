@@ -45,7 +45,16 @@ fn drawn(cx: &Cx, route: &str) -> Grid {
     let columns = cx.setting(&plan::columns_id()).unwrap();
     let rows: Vec<TicketRow> = names(&["THE-1", "THE-2"])
         .into_iter()
-        .map(|id| TicketRow { identifier: id.clone(), title: id, url: String::new(), state: "Todo".to_owned(), priority: 0, project: None, assignee: None })
+        .map(|id| TicketRow {
+            identifier: id.clone(),
+            title: id,
+            url: String::new(),
+            state: "Todo".to_owned(),
+            priority: 0,
+            project: None,
+            assignee: None,
+            ..TicketRow::default()
+        })
         .collect();
     grid(&board, &columns, &rows, &names(&["spec", "build", "review"]))
 }
@@ -264,6 +273,7 @@ fn ticket(identifier: &str, title: &str, state: &str, project: Option<&str>, ass
         priority: 2,
         project: project.map(str::to_owned),
         assignee: assignee.map(str::to_owned),
+        ..TicketRow::default()
     }
 }
 

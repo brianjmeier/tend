@@ -143,7 +143,7 @@ fn a_led_project_whose_open_tickets_will_not_fit_before_its_date_is_asked_about_
     for _ in 0..2 {
         led(&garden, &due);
         rows(&garden, 5, 0);
-        assert_eq!(tick(&garden, &cx), vec![Outcome::Settled]);
+        assert_eq!(tick(&garden, &cx), vec![Outcome::Settled, Outcome::Settled], "the due-date and carry-closed rules both settle");
     }
 
     let asks = garden.record().asks;

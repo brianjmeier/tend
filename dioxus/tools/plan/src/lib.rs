@@ -8,7 +8,7 @@ mod ledger;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use pr::PrRef;
+pub use pr::PrRef;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tend_sdk::wire::{ActionId, Card, Chip, Face, GardenPlan, Grid, GridColumn, GridRow, Heading, Note, Press, PressGlyph, Prose, Setting};
@@ -41,13 +41,21 @@ pub fn route_id() -> SettingId {
 const STEPS: [(&str, &str); 6] =
     [("Spec", "spec-writer"), ("Spec review", "reviewer"), ("Build", "builder"), ("Self-review", "reviewer"), ("Review", "reviewer"), ("Land", "lander")];
 
-/// One column as the person set it: its Auto switch and, beside it, the scarf its work starts in.
+/// One column as the person set it: its Auto switch and, beside it, the scarf its work starts in,
+/// and how many small tickets of one project one holder there takes as a batch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Column {
     pub auto: bool,
     pub scarf: ScarfId,
+    /// Up to this many small tickets of one project go to one holder, one commit each and one PR
+    /// for them all; 0 or 1 starts a holder per ticket (R-453).
+    #[serde(default)]
+    pub batch: usize,
 }
+
+/// The small tickets one Build holder takes at once in a new plan.
+const BATCH: usize = 5;
 
 /// One cell of a plan board: a ticket at one step, on the board `route` names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +91,8 @@ pub enum Settle {
 }
 
 pub fn toolset() -> Toolset {
-    let default_columns: BTreeMap<&str, Column> = STEPS.into_iter().map(|(step, scarf)| (step, Column { auto: false, scarf: id(scarf) })).collect();
+    let default_columns: BTreeMap<&str, Column> =
+        STEPS.into_iter().map(|(step, scarf)| (step, Column { auto: false, scarf: id(scarf), batch: if step == "Build" { BATCH } else { 0 } })).collect();
     let settings = vec![
         SettingDecl {
             id: columns_id(),
@@ -94,7 +103,7 @@ pub fn toolset() -> Toolset {
         SettingDecl { id: steps_id(), label: "The plan's steps, in order".to_owned(), default: json!(STEPS.map(|(step, _)| step)), control: Control::Json },
         SettingDecl { id: route_id(), label: "The plan board this garden's rules work".to_owned(), default: json!("plan"), control: Control::Text },
     ];
-    let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.draft"]
+    let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.draft", "plan.carry"]
         .into_iter()
         .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
         .collect();
@@ -127,6 +136,22 @@ pub async fn rail(cx: &Cx, column: &str) -> Result<bool, Answer> {
 /// Tells `route`'s board of `rows`: new ones join it, and one it holds takes what is said of it.
 pub async fn told(cx: &Cx, route: &str, rows: Vec<Row>) -> Result<(), Answer> {
     cx.call(&id("plan.rows"), json!({ "route": route, "rows": rows })).await.into_done().map(drop)
+}
+
+/// What carrying a closed ticket's work moved: the sessions now on the ticket it went into, and those
+/// left where they were because that ticket's cell was held already.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Carried {
+    pub carried: Vec<Hand>,
+    pub kept: Vec<Hand>,
+}
+
+/// Carries `from`'s holders on `route` to `to`, the ticket its work went into; a settle naming
+/// `from` lands on `to` from then on.
+pub async fn carry(cx: &Cx, route: &str, from: &str, to: &str) -> Result<Carried, Answer> {
+    let done = cx.call(&id("plan.carry"), json!({ "route": route, "from": from, "to": to })).await.into_done()?;
+    serde_json::from_value(json!(done.fields()))
+        .map_err(|error| Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("the plan answered no carry: {error}") }))
 }
 
 /// Who holds what on `route`'s board, and how its cells settled.
@@ -216,15 +241,7 @@ pub fn drawn(cx: &Cx, board: &Board, route: &str, steps: &[String], columns: &BT
     }
     let titled: Vec<TicketRow> = rows
         .iter()
-        .map(|row| TicketRow {
-            identifier: row.ticket.clone(),
-            title: row.title.clone().unwrap_or_else(|| row.ticket.clone()),
-            url: String::new(),
-            state: String::new(),
-            priority: 0,
-            project: None,
-            assignee: None,
-        })
+        .map(|row| TicketRow { identifier: row.ticket.clone(), title: row.title.clone().unwrap_or_else(|| row.ticket.clone()), ..TicketRow::default() })
         .collect();
     let mut drawn = grid(board, columns, &titled, steps);
     for column in &mut drawn.columns {
@@ -235,6 +252,9 @@ pub fn drawn(cx: &Cx, board: &Board, route: &str, steps: &[String], columns: &BT
             Some(pr) => format!("{} · PR #{}", kept.ticket, pr.number),
             None => kept.ticket.clone(),
         })];
+        if let (Some(what), Some(first)) = (&kept.person_only, steps.first()) {
+            row.beside.push(prose(&format!("{}: waits for your {first}", sentence(what))));
+        }
         row.menu = kept.pr.iter().flat_map(auto_merge).collect();
         if let Some(at) = next_free(&row.cells)
             && let Some(step) = steps.get(at)
@@ -270,11 +290,15 @@ fn next_free(cells: &[View]) -> Option<usize> {
     matches!(cells.get(at)?, View::Chip(Chip { state: WorkState::Idle })).then_some(at)
 }
 
-/// A scarf's id as words: `spec-writer` is a Spec writer.
-fn named(scarf: &ScarfId) -> String {
-    let words = scarf.as_str().replace('-', " ");
+/// `words` opening a sentence.
+fn sentence(words: &str) -> String {
     let mut letters = words.chars();
     letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+/// A scarf's id as words: `spec-writer` is a Spec writer.
+fn named(scarf: &ScarfId) -> String {
+    sentence(&scarf.as_str().replace('-', " "))
 }
 
 fn empty(steps: &[String], columns: &BTreeMap<String, Column>) -> View {

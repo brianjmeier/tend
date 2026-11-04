@@ -31,10 +31,10 @@ fn garden() -> Garden {
 }
 
 #[test]
-fn the_toolset_is_the_cards_three_tools_with_object_inputs_and_its_token_declared() {
+fn the_toolset_is_the_cards_four_tools_with_object_inputs_and_its_token_declared() {
     let toolset = tickets::toolset();
     let ids: Vec<String> = toolset.tools.iter().map(|tool| tool.id().to_string()).collect();
-    assert_eq!(ids, ["tickets.rows", "tickets.led", "tickets.file"]);
+    assert_eq!(ids, ["tickets.rows", "tickets.led", "tickets.file", "tickets.closed"]);
     for tool in &toolset.tools {
         assert_eq!(tool.input().0["type"], "object", "{} lists an input MCP can show", tool.id());
     }

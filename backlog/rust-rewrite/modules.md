@@ -2118,7 +2118,7 @@ pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Ans
 Plan board tools: `plan.start`, `plan.rail` (the per-column Auto switch), one holder per ticket × step released in the same transition as settle, the `Grid` draw: each column's Auto switch (a toggle `Setting` field on that column's place in the setting, drawn on or off) and scarf beside its label, from the per-column setting, and each ticket's title as its row's header with its marks beside it, from T7's rows, so the app reads no plan setting.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset plan; tools plan.start plan.rail plan.claim plan.settle; setting: Auto per column
+pub fn toolset() -> Toolset;   // toolset plan; tools plan.start plan.rail plan.claim plan.settle plan.carry; setting: Auto and batch per column
 pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async fn settle(cx: &Cx, cell: &CellRef, s: Settle) -> Answer;   // release and settle in one transition
 ```
 
@@ -2140,7 +2140,7 @@ pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async
 A garden's ticket source over Linear (the Linear client lives in this crate): rows for the plan grid, the projects the user leads, filing flake and follow-up tickets.
 
 ```rust
-pub fn toolset() -> Toolset;   // toolset linear; tools tickets.rows tickets.led tickets.file; secret linear.token
+pub fn toolset() -> Toolset;   // toolset linear; tools tickets.rows tickets.led tickets.file tickets.closed; secret linear.token
 pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer>;
 ```
 
@@ -2150,6 +2150,9 @@ pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer>;
 - Adapters and fakes: Linear fixtures recorded by C5's `Recorder` in a real-lane run, replayed over a scripted `World::http`. The hand-back names the recording run.
 - Ports: `stations/backlog/station.ts:689`, Backlog `io.ts` · rows fix-backlog (rows)
 - Test: A flake or follow-up filing is stored as the clipped request it is sent as; a stored collection with one unreadable filing reads the others and warns once naming it (UPK-191).
+- Must keep: A follow-up of a PR wearing a ticket is titled [Follow-up from THE-X] and related to THE-X in Linear; a relation Linear refuses is logged and the ticket stands (R-366).
+- Must keep: A follow-up is one generation past the ticket it follows from, read back on its row (R-408).
+- Must keep: A ticket closed as a duplicate reads the ticket it went into: Linear's relation, else the latest squash comment (R-479).
 - Must not migrate: KI-B: reading Workers' roster file; storing a raw request and clipping it only on send; one bad record rejecting the whole file (UPK-191)
 
 #### T8 `databases` · tool · L · wave 1
@@ -2331,13 +2334,16 @@ pub fn toolset() -> Toolset;   // toolset session; tools monitors.add { when, wa
 The plan rules a garden picks: hand-off starts the next step when the column's Auto is on; due-date asks only on projects the user leads. Its rules act on Tend's own: while Home's automations are off, D3 holds what they would start, hand off, mail or write out.
 
 ```rust
-pub fn scarf() -> Scarf;   // code-only; picks plan::*, tickets::rows, tickets::led; rules: advance-on-hand-off, due-date-ask
+pub fn scarf() -> Scarf;   // code-only; picks plan::*, tickets::rows, tickets::led, tickets::closed; rules: advance-on-hand-off, due-date-ask, carry-closed
 ```
 
 - `scarves/plan` · depends on C5, T6, T7
 - Owner: K12 · reviewed by K11
 - Adapters and fakes: Fake garden running the real T6 and T7 over recorded Linear fixtures.
 - Ports: `lib/delegate-requests.ts`, `stations/backlog/station.ts:689` (rules) · rows dec-rail, fix-backlog (garden rules)
+- Must keep: A ticket squashed into another carries its holder there and mails it once; a settle naming either lands there; one closed some other way tells its holder once to stop. The mail names the two tickets alone, never a comment's words (R-479).
+- Must keep: A follow-up of a follow-up waits for the person to start its first step, and its row says why (R-408).
+- Must keep: Small tickets of one project queue to one holder of a batching column until it is full or its PR is open (R-453).
 - Must not migrate: KI-15; KI-18: due-date asks on every project
 
 #### S3 `github` · scarf · M · wave 3

@@ -11,7 +11,7 @@ use tend_sdk::wire::{Chip, Face, Grid, Prose, Setting};
 use tend_sdk::{Answer, Brief, Control, Cx, Hand, RefusalKind, ScarfId, View, WorkState};
 use tickets::TicketRow;
 
-const PICKS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
+const PICKS: [&str; 7] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.carry", "plan.rows"];
 
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
@@ -203,6 +203,7 @@ fn row(identifier: &str, title: &str) -> TicketRow {
         priority: 2,
         project: Some("payments".to_owned()),
         assignee: None,
+        ..TicketRow::default()
     }
 }
 
@@ -255,7 +256,7 @@ fn flipping_a_columns_drawn_auto_switch_turns_that_column_alone_off() {
 
     assert_eq!(block_on(rail(&cx, "build")), Ok(false));
     let columns = cx.setting::<BTreeMap<String, Column>>(&plan::columns_id()).unwrap();
-    assert_eq!(columns["review"], Column { auto: false, scarf: scarf("builder") });
+    assert_eq!(columns["review"], Column { auto: false, scarf: scarf("builder"), batch: 0 });
     assert_eq!(columns["build"].scarf, scarf("builder"));
     let after = draw(&cx, &[], &["build", "review"]);
     assert_eq!(after.columns[0].beside, vec![switch("build", false), prose("builder")]);
@@ -344,4 +345,45 @@ fn columns_the_setting_cannot_read_are_refused_not_read_as_off() {
 
     assert!(matches!(&answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid), "{answer:?}");
     assert!(block_on(rail(&cx, "build")).is_err());
+}
+
+#[test]
+fn only_the_person_tend_or_the_plans_own_code_tendy_carries_a_tickets_work() {
+    let garden = garden();
+    let tendy = |scarf_id: &str| garden.wear_as(&scarf(scarf_id), Hand::Tendy(tend_sdk::TendyId::parse(scarf_id).unwrap())).unwrap();
+    let carry = |cx: &Cx| block_on(plan::carry(cx, "garden/plan", "THE-1", "THE-9"));
+
+    let refused = [wear(&garden, "plan"), tendy("lander")].map(|cx| carry(&cx));
+    let allowed =
+        [garden.wear_as(&scarf("plan"), Hand::Person).unwrap(), garden.wear_as(&scarf("plan"), Hand::Tend).unwrap(), tendy("plan")].map(|cx| carry(&cx));
+
+    for answer in refused {
+        let Err(Answer::Refused(refusal)) = answer else { panic!("{answer:?}") };
+        assert_eq!(refusal.kind, RefusalKind::Denied);
+    }
+    assert!(allowed.iter().all(Result::is_ok), "{allowed:?}");
+}
+
+#[test]
+fn a_first_step_only_the_person_starts_is_read_on_the_plans_own_route_and_an_unknown_ticket_is_refused() {
+    let garden = garden();
+    garden.choose(plan::steps_id(), json!(["build", "review"]));
+    let tend = garden.wear_as(&scarf("plan"), Hand::Tend).unwrap();
+    let row = plan::Row { ticket: "THE-1".to_owned(), person_only: Some("a follow-up of a follow-up".to_owned()), ..plan::Row::default() };
+    block_on(plan::told(&tend, "plan", vec![row])).unwrap();
+    let agent = wear(&garden, "plan");
+    let elsewhere = CellRef { route: "garden/elsewhere".to_owned(), ticket: "THE-1".to_owned(), step: "build".to_owned() };
+    let unknown = CellRef { route: "plan".to_owned(), ticket: "THE-2".to_owned(), step: "build".to_owned() };
+
+    let answers = [elsewhere, unknown].map(|here| block_on(start(&agent, &here, &scarf("builder"), &Brief::new("Build it."))));
+
+    let whys: Vec<String> = answers
+        .iter()
+        .map(|answer| match answer {
+            Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied => refusal.why.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(whys, ["THE-1 is a follow-up of a follow-up: only the person starts its build", "THE-2 is not on the plan: only the person starts its build"]);
+    assert!(garden.record().starts.is_empty());
 }

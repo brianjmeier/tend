@@ -2,6 +2,10 @@
 //! next step starts, but only when that step's column is on Auto; otherwise the next step waits for
 //! the person. On each tick, a project the person leads whose open tickets will not fit before its
 //! due date gets one ask, withdrawn once it fits again; no other project is asked about (KI-18).
+//! The rows it tells the plan mark a follow-up of a follow-up as one only the person starts
+//! (R-408), and a small ticket with the batch it may join (R-453). A held ticket that closes is
+//! carried to the ticket it was squashed into, its holder mailed once; one closed some other way
+//! tells its holder once to stop (R-479).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -12,10 +16,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{AskOption, Control, Question, TemplateId, Wait};
 use tend_sdk::{
-    Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SettingDecl,
-    SettingId, ToolId, WorkState,
+    Answer, Ask, AskId, Asker, At, BoxFuture, Brief, Cx, Event, EventKind, Hand, Outcome, Refusal, RefusalKind, Rule, RuleId, Scarf, ScarfId, SessionId,
+    SettingDecl, SettingId, ToolId, WorkState,
 };
-use tickets::{Project, RowsQuery, TicketRow};
+use tickets::{Closing, Project, RowsQuery, TicketRow};
 
 const TEAM: SettingId = SettingId::from_static("plan.team");
 
@@ -27,13 +31,13 @@ fn invalid(why: String) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why }
 }
 
-/// The cell `session` holds on the board, if any.
-fn held_by(board: &plan::Board, session: &Hand) -> Option<(String, String)> {
-    board.held.iter().find(|held| held.holder == *session && !held.starting).map(|held| (held.ticket.clone(), held.step.clone()))
+/// The cells `session` holds on the board: one, or a batch's.
+fn held_by(board: &plan::Board, session: &Hand) -> Vec<(String, String)> {
+    board.held.iter().filter(|held| held.holder == *session && !held.starting).map(|held| (held.ticket.clone(), held.step.clone())).collect()
 }
 
-/// The holder of a cell is done: its cell settles, and the ticket's next step starts when its
-/// column is on Auto, in the scarf that column names.
+/// The holder of cells is done: each settles, and each ticket's next step starts when its column
+/// is on Auto, in the scarf that column names.
 async fn advance(cx: &Cx, session: Hand) -> Outcome {
     let route: String = match cx.setting(&plan::route_id()) {
         Ok(route) => route,
@@ -43,19 +47,25 @@ async fn advance(cx: &Cx, session: Hand) -> Outcome {
         Ok(board) => board,
         Err(answer) => return Outcome::from(answer),
     };
-    let Some((ticket, step)) = held_by(&board, &session) else { return Outcome::Settled };
-    let cell = CellRef { route: route.clone(), ticket: ticket.clone(), step: step.clone() };
-    if let answer @ (Answer::Refused(_) | Answer::Queued(_)) = plan::settle(cx, &cell, Settle::Done).await {
-        return Outcome::from(answer);
-    }
     let (steps, columns): (Vec<String>, BTreeMap<String, Column>) = match (cx.setting(&plan::steps_id()), cx.setting(&plan::columns_id())) {
         (Ok(steps), Ok(columns)) => (steps, columns),
         (Err(refusal), _) | (_, Err(refusal)) => return Outcome::Failed(refusal),
     };
-    let Some(next) = steps.iter().skip_while(|each| **each != step).nth(1) else { return Outcome::Settled };
-    let Some(column) = columns.get(next).filter(|column| column.auto && !cx.is_code_only(&column.scarf)) else { return Outcome::Settled };
-    let brief = Brief::new(format!("Ticket {ticket} is through {step}. Take it through {next}."));
-    Outcome::from(plan::start(cx, &CellRef { route, ticket, step: next.clone() }, &column.scarf, &brief).await)
+    for (ticket, step) in held_by(&board, &session) {
+        let cell = CellRef { route: route.clone(), ticket: ticket.clone(), step: step.clone() };
+        if let answer @ (Answer::Refused(_) | Answer::Queued(_)) = plan::settle(cx, &cell, Settle::Done).await {
+            return Outcome::from(answer);
+        }
+        let Some(next) = steps.iter().skip_while(|each| **each != step).nth(1) else { continue };
+        let Some(column) = columns.get(next).filter(|column| column.auto && !cx.is_code_only(&column.scarf)) else { continue };
+        let brief = Brief::new(format!("Ticket {ticket} is through {step}. Take it through {next}."));
+        if let answer @ (Answer::Refused(_) | Answer::Queued(_)) =
+            plan::start(cx, &CellRef { route: route.clone(), ticket, step: next.clone() }, &column.scarf, &brief).await
+        {
+            return Outcome::from(answer);
+        }
+    }
+    Outcome::Settled
 }
 
 /// A due date's open tickets need more hours than are left before it.
@@ -124,13 +134,7 @@ async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
     let team: String = cx.setting(&TEAM)?;
     let projects = tickets::led(cx).await.map_err(refused)?;
     let rows = tickets::rows(cx, RowsQuery { team }).await.map_err(refused)?;
-    plan::told(
-        cx,
-        &cx.setting::<String>(&plan::route_id())?,
-        rows.iter().map(|row| plan::Row { ticket: row.identifier.clone(), title: Some(row.title.clone()), pr: None }).collect(),
-    )
-    .await
-    .map_err(refused)?;
+    plan::told(cx, &cx.setting::<String>(&plan::route_id())?, rows.iter().map(row_of).collect()).await.map_err(refused)?;
     let today = at.to_zoned(jiff::tz::TimeZone::UTC).date();
     let risks = at_risk(projects, &rows, today)?;
     let wanted: Vec<String> = risks.iter().map(|risk| asked_key(&risk.project.id, risk.due)).collect();
@@ -153,6 +157,78 @@ async fn due_dates(cx: &Cx, at: At) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// What the plan is told of an open ticket.
+fn row_of(row: &TicketRow) -> plan::Row {
+    plan::Row {
+        ticket: row.identifier.clone(),
+        title: Some(row.title.clone()),
+        pr: None,
+        person_only: (row.generation >= 2).then(|| "a follow-up of a follow-up".to_owned()),
+        batch: row.project.clone().filter(|_| row.is_small()),
+    }
+}
+
+const TOLD: &str = "closed:";
+
+fn session_of(hand: &Hand) -> Option<SessionId> {
+    match hand {
+        Hand::Session(session) => Some(session.clone()),
+        _ => None,
+    }
+}
+
+/// What `ticket`'s untold holders are mailed when it closed `how`, some other way than as a
+/// duplicate, and who they are.
+fn stopped(ticket: &str, how: &str, untold: &mut BTreeMap<String, Vec<SessionId>>) -> (String, Vec<SessionId>) {
+    let body = format!("{ticket} was {how} while you held it, so your work on it has nowhere to land: stop, and say what you built.");
+    (body, untold.remove(ticket).unwrap_or_default())
+}
+
+/// Where the store marks that `session` was told `ticket` closed.
+fn told(ticket: &str, session: &SessionId) -> String {
+    format!("{TOLD}{ticket}:{session}")
+}
+
+/// Each held ticket that closed: a duplicate's holders are carried to the ticket it went into, any
+/// other's are told to stop, and each session hears of a ticket once, in words naming tickets
+/// alone, never what a comment said. A ticket whose every holder was told is not read again.
+async fn carry_closed(cx: &Cx) -> Result<(), Refusal> {
+    let route: String = cx.setting(&plan::route_id())?;
+    let board = plan::board(cx, &route).await.map_err(refused)?;
+    let untold_by = |session: &SessionId, ticket: &str| cx.store().get(&told(ticket, session)).is_none();
+    let mut untold: BTreeMap<String, Vec<SessionId>> = BTreeMap::new();
+    for held in board.held.iter().filter(|held| !held.starting) {
+        if let Some(session) = session_of(&held.holder).filter(|session| untold_by(session, &held.ticket)) {
+            untold.entry(held.ticket.clone()).or_default().push(session);
+        }
+    }
+    if untold.is_empty() {
+        return Ok(());
+    }
+    for closed in tickets::closed(cx, untold.keys().cloned().collect()).await.map_err(refused)? {
+        let ticket = &closed.ticket;
+        let (body, sessions) = match &closed.closing {
+            Closing::Duplicate { of } => {
+                let moved = plan::carry(cx, &route, ticket, of).await.map_err(refused)?;
+                let body = format!(
+                    "{ticket} was squashed into {of}. Keep your branch and PR and carry on there: your work on {ticket} now counts on {of}, and a settle naming either lands on {of}."
+                );
+                (body, moved.carried.iter().chain(&moved.kept).filter_map(session_of).filter(|session| untold_by(session, ticket)).collect())
+            }
+            Closing::Done => stopped(ticket, "marked done", &mut untold),
+            Closing::Canceled => stopped(ticket, "canceled", &mut untold),
+            Closing::Gone => stopped(ticket, "deleted", &mut untold),
+        };
+        for session in sessions {
+            let key = told(ticket, &session);
+            if let Answer::Done(_) = cx.mail(session, body.clone()).await {
+                let _ = cx.store().put(&key, json!(true));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn refused(answer: Answer) -> Refusal {
     match answer {
         Answer::Refused(refusal) => refusal,
@@ -164,6 +240,7 @@ fn refused(answer: Answer) -> Refusal {
 enum Which {
     Advance,
     DueDates,
+    CarryClosed,
 }
 
 struct PlanRule(Which);
@@ -173,13 +250,14 @@ impl Rule for PlanRule {
         RuleId::from_static(match self.0 {
             Which::Advance => "plan.advance-on-hand-off",
             Which::DueDates => "plan.due-date-ask",
+            Which::CarryClosed => "plan.carry-closed",
         })
     }
 
     fn wakes_on(&self) -> &[EventKind] {
         match self.0 {
             Which::Advance => &[EventKind::SessionChanged],
-            Which::DueDates => &[EventKind::Tick],
+            Which::DueDates | Which::CarryClosed => &[EventKind::Tick],
         }
     }
 
@@ -188,6 +266,7 @@ impl Rule for PlanRule {
             match (self.0, event) {
                 (Which::Advance, Event::SessionChanged { session, state: WorkState::Done { .. } }) => advance(cx, Hand::Session(session)).await,
                 (Which::DueDates, Event::Tick { at }) => due_dates(cx, at).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
+                (Which::CarryClosed, Event::Tick { .. }) => carry_closed(cx).await.map_or_else(Outcome::Failed, |()| Outcome::Settled),
                 _ => Outcome::Settled,
             }
         })
@@ -199,12 +278,13 @@ fn setting(id: SettingId, label: &str, default: Value, control: Control) -> Sett
 }
 
 pub fn scarf() -> Scarf {
-    let tools = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "tickets.rows", "tickets.led"];
+    let tools =
+        ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.rows", "plan.carry", "tickets.rows", "tickets.led", "tickets.closed"];
     Scarf {
         id: ScarfId::from_static("plan"),
         code_only: true,
         tools: tools.into_iter().map(|tool| ToolId::parse(tool).unwrap_or_else(|error| unreachable!("{error}"))).collect(),
-        rules: vec![Arc::new(PlanRule(Which::Advance)), Arc::new(PlanRule(Which::DueDates))],
+        rules: vec![Arc::new(PlanRule(Which::Advance)), Arc::new(PlanRule(Which::DueDates)), Arc::new(PlanRule(Which::CarryClosed))],
         skills: Vec::new(),
         settings: vec![setting(TEAM, "The ticket team whose open tickets count toward due dates", json!(""), Control::Text)],
         secrets: Vec::new(),

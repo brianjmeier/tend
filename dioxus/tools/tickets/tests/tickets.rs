@@ -33,6 +33,7 @@ fn flake(key: &str, title: &str) -> Filing {
         team: "team-uuid".to_owned(),
         title: title.to_owned(),
         description: "The unit job failed twice.".to_owned(),
+        follows: None,
     }
 }
 
