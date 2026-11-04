@@ -95,6 +95,7 @@ return none, and `tend-app/src/desktop/live.rs` never fills `home_tendy`. Keep t
 - [ ] Board images, who-is-looking, saved filters, report filing, reports reads.
 - [ ] Codex and OpenCode recordings; question and auth failure recorded per program.
 - [ ] Separate dev instances via `for_checkout`; `narrowed_to` used by adapters.
+- [ ] The app's own `document::eval(...).join()` calls (`desktop.rs`, `standing.rs`, others) can lose their answer: Dioxus drops its hold on the channel before sending, and a GC in between returns `EvalError::Finished`. Seen 6 in 100 runs in the gate; the test harness `unseen::ask` keeps the channel alive, the app does not yet.
 
 ### After the screen round: the model (README "Gardens all the way down")
 - [ ] Agents can start helpers: a tool a scarf can pick; the helper's garden sits inside the caller's.
